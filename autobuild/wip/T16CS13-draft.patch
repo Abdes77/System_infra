@@ -50,11 +50,78 @@ index 0000000000..fb939fa76e
 +Outside "Owns": this report and `docs/DECISIONS.md`.
 +
 +Skipped: none.
+diff --git a/autobuild/reports/T16CS13.review.md b/autobuild/reports/T16CS13.review.md
+new file mode 100644
+index 0000000000..ab5e517b12
+--- /dev/null
++++ b/autobuild/reports/T16CS13.review.md
+@@ -0,0 +1,61 @@
++# T16CS13 · review
++
++Verdict: approved, with one gap in the cases repaired and two cases made stricter. No leak found. No product code, no rule of `roles.json` and no frozen file changed.
++
++## Found and changed (all in `packages/permissions/test/matrix/part-16.test.ts`)
++
++1. **Medium, fixed: the cases did not hold the role to `user.orgUnitsBelow`.** The member was a member of `north` itself, so `user.orgUnits` and `user.orgUnitsBelow` were the same list. With `user.orgUnits` in every rule of the template's role `warehouse`
++   all 47 cases of the builder's version stayed green (run). The member now belongs to a branch that includes the units below it, and `north` stands in that branch. The same fault now fails 20 cases. The builder's "every rule of the role that is changed makes a case fail" did not cover this swap.
++   `packages/server/test/crm-template.test.ts` has a member of a branch too; I saw this in a search of the file only and did not run it with the fault.
++2. **Low, fixed: the product was missing from "asked by a cost".** Sorting, filtering, summing and grouping by `standard_cost` was not asked as `warehouse`, here or in `crm-stock-reach.test.ts`. It is now one of the types, and the case first proves that each type has a cost to ask by. No leak.
++3. **Low, fixed: the whole refusal is compared.** For `cost_required`, `no_cost` and `currency_mix` the case compared the issues only. The answers to the role `warehouse`, message included, must now be the same text but for the id of the line.
++
++One line in `docs/DECISIONS.md` for item 1.
++
++## Judged
++
++- Every case of the brief is there and does what its title says. The calls go through the API with the real policy, record store and builder; the test roles are the template's own rules less one right, not a copy of them. "The same with the system policy" runs on the record store, as it must.
++- Records, fields, totals by a cost, labels, history, preview, refusals and events are asked here. Export, search, change feed, device copy and audit log are not in this file, and the brief does not ask for them; `crm-stock-reach.test.ts` (T16CS15) has them for this role. I read it and did not run it.
++- Other units: every refusal has its control inside the unit. Other tenants are T16CS12's, and the brief leaves them there.
++- **Version against `document_posted`:** where `document_posted` is expected the stored version is sent, and where version 1 is written out the row is at version 1 or the caller is refused before. No case rests on the order of the two refusals.
++- Order and time: no case waits or measures; the cases pass in shuffled order. "Nothing written" compares rows of the file's own tenant, which the job helpers of other files leave alone.
++- The job `inventory.reorder.sync` (read, not run): its events and audit row hold ids and versions only.
++- Nothing was skipped or weakened. The `Deviations` of the builder's report are right.
++- Not in these cases: a transfer of the role `warehouse` into a warehouse it cannot see is allowed. It is by design and already recorded by the review of T16CS15.
++
++## Faults planted
++
++One at a time, the whole file run each time, each taken out again.
++
++| Fault | Cases that failed |
++|---|---|
++| `user.orgUnits` for `user.orgUnitsBelow` in the role `warehouse` | 20 (0 before item 1) |
++| `get.ts`: a hidden field resolves in sort, filter, sum and group | 1 (case 4) |
++| `count.ts`: `fillCount` reads balances with a store that shows all | 1 (case 6) |
++| `reverse.ts`: the action is not asked | 5 (case 3) |
++| `post.ts`: `available` told of a balance that is not readable | 1 (case 4) |
++| `system-fields.ts`: values of system fields are kept | 4 (case 2) |
++| `system-fields.ts`: entries and balances may be written | 4 (case 2) |
++| `stack.ts`: a tenant's type on a template's table is accepted | 1 (case 5) |
++| `schema.ts`: a type that does not map every column is accepted | 3 (case 5, and case 6 because the draft was then published) |
++| `preview.ts`: the move is read with a store that shows all | 2 (case 3) |
++| `history.ts`: hidden fields are not cut | 1 (case 4) |
++| `post.ts`: the event of a posting carries the total | 1 (case 4) |
++| `post.ts`: `not_shown` carries the real code as a message | 1 (case 4) |
++
++My first form of the seventh fault was wrong: it refused every other type, so the setup failed. It was corrected and run again; the row is the second run.
++
++## What I ran (namespace database, one worker, one command at a time)
++
++- `part-16.test.ts`: 47 passed; shuffled (`--sequence.shuffle.tests --sequence.seed=77`): 47 passed; once more on the final content: 47 passed.
++- The 13 faults above, and the first of them also on the builder's version of the file.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each. Lint and the test file were run again after the last edit, which changed a comment only; check was run again after the line in `docs/DECISIONS.md`.
++- `pnpm kpi:k2 --gate`: exit 0, 100 % (27108 of 27108). `autobuild/kpi.json` was put back.
++- Not run: the full `pnpm verify` (the orchestrator's), `crm-stock-reach.test.ts`, `crm-template.test.ts`, the builder's 41 single-rule faults and its 8 product faults. No test failed on time.
++
++## What I read
++
++- The brief, design part 16 (4.6 and the K2 cases), the whole diff, the builder's report, the reviews of T16CS10, T16CS12 (part) and T16CS15.
++- `packages/server/src/inventory/`: `context.ts`, `count.ts`, `preview.ts`, `reverse.ts`, `events.ts`; `post.ts` and `reorder.ts` in parts; `procedures/inventory.ts`; `store-errors.ts` (part).
++- `packages/records/src/store/`: `get.ts`, `labels.ts`, `system-fields.ts`, `totals.ts` (parts); `model/schema.ts` and `packages/config/src/format/stack.ts` (the two rules of case 5); `packages/permissions/src/server/org.ts` (part).
++- The role `warehouse` in `templates/crm/objects/roles.json`; `packages/server/test/inventory/support.ts`, `crm-stock-reach.test.ts`; parts of `packages/jobs/src/testing.ts` and `vitest.config.ts`.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index e5371dbc45..ed7cb2b2cd 100644
+index d50bf2b9e2..789637fbc4 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -19065,3 +19065,8 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -19371,3 +19371,9 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS12: the planted faults of the tenant boundary take out both layers, the row security of the table (a policy for `erp_client` that allows all) and the condition in the statement. With only the condition gone the cases stay green, because row security still holds; that is the design, not a gap.
  - T16CS12 (review): two cases were added: the functions that work inside a change (`postMoveInChange`, `reverseInChange`, `postGivenInChange`, `createMoveInChange` with `reverses`, and the reads and writes of `documents.ts` on moves and lines) with ids of B, and B's stock under the id of a warehouse of A that changes its legal entity. `lockedLines` and the reads of the record store keep row security as their one layer, as the whole store does; the first now has a case that fails when the policy of the lines is open.
  - T16CS12 (review): the job entry `isolation-jobs/inventory.ts` (T16CS09) runs A's waiting events before it plants A's rule: run alone, its case counted the change that A's own `record.created` of the balance makes and failed. What it asserts is unchanged.
@@ -63,11 +130,12 @@ index e5371dbc45..ed7cb2b2cd 100644
 +- T16CS13: `insufficient_stock` without `available` needs a balance the poster cannot read. With the role `warehouse` that is only the taking back of a transfer: the goods are missing in the warehouse they were sent to. In a posting it takes goods out of its own warehouses alone, whose balances it reads.
 +- T16CS13: beside the brief, case 3 also holds what the role `warehouse` writes (drafts, lines, reorder rules), so that every rule of the role that is taken out or opened makes a case fail.
 +- T16CS13: the workspace of the cases has the feature `access.rules` on: without it the builder refuses the draft of case 5 as `feature_off`, for its field of the type legal entity, before the rule on the table is asked.
++- T16CS13 (review): the member of the cases belongs to a branch that includes the units below it, and `north` stands in that branch. As a member of `north` itself the cases stayed green when the role `warehouse` asked for `user.orgUnits` in place of `user.orgUnitsBelow`.
 diff --git a/packages/permissions/test/matrix/part-16.test.ts b/packages/permissions/test/matrix/part-16.test.ts
-index ae753cf51f..2b20646449 100644
+index ae753cf51f..245d2e964b 100644
 --- a/packages/permissions/test/matrix/part-16.test.ts
 +++ b/packages/permissions/test/matrix/part-16.test.ts
-@@ -1,20 +1,54 @@
+@@ -1,20 +1,61 @@
  // K2, part 16 (docs/design/part-16.md section 5, "K2 cases"). Case 1: `inventory.warehouses.set`
  // called by a member without `customize` is FORBIDDEN and answers the admin; every `inventory.*`
  // procedure with the feature off is NOT_FOUND, for an admin too; the member procedures answer a
@@ -80,14 +148,21 @@ index ae753cf51f..2b20646449 100644
 -import { saveOrgUnit } from '@erp/permissions/server';
 +//
 +// Cases 2 to 6 (T16CS13) run on a third workspace, `w`, with two warehouses of one company. One
-+// member belongs to `north` alone and holds the role a case asks for: a role of the template, first
-+// of all `warehouse`, or one of `OWN_ROLES`, which differ from it in what the case is about. Case 2:
-+// what nobody writes. Case 3: who posts and takes back. Case 4: no cost for the role `warehouse`,
-+// and nothing of another warehouse. Case 5: a tenant's configuration. Case 6: the count that is
-+// filled. Every case makes the goods and moves it needs, so they pass in any order.
++// member belongs to the branch above `north`, the one warehouse in it, and holds the role a case
++// asks for: a role of the template, first of all `warehouse`, or one of `OWN_ROLES`, which differ
++// from it in what the case is about. Case 2: what nobody writes. Case 3: who posts and takes back.
++// Case 4: no cost for the role `warehouse`, and nothing of another warehouse. Case 5: a tenant's
++// configuration. Case 6: the count that is filled. Every case makes the goods and moves it needs,
++// so they pass in any order.
 +import type { ConfigObject } from '@erp/config';
 +import { newId } from '@erp/db/id';
-+import { createRoleCache, saveOrgUnit, setMembership, setUserRoles } from '@erp/permissions/server';
++import {
++  createRoleCache,
++  listOrgUnits,
++  saveOrgUnit,
++  setMembership,
++  setUserRoles,
++} from '@erp/permissions/server';
 +import type { FieldDef, FieldValue, RecordRow, RecordTypeDef, Values } from '@erp/records';
  import { ensureDefaultEntity } from '@erp/records/entities';
 -import { beforeAll, describe, expect, it } from 'vitest';
@@ -126,7 +201,7 @@ index ae753cf51f..2b20646449 100644
    ROLE_NAMES,
    type Workspace,
  } from '../../../server/test/procedures/support.ts';
-@@ -50,6 +84,16 @@ const ADMIN_ROWS: Row[] = [
+@@ -50,6 +91,16 @@ const ADMIN_ROWS: Row[] = [
  /** The procedures every member may call (design 4.3, "member"). */
  const MEMBER_ROWS: Row[] = [{ path: 'inventory.warehouses.list' }];
  
@@ -143,7 +218,7 @@ index ae753cf51f..2b20646449 100644
  const app = testApp();
  const seedActor = { userId: null, staffId: null, requestId: 'k2-part-16-seed' };
  let granted: K2Workspace;
-@@ -115,4 +159,1134 @@ describe('part 16 K2 case 1: who may call the stock procedures', () => {
+@@ -115,4 +166,1148 @@ describe('part 16 K2 case 1: who may call the stock procedures', () => {
        }
      },
    );
@@ -313,8 +388,16 @@ index ae753cf51f..2b20646449 100644
 +    w = await inventoryWorkspace(ownRoles);
 +    // `access.rules`: what the builder asks of a draft with a field of the type legal entity.
 +    await overrideFeatures(w.ws.tenantId, { 'records.history': true, 'access.rules': true });
++    // The member belongs to the branch above `north`, so `north` is theirs by `user.orgUnitsBelow`
++    // alone and not by `user.orgUnits`; `south` stands beside the branch.
++    const branch = await saveOrgUnit(w.ws.db, w.actor, {
++      ...{ parentId: null, kind: 'branch', code: 'K2B', name: { en: 'K2 branch' } },
++    });
++    const north = (await listOrgUnits(w.ws.db)).find(({ id }) => id === w.north);
++    if (!north) throw new Error('no unit north');
++    await saveOrgUnit(w.ws.db, w.actor, { ...north, parentId: branch.id });
 +    await setMembership(w.ws.db, w.actor, w.ws.mover.userId, [
-+      { orgUnitId: w.north, includeBelow: true },
++      { orgUnitId: branch.id, includeBelow: true },
 +    ]);
 +  }, 180_000);
 +  afterEach(() => expectConsistent(w.ws.tenantId));
@@ -958,7 +1041,9 @@ index ae753cf51f..2b20646449 100644
 +          ['records.totals', { groupBy: { field }, measures: [{ fn: 'count' }] }],
 +        ] as const;
 +      const unknown = newId();
-+      for (const name of LISTED) {
++      for (const name of [...LISTED, 'product'] as const) {
++        // The control: there is a cost to ask by.
++        expect(costsOf(name).length, name).toBeGreaterThan(0);
 +        const typeId = w.types[name].id;
 +        const answers = async (field: string) => {
 +          const out: string[] = [];
@@ -1046,17 +1131,21 @@ index ae753cf51f..2b20646449 100644
 +        ['no_cost', await draftIn(w.north, { kind: 'count' }, { counted_quantity: '2' })],
 +        ['currency_mix', await draftIn(w.north, { kind: 'adjustment' }, { product_id, ...priced })],
 +      ] as const;
++      const whole = new Set<string>();
 +      for (const [code, { id, line }] of cases) {
 +        // The control: who sees the cost is told.
 +        const told = await writesNothing('admin', () => onMove('admin', 'post', id));
 +        expect(learnt(told)).toEqual(invalid(`lines.${line}.unit_cost`, code));
 +        const cut = await writesNothing('warehouse', () => onMove('warehouse', 'post', id));
 +        expect(learnt(cut), code).toEqual(invalid(`lines.${line}`, 'not_shown'));
++        whole.add(JSON.stringify(cut.data).replaceAll(line, 'the line'));
 +        const { issues, lines } = await ok<MovePreview>('warehouse', 'inventory.moves.preview', {
 +          id,
 +        });
 +        expect([issues, lines.map(({ issue }) => issue)], code).toEqual([[], [null]]);
 +      }
++      // Nor does anything else in the answer, its message among it, tell one from the other.
++      expect([...whole]).toHaveLength(1);
 +    });
 +
 +    it('part 16 K2 case 4: the role warehouse writes no cost', async () => {

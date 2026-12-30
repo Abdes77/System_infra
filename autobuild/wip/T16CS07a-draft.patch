@@ -179,10 +179,10 @@ index 0000000000..60786ff6b6
 +- `packages/records/src/store/documents.ts` (without `replaceSystemRows`), parts of `document-locks.ts`, `links.ts`, `system-fields.ts`, `actions.ts`, `entities.ts`; `packages/stock/src/plan.ts` (`planMove`); `claimCommand` in `packages/db/src/command-log.ts`.
 +- `packages/server/test/inventory/{post.test,support}.ts`, `isolation-jobs/records.ts`, `tools/checks/assistant-actions.mjs` (its head), the section of docs/HOWTO.md. Callers of the three functions: the procedure and tests only.
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 70352e721a..a0ece4ae75 100644
+index 4b0e8b0e57..651cc53e47 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -3145,6 +3145,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+@@ -3148,6 +3148,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
  | `inventory` (feature `inventory.core`) | `warehouses.list` (any member, read: every org unit of kind `warehouse`, archived ones too, with its settings; `legalEntityId` and `version` null until it is set up; design part 16, 4.3) |
  | `inventory` (feature `inventory.core`, grant `customize`) | `warehouses.set` (change: sets a warehouse up, or changes its legal entity, `allowNegative` and address with `expectedVersion`; `VALIDATION` `not_warehouse`, `archived_unit`, `unknown_entity`, `archived_entity`, `warehouse_in_use`, `too_long`, `invalid_value`; `CONFLICT` reason `version`; design part 16, 4.3; once set up, `org.unitSave` refuses another kind for the unit: `kind`, `warehouse_in_use`) |
  | `inventory` (feature `inventory.core`) | `moves.preview` (any member, read: what posting a stock move they may read would do to stock and value, line by line, and what stands in its way; of a posted move, what was stored; a figure they may not see is null and gives no issue; `NOT_FOUND`, with reason `inventory_not_installed` without the stock types; design part 16, 4.3 and 4.4) |
@@ -191,13 +191,16 @@ index 70352e721a..a0ece4ae75 100644
  | `signin` (feature `signin.policy`, grant `manageMembers`) | `policySet` (saves the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: it needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again. T12ES09: `policyGet` and `policySet` also carry `ssoRequired` and `breakGlassUserId` (docs/design/part-12.md 2.20, docs/contracts/tenancy.md §6.5; absent in `policySet`: false and null), `policyGet` `available.ssoRequired`, and `policySet` refuses with `VALIDATION` `sso_unavailable` (no `signin.sso`, active connection or verified domain), `unknown_member`, or `no_method` on `policy.breakGlassUserId` (a break-glass member while `sso` is the only method). While it holds, `mustUseSso` (`packages/server/src/auth/signin-policy.ts`) says of whom: the people of the verified domains, the break-glass member excepted. The session hook refuses them any session without `sso` (`sso_required`), a hand-off is refused with `policy`, and `signin_sessions_sso_required` ends their other sessions, after `policySet` and on the events `sso.domain.verify` and `sso.connection.activated` (`applySsoRequired`)) |
  | `signin` (grant `manageMembers`; T12ES05) | `domainAdd`, `domainCheck`, `domainRemove` (the verified email domains of company sign-on and SCIM, `tenant.sso_domains`, docs/design/part-12.md 2.17: `meta.feature` is `core` and the handler answers `NOT_FOUND` unless the tenant holds `signin.sso` or `signin.scim`; a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`; `domainAdd` gives the TXT record `_vanyre-verify.<domain>` to create, else `VALIDATION` `invalid_domain`, `platform_domain`, `tenant_domain`, `too_many_domains` or `duplicate`; `domainCheck` looks the record up and sets `verifiedAt`; the job `sso.domains.recheck` looks again daily and unverifies a domain whose record was not found for 7 days, with an email to the tenant's admins) |
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 5ae6bc4d88..fa06136e4c 100644
+index 51d3cc199d..89185fb4a8 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18985,3 +18985,23 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
- - T16CS15 (review): a transfer needs the right on the warehouse it leaves alone, for its draft and for `post` (design 4.6), so a member with `warehouse` can send stock into a warehouse that is not theirs and does not see what arrives there. The rule stays as the design has it; tests pin both directions.
- - T16CS15 (review): a tenant that gave a role of the template its own rule on a stock type before the upgrade keeps that rule, costs shown among it, and the plan of the upgrade lists it as a choice (`both`). It is the tenant's own earlier decision, nobody sees more than before, and staff can take the template's rule there.
- - T16CS06b: (review) a line planned at cost 0 because a cost of its balance is not told keeps the refusal of its own negative unit cost (`out_of_range`) when the caller sees that cost: posting refuses it, and the answer tells only what they see.
+@@ -19288,3 +19288,26 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - T16CS01b: a change names all its rows by key in one call of `lockSystemRowsByKey`. A second call, or `lockSystemRowByKey` key by key, is out of order whatever the order of the keys: a missing lower key is made after a stored higher one is locked. Part 17, when it posts several moves in one change, has to know this.
+ - T16CS01b: two ways to write one key (an id in capitals) are one key: keys are compared in stored form, before the first statement. An `init` list has one entry per key, else it is refused.
+ - T16CS01b: `lockSystemRowsByKey` takes up to 2,000 keys (`KEYS_MAX`, for this function alone; before, 1,000 as every other list): a transfer of 1,000 lines touches 2,000 balances and one call has to name them all. 2,000 new balances with every column given are 28,003 bound parameters of the 65,535 a statement may have; a test counts them.
++- T16CS15 (review): a transfer needs the right on the warehouse it leaves alone, for its draft and for `post` (design 4.6), so a member with `warehouse` can send stock into a warehouse that is not theirs and does not see what arrives there. The rule stays as the design has it; tests pin both directions.
++- T16CS15 (review): a tenant that gave a role of the template its own rule on a stock type before the upgrade keeps that rule, costs shown among it, and the plan of the upgrade lists it as a choice (`both`). It is the tenant's own earlier decision, nobody sees more than before, and staff can take the template's rule there.
++- T16CS06b: (review) a line planned at cost 0 because a cost of its balance is not told keeps the refusal of its own negative unit cost (`out_of_range`) when the caller sees that cost: posting refuses it, and the answer tells only what they see.
 +- CONTRACT 2026-12-30 | file: `docs/contracts/permissions.md` | sha256: 0806387554a538ff0c64d70b814c24faf03a412fcf776226a01a2075cb1834e6 | clause: permissions.md §6.1, §6.2 | reason: posting a stock move writes entries, balances, lines and the move with the system's writes and asks the caller's rights itself: `packages/server/src/inventory/post.ts` becomes the tenth importer of `@erp/records/system` | review: autobuild/reports/T16CS07a.review.md
 +- CONTRACT 2026-12-30 | file: `packages/permissions/test/contract/system-importers.allow.json` | sha256: 63deeded2885620e0998660aa6f95be4bfff69ba724669067eed04e302678ffa | clause: permissions.md §6.1, §6.2 | reason: posting a stock move writes entries, balances, lines and the move with the system's writes and asks the caller's rights itself: `packages/server/src/inventory/post.ts` becomes the tenth importer of `@erp/records/system` | review: autobuild/reports/T16CS07a.review.md
 +- CONTRACT 2026-12-30 | file: `packages/permissions/test/contract/system-importers.test.ts` | sha256: bfab3785e7e4186c21fba0447880e2c0a59ac705ce6321977e6f8ab4169dec6c | clause: permissions.md §6.1, §6.2 | reason: posting a stock move writes entries, balances, lines and the move with the system's writes and asks the caller's rights itself: `packages/server/src/inventory/post.ts` becomes the tenth importer of `@erp/records/system` | review: autobuild/reports/T16CS07a.review.md
@@ -335,10 +338,10 @@ index 26bdbd5ee4..dd1f4d08cb 100644
 +export type MovePostInput = z.infer<typeof movePostInputSchema>;
  export type MovePreview = z.infer<typeof movePreviewSchema>;
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index 26b2246764..5569eaa938 100644
+index c0a25f4365..0e5a3c4bb6 100644
 --- a/packages/i18n/locales/ar-XB.json
 +++ b/packages/i18n/locales/ar-XB.json
-@@ -6701,6 +6701,7 @@
+@@ -8378,6 +8378,7 @@
        },
        "inventory": {
          "moves": {
@@ -346,7 +349,7 @@ index 26b2246764..5569eaa938 100644
            "preview": "⟦Çĥéçķ ŵĥáţ á šţöçķ ɱöṽé ŵöüļð ðö⟧"
          },
          "warehouses": {
-@@ -7131,7 +7132,9 @@
+@@ -8808,7 +8809,9 @@
        "screen": "⟦Šçŕééñ⟧",
        "to": "⟦Šĥáŕéð ƀý⟧",
        "emails": "⟦Éɱáíļ áððŕéššéš⟧",
@@ -358,10 +361,10 @@ index 26b2246764..5569eaa938 100644
      "statement": {
        "create": "⟦Ţö ƀé çŕéáţéð: {{what}}.⟧",
 diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index 82e0b149c0..aa1a3b699c 100644
+index 495e097e81..01919dbfb1 100644
 --- a/packages/i18n/locales/en.json
 +++ b/packages/i18n/locales/en.json
-@@ -6701,6 +6701,7 @@
+@@ -8378,6 +8378,7 @@
        },
        "inventory": {
          "moves": {
@@ -369,7 +372,7 @@ index 82e0b149c0..aa1a3b699c 100644
            "preview": "Check what a stock move would do"
          },
          "warehouses": {
-@@ -7131,7 +7132,9 @@
+@@ -8808,7 +8809,9 @@
        "screen": "Screen",
        "to": "Shared by",
        "emails": "Email addresses",

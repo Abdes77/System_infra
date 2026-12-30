@@ -1,14 +1,14 @@
 # T16C: hand-over note
 
-State of 30 December 2026, 18:15 UTC. Rest until Tuesday 5 January 2027, 21:00 UTC, from 19:00 UTC on 30 December at the latest.
+State of 30 December 2026, 18:15 UTC. The work goes on until chain C says that the account's week stands at 95 percent; then rest until Tuesday 5 January 2027, 21:00 UTC.
 
 ## Where the track is
 
 - **13 of 27 steps done and gated.** T16CS06b, T16CS15 and T16CS01b were closed at 18:13. The run is **paused between two steps**: no step is open, so `main` can be merged.
-- The branch holds `main` 0a1f28e748 (merge 10). Newest facts are in this note; `autobuild/steps/WAITS.md` is corrected to the same state.
+- The branch holds `main` 4695771d6c (merge 11, `T16C-merge-11.md`). Newest facts are in this note; `autobuild/steps/WAITS.md` is corrected to the same state.
 - Built and independently reviewed, no green full verify yet, as patches in `autobuild/wip/`, to be applied in this order on the branch:
   1. `T16CS07a-`, `T16CS07b-`, `T16CS08-`, `T16CS09-`, `T16CS10-`, `T16CS12-draft.patch` (the name says draft, each holds its review report and corrections)
-  2. `T16CS13-draft.patch` (built, K2 100 percent; its review runs: `T16CS13-review-wip.patch` when it is there)
+  2. `T16CS13-draft.patch` (built and reviewed, K2 100 percent)
   3. `T16CS11-draft.patch`, when it is there: unfinished, read its report first
 - `kinds-of-retained-archives-test.patch`: one more case for `packages/server-admin/test/lifecycle/stock-ledger.test.ts` (passes, not reviewed); goes in with the next merge of `main`.
 
@@ -34,7 +34,9 @@ T16CS01b's last gate: `pnpm test packages/records` failed once and passed when r
 - `4179_retained_stock_ledger.sql` must hold every kind of main's list of that moment (`ledgeraccounts`, `payments`) plus `stockledger`, under the highest number in main (order 1190).
 - No test leans on the order of `ConflictError` and `document_posted` (order 1175).
 
-## Next, on Tuesday
+## Next
+
+Steps 1 and 2 are done (merge 11; the kinds test waits for the merge that brings T15I). The full verify of T16CS07a's content is next.
 
 1. `git fetch origin main && git merge origin/main` in the pause (no step is open), as a real merge commit; keep our own `autobuild/{plan.json,state.json,SPEC.md,PLAN_REVIEW.md}`; the list for taking main is in the assignment rules of `autobuild/CHAIN_C.md` and in WAITS.md. Independent review where it touches the track's code.
 2. Add the lines of T16CS07a, 07b, 08, 09 and 12 to `autobuild/FABLE_OWED.md` (their reviews ran on the second model at high effort), apply `kinds-of-retained-archives-test.patch`, commit.

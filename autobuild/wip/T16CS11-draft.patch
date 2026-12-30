@@ -26,28 +26,22 @@ index ed7cb2b2cd..9c526ffc77 100644
 +- T16CS11: `expectConsistent` holds every entry's `quantity_after` and `value_after` against the sum of the entries of its balance up to it, not the last one alone; with the sum of all entries equal to the balance this says of the last one what the brief asks. Its other two sums are read in one pass instead of once for each line, because T16C-KS2 asks them after every step.
 +- T16CS11: the sequence of T16C-KS2 and the race of T16C-KS3 run in the hook of their file and the cases judge what came out, so no case comes near its 5 s in the whole suite. T16C-KS2 stops at its first fault and names the step.
 +- T16CS11: the full form writes the row of docs/KPI_LOG.md before it is judged, so a missed target has its row too.
-diff --git a/packages/server/src/inventory/post.ts b/packages/server/src/inventory/post.ts
-index 5312198ef8..0e895d3a1d 100644
---- a/packages/server/src/inventory/post.ts
-+++ b/packages/server/src/inventory/post.ts
-@@ -1376,7 +1376,10 @@ async function lockedBalances(
-   );
-   const keys = pairs.map(({ warehouse, product }) => balanceKey(f, warehouse, product));
-   const init = emptyBalance(f, header.entity, header.base);
--  const balances = await lockSystemRowsByKey(c, types.balance.id, keys, init);
-+  const balances: Balance[] = [];
-+  for (const key of keys) {
-+    balances.push(...(await lockSystemRowsByKey(c, types.balance.id, [key], init)));
-+  }
-   return new Map(
-     pairs.map(({ warehouse, product }, i) => [
-       stockKey(warehouse, product),
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 6419e04c39..fc2c6dde52 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -3443,3 +3443,5 @@ fails unless this table has a row for that KPI.
+ | 2026-12-30 | T16CS17 | T16C-KS4 | p95 page 1 265.1 ms, page 21 257.6 ms | target 300 ms met; 1000000 entries, 10 cards of at least 20000, the slower of two members; p95 by the way the page was found: lookup (all) 118.3 ms, scan (all) 193.4 ms, walk1 (all) 54.9 ms, walk2 (all) 139.1 ms, lookup (warehouse) 263.3 ms, scan (warehouse) 277.5 ms, walk2 (warehouse) 168.8 ms; rt_stock_entry_card_idx not used |
+ | 2026-12-30 | T16CS17 | T16C-KS4 | p95 page 1 153 ms, page 21 113.2 ms | target 300 ms met; 1000000 entries, 10 cards of at least 20000, the slower of two members; p95 by the way the page was found: lookup (all) 116.8 ms, scan (all) 219.2 ms, walk1 (all) 23.3 ms, walk2 (all) 102.4 ms, lookup (warehouse) 121.3 ms, scan (warehouse) 150.3 ms, walk2 (warehouse) 34.7 ms; rt_stock_entry_card_idx not used |
+ | 2026-12-30 | T16CS17 | T16C-KS4 | p95 page 1 186 ms, page 21 123 ms | target 300 ms met; 1000000 entries, 10 cards of at least 20000, the slower of two members; p95 by the way the page was found: lookup (all) 140 ms, scan (all) 213.8 ms, walk1 (all) 30.3 ms, walk2 (all) 120.3 ms, lookup (warehouse) 145.7 ms, scan (warehouse) 228.7 ms, walk2 (warehouse) 43.3 ms; rt_stock_entry_card_idx not used |
++| 2026-12-30 | T16CS11 | T16C-KS2 | 0 differences after 640 steps | target met; 454 moves posted (receipt 81, issue 87, transfer 90, adjustment 100, count 96), 77 reversed, 13 revaluations; refused: no_cost 12, not_posted 17, insufficient_stock 47, quantity_required 12, already_reversed 10, is_reversal 11, counted_required 1, cost_required 1 |
++| 2026-12-30 | T16CS11 | T16C-KS3 | 200 postings at once, 20 refused, 0 errors, equal to a replay one after another | target met; one product in two warehouses; receipts, issues and transfers both ways |
 diff --git a/packages/server/test/inventory/concurrency.test.ts b/packages/server/test/inventory/concurrency.test.ts
 new file mode 100644
-index 0000000000..41087629c7
+index 0000000000..e9fcd31f51
 --- /dev/null
 +++ b/packages/server/test/inventory/concurrency.test.ts
-@@ -0,0 +1,242 @@
+@@ -0,0 +1,245 @@
 +// Many postings at once (T16C-KS3, docs/design/part-16.md section 9): receipts, issues and transfers
 +// both ways, all started together on one product in two warehouses, end as if they had run one after
 +// another. The slow reference of `@erp/stock` books the accepted ones again in the order of their
@@ -282,9 +276,12 @@ index 0000000000..41087629c7
 +    );
 +    expect(posted).toHaveLength(race.opening.length + POSTINGS - REFUSED);
 +    const refused = race.moves.filter((_, i) => race.answers[i] !== null);
-+    expect(rows.filter(({ status }) => status !== 'posted').map(({ id }) => id).sort()).toEqual(
-+      refused.map(({ draft }) => draft.id).sort(),
-+    );
++    expect(
++      rows
++        .filter(({ status }) => status !== 'posted')
++        .map(({ id }) => id)
++        .sort(),
++    ).toEqual(refused.map(({ draft }) => draft.id).sort());
 +    for (const row of rows.filter(({ status }) => status !== 'posted')) {
 +      expect(row).toMatchObject({ status: 'draft', number: null, version: 1 });
 +    }
@@ -292,10 +289,10 @@ index 0000000000..41087629c7
 +});
 diff --git a/packages/server/test/inventory/consistency.test.ts b/packages/server/test/inventory/consistency.test.ts
 new file mode 100644
-index 0000000000..2b71525d80
+index 0000000000..0028ca9954
 --- /dev/null
 +++ b/packages/server/test/inventory/consistency.test.ts
-@@ -0,0 +1,288 @@
+@@ -0,0 +1,297 @@
 +// The stock is what its entries say (T16C-KS2, docs/design/part-16.md section 9): a long sequence of
 +// moves of every kind, reversals and refused ones, from a fixed seed, on two warehouses (one may go
 +// below zero) and five products (two with a standard cost). After every step `expectConsistent`
@@ -351,6 +348,8 @@ index 0000000000..2b71525d80
 +  steps: number;
 +  posted: Record<MoveKind, number>;
 +  reversed: number;
++  /** The entries that took away a value left without goods. */
++  revalued: number;
 +  refused: Record<string, number>;
 +  /** The step that went wrong, and how. The sequence stops there. */
 +  fault: string | null;
@@ -397,7 +396,8 @@ index 0000000000..2b71525d80
 +    if (chance(0.01)) return { product };
 +    switch (kind) {
 +      case 'receipt': {
-+        const qty = quantity();
++        // Now and then just what is owed: at another cost a value is left, which is revalued.
++        const qty = there < 0n && chance(0.5) ? -there : quantity();
 +        if (chance(0.01)) return { product, qty };
 +        return chance(0.5) ? { product, qty, cost: cost() } : { product, qty, value: cost() * 9n };
 +      }
@@ -453,13 +453,16 @@ index 0000000000..2b71525d80
 +  const nextMove = movesFrom(next, { warehouses: [w.north, owing], products }, shadow);
 +  const moves: { id: string; state: State }[] = [];
 +  const done: Run = {
-+    ...{ steps: 0, reversed: 0, refused: {}, fault: null },
++    ...{ steps: 0, reversed: 0, revalued: 0, refused: {}, fault: null },
 +    posted: { receipt: 0, issue: 0, transfer: 0, adjustment: 0, count: 0 },
 +  };
 +  const refuse = (codes: readonly string[]) => {
 +    for (const code of new Set(codes.map((text) => text.split(':')[1] ?? ''))) {
 +      done.refused[code] = (done.refused[code] ?? 0) + 1;
 +    }
++  };
++  const countRevalued = ({ entries }: PlanResult) => {
++    done.revalued += entries.filter(({ type }) => type === 'revaluation').length;
 +  };
 +
 +  const post = async (): Promise<void> => {
@@ -473,6 +476,7 @@ index 0000000000..2b71525d80
 +    const codes = await postDraft(w, draft).then(() => [], codesOf);
 +    expect(codes, `a ${shape.kind} is refused as planned`).toEqual(codesOfPlan(plan));
 +    await expectBooked(draft.id, plan);
++    if (codes.length === 0) countRevalued(plan);
 +    moves.push({ id: draft.id, state: codes.length === 0 ? 'posted' : 'draft' });
 +    if (codes.length === 0) done.posted[shape.kind] += 1;
 +    else refuse(codes);
@@ -496,6 +500,7 @@ index 0000000000..2b71525d80
 +    expect(codes, 'a reversal is refused as planned').toEqual(codesOfPlan(plan));
 +    if (made === null) return refuse(codes);
 +    await expectBooked(made, plan, true);
++    countRevalued(plan);
 +    move.state = 'reversed';
 +    moves.push({ id: made, state: 'reversal' });
 +    done.reversed += 1;
@@ -532,7 +537,7 @@ index 0000000000..2b71525d80
 +
 +describe('a long sequence of moves', () => {
 +  it('leaves every balance equal to the sum of its entries, after every step', () => {
-+    const { steps, posted, reversed, refused, fault } = run;
++    const { steps, posted, reversed, revalued, refused, fault } = run;
 +    const moves = Object.values(posted).reduce((sum, n) => sum + n, 0);
 +    const refusals = Object.entries(refused).map(([code, n]) => `${code} ${n}`);
 +    const reading = `${fault === null ? 0 : 1} differences after ${steps} steps`;
@@ -540,7 +545,7 @@ index 0000000000..2b71525d80
 +    noteReading(
 +      {
 +        ...{ kpi: 'T16C-KS2', reading },
-+        note: `${moves} moves posted (${kinds}), ${reversed} reversed; refused: ${refusals.join(', ')}`,
++        note: `${moves} moves posted (${kinds}), ${reversed} reversed, ${revalued} revaluations; refused: ${refusals.join(', ')}`,
 +      },
 +      fault === null,
 +    );
@@ -549,9 +554,10 @@ index 0000000000..2b71525d80
 +    if (FULL_KPI) expect(moves).toBeGreaterThanOrEqual(POSTED_MIN);
 +  });
 +
-+  it('holds every kind of move, reversals, and refusals of both', () => {
++  it('holds every kind of move, reversals, refusals of both, and revaluations', () => {
 +    for (const kind of KINDS) expect(run.posted[kind], kind).toBeGreaterThan(0);
 +    expect(run.reversed).toBeGreaterThan(0);
++    expect(run.revalued).toBeGreaterThan(0);
 +    expect(run.refused).toMatchObject({ insufficient_stock: expect.any(Number) });
 +    const ofReversals = Object.values(NOT_REVERSIBLE).map((text) => text.split(':')[1] ?? '');
 +    expect(ofReversals.some((code) => code in run.refused)).toBe(true);

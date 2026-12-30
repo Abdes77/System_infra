@@ -128,10 +128,10 @@ index 0000000000..59d6fa4548
 +The brief, `docs/design/part-16.md` 4.3 and 4.4, the step's report and its whole diff; in `packages/server/src`: `inventory/count.ts`, `inventory/context.ts`, `inventory/post.ts` (`insertDraftLines`, `insertLines`, `newLines`, `refusalFor`, `productsOf`),
 +`inventory/preview.ts` (its lists), `procedures/inventory.ts`, `store-errors.ts`; in `packages/records/src/store`: `list.ts`, `guard.ts`, `index-plan.ts`; the balance's indexes in `1602_inventory_ledger.sql`; `packages/server/test/inventory/support.ts`.
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 479a60c49f..05a7ee0c4c 100644
+index 9923449279..f8c0e0139f 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -3147,6 +3147,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+@@ -3150,6 +3150,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
  | `inventory` (feature `inventory.core`) | `moves.preview` (any member, read: what posting a stock move they may read would do to stock and value, line by line, and what stands in its way; of a posted move, what was stored; a figure they may not see is null and gives no issue; `NOT_FOUND`, with reason `inventory_not_installed` without the stock types; design part 16, 4.3 and 4.4) |
  | `inventory` (feature `inventory.core`) | `moves.post` (change: posts a draft stock move in one `commitChange`, `packages/server/src/inventory/post.ts`; `id`, `expectedVersion`, `commandId`, `exchangeRate?`; answers the posted move as `records.get` does, and the same for the same command again; needs the action `post` on the move, else `FORBIDDEN`; `NOT_FOUND` as `moves.preview`; `CONFLICT` reason `version`; `VALIDATION` with every issue at once, `insufficient_stock` with `available` for who may read the quantity on hand, and `not_shown` without a field for an issue at what is hidden from the caller; a refusal writes nothing, and no number is lost; code that posts inside a change of its own calls `postMoveInChange` and turns a refusal into an answer with `refusalFor`; design part 16, 4.5) |
  | `inventory` (feature `inventory.core`) | `moves.reverse` (change: takes a posted stock move back in one `commitChange`, `packages/server/src/inventory/reverse.ts`: a new posted move of the same kind, whose lines are copies and whose entries are the original's with both signs turned, and the original becomes `reversed`; `id`, `commandId`, `date?`, today in the time zone of the legal entity without one; answers `{ id }` of the new move, and the same for the same command again; needs the action `post` on the original and `create` on moves and lines, else `FORBIDDEN`; `NOT_FOUND` as `moves.preview`; `VALIDATION` `not_posted`, `is_reversal`, `already_reversed` at `id`, `period_locked` at `date`, `insufficient_stock` and `out_of_range` at the line of the original, `not_shown` as `moves.post`; products, costs and archived warehouses are not judged again; code that reverses inside a change of its own calls `reverseInChange`; design part 16, D14) |
@@ -140,10 +140,10 @@ index 479a60c49f..05a7ee0c4c 100644
  | `signin` (feature `signin.policy`, grant `manageMembers`) | `policySet` (saves the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: it needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again. T12ES09: `policyGet` and `policySet` also carry `ssoRequired` and `breakGlassUserId` (docs/design/part-12.md 2.20, docs/contracts/tenancy.md §6.5; absent in `policySet`: false and null), `policyGet` `available.ssoRequired`, and `policySet` refuses with `VALIDATION` `sso_unavailable` (no `signin.sso`, active connection or verified domain), `unknown_member`, or `no_method` on `policy.breakGlassUserId` (a break-glass member while `sso` is the only method). While it holds, `mustUseSso` (`packages/server/src/auth/signin-policy.ts`) says of whom: the people of the verified domains, the break-glass member excepted. The session hook refuses them any session without `sso` (`sso_required`), a hand-off is refused with `policy`, and `signin_sessions_sso_required` ends their other sessions, after `policySet` and on the events `sso.domain.verify` and `sso.connection.activated` (`applySsoRequired`)) |
  | `signin` (grant `manageMembers`; T12ES05) | `domainAdd`, `domainCheck`, `domainRemove` (the verified email domains of company sign-on and SCIM, `tenant.sso_domains`, docs/design/part-12.md 2.17: `meta.feature` is `core` and the handler answers `NOT_FOUND` unless the tenant holds `signin.sso` or `signin.scim`; a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`; `domainAdd` gives the TXT record `_vanyre-verify.<domain>` to create, else `VALIDATION` `invalid_domain`, `platform_domain`, `tenant_domain`, `too_many_domains` or `duplicate`; `domainCheck` looks the record up and sets `verifiedAt`; the job `sso.domains.recheck` looks again daily and unverifies a domain whose record was not found for 7 days, with an email to the tenant's admins) |
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 4bece67068..7a29a146a9 100644
+index 0b8b003763..bedc731e9d 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -19049,3 +19049,11 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -19355,3 +19355,11 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS09: a rule that changes while `inventory.core` is off is not caught up when it is switched on again; the next posting of the pair, or the next change of a rule of it, sets the levels.
  - T16CS09 (review): `inventory.reorder.sync` runs on the queue `automation`, not on `interactive` as the brief and design part 16 say. Design part 2 (2.5) gives `interactive` to what a person waits for and `automation` to the reactions to record events, where `workflows.trigger` and `formula.recompute` already run; no other job on `record.*` was on `interactive`. Every record event of every workspace makes a run of this job, so after a posting of 1,000 lines about 6,000 runs would have stood before the mail and the inbox messages of that workspace. The levels a posting writes do not wait for the job; only a changed rule does.
  - T16CS09 (review): `syncReorder` refuses more than 30 pairs in one call: it finds the balances by their warehouses and their products, and with more pairs the crossed ones could pass the 1,000 rows of one read and leave balances out in silence. The job names two at most.
@@ -204,10 +204,10 @@ index ced0a5176a..fd88c31d67 100644
   * What posting a move would do, as far as the caller may see it. A null says "not told" (or, for
   * `issue`, none); `delta` is '0' for a line that does nothing or whose effect is not told.
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index 931dd21d44..619dc6ecb8 100644
+index 4fdeb60ac1..6dc4fcbe50 100644
 --- a/packages/i18n/locales/ar-XB.json
 +++ b/packages/i18n/locales/ar-XB.json
-@@ -6701,6 +6701,7 @@
+@@ -8378,6 +8378,7 @@
        },
        "inventory": {
          "moves": {
@@ -216,10 +216,10 @@ index 931dd21d44..619dc6ecb8 100644
            "preview": "⟦Çĥéçķ ŵĥáţ á šţöçķ ɱöṽé ŵöüļð ðö⟧",
            "reverse": "⟦Ţáķé á þöšţéð šţöçķ ɱöṽé ƀáçķ⟧"
 diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index 4f25bf3d2f..3941a84ca3 100644
+index 82c3db6e27..f74e5314af 100644
 --- a/packages/i18n/locales/en.json
 +++ b/packages/i18n/locales/en.json
-@@ -6701,6 +6701,7 @@
+@@ -8378,6 +8378,7 @@
        },
        "inventory": {
          "moves": {
