@@ -473,6 +473,14 @@ const MOVED = [
  */
 const REQUEST_PATHS = [
   {
+    procedure: 'tenants.reopen',
+    file: 'procedures/reopen.ts',
+    name: 'rebuildPointers',
+    verdict: 'exempt',
+    reason:
+      'reads the ids and topics of events that wait, no payload and no record; its change logs itself',
+  },
+  {
     procedure: 'isolation.run',
     file: 'fleet/isolation.ts',
     name: 'probeIsolation',

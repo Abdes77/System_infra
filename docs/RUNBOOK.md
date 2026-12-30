@@ -153,7 +153,8 @@ refused (the sender may repeat them), an access to a mailbox, calendar or channe
 (the customer connects it again). An online step that ran in that time skipped the tenant, and `pnpm db:online` does
 not repeat a finished step: before you open a tenant that was closed during a release, look in this runbook how each
 step of that release is repaired for one tenant. The events that waited are sent again; when the server's log says
-`tenants.reopen_events_failed`, run `pnpm jobs:rebuild --tenant <id>`.
+`tenants.reopen_events_failed`, run `pnpm jobs:rebuild --tenant <id>`, and once more with `--staff` for the
+events of the staff jobs.
 
 ## Run migrations and online steps
 
