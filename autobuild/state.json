@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:49:43Z",
   "runner": "016VpDmp4CZjarB4QvfcVe9H",
   "lean": true,
-  "current": {
-    "id": "TS6BS14c",
-    "phase": "review",
-    "attempt": 3,
-    "base": "0a80da6fdd46fb5e62528b892bb98204c7ccfaee",
-    "issued": false,
-    "issued_at": "2026-12-30T04:31:46Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6BS01": {
       "status": "done",
@@ -199,8 +190,12 @@
       "review": "applied"
     },
     "TS6BS14c": {
-      "status": "todo",
-      "attempts": 3
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-30T04:44:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS6BS14d": {
       "status": "todo",
@@ -237,12 +232,5 @@
   "watchdog": "trig_01ETatC7oaAka9Kx1CdorHN3",
   "runner_started_at": "2026-12-22T21:49:45Z",
   "taken_over_at": "2026-12-29T12:18:06Z",
-  "last_failure": {
-    "id": "TS6BS14c",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The agent changed files it must not touch: autobuild/plan.json; autobuild/steps/ORCHESTRATOR_NOTES.md; autobuild/steps/TS6BS14d.md; autobuild/steps/TS6BS15.md; autobuild/steps/TS6BS16.md; autobuild/steps/ts6b-checks.mjs (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit aa153ee7f7149dfcab1f6a9bb117df9bc6220043 (git show aa153ee7f7149dfcab1f6a9bb117df9bc6220043:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-30T04:31:46Z"
-  }
+  "reason": "main is merged, the corrected plan files go back"
 }
