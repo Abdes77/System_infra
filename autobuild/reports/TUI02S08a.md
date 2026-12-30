@@ -43,3 +43,18 @@ Review items:
 - A role with 20 named actions on one type cannot take another; the draft refuses it with the store's general words (refusals are TUI02S08b).
 
 Skipped: none.
+
+## Checked again on 81db1c8f51
+
+The step's code is already in the branch (2b1bdfb15e, parts of 982a4d0f1d and 52325dd14d). Nothing outside `autobuild/` was changed now; `git diff 81db1c8f51 HEAD` lists only files under `autobuild/`.
+
+- GitHub: run 52748507493 (`ci`, run number 1516), head 81db1c8f51e5caed3f0b8d60512c2ff2a6bffadf, completed, `success` (read with `gh api`).
+- `pnpm test packages/builder/test/roles-editor`: 14 files passed, 480 tests passed.
+- Done when, builder tests: `git diff 2b1bdfb15e^ 81db1c8f51` shows no change to `model.test.ts` or the other tests of TUI02S07a named above. The whole `packages/builder` run rests on the GitHub run.
+- Done when, combinations: read `effective.test.ts`: 3 entries x 3 role tag rules x 3 type tag rules on a plain field, a computed field and the input of a computed field (81 cases), each compared with `expandTagRules` and `effectivePolicy`.
+- Done when, unknown keys and limit: read `tag-rules.test.tsx` and `named-actions.test.tsx`: deep equal with unknown actions, unknown tags and 20 rules; the 21st refused in words for role and type; `{ allow: false }` for `export` written and kept through every other edit.
+- Done when, copy: read the cases "of a role whose rules need a key" in `roles-editor.test.tsx` and `CopyRole.tsx`: both keys, each missing, tag rules of the whole role, named action by unit, portal role, key gone off meanwhile.
+- Done when, browser: read the added cases in `e2e/access-rules.spec.ts` (no phone in `records.list` nor in the list, `access.explain` says `export` not allowed, pictures `role-tags`, `role-export`) and `e2e/a11y/access.spec.ts`; the four pictures are in `autobuild/reports/TUI02-screens/`. Not run here (no browser runs); they rest on the GitHub run.
+- Done when, bundle: `bundle-report.json` does not exist in this tree, so `tui02-checks.mjs shell 1.5` was not run now; the figure above (340.82 kB, at most 342.25) is from the build of the step.
+- Done when, `Verify: GitHub` stands alone on its line above.
+- Interfaces: read `effective.ts`, `TagRules.tsx`, `NamedActions.tsx`, `CopyRole.tsx`; they do what the brief says.
