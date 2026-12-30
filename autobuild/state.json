@@ -4,15 +4,7 @@
   "started_at": "2026-12-23T21:20:39Z",
   "runner": "016VpDmnq3mEQTFeFkgjKumt",
   "lean": true,
-  "current": {
-    "id": "TUI19S15",
-    "phase": "rescue",
-    "attempt": 1,
-    "base": "b1e6959541ef82fdfcbc98c17ce246abe03be3d4",
-    "issued": false,
-    "issued_at": "2026-12-30T01:30:49Z",
-    "rescue_reason": "blocked_report"
-  },
+  "current": null,
   "steps": {
     "TUI19S01": {
       "status": "done",
@@ -182,6 +174,16 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TUI19S15a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "TUI19S15b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -199,13 +201,14 @@
     "TUI19S09",
     "TUI19S10b",
     "TUI19S10c",
+    "TUI19S14b",
     "TUI19S11",
     "TUI19S12",
     "TUI19S13a",
     "TUI19S13b",
     "TUI19S14",
-    "TUI19S14b",
-    "TUI19S15",
+    "TUI19S15a",
+    "TUI19S15b",
     "TUI19S16"
   ],
   "watchdog": "trig_011mHxC8xa3AKKFRzUtytaQ4",
