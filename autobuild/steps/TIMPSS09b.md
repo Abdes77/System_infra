@@ -6,7 +6,7 @@ A person starts a load, follows it and gets its report through the API; every at
 
 ## Read
 
-- autobuild/steps/_common.md, "The procedures, exactly"; autobuild/SPEC.md, the lines Q40.140, Q40.142, Q40.145 and KIMP1b; the design 4.3, 6; reports/TIMPSS05.md, TIMPSS08a.md, TIMPSS08.md, TIMPSS09.md
+- autobuild/steps/_common.md, "The procedures, exactly"; autobuild/SPEC.md, the lines Q40.140, Q40.142, Q40.145 and KIMP1b; the design 4.3, 6; reports/TIMPSS08a.review.md ("What S09b must know"), reports/TIMPSS05.md, TIMPSS08a.md, TIMPSS08.md, TIMPSS09.md
 - packages/server/src/procedures/intake/preview.ts, index.ts; packages/api-contract/src/contract/intake/preview.ts, index.ts; packages/intake-files/test/fixtures; packages/server/test/isolation/intake-cases/load.ts, report.ts
 
 ## Owns
@@ -20,7 +20,7 @@ A person starts a load, follows it and gets its report through the API; every at
 
 ## Interfaces
 
-- Thin handlers over `startLoad`, `reportOf` and `skippedPage`; the errors mapped as the other intake procedures do. `report.get` answers its run and totals through the filter of S09 (rights of now), with a test of a field hidden after the load. `report.skipped` hands out mass data: assistant class `never`.
+- Thin handlers over `startLoad`, `reportOf` and `skippedPage`; the errors mapped as the other intake procedures do, but `UnconfirmedError` is caught before `answered`, which drops its names (`missing`). They travel as optional data of an error that `load.start` alone declares in `load.ts` (the `reason` stays readable where every other `CONFLICT` has it); the shared error data and frozen clauses stay as they are. They are the source's own names: never in a log, an audit entry or an event. `load.start` goes through `changing`: `startLoad` itself refuses the support session only. `report.get` answers its run and totals through the filter of S09 (rights of now), with a test of a field hidden after the load. `report.skipped` hands out mass data: assistant class `never`.
 
 ## Done when
 
