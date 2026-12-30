@@ -1,0 +1,1230 @@
+WIP, not reviewed, gate still open: T16CS17 as its builder left it. Apply with: git apply autobuild/wip/T16CS17-open.patch
+
+diff --git a/autobuild/reports/T16CS17.md b/autobuild/reports/T16CS17.md
+new file mode 100644
+index 0000000000..594da5a36b
+--- /dev/null
++++ b/autobuild/reports/T16CS17.md
+@@ -0,0 +1,119 @@
++STATUS: DONE
++
++T16CS17, stock card speed at a million entries. The target is met with little room, and **not by the index made for it**: read "Deviations" first.
++
++T16C-KS4: p95 page 1 265.1 ms, page 21 257.6 ms at 1000000 entries, rt_stock_entry_card_idx not used; target 300 ms met
++
++## Done when
++
++**1. `pnpm perf:stock` exits 0, its line is here, and `erp_perf` holds no tenant of it afterwards.** Holds.
++`T16C_KS4_STEP=T16CS17 pnpm perf:stock`: exit 0, 2 min 45 s, on the quiet machine. It printed the line above, wrote one row to `docs/KPI_LOG.md`, and ended with "the tenant is removed". A count in `erp_perf` after all runs gave 0 tenants, 0 plans of the tool, and 0 rows in `rt_stock_entry`, `rt_stock_balance`, `record_index_v2` and `record_links`.
++
++**2. `pnpm test tools/perf/test` passes.** Exit 0, 11 files, 90 tests (19 of them new). The new file also passed alone.
++
++**3. typecheck, lint and check exit 0.** `node tools/verify.mjs --only typecheck`, `--only check`, `--only lint`: each exit 0. The tests and these three were run again after the orchestrator's six commits. No full `pnpm verify` was run; it is the orchestrator's.
++
++## Readings at full size
++
++The reading of a page is the slower of two members. 100 runs per page and member after a warm-up, ten cards in turn, every timed page compared with the ids a direct SQL query gives.
++
++| | Reading (1,000,000) p50 / p95 / max ms | Second run (999,999, a trial) p50 / p95 / max ms |
++| --- | --- | --- |
++| reads every entry, page 1 | 35.6 / 183.9 / 193.4 | 36 / 186.5 / 189.9 |
++| reads every entry, page 21 | 54.2 / 136 / 140.6 | 55 / 136.8 / 139.6 |
++| `warehouse` role, page 1 | 152.8 / **265.1** / 277.5 | 156.2 / **275.9** / 303 |
++| `warehouse` role, page 21 | 158.5 / **257.6** / 269.3 | 157.2 / **255.6** / 267.7 |
++
++The second run was not made because the first looked disturbed; it did not. It was needed to keep the tenant (`--entries 999999 --keep`) and read the plans without a second log row. It is a full-size measurement all the same, so it stands here.
++
++By the way the store found the page (p95, ms; first run / second run):
++
++| Way | reads every entry | `warehouse` role |
++| --- | --- | --- |
++| lookup (product with exactly 20,000 entries) | 118.3 / 120.4 | 263.3 / 279.2 |
++| walk, first size | 54.9 / 56.4 | not used |
++| walk, second size | 139.1 / 138.2 | 168.8 / 174.8 |
++| scan (no entry in the last 400 days) | 193.4 / 189.9 | **277.5 / 301.4** |
++
++A scan row is 10 runs and a lookup row 20, so their p95 is close to their maximum. **In the second run the slowest way alone was over 300 ms.** The KPI is met because it is taken over all ten cards, of which one is read this way.
++
++## Deviations:
++
++**1. The query plan does not use `rt_stock_entry_card_idx`. No timed page did, and the record store cannot use it for this list.**
++
++*Cause:* `packages/records/src/sql/compile.ts`, line 83: `const is = (sql) => ((${sql}) is true)`. Every comparison of a filter becomes `((r."product_id" = $2::uuid) is true)`. PostgreSQL does not match that form to an index column. The cause is in `packages/records`, which this step may not change, not in `packages/server/src/inventory/`. The brief asks for BLOCKED in that case; the orchestrator decided DONE when p95 is at most 300 ms, with this finding first.
++
++*Both plans*, same card (20,000 entries, none in the last 400 days), same tenant of 999,999 entries, client role, page 1:
++
++As the store writes the filter, 44.5 ms, 32,659 buffers for the ids:
++```
++Limit (actual time=42.504..43.384 rows=51)
++  -> Gather Merge (Workers Launched: 2)
++    -> Sort (top-N heapsort)  entry_date DESC NULLS LAST, id DESC NULLS LAST
++      -> Parallel Seq Scan on rt_stock_entry r_1 (rows=6667 loops=3)
++           Filter: ... ((product_id = '...') IS TRUE) AND ((warehouse_id = '...') IS TRUE) ...
++           Rows Removed by Filter: 326666
++Execution Time: 44.540 ms   (with the rows of the page)
++```
++The same id query by hand without `is true`, 0.19 ms on the first run and 0.05 ms on the second:
++```
++Limit (actual time=0.031..0.175 rows=51)
++  -> Index Scan using rt_stock_entry_card_idx on rt_stock_entry r
++       Index Cond: (tenant_id = ...) AND (product_id = '...') AND (warehouse_id = '...')
++Execution Time: 0.190 ms
++```
++
++*Where the time goes.* `product`, `warehouse` and `entry_date` are flagged `indexed` in the template, so the store tries the shared record index before it reads the table. On that card each attempt fails first (measured with EXPLAIN ANALYZE, which adds some time of its own):
++
++| Statement, page 1 | reads every entry | `warehouse` role |
++| --- | --- | --- |
++| lookup, or the probe of the role | 45 ms | 130 ms |
++| walk, first size | 14 ms | not run |
++| walk, second size | 101 ms | 110 ms |
++| whole table | 44.5 ms | 44.7 ms |
++
++So most of the slowest way is failed attempts, not the table read. (My first hand-back named the table read as the likely slowest part. That was wrong.)
++
++*How the slowest way grows.*
++- Measured: the whole-table statement took 9.3 ms at 100,000 entries and 44.5 ms at 999,999, about 4 ms more per 100,000 entries. The 100,000 figure was taken on the busier machine.
++- Reasoned, not measured: the lookup and walk attempts stop at fixed limits, so they stay about as they are; the table read grows in a straight line. The slowest way for the `warehouse` role is at 277 to 301 ms now, so it has no room left. The KPI's p95 has 25 to 35 ms, which that growth uses up at roughly 1.6 to 1.9 million entries.
++- Reasoned, not measured: the table is shared by all tenants of a database and a sequential scan reads all of it, so other tenants' entries can cost time too, until the planner prefers another index. The scan also used two extra worker processes; on a machine without spare processors it could take up to about three times as long, which alone would pass 300 ms.
++- With the card index the id query would hardly grow, but the failed attempts would still run first. Making the index usable alone therefore removes only the 45 ms; to be fast, the store must also choose it before the attempts.
++
++*Repair:* a step of its own in `packages/records`. Until then `rt_stock_entry_card_idx` costs writes and space and serves no list of the record store.
++
++**2. Two members instead of one.** One reads every entry; one has the `warehouse` role of design 4.6, built here because the template does not have it yet. The slower one is the reading.
++
++**3. Two special cards** among the ten: the 20,000-entry product and the card without recent entries. They make the reading slower, not faster.
++
++**4. An option the brief does not name:** `--entries <60000 to 1000000>`. Below 1,000,000 it writes no log row and gives no verdict.
++
++**5. `tools/perf/fleet-seed.ts`** got more than the `export`: its `main` now runs only when the file is the command, because importing it would have started the fleet seed.
++
++## What could flatter the reading
++
++- The tables are warm: seeded just before, one untimed turn over the cards. K3 is read warm too. A first read from disk is not in the numbers.
++- One client at a time, on a quiet machine, with parallel workers free.
++- The entries have random ids, as in the K3 seed; products, moves and warehouses exist as ids only. The list reads none of them.
++
++## Also tried
++
++- A run that fails (`TENANT_TX_LIMIT_MS=1`, 60,000 entries): exit 1, "not measured", no row, the tenant removed.
++- A tenant left by `--keep` was removed by the next start, both times it was tried.
++- The new test compares the seed's index entries and links with what `maintainIndexMany` and `syncLinksMany` write for the same entries: equal.
++
++## Use of existing code
++
++No search: nothing here is generic. Reused: `ensureDatabase`, `readingOf` (`writes.ts`), `recording` (`k3-scoped.ts`), `partOf` and `usePerfEnv` (`model.ts`), `logRow` and `stepTag` (`k3.mjs`), and the store's own `indexValueSql`.
++
++Skipped: none.
++
++## Output of the reading
++
++```
++perf:stock: 1000000 entries on 996 cards (82 s)
++T16C_KS4_RESULT {"entries":1000000,"cards":996,"smallestCard":20000,"page1P95Ms":265.1,"page21P95Ms":257.6,"pages":{"all, page 1":{"p50Ms":35.6,"p95Ms":183.9,"maxMs":193.4,"runs":100},"all, page 21":{"p50Ms":54.2,"p95Ms":136,"maxMs":140.6,"runs":100},"warehouse, page 1":{"p50Ms":152.8,"p95Ms":265.1,"maxMs":277.5,"runs":100},"warehouse, page 21":{"p50Ms":158.5,"p95Ms":257.6,"maxMs":269.3,"runs":100}},"byPath":{"lookup (all)":{"p50Ms":115.5,"p95Ms":118.3,"maxMs":118.5,"runs":20,"reads":["record_index_v2_p29_tenant_id_type_id_field_id_v_id_record__idx","rt_stock_entry_pkey"]},"scan (all)":{"p50Ms":183.9,"p95Ms":193.4,"maxMs":193.4,"runs":10,"reads":["rt_stock_entry_pkey","seq scan of rt_stock_entry"]},"walk1 (all)":{"p50Ms":38.9,"p95Ms":54.9,"maxMs":61,"runs":140,"reads":["record_index_v2_p29_tenant_id_type_id_field_id_v_date_recor_idx","rt_stock_entry_pkey"]},"walk2 (all)":{"p50Ms":133,"p95Ms":139.1,"maxMs":140.6,"runs":30,"reads":["record_index_v2_p29_tenant_id_type_id_field_id_v_date_recor_idx","rt_stock_entry_pkey"]},"lookup (warehouse)":{"p50Ms":253.8,"p95Ms":263.3,"maxMs":269.3,"runs":20,"reads":["record_index_v2_p29_tenant_id_type_id_field_id_v_id_record__idx","rt_stock_entry_pkey"]},"scan (warehouse)":{"p50Ms":265.1,"p95Ms":277.5,"maxMs":277.5,"runs":10,"reads":["rt_stock_entry_pkey","seq scan of rt_stock_entry"]},"walk2 (warehouse)":{"p50Ms":154.2,"p95Ms":168.8,"maxMs":185.2,"runs":170,"reads":["record_index_v2_p29_tenant_id_type_id_field_id_v_date_recor_idx","rt_stock_entry_pkey","rt_stock_entry_type_idx"]}}}
++T16C-KS4: p95 page 1 265.1 ms, page 21 257.6 ms at 1000000 entries, rt_stock_entry_card_idx not used; target 300 ms met
++perf:stock: the tenant is removed (162 s)
++exit 0
++```
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 8c18875446..be75df5339 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -16784,3 +16784,8 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - T16CS03: `packages/server/test/assistant/grounds.test.ts` read the records of the one record table and refused any type outside it; it now names the five stock types and reads their tables as well, so an answer that holds a stock row without naming it still fails.
+ - T16CS03: the CRM template has more than `DRAFT_OPS_MAX` (200) objects now, so three staff upgrade tests send their operations in slices, as `seedTemplate` and `crm-panels-upgrade.test.ts` do; the limit is unchanged.
+ - T16CS03: a plan of an import cannot name a `legalEntity` field (`PLAN_TYPES` of `packages/server/src/intake/targets.ts`), so the three `legal_entity` fields of stock are the only fields of the template that are no import target; `tools/seed/template-intake.test.ts` pins them.
++- T16CS17: the "member" of the reading is two members, and a page's reading is the slower one's: one who reads every entry, and one of the `warehouse` role of design 4.6 (`warehouse in [user.orgUnitsBelow]`, the financial fields hidden), because a read condition on units makes the store plan the list another way.
++- T16CS17: ten cards of 20,000 to 50,000 entries take turns. One is a product with exactly the entries a lookup of the record index takes (20,000), one has no entry of the last 400 days (so the walk over the newest entries finds nothing), because the store finds their pages another way; the result names each way with its own p95.
++- T16CS17: `pnpm perf:stock --entries <60000 to 1000000>` tries the tool with fewer entries; under 1,000,000 it writes no row in `docs/KPI_LOG.md` and gives no verdict. `tools/perf/fleet-seed.ts` runs its `main` only when it is the command itself, so `ensureDatabase` can be imported from it.
++- T16CS17: the tenant of the reading is in the split layout (its own `storage_state` row), whatever the default of `erp_perf` is, as K3 is read.
++- T16CS17: the stock card is never read by `rt_stock_entry_card_idx`: `compileExpr` (`packages/records/src/sql/compile.ts` line 83) writes every comparison as `((...) is true)`, which PostgreSQL cannot match to an index. The target is met without it (p95 265.1 and 257.6 ms of 300), with little room; the orchestrator decided that the step is DONE at that and that `packages/records` is not changed here. The repair needs a step of its own.
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index f169b45db7..340483c0c6 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -3272,3 +3272,4 @@ fails unless this table has a row for that KPI.
+ | 2026-12-24 | TIMPVMS08 | KIMP22 | 0 planted secrets found (2 planted) | target met; fake only: Microsoft was not called; the same run |
+ | 2026-12-24 | TIMPVMS08 | K6 | navigation p95 71.6 ms; shell 321.34 kB gzip | target met; visited p95 71.6 ms, hovered p95 47.9 ms; browser test e2e/perf/navigation.spec.ts |
+ | 2026-12-25 | TIMPVM | K6 | navigation p95 57.8 ms; shell 320.9 kB gzip | target met; visited p95 57.8 ms, hovered p95 31.3 ms; browser test e2e/perf/navigation.spec.ts |
++| 2026-12-30 | T16CS17 | T16C-KS4 | p95 page 1 265.1 ms, page 21 257.6 ms | target 300 ms met; 1000000 entries, 10 cards of at least 20000, the slower of two members; p95 by the way the page was found: lookup (all) 118.3 ms, scan (all) 193.4 ms, walk1 (all) 54.9 ms, walk2 (all) 139.1 ms, lookup (warehouse) 263.3 ms, scan (warehouse) 277.5 ms, walk2 (warehouse) 168.8 ms; rt_stock_entry_card_idx not used |
+diff --git a/package.json b/package.json
+index 069252c786..690214dccb 100644
+--- a/package.json
++++ b/package.json
+@@ -99,6 +99,7 @@
+     "staff:owner": "tsx tools/staff/owner.mjs",
+     "signin:rules": "tsx tools/signin/rules.ts",
+     "perf:writes": "tsx tools/perf/writes.ts",
++    "perf:stock": "tsx tools/perf/stock-ledger.ts",
+     "perf:csv": "tsx --tsconfig tsconfig.base.json tools/perf/csv.ts",
+     "perf:seed": "tsx tools/perf/seed.ts",
+     "perf:fleet-seed": "tsx tools/perf/fleet-seed.ts",
+diff --git a/tools/perf/fleet-seed.ts b/tools/perf/fleet-seed.ts
+index d665af1814..192c87aaf8 100644
+--- a/tools/perf/fleet-seed.ts
++++ b/tools/perf/fleet-seed.ts
+@@ -36,6 +36,7 @@ import { newId } from '../../packages/db/src/id.ts';
+ import { getTenantDb, platformApi } from '../../packages/db/src/index.ts';
+ import { connect } from '../../packages/db/src/migrate.ts';
+ import { psql } from '../db/lib.mjs';
++import { isMain } from '../kpi/lib.mjs';
+ import { connectSeed } from '../seed/connect.mjs';
+ import { seedTemplate, templatesDir } from '../seed/templates.mjs';
+ import { migratorUrl, usePerfEnv } from './model.ts';
+@@ -84,7 +85,7 @@ function run(cmd: string, args: string[]): void {
+ }
+ 
+ /** Creates `erp_perf` (owner erp_migrator) when it is missing, then migrates it. */
+-function ensureDatabase(): void {
++export function ensureDatabase(): void {
+   run('node', ['tools/db/ensure.mjs']);
+   const existing = psql('select datname from pg_database').split('\n');
+   if (!existing.includes('erp_perf')) {
+@@ -359,11 +360,13 @@ async function main(): Promise<void> {
+   }
+ }
+ 
+-try {
+-  await main();
+-  // The tenant database pools of `getTenantDb` stay open; the work is done.
+-  process.exit(0);
+-} catch (e) {
+-  console.error(`perf:fleet-seed: ${(e as Error).message}`);
+-  process.exit(1);
++if (isMain(import.meta.url)) {
++  try {
++    await main();
++    // The tenant database pools of `getTenantDb` stay open; the work is done.
++    process.exit(0);
++  } catch (e) {
++    console.error(`perf:fleet-seed: ${(e as Error).message}`);
++    process.exit(1);
++  }
+ }
+diff --git a/tools/perf/stock-ledger.ts b/tools/perf/stock-ledger.ts
+new file mode 100644
+index 0000000000..966589c106
+--- /dev/null
++++ b/tools/perf/stock-ledger.ts
+@@ -0,0 +1,689 @@
++// T16C-KS4, `pnpm perf:stock` (docs/design/part-16.md section 9): the speed of the stock card, the
++// ledger list of one product in one warehouse, newest first, with 1,000,000 entries in one tenant.
++// On database `erp_perf` (made and migrated when it is missing) it writes a tenant of its own with
++// set-based inserts: entries over 200 products and 5 warehouses, uneven, over three years, their
++// balances, and the index entries, state rows and links the record store would have written. Then it
++// times page 1 and page 21 (50 rows a page, by cursor) through the record store as the client role,
++// for two members: one who reads every entry, and one of the `warehouse` role of design 4.6 (a read
++// condition on the units, the financial fields hidden). The reading of a page is the slower one's.
++//
++// Ten cards of at least 20,000 entries take turns. Two of them are there because the store finds
++// their page another way: a product with exactly as many entries as a lookup takes, and a card
++// without an entry of the last year. `byPath` of the result shows each way on its own.
++//
++// It prints `T16C_KS4_RESULT {json}` and one readable line and appends one row to docs/KPI_LOG.md
++// (step tag `T16C_KS4_STEP`, else as tools/kpi/k3.mjs). Exit 1 when a page is over the target or
++// nothing was measured. The tenant is removed at the end, also after a failure, and its tables are
++// vacuumed, because K3 reads the same index and link tables; `--keep` leaves it, and the next run
++// removes what is left. The K3 data and its marker are not touched. `--entries <n>` tries the tool
++// with fewer entries: no row, no verdict.
++import { readFileSync } from 'node:fs';
++import { join } from 'node:path';
++import { performance } from 'node:perf_hooks';
++import type postgres from 'postgres';
++import { toSchemaView } from '../../packages/config/src/index.ts';
++import { newId } from '../../packages/db/src/id.ts';
++import { getTenantDb, type TenantDb } from '../../packages/db/src/index.ts';
++import { connect } from '../../packages/db/src/migrate.ts';
++import { type AccessPolicy, buildAccessPolicy } from '../../packages/permissions/src/index.ts';
++import type {
++  FieldDef,
++  ListQuery,
++  RecordStore,
++  RecordTypeDef,
++  SchemaView,
++} from '../../packages/records/src/index.ts';
++import {
++  createRecordStore,
++  indexPlanCounts,
++  recordIndexOff,
++  resetIndexPlanCounts,
++} from '../../packages/records/src/index.ts';
++import {
++  COLUMN_CAST,
++  type IndexColumn,
++  indexColumnOf,
++  indexValueSql,
++} from '../../packages/records/src/store/index-entries.ts';
++import { logRow, stepTag } from '../kpi/k3.mjs';
++import { isMain, repoRoot } from '../kpi/lib.mjs';
++import { ensureDatabase } from './fleet-seed.ts';
++import { recording, type Sent } from './k3-scoped.ts';
++import { migratorUrl, partOf, usePerfEnv } from './model.ts';
++import { readingOf } from './writes.ts';
++
++export const TARGET_MS = 300;
++export const ENTRIES = 1_000_000;
++export const PRODUCTS = 200;
++export const WAREHOUSES = 5;
++export const PAGE_SIZE = 50;
++/** The late page is page `CURSORS + 1`. */
++export const CURSORS = 20;
++export const RUNS = 100;
++/** The fewest entries `--entries` takes: every measured card must reach past page 21. */
++export const MIN_TRIAL = 60_000;
++const DAYS = 3 * 365;
++const SUBDOMAIN = 'stock-ks4';
++const PLAN = 'stock-ks4';
++
++/** The entries of the measured cards at `ENTRIES`; the first two are the special ones. */
++export const MEASURED = [
++  20_000, 20_000, 20_000, 21_000, 22_000, 25_000, 28_000, 32_000, 40_000, 50_000,
++] as const;
++
++export interface Card {
++  n: number;
++  product: string;
++  warehouse: string;
++  entries: number;
++  /** No entry of the last 400 days. */
++  quiet: boolean;
++  /** Minor units of one unit: every value of the card is its quantity times this. */
++  cost: number;
++  measured: boolean;
++}
++
++/**
++ * The cards of a tenant with `total` entries: `MEASURED` (scaled with `total`), one product each,
++ * and the rest over the other cards by falling weights. The product of the first measured card has
++ * no other card, so its entries are exactly those of the card.
++ */
++export function cardsFor(
++  total: number,
++  products: readonly string[],
++  warehouses: readonly string[],
++): Card[] {
++  const card = (p: number, w: number, entries: number, measured: boolean, quiet = false): Card => ({
++    n: p * warehouses.length + w,
++    product: products[p] as string,
++    warehouse: warehouses[w] as string,
++    entries,
++    quiet,
++    cost: 100 + ((p * 37) % 900),
++    measured,
++  });
++  const cards = MEASURED.map((size, p) =>
++    card(p, p % warehouses.length, Math.round((size * total) / ENTRIES), true, p === 1),
++  );
++  const rest: Card[] = [];
++  for (let w = 0; w < warehouses.length; w++) {
++    for (let p = 1; p < products.length; p++) {
++      if (p < MEASURED.length && p % warehouses.length === w) continue;
++      rest.push(card(p, w, 0, false));
++    }
++  }
++  const left = total - cards.reduce((n, c) => n + c.entries, 0);
++  const weights = rest.map((_, i) => 1 / (i + 20));
++  const sum = weights.reduce((a, b) => a + b, 0);
++  for (const [i, c] of rest.entries()) {
++    c.entries = Math.floor((left * (weights[i] as number)) / sum);
++  }
++  // What rounding left over goes to the first cards, one each.
++  const over = left - rest.reduce((n, c) => n + c.entries, 0);
++  for (const c of rest.slice(0, over)) c.entries += 1;
++  return [...cards, ...rest].filter((c) => c.entries > 0);
++}
++
++/** The types of the stock ledger as the CRM template brings them. */
++export function stockTypes(): SchemaView {
++  const objects = ['product', 'stock_move', 'stock_move_line', 'stock_entry', 'stock_balance'];
++  return toSchemaView({
++    objects: objects.flatMap(
++      (name) =>
++        JSON.parse(readFileSync(join(repoRoot, 'templates/crm/objects', `${name}.json`), 'utf8'))
++          .objects as LiveObject[],
++    ),
++  });
++}
++export const typeOf = (schema: SchemaView, key: string): RecordTypeDef => {
++  const type = schema.types.find((t) => t.key === key);
++  if (!type) throw new Error(`the template has no type ${key}`);
++  return type;
++};
++const fieldOf = (type: RecordTypeDef, key: string): FieldDef => {
++  const field = type.fields.find((f) => f.key === key);
++  if (!field) throw new Error(`the type ${type.key} has no field ${key}`);
++  return field;
++};
++
++/** The fields of the entry type the record index keeps, and those that get a link row. */
++export const indexedFields = (type: RecordTypeDef): FieldDef[] =>
++  type.fields.filter((f) => f.indexed === true && indexColumnOf(f) !== null);
++export const linkFields = (type: RecordTypeDef): FieldDef[] =>
++  type.fields.filter((f) => f.type === 'reference');
++
++// ---------- the seed ----------
++
++/** A repeatable whole number in [0, m) for entry `i` of card `n`. */
++const h = (salt: number, m: string | number, i = 'i'): string =>
++  `(abs(hashtextextended(n || ':' || ${i}, ${salt})) % ${m})::int`;
++
++/**
++ * The entries of the cards ($3) of the tenant ($1), type $2, legal entity $4. On each card a
++ * receipt is followed by an issue of at most its quantity, so no quantity falls below zero. They
++ * are written in the order of their days with the cards mixed, as postings are: the rows of one
++ * card stand far apart in the table.
++ */
++const ENTRY_SQL = `
++  with cards as (
++    select * from jsonb_to_recordset($3::text::jsonb)
++      as c(n int, product uuid, warehouse uuid, entries int, quiet boolean, cost int)
++  ), days as (
++    select c.*, i, current_date - case when c.quiet then 400 + ${h(1, DAYS - 400)}
++                                       else 1 + ${h(1, DAYS)} end as day
++      from cards c cross join lateral generate_series(1, c.entries) as g(i)
++  ), placed as (
++    select *, row_number() over (partition by n order by day, i) as k from days
++  ), received as (
++    select *, 5 + ${h(2, 40, '((k + 1) / 2)')} as got from placed
++  ), moved as (
++    select *, case when k % 2 = 1 then got else -1 - ${h(3, 'got', 'k')} end as qty from received
++  ), summed as (
++    select *, sum(qty) over (partition by n order by k rows unbounded preceding) as after,
++           ${h(4, 10, 'k')} as way from moved
++  ), posted as (
++    select *, row_number() over (order by day, ${h(5, 1_000_000, 'k')}, n, k) as seq from summed
++  )
++  insert into tenant.rt_stock_entry
++    (tenant_id, id, type_id, created_at, updated_at, move_id, line_id, legal_entity_id,
++     warehouse_id, product_id, entry_date, kind, reason, quantity, value, value_currency,
++     quantity_after, value_after, value_after_currency)
++  select $1::uuid, gen_random_uuid(), $2::uuid, day + time '12:00', day + time '12:00',
++         md5($1::text || ':' || seq / 8)::uuid, gen_random_uuid(), $4::uuid, warehouse, product, day,
++         case way when 0 then 'transfer' when 1 then 'count'
++                  else case when qty > 0 then 'receipt' else 'issue' end end,
++         case when way = 0 then null when way = 1 then 'count'
++              when qty > 0 then 'purchase' else 'sale' end,
++         qty, qty * cost::bigint, 'EUR', after, after * cost::bigint, 'EUR'
++    from posted order by seq`;
++
++/** The balance of each card of the tenant ($1), type $2: the sums of its entries. */
++const BALANCE_SQL = `
++  insert into tenant.rt_stock_balance
++    (tenant_id, id, type_id, warehouse_id, legal_entity_id, product_id, on_hand, value,
++     value_currency, average_cost, average_cost_currency, cost_rate, last_entry_at)
++  select $1::uuid, gen_random_uuid(), $2::uuid, e.warehouse_id, e.legal_entity_id, e.product_id,
++         sum(e.quantity), sum(e.value), 'EUR',
++         case when sum(e.quantity) > 0 then round(sum(e.value) / sum(e.quantity)) end,
++         case when sum(e.quantity) > 0 then 'EUR' end,
++         case when sum(e.quantity) > 0
++              then round(sum(e.value) / sum(e.quantity), 12)::numeric(33, 12)::text end,
++         max(e.created_at)
++    from tenant.rt_stock_entry e where e.tenant_id = $1::uuid
++   group by e.warehouse_id, e.legal_entity_id, e.product_id`;
++
++const VALUE_COLUMNS = Object.keys(COLUMN_CAST) as IndexColumn[];
++
++/** The index entries of one field of every live entry, with the store's own value expression. */
++function indexSql(type: RecordTypeDef, field: FieldDef): string {
++  const own = indexColumnOf(field);
++  const value = indexValueSql(type, field);
++  const values = VALUE_COLUMNS.map((c) => (c === own ? value : `null::${COLUMN_CAST[c]}`));
++  return `
++    insert into tenant.record_index_v2 (tenant_id, type_id, record_id, field_id, ${VALUE_COLUMNS.join(', ')})
++    select r.tenant_id, r.type_id, r.id, $2::uuid, ${values.join(', ')}
++      from tenant.${type.table} r
++     where r.tenant_id = $1::uuid and r.deleted_at is null and ${value} is not null`;
++}
++
++/** The link rows of one reference field of every entry (`syncLinks` of the record store). */
++const linkSql = (type: RecordTypeDef, field: FieldDef): string => `
++  insert into tenant.record_links (tenant_id, from_type_id, from_record_id, field_id, to_record_id)
++  select r.tenant_id, r.type_id, r.id, $2::uuid, r.${field.column}
++    from tenant.${type.table} r where r.tenant_id = $1::uuid and r.${field.column} is not null`;
++
++/**
++ * Writes the ledger of `cards` into the tenant, in the split layout: the entries, the balances,
++ * and for the entries what the record store keeps beside them. One transaction as the table owner.
++ */
++export async function fillLedger(
++  sql: postgres.Sql,
++  tenantId: string,
++  schema: SchemaView,
++  cards: readonly Card[],
++): Promise<void> {
++  const entry = typeOf(schema, 'stock_entry');
++  const balance = typeOf(schema, 'stock_balance');
++  await sql.begin(async (tx) => {
++    await tx.unsafe(
++      `select set_config('app.tenant_id', $1, true), set_config('work_mem', '256MB', true)`,
++      [tenantId],
++    );
++    await tx.unsafe(
++      `insert into tenant.storage_state (tenant_id, key, value) values ($1::uuid, 'records', 'split')
++       on conflict (tenant_id, key) do update set value = excluded.value`,
++      [tenantId],
++    );
++    await tx.unsafe(ENTRY_SQL, [tenantId, entry.id, JSON.stringify(cards), newId()]);
++    await tx.unsafe(BALANCE_SQL, [tenantId, balance.id]);
++    for (const f of indexedFields(entry)) await tx.unsafe(indexSql(entry, f), [tenantId, f.id]);
++    for (const f of linkFields(entry)) await tx.unsafe(linkSql(entry, f), [tenantId, f.id]);
++    await tx.unsafe(
++      `insert into tenant.record_index_fields (tenant_id, type_id, field_id, ready, ready_at)
++       select $1::uuid, $2::uuid, f.id, true, now() from unnest($3::uuid[]) as f(id)`,
++      [tenantId, entry.id, indexedFields(entry).map((f) => f.id) as never],
++    );
++  });
++}
++
++/** Runs `fn` in a transaction of the table owner with the tenant set. */
++const inTenant = <T>(
++  sql: postgres.Sql,
++  tenantId: string,
++  fn: (tx: postgres.TransactionSql) => Promise<T>,
++): Promise<T> =>
++  sql.begin(async (tx) => {
++    await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
++    return fn(tx);
++  }) as Promise<T>;
++
++const TABLES = [
++  'tenant.rt_stock_entry',
++  'tenant.rt_stock_balance',
++  'tenant.record_links',
++  'tenant.record_index_fields',
++  'tenant.storage_state',
++];
++
++/** The tables `fillLedger` writes; of the index only the part that holds the tenant. */
++async function filledTables(sql: postgres.Sql, tenantId: string): Promise<string[]> {
++  const part = await inTenant(sql, tenantId, (tx) =>
++    partOf(tx, 'tenant.record_index_v2', tenantId),
++  );
++  return part ? [...TABLES, part] : TABLES;
++}
++
++async function vacuum(sql: postgres.Sql, tables: readonly string[]): Promise<void> {
++  for (const table of tables) await sql.unsafe(`vacuum (analyze) ${table}`);
++}
++
++/** Refuses a ledger that is not the one asked for. */
++async function checkSeed(
++  sql: postgres.Sql,
++  tenantId: string,
++  entries: number,
++  type: RecordTypeDef,
++): Promise<void> {
++  const [row] = await inTenant(sql, tenantId, (tx) =>
++    tx.unsafe(
++      `with sums as (
++         select warehouse_id, product_id, count(*) as n, sum(quantity) as q, sum(value) as v
++           from tenant.rt_stock_entry where tenant_id = $1::uuid group by 1, 2
++       )
++       select (select sum(n) from sums)::int as entries,
++              (select count(*) from sums full join
++                 (select * from tenant.rt_stock_balance where tenant_id = $1::uuid) b
++                 using (warehouse_id, product_id)
++                where b.on_hand is distinct from sums.q or b.value is distinct from sums.v)::int as wrong,
++              (select count(*) from tenant.record_index_v2 where tenant_id = $1::uuid)::int as indexed`,
++      [tenantId],
++    ),
++  );
++  const indexed = entries * indexedFields(type).length;
++  if (row?.entries !== entries || row.wrong !== 0 || row.indexed !== indexed) {
++    throw new Error(`the seed is not whole: ${JSON.stringify(row)}`);
++  }
++}
++
++/** Removes the tenant of this tool, whole or half written; answers whether there was one. */
++async function removeTenant(sql: postgres.Sql): Promise<boolean> {
++  const [found] = await sql.unsafe<{ id: string }[]>(
++    'select id::text as id from platform.tenants where subdomain = $1',
++    [SUBDOMAIN],
++  );
++  if (found) {
++    const tables = await filledTables(sql, found.id);
++    await sql.begin(async (tx) => {
++      await tx.unsafe('select tenant_fn.purge_tenant($1::uuid)', [found.id]);
++      await tx.unsafe('delete from platform.tenants where id = $1::uuid', [found.id]);
++    });
++    await vacuum(sql, tables);
++  }
++  await sql.unsafe('delete from platform.plans where key = $1', [PLAN]);
++  return found !== undefined;
++}
++
++async function createTenant(sql: postgres.Sql): Promise<string> {
++  const id = newId();
++  await sql.begin(async (tx) => {
++    await tx.unsafe(`insert into platform.plans (key, name) values ($1, 'Stock card speed')`, [
++      PLAN,
++    ]);
++    const made = await tx.unsafe(
++      `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
++       select $1::uuid, 'Stock card speed', $2, 'active', d.region, d.id, $3
++         from platform.databases d where d.id = 'main' returning id`,
++      [id, SUBDOMAIN, PLAN],
++    );
++    if (made.length !== 1) throw new Error('erp_perf has no database "main"');
++  });
++  return id;
++}
++
++// ---------- the measurement ----------
++
++/** The two members: `all` reads every entry, `warehouse` is the role of design part 16, 4.6. */
++export const MEMBERS = ['all', 'warehouse'] as const;
++export type Member = (typeof MEMBERS)[number];
++
++export function memberPolicy(
++  type: RecordTypeDef,
++  member: Member,
++  userId: string,
++  units: readonly string[],
++): AccessPolicy {
++  const when = {
++    v: 1 as const,
++    root: {
++      op: 'in' as const,
++      left: { field: fieldOf(type, 'warehouse').id },
++      right: [{ var: 'user.orgUnitsBelow' }],
++    },
++  };
++  const hidden = type.fields.filter((f) => f.tags?.includes('financial'));
++  const rule =
++    member === 'all'
++      ? { read: { allow: true } }
++      : {
++          read: { allow: true, when },
++          fields: Object.fromEntries(hidden.map((f) => [f.id, 'hidden' as const])),
++        };
++  return buildAccessPolicy([{ id: newId(), grants: {}, rules: { [type.id]: rule } }], {
++    id: userId,
++    orgUnits: [...units],
++    orgUnitsBelow: [...units],
++  });
++}
++
++/** The list of one card: newest day first, then by id. */
++export function cardQuery(
++  type: RecordTypeDef,
++  card: Pick<Card, 'product' | 'warehouse'>,
++): ListQuery {
++  const is = (key: string, value: string) => ({
++    op: 'eq' as const,
++    left: { field: fieldOf(type, key).id },
++    right: { value },
++  });
++  return {
++    typeId: type.id,
++    filter: {
++      v: 1,
++      root: { op: 'and', args: [is('product', card.product), is('warehouse', card.warehouse)] },
++    },
++    sort: [
++      { field: fieldOf(type, 'entry_date').id, dir: 'desc' },
++      { field: 'id', dir: 'desc' },
++    ],
++    limit: PAGE_SIZE,
++  };
++}
++
++const PAGES = ['page 1', `page ${CURSORS + 1}`] as const;
++interface Timing {
++  member: Member;
++  page: string;
++  card: number;
++  ms: number;
++}
++export interface PageReading {
++  p50Ms: number;
++  p95Ms: number;
++  maxMs: number;
++  runs: number;
++}
++export const readingFor = (ms: number[]): PageReading => {
++  const { p50, p95 } = readingOf(ms);
++  return { p50Ms: p50, p95Ms: p95, maxMs: Math.round(Math.max(...ms) * 10) / 10, runs: ms.length };
++};
++
++export interface Result {
++  entries: number;
++  cards: number;
++  smallestCard: number;
++  page1P95Ms: number;
++  page21P95Ms: number;
++  /** `<member>, <page>`. */
++  pages: Record<string, PageReading>;
++  /** `<how the store found the page>`: every timing of it, and what its last plan reads. */
++  byPath: Record<string, PageReading & { reads: string[] }>;
++}
++
++/** The slower of the two members is the reading of a page. */
++export function pageP95(pages: Record<string, PageReading>, page: string): number {
++  const all = MEMBERS.map((m) => pages[`${m}, ${page}`]?.p95Ms ?? Number.NaN);
++  const worst = Math.max(...all);
++  if (Number.isNaN(worst)) throw new Error(`${page} was not measured for every member`);
++  return worst;
++}
++
++export const targetMet = (r: Pick<Result, 'page1P95Ms' | 'page21P95Ms'>): boolean =>
++  r.page1P95Ms <= TARGET_MS && r.page21P95Ms <= TARGET_MS;
++
++/** The index made for the stock card (migration 1602), and whether a timed page was read by it. */
++export const CARD_INDEX = 'rt_stock_entry_card_idx';
++export const usesCardIndex = (r: Pick<Result, 'byPath'>): boolean =>
++  Object.values(r.byPath).some((p) => p.reads.includes(CARD_INDEX));
++
++/** The KPI_LOG.md row of a result. */
++export function ks4Row(date: string, tag: string, r: Result): string {
++  const slowest = Object.entries(r.byPath).map(([path, p]) => `${path} ${p.p95Ms} ms`);
++  return (
++    `| ${date} | ${tag} | T16C-KS4 | p95 page 1 ${r.page1P95Ms} ms, page 21 ${r.page21P95Ms} ms | ` +
++    `target ${TARGET_MS} ms ${targetMet(r) ? 'met' : 'missed'}; ${r.entries} entries, ` +
++    `${MEASURED.length} cards of at least ${r.smallestCard}, the slower of two members; ` +
++    `p95 by the way the page was found: ${slowest.join(', ')}; ` +
++    `${CARD_INDEX} ${usesCardIndex(r) ? 'used' : 'not used'} |`
++  );
++}
++
++interface PlanNode {
++  'Node Type'?: string;
++  'Relation Name'?: string;
++  'Index Name'?: string;
++  Plans?: PlanNode[];
++}
++/** What a plan reads: the names of its indexes, and `seq scan of <table>` for a table read whole. */
++export function readsOf(node: PlanNode): string[] {
++  const own = node['Index Name']
++    ? [node['Index Name']]
++    : node['Node Type'] === 'Seq Scan'
++      ? [`seq scan of ${node['Relation Name']}`]
++      : [];
++  return [...new Set([...own, ...(node.Plans ?? []).flatMap(readsOf)])].sort();
++}
++
++/** How the store finds the page of `query`, and what the plan of its last statement reads. */
++async function wayOf(
++  db: TenantDb,
++  storeOn: (db: TenantDb) => RecordStore,
++  query: ListQuery,
++): Promise<{ path: string; reads: string[] }> {
++  const sent: Sent[] = [];
++  resetIndexPlanCounts();
++  await storeOn(recording(db, sent)).list(query);
++  const counts = indexPlanCounts();
++  const path = (['lookup', 'walk1', 'walk2', 'scan'] as const).find((p) => counts[p] > 0);
++  const last = sent.filter((s) => s.text.includes('rt_stock_entry')).at(-1);
++  if (!path || !last) throw new Error('the list sent no statement over the ledger');
++  const [row] = await db.read((tx) =>
++    tx.query<{ 'QUERY PLAN': unknown }>(`explain (format json) ${last.text}`, last.params),
++  );
++  const raw = row?.['QUERY PLAN'];
++  const plan = (typeof raw === 'string' ? JSON.parse(raw) : raw) as { Plan: PlanNode }[];
++  return { path, reads: plan.flatMap((p) => readsOf(p.Plan)) };
++}
++
++export async function measure(
++  tenantId: string,
++  schema: SchemaView,
++  cards: readonly Card[],
++  runs = RUNS,
++): Promise<Omit<Result, 'entries' | 'cards'>> {
++  const type = typeOf(schema, 'stock_entry');
++  const measured = cards.filter((c) => c.measured);
++  const units = [...new Set(cards.map((c) => c.warehouse))];
++  const db = getTenantDb(tenantId, 'client');
++  const stores = Object.fromEntries(
++    MEMBERS.map((member) => {
++      const userId = newId();
++      const policy = memberPolicy(type, member, userId, units);
++      const actor = { userId, staffId: null, requestId: 'perf-stock' };
++      return [member, (on: TenantDb) => createRecordStore({ db: on, schema, policy, actor })];
++    }),
++  ) as Record<Member, (on: TenantDb) => RecordStore>;
++
++  // The two queries of each card, and the ids each page must hold, read past the store.
++  const queries: ListQuery[][] = [];
++  const expected: string[][] = [];
++  for (const card of measured) {
++    const first = cardQuery(type, card);
++    let cursor: string | null = null;
++    for (let i = 0; i < CURSORS; i++) {
++      cursor = (await stores.all(db).list(cursor ? { ...first, cursor } : first)).nextCursor;
++      if (!cursor) throw new Error(`a card of ${card.entries} entries ends before page 21`);
++    }
++    queries.push([first, { ...first, cursor: cursor as string }]);
++    for (const offset of [0, CURSORS * PAGE_SIZE]) {
++      const rows = await db.read((tx) =>
++        tx.query<{ id: string }>(
++          `select id::text as id from tenant.rt_stock_entry
++            where tenant_id = $1::uuid and product_id = $2::uuid and warehouse_id = $3::uuid
++            order by entry_date desc, id desc limit $4 offset $5`,
++          [tenantId, card.product, card.warehouse, PAGE_SIZE, offset],
++        ),
++      );
++      expected.push(rows.map((r) => r.id));
++    }
++  }
++
++  const timings: Timing[] = [];
++  for (const member of MEMBERS) {
++    const store = stores[member](db);
++    for (const [p, page] of PAGES.entries()) {
++      // One turn over the cards warms up; every run is another card than the one before.
++      for (let i = -measured.length; i < runs; i++) {
++        const card = (i + measured.length) % measured.length;
++        const start = performance.now();
++        const { rows } = await store.list(queries[card]?.[p] as ListQuery);
++        const ms = performance.now() - start;
++        if (rows.map((r) => r.id).join() !== expected[card * 2 + p]?.join()) {
++          throw new Error(`${page} of card ${card} for member "${member}" has other rows`);
++        }
++        if (i >= 0) timings.push({ member, page, card, ms });
++      }
++    }
++  }
++
++  const byPath: Record<string, { ms: number[]; reads: Set<string> }> = {};
++  for (const member of MEMBERS) {
++    for (const [p, page] of PAGES.entries()) {
++      for (const card of measured.keys()) {
++        const way = await wayOf(db, stores[member], queries[card]?.[p] as ListQuery);
++        const name = `${way.path} (${member})`;
++        byPath[name] ??= { ms: [], reads: new Set() };
++        const entry = byPath[name];
++        for (const i of way.reads) entry.reads.add(i);
++        for (const t of timings) {
++          if (t.member === member && t.page === page && t.card === card) entry.ms.push(t.ms);
++        }
++      }
++    }
++  }
++  const pages: Record<string, PageReading> = {};
++  for (const member of MEMBERS) {
++    for (const page of PAGES) {
++      const of = timings.filter((t) => t.member === member && t.page === page);
++      pages[`${member}, ${page}`] = readingFor(of.map((t) => t.ms));
++    }
++  }
++  return {
++    smallestCard: Math.min(...measured.map((c) => c.entries)),
++    page1P95Ms: pageP95(pages, PAGES[0]),
++    page21P95Ms: pageP95(pages, PAGES[1]),
++    pages,
++    byPath: Object.fromEntries(
++      Object.entries(byPath).map(([k, v]) => [
++        k,
++        { ...readingFor(v.ms), reads: [...v.reads].sort() },
++      ]),
++    ),
++  };
++}
++
++export interface Options {
++  entries: number;
++  keep: boolean;
++}
++export function optionsOf(argv: readonly string[]): Options {
++  const out: Options = { entries: ENTRIES, keep: false };
++  for (let i = 0; i < argv.length; i++) {
++    if (argv[i] === '--keep') out.keep = true;
++    else if (argv[i] === '--entries' && /^[1-9]\d{0,6}$/.test(argv[i + 1] ?? '')) {
++      out.entries = Number(argv[++i]);
++    } else throw new Error('usage: pnpm perf:stock [--keep] [--entries <n>]');
++  }
++  if (out.entries < MIN_TRIAL || out.entries > ENTRIES) {
++    throw new Error(`--entries takes ${MIN_TRIAL} to ${ENTRIES}`);
++  }
++  return out;
++}
++
++/** Seeds, measures and removes; true when the target is met (or the run was a trial). */
++export async function main(options: Options): Promise<boolean> {
++  if (recordIndexOff()) throw new Error('RECORD_INDEX=off: the record index is switched off');
++  ensureDatabase();
++  usePerfEnv();
++  const sql = connect(migratorUrl());
++  const started = Date.now();
++  const say = (text: string) =>
++    console.error(`perf:stock: ${text} (${Math.round((Date.now() - started) / 1000)} s)`);
++  try {
++    if (await removeTenant(sql)) say('a tenant left by an earlier run is removed');
++    try {
++      const tenantId = await createTenant(sql);
++      const schema = stockTypes();
++      const ids = (n: number) => Array.from({ length: n }, () => newId());
++      const cards = cardsFor(options.entries, ids(PRODUCTS), ids(WAREHOUSES));
++      await fillLedger(sql, tenantId, schema, cards);
++      await vacuum(sql, await filledTables(sql, tenantId));
++      await checkSeed(sql, tenantId, options.entries, typeOf(schema, 'stock_entry'));
++      say(`${options.entries} entries on ${cards.length} cards`);
++      const result: Result = {
++        entries: options.entries,
++        cards: cards.length,
++        ...(await measure(tenantId, schema, cards)),
++      };
++      const readable = `T16C-KS4: p95 page 1 ${result.page1P95Ms} ms, page 21 ${result.page21P95Ms} ms at ${result.entries} entries, ${CARD_INDEX} ${usesCardIndex(result) ? 'used' : 'not used'}`;
++      if (options.entries !== ENTRIES) {
++        console.log(`T16C_KS4_TRIAL ${JSON.stringify(result)}`);
++        console.log(`${readable} (a trial: no reading)`);
++        return true;
++      }
++      const met = targetMet(result);
++      console.log(`T16C_KS4_RESULT ${JSON.stringify(result)}`);
++      console.log(`${readable}; target ${TARGET_MS} ms ${met ? 'met' : 'missed'}`);
++      const tag = stepTag(repoRoot, { ...process.env, K3_STEP: process.env.T16C_KS4_STEP });
++      logRow(repoRoot, ks4Row(new Date().toISOString().slice(0, 10), tag, result));
++      return met;
++    } finally {
++      if (options.keep) say(`the tenant ${SUBDOMAIN} is kept; the next run removes it`);
++      else {
++        await removeTenant(sql);
++        say('the tenant is removed');
++      }
++    }
++  } finally {
++    await sql.end({ timeout: 5 });
++  }
++}
++
++if (isMain(import.meta.url)) {
++  try {
++    // The pools of `getTenantDb` stay open: the process ends itself.
++    process.exit((await main(optionsOf(process.argv.slice(2)))) ? 0 : 1);
++  } catch (e) {
++    console.error(`T16C-KS4: not measured: ${(e as Error).message}`);
++    process.exit(1);
++  }
++}
+diff --git a/tools/perf/test/stock-ledger.test.ts b/tools/perf/test/stock-ledger.test.ts
+new file mode 100644
+index 0000000000..2650726fe2
+--- /dev/null
++++ b/tools/perf/test/stock-ledger.test.ts
+@@ -0,0 +1,326 @@
++// T16C-KS4, `pnpm perf:stock` (T16CS17): the cards of the seed, the options, the policies, the
++// reading and the log row; and, on a tenant of a few entries, that the seed's SQL writes what the
++// record store keeps beside an entry and that the measurement reads the pages it says.
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++import { newId } from '../../../packages/db/src/id.ts';
++import {
++  commitChange,
++  getTenantDb,
++  type TenantWriteTx,
++  type TestTenant,
++} from '../../../packages/db/src/index.ts';
++import { connect } from '../../../packages/db/src/migrate.ts';
++import {
++  closeConnections,
++  createTestTenant,
++  purgeTenant,
++  restoreProcessEnv,
++  withConn,
++} from '../../../packages/db/src/testing.ts';
++import { maintainIndexMany } from '../../../packages/records/src/store/index-entries.ts';
++import { syncLinksMany } from '../../../packages/records/src/store/links.ts';
++import {
++  CARD_INDEX,
++  type Card,
++  cardQuery,
++  cardsFor,
++  ENTRIES,
++  fillLedger,
++  indexedFields,
++  ks4Row,
++  linkFields,
++  MEASURED,
++  MIN_TRIAL,
++  measure,
++  memberPolicy,
++  optionsOf,
++  type PageReading,
++  PRODUCTS,
++  pageP95,
++  type Result,
++  readsOf,
++  stockTypes,
++  targetMet,
++  typeOf,
++  usesCardIndex,
++  WAREHOUSES,
++} from '../stock-ledger.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++const envBefore = vi.hoisted(() => {
++  vi.resetModules();
++  return { ...process.env };
++});
++afterAll(async () => {
++  restoreProcessEnv(envBefore);
++  await closeConnections();
++  vi.resetModules();
++});
++
++const ids = (n: number) => Array.from({ length: n }, () => newId());
++const schema = stockTypes();
++const type = typeOf(schema, 'stock_entry');
++
++describe('the cards of the seed', () => {
++  const cards = cardsFor(ENTRIES, ids(PRODUCTS), ids(WAREHOUSES));
++  const total = (of: Card[]) => of.reduce((n, c) => n + c.entries, 0);
++
++  it('holds 1,000,000 entries over 200 products and 5 warehouses, each card once', () => {
++    expect(total(cards)).toBe(1_000_000);
++    expect(new Set(cards.map((c) => c.product)).size).toBe(200);
++    expect(new Set(cards.map((c) => c.warehouse)).size).toBe(5);
++    expect(new Set(cards.map((c) => `${c.product} ${c.warehouse}`)).size).toBe(cards.length);
++    expect(new Set(cards.map((c) => c.n)).size).toBe(cards.length);
++  });
++
++  it('measures ten cards of at least 20,000 entries, and no other card is as large', () => {
++    const measured = cards.filter((c) => c.measured);
++    expect(measured.map((c) => c.entries)).toEqual([...MEASURED]);
++    expect(Math.min(...MEASURED)).toBe(20_000);
++    const rest = cards.filter((c) => !c.measured).map((c) => c.entries);
++    expect(Math.max(...rest)).toBeLessThan(20_000);
++    expect(Math.max(...rest)).toBeGreaterThan(20 * Math.min(...rest));
++  });
++
++  it('has one product of exactly a lookup and one card without a recent entry', () => {
++    const [lookup, quiet] = cards as [Card, Card];
++    expect(total(cards.filter((c) => c.product === lookup.product))).toBe(20_000);
++    expect(quiet.quiet).toBe(true);
++    expect(total(cards.filter((c) => c.product === quiet.product))).toBeGreaterThan(20_000);
++    expect(cards.filter((c) => c.quiet)).toHaveLength(1);
++  });
++
++  it('keeps its shape and its sum at the smallest trial, past page 21', () => {
++    const small = cardsFor(MIN_TRIAL, ids(PRODUCTS), ids(WAREHOUSES));
++    expect(total(small)).toBe(MIN_TRIAL);
++    const least = Math.min(...small.filter((c) => c.measured).map((c) => c.entries));
++    expect(least).toBeGreaterThan(21 * 50);
++  });
++});
++
++describe('options', () => {
++  it('measures a million entries and removes the tenant by default', () => {
++    expect(optionsOf([])).toEqual({ entries: 1_000_000, keep: false });
++    expect(optionsOf(['--keep', '--entries', '100000'])).toEqual({ entries: 100_000, keep: true });
++  });
++  it.each([['--entries'], ['--entries', '10'], ['--entries', '2000000'], ['--fast']])(
++    'refuses %s %s',
++    (...argv) => {
++      expect(() => optionsOf(argv)).toThrow(/usage|--entries takes/);
++    },
++  );
++});
++
++describe('the list and its two members', () => {
++  const units = ids(2);
++  it('filters product and warehouse, newest day first, then the id, 50 rows', () => {
++    const field = (key: string) => type.fields.find((f) => f.key === key)?.id;
++    const q = cardQuery(type, { product: 'p', warehouse: 'w' });
++    expect(q).toMatchObject({ typeId: type.id, limit: 50 });
++    expect(q.sort).toEqual([
++      { field: field('entry_date'), dir: 'desc' },
++      { field: 'id', dir: 'desc' },
++    ]);
++    expect(JSON.stringify(q.filter)).toContain(String(field('product')));
++    expect(JSON.stringify(q.filter)).toContain(String(field('warehouse')));
++  });
++  it('gives the warehouse role a condition on its units and hides the financial fields', () => {
++    const policy = memberPolicy(type, 'warehouse', newId(), units).types[type.id];
++    expect(policy?.read.allow).toBe(true);
++    for (const u of units) expect(JSON.stringify(policy?.read.when)).toContain(u);
++    const money = type.fields.filter((f) => f.type === 'money').map((f) => f.id);
++    expect(money).toHaveLength(2);
++    expect([...(policy?.hidden ?? [])].sort()).toEqual(money.sort());
++  });
++  it('lets the other member read every entry and write none', () => {
++    const policy = memberPolicy(type, 'all', newId(), units).types[type.id];
++    expect(policy?.read).toEqual({ allow: true });
++    expect(policy?.create.allow).toBe(false);
++  });
++});
++
++describe('the reading', () => {
++  const page = (p95Ms: number): PageReading => ({ p50Ms: 1, p95Ms, maxMs: p95Ms, runs: 100 });
++  const pages = {
++    'all, page 1': page(10),
++    'warehouse, page 1': page(30),
++    'all, page 21': page(300),
++    'warehouse, page 21': page(20),
++  };
++  const result: Result = {
++    entries: ENTRIES,
++    cards: 996,
++    smallestCard: 20_000,
++    page1P95Ms: pageP95(pages, 'page 1'),
++    page21P95Ms: pageP95(pages, 'page 21'),
++    pages,
++    byPath: { 'scan (all)': { ...page(300), reads: ['seq scan of rt_stock_entry'] } },
++  };
++  it('is the slower member of each page', () => {
++    expect([result.page1P95Ms, result.page21P95Ms]).toEqual([30, 300]);
++    expect(() => pageP95({ 'all, page 1': page(10) }, 'page 1')).toThrow(/not measured/);
++  });
++  it('meets the target at 300 ms and misses it over that on either page', () => {
++    expect(targetMet(result)).toBe(true);
++    expect(targetMet({ ...result, page21P95Ms: 300.1 })).toBe(false);
++    expect(targetMet({ ...result, page1P95Ms: 300.1 })).toBe(false);
++  });
++  it('is one row of the log under the id T16C-KS4', () => {
++    const row = ks4Row('2026-12-30', 'T16CS17', result);
++    expect(row).toMatch(
++      /^\| 2026-12-30 \| T16CS17 \| T16C-KS4 \| p95 page 1 30 ms, page 21 300 ms \| target 300 ms met;/,
++    );
++    expect(row).toContain(`${CARD_INDEX} not used |`);
++    expect(row.split('|')).toHaveLength(7);
++    expect(ks4Row('2026-12-30', 'x', { ...result, page1P95Ms: 301 })).toContain('300 ms missed');
++  });
++  it('names what a plan reads, at any depth', () => {
++    const reads = readsOf({
++      'Node Type': 'Limit',
++      Plans: [
++        { 'Node Type': 'Seq Scan', 'Relation Name': 'rt_stock_entry' },
++        { 'Node Type': 'Index Scan', 'Relation Name': 'x', 'Index Name': CARD_INDEX },
++        { 'Node Type': 'Sort', Plans: [{ 'Node Type': 'Index Scan', 'Index Name': CARD_INDEX }] },
++      ],
++    });
++    expect(reads).toEqual([CARD_INDEX, 'seq scan of rt_stock_entry']);
++    expect(usesCardIndex({ byPath: { walk1: { ...page(1), reads } } })).toBe(true);
++  });
++});
++
++describe('a small ledger in a tenant of its own', () => {
++  const [p1, p2, w1, w2] = ids(4) as [string, string, string, string];
++  const card = (n: number, product: string, warehouse: string, entries: number): Card => ({
++    n,
++    product,
++    warehouse,
++    entries,
++    quiet: n === 1,
++    cost: 125,
++    measured: n < 2,
++  });
++  const cards = [card(0, p1, w1, 1_100), card(1, p2, w2, 1_060), card(2, p1, w2, 41)];
++  const TOTAL = 2_201;
++  let tenant: TestTenant;
++
++  const read = <T extends object>(text: string): Promise<T[]> =>
++    withConn('migrator', 'tenant', async (c) => {
++      await c.query('begin');
++      try {
++        await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant.tenantId]);
++        return (await c.query(text)) as T[];
++      } finally {
++        await c.query('rollback');
++      }
++    });
++
++  beforeAll(async () => {
++    tenant = await createTestTenant();
++    const sql = connect(String(process.env.MIGRATOR_TENANT_DATABASE_URL));
++    try {
++      await fillLedger(sql, tenant.tenantId, schema, cards);
++    } finally {
++      await sql.end({ timeout: 5 });
++    }
++  });
++  afterAll(async () => {
++    await purgeTenant(tenant.tenantId);
++  });
++
++  it('writes balances that are the sums and the last state of their entries', async () => {
++    const rows = await read<Record<string, unknown>>(`
++      with e as (
++        select *, sum(quantity) over w as q, sum(value) over w as v,
++               row_number() over (partition by product_id, warehouse_id
++                                  order by entry_date desc, quantity_after desc) as back
++          from tenant.rt_stock_entry
++        window w as (partition by product_id, warehouse_id)
++      )
++      select b.product_id::text as product, b.warehouse_id::text as warehouse,
++             count(e.*)::int as entries, min(e.quantity_after)::float8 as least,
++             bool_and(b.on_hand = e.q and b.value = e.v) as sums,
++             bool_or(e.quantity_after = b.on_hand and e.value_after = b.value) as last,
++             bool_and(e.value = e.quantity * 125 and e.value_after = e.quantity_after * 125) as valued,
++             (current_date - max(e.entry_date))::int as newest,
++             (current_date - min(e.entry_date))::int as oldest
++        from tenant.rt_stock_balance b
++        join e on e.product_id = b.product_id and e.warehouse_id = b.warehouse_id
++       group by b.product_id, b.warehouse_id`);
++    expect(rows).toHaveLength(cards.length);
++    for (const c of cards) {
++      const row = rows.find((r) => r.product === c.product && r.warehouse === c.warehouse);
++      expect(row).toMatchObject({ entries: c.entries, sums: true, last: true, valued: true });
++      expect(Number(row?.least)).toBeGreaterThanOrEqual(0);
++      expect(Number(row?.newest)).toBeGreaterThanOrEqual(c.quiet ? 400 : 1);
++      expect(Number(row?.oldest)).toBeLessThanOrEqual(3 * 365);
++    }
++  });
++
++  it('writes the index entries, links and state rows the record store writes', async () => {
++    const INDEX = `select record_id::text, field_id::text, v_num::text, v_date::text, v_time::text,
++        v_text, v_id::text from tenant.record_index_v2 order by record_id, field_id`;
++    const LINKS = `select from_type_id::text, from_record_id::text, field_id::text,
++        to_record_id::text from tenant.record_links order by from_record_id, field_id, to_record_id`;
++    const seeded = { index: await read(INDEX), links: await read(LINKS) };
++    expect(indexedFields(type).map((f) => f.key)).toEqual([
++      'move',
++      'warehouse',
++      'product',
++      'entry_date',
++    ]);
++    expect(seeded.index).toHaveLength(TOTAL * 4);
++    expect(seeded.links).toHaveLength(TOTAL * 3);
++    const ready = await read<{ field_id: string }>(
++      `select field_id::text from tenant.record_index_fields where ready`,
++    );
++    expect(ready.map((r) => r.field_id).sort()).toEqual(
++      indexedFields(type)
++        .map((f) => f.id)
++        .sort(),
++    );
++
++    const columns = linkFields(type).map((f) => `${f.column}::text as "${f.id}"`);
++    const rows = await read<Record<string, string>>(
++      `select id::text as id, ${columns.join(', ')} from tenant.rt_stock_entry`,
++    );
++    const written = rows.map(({ id, ...values }) => ({
++      id: id as string,
++      changes: Object.fromEntries(Object.entries(values).map(([f, to]) => [f, [null, to]])),
++    }));
++    await commitChange(getTenantDb(tenant.tenantId, 'client'), {
++      actor: { userId: null, staffId: null, requestId: 'test.stock-ledger' },
++      action: 'test.stock_ledger',
++      object: { kind: 'test', id: type.id },
++      authorize: async () => {},
++      validate: async () => {},
++      apply: async (tx: TenantWriteTx) => {
++        await tx.query('delete from tenant.record_index_v2 where tenant_id = $1', [tx.tenantId]);
++        await tx.query('delete from tenant.record_links where tenant_id = $1', [tx.tenantId]);
++        await maintainIndexMany(
++          tx,
++          type,
++          rows.map((r) => r.id as string),
++        );
++        await syncLinksMany(tx, type, written as Parameters<typeof syncLinksMany>[2]);
++      },
++      audit: () => ({}),
++      events: () => [{ topic: 'test.stock_ledger', payload: {} }],
++    });
++    expect(await read(INDEX)).toEqual(seeded.index);
++    expect(await read(LINKS)).toEqual(seeded.links);
++  });
++
++  it('times both pages of every measured card for both members', async () => {
++    const r = await measure(tenant.tenantId, schema, cards, 4);
++    expect(r.smallestCard).toBe(1_060);
++    expect(Object.keys(r.pages).sort()).toEqual([
++      'all, page 1',
++      'all, page 21',
++      'warehouse, page 1',
++      'warehouse, page 21',
++    ]);
++    for (const p of Object.values(r.pages)) expect(p).toMatchObject({ runs: 4 });
++    expect(Object.values(r.byPath).reduce((n, p) => n + p.runs, 0)).toBe(16);
++    expect(Object.values(r.byPath).every((p) => p.reads.length > 0)).toBe(true);
++  });
++});
