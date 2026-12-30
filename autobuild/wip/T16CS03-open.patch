@@ -68,6 +68,2423 @@ index 0000000000..409d7cefc2
 +## Skipped:
 +
 +None.
+diff --git a/autobuild/wip/T16CS03-open.patch b/autobuild/wip/T16CS03-open.patch
+deleted file mode 100644
+index 03cdf6ded6..0000000000
+--- a/autobuild/wip/T16CS03-open.patch
++++ /dev/null
+@@ -1,2411 +0,0 @@
+-WIP, not reviewed, gate still open: T16CS03 as its builder left it. Apply with: git apply autobuild/wip/T16CS03-open.patch
+-
+-diff --git a/autobuild/reports/T16CS03.md b/autobuild/reports/T16CS03.md
+-new file mode 100644
+-index 0000000000..409d7cefc2
+---- /dev/null
+-+++ b/autobuild/reports/T16CS03.md
+-@@ -0,0 +1,62 @@
+-+STATUS: DONE
+-+
+-+# T16CS03: template types of stock and the product's standard cost
+-+
+-+The CRM template has `stock_move`, `stock_move_line`, `stock_entry`, `stock_balance` and `stock_reorder` on their
+-+tables, and `product.standard_cost`, hidden from `sales` and `viewer`. `admin` reads the five types; no other role
+-+names them. No full `pnpm verify` was run (gate point 2), and no browser suite.
+-+
+-+## Done when
+-+
+-+1. `pnpm test packages/server/test/{crm-template,crm-template-reach}.test.ts
+-+   packages/server/test/procedures/audit.test.ts packages/config/test packages/server-admin/test/crm-upgrade.test.ts
+-+   tools/seed`: exit 0, `Test Files 97 passed (97)`, `Tests 2310 passed (2310)`.
+-+2. `pnpm seed:templates`: `seed:templates crm: published version 1` (the local database had no version yet); run
+-+   again: `unchanged at version 1`.
+-+3. `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each.
+-+
+-+What `crm-template.test.ts` holds: key, type, column, `required` and `indexed` of all 61 stock fields; every registry
+-+column mapped; the exact set of `financial` fields; `onDelete` of all eight references; options and defaults; the
+-+role rules; a draft made without a legal entity (a receipt of today, no number); `stackIssues` empty.
+-+
+-+## Further proof
+-+
+-+- Faults planted in the template, each caught by `crm-template.test.ts` and taken out again: `value_after` without
+-+  its tag, `stock_entry.line` without `onDelete`, `standard_cost` visible to `sales`, `legal_entity` not required.
+-+  Afterwards the file passed alone, twice in a row.
+-+- The test files that use the template directly or through a helper (without `*.slow.test.ts` and `e2e`), in two runs:
+-+  372 passed and 2 skipped of 374; then 341 passed, 2 skipped and 1 failed of 344. The failure was
+-+  `assistant/grounds.test.ts`, caused by this step and corrected (below). The skips are not from this step: I added none.
+-+- `pnpm seed` on the local dev database ran to its end. `pnpm seed --target e2e` did not run: `erp_e2e` does not exist here.
+-+
+-+## Tests outside the brief's list that this step made fail
+-+
+-+- `packages/server/test/device/open.test.ts` expected no field kept off the device. The platform keeps every tagged
+-+  field off it, so the test now pins the ten `financial` fields.
+-+- `packages/server/test/assistant/grounds.test.ts` refused any type outside the one record table. It now pins the five
+-+  types and reads their tables too, so its search for unnamed records covers them.
+-+- `crm-upgrade.test.ts`, `crm-upgrade-today.test.ts`, `crm-upgrade-quote-lines.test.ts`: the template has more than
+-+  200 objects now, the most one `templates.draftApply` takes, so they send slices. The limit is unchanged.
+-+
+-+Test titles changed, because the old text was no longer true:
+-+
+-+- `templates.test.ts`: "crm has the eighteen record types, json storage but for the stock types, and three roles"
+-+- `template-intake.test.ts`: "loader: every type and field of the template is a target; only a legal entity is left out"
+-+- `crm-seed.test.ts`: "leaves the four demo types as they are, gives a type on a table none and every other its ten"
+-+- `inbox-demo.test.ts`: "makes nothing more, and the four types hold the demo only beside ten of every other json type"
+-+- `crm-template.test.ts`: "lets admin do all, sales and viewer only read; viewer gets no unit price, neither a cost"
+-+
+-+## Deviations:
+-+
+-+- `tools/seed/index.mjs`, not under "Owns": the generic seed skips types with `storage: 'table'`. It gives no value for
+-+  the required warehouse, and `admin` may only read these types, so `pnpm seed` would stop on them.
+-+- `required` on `stock_entry` and `stock_balance` follows the design (none), not the test schema `stockSchema()`, which
+-+  marks `warehouse` and `product`. Only the system writes these rows.
+-+- Rule 14: nothing was searched; the step is platform-specific template content.
+-+
+-+For the steps that follow: rows of `product`, `stock_move`, `stock_move_line`, `stock_entry` and `stock_balance`
+-+reach a device without their `financial` fields, for `admin` too.
+-+
+-+## Skipped:
+-+
+-+None.
+-diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+-index 465e37bf88..8c18875446 100644
+---- a/docs/DECISIONS.md
+-+++ b/docs/DECISIONS.md
+-@@ -16777,3 +16777,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+- - T16CS02b: `required` of `TypedColumnDef` is a fact about the table, read by `triggers.test.ts` alone; the store and `schemaIssues` do not look at it. A system write that leaves such a column out ends in the database's 23502, a fault of the code.
+- - T16CS02b: the raw rows of moves (`draftMove`, `draftMoveLine`, `closedMove`, `postMoveOutcome`, `stockRow`) stand in `packages/db/test/documents/stock-support.ts`, because the guard test of `@erp/db` needs them too; `packages/records/test/documents/stock-support.ts` hands them on beside `stockSchema()`.
+- - T16CS02b: `rt_stock_move_posted_idx` stands in 1601 itself, built in its transaction, not in a file of its own with `concurrently` as 1518: the table is new and empty there.
+-+- T16CS03: `required` follows the tables of design 3.1 word for word, with the one exception the brief names (`legal_entity` of the move): the fields of `stock_entry` and `stock_balance` whose columns are `not null` are not `required`, because only the system writes them; `stockSchema()` in `packages/records/test/documents/stock-support.ts` marks `warehouse` and `product` there and stays as it is.
+-+- T16CS03: `standard_cost` stands last on the product (order 90) and `given_value` last on the line; no screen shows them yet, so TUI13 decides where they stand on a form. The types are called Stock move, Stock move line, Stock entry, Stock balance and Reorder rule.
+-+- T16CS03: the generic seed (`fillRecords` of `tools/seed/index.mjs`) makes no record of a type with `storage: 'table'`: a move needs a warehouse unit, entries and balances are the system's, and `admin` only reads them in this step. Without this `pnpm seed`, and with it every browser run, stops on the first of them.
+-+- T16CS03: `device.open` keeps every tagged field off the device, so `standard_cost` and the nine costs and values of stock are named in `offDevice` for `admin`; `packages/server/test/device/open.test.ts` pins exactly these instead of none.
+-+- T16CS03: `packages/server/test/assistant/grounds.test.ts` read the records of the one record table and refused any type outside it; it now names the five stock types and reads their tables as well, so an answer that holds a stock row without naming it still fails.
+-+- T16CS03: the CRM template has more than `DRAFT_OPS_MAX` (200) objects now, so three staff upgrade tests send their operations in slices, as `seedTemplate` and `crm-panels-upgrade.test.ts` do; the limit is unchanged.
+-+- T16CS03: a plan of an import cannot name a `legalEntity` field (`PLAN_TYPES` of `packages/server/src/intake/targets.ts`), so the three `legal_entity` fields of stock are the only fields of the template that are no import target; `tools/seed/template-intake.test.ts` pins them.
+-diff --git a/packages/config/test/format/field-options.test.ts b/packages/config/test/format/field-options.test.ts
+-index b1f0a1bcbd..8ef52b81b8 100644
+---- a/packages/config/test/format/field-options.test.ts
+-+++ b/packages/config/test/format/field-options.test.ts
+-@@ -245,6 +245,16 @@ describe('existing documents', () => {
+-       '0190f200-0000-7000-8000-000000036201': 'cascade',
+-       // A quote line goes with its quote (step T10DS01, design part 10, 4.5).
+-       '0190f200-0000-7000-8000-000000011701': 'cascade',
+-+      // The stock types (step T16CS03, design part 16, 3.1): lines go with their draft, reorder
+-+      // rules with their product; what a posted row names is never deleted.
+-+      '01a2c4de-6ad7-72dd-91bc-c391b1651ba8': 'block', // stock_move.reverses
+-+      '01a2c4de-6ad9-734d-9c29-bb5d18ae88d4': 'cascade', // stock_move_line.move
+-+      '01a2c4de-6ad9-734f-beae-e9361eaf1acc': 'block', // stock_move_line.product
+-+      '01a2c4de-6ad9-735a-acf2-22004a1d5b3e': 'block', // stock_entry.move
+-+      '01a2c4de-6ad9-735b-8631-bab4446d64fa': 'block', // stock_entry.line
+-+      '01a2c4de-6ad9-735e-9f4a-b43925a2deca': 'block', // stock_entry.product
+-+      '01a2c4de-6ada-70e0-8206-6e38abfeaed2': 'block', // stock_balance.product
+-+      '01a2c4de-6ada-70e9-99b7-5d7e30a3ba47': 'cascade', // stock_reorder.product
+-     },
+-   };
+-   // The number patterns a document sets on purpose: the CRM quote's number (step T10DS01).
+-diff --git a/packages/config/test/integration/crm-roles.test.ts b/packages/config/test/integration/crm-roles.test.ts
+-index 7ba5b5744e..bef3574206 100644
+---- a/packages/config/test/integration/crm-roles.test.ts
+-+++ b/packages/config/test/integration/crm-roles.test.ts
+-@@ -94,6 +94,11 @@ describe('a tenant pinned to the seeded crm template', () => {
+-       'quote',
+-       'quote_line',
+-       'schedule_booking',
+-+      'stock_balance',
+-+      'stock_entry',
+-+      'stock_move',
+-+      'stock_move_line',
+-+      'stock_reorder',
+-       'task',
+-     ]);
+-     const deal = dealOf(config);
+-diff --git a/packages/config/test/templates/crm-product-upgrade.test.ts b/packages/config/test/templates/crm-product-upgrade.test.ts
+-index 341fa17ffd..ccce3db48d 100644
+---- a/packages/config/test/templates/crm-product-upgrade.test.ts
+-+++ b/packages/config/test/templates/crm-product-upgrade.test.ts
+-@@ -33,9 +33,20 @@ const find = (kind: ConfigObject['kind'], key: string, typeId?: string): ConfigO
+- };
+- const PRODUCT = find('record_type', 'product').id;
+- const COMPANY = find('record_type', 'company').id;
+-+/** The stock types (step T16CS03) refer to products, so a CRM without products has none of them. */
+-+const STOCK_FIELDS = {
+-+  stock_balance: 10,
+-+  stock_entry: 15,
+-+  stock_move: 18,
+-+  stock_move_line: 13,
+-+  stock_reorder: 5,
+-+};
+-+const STOCK = Object.keys(STOCK_FIELDS).map((key) => find('record_type', key).id);
+-+const NEW_TYPES = [PRODUCT, ...STOCK];
+- const VIEWER = find('role', 'viewer').id;
+- const PHONE = find('field', 'phone', COMPANY).id;
+- const UNIT_PRICE = find('field', 'unit_price', PRODUCT).id;
+-+const STANDARD_COST = find('field', 'standard_cost', PRODUCT).id;
+- const COMPANY_FIELDS = [
+-   'vat_number',
+-   'registration_number',
+-@@ -51,10 +62,15 @@ interface Rules {
+-   rules: Record<string, { read?: unknown; fields?: Record<string, string> }>;
+- }
+- 
+--/** The CRM document as it was before this step. */
+-+/** The CRM document as it was before this step, and so before the stock types too. */
+- function withoutProduct(doc: ConfigDoc): ConfigDoc {
+-   const objects = doc.objects
+--    .filter((o) => o.id !== PRODUCT && typeIdOf(o) !== PRODUCT && !NEW_FIELDS.includes(o.id))
+-+    .filter(
+-+      (o) =>
+-+        !NEW_TYPES.includes(o.id) &&
+-+        !NEW_TYPES.includes(typeIdOf(o) ?? '') &&
+-+        !NEW_FIELDS.includes(o.id),
+-+    )
+-     .map((o) => {
+-       if (o.id === COMPANY) {
+-         const { rules: _rules, ...body } = o.body as Record<string, unknown>;
+-@@ -62,7 +78,9 @@ function withoutProduct(doc: ConfigDoc): ConfigDoc {
+-       }
+-       if (o.kind !== 'role') return o;
+-       const body = o.body as Rules;
+--      const rules = Object.fromEntries(Object.entries(body.rules).filter(([id]) => id !== PRODUCT));
+-+      const rules = Object.fromEntries(
+-+        Object.entries(body.rules).filter(([id]) => !NEW_TYPES.includes(id)),
+-+      );
+-       return { ...o, body: { ...body, rules } } as ConfigObject;
+-     });
+-   return { ...doc, objects };
+-@@ -133,12 +151,17 @@ describe('the CRM upgrade that brings products and the invoicing fields of a com
+-     const plan = planUpgrade(current, target);
+-     expect(plan.issues).toEqual([]);
+-     const added = plan.items.filter((i) => i.change === 'added');
+--    expect(added.filter((i) => i.kind === 'record_type').map((i) => i.key)).toEqual(['product']);
+-+    expect(
+-+      added
+-+        .filter((i) => i.kind === 'record_type')
+-+        .map((i) => i.key)
+-+        .sort(),
+-+    ).toEqual(['product', ...Object.keys(STOCK_FIELDS)]);
+-     expect(added.filter((i) => i.kind === 'field').map((i) => i.key)).toEqual(
+-       expect.arrayContaining(COMPANY_FIELDS),
+-     );
+--    // Eight fields of `product` and seven of `company`.
+--    expect(added).toHaveLength(1 + 8 + 7);
+-+    // Nine fields of `product`, seven of `company` and those of the five stock types.
+-+    expect(added).toHaveLength(1 + 9 + 7 + 5 + (10 + 15 + 18 + 13 + 5));
+-     expect(
+-       plan.items
+-         .filter((i) => i.change !== 'added')
+-@@ -157,14 +180,33 @@ describe('the CRM upgrade that brings products and the invoicing fields of a com
+-     expect(company.rules).toEqual(
+-       (find('record_type', 'company').body as { rules?: unknown[] }).rules,
+-     );
+--    expect(live.filter((o) => o.kind === 'field' && typeIdOf(o) === PRODUCT)).toHaveLength(8);
+-+    expect(live.filter((o) => o.kind === 'field' && typeIdOf(o) === PRODUCT)).toHaveLength(9);
+-+    for (const [key, count] of Object.entries(STOCK_FIELDS)) {
+-+      const { id } = find('record_type', key);
+-+      expect(
+-+        live.filter((o) => o.kind === 'field' && typeIdOf(o) === id),
+-+        key,
+-+      ).toHaveLength(count);
+-+    }
+-     expect(live.find((o) => o.id === source)?.key).toBe('x_source');
+-     const { rules } = (live.find((o) => o.id === VIEWER) as ConfigObject).body as Rules;
+-     expect(rules[COMPANY]?.fields).toEqual({ [PHONE]: 'hidden' });
+-     expect(rules[PRODUCT]).toEqual({
+-       read: { allow: true },
+--      fields: { [UNIT_PRICE]: 'hidden' },
+-+      fields: { [UNIT_PRICE]: 'hidden', [STANDARD_COST]: 'hidden' },
+-+    });
+-+    // The cost of a product comes hidden for every role but `admin`, and the stock types for no one else.
+-+    const rulesOf = (key: string) =>
+-+      (live.find((o) => o.id === find('role', key).id) as ConfigObject).body as Rules;
+-+    expect(rulesOf('sales').rules[PRODUCT]).toEqual({
+-+      read: { allow: true },
+-+      fields: { [STANDARD_COST]: 'hidden' },
+-     });
+-+    for (const id of STOCK) {
+-+      expect(rulesOf('admin').rules[id]).toEqual({ read: { allow: true } });
+-+      expect(rulesOf('sales').rules).not.toHaveProperty(id);
+-+      expect(rules).not.toHaveProperty(id);
+-+    }
+-   });
+- 
+-   it('refuses a tenant the bare keys, so its own country and VAT number stand beside', () => {
+-diff --git a/packages/config/test/templates/templates.test.ts b/packages/config/test/templates/templates.test.ts
+-index dbf608da95..b282f7dcef 100644
+---- a/packages/config/test/templates/templates.test.ts
+-+++ b/packages/config/test/templates/templates.test.ts
+-@@ -215,7 +215,7 @@ describe('templates', () => {
+-     ]);
+-   });
+- 
+--  it('crm has the thirteen record types, json storage, and three roles', () => {
+-+  it('crm has the eighteen record types, json storage but for the stock types, and three roles', () => {
+-     const t = readTemplate(folders.find((f) => f.endsWith('/crm')) as string);
+-     const doc = parseConfigDoc(t.doc);
+-     const types = doc.objects.filter((o) => o.kind === 'record_type');
+-@@ -232,9 +232,27 @@ describe('templates', () => {
+-       'quote',
+-       'quote_line',
+-       'schedule_booking',
+-+      'stock_balance',
+-+      'stock_entry',
+-+      'stock_move',
+-+      'stock_move_line',
+-+      'stock_reorder',
+-       'task',
+-     ]);
+--    for (const o of types) expect((o.body as { storage: string }).storage).toBe('json');
+-+    // The five stock types (T16CS03) stand on the tables of their own, every other type is json.
+-+    const tables = Object.fromEntries(
+-+      types.flatMap((o) => {
+-+        const { storage, table } = o.body as { storage: string; table?: string };
+-+        return storage === 'json' && table === undefined ? [] : [[o.key, [storage, table]]];
+-+      }),
+-+    );
+-+    expect(tables).toEqual({
+-+      stock_balance: ['table', 'rt_stock_balance'],
+-+      stock_entry: ['table', 'rt_stock_entry'],
+-+      stock_move: ['table', 'rt_stock_move'],
+-+      stock_move_line: ['table', 'rt_stock_move_line'],
+-+      stock_reorder: ['table', 'rt_stock_reorder'],
+-+    });
+-     expect(
+-       doc.objects
+-         .filter((o) => o.kind === 'role')
+-diff --git a/packages/server-admin/test/crm-upgrade-quote-lines.test.ts b/packages/server-admin/test/crm-upgrade-quote-lines.test.ts
+-index 82896f68d6..a8704a10bd 100644
+---- a/packages/server-admin/test/crm-upgrade-quote-lines.test.ts
+-+++ b/packages/server-admin/test/crm-upgrade-quote-lines.test.ts
+-@@ -10,6 +10,7 @@ import { join } from 'node:path';
+- import {
+-   type ConfigDoc,
+-   type ConfigObject,
+-+  DRAFT_OPS_MAX,
+-   effectiveConfig,
+-   parseConfigDoc,
+-   rolesOf,
+-@@ -83,6 +84,7 @@ interface Outcome {
+- 
+- let owner: StaffTestSession;
+- let templateId = '';
+-+let draftRev = 0;
+- /** A tenant that left the role alone, and one that replaced it with its own. */
+- let plain = '';
+- let changed = '';
+-@@ -93,6 +95,21 @@ async function ok<T>(res: Promise<{ status: number; data: unknown }>, label: str
+-   return r.data as T;
+- }
+- const call = (name: string, input: unknown) => app.call(name, input, owner.cookie);
+-+/** One call takes at most `DRAFT_OPS_MAX` operations; the CRM template has more objects. */
+-+async function draftApply(from: ConfigDoc, to: ConfigDoc, label: string): Promise<void> {
+-+  const ops = opsBetween(from, to);
+-+  for (let i = 0; i < ops.length; i += DRAFT_OPS_MAX) {
+-+    await ok(
+-+      call('templates.draftApply', {
+-+        templateId,
+-+        draftRev,
+-+        ops: ops.slice(i, i + DRAFT_OPS_MAX),
+-+      }),
+-+      label,
+-+    );
+-+    draftRev += 1;
+-+  }
+-+}
+- const upgradeInput = () => ({ tenantIds: [plain, changed], target: { templateId, version: 2 } });
+- /** The policy a member with the role `sales` alone gets for a quote line, from what is published. */
+- async function salesLinePolicy(tenantId: string) {
+-@@ -122,10 +139,7 @@ beforeAll(async () => {
+-   );
+-   templateId = made.id;
+-   const empty = { schemaVersion: after.schemaVersion, objects: [] };
+--  await ok(
+--    call('templates.draftApply', { templateId, draftRev: 0, ops: opsBetween(empty, before) }),
+--    'draftApply v1',
+--  );
+-+  await draftApply(empty, before, 'draftApply v1');
+-   expect(await ok(call('templates.publish', { templateId }), 'publish v1')).toMatchObject({
+-     version: 1,
+-   });
+-@@ -139,10 +153,7 @@ beforeAll(async () => {
+-     ops: [{ op: 'update', id: SALES, body: { ...body, name: { en: 'Field sales' } } }] as never,
+-   });
+-   await publish(db, tenantUser, { baseVersion: 1, expectedRev: draft.rev });
+--  await ok(
+--    call('templates.draftApply', { templateId, draftRev: 1, ops: opsBetween(before, after) }),
+--    'draftApply v2',
+--  );
+-+  await draftApply(before, after, 'draftApply v2');
+-   expect(await ok(call('templates.publish', { templateId }), 'publish v2')).toMatchObject({
+-     version: 2,
+-   });
+-diff --git a/packages/server-admin/test/crm-upgrade-today.test.ts b/packages/server-admin/test/crm-upgrade-today.test.ts
+-index 712fb4cb29..1fd47904ff 100644
+---- a/packages/server-admin/test/crm-upgrade-today.test.ts
+-+++ b/packages/server-admin/test/crm-upgrade-today.test.ts
+-@@ -5,7 +5,13 @@
+- // first in the menu, both fields are indexed and the tenant's own work is kept. The template is the
+- // test's own, made from the `templates/crm` folder, as in `crm-upgrade.test.ts`.
+- import { join } from 'node:path';
+--import { type ConfigDoc, type ConfigObject, parseConfigDoc, stackIssues } from '@erp/config';
+-+import {
+-+  type ConfigDoc,
+-+  type ConfigObject,
+-+  DRAFT_OPS_MAX,
+-+  parseConfigDoc,
+-+  stackIssues,
+-+} from '@erp/config';
+- import {
+-   applyDraftOps,
+-   commitVersion,
+-@@ -55,6 +61,7 @@ interface Outcome {
+- let owner: StaffTestSession;
+- let tenantId = '';
+- let templateId = '';
+-+let draftRev = 0;
+- const OWN_ITEM = newId();
+- 
+- async function ok<T>(name: string, input: unknown): Promise<T> {
+-@@ -62,6 +69,18 @@ async function ok<T>(name: string, input: unknown): Promise<T> {
+-   expect(r.status, `${name} ${JSON.stringify(r.data)}`).toBe(200);
+-   return r.data as T;
+- }
+-+/** One call takes at most `DRAFT_OPS_MAX` operations; the CRM template has more objects. */
+-+async function draftApply(from: ConfigDoc, to: ConfigDoc): Promise<void> {
+-+  const ops = opsBetween(from, to);
+-+  for (let i = 0; i < ops.length; i += DRAFT_OPS_MAX) {
+-+    await ok('templates.draftApply', {
+-+      templateId,
+-+      draftRev,
+-+      ops: ops.slice(i, i + DRAFT_OPS_MAX),
+-+    });
+-+    draftRev += 1;
+-+  }
+-+}
+- const upgradeInput = () => ({ tenantIds: [tenantId], target: { templateId, version: 2 } });
+- const bodyOf = (id: string) =>
+-   before.objects.find((o) => o.id === id)?.body as Record<string, unknown>;
+-@@ -71,7 +90,7 @@ beforeAll(async () => {
+-   const key = `crmtoday_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
+-   templateId = (await ok<{ id: string }>('templates.create', { key, name: key })).id;
+-   const empty = { schemaVersion: after.schemaVersion, objects: [] };
+--  await ok('templates.draftApply', { templateId, draftRev: 0, ops: opsBetween(empty, before) });
+-+  await draftApply(empty, before);
+-   await ok('templates.publish', { templateId });
+- 
+-   ({ tenantId } = await createTestTenant());
+-@@ -102,7 +121,7 @@ beforeAll(async () => {
+-   });
+-   await publish(db, tenantUser, { baseVersion: 1, expectedRev: draft.rev });
+- 
+--  await ok('templates.draftApply', { templateId, draftRev: 1, ops: opsBetween(before, after) });
+-+  await draftApply(before, after);
+-   await ok('templates.publish', { templateId });
+- }, 60_000);
+- 
+-diff --git a/packages/server-admin/test/crm-upgrade.test.ts b/packages/server-admin/test/crm-upgrade.test.ts
+-index 0b92fee912..3e10594142 100644
+---- a/packages/server-admin/test/crm-upgrade.test.ts
+-+++ b/packages/server-admin/test/crm-upgrade.test.ts
+-@@ -8,7 +8,13 @@
+- // template, and the tenant's own field and page change are kept. The template is the test's own,
+- // made from the `templates/crm` folder, so the shared `crm` template other files seed is untouched.
+- import { join } from 'node:path';
+--import { type ConfigDoc, type ConfigObject, parseConfigDoc, stackIssues } from '@erp/config';
+-+import {
+-+  type ConfigDoc,
+-+  type ConfigObject,
+-+  DRAFT_OPS_MAX,
+-+  parseConfigDoc,
+-+  stackIssues,
+-+} from '@erp/config';
+- import {
+-   applyDraftOps,
+-   commitVersion,
+-@@ -96,6 +102,7 @@ const rolesOf = (table: Record<string, string[]>): RoleCache => ({
+- 
+- let owner: StaffTestSession;
+- let templateId = '';
+-+let draftRev = 0;
+- let tenantId = '';
+- const OWN_FIELD = newId();
+- const OWN_TITLE = 'Our sales dashboard';
+-@@ -106,6 +113,21 @@ async function ok<T>(res: Promise<{ status: number; data: unknown }>, label: str
+-   return r.data as T;
+- }
+- const call = (name: string, input: unknown) => app.call(name, input, owner.cookie);
+-+/** One call takes at most `DRAFT_OPS_MAX` operations; the CRM template has more objects. */
+-+async function draftApply(from: ConfigDoc, to: ConfigDoc, label: string): Promise<void> {
+-+  const ops = opsBetween(from, to);
+-+  for (let i = 0; i < ops.length; i += DRAFT_OPS_MAX) {
+-+    await ok(
+-+      call('templates.draftApply', {
+-+        templateId,
+-+        draftRev,
+-+        ops: ops.slice(i, i + DRAFT_OPS_MAX),
+-+      }),
+-+      label,
+-+    );
+-+    draftRev += 1;
+-+  }
+-+}
+- const upgradeInput = () => ({ tenantIds: [tenantId], target: { templateId, version: 2 } });
+- 
+- beforeAll(async () => {
+-@@ -118,10 +140,7 @@ beforeAll(async () => {
+-   templateId = made.id;
+-   // Version 1: the CRM as it was before this track.
+-   const empty = { schemaVersion: after.schemaVersion, objects: [] };
+--  await ok(
+--    call('templates.draftApply', { templateId, draftRev: 0, ops: opsBetween(empty, before) }),
+--    'draftApply v1',
+--  );
+-+  await draftApply(empty, before, 'draftApply v1');
+-   expect(await ok(call('templates.publish', { templateId }), 'publish v1')).toMatchObject({
+-     version: 1,
+-   });
+-@@ -156,10 +175,7 @@ beforeAll(async () => {
+-   await publish(db, tenantUser, { baseVersion: 1, expectedRev: draft.rev });
+- 
+-   // Version 2: the CRM folder as it is now; the procedures bump each changed object's `rev`.
+--  await ok(
+--    call('templates.draftApply', { templateId, draftRev: 1, ops: opsBetween(before, after) }),
+--    'draftApply v2',
+--  );
+-+  await draftApply(before, after, 'draftApply v2');
+-   expect(await ok(call('templates.publish', { templateId }), 'publish v2')).toMatchObject({
+-     version: 2,
+-   });
+-diff --git a/packages/server/test/assistant/grounds.test.ts b/packages/server/test/assistant/grounds.test.ts
+-index b19c2c1a07..39679d9f3d 100644
+---- a/packages/server/test/assistant/grounds.test.ts
+-+++ b/packages/server/test/assistant/grounds.test.ts
+-@@ -320,8 +320,16 @@ async function seed(): Promise<void> {
+- async function readRecords(): Promise<void> {
+-   const { tenantId } = w.a.ids;
+-   schema = await publishedSchema(tenantId);
+--  // Every type of the world and of the CRM template keeps its records in the one record table.
+--  expect(schema.types.filter((t) => t.storage !== 'json').map((t) => t.key)).toEqual([]);
+-+  // Every type of the world and of the CRM template keeps its records in the one record table, but
+-+  // for the stock types (T16CS03): each has a table of its own, read below with the same care.
+-+  const onTables = schema.types.filter((t) => t.storage !== 'json');
+-+  expect(onTables.map((t) => [t.key, t.table])).toEqual([
+-+    ['stock_balance', 'rt_stock_balance'],
+-+    ['stock_entry', 'rt_stock_entry'],
+-+    ['stock_move', 'rt_stock_move'],
+-+    ['stock_move_line', 'rt_stock_move_line'],
+-+    ['stock_reorder', 'rt_stock_reorder'],
+-+  ]);
+-   const { records: table } = await recordTablesOf(w.a.db);
+-   const rows = await asTableOwner(
+-     tenantId,
+-@@ -331,6 +339,16 @@ async function readRecords(): Promise<void> {
+-     const texts = [...strings(r.data)].filter((s) => s.includes(w.a.sentinel));
+-     records.set(r.id as string, { typeId: r.type_id as string, texts });
+-   }
+-+  for (const type of onTables) {
+-+    const own = await asTableOwner(
+-+      tenantId,
+-+      `select id::text as id, to_jsonb(t) as data from tenant.${type.table} t`,
+-+    );
+-+    for (const r of own) {
+-+      const texts = [...strings(r.data)].filter((s) => s.includes(w.a.sentinel));
+-+      records.set(r.id as string, { typeId: type.id, texts });
+-+    }
+-+  }
+- }
+- 
+- /** Every text of a value, the keys of its objects included. */
+-diff --git a/packages/server/test/crm-template.test.ts b/packages/server/test/crm-template.test.ts
+-index e36be2b324..bc4dfdd98e 100644
+---- a/packages/server/test/crm-template.test.ts
+-+++ b/packages/server/test/crm-template.test.ts
+-@@ -18,6 +18,7 @@ import {
+- import { ForbiddenError, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
+- import { createTestTenant, purgeTenant } from '@erp/db/testing';
+- import { buildAccessPolicy, type RoleDef } from '@erp/permissions';
+-+import { saveOrgUnit } from '@erp/permissions/server';
+- import {
+-   buildUniqueKeys,
+-   createRecordStore,
+-@@ -29,6 +30,7 @@ import {
+-   type Values,
+- } from '@erp/records';
+- import { formulaIssues, plansOf } from '@erp/records/formula/server';
+-+import { typedTableOf } from '@erp/records/model';
+- import { systemPolicy } from '@erp/records/system';
+- import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+- import { readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
+-@@ -562,6 +564,13 @@ describe('product', () => {
+-   const PRODUCT = doc.objects.find((o) => o.kind === 'record_type' && o.key === 'product')
+-     ?.id as string;
+-   const UNIT_PRICE = fieldId(PRODUCT, 'unit_price');
+-+  const STANDARD_COST = fieldId(PRODUCT, 'standard_cost');
+-+  /** What a role that reads products does not see of them: no role but `admin` sees a cost. */
+-+  const HIDDEN: Record<RoleKey, string[]> = {
+-+    admin: [],
+-+    sales: [STANDARD_COST],
+-+    viewer: [UNIT_PRICE, STANDARD_COST],
+-+  };
+-   const CODE = fieldId(PRODUCT, 'code');
+-   const NAME = fieldId(PRODUCT, 'name');
+-   const COUNTRY = fieldId(COMPANY, 'country');
+-@@ -589,6 +598,7 @@ describe('product', () => {
+-     [fieldId(PRODUCT, 'tax_code')]: 'S',
+-     [fieldId(PRODUCT, 'kind')]: 'service',
+-     [fieldId(PRODUCT, 'active')]: true,
+-+    [STANDARD_COST]: { amount: 1234, currency: 'EUR' },
+-   });
+- 
+-   beforeAll(async () => {
+-@@ -632,6 +642,7 @@ describe('product', () => {
+-       ['tax_code', 'text', false, false],
+-       ['kind', 'choice', false, false],
+-       ['active', 'boolean', false, false],
+-+      ['standard_cost', 'money', false, false],
+-     ]);
+-     expect(shape(COMPANY).slice(8)).toEqual([
+-       ['vat_number', 'text', false, false],
+-@@ -664,7 +675,7 @@ describe('product', () => {
+-     ]);
+-   });
+- 
+--  it('lets admin do all, sales and viewer only read; viewer gets no unit price', async () => {
+-+  it('lets admin do all, sales and viewer only read; viewer gets no unit price, neither a cost', async () => {
+-     for (const role of ROLE_KEYS) {
+-       const may = role === 'admin';
+-       const attempt = async (work: () => Promise<unknown>) => {
+-@@ -679,14 +690,17 @@ describe('product', () => {
+-       const record = await sys().create(PRODUCT, { values: valuesOf(`${role} ${n}`) });
+-       const store = as(role);
+-       const row = await store.get(PRODUCT, record.id);
+--      const seen = Object.keys(record.values).filter(
+--        (id) => role !== 'viewer' || id !== UNIT_PRICE,
+--      );
+-+      expect(record.values[STANDARD_COST]).toEqual({ amount: 1234, currency: 'EUR' });
+-+      const hidden = buildAccessPolicy([roleOf(role)], { id: USER }).types[PRODUCT]?.hidden;
+-+      expect([...(hidden ?? [])].sort(), `${role} hides`).toEqual([...HIDDEN[role]].sort());
+-+      const seen = Object.keys(record.values).filter((id) => !HIDDEN[role].includes(id));
+-       expect(Object.keys(row.values).sort(), `${role} reads`).toEqual(seen.sort());
+-       expect(UNIT_PRICE in row.values, `${role} price`).toBe(role !== 'viewer');
+-+      expect(STANDARD_COST in row.values, `${role} cost`).toBe(role === 'admin');
+-       const page = await store.list({ typeId: PRODUCT });
+-       expect(page.rows.map((r) => r.id)).toContain(record.id);
+-       expect(page.rows.every((r) => UNIT_PRICE in r.values === (role !== 'viewer'))).toBe(true);
+-+      expect(page.rows.some((r) => STANDARD_COST in r.values)).toBe(role === 'admin');
+- 
+-       expect(
+-         await attempt(() => store.create(PRODUCT, { values: valuesOf(`${role} made`) })),
+-@@ -754,3 +768,256 @@ describe('product', () => {
+-     ).rejects.toMatchObject({ issues: refused });
+-   });
+- });
+-+
+-+// ---------- stock (step T16CS03; docs/design/part-16.md 3.1) ----------
+-+
+-+describe('the stock types', () => {
+-+  const STOCK_KEYS = [
+-+    'stock_balance',
+-+    'stock_entry',
+-+    'stock_move',
+-+    'stock_move_line',
+-+    'stock_reorder',
+-+  ] as const;
+-+  type StockKey = (typeof STOCK_KEYS)[number];
+-+  const typeByKey = (key: string) => {
+-+    const found = schema.types.find((t) => t.key === key);
+-+    if (!found) throw new Error(`the schema has no type ${key}`);
+-+    return found;
+-+  };
+-+  const idOf = (key: string) => typeByKey(key).id;
+-+  /** [key, type, column, required, indexed], in `order`: the tables of design 3.1. */
+-+  const FIELDS: Record<StockKey, [string, string, string, boolean, boolean][]> = {
+-+    stock_move: [
+-+      ['kind', 'choice', 'kind', true, false],
+-+      ['status', 'choice', 'status', false, false],
+-+      ['number', 'text', 'number', false, false],
+-+      // Required against the design: the pattern of T16CS07a counts per legal entity.
+-+      ['legal_entity', 'legalEntity', 'legal_entity_id', true, false],
+-+      ['warehouse', 'orgUnit', 'warehouse_id', true, true],
+-+      ['to_warehouse', 'orgUnit', 'to_warehouse_id', false, false],
+-+      ['move_date', 'date', 'move_date', false, false],
+-+      ['reason', 'choice', 'reason', false, false],
+-+      ['reference', 'text', 'reference', false, false],
+-+      ['note', 'longText', 'note', false, false],
+-+      ['currency', 'text', 'currency', false, false],
+-+      ['exchange_rate', 'number', 'exchange_rate', false, false],
+-+      ['total_value', 'money', 'total_value', false, false],
+-+      ['reverses', 'reference', 'reverses_id', false, true],
+-+      ['source_type', 'text', 'source_type_id', false, false],
+-+      ['source', 'text', 'source_id', false, false],
+-+      ['posted_at', 'dateTime', 'posted_at', false, false],
+-+      ['posted_by', 'user', 'posted_by', false, false],
+-+    ],
+-+    stock_move_line: [
+-+      ['move', 'reference', 'move_id', true, true],
+-+      ['position', 'number', 'position', false, false],
+-+      ['product', 'reference', 'product_id', true, true],
+-+      ['quantity', 'number', 'quantity', false, false],
+-+      ['counted_quantity', 'number', 'counted_quantity', false, false],
+-+      ['unit_cost', 'money', 'unit_cost', false, false],
+-+      ['note', 'text', 'note', false, false],
+-+      ['unit', 'text', 'unit', false, false],
+-+      ['expected_quantity', 'number', 'expected_quantity', false, false],
+-+      ['quantity_delta', 'number', 'quantity_delta', false, false],
+-+      ['value', 'money', 'value', false, false],
+-+      ['source_line', 'text', 'source_line_id', false, false],
+-+      ['given_value', 'money', 'given_value', false, false],
+-+    ],
+-+    stock_entry: [
+-+      ['move', 'reference', 'move_id', false, true],
+-+      ['line', 'reference', 'line_id', false, false],
+-+      ['legal_entity', 'legalEntity', 'legal_entity_id', false, false],
+-+      ['warehouse', 'orgUnit', 'warehouse_id', false, true],
+-+      ['product', 'reference', 'product_id', false, true],
+-+      ['entry_date', 'date', 'entry_date', false, true],
+-+      ['kind', 'choice', 'kind', false, false],
+-+      ['entry_type', 'choice', 'entry_type', false, false],
+-+      ['reason', 'choice', 'reason', false, false],
+-+      ['quantity', 'number', 'quantity', false, false],
+-+      ['value', 'money', 'value', false, false],
+-+      ['quantity_after', 'number', 'quantity_after', false, false],
+-+      ['value_after', 'money', 'value_after', false, false],
+-+      ['source_type', 'text', 'source_type_id', false, false],
+-+      ['source', 'text', 'source_id', false, false],
+-+    ],
+-+    stock_balance: [
+-+      ['warehouse', 'orgUnit', 'warehouse_id', false, true],
+-+      ['legal_entity', 'legalEntity', 'legal_entity_id', false, false],
+-+      ['product', 'reference', 'product_id', false, true],
+-+      ['on_hand', 'number', 'on_hand', false, false],
+-+      ['value', 'money', 'value', false, false],
+-+      ['average_cost', 'money', 'average_cost', false, false],
+-+      ['cost_rate', 'text', 'cost_rate', false, false],
+-+      ['min_quantity', 'number', 'min_quantity', false, false],
+-+      ['below_minimum', 'boolean', 'below_minimum', false, false],
+-+      ['last_entry_at', 'dateTime', 'last_entry_at', false, false],
+-+    ],
+-+    stock_reorder: [
+-+      ['warehouse', 'orgUnit', 'warehouse_id', true, true],
+-+      ['product', 'reference', 'product_id', true, true],
+-+      ['min_quantity', 'number', 'min_quantity', true, false],
+-+      ['reorder_quantity', 'number', 'reorder_quantity', false, false],
+-+      ['note', 'text', 'note', false, false],
+-+    ],
+-+  };
+-+  const everyField = schema.types.flatMap((t) =>
+-+    t.fields.map((f) => ({ at: `${t.key}.${f.key}`, f })),
+-+  );
+-+
+-+  it('stand on their tables, with the fields of the design, every column mapped by one', () => {
+-+    expect(stackIssues(stack)).toEqual([]);
+-+    expect(
+-+      schema.types
+-+        .filter((t) => t.storage === 'table')
+-+        .map((t) => t.key)
+-+        .sort(),
+-+    ).toEqual(STOCK_KEYS);
+-+    for (const key of STOCK_KEYS) {
+-+      const type = typeByKey(key);
+-+      expect(type, key).toMatchObject({ storage: 'table', table: `rt_${key}` });
+-+      expect(
+-+        type.fields.map((f) => [f.key, f.type, f.column, f.required === true, f.indexed === true]),
+-+        key,
+-+      ).toEqual(FIELDS[key]);
+-+      const columns = Object.keys(typedTableOf(type)?.columns ?? {});
+-+      expect(columns.length, key).toBeGreaterThan(0);
+-+      expect(type.fields.map((f) => f.column).sort(), key).toEqual(columns.sort());
+-+    }
+-+    expect(typeByKey('stock_move').labelFieldId).toBe(fieldId(idOf('stock_move'), 'number'));
+-+  });
+-+
+-+  it('tag every cost and value `financial`, and nothing else', () => {
+-+    expect(
+-+      everyField.filter(({ f }) => f.tags !== undefined).map(({ at, f }) => [at, f.tags]),
+-+    ).toEqual(
+-+      [
+-+        'product.standard_cost',
+-+        'stock_balance.value',
+-+        'stock_balance.average_cost',
+-+        'stock_balance.cost_rate',
+-+        'stock_entry.value',
+-+        'stock_entry.value_after',
+-+        'stock_move.total_value',
+-+        'stock_move_line.unit_cost',
+-+        'stock_move_line.value',
+-+        'stock_move_line.given_value',
+-+      ].map((at) => [at, ['financial']]),
+-+    );
+-+  });
+-+
+-+  it('say of every reference what a delete of its record does', () => {
+-+    const keyOf = new Map(schema.types.map((t) => [t.id, t.key]));
+-+    const references = STOCK_KEYS.flatMap((key) =>
+-+      typeByKey(key)
+-+        .fields.filter((f) => f.type === 'reference' || f.type === 'multiReference')
+-+        .map((f) => [`${key}.${f.key}`, keyOf.get(f.targetTypeId ?? ''), f.onDelete]),
+-+    );
+-+    expect(references).toEqual([
+-+      ['stock_balance.product', 'product', 'block'],
+-+      ['stock_entry.move', 'stock_move', 'block'],
+-+      ['stock_entry.line', 'stock_move_line', 'block'],
+-+      ['stock_entry.product', 'product', 'block'],
+-+      ['stock_move.reverses', 'stock_move', 'block'],
+-+      ['stock_move_line.move', 'stock_move', 'cascade'],
+-+      ['stock_move_line.product', 'product', 'block'],
+-+      ['stock_reorder.product', 'product', 'cascade'],
+-+    ]);
+-+  });
+-+
+-+  it('offer the choices the tables take, and default the day and the kind of a move only', () => {
+-+    const options = (key: StockKey, field: string) =>
+-+      typeByKey(key)
+-+        .fields.find((f) => f.key === field)
+-+        ?.options?.map((o) => o.id);
+-+    const kinds = ['receipt', 'issue', 'transfer', 'adjustment', 'count'];
+-+    const reasons = [
+-+      ...['purchase', 'sale', 'return', 'production', 'scrap', 'internal_use'],
+-+      ...['correction', 'count', 'other'],
+-+    ];
+-+    expect(options('stock_move', 'kind')).toEqual(kinds);
+-+    expect(options('stock_entry', 'kind')).toEqual(kinds);
+-+    expect(options('stock_move', 'reason')).toEqual(reasons);
+-+    expect(options('stock_entry', 'reason')).toEqual(reasons);
+-+    expect(options('stock_move', 'status')).toEqual(['draft', 'posted', 'reversed']);
+-+    expect(options('stock_entry', 'entry_type')).toEqual(['move', 'revaluation']);
+-+    const fields = everyField.filter(({ at }) => at.startsWith('stock_'));
+-+    expect(
+-+      fields
+-+        .filter(({ f }) => f.defaultValue !== undefined)
+-+        .map(({ at, f }) => [at, f.defaultValue?.formula]),
+-+    ).toEqual([
+-+      ['stock_move.kind', '"receipt"'],
+-+      ['stock_move.move_date', 'TODAY()'],
+-+    ]);
+-+    // The number gets its pattern with the posting that takes it (T16CS07a).
+-+    expect(
+-+      fields.filter(({ f }) => f.autoNumber !== undefined || f.computed !== undefined),
+-+    ).toEqual([]);
+-+  });
+-+
+-+  it('are read by admin alone, who writes none of them', () => {
+-+    for (const role of ROLE_KEYS) {
+-+      const { rules } = roleOf(role);
+-+      for (const key of STOCK_KEYS) {
+-+        expect(rules[idOf(key)], `${role} ${key}`).toEqual(
+-+          role === 'admin' ? { read: { allow: true } } : undefined,
+-+        );
+-+      }
+-+    }
+-+  });
+-+
+-+  describe('a draft move', () => {
+-+    const MOVE = idOf('stock_move');
+-+    const f = (key: string) => fieldId(MOVE, key);
+-+    let tenant: TestTenant;
+-+    let db: TenantDb;
+-+    let warehouse: string;
+-+    const storeOf = (policy = systemPolicy(), userId = OTHER) =>
+-+      createRecordStore({ db, schema, policy, actor: actorOf(userId) });
+-+    const as = (role: RoleKey) => storeOf(buildAccessPolicy([roleOf(role)], { id: USER }), USER);
+-+
+-+    beforeAll(async () => {
+-+      tenant = await createTestTenant();
+-+      db = getTenantDb(tenant.tenantId);
+-+      const unit = await saveOrgUnit(db, actorOf(OTHER), {
+-+        parentId: null,
+-+        kind: 'warehouse',
+-+        name: { en: 'North' },
+-+      });
+-+      warehouse = unit.id;
+-+    }, 30_000);
+-+    afterAll(async () => {
+-+      await purgeTenant(tenant.tenantId);
+-+    });
+-+
+-+    it('is created without a legal entity, as a receipt of today, and has no number', async () => {
+-+      const before = new Date().toISOString().slice(0, 10);
+-+      const made = await storeOf().create(MOVE, { values: { [f('warehouse')]: warehouse } });
+-+      const after = new Date().toISOString().slice(0, 10);
+-+      const { values } = await storeOf().get(MOVE, made.id);
+-+      expect(values[f('warehouse')]).toBe(warehouse);
+-+      expect(values[f('kind')]).toBe('receipt');
+-+      expect([before, after]).toContain(values[f('move_date')]);
+-+      expect(values[f('status')]).toBe('draft');
+-+      expect(values[f('legal_entity')] ?? null).toBeNull();
+-+      expect(values[f('number')] ?? null).toBeNull();
+-+      // The warehouse is what a person must give.
+-+      await expect(storeOf().create(MOVE, { values: {} })).rejects.toMatchObject({
+-+        issues: [{ path: f('warehouse'), code: 'required' }],
+-+      });
+-+    });
+-+
+-+    it('is shown to admin, who may not write one, and to no other role', async () => {
+-+      const made = await storeOf().create(MOVE, { values: { [f('warehouse')]: warehouse } });
+-+      expect((await as('admin').get(MOVE, made.id)).id).toBe(made.id);
+-+      for (const role of ROLE_KEYS) {
+-+        const create = as(role).create(MOVE, { values: { [f('warehouse')]: warehouse } });
+-+        await expect(create, role).rejects.toBeInstanceOf(ForbiddenError);
+-+        if (role === 'admin') continue;
+-+        await expect(as(role).list({ typeId: MOVE }), role).rejects.toBeInstanceOf(ForbiddenError);
+-+        await expect(as(role).get(MOVE, made.id), role).rejects.toThrow();
+-+      }
+-+    });
+-+  });
+-+});
+-diff --git a/packages/server/test/device/open.test.ts b/packages/server/test/device/open.test.ts
+-index 4e88daea2e..6cf09b9178 100644
+---- a/packages/server/test/device/open.test.ts
+-+++ b/packages/server/test/device/open.test.ts
+-@@ -262,6 +262,20 @@ function consoleLines(): string[] {
+-   return lines;
+- }
+- 
+-+/** The fields of the CRM template with the tag `financial`, by type. */
+-+const FINANCIAL = Object.fromEntries(
+-+  Object.entries({
+-+    product: ['standard_cost'],
+-+    stock_move: ['total_value'],
+-+    stock_move_line: ['unit_cost', 'value', 'given_value'],
+-+    stock_entry: ['value', 'value_after'],
+-+    stock_balance: ['value', 'average_cost', 'cost_rate'],
+-+  }).map(([key, fields]) => {
+-+    const { id } = objectOf('record_type', key);
+-+    return [id, fields.map((field) => objectOf('field', field, id).id).sort()];
+-+  }),
+-+);
+-+
+- describe('device.open', () => {
+-   it('gives a first call a 43-character key and a 22-character store id, and fresh: true', async () => {
+-     const o = await opened(a.members.admin.session, a.host);
+-@@ -281,10 +295,12 @@ describe('device.open', () => {
+-     // Every type the admin may read, each with a digest of 16 hex characters.
+-     const ids = o.types.map((t) => t.typeId);
+-     expect(ids).toEqual(expect.arrayContaining([DEAL, COMPANY]));
+--    for (const t of o.types) {
+--      expect(t.digest).toMatch(/^[0-9a-f]{16}$/);
+--      expect(t.offDevice).toEqual([]);
+--    }
+-+    for (const t of o.types) expect(t.digest).toMatch(/^[0-9a-f]{16}$/);
+-+    // Kept off the device: the fields the template tags `financial` (T16CS03), of no other type.
+-+    const offDevice = o.types.filter((t) => t.offDevice.length > 0);
+-+    expect(Object.fromEntries(offDevice.map((t) => [t.typeId, [...t.offDevice].sort()]))).toEqual(
+-+      FINANCIAL,
+-+    );
+-   });
+- 
+-   it('answers fresh, and asks the store nothing, for a store id of another profile although the index opens', async () => {
+-diff --git a/templates/crm/objects/product.json b/templates/crm/objects/product.json
+-index fafcf8b4d5..3e70ece66f 100644
+---- a/templates/crm/objects/product.json
+-+++ b/templates/crm/objects/product.json
+-@@ -193,6 +193,21 @@
+-         },
+-         "order": 80
+-       }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70ed-b0b7-e8308d4a7eaa",
+-+      "kind": "field",
+-+      "key": "standard_cost",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+-+        "type": "money",
+-+        "name": {
+-+          "en": "Standard cost"
+-+        },
+-+        "order": 90,
+-+        "tags": ["financial"]
+-+      }
+-     }
+-   ]
+- }
+-diff --git a/templates/crm/objects/roles.json b/templates/crm/objects/roles.json
+-index db49fc81da..b2eb42820a 100644
+---- a/templates/crm/objects/roles.json
+-+++ b/templates/crm/objects/roles.json
+-@@ -195,6 +195,31 @@
+-             "delete": {
+-               "allow": true
+-             }
+-+          },
+-+          "01a2c4de-6ad6-7381-a285-9af3763a28ba": {
+-+            "read": {
+-+              "allow": true
+-+            }
+-+          },
+-+          "01a2c4de-6ad6-7382-8b13-2cd99c418100": {
+-+            "read": {
+-+              "allow": true
+-+            }
+-+          },
+-+          "01a2c4de-6ad6-7383-9f1c-a0fda254988f": {
+-+            "read": {
+-+              "allow": true
+-+            }
+-+          },
+-+          "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4": {
+-+            "read": {
+-+              "allow": true
+-+            }
+-+          },
+-+          "01a2c4de-6ad6-7385-be0a-27fe585a4d92": {
+-+            "read": {
+-+              "allow": true
+-+            }
+-           }
+-         }
+-       }
+-@@ -687,6 +712,9 @@
+-           "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534": {
+-             "read": {
+-               "allow": true
+-+            },
+-+            "fields": {
+-+              "01a2c4de-6ada-70ed-b0b7-e8308d4a7eaa": "hidden"
+-             }
+-           }
+-         }
+-@@ -778,7 +806,8 @@
+-               "allow": true
+-             },
+-             "fields": {
+--              "01a2a1e7-59bb-74c3-85a2-91384681d201": "hidden"
+-+              "01a2a1e7-59bb-74c3-85a2-91384681d201": "hidden",
+-+              "01a2c4de-6ada-70ed-b0b7-e8308d4a7eaa": "hidden"
+-             }
+-           }
+-         }
+-diff --git a/templates/crm/objects/stock_balance.json b/templates/crm/objects/stock_balance.json
+-new file mode 100644
+-index 0000000000..ae656b1787
+---- /dev/null
+-+++ b/templates/crm/objects/stock_balance.json
+-@@ -0,0 +1,177 @@
+-+{
+-+  "objects": [
+-+    {
+-+      "id": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+-+      "kind": "record_type",
+-+      "key": "stock_balance",
+-+      "rev": 1,
+-+      "body": {
+-+        "name": {
+-+          "en": "Stock balance"
+-+        },
+-+        "pluralName": {
+-+          "en": "Stock balances"
+-+        },
+-+        "storage": "table",
+-+        "table": "rt_stock_balance"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70de-a0f4-5e716ca2bd35",
+-+      "kind": "field",
+-+      "key": "warehouse",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+-+        "type": "orgUnit",
+-+        "name": {
+-+          "en": "Warehouse"
+-+        },
+-+        "order": 10,
+-+        "column": "warehouse_id",
+-+        "indexed": true
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70df-8668-37eba9ef2e1f",
+-+      "kind": "field",
+-+      "key": "legal_entity",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+-+        "type": "legalEntity",
+-+        "name": {
+-+          "en": "Legal entity"
+-+        },
+-+        "order": 20,
+-+        "column": "legal_entity_id"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70e0-8206-6e38abfeaed2",
+-+      "kind": "field",
+-+      "key": "product",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+-+        "type": "reference",
+-+        "name": {
+-+          "en": "Product"
+-+        },
+-+        "order": 30,
+-+        "column": "product_id",
+-+        "indexed": true,
+-+        "targetTypeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+-+        "onDelete": "block"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70e1-994e-e4b5f44e7a83",
+-+      "kind": "field",
+-+      "key": "on_hand",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+-+        "type": "number",
+-+        "name": {
+-+          "en": "On hand"
+-+        },
+-+        "order": 40,
+-+        "column": "on_hand"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70e2-aa11-57079b653e73",
+-+      "kind": "field",
+-+      "key": "value",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+-+        "type": "money",
+-+        "name": {
+-+          "en": "Value"
+-+        },
+-+        "order": 50,
+-+        "column": "value",
+-+        "tags": ["financial"]
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70e3-9d66-4685d3a3d398",
+-+      "kind": "field",
+-+      "key": "average_cost",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+-+        "type": "money",
+-+        "name": {
+-+          "en": "Average cost"
+-+        },
+-+        "order": 60,
+-+        "column": "average_cost",
+-+        "tags": ["financial"]
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70e4-9da5-11e45ac4e37b",
+-+      "kind": "field",
+-+      "key": "cost_rate",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+-+        "type": "text",
+-+        "name": {
+-+          "en": "Cost rate"
+-+        },
+-+        "order": 70,
+-+        "column": "cost_rate",
+-+        "tags": ["financial"]
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70e5-afaf-f67add60fa27",
+-+      "kind": "field",
+-+      "key": "min_quantity",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+-+        "type": "number",
+-+        "name": {
+-+          "en": "Minimum quantity"
+-+        },
+-+        "order": 80,
+-+        "column": "min_quantity"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70e6-a470-8d8b0c7bbb84",
+-+      "kind": "field",
+-+      "key": "below_minimum",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+-+        "type": "boolean",
+-+        "name": {
+-+          "en": "Below minimum"
+-+        },
+-+        "order": 90,
+-+        "column": "below_minimum"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70e7-b7da-87c2dcefb229",
+-+      "kind": "field",
+-+      "key": "last_entry_at",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+-+        "type": "dateTime",
+-+        "name": {
+-+          "en": "Last entry at"
+-+        },
+-+        "order": 100,
+-+        "column": "last_entry_at"
+-+      }
+-+    }
+-+  ]
+-+}
+-diff --git a/templates/crm/objects/stock_entry.json b/templates/crm/objects/stock_entry.json
+-new file mode 100644
+-index 0000000000..0edf729075
+---- /dev/null
+-+++ b/templates/crm/objects/stock_entry.json
+-@@ -0,0 +1,359 @@
+-+{
+-+  "objects": [
+-+    {
+-+      "id": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+-+      "kind": "record_type",
+-+      "key": "stock_entry",
+-+      "rev": 1,
+-+      "body": {
+-+        "name": {
+-+          "en": "Stock entry"
+-+        },
+-+        "pluralName": {
+-+          "en": "Stock entries"
+-+        },
+-+        "storage": "table",
+-+        "table": "rt_stock_entry"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad9-735a-acf2-22004a1d5b3e",
+-+      "kind": "field",
+-+      "key": "move",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+-+        "type": "reference",
+-+        "name": {
+-+          "en": "Stock move"
+-+        },
+-+        "order": 10,
+-+        "column": "move_id",
+-+        "indexed": true,
+-+        "targetTypeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "onDelete": "block"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad9-735b-8631-bab4446d64fa",
+-+      "kind": "field",
+-+      "key": "line",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+-+        "type": "reference",
+-+        "name": {
+-+          "en": "Stock move line"
+-+        },
+-+        "order": 20,
+-+        "column": "line_id",
+-+        "targetTypeId": "01a2c4de-6ad6-7382-8b13-2cd99c418100",
+-+        "onDelete": "block"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad9-735c-b401-0a8df08db106",
+-+      "kind": "field",
+-+      "key": "legal_entity",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+-+        "type": "legalEntity",
+-+        "name": {
+-+          "en": "Legal entity"
+-+        },
+-+        "order": 30,
+-+        "column": "legal_entity_id"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad9-735d-b37a-225442afb1ce",
+-+      "kind": "field",
+-+      "key": "warehouse",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+-+        "type": "orgUnit",
+-+        "name": {
+-+          "en": "Warehouse"
+-+        },
+-+        "order": 40,
+-+        "column": "warehouse_id",
+-+        "indexed": true
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad9-735e-9f4a-b43925a2deca",
+-+      "kind": "field",
+-+      "key": "product",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+-+        "type": "reference",
+-+        "name": {
+-+          "en": "Product"
+-+        },
+-+        "order": 50,
+-+        "column": "product_id",
+-+        "indexed": true,
+-+        "targetTypeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+-+        "onDelete": "block"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad9-735f-9c8f-85955afd6767",
+-+      "kind": "field",
+-+      "key": "entry_date",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+-+        "type": "date",
+-+        "name": {
+-+          "en": "Entry date"
+-+        },
+-+        "order": 60,
+-+        "column": "entry_date",
+-+        "indexed": true
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad9-7360-a8b3-941e8d6debb3",
+-+      "kind": "field",
+-+      "key": "kind",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+-+        "type": "choice",
+-+        "name": {
+-+          "en": "Kind"
+-+        },
+-+        "order": 70,
+-+        "column": "kind",
+-+        "options": [
+-+          {
+-+            "id": "receipt",
+-+            "label": {
+-+              "en": "Receipt"
+-+            }
+-+          },
+-+          {
+-+            "id": "issue",
+-+            "label": {
+-+              "en": "Issue"
+-+            }
+-+          },
+-+          {
+-+            "id": "transfer",
+-+            "label": {
+-+              "en": "Transfer"
+-+            }
+-+          },
+-+          {
+-+            "id": "adjustment",
+-+            "label": {
+-+              "en": "Adjustment"
+-+            }
+-+          },
+-+          {
+-+            "id": "count",
+-+            "label": {
+-+              "en": "Count"
+-+            }
+-+          }
+-+        ]
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70d6-8bb7-0d6ef11aee3a",
+-+      "kind": "field",
+-+      "key": "entry_type",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+-+        "type": "choice",
+-+        "name": {
+-+          "en": "Entry type"
+-+        },
+-+        "order": 80,
+-+        "column": "entry_type",
+-+        "options": [
+-+          {
+-+            "id": "move",
+-+            "label": {
+-+              "en": "Move"
+-+            }
+-+          },
+-+          {
+-+            "id": "revaluation",
+-+            "label": {
+-+              "en": "Revaluation"
+-+            }
+-+          }
+-+        ]
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70d7-aa01-2a1100cbd776",
+-+      "kind": "field",
+-+      "key": "reason",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+-+        "type": "choice",
+-+        "name": {
+-+          "en": "Reason"
+-+        },
+-+        "order": 90,
+-+        "column": "reason",
+-+        "options": [
+-+          {
+-+            "id": "purchase",
+-+            "label": {
+-+              "en": "Purchase"
+-+            }
+-+          },
+-+          {
+-+            "id": "sale",
+-+            "label": {
+-+              "en": "Sale"
+-+            }
+-+          },
+-+          {
+-+            "id": "return",
+-+            "label": {
+-+              "en": "Return"
+-+            }
+-+          },
+-+          {
+-+            "id": "production",
+-+            "label": {
+-+              "en": "Production"
+-+            }
+-+          },
+-+          {
+-+            "id": "scrap",
+-+            "label": {
+-+              "en": "Scrap"
+-+            }
+-+          },
+-+          {
+-+            "id": "internal_use",
+-+            "label": {
+-+              "en": "Internal use"
+-+            }
+-+          },
+-+          {
+-+            "id": "correction",
+-+            "label": {
+-+              "en": "Correction"
+-+            }
+-+          },
+-+          {
+-+            "id": "count",
+-+            "label": {
+-+              "en": "Count"
+-+            }
+-+          },
+-+          {
+-+            "id": "other",
+-+            "label": {
+-+              "en": "Other"
+-+            }
+-+          }
+-+        ]
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70d8-9886-33af5f2b0b9d",
+-+      "kind": "field",
+-+      "key": "quantity",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+-+        "type": "number",
+-+        "name": {
+-+          "en": "Quantity"
+-+        },
+-+        "order": 100,
+-+        "column": "quantity"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70d9-9f1b-38be05c0cb2d",
+-+      "kind": "field",
+-+      "key": "value",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+-+        "type": "money",
+-+        "name": {
+-+          "en": "Value"
+-+        },
+-+        "order": 110,
+-+        "column": "value",
+-+        "tags": ["financial"]
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70da-b0e5-57935d56a2c4",
+-+      "kind": "field",
+-+      "key": "quantity_after",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+-+        "type": "number",
+-+        "name": {
+-+          "en": "Quantity after"
+-+        },
+-+        "order": 120,
+-+        "column": "quantity_after"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70db-b791-9e7f8ad1a64f",
+-+      "kind": "field",
+-+      "key": "value_after",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+-+        "type": "money",
+-+        "name": {
+-+          "en": "Value after"
+-+        },
+-+        "order": 130,
+-+        "column": "value_after",
+-+        "tags": ["financial"]
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70dc-9b9b-6a145e4def65",
+-+      "kind": "field",
+-+      "key": "source_type",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+-+        "type": "text",
+-+        "name": {
+-+          "en": "Source type"
+-+        },
+-+        "order": 140,
+-+        "column": "source_type_id"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70dd-ac77-faaad0097a64",
+-+      "kind": "field",
+-+      "key": "source",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+-+        "type": "text",
+-+        "name": {
+-+          "en": "Source"
+-+        },
+-+        "order": 150,
+-+        "column": "source_id"
+-+      }
+-+    }
+-+  ]
+-+}
+-diff --git a/templates/crm/objects/stock_move.json b/templates/crm/objects/stock_move.json
+-new file mode 100644
+-index 0000000000..e435864e61
+---- /dev/null
+-+++ b/templates/crm/objects/stock_move.json
+-@@ -0,0 +1,413 @@
+-+{
+-+  "objects": [
+-+    {
+-+      "id": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+      "kind": "record_type",
+-+      "key": "stock_move",
+-+      "rev": 1,
+-+      "body": {
+-+        "name": {
+-+          "en": "Stock move"
+-+        },
+-+        "pluralName": {
+-+          "en": "Stock moves"
+-+        },
+-+        "storage": "table",
+-+        "table": "rt_stock_move",
+-+        "labelFieldId": "01a2c4de-6ad7-72d2-bdd4-e6805544e155"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad7-72d0-886e-e8add3e1f02a",
+-+      "kind": "field",
+-+      "key": "kind",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "type": "choice",
+-+        "name": {
+-+          "en": "Kind"
+-+        },
+-+        "order": 10,
+-+        "column": "kind",
+-+        "required": true,
+-+        "options": [
+-+          {
+-+            "id": "receipt",
+-+            "label": {
+-+              "en": "Receipt"
+-+            }
+-+          },
+-+          {
+-+            "id": "issue",
+-+            "label": {
+-+              "en": "Issue"
+-+            }
+-+          },
+-+          {
+-+            "id": "transfer",
+-+            "label": {
+-+              "en": "Transfer"
+-+            }
+-+          },
+-+          {
+-+            "id": "adjustment",
+-+            "label": {
+-+              "en": "Adjustment"
+-+            }
+-+          },
+-+          {
+-+            "id": "count",
+-+            "label": {
+-+              "en": "Count"
+-+            }
+-+          }
+-+        ],
+-+        "defaultValue": {
+-+          "formula": "\"receipt\""
+-+        }
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad7-72d1-bc34-0ffc307c9b29",
+-+      "kind": "field",
+-+      "key": "status",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "type": "choice",
+-+        "name": {
+-+          "en": "Status"
+-+        },
+-+        "order": 20,
+-+        "column": "status",
+-+        "options": [
+-+          {
+-+            "id": "draft",
+-+            "label": {
+-+              "en": "Draft"
+-+            }
+-+          },
+-+          {
+-+            "id": "posted",
+-+            "label": {
+-+              "en": "Posted"
+-+            }
+-+          },
+-+          {
+-+            "id": "reversed",
+-+            "label": {
+-+              "en": "Reversed"
+-+            }
+-+          }
+-+        ]
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad7-72d2-bdd4-e6805544e155",
+-+      "kind": "field",
+-+      "key": "number",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "type": "text",
+-+        "name": {
+-+          "en": "Number"
+-+        },
+-+        "order": 30,
+-+        "column": "number"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad7-72d3-8abb-57687833fd35",
+-+      "kind": "field",
+-+      "key": "legal_entity",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "type": "legalEntity",
+-+        "name": {
+-+          "en": "Legal entity"
+-+        },
+-+        "order": 40,
+-+        "column": "legal_entity_id",
+-+        "required": true
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad7-72d4-90d2-4b9c6694a26f",
+-+      "kind": "field",
+-+      "key": "warehouse",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "type": "orgUnit",
+-+        "name": {
+-+          "en": "Warehouse"
+-+        },
+-+        "order": 50,
+-+        "column": "warehouse_id",
+-+        "required": true,
+-+        "indexed": true
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad7-72d5-b22e-cfc05cf094de",
+-+      "kind": "field",
+-+      "key": "to_warehouse",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "type": "orgUnit",
+-+        "name": {
+-+          "en": "To warehouse"
+-+        },
+-+        "order": 60,
+-+        "column": "to_warehouse_id"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad7-72d6-9eb4-6e59b391da06",
+-+      "kind": "field",
+-+      "key": "move_date",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "type": "date",
+-+        "name": {
+-+          "en": "Move date"
+-+        },
+-+        "order": 70,
+-+        "column": "move_date",
+-+        "defaultValue": {
+-+          "formula": "TODAY()"
+-+        }
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad7-72d7-8050-11f019394dd8",
+-+      "kind": "field",
+-+      "key": "reason",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "type": "choice",
+-+        "name": {
+-+          "en": "Reason"
+-+        },
+-+        "order": 80,
+-+        "column": "reason",
+-+        "options": [
+-+          {
+-+            "id": "purchase",
+-+            "label": {
+-+              "en": "Purchase"
+-+            }
+-+          },
+-+          {
+-+            "id": "sale",
+-+            "label": {
+-+              "en": "Sale"
+-+            }
+-+          },
+-+          {
+-+            "id": "return",
+-+            "label": {
+-+              "en": "Return"
+-+            }
+-+          },
+-+          {
+-+            "id": "production",
+-+            "label": {
+-+              "en": "Production"
+-+            }
+-+          },
+-+          {
+-+            "id": "scrap",
+-+            "label": {
+-+              "en": "Scrap"
+-+            }
+-+          },
+-+          {
+-+            "id": "internal_use",
+-+            "label": {
+-+              "en": "Internal use"
+-+            }
+-+          },
+-+          {
+-+            "id": "correction",
+-+            "label": {
+-+              "en": "Correction"
+-+            }
+-+          },
+-+          {
+-+            "id": "count",
+-+            "label": {
+-+              "en": "Count"
+-+            }
+-+          },
+-+          {
+-+            "id": "other",
+-+            "label": {
+-+              "en": "Other"
+-+            }
+-+          }
+-+        ]
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad7-72d8-a00a-29f5f7d94095",
+-+      "kind": "field",
+-+      "key": "reference",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "type": "text",
+-+        "name": {
+-+          "en": "Reference"
+-+        },
+-+        "order": 90,
+-+        "column": "reference"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad7-72d9-ade7-99a05fe75c48",
+-+      "kind": "field",
+-+      "key": "note",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "type": "longText",
+-+        "name": {
+-+          "en": "Note"
+-+        },
+-+        "order": 100,
+-+        "column": "note"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad7-72da-9dfa-305b8ad09009",
+-+      "kind": "field",
+-+      "key": "currency",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "type": "text",
+-+        "name": {
+-+          "en": "Currency"
+-+        },
+-+        "order": 110,
+-+        "column": "currency"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad7-72db-8e2b-c9f9e8146484",
+-+      "kind": "field",
+-+      "key": "exchange_rate",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "type": "number",
+-+        "name": {
+-+          "en": "Exchange rate"
+-+        },
+-+        "order": 120,
+-+        "column": "exchange_rate"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad7-72dc-9241-445761a3fd9d",
+-+      "kind": "field",
+-+      "key": "total_value",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "type": "money",
+-+        "name": {
+-+          "en": "Total value"
+-+        },
+-+        "order": 130,
+-+        "column": "total_value",
+-+        "tags": ["financial"]
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad7-72dd-91bc-c391b1651ba8",
+-+      "kind": "field",
+-+      "key": "reverses",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "type": "reference",
+-+        "name": {
+-+          "en": "Reverses"
+-+        },
+-+        "order": 140,
+-+        "column": "reverses_id",
+-+        "indexed": true,
+-+        "targetTypeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "onDelete": "block"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad7-72de-b17a-5ca9dfdd1298",
+-+      "kind": "field",
+-+      "key": "source_type",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "type": "text",
+-+        "name": {
+-+          "en": "Source type"
+-+        },
+-+        "order": 150,
+-+        "column": "source_type_id"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad7-72df-aa3e-ff8951e128de",
+-+      "kind": "field",
+-+      "key": "source",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "type": "text",
+-+        "name": {
+-+          "en": "Source"
+-+        },
+-+        "order": 160,
+-+        "column": "source_id"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad7-72e0-9981-a7e20e46ee4c",
+-+      "kind": "field",
+-+      "key": "posted_at",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "type": "dateTime",
+-+        "name": {
+-+          "en": "Posted at"
+-+        },
+-+        "order": 170,
+-+        "column": "posted_at"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad7-72e1-98fc-07ec88f5d5eb",
+-+      "kind": "field",
+-+      "key": "posted_by",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "type": "user",
+-+        "name": {
+-+          "en": "Posted by"
+-+        },
+-+        "order": 180,
+-+        "column": "posted_by"
+-+      }
+-+    }
+-+  ]
+-+}
+-diff --git a/templates/crm/objects/stock_move_line.json b/templates/crm/objects/stock_move_line.json
+-new file mode 100644
+-index 0000000000..8b056e469f
+---- /dev/null
+-+++ b/templates/crm/objects/stock_move_line.json
+-@@ -0,0 +1,226 @@
+-+{
+-+  "objects": [
+-+    {
+-+      "id": "01a2c4de-6ad6-7382-8b13-2cd99c418100",
+-+      "kind": "record_type",
+-+      "key": "stock_move_line",
+-+      "rev": 1,
+-+      "body": {
+-+        "name": {
+-+          "en": "Stock move line"
+-+        },
+-+        "pluralName": {
+-+          "en": "Stock move lines"
+-+        },
+-+        "storage": "table",
+-+        "table": "rt_stock_move_line"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad9-734d-9c29-bb5d18ae88d4",
+-+      "kind": "field",
+-+      "key": "move",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7382-8b13-2cd99c418100",
+-+        "type": "reference",
+-+        "name": {
+-+          "en": "Stock move"
+-+        },
+-+        "order": 10,
+-+        "column": "move_id",
+-+        "required": true,
+-+        "indexed": true,
+-+        "targetTypeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+-+        "onDelete": "cascade"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad9-734e-aae4-e8e6a8ab42f5",
+-+      "kind": "field",
+-+      "key": "position",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7382-8b13-2cd99c418100",
+-+        "type": "number",
+-+        "name": {
+-+          "en": "Position"
+-+        },
+-+        "order": 20,
+-+        "column": "position"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad9-734f-beae-e9361eaf1acc",
+-+      "kind": "field",
+-+      "key": "product",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7382-8b13-2cd99c418100",
+-+        "type": "reference",
+-+        "name": {
+-+          "en": "Product"
+-+        },
+-+        "order": 30,
+-+        "column": "product_id",
+-+        "required": true,
+-+        "indexed": true,
+-+        "targetTypeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+-+        "onDelete": "block"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad9-7350-8107-6f8a1ae63295",
+-+      "kind": "field",
+-+      "key": "quantity",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7382-8b13-2cd99c418100",
+-+        "type": "number",
+-+        "name": {
+-+          "en": "Quantity"
+-+        },
+-+        "order": 40,
+-+        "column": "quantity"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad9-7351-bac4-917132b142c4",
+-+      "kind": "field",
+-+      "key": "counted_quantity",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7382-8b13-2cd99c418100",
+-+        "type": "number",
+-+        "name": {
+-+          "en": "Counted quantity"
+-+        },
+-+        "order": 50,
+-+        "column": "counted_quantity"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad9-7352-a817-34408fe06e74",
+-+      "kind": "field",
+-+      "key": "unit_cost",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7382-8b13-2cd99c418100",
+-+        "type": "money",
+-+        "name": {
+-+          "en": "Unit cost"
+-+        },
+-+        "order": 60,
+-+        "column": "unit_cost",
+-+        "tags": ["financial"]
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad9-7353-90e7-41236ded6445",
+-+      "kind": "field",
+-+      "key": "note",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7382-8b13-2cd99c418100",
+-+        "type": "text",
+-+        "name": {
+-+          "en": "Note"
+-+        },
+-+        "order": 70,
+-+        "column": "note"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad9-7354-aa05-6c5cfa10b63d",
+-+      "kind": "field",
+-+      "key": "unit",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7382-8b13-2cd99c418100",
+-+        "type": "text",
+-+        "name": {
+-+          "en": "Unit"
+-+        },
+-+        "order": 80,
+-+        "column": "unit"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad9-7355-910c-1b90aae24367",
+-+      "kind": "field",
+-+      "key": "expected_quantity",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7382-8b13-2cd99c418100",
+-+        "type": "number",
+-+        "name": {
+-+          "en": "Expected quantity"
+-+        },
+-+        "order": 90,
+-+        "column": "expected_quantity"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad9-7356-811a-99682e26b76b",
+-+      "kind": "field",
+-+      "key": "quantity_delta",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7382-8b13-2cd99c418100",
+-+        "type": "number",
+-+        "name": {
+-+          "en": "Quantity change"
+-+        },
+-+        "order": 100,
+-+        "column": "quantity_delta"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad9-7357-8893-8d75f843788f",
+-+      "kind": "field",
+-+      "key": "value",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7382-8b13-2cd99c418100",
+-+        "type": "money",
+-+        "name": {
+-+          "en": "Value"
+-+        },
+-+        "order": 110,
+-+        "column": "value",
+-+        "tags": ["financial"]
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad9-7358-be73-9c706dff67b5",
+-+      "kind": "field",
+-+      "key": "source_line",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7382-8b13-2cd99c418100",
+-+        "type": "text",
+-+        "name": {
+-+          "en": "Source line"
+-+        },
+-+        "order": 120,
+-+        "column": "source_line_id"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ad9-7359-9e8f-aee94418cc08",
+-+      "kind": "field",
+-+      "key": "given_value",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7382-8b13-2cd99c418100",
+-+        "type": "money",
+-+        "name": {
+-+          "en": "Given value"
+-+        },
+-+        "order": 130,
+-+        "column": "given_value",
+-+        "tags": ["financial"]
+-+      }
+-+    }
+-+  ]
+-+}
+-diff --git a/templates/crm/objects/stock_reorder.json b/templates/crm/objects/stock_reorder.json
+-new file mode 100644
+-index 0000000000..ce6a8eb7f1
+---- /dev/null
+-+++ b/templates/crm/objects/stock_reorder.json
+-@@ -0,0 +1,102 @@
+-+{
+-+  "objects": [
+-+    {
+-+      "id": "01a2c4de-6ad6-7385-be0a-27fe585a4d92",
+-+      "kind": "record_type",
+-+      "key": "stock_reorder",
+-+      "rev": 1,
+-+      "body": {
+-+        "name": {
+-+          "en": "Reorder rule"
+-+        },
+-+        "pluralName": {
+-+          "en": "Reorder rules"
+-+        },
+-+        "storage": "table",
+-+        "table": "rt_stock_reorder"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70e8-a128-fd785dd77466",
+-+      "kind": "field",
+-+      "key": "warehouse",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7385-be0a-27fe585a4d92",
+-+        "type": "orgUnit",
+-+        "name": {
+-+          "en": "Warehouse"
+-+        },
+-+        "order": 10,
+-+        "column": "warehouse_id",
+-+        "required": true,
+-+        "indexed": true
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70e9-99b7-5d7e30a3ba47",
+-+      "kind": "field",
+-+      "key": "product",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7385-be0a-27fe585a4d92",
+-+        "type": "reference",
+-+        "name": {
+-+          "en": "Product"
+-+        },
+-+        "order": 20,
+-+        "column": "product_id",
+-+        "required": true,
+-+        "indexed": true,
+-+        "targetTypeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+-+        "onDelete": "cascade"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70ea-ac59-57632d0993b8",
+-+      "kind": "field",
+-+      "key": "min_quantity",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7385-be0a-27fe585a4d92",
+-+        "type": "number",
+-+        "name": {
+-+          "en": "Minimum quantity"
+-+        },
+-+        "order": 30,
+-+        "column": "min_quantity",
+-+        "required": true
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70eb-a629-0dae69a766da",
+-+      "kind": "field",
+-+      "key": "reorder_quantity",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7385-be0a-27fe585a4d92",
+-+        "type": "number",
+-+        "name": {
+-+          "en": "Reorder quantity"
+-+        },
+-+        "order": 40,
+-+        "column": "reorder_quantity"
+-+      }
+-+    },
+-+    {
+-+      "id": "01a2c4de-6ada-70ec-9b8b-1a8208c101af",
+-+      "kind": "field",
+-+      "key": "note",
+-+      "rev": 1,
+-+      "body": {
+-+        "typeId": "01a2c4de-6ad6-7385-be0a-27fe585a4d92",
+-+        "type": "text",
+-+        "name": {
+-+          "en": "Note"
+-+        },
+-+        "order": 50,
+-+        "column": "note"
+-+      }
+-+    }
+-+  ]
+-+}
+-diff --git a/tools/seed/crm-seed.test.ts b/tools/seed/crm-seed.test.ts
+-index 845e7ef9fa..16a928b408 100644
+---- a/tools/seed/crm-seed.test.ts
+-+++ b/tools/seed/crm-seed.test.ts
+-@@ -1,6 +1,7 @@
+- // The generic seed against the CRM template (T10DS03): quotes, quote lines and interactions get
+- // their required values and references, and every type is seeded after the types it requires. The
+--// types acme's inbox demo makes (TUI17S17a) get no generic record, every other type its ten.
+-+// types acme's inbox demo makes (TUI17S17a) and the types on tables of their own (T16CS03) get no
+-+// generic record, every other type its ten.
+- import { join } from 'node:path';
+- import { afterAll, describe, expect, it, vi } from 'vitest';
+- import {
+-@@ -170,16 +171,24 @@ describe('generic records beside the inbox demo', () => {
+-   };
+-   const options = { ownerId: 'user-1', perType: 10, only: undefined, leaveOut: INBOX_DEMO_TYPES };
+- 
+--  it('leaves the four demo types as they are and gives every other type its ten', async () => {
+-+  it('leaves the four demo types as they are, gives a type on a table none and every other its ten', async () => {
+-     const store = memoryStore();
+-     const types = [visit, ...schema.types];
+-+    const onTables = schema.types.filter((t) => t.storage === 'table');
+-+    expect(onTables.map((t) => t.key)).toEqual([
+-+      'stock_balance',
+-+      'stock_entry',
+-+      'stock_move',
+-+      'stock_move_line',
+-+      'stock_reorder',
+-+    ]);
+-+    const wanted = (key: string) =>
+-+      INBOX_DEMO_TYPES.includes(key) ? 1 : onTables.some((t) => t.key === key) ? 0 : 10;
+-     const made = await fillRecords(store, types, options);
+-     for (const type of types) {
+--      expect(store.of(type.id), type.key).toHaveLength(
+--        INBOX_DEMO_TYPES.includes(type.key) ? 1 : 10,
+--      );
+-+      expect(store.of(type.id), type.key).toHaveLength(wanted(type.key));
+-     }
+--    expect(made).toBe((types.length - INBOX_DEMO_TYPES.length) * 10);
+-+    expect(made).toBe((types.length - INBOX_DEMO_TYPES.length - onTables.length) * 10);
+-     expect(await fillRecords(store, types, options)).toBe(0);
+-   });
+- 
+-diff --git a/tools/seed/inbox-demo.test.ts b/tools/seed/inbox-demo.test.ts
+-index f4cff9615d..30c1e84abf 100644
+---- a/tools/seed/inbox-demo.test.ts
+-+++ b/tools/seed/inbox-demo.test.ts
+-@@ -286,8 +286,16 @@ describe('the clock of an answer', () => {
+-   });
+- });
+- 
+-+const STOCK_TYPES = [
+-+  'stock_balance',
+-+  'stock_entry',
+-+  'stock_move',
+-+  'stock_move_line',
+-+  'stock_reorder',
+-+];
+-+
+- describe('seeding again', () => {
+--  it('makes nothing more, and the four types hold the demo only beside ten of every other type', async () => {
+-+  it('makes nothing more, and the four types hold the demo only beside ten of every other json type', async () => {
+-     const later = new Date(now.getTime() + HOUR);
+-     expect(await seedInboxDemo({ tenantId, members, now: later })).toEqual({
+-       messages: 0,
+-@@ -308,6 +316,8 @@ describe('seeding again', () => {
+-     for (const type of schema.types) counts[type.key] = (await rowsOf(type.key)).length;
+-     expect(counts).toEqual({
+-       ...Object.fromEntries(schema.types.map((t) => [t.key, 10])),
+-+      // The types on tables of their own get no generic record.
+-+      ...Object.fromEntries(STOCK_TYPES.map((key) => [key, 0])),
+-       lead: DEMO_LEADS.length,
+-       inbox_conversation: DEMO_LEADS.length,
+-       inbox_message: LINES,
+-diff --git a/tools/seed/index.mjs b/tools/seed/index.mjs
+-index 43e877cbc6..2e4ab268e7 100644
+---- a/tools/seed/index.mjs
+-+++ b/tools/seed/index.mjs
+-@@ -195,7 +195,9 @@ export function valueFor(field, type, i, ctx) {
+- /**
+-  * Fills every record type of `types` through `store` until it has `perType` records, with
+-  * `valueFor`; answers how many it made. `only`: just the type of that key. `leaveOut`: the keys of
+-- * the types that get none; a reference to one of them takes a record it has already.
+-+ * the types that get none; a reference to one of them takes a record it has already. A type on a
+-+ * table of its own (`storage: 'table'`) gets none either: its rows need what the seed does not make
+-+ * (a unit, a legal entity) or are written by the system only.
+-  */
+- export async function fillRecords(store, types, { ownerId, perType, only, leaveOut = [] }) {
+-   const ordered = seedOrder(types).filter((t) => !only || t.key === only);
+-@@ -209,7 +211,7 @@ export async function fillRecords(store, types, { ownerId, perType, only, leaveO
+-   }
+-   let made = 0;
+-   for (const type of ordered) {
+--    if (leaveOut.includes(type.key)) continue;
+-+    if (leaveOut.includes(type.key) || type.storage === 'table') continue;
+-     const ids = created.get(type.id);
+-     const ctx = { created, ownerId, labelFieldId: type.labelFieldId };
+-     for (let i = ids.length; i < perType; i++) {
+-diff --git a/tools/seed/template-intake.test.ts b/tools/seed/template-intake.test.ts
+-index 0f9a15b977..1cab05210a 100644
+---- a/tools/seed/template-intake.test.ts
+-+++ b/tools/seed/template-intake.test.ts
+-@@ -127,7 +127,7 @@ describe('the loader', () => {
+-     ]);
+-   });
+- 
+--  it('loader: every type and field of the template is a target; no field type is left out', () => {
+-+  it('loader: every type and field of the template is a target; only a legal entity is left out', () => {
+-     const { objects } = readTemplate(crm).doc as {
+-       objects: {
+-         id: string;
+-@@ -144,7 +144,12 @@ describe('the loader', () => {
+-         .filter((o) => !fieldOf(type.key, o.key))
+-         .map((o) => `${type.key}.${o.key}: ${o.body.type}`),
+-     );
+--    expect(leftOut).toEqual([]);
+-+    // A plan cannot name a field of the type `legalEntity` (`PLAN_TYPES` of the server's targets).
+-+    expect(leftOut.sort()).toEqual([
+-+      'stock_balance.legal_entity: legalEntity',
+-+      'stock_entry.legal_entity: legalEntity',
+-+      'stock_move.legal_entity: legalEntity',
+-+    ]);
+-   });
+- 
+-   it('loader: the bindings arrive in the concepts of the fields, and only there', () => {
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
 index 465e37bf88..8c18875446 100644
 --- a/docs/DECISIONS.md
