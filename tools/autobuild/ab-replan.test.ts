@@ -1109,34 +1109,41 @@ describe('ab.mjs and a merge of the default branch during a step', () => {
   );
 
   // An edit that takes away the conflict the second merge would have had.
-  it('an edit between two merges that hides the conflict of the second one is caught', () => {
-    const a = 'frozen/a.txt';
-    const r = track((x) => writeFileSync(x.file(a), lines('ours', '5')));
-    const merge = (first: string) => {
-      r.git('stash', '-q', '-u');
-      r.git('fetch', '-q', r.bare, 'trunk');
-      r.git('checkout', '-q', '--detach', 'FETCH_HEAD');
-      writeFileSync(r.file(a), lines(first, '5'));
-      r.git('commit', '-q', '-a', '-m', 'main moved');
-      const id = r.git('rev-parse', 'HEAD').stdout.trim();
-      r.git('push', '-q', r.bare, 'HEAD:trunk');
-      r.git('checkout', '-q', 'main');
-      const { status } = r.git('merge', '-q', '--no-ff', '--no-commit', id);
-      if (status !== 0) writeFileSync(r.file(a), lines(`ours and ${first}`, '5'));
-      expect(r.git('commit', '-q', '-a', '-m', 'merge').status).toBe(0);
-      expect(r.git('stash', 'pop', '-q').status).toBe(0);
-      return status;
-    };
-    expect(merge('theirs 1')).toBe(1);
-    writeFileSync(r.file(a), lines('theirs 1', 'AGENT'));
-    expect(r.git('commit', '-q', '-m', 'mine', '--', a).status).toBe(0);
-    expect(merge('theirs 2')).toBe(0);
-    expect(readFileSync(r.file(a), 'utf8')).toBe(lines('theirs 2', 'AGENT'));
-    const g = r.gate();
-    expect(g).toMatchObject(RED);
-    expect(String(g.summary)).toContain(a);
-    expect(readFileSync(r.file(a), 'utf8')).not.toContain('AGENT');
-  }, 120_000);
+  it.each([
+    ['with an edit beside it', 'AGENT'],
+    ["exactly as main's own version", '5'],
+  ])(
+    'an edit between two merges that hides the conflict of the second one is caught, %s',
+    (_, last) => {
+      const a = 'frozen/a.txt';
+      const r = track((x) => writeFileSync(x.file(a), lines('ours', '5')));
+      const merge = (first: string) => {
+        r.git('stash', '-q', '-u');
+        r.git('fetch', '-q', r.bare, 'trunk');
+        r.git('checkout', '-q', '--detach', 'FETCH_HEAD');
+        writeFileSync(r.file(a), lines(first, '5'));
+        r.git('commit', '-q', '-a', '-m', 'main moved');
+        const id = r.git('rev-parse', 'HEAD').stdout.trim();
+        r.git('push', '-q', r.bare, 'HEAD:trunk');
+        r.git('checkout', '-q', 'main');
+        const { status } = r.git('merge', '-q', '--no-ff', '--no-commit', id);
+        if (status !== 0) writeFileSync(r.file(a), lines(`ours and ${first}`, '5'));
+        expect(r.git('commit', '-q', '-a', '-m', 'merge').status).toBe(0);
+        expect(r.git('stash', 'pop', '-q').status).toBe(0);
+        return status;
+      };
+      expect(merge('theirs 1')).toBe(1);
+      writeFileSync(r.file(a), lines('theirs 1', last));
+      expect(r.git('commit', '-q', '-m', 'mine', '--', a).status).toBe(0);
+      expect(merge('theirs 2')).toBe(0);
+      expect(readFileSync(r.file(a), 'utf8')).toBe(lines('theirs 2', last));
+      const g = r.gate();
+      expect(g).toMatchObject(RED);
+      expect(String(g.summary)).toContain(a);
+      expect(readFileSync(r.file(a), 'utf8')).toBe(lines('ours', '5'));
+    },
+    120_000,
+  );
 
   // Only the files of the run stay; what a plan protects beside them under autobuild/ is main's to move.
   it.each(['autobuild/steps/verify.sh', 'autobuild/designs/x.md'])(

@@ -20,3 +20,20 @@ Not run: an octopus merge that contains the move (git refuses to make it). Still
 ## After the review (the keeper)
 
 All five findings are repaired, each with a test that was asked for: only the files of the run itself are kept from being taken away; a conflict that an edit hid leaves no answer, so the file is put back and named; a file of this run written over the archive of another run is named in the result, the status and the state; what stands in the place of a moved file is saved; the message about the state is true.
+
+## Second look, e0d7632a40
+
+Verdict: repair first, one small thing. The five reproductions above are repaired (22 cases, old and new script; `ab-replan.test.ts`: 72 passed).
+
+1. **High, loosened: a hidden conflict taken as main's version passes without a word** (line 378 `takenOver`, used at 729 and in `notAsGiven`). A hidden file stays in `clash`, and `takenOver` excuses a file in `clash` that equals main's. This branch's side is lost and the file is not in `merge_settled_protected` either.
+   Reproduce: line 1 conflicts, settled as "both"; the agent commits exactly main's "theirs1"; main sets "theirs2"; the second merge is clean; gate passes with "theirs2", nothing named (origin/main: fail). The same when a real third conflict follows and is settled as main's version: passes unnamed (origin/main: passes, but named).
+   Repair: return `hidden` from `fromMain` and let `takenOver` refuse those files. Add the test.
+2. **Low, `overwritten` can name a file wrongly** (line 680), only after a move and without stopping the gate:
+   - with two merge bases (main took the branch, the branch took main), a file of the archive that main itself changed between the two is named, since it differs from one of `came`. Repair: name it only when it differs from every commit of `came` that has it;
+   - when git cannot read something in `autobuild/archive` (a nested repository without a commit), every file there is named, since `lost` is dropped.
+   The note then asks to put back files that are right.
+
+Asked and held: a hidden conflict followed by a real one settled with other text is red and put back as before the first merge (strict, the settlement is saved in `refs/autobuild/replaced`). A track that archives its own run in new files is not named. No case made `overwritten` throw (no archive, archive ignored, dangling link, nested repository).
+`pnpm verify` was not run.
+
+Finding 1 of the second reading is repaired as proposed (`hidden` is returned, `takenOver` refuses such a file) with its test; 2a too. 2b stays open, low.

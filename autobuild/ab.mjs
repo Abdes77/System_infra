@@ -369,13 +369,13 @@ function fromMain(base, paths, known, differs, run = []) {
     settled.push(...here.filter((f) => !settled.includes(f)));
   }
   clash = clash.filter((f) => !settled.includes(f) || hidden.includes(f));
-  return { tree, came, files: new Set(all.filter((f) => !clash.includes(f))), clash, settled: settled.filter((f) => !hidden.includes(f)), gone };
+  return { tree, came, files: new Set(all.filter((f) => !clash.includes(f))), clash, settled: settled.filter((f) => !hidden.includes(f)), hidden, gone };
 }
 // The files of the run itself, which nobody settles for the script.
 const GUARDED = (f) => f.startsWith(`${AB}/`) || Object.values(AGENTS).includes(f);
 const AS_SCRIPT = ['-c', 'user.name=autobuild', '-c', 'user.email=autobuild@localhost'];
 // A file in conflict that was taken over from the default branch as it is there.
-const takenOver = (f, after, main) => main.clash.includes(f) && main.came.some((c) => !protectDiff([f], c, after).length);
+const takenOver = (f, after, main) => main.clash.includes(f) && !main.hidden.includes(f) && main.came.some((c) => !protectDiff([f], c, after).length);
 // The files that are not as they were in `before` or, where the default branch changed them, not as
 // it gave them.
 function notAsGiven(paths, before, after, main) {
@@ -682,7 +682,9 @@ function overwritten(main) {
   const there = `${AB}/archive`;
   const now = protectTree([there], { ignored: false, lost: [] });
   const of = (c) => git('ls-tree', '-r', '-z', '--name-only', c, '--', there).stdout.split('\0').filter(Boolean);
-  return [...new Set(main.came.flatMap((c) => { const had = of(c); return protectDiff([there], c, now).filter((f) => had.includes(f)); }))].sort();
+  const at = main.came.map((c) => ({ had: of(c), other: protectDiff([there], c, now) }));
+  // Not where it is as one of them has it: main itself changed it between the two.
+  return [...new Set(at.flatMap((c) => c.other.filter((f) => c.had.includes(f))))].filter((f) => at.every((c) => !c.had.includes(f) || c.other.includes(f))).sort();
 }
 // Returns the files an agent must not change and did, after putting them back, and where what they
 // held before is `saved`. What came from the default branch by a merge is not the agent's work and
