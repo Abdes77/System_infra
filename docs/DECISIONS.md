@@ -16780,3 +16780,4 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TWS1S08d: (Q45.115) `siteMode` has a third value, `pages`: shop and booking take something new only when it is `open`, forms unless it is `pages`.
 - TWS1S08d: (Q37.123) a setting may be `staffOnly`: `settings.module.get` does not show it. `shell.modules.locked` stays visible.
 - TWS1S08d: (Q45.904) the way back of a payer is asked of one gate of the process, `processSiteGate`, which the site app uses too: on a website's own request its answer is kept already, so the open transaction of the order seldom needs a second connection.
+- TWS1S08d: (review; replaces the last half of the line above) the address question reads the site in the caller's open transaction (`SiteGate.live(hostname, within)`), keeps nothing of that, and answers unknown for another tenant's site. With a connection of its own, 10 orders that began together held the whole pool and all ran into the time limit.

@@ -13,7 +13,13 @@
 //
 // An "off" is an answer; an error is none. A database that does not answer throws, is not kept, and
 // the caller answers 5xx, so that the network goes on showing the page it has.
-import { getTenantDb, platformApi, setTenantWorkLimit, tenantWorkSettingsOf } from '@erp/db';
+import {
+  getTenantDb,
+  platformApi,
+  setTenantWorkLimit,
+  type TenantReadTx,
+  tenantWorkSettingsOf,
+} from '@erp/db';
 import { resolveSetting } from '@erp/settings-registry';
 import type { Context } from 'hono';
 import { applyReadOnly, applyTrial, LOCK_EXEMPT_FEATURES } from '../middleware/allowance.ts';
@@ -93,8 +99,13 @@ export type GateAnswer<S> =
 export interface SiteGate {
   /** Up to the status, and refuses only `stopped`: a preview of a `new` or `paused` site works. */
   open(hostname: string): Promise<GateAnswer<OpenSite>>;
-  /** What visitors get: also not `new`, not `paused`, and with the live version. */
-  live(hostname: string): Promise<GateAnswer<LiveSite>>;
+  /**
+   * What visitors get: also not `new`, not `paused`, and with the live version. Whoever asks inside
+   * an open transaction gives it as `within`: the site is read in it, for with a connection of its
+   * own the question waits for those that hold all of them and wait for the same. A site of another
+   * tenant than the transaction's is unknown then.
+   */
+  live(hostname: string, within?: TenantReadTx): Promise<GateAnswer<LiveSite>>;
 }
 
 /** What the billing state does to a tenant's features here: a read-only policy takes no `sites.` key. */
@@ -120,10 +131,9 @@ type SiteRow = {
  * has, and was not withdrawn as late or later. Null: the tenant has no such site. The document is
  * not read.
  */
-async function readSite(tenantId: string, siteId: string): Promise<SiteRow | null> {
-  const [row] = await getTenantDb(tenantId).read((tx) =>
-    tx.query<SiteRow>(
-      `select s.status, live.approval_id, live.version_id, live.sha256
+async function readSite(tx: TenantReadTx, siteId: string): Promise<SiteRow | null> {
+  const [row] = await tx.query<SiteRow>(
+    `select s.status, live.approval_id, live.version_id, live.sha256
          from tenant.sites s
          left join lateral (
            select a.id as approval_id, v.id as version_id, v.sha256
@@ -140,8 +150,7 @@ async function readSite(tenantId: string, siteId: string): Promise<SiteRow | nul
               )
          ) live on true
         where s.tenant_id = $1::uuid and s.id = $2::uuid`,
-      [tx.tenantId, siteId],
-    ),
+    [tx.tenantId, siteId],
   );
   return row ?? null;
 }
@@ -191,12 +200,20 @@ export function createSiteGate(
     return on;
   }
 
-  /** The key holds the tenant: two tenants may have a site of the same id. */
-  async function siteRow(tenantId: string, siteId: string): Promise<SiteRow | null> {
+  /**
+   * The key holds the tenant: two tenants may have a site of the same id. What a caller's own
+   * transaction reads is not kept: it may see a change that is never stored.
+   */
+  async function siteRow(
+    tenantId: string,
+    siteId: string,
+    within: TenantReadTx | undefined,
+  ): Promise<SiteRow | null> {
     const key = `${tenantId}/${siteId}`;
     const kept = rows.get(key);
     if (kept) return kept.row;
-    const row = await readSite(tenantId, siteId);
+    if (within) return readSite(within, siteId);
+    const row = await getTenantDb(tenantId).read((tx) => readSite(tx, siteId));
     rows.set(key, { row });
     return row;
   }
@@ -214,12 +231,14 @@ export function createSiteGate(
   /** The order up to the status, with the row the version is taken from. */
   async function pass(
     hostname: string,
+    within?: TenantReadTx,
   ): Promise<
     | Exclude<GateAnswer<OpenSite>, { answer: 'open' }>
     | { answer: 'open'; site: OpenSite; row: SiteRow }
   > {
     const host = await hosts.get(hostname);
     if (host === null) return { answer: 'unknown' };
+    if (within && within.tenantId !== host.site.tenantId) return { answer: 'unknown' };
     if (!(await switchedOn())) return { answer: 'off', why: 'switch' };
     const { tenantId, siteId } = host.site;
     const runtime = await runtimes.get(tenantId);
@@ -242,7 +261,7 @@ export function createSiteGate(
       if (!online) return { answer: 'off', why: stage };
       mode = stage === 'shut' ? 'pages' : 'presentation';
     }
-    const row = await siteRow(tenantId, siteId);
+    const row = await siteRow(tenantId, siteId, within);
     if (row === null) return { answer: 'unknown' };
     const { status } = row;
     if (status === 'stopped') return { answer: 'off', why: 'stopped' };
@@ -266,8 +285,8 @@ export function createSiteGate(
       const passed = await pass(hostname);
       return passed.answer === 'open' ? { answer: 'open', site: passed.site } : passed;
     },
-    async live(hostname) {
-      const passed = await pass(hostname);
+    async live(hostname, within) {
+      const passed = await pass(hostname, within);
       if (passed.answer !== 'open') return passed;
       const { site, row } = passed;
       if (site.status !== 'live') return { answer: 'off', why: site.status };

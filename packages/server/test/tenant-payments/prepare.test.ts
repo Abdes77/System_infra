@@ -29,7 +29,14 @@ import { setPaymentSeamsForTests } from '../../src/tenant-payments/seams.ts';
 import type { PreparePaymentInput } from '../../src/tenant-payments/types.ts';
 import { inChange } from '../inbox/support.ts';
 import { asMigrator } from '../schedule/support.ts';
-import { makeSite, nameSite, removeSiteNames, setFeatures, setStatus } from '../sites/support.ts';
+import {
+  makeSite,
+  nameSite,
+  platformSql,
+  removeSiteNames,
+  setFeatures,
+  setStatus,
+} from '../sites/support.ts';
 import {
   giveAccount,
   type PayingTenant,
@@ -364,6 +371,36 @@ describe('the way back, with the seam as it is shipped', () => {
     expect(await refusal(ask(t.db, mixed))).toEqual([both[1]]);
     expect(await refusal(ask(t.db, back(`${online.host}:8443`)))).toEqual(both);
     expect(await paymentsOf(t)).toHaveLength(1);
+  });
+
+  // A pool has 10 connections: with one more for the question, 10 orders that begin together would
+  // hold all of them and wait for each other until every one of them ran out of time.
+  it('many orders at once, more than the pool has connections, with nothing kept of the site', async () => {
+    const at = async (limits: Record<string, number>) => {
+      const t = await payingTenant(rig);
+      await setFeatures(t.tenantId, { 'sites.core': true });
+      await platformSql(
+        'update platform.tenant_overrides set limits = $2::jsonb where tenant_id = $1::uuid',
+        [t.tenantId, JSON.stringify(limits)],
+      );
+      const { siteId } = await makeSite({ tenantId: t.tenantId, target: 'tenant' });
+      const label = `s${newId().replaceAll('-', '').slice(-12)}`;
+      const host = await nameSite(t.tenantId, siteId, `${label}.pp.example.test`);
+      const back = { successUrl: `https://${host}/thanks`, cancelUrl: `https://${host}/` };
+      return { t, order: () => prepare(t.db, input(back)) };
+    };
+    const [busy, capped] = [
+      await at({ 'limits.enforce': 0 }),
+      // One transaction of the tenant at a time: the question runs under the caller's place.
+      await at({ 'limits.enforce': 1, 'db.concurrent': 1 }),
+    ];
+    rig.sent.length = 0;
+    setPaymentSeamsForTests(null);
+    await Promise.all(Array.from({ length: 20 }, () => busy.order()));
+    expect(await paymentsOf(busy.t)).toHaveLength(20);
+    await capped.order();
+    await Promise.all([capped.order(), capped.order()]);
+    expect(await paymentsOf(capped.t)).toHaveLength(3);
   });
 });
 

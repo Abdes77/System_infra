@@ -579,6 +579,31 @@ describe("the tenant's cap on database work", () => {
   });
 });
 
+describe('asked inside an open transaction (S08d)', () => {
+  it("reads the site in it, keeps nothing of that, and does not know another tenant's site", async () => {
+    const [m, other] = [await live(), await live()];
+    const original = await vi.importActual<typeof import('@erp/db')>('@erp/db');
+    const { gate } = gateOn();
+    await original.getTenantDb(m.t.tenantId).read(async (tx) => {
+      expect((await gate.live(m.free, tx)).answer).toBe('open');
+      // No connection of its own was asked for.
+      expect(db.asked).toEqual(['host', 'switch', 'runtime']);
+      // As it sees a change of its own that is taken back afterwards.
+      const changed = { ...tx, query: async () => [{ status: 'paused' }] as never };
+      expect(await gate.live(m.free, changed)).toEqual(off('paused'));
+      expect((await gate.live(m.free, tx)).answer).toBe('open');
+      db.asked.length = 0;
+      expect(await gate.live(other.free, tx)).toEqual({ answer: 'unknown' });
+      expect(db.asked).toEqual(['host']);
+    });
+    db.asked.length = 0;
+    expect((await gate.live(m.free)).answer).toBe('open');
+    expect((await gate.live(other.free)).answer).toBe('open');
+    // The first read of each by the gate itself: nothing was kept before.
+    expect(db.asked.filter((part) => part === 'site')).toHaveLength(2);
+  });
+});
+
 describe('a database that does not answer', () => {
   it('throws at every step, is no "off", and is not kept', async () => {
     const m = await live();

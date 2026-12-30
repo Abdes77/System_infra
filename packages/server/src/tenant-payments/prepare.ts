@@ -162,14 +162,16 @@ export async function startingAccount(tenantId: string): Promise<string | null> 
 /**
  * Both ways back have to lie on an active address of the tenant's own sites, or a caller's fault
  * could send a payer anywhere. An address with a port is none, this machine's in a local
- * environment aside.
+ * environment aside. Asked in the caller's transaction: many orders at once would else hold every
+ * connection of the pool and each wait for one more.
  */
-async function checkOwnAddresses(tenantId: string, i: CheckedInput): Promise<void> {
+async function checkOwnAddresses(tx: TenantWriteTx, i: CheckedInput): Promise<void> {
   const issues: ValidationIssue[] = [];
   for (const path of ['successUrl', 'cancelUrl'] as const) {
     const url = new URL(i[path]);
     const own =
-      (url.port === '' || isLocal(url)) && (await isActiveSiteAddress(tenantId, url.hostname));
+      (url.port === '' || isLocal(url)) &&
+      (await isActiveSiteAddress(tx.tenantId, url.hostname, tx));
     if (!own) issues.push({ path, code: 'not_own_address' });
   }
   if (issues.length > 0) throw new ValidationError(issues);
@@ -288,7 +290,7 @@ export const preparePayment: PreparePayment = async (tx, input) => {
   if (stage === 'restricted' || stage === 'shut') return refused('tenant_restricted');
   const accountId = await startingAccount(tenantId);
   if (accountId === null) return refused('account_not_ready');
-  await checkOwnAddresses(tenantId, checked);
+  await checkOwnAddresses(tx, checked);
 
   const id = newId();
   const token = payToken(key, tenantId, id);
