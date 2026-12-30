@@ -37,7 +37,7 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T02:23:42.522Z",
+   "beat": "2026-12-30T03:20:42.583Z",
    "slots": 14,
    "read": 1053
   },
@@ -265,12 +265,6 @@
    "at": "2026-12-23T16:35:35.854Z",
    "session": "session_01Mqro97h7X2dv59y2fK62er",
    "branch": "claude/final-build-tady-c"
-  },
-  "TUI05": {
-   "chain": "a",
-   "at": "2026-12-29T12:11:44.867Z",
-   "session": "session_016VpDmotXeQhLi7VVwur6Sx",
-   "branch": "claude/final-build-tui05-f-a"
   },
   "TUI08": {
    "chain": "d",
@@ -601,14 +595,6 @@
    "chain": "d",
    "deploy": "platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08",
    "at": "2026-12-25T03:24:02.598Z"
-  },
-  {
-   "pr": 295,
-   "track": "TUI05",
-   "branch": "claude/final-build-tui05-f-a",
-   "chain": "a",
-   "deploy": "no migration, no online step, no new variable; after the deploy set MIN_CLIENT_BUILD of the client to the new build's id and redeploy the client once (blocks list, board, chart, figure are version 2; HUMAN_TODO 5.TUI05-1)",
-   "at": "2026-12-30T02:01:36.273Z"
   },
   {
    "pr": 300,
