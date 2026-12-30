@@ -74,3 +74,19 @@ What later steps must know:
 - What the reviews of 02c, 02d and 02f leave open is under "Left open" of their review reports.
 
 **Awake again since 30 December 2026, 16:19 UTC** (board order 1191: every place builds until 95 percent of the week; then close or save, push, rest). `main` 44b7b2e62c is merged in, so point 2 above is done. Where 02e and the later steps stand: `autobuild/state.json`.
+
+## State on 30 December 2026, evening
+
+- Done: 01a to 01e, 02a to 02f (`state.json` has the exact list). Next, in this order: 06a, 12a, 07a, 03, 05a. 02g waits for the word "proven" on the board about the cap rule; everything from 04 on needs TADS and TADM in `main`.
+- Take `main` only while the run is paused between two steps (order 1199), then check that `autobuild/plan.json` is still there.
+- At 95 percent of the week's usage: close or save, push, rest until Tuesday 5 January 2027, 21:03 UTC.
+
+### For whoever takes the wires (TADT2, TADRS05b)
+
+Found by the money checks of TADRS02e; details in `reports/TADRS02e.md` and `reports/TADRS02e.review.md`.
+
+- **TikTok, a money fault: it must be closed before that wire is switched on.** The reads (`listObjects` and `findByMarker` among them) give some amounts with the wrong number of digits (704 pairs each) and accept unknown currencies (25 each).
+- Meta: wrong digits for some pairs as well; right in practice where the answer's own currency is used.
+- Meta and TikTok read currencies that no send takes, with the right digits. TADRS05b settles whether that is allowed.
+- Google, `sendResults` with a single result in an unknown currency sends its harmless request instead of refusing; no amount leaves. TADRS05b settles it.
+- Google, Microsoft, LinkedIn: otherwise nothing found.
