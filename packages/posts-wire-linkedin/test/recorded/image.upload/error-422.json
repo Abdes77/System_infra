@@ -1,0 +1,19 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/vector-asset-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page shows the status, not this body for this request.",
+  "answer": {
+    "status": 422,
+    "headers": {},
+    "body": {
+      "message": "The server understands the request but cannot process it",
+      "status": 422
+    }
+  },
+  "error": {
+    "class": "refused",
+    "code": "media",
+    "retryAfterMs": null
+  }
+}
