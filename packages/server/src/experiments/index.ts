@@ -13,6 +13,7 @@ export {
   applyRegistry,
   type EndOfUse,
   endOfTest,
+  endOverHand,
   type NewApply,
   putIntoUse,
   takeBackNoted,
@@ -200,7 +201,7 @@ export {
 } from './tenant-tick.ts';
 export { noteTenantUnits } from './tenant-units.ts';
 export { tenantVerdictOfTest } from './tenant-verdict.ts';
-export { tellBlocked, watchTenantTest } from './tenant-watch.ts';
+export { tellBlocked, tellBlockedEnds, watchTenantTest } from './tenant-watch.ts';
 export { checkTotals, type PutTotals, putTenantTotals, storedTotals } from './totals.ts';
 export { reportTouch, type Touch } from './touch.ts';
 export {

@@ -171,6 +171,38 @@ export async function tellBlocked(tenantId: string, test: Winner, day: string): 
     await tell(tenantId, test, 'engine.undo_blocked');
 }
 
+/** For how long an end that nobody told is looked for. */
+const TELL_MS = 48 * 60 * 60_000;
+export const tellSince = (now: Date): Date => new Date(now.getTime() - TELL_MS);
+
+/** The tests `e` that the watch ended between `$2` and `$3` because something else was in use. */
+export const BLOCKED_ENDS = `(e.state = 'ended' and e.outcome_code in ('undo_blocked', 'changed_since')
+  and e.ended_at between $2::timestamptz and $3::timestamptz
+  and exists (
+    select 1 from tenant.experiment_events v
+     where v.tenant_id = e.tenant_id and v.test_id = e.id
+       and v.event = 'stopped' and v.origin = 'watch'))`;
+/** The UTC day on which the test `e` ended. */
+export const ENDED_ON = `to_char(e.ended_at at time zone 'UTC', 'YYYY-MM-DD')`;
+
+/**
+ * Tells of each such end of the last two days that nobody told yet. For the closing of a tenant whose own job, the
+ * step `watch`, does not run any more; called again it tells what an earlier call could not.
+ */
+export async function tellBlockedEnds(db: TenantDb, now: Date): Promise<void> {
+  const ends = await db.read((tx) =>
+    tx.query<{ id: string; kind: string; winner: VersionKey | null; day: string }>(
+      `select e.id::text as id, e.kind, e.winner, ${ENDED_ON} as day from tenant.experiments e
+        where e.tenant_id = $1::uuid and ${BLOCKED_ENDS} order by e.id`,
+      [tx.tenantId, tellSince(now).toISOString(), now.toISOString()],
+    ),
+  );
+  // Without a winner in use it is version `a` that something else took the place of.
+  for (const { day, ...test } of ends) {
+    await tellBlocked(db.tenantId, { ...test, winner: test.winner ?? 'a' }, day);
+  }
+}
+
 type Reads = Parameters<Parameters<TenantDb['read']>[0]>[0];
 
 async function eventsOf(
@@ -290,9 +322,14 @@ function movesOf({ db, actor, commit }: Changes): WatchMoves {
       const answer = await returnTenantTest(db, actor, applyId, code, { now, rev, commit });
       if (answer !== 'done') await tell(tenantId, test, 'engine.undo_blocked');
     },
-    end({ id, rev }, as, now) {
+    async end(test, as, now) {
+      const { id, rev } = test;
       const opts = { by, now, rev, commit } as const;
-      if (as === 'applied') return endTenantApplied(db, actor, id, opts);
+      if (as === 'applied') {
+        if (await endTenantApplied(db, actor, id, opts)) return;
+        await tell(tenantId, test, 'engine.undo_blocked');
+        return;
+      }
       if (as === 'declined') return declineTenantTest(db, actor, id, opts);
       return stopTenantTest(db, actor, id, { outcome: as, code: as }, opts);
     },

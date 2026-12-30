@@ -39,7 +39,10 @@ export interface PageAnswer {
   current: VersionKey;
   /** A unit without a stage is drawn before this time only; ISO, UTC. Null: not at all. */
   newUnitsUntil: string | null;
-  /** The last moment of this answer; ISO, UTC. After it only an allowed `a` is given, uncounted. */
+  /**
+   * The last moment of this answer: 10 seconds after what was read, or the end of the watch's confirmation when that
+   * comes first; ISO, UTC. After it only an allowed `a` is given, uncounted.
+   */
   validUntil: string;
 }
 

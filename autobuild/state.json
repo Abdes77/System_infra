@@ -4,7 +4,14 @@
   "started_at": "2026-12-23T07:50:19Z",
   "runner": "016VpDmjo2t7epCjgsbtcwwR",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAB3S14b",
+    "phase": "build",
+    "attempt": 1,
+    "base": "a26a0b0a7d7988a983642c6aafb72bea738b2c92",
+    "issued": true,
+    "issued_at": "2026-12-30T12:29:05Z"
+  },
   "steps": {
     "TAB3S02a": {
       "status": "done",
@@ -210,7 +217,7 @@
     },
     "TAB3S14b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TAB3S09d": {
       "status": "done",
@@ -253,5 +260,5 @@
   "runner_started_at": "2026-12-23T07:50:22Z",
   "taken_over_at": "2026-12-29T17:02:02Z",
   "push_failures": 0,
-  "reason": "TAB3S14a's review: fable off, then S14b"
+  "reason": "the model of the required review of TAB3S14b"
 }

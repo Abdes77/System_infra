@@ -409,6 +409,21 @@ describe('the judge', () => {
     expect(ruleOf(judgeOf(changed)(T0, [stop], end('by_staff', refusal, OTHER)))).toBe(8);
   });
 
+  it('8: a watch does not end as applied when something else is in use by then', () => {
+    const code = 'watched';
+    const finished = event('finished', { rev: 4, code, version: 'b' }, { origin: 'watch' });
+    const over = { state: 'ended', outcome: 'applied', outcome_code: code, rev: 4 };
+    const tick = side(act({ do: 'tick', way: 'usual' }));
+    const judge = (thing: string) => {
+      const things = { thing };
+      const after = watching({ things, events: [...BEGUN, APPLIED, finished] }, over);
+      return ruleOf(judgeOf(watching({ things }))(T0 + 14 * DAY, [tick], after));
+    };
+    expect(judge(B)).toBeNull();
+    // Also when it is the old version: `finish` would close it.
+    expect([judge(OTHER), judge(A)]).toEqual([8, 8]);
+  });
+
   it('takes a call that failed or did not say why for a broken rule', () => {
     const failed = { error: { code: null, message: 'deadlock detected', detail: null } };
     const stop = side(act({ do: 'stop', staffId: 's' }, failed));

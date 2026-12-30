@@ -8034,6 +8034,10 @@ without it, or by another subject that is the same thing. Any other code of the 
 against the list of limits as it is now; until then the look changes nothing and nobody confirms the test. A
 transaction of the platform's tick waits 2 seconds for a lock at most (`tickTransaction`), so a row that a frozen
 process holds keeps its own test from moving and no other.
+When the 14 days are over and the winner is in use no more, because somebody put something else there by hand
+(`endOverHand`), the test ends as `stopped`, code `undo_blocked`: that stays, `finish` is not called, staff are told.
+For 10 seconds after `finish` another process or a page may still come with version `a`. What a page may give ends with
+the confirmation of the watch, when that is over before the 10 seconds of the answer.
 
 **Staff read the figures** (track TAB2). `experiments.report` and `experiments.forecast` of the staff API need
 `experiments.read`. The report and the totals come from one reading (`reportAndFigures`, `tenantReportAndFigures`), so

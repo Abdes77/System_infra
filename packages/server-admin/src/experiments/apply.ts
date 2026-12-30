@@ -17,6 +17,7 @@ import {
   type By,
   declineMove,
   ExperimentError,
+  endOverHand,
   isFinished,
   kindOfHome,
   lockSubject,
@@ -25,7 +26,14 @@ import {
   WATCHED,
   waitMove,
 } from '@erp/server/experiments';
-import { applyOf, insertApply, platformApplies, standingApply, takeBack } from './applies.ts';
+import {
+  applyOf,
+  endOfUse,
+  insertApply,
+  platformApplies,
+  standingApply,
+  takeBack,
+} from './applies.ts';
 import { policyIn, readerOn } from './policy.ts';
 import {
   auditAuto,
@@ -123,6 +131,9 @@ export async function undoApply(
 /**
  * The time of the watch is over: the winner stays in use, the kind may close what it kept for version
  * `a` (`finish`), and the test ends as `applied`. A test that ended so already stays as it is.
+ *
+ * When somebody put something else into use meanwhile, that stays and the kind is told nothing: the test
+ * ends as `stopped`, code `undo_blocked`, which staff hear of (`endOverHand`).
  */
 export async function endApplied(
   tx: SqlRunner,
@@ -133,7 +144,11 @@ export async function endApplied(
 ): Promise<void> {
   const row = await lockedForEnd(tx, testId);
   if (isFinished(row)) return;
-  await endPlatformTest(tx, row, WATCHED, by, now, rev);
+  const over = await endOverHand(row, await standingApply(tx, testId), readerOn(tx), {
+    ...{ by, now, rev },
+  });
+  if (over !== null) await makeMove(tx, row, await over(endOfUse(tx, now)));
+  else await endPlatformTest(tx, row, WATCHED, by, now, rev);
 }
 
 /**

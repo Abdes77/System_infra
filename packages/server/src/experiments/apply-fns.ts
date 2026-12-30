@@ -11,7 +11,7 @@ import { unstorableText } from '../storable-text.ts';
 import type { By } from './by.ts';
 import { ExperimentError, hasMovedOn, isDecidedAnew } from './errors.ts';
 import { type GateRun, isInUse, useRefusal } from './gates.ts';
-import { inSoftwareTest, type TestKind } from './kinds.ts';
+import { inSoftwareTest, type Reader, type TestKind, testKind } from './kinds.ts';
 import { mustBeAbout } from './locks.ts';
 import {
   applyMove,
@@ -22,6 +22,7 @@ import {
   mustHaveSeen,
   returnMove,
   stopMove,
+  UNDO_BLOCKED,
   versionWithoutTest,
 } from './moves.ts';
 import type { Reading, TestReport } from './reading.ts';
@@ -52,7 +53,10 @@ export interface ApplyFns<Tx> {
     tx: Tx,
     input: { subject: string; before: Json; after: Json },
   ): Promise<'done' | 'changed_since'>;
-  /** The test ended as `applied`: what was kept usable for `a` may be closed now. */
+  /**
+   * The test ended as `applied`: what was kept usable for `a` may be closed now. For 10 seconds more an act without
+   * `fresh`, or a page, may still come with `a`, because another process has not read the end yet.
+   */
   finish?(tx: Tx, input: { subject: string; before: Json; after: Json }): Promise<void>;
 }
 
@@ -422,6 +426,30 @@ export async function takeBackNoted<Tx extends SqlRunner>(
   return answer;
 }
 
+/**
+ * The end of a watch whose winner is in use no more, because somebody put something else there by hand; null when
+ * `endOfTest` ends it. The test ends as after an undo that something else blocked: what is there stays, nothing is
+ * taken back, and nothing is closed (`finish`), because it may be version `a`. The apply stands, so staff may still
+ * undo it. Asked under the lock of the row.
+ */
+export async function endOverHand(
+  row: TestRow,
+  apply: ApplyRecord | null,
+  read: Reader,
+  { by, now, rev }: { by: By; now: Date; rev: number | undefined },
+): Promise<((use: EndOfUse) => Promise<Move>) | null> {
+  mustHaveSeen(row, rev);
+  const kind = testKind(row.kind);
+  if (row.state !== 'watching' || row.returnWanted !== null) return null;
+  if (row.winner === null || apply === null || !kind) return null;
+  if (await isInUse(kind, row, read, row.winner)) return null;
+  const move = stopMove(row, UNDO_BLOCKED, true, by, now, rev, false);
+  return async (use) => {
+    await use.noteReplaced(apply);
+    return move;
+  };
+}
+
 /** What the end of a test does to what is in use, in the home's transaction. */
 export interface EndOfUse {
   takeBack(
@@ -430,6 +458,8 @@ export interface EndOfUse {
     countsAsUndone: boolean,
   ): Promise<'done' | 'changed_since'>;
   finish(apply: ApplyRecord): Promise<unknown>;
+  /** Writes on the record that the winner is in use no more; the kind is not asked. */
+  noteReplaced(apply: ApplyRecord): Promise<unknown>;
 }
 
 /**

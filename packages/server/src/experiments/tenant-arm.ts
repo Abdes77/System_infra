@@ -117,7 +117,7 @@ const reportOnce = (db: TenantDb, subject: string, touch: Touch, now: Date) => {
 
 /**
  * What the guard allows for the act `use`, for a page that is made or kept near the visitor: until
- * `validUntil`, 10 seconds after the oldest read behind it, the page gives with `pageArm` what this
+ * `validUntil`, 10 seconds after the oldest read behind it at the latest, the page gives with `pageArm` what this
  * answer holds, and asks again. For a paused, returning or switched off test, and for a tenant
  * without the feature, that is `a` alone. The page's server notes the unit as with `tenantArmFor`.
  *

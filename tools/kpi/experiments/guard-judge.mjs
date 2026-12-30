@@ -754,11 +754,15 @@ export class GuardJudge {
   }
 
   _finished(at) {
-    const { own, test, now, view } = at;
+    const { own, test, now, view, refs } = at;
     if (own) return null;
     if (test.returnWanted !== null) return broken(2, 'a winner that has to go back stays in use');
     if (!this.#lists(at).some(({ limitsRev }) => limitsRev === test.limitsRev)) {
       return broken(2, 'a winner stays in use for good that was not checked against its list');
+    }
+    // `finish` closes the old version, which may be what somebody put back by hand.
+    if (!refs.some((ref) => ref === refIn(test, test.winner))) {
+      return broken(8, 'the watch ended as applied, though something else is in use');
     }
     // The time it was switched off does not count, as far as the notes of the watch say.
     let off = 0;

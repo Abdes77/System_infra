@@ -10,11 +10,14 @@ import { testKind } from '../kinds.ts';
 import { isFigureRefused, refusedReading } from '../stored-figures.ts';
 import type { TenantTickStep } from '../tenant-tick.ts';
 import {
+  BLOCKED_ENDS,
   commitIn,
   confirmTenantTests,
+  ENDED_ON,
   lookAtTenantTest,
   type TenantPolicy,
   tellBlocked,
+  tellSince,
   tenantPolicyNow,
   untoldBefore,
 } from '../tenant-watch.ts';
@@ -25,8 +28,6 @@ const RUN_MS = 3_000;
 const HOUR = 3_600_000;
 /** A test confirmed until later than this was looked at in this hour: it does not make the job go on. */
 const LOOKED_AT_MS = 2.5 * HOUR;
-/** For how long a blocked undo or apply that nobody told is looked for. */
-const TELL_MS = 48 * HOUR;
 
 /** The tests whose platform or figures did not answer, by id; so many at most, the oldest go first. */
 const MAX_SILENT = 1_000;
@@ -61,23 +62,13 @@ export function watchStep({ forMs = RUN_MS }: { forMs?: number } = {}): TenantTi
       const found = await db.read((tx) =>
         tx.query<Listed>(
           `select e.id::text as id, e.kind, e.winner, e.watched_until as "watchedUntil",
-                  case when e.state = 'ended'
-                    then to_char(e.ended_at at time zone 'UTC', 'YYYY-MM-DD') end as "blockedOn"
+                  case when e.state = 'ended' then ${ENDED_ON} end as "blockedOn"
              from tenant.experiments e
             where e.tenant_id = $1::uuid
               and ((e.state in ('running', 'waits', 'watching') and e.watched_by = 'engine')
-                or (e.state = 'ended' and e.outcome_code in ('undo_blocked', 'changed_since')
-                    and e.ended_at between $2::timestamptz and $3::timestamptz
-                    and exists (
-                      select 1 from tenant.experiment_events v
-                       where v.tenant_id = e.tenant_id and v.test_id = e.id
-                         and v.event = 'stopped' and v.origin = 'watch')))
+                or ${BLOCKED_ENDS})
             order by e.watched_until nulls first, e.id`,
-          [
-            db.tenantId,
-            new Date(now.getTime() - TELL_MS).toISOString(),
-            untoldBefore(now).toISOString(),
-          ],
+          [db.tenantId, tellSince(now).toISOString(), untoldBefore(now).toISOString()],
         ),
       );
       const isSilent = ({ id }: Listed) => silentTests.has(id);

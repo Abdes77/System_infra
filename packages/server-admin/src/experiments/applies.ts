@@ -77,6 +77,14 @@ export async function insertApply(tx: SqlRunner, apply: NewApply): Promise<void>
   );
 }
 
+const noteRefused = (tx: SqlRunner, { id }: ApplyRecord, now: Date, code: string) =>
+  tx.query(
+    `update platform.experiment_applies
+        set undo_refused_at = $2::timestamptz, undo_code = $3
+      where id = $1::uuid`,
+    [id, now.toISOString(), code],
+  );
+
 /** `takeBackNoted` for a record of this home. */
 export const takeBack = (
   tx: SqlRunner,
@@ -99,13 +107,7 @@ export const takeBack = (
             where id = $1::uuid`,
           [apply.id, now.toISOString(), by, staffId, code, reason],
         ),
-      refused: (code) =>
-        tx.query(
-          `update platform.experiment_applies
-              set undo_refused_at = $2::timestamptz, undo_code = $3
-            where id = $1::uuid`,
-          [apply.id, now.toISOString(), code],
-        ),
+      refused: (code) => noteRefused(tx, apply, now, code),
     },
   );
 
@@ -114,4 +116,5 @@ export const endOfUse = (tx: SqlRunner, now: Date): EndOfUse => ({
   takeBack: (apply, mark, countsAsUndone) => takeBack(tx, apply, mark, now, countsAsUndone),
   finish: async ({ kind, subject, before, after }) =>
     platformApplies.of(kind).finish?.(tx, { subject, before, after }),
+  noteReplaced: (apply) => noteRefused(tx, apply, now, 'changed_since'),
 });

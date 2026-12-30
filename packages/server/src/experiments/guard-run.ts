@@ -331,6 +331,9 @@ async function runForPage(kind: TestKind, ask: GuardAsk, home: GuardHome): Promi
   // Where not even the unit of `a` counts, nobody is drawn.
   const drawnIn = last.get('a')?.counts ? test : null;
   const begun = readAt();
+  const ends = begun === '' ? clockNow() : Date.parse(begun) + KEPT_MS;
+  // The confirmation of the watch may end before: from that very moment on the server gives `a` too.
+  const watched = drawnIn ? Date.parse(drawnIn.watchedUntil ?? '') - 1 : Number.POSITIVE_INFINITY;
   return {
     testId: test?.id ?? null,
     allowed,
@@ -338,7 +341,7 @@ async function runForPage(kind: TestKind, ask: GuardAsk, home: GuardHome): Promi
     // The version the rules came to, also when a limit refused it.
     current: inUse.touch?.key ?? (inUse.give === 'none' ? 'a' : inUse.give),
     newUnitsUntil: drawnIn && takesUnitsUntil(drawnIn),
-    validUntil: new Date(begun === '' ? clockNow() : Date.parse(begun) + KEPT_MS).toISOString(),
+    validUntil: new Date(Math.min(ends, watched)).toISOString(),
   };
 }
 

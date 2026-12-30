@@ -14,6 +14,7 @@ import {
   allowApply,
   allowUndo,
   applyReason,
+  endOverHand,
   putIntoUse,
 } from './apply-fns.ts';
 import { type By, byOfActor } from './by.ts';
@@ -31,7 +32,14 @@ import {
 } from './moves.ts';
 import { limitsKept, type Policy, policyOf } from './policy.ts';
 import type { TestRow } from './row.ts';
-import { applyOf, insertApply, standingApply, takeBack, tenantApplies } from './tenant-applies.ts';
+import {
+  applyOf,
+  endOfUse,
+  insertApply,
+  standingApply,
+  takeBack,
+  tenantApplies,
+} from './tenant-applies.ts';
 import {
   type ActsInJob,
   commitMove,
@@ -217,22 +225,37 @@ async function undo(
 /**
  * The time of the watch is over: the winner stays in use, the kind may close what it kept for version
  * `a` (`finish`), and the test ends as `applied`. A test that ended so already stays as it is.
+ *
+ * False: somebody put something else into use meanwhile. That stays, the kind is told nothing, and the test
+ * ended as `stopped`, code `undo_blocked` (`endOverHand`); the caller tells staff.
  */
 export async function endTenantApplied(
   db: TenantDb,
   actor: Actor,
   testId: string,
   opts: ActsAt = {},
-): Promise<void> {
+): Promise<boolean> {
   const { now = new Date(), rev } = opts;
   const by = byOfActor(actor, opts.by);
+  let isInUseStill = true;
   try {
     const decide: Decide = async (tx) => {
       const row = await lockedForUse(tx, db.tenantId, testId);
-      if (isFinished(row)) throw new NothingToWrite(undefined);
-      return endOf(tx, row, WATCHED, { by, now, rev });
+      if (isFinished(row)) throw new NothingToWrite(true);
+      const at = { by, now, rev };
+      const over = await endOverHand(row, await standingApply(tx, row.id), readerOver(tx), at);
+      isInUseStill = over === null;
+      if (over === null) return endOf(tx, row, WATCHED, at);
+      return {
+        before: row,
+        write: async (tx) => ({
+          moves: [await over(endOfUse(tx, now))],
+          about: { undone: false },
+        }),
+      };
     };
     await commitMove(db, actor, 'ended', testObject(testId), decide, opts.commit);
+    return isInUseStill;
   } catch (error) {
     return answerOf(error);
   }

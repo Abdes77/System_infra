@@ -11,7 +11,7 @@ import {
   missingCodes,
   withEngineValues,
 } from '@erp/experiment-rules';
-import type { Goal, Json, Scope, Stage, TestVersion } from '@erp/experiments';
+import type { Goal, Json, Scope, Stage, TestVersion, VersionKey } from '@erp/experiments';
 import { canonicalJson } from '@erp/workflow';
 import type { By } from './by.ts';
 import { ExperimentError } from './errors.ts';
@@ -110,16 +110,19 @@ function shareRefusal(limits: Limits, shares: Shares): Refused | null {
   return engineRefusal(limits, 'test.stage', { challengersShare: b + c + d });
 }
 
-/** Whether version `a` is what is in use now, with the same content. */
+/** Whether version `a`, or `key`, is what is in use now, with the same content. */
 export async function isInUse(
   kind: TestKind,
   { subject, versions }: Pick<GateTest, 'subject' | 'versions'>,
   read: Reader,
+  key: VersionKey = 'a',
 ): Promise<boolean> {
   const now = await kind.current(read, subject);
-  const a = versions.find(({ key }) => key === 'a');
+  const version = versions.find((one) => one.key === key);
   return (
-    now !== null && now.ref === a?.ref && canonicalJson(now.content) === canonicalJson(a.content)
+    now !== null &&
+    now.ref === version?.ref &&
+    canonicalJson(now.content) === canonicalJson(version.content)
   );
 }
 

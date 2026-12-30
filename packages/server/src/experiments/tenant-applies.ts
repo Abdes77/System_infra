@@ -74,6 +74,14 @@ export async function insertApply(tx: TenantTx, apply: NewApply): Promise<void> 
   );
 }
 
+const noteRefused = (tx: TenantWriteTx, { id }: ApplyRecord, now: Date, code: string) =>
+  tx.query(
+    `update tenant.experiment_applies
+        set undo_refused_at = $3::timestamptz, undo_code = $4
+      where tenant_id = $1::uuid and id = $2::uuid`,
+    [tx.tenantId, id, now.toISOString(), code],
+  );
+
 /** `takeBackNoted` for a record of this home. */
 export const takeBack = (
   tx: TenantWriteTx,
@@ -96,13 +104,7 @@ export const takeBack = (
             where tenant_id = $1::uuid and id = $2::uuid`,
           [tx.tenantId, apply.id, now.toISOString(), by, staffId, code, reason],
         ),
-      refused: (code) =>
-        tx.query(
-          `update tenant.experiment_applies
-              set undo_refused_at = $3::timestamptz, undo_code = $4
-            where tenant_id = $1::uuid and id = $2::uuid`,
-          [tx.tenantId, apply.id, now.toISOString(), code],
-        ),
+      refused: (code) => noteRefused(tx, apply, now, code),
     },
   );
 
@@ -111,4 +113,5 @@ export const endOfUse = (tx: TenantWriteTx, now: Date): EndOfUse => ({
   takeBack: (apply, mark, countsAsUndone) => takeBack(tx, apply, mark, now, countsAsUndone),
   finish: async ({ kind, subject, before, after }) =>
     tenantApplies.of(kind).finish?.(tx, { subject, before, after }),
+  noteReplaced: (apply) => noteRefused(tx, apply, now, 'changed_since'),
 });

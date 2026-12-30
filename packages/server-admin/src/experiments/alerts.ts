@@ -76,11 +76,18 @@ const platformOrIndex = (
   ]);
 
 /** What a tenant's watch counted for staff under a reserved code since `$2`. */
-const toldSince = (code: 'engine.worse' | 'engine.undo_blocked'): string =>
+const toldSince = (code: 'engine.worse' | 'engine.undo_blocked', more = ''): string =>
   `select test_id::text as id, tenant_id::text as "tenantId", max(last_at) as at, false as "noTest"
      from platform.experiment_touches
     where code = '${code}' and last_at >= $2::timestamptz and tenant_id is not null and ${ofTenants}
+      ${more}
     group by test_id, tenant_id`;
+
+/** No longer once the platform heard that the test of the refusal ended: its winner is watched no more. */
+const NOT_ENDED = `and not exists (
+        select 1 from platform.experiment_index i
+         where i.tenant_id = experiment_touches.tenant_id and i.test_id = experiment_touches.test_id
+           and i.state = 'ended')`;
 
 interface Spec {
   code: string;
@@ -143,7 +150,7 @@ const SPECS: readonly Spec[] = [
              on v.test_id = e.id and v.event = 'worse' and v.at >= e.watch_from
           where e.state = 'watching'
           group by e.id`,
-        toldSince('engine.worse'),
+        toldSince('engine.worse', NOT_ENDED),
       ]),
       values: [only(ctx), before(ctx, DAY_MS)],
     }),

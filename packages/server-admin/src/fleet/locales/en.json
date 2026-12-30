@@ -102,11 +102,11 @@
     },
     "experiment_worse": {
       "title": "A watched winner turned worse",
-      "body": "The watch of test {{test}} noted at {{at}} that the winner in use does worse than the previous version, or that the versions were not shared out as planned, so that nobody can tell. The winner stays in use and is still limited as before, so nothing has to be done to stay safe. Look up the test by this id and take the winner back if you want the previous version. The alert closes when the watch ends, or for a tenant's test one day after the note."
+      "body": "The watch of test {{test}} noted at {{at}} that the winner in use does worse than the previous version, or that the versions were not shared out as planned, so that nobody can tell. The winner stays in use and is still limited as before, so nothing has to be done to stay safe. Look up the test by this id and take the winner back if you want the previous version. The alert closes when the watch ends, and for a tenant's test one day after the note at the latest."
     },
     "experiment_undo_blocked": {
       "title": "A test winner could not be changed back or put into use",
-      "body": "For test {{test}} something else was found in use at {{at}}: somebody had changed it since. That change stays: the winner was not taken back, or not put into use. Nothing has to be done to stay safe. Look up the test by this id, look at what is in use now and set by hand what you want. The alert closes by itself after 7 days."
+      "body": "For test {{test}} something else was found in use at {{at}}: somebody had changed it since. That change stays: the winner was not taken back, not put into use, or was in use no more when its watch ended. Nothing has to be done to stay safe. Look up the test by this id, look at what is in use now and set by hand what you want. The alert closes by itself after 7 days."
     },
     "experiment_undo_blocked_no_test": {
       "title": "An undo was refused",

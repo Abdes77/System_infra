@@ -2585,7 +2585,7 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   about tests of the platform and of tenants. Each says in its text what happened; the test is named by
   its id, a tenant by the detail `tenantId`. Nothing has to be answered to stay safe, and each closes by
   itself. `experiment_undo_blocked` also stands for a winner that was not put into use, because somebody changed
-  what was in use during its test (the test ended as `stopped`, code `changed_since`), on the platform and in a tenant. A tenant's silent watch has no alert: after 3 hours the old version is given, and failing jobs
+  what was in use during its test (the test ended as `stopped`, code `changed_since`), and for one that was in use no more when its 14 days were over (code `undo_blocked`), on the platform and in a tenant. A tenant's silent watch has no alert: after 3 hours the old version is given, and failing jobs
   raise `jobs_failing` from 20 open failures on.
 
 **Acknowledge.** `alerts.acknowledge` (permission `alerts.manage`, audited as `alert:<id>`) marks an
