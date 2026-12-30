@@ -34,30 +34,34 @@ const real = {
   run: JSON.parse(must('gh', ['api', `repos/Abdes77/System_infra/actions/runs/${RUN}`])),
   jobs: JSON.parse(must('gh', ['api', `repos/Abdes77/System_infra/actions/runs/${RUN}/jobs?filter=latest&per_page=100`])),
 };
-// The stand-in answers from two files; the third says how it ends.
+const LOGS = `repos/Abdes77/System_infra/actions/jobs/${real.jobs.jobs.find((j) => j.name === 'static').id}/logs`;
+real.log = must('gh', ['api', LOGS]);
+// The stand-in answers from three files, the log of the job `static` only under its own address; two more say how it ends.
 mkdirSync(bin);
 mkdirSync(none);
 for (const tool of ['git', 'node']) symlinkSync(must('which', [tool]).trim(), join(none, tool));
-writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$2" in *jobs*) cat '${scratch}/jobs.json';; *) cat '${scratch}/run.json';; esac\nexit $(cat '${scratch}/exit')\n`, { mode: 0o755 });
+writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$2" in '${LOGS}') cat '${scratch}/log'; exit $(cat '${scratch}/logexit');; */logs) exit 1;; *jobs*) cat '${scratch}/jobs.json';; *) cat '${scratch}/run.json';; esac\nexit $(cat '${scratch}/exit')\n`, { mode: 0o755 });
 
 let count = 0;
 let wrong = 0;
 const LINE = `Verify: exit 0 by GitHub's run ${RUN} (head 80b4efde52, 30 December 2026)`;
 
 /** One case: `want` null is a pass, a text is what the refusal says. `lie` changes GitHub's answer, `tree` the clone. */
-function check(name, want, { report = LINE, lie, tree, at = AT, ends = 0, path } = {}) {
+function check(name, want, { report = LINE, lie, tree, at = AT, ends = 0, logEnds = 0, path } = {}) {
   git('checkout', '-q', '-f', '--detach', at);
   git('clean', '-qfdx');
   copyFileSync(join(repo, 'autobuild/steps/ts6b-checks.mjs'), join(R, 'autobuild/steps/ts6b-checks.mjs'));
   writeFileSync(join(R, 'autobuild/reports/TS6BS15.md'), `# TS6BS15\n\n${report}\n`);
   tree?.();
   let env = process.env;
-  if (lie || ends) {
+  if (lie || ends || logEnds) {
     const answer = structuredClone(real);
     lie?.(answer);
     writeFileSync(join(scratch, 'run.json'), JSON.stringify(answer.run));
     writeFileSync(join(scratch, 'jobs.json'), JSON.stringify(answer.jobs));
+    writeFileSync(join(scratch, 'log'), answer.log);
     writeFileSync(join(scratch, 'exit'), String(ends));
+    writeFileSync(join(scratch, 'logexit'), String(logEnds));
     env = { ...env, PATH: `${bin}:${env.PATH}` };
   }
   if (path) env = { ...env, PATH: path };
@@ -102,6 +106,31 @@ for (const file of ['packages/db/src/create.ts', 'apps/client/package.json', 'e2
 check('changed, committed and changed back in the tree only', 'takes a new run: package.json', { tree: () => { writeFileSync(join(R, 'package.json'), 'x'); git('commit', '-qam', 'x'); git('checkout', '-q', 'HEAD^', '--', 'package.json'); } });
 check('a new file, not added', 'takes a new run: packages/db/src/x.ts', { tree: () => writeFileSync(join(R, 'packages/db/src/x.ts'), 'x') });
 check('a file moved into docs/', 'takes a new run: packages/db/src/seal.ts', { tree: () => { renameSync(join(R, 'packages/db/src/seal.ts'), join(R, 'docs/seal.ts')); git('add', '-A'); git('commit', '-qm', 'x'); } });
+
+// The main the run was joined with (the log of its job `static`): in the head, or without code since.
+const HEAD = real.run.head_sha;
+const MAIN = 'b7b7de539b9230d006aee5d5e409dd51e8951c4b';
+const joinedWith = (main) => (a) => { a.log = a.log.replaceAll(MAIN, main); };
+/** A commit on that main which changes these files, and nothing of the clone's tree. */
+function mainWith(...files) {
+  git('checkout', '-q', '-f', '--detach', MAIN);
+  for (const file of files) writeFileSync(join(R, file), 'x');
+  git('add', '-A');
+  git('commit', '-qm', 'main moved');
+  return git('rev-parse', 'HEAD').trim();
+}
+check('joined with a later main that changed code', 'is not in the head and changed', { lie: joinedWith('5656e4d24aca2e9c3df57677521455c9310e188b') });
+check('joined with a later main that changed one file of code', 'changed 1 file(s) of code (package.json)', { lie: joinedWith(mainWith('package.json', 'docs/KPI_LOG.md')) });
+check('joined with a later main that changed a contract', 'changed 1 file(s) of code (docs/contracts/tenancy.md)', { lie: joinedWith(mainWith('docs/contracts/tenancy.md')) });
+check('joined with a later main that changed documents only', null, { lie: joinedWith(mainWith('docs/KPI_LOG.md', 'autobuild/FINDINGS.md')) });
+check('joined with an older main, which the head holds', null, { lie: joinedWith(git('rev-parse', 'e7da8fba17').trim()) });
+check('joined with a main nobody knows', 'is not known here', { lie: joinedWith('f'.repeat(40)) });
+check('the log cannot be read', 'could not be read', { logEnds: 1 });
+check('the log names no merge', 'names 0 merges', { lie: (a) => { a.log = a.log.replaceAll('HEAD is now at', 'HEAD was at'); } });
+check('the log names two merges', 'names 2 merges', { lie: (a) => { a.log += `\n2026-12-30T08:00:00.0000000Z HEAD is now at 1234567890 Merge ${HEAD} into ${'a'.repeat(40)}\n`; } });
+check('the log names another head', 'tested the head', { lie: (a) => { a.log = a.log.replaceAll(`Merge ${HEAD}`, `Merge ${'a'.repeat(40)}`); } });
+check('a contract changed and committed', 'takes a new run: docs/contracts/tenancy.md', { tree: () => { writeFileSync(join(R, 'docs/contracts/tenancy.md'), 'x'); git('commit', '-qam', 'x'); } });
+check('a contract changed, not committed', 'takes a new run: docs/contracts/tenancy.md', { tree: () => writeFileSync(join(R, 'docs/contracts/tenancy.md'), 'x') });
 
 // The local record, as before.
 const local = (record) => () => {

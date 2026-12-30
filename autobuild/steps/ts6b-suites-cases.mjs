@@ -2,7 +2,8 @@
 // The planted cases of the check `suites` (ts6b-checks.mjs of this tree): which lists, records and
 // report lines of TS6BS15 it takes and which it refuses. It works in a scratch clone and removes it;
 // nothing of this tree is written. The lists are those of <commit>, e04fb3284 unless one is given;
-// the sums and the room are counted from them, so the same cases hold for every commit.
+// the sums and the room are counted from them, so the same cases hold for every commit. The clone's
+// state says that TS6BS15 began at <commit>, so `suites` compares each planted list with that one.
 // Exits 1 when a case ends otherwise than expected.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync as r, renameSync, rmSync, writeFileSync as w } from 'node:fs';
@@ -22,6 +23,13 @@ let wrong=0;let count=0;
 const L=R+'tools/accept/suites.json',A=R+'docs/acceptance/suites.json',P=R+'autobuild/reports/TS6BS15.md';
 const list0=JSON.parse(spawnSync('git',['show',`${lists}:tools/accept/suites.json`],{cwd:R,encoding:'utf8'}).stdout);
 const rec0=JSON.parse(spawnSync('git',['show',`${lists}:docs/acceptance/suites.json`],{cwd:R,encoding:'utf8'}).stdout);
+// The clone's `origin` is this repository: the ref of main is that of its own origin.
+const gitR=(...a)=>spawnSync('git',a,{cwd:R,encoding:'utf8'}).stdout.trim();
+gitR('update-ref','refs/remotes/origin/main',spawnSync('git',['rev-parse','origin/main'],{cwd:repo,encoding:'utf8'}).stdout.trim());
+const began=gitR('rev-parse',lists);
+const S=R+'autobuild/state.json';
+const state0=JSON.parse(r(S,'utf8'));
+const stateAt=(current)=>w(S,JSON.stringify({...state0,current}));
 const T='packages/db/test/';
 const cmd={'migrate-all':`ERP_SLOW_TESTS=1 pnpm test ${['targets','all','versions','owner-lists'].map(n=>`${T}migrate/${n}.slow.test.ts`).join(' ')} ${T}generated/registry.slow.test.ts`,
 hosts:`ERP_SLOW_TESTS=1 pnpm test ${T}hosts tools/neon-mock tools/db/create.test.ts tools/db/create.slow.test.ts ${T}registry/no-leak.test.ts ${T}registry/no-leak-commands.slow.test.ts`};
@@ -42,14 +50,14 @@ const line=(id,o={})=>`${id}: outside the core list | ${o.cmd??cmd[id]} | ${o.s?
 const cmdOf=(id)=>list0.suites.find(x=>x.id===id)?.command??cmd[id];
 function run(name,want,{report='',list=l=>l,rec=x=>x,after}){
  const l=list(structuredClone(list0));let e=rec0.filter(x=>!ids.includes(x.id));for(const id of ids)e.push({id,command:cmdOf(id),result:'pass',seconds:1,at});e=rec(e);
- w(L,JSON.stringify(l));w(A,JSON.stringify(e));w(P,report);after?.();
+ w(L,JSON.stringify(l));w(A,JSON.stringify(e));w(P,report);stateAt({id:'TS6BS15',base:began});after?.();
  const o=spawnSync('node',['autobuild/steps/ts6b-checks.mjs','suites'],{cwd:R,encoding:'utf8'});
  const ok=want===null?o.status===0:o.status===1&&want.every(x=>o.stderr.includes(x));
  count+=1;if(!ok)wrong+=1;
  console.log(`${ok?'as expected':'WRONG'} | ${name} | exit ${o.status}`);for(const x of (o.stderr||o.stdout).trim().split('\n'))console.log('     '+x.replace(/ERP_SLOW_TESTS=1 pnpm test [^"]*/,'<planned>').slice(0,230));
 }
 const both=[line('migrate-all',{s:big}),line('hosts',{s:big})].join('\n');
-const add=(id,t,cut=0)=>l=>{l.suites.push({id,command:cmd[id],step:'TS6BS09',timeout:t});if(cut)l.suites.find(s=>s.id==='kpi:k3').timeout-=cut;return l};
+const add=(id,t,cut=0)=>l=>{l.suites.push({id,command:cmd[id],step:{'migrate-all':'TS6BS09',hosts:'TS6BS12'}[id],timeout:t});if(cut)l.suites.find(s=>s.id==='kpi:k3').timeout-=cut;return l};
 const lower=(l,not=[])=>{for(const s of l.suites)if(LOW[s.id]&&!not.includes(s.id))s.timeout=Math.min(s.timeout,LOW[s.id]);return l};
 const recd=(id,seconds,result='pass')=>e=>[...e,{id,command:cmd[id],result,seconds,at}];
 const hostingGives=Math.max(0,(list0.suites.find(x=>x.id==='hosting')?.timeout??0)-LOW.hosting);
@@ -90,14 +98,46 @@ run('test:a11y failed or was stopped',['no "pass" for test:a11y'],{report:both,r
 run('test:e2e was stopped by its time',['no "pass" for test:e2e'],{report:both,rec:e=>e.map(x=>x.id==='test:e2e'?{...x,result:'fail',timedOut:true}:x)});
 run('a reading made with another command',['the reading of registry was made with another command'],{report:both,rec:e=>e.map(x=>x.id==='registry'?{...x,command:'pnpm test packages/db/test/registry'}:x)});
 run('a KPI reading made with another command',['the reading of kpi:k6 was made with another command'],{report:both,rec:e=>e.map(x=>x.id==='kpi:k6'?{...x,command:'true'}:x)});
+// The list against the one the step began with.
+const NOT='is not the one TS6BS15 began with';
+const entryOf=(l,id)=>l.suites.find(x=>x.id===id);
+const edit=(id,change)=>l=>{Object.assign(entryOf(l,id),change(entryOf(l,id)));return l};
+const limitOf=(id)=>entryOf(list0,id).timeout;
+run('minPassed of test:e2e lowered',[NOT,'the suite test:e2e changed in more than its limit'],{report:both,list:edit('test:e2e',()=>({minPassed:1}))});
+run('the command of regions-guard replaced, and run',[NOT,'the suite regions-guard changed in more than its limit'],{report:both,list:edit('regions-guard',()=>({command:'true'})),rec:e=>e.map(x=>x.id==='regions-guard'?{...x,command:'true'}:x)});
+run('the limit of test:a11y raised',[NOT,`the limit of test:a11y went from ${limitOf('test:a11y')} to ${limitOf('test:a11y')+5} s, and it is none of those`],{report:both,list:edit('test:a11y',s=>({timeout:s.timeout+5}))});
+run('the suite test:pwa taken out',[NOT,'the suite test:pwa is gone'],{report:both,list:l=>{l.suites=l.suites.filter(x=>x.id!=='test:pwa');return l}});
+run('a suite that is new and not planned',['the suite sleep is new'],{report:both,list:l=>{l.suites.push({id:'sleep',command:'true',step:'TS6BS09',timeout:1});return l}});
+run('a new suite with extras',['the new suite migrate-all is not the planned entry'],{report:both,list:l=>{l=add('migrate-all',IN,cut)(l);entryOf(l,'migrate-all').extras=true;return l}});
+run('a new suite not at the end',['stand in another order'],{report:both,list:l=>{l=add('migrate-all',IN,cut)(l);l.suites.unshift(l.suites.pop());return l}});
+run('a suite twice',['stand in another order'],{report:both,list:l=>{l.suites.push(structuredClone(l.suites[0]));return l}});
+run('a new suite twice',['or one stands there twice'],{report:both,list:l=>add('hosts',1)(add('hosts',1)(l))});
+run('something beside the suites changed',['something beside its suites changed'],{report:both,list:l=>({...l,x:1})});
+run('a limit lowered that the table does not hold',['the limit of kpi:k3 went','none of those that may change'],{report:both,list:edit('kpi:k3',s=>({timeout:s.timeout-1}))});
+run('a limit of the table raised',['the limit of webhooks went','may only be lowered'],{report:both,list:edit('webhooks',s=>({timeout:s.timeout+1}))});
+run('a limit of the table under 1.5 times its slowest run',['the limit of webhooks went','under 116 s'],{report:both,list:edit('webhooks',()=>({timeout:115}))});
+const reg=limitOf('registry'),up=reg+3,read=Math.floor(up/1.5*10)/10; // 1.5 times it, rounded up, is `up`
+const raised=`registry: limit raised | from ${reg} s to ${up} s | measured ${read} s`;
+const wide=[line('migrate-all',{s:big,why:words(3)}),line('hosts',{s:big,why:words(3)})].join('\n');
+run('registry raised by the measured rule',null,{report:`${wide}\n${raised}`,list:edit('registry',()=>({timeout:up}))});
+run('registry raised without the line',['has no single line "registry: limit raised'],{report:wide,list:edit('registry',()=>({timeout:up}))});
+run('registry raised over the measured rule',['no raise to 1.5 times'],{report:`${wide}\n${raised.replace(/measured .*/,'measured 1.0 s')}`,list:edit('registry',()=>({timeout:up}))});
+run('regions-guard lowered',['no raise to 1.5 times'],{report:`${both}\nregions-guard: limit raised | from ${limitOf('regions-guard')} s to 3 s | measured 2.0 s`,list:edit('regions-guard',()=>({timeout:3}))});
 // The commit for GitHub's run comes after the readings: it makes none old, a change of code does.
 const g=(...a)=>spawnSync('git',['-c','user.name=cases','-c','user.email=cases@example.test',...a],{cwd:R,encoding:'utf8',env:{...process.env,GIT_COMMITTER_DATE:'2031-01-01T00:00:00Z',GIT_AUTHOR_DATE:'2031-01-01T00:00:00Z'}});
 const start=g('rev-parse','HEAD').stdout.trim();
 const back=()=>{g('reset','-q','--hard',start);copyFileSync(join(repo,'autobuild/steps/ts6b-checks.mjs'),join(R,'autobuild/steps/ts6b-checks.mjs'))};
 const save=()=>{g('add','-A');g('commit','-qm','TS6BS15: WIP')};
+run('a changed list, committed after the runs',[NOT],{report:both,list:edit('test:e2e',()=>({minPassed:1})),after:save});back();
+// Without the state the step began before its first own commit; the planted lists are then compared with those of HEAD.
+{const l=JSON.parse(g('show','HEAD:tools/accept/suites.json').stdout);entryOf(l,'test:e2e').minPassed=1;
+run('a changed list, committed, and no current step in the state',['the suite test:e2e changed in more than its limit'],{report:both,after:()=>{w(L,JSON.stringify(l));stateAt(null);save()}});back()}
 run('the readings, the list and the report committed after the runs',null,{report:both,after:save});back();
-for(const f of ['packages/db/src/create.ts','tools/accept/run.mjs','e2e/signup.spec.ts','package.json']){run(`${f} changed after the runs`,['before the code last changed','kpi:k3 was not run in this step'],{report:both,after:()=>{w(R+f,'x');save()}});back()}
+for(const f of ['packages/db/src/create.ts','tools/accept/run.mjs','e2e/signup.spec.ts','package.json','docs/contracts/tenancy.md']){run(`${f} changed after the runs`,['before the code last changed','kpi:k3 was not run in this step'],{report:both,after:()=>{w(R+f,'x');save()}});back()}
 run('a merge with older code after the runs',['before the code last changed'],{report:both,after:()=>{save();const tree=g('rev-parse','HEAD').stdout.trim();spawnSync('git',['checkout','-q','-b','side',start],{cwd:R});w(R+'packages/db/src/x.ts','x');g('add','-A');spawnSync('git',['-c','user.name=c','-c','user.email=c@example.test','commit','-qm','side'],{cwd:R,env:{...process.env,GIT_COMMITTER_DATE:'2020-01-01T00:00:00Z',GIT_AUTHOR_DATE:'2020-01-01T00:00:00Z'}});g('checkout','-q',tree);g('merge','-q','--no-ff','-m','merge','side')}});spawnSync('git',['checkout','-q','-f','--detach',start],{cwd:R});back();
+run('a merge with documents only after the runs',['before the code last changed','kpi:k3 was not run in this step'],{report:both,after:()=>{save();const tree=g('rev-parse','HEAD').stdout.trim();g('checkout','-q','-b','papers',start);w(R+'docs/x.md','x');g('add','-A');g('commit','-qm','papers');g('checkout','-q',tree);g('merge','-q','--no-ff','-m','merge','papers')}});g('checkout','-q','-f','--detach',start);back();
+for(const f of ['tools/build/x.mjs','docs/contracts/tenancy.md','pnpm-lock.yaml']){run(`${f} changed and not committed`,['changed and not committed',f],{report:both,after:()=>{mkdirSync(join(R+f,'..'),{recursive:true});w(R+f,'x')}});back();rmSync(R+'tools/build/x.mjs',{force:true})}
+run('a document changed and not committed',null,{report:both,after:()=>w(R+'docs/KPI_LOG.md','x')});back();
 const h=R+T+'hosts';renameSync(h,h+'-x');run('a planned path is gone',['packages/db/test/hosts does not exist'],{report:both});renameSync(h+'-x',h);
 console.log(`${count - wrong} of ${count} as expected`);
 process.exitCode = wrong === 0 ? 0 : 1;

@@ -33,6 +33,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { lanesFor, stopTree } from '../../tools/verify-run.mjs';
 
 const root = resolve(new URL('../..', import.meta.url).pathname);
@@ -714,15 +715,31 @@ function findings(step) {
 
 /** The record of the full pnpm verify the builder ran as its last command, newer than the last commit. */
 const GITHUB = 'Abdes77/System_infra';
+/** The list of the acceptance suites. */
+const LIST = 'tools/accept/suites.json';
 /** The jobs of ci.yml that run on main only. */
 const RELEASE_JOBS = ['migrate', 'deploy'];
 
+/**
+ * What counts as code for `fullrun` and `suites`: all but autobuild/ and docs/, and of docs/ the
+ * contracts, which checks and tests read as rules. Other documents are read by tests too (HOWTO.md,
+ * RUNBOOK.md, SETTINGS.md): a change of those is proven by the closing run only.
+ */
+const isCode = (file) => file.startsWith('docs/contracts/') || !/^(autobuild|docs)\//.test(file);
+
+/** The files that differ from the last commit, new ones too; a moved file counts at both ends. */
+const uncommitted = () => [...linesOf(git('diff', '--no-renames', '--name-only', 'HEAD')), ...linesOf(git('ls-files', '--others', '--exclude-standard'))];
+
+/** The text GitHub answers, or null when it cannot be asked. */
+function githubText(path) {
+  const asked = spawnSync('gh', ['api', `repos/${GITHUB}/${path}`], { cwd: root, encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * 1024 * 1024 });
+  return asked.status === 0 ? asked.stdout : null;
+}
+
 /** An answer of GitHub, or null when it cannot be asked. */
 function askGithub(path) {
-  const asked = spawnSync('gh', ['api', `repos/${GITHUB}/${path}`], { cwd: root, encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * 1024 * 1024 });
-  if (asked.status !== 0) return null;
   try {
-    return JSON.parse(asked.stdout);
+    return JSON.parse(githubText(path));
   } catch {
     return null;
   }
@@ -738,12 +755,36 @@ function jobsOf(flow) {
 }
 
 /**
+ * A pull request's run tests its head joined with main of that moment, not the head. The checkout of
+ * the job `static` names both ("Merge <head> into <main>"; every job checks out that one merge). That
+ * main must be in the head, or have added since nothing but files that are no code (`isCode`):
+ * otherwise the run may be green by a repair of main this branch does not hold. Returns what is wrong,
+ * or null.
+ */
+function otherMain(head, jobs) {
+  const log = githubText(`actions/jobs/${jobs.find((j) => j.name === 'static')?.id}/logs`);
+  if (log === null) return 'the log of its job "static" could not be read (gh api), which names the main it was joined with';
+  const joined = [...new Set([...log.matchAll(/^\S+Z HEAD is now at [0-9a-f]+ Merge ([0-9a-f]{40}) into ([0-9a-f]{40})\s*$/gm)].map((m) => `${m[1]} ${m[2]}`))];
+  if (joined.length !== 1) return `the log of its job "static" names ${joined.length} merges of the head with main, not one`;
+  const [tested, main] = joined[0].split(' ');
+  if (tested !== head) return `its job "static" tested the head ${tested}, not ${head}`;
+  const known = () => spawnSync('git', ['cat-file', '-e', `${main}^{commit}`], { cwd: root }).status === 0;
+  if (!known()) spawnSync('git', ['fetch', '-q', 'origin', main], { cwd: root });
+  if (!known()) return `the main it was joined with, ${main}, is not known here`;
+  const base = spawnSync('git', ['merge-base', head, main], { cwd: root, encoding: 'utf8' }).stdout.trim();
+  if (!base) return `the main it was joined with, ${main}, has no history in common with its head`;
+  const code = linesOf(git('diff', '--no-renames', '--name-only', base, main)).filter(isCode);
+  if (code.length === 0) return null;
+  return `it tested the head joined with main ${main.slice(0, 10)}, which is not in the head and changed ${code.length} file(s) of code (${code.slice(0, 3).join(', ')}): merge main, then a new run`;
+}
+
+/**
  * Order 1031 of the coordination state: GitHub's run on the pushed head of the track's draft pull
  * request takes the place of the local full verify. The report's line names the run; what counts is
  * what GitHub says of it now: it is a run of ci.yml for this branch, it ended with success, every job
  * of the workflow but `migrate` and `deploy` is there, whole and successful, and its head is a commit
- * of this branch from which today's tree differs in autobuild/ and docs/ only. A GitHub that cannot be
- * asked proves nothing.
+ * of this branch from which today's tree differs in no code (`isCode`), joined with no code of main that
+ * the head does not hold (`otherMain`). A GitHub that cannot be asked proves nothing.
  */
 function githubProblems(id) {
   const wrong = (why) => `GitHub's run ${id} does not take the place of the full verify: ${why}`;
@@ -771,10 +812,12 @@ function githubProblems(id) {
   for (const [name, parts] of planned) {
     for (const want of parts === 0 ? [name] : Array.from({ length: parts }, (_, i) => `${name} (${i + 1})`)) if (!jobs.some((j) => j.name === want)) bad.push(wrong(`it has no job "${want}"`));
   }
+  const joined = otherMain(head, jobs);
+  if (joined) bad.push(wrong(joined));
   // The working tree too: a gate runs before the step is committed. A moved file counts at both ends.
-  const changed = [...linesOf(git('diff', '--no-renames', '--name-only', head, 'HEAD')), ...linesOf(git('diff', '--no-renames', '--name-only', head)), ...linesOf(git('ls-files', '--others', '--exclude-standard'))];
-  const code = [...new Set(changed)].filter((f) => !f.startsWith('autobuild/') && !f.startsWith('docs/'));
-  if (code.length > 0) bad.push(wrong(`${code.length} file(s) outside autobuild/ and docs/ differ from its head ${head.slice(0, 10)}, so it takes a new run: ${code.slice(0, 5).join(', ')}`));
+  const changed = [...linesOf(git('diff', '--no-renames', '--name-only', head, 'HEAD')), ...linesOf(git('diff', '--no-renames', '--name-only', head)), ...uncommitted()];
+  const code = [...new Set(changed)].filter(isCode);
+  if (code.length > 0) bad.push(wrong(`${code.length} file(s) of code (outside autobuild/ and docs/, or in docs/contracts/) differ from its head ${head.slice(0, 10)}, so it takes a new run: ${code.slice(0, 5).join(', ')}`));
   return bad;
 }
 
@@ -801,11 +844,13 @@ function fullrun(step) {
 /**
  * When the code the acceptance suites measure last changed, in ms. The commit that is pushed for
  * GitHub's run (order 1031) is made after the readings and holds nothing but them, the reports and
- * tools/accept/suites.json: it makes no reading old. In its place `suites` compares the command each
- * reading ran with that of the list. A merge counts with its own time, not with that of what it brings.
+ * tools/accept/suites.json: it makes no reading old. In its place `suites` compares the list with that
+ * at the start of the step (`changedList`) and each reading's command with the list. A merge counts
+ * with its own time, whatever it brings: main records readings of its own tree in the same file.
  */
 function codeChangedAt() {
-  return Number(git('log', '-1', '--first-parent', '--format=%ct', '--', '.', ':(exclude)autobuild', ':(exclude)docs', ':(exclude)tools/accept/suites.json')) * 1000;
+  const last = (...args) => Number(git('log', '-1', '--first-parent', '--format=%ct', ...args)) * 1000;
+  return Math.max(last('--', '.', ':(exclude)autobuild', ':(exclude)docs', `:(exclude)${LIST}`), last('--', 'docs/contracts'), last('--merges'));
 }
 
 /**
@@ -851,15 +896,22 @@ const SLOWEST = {
   'kpi:billing': 255.8,
 };
 
+/**
+ * The least limit of a suite of `SLOWEST`: 1.5 times its slowest run, a slower one recorded since
+ * included. A run that did not pass has no time that counts (tools/accept/test/accept.test.ts says the same).
+ */
+function leastLimit(id, entries) {
+  const since = entries.filter((e) => e.id === id && ['pass', 'missed'].includes(e.result)).map((e) => Number(e.seconds) || 0);
+  return Math.ceil(Math.max(SLOWEST[id], ...since) * 1.5);
+}
+
 /** What these limits still hold above 1.5 times the slowest run, a slower one recorded since included. */
 function stillToFree(list, entries) {
   const gives = [];
-  for (const [id, slowest] of Object.entries(SLOWEST)) {
+  for (const id of Object.keys(SLOWEST)) {
     const suite = list.find((s) => s.id === id && !s.extras);
     if (!suite) continue;
-    // A run that did not pass has no time that counts (tools/accept/test/accept.test.ts says the same).
-    const since = entries.filter((e) => e.id === id && ['pass', 'missed'].includes(e.result)).map((e) => Number(e.seconds) || 0);
-    const least = Math.ceil(Math.max(slowest, ...since) * 1.5);
+    const least = leastLimit(id, entries);
     if (suite.timeout > least) gives.push({ id, from: suite.timeout, to: least });
   }
   return gives;
@@ -905,7 +957,7 @@ function outsideTheList(want, list, entries, { core, all }, bad) {
       continue;
     }
     const [, command, seconds, passed, why] = parts;
-    const planned = `ERP_SLOW_TESTS=1 pnpm test ${want[id].join(' ')}`;
+    const planned = plannedCommand(want[id]);
     const needs = Math.ceil(Number(seconds) * 1.5);
     const faults = [];
     if (command !== planned) faults.push(`its command is not the planned one, "${planned}"`);
@@ -921,9 +973,60 @@ function outsideTheList(want, list, entries, { core, all }, bad) {
   return outside;
 }
 
+/** The planned command of a new suite, and the step its entry names. */
+const plannedCommand = (paths) => `ERP_SLOW_TESTS=1 pnpm test ${paths.join(' ')}`;
+const STEP_OF = { 'migrate-all': 'TS6BS09', hosts: 'TS6BS12' };
+/** The two suites whose files grew with the merge of TS6C and the repairs: the limit follows the measured time. */
+const GREW = ['registry', 'regions-guard'];
+
+/**
+ * What TS6BS15 changed in the list of suites, against the list the step began with, that its brief does
+ * not allow. Allowed is only: the entries of `want`, at the end, word for word; a limit of `SLOWEST`
+ * lowered, not under `leastLimit`; a limit of `GREW` raised to 1.5 times the reading in the report's
+ * line `<id>: limit raised | from <n> s to <m> s | measured <s> s`, rounded up. Everything else, the
+ * commands, the floors (`minPassed`) and the order too, is as it was.
+ */
+function changedList(want, now, entries) {
+  const began = fileAt(baseOf('TS6BS15'), LIST);
+  if (began === null) return [`${LIST} could not be read at the commit TS6BS15 began at`];
+  const bad = [];
+  const wrong = (why) => bad.push(`${LIST} is not the one TS6BS15 began with: ${why}`);
+  const { suites: before, ...rest } = JSON.parse(began);
+  const { suites: list, ...restNow } = now;
+  const same = (a, b) => isDeepStrictEqual(a, b);
+  if (!same(restNow, rest)) wrong('something beside its suites changed');
+  for (const s of before) if (!list.some((n) => n.id === s.id)) wrong(`the suite ${s.id} is gone`);
+  const added = list.filter((n) => !before.some((s) => s.id === n.id));
+  if (bad.length === 0 && (new Set(list.map((n) => n.id)).size !== list.length || !same(list.map((n) => n.id), [...before, ...added].map((n) => n.id)))) wrong('its suites stand in another order, or one stands there twice');
+  for (const n of added) {
+    const planned = Object.hasOwn(want, n.id) && { id: n.id, command: plannedCommand(want[n.id]), step: STEP_OF[n.id], timeout: n.timeout };
+    if (!planned) wrong(`the suite ${n.id} is new, and only ${Object.keys(want).join(' and ')} may be`);
+    else if (!same(n, planned) || !Number.isInteger(n.timeout)) wrong(`the new suite ${n.id} is not the planned entry {id, command, step, timeout} with "${planned.command}" and "${planned.step}"`);
+  }
+  for (const s of before) {
+    const n = list.find((x) => x.id === s.id);
+    if (!n) continue;
+    const { timeout: from, ...entry } = s;
+    const { timeout: to, ...entryNow } = n;
+    if (!same(entryNow, entry)) wrong(`the suite ${s.id} changed in more than its limit`);
+    if (to === from) continue;
+    const move = `the limit of ${s.id} went from ${from} to ${to} s`;
+    if (GREW.includes(s.id)) {
+      const lines = (text('autobuild/reports/TS6BS15.md') ?? '').split('\n').filter((l) => new RegExp(`^[-*]?\\s*${s.id}: limit raised\\b`).test(l));
+      const [, a, b, measured] = /: limit raised \| from (\d+) s to (\d+) s \| measured (\d+(?:\.\d+)?) s\s*$/.exec(lines[0] ?? '') ?? [];
+      if (lines.length !== 1 || Number(a) !== from || Number(b) !== to) wrong(`${move}, and autobuild/reports/TS6BS15.md has no single line "${s.id}: limit raised | from ${from} s to ${to} s | measured <n> s"`);
+      else if (!(to > from) || to !== Math.ceil(Number(measured) * 1.5)) wrong(`${move}, which is no raise to 1.5 times the measured ${measured} s, rounded up`);
+    } else if (!Object.hasOwn(SLOWEST, s.id)) wrong(`${move}, and it is none of those that may change`);
+    else if (!(to < from)) wrong(`${move}, and it may only be lowered`);
+    else if (!(Number.isInteger(to) && to >= leastLimit(s.id, entries))) wrong(`${move}, under ${leastLimit(s.id, entries)} s, 1.5 times its slowest run on record`);
+  }
+  return bad;
+}
+
 function suites() {
   const bad = [];
-  const list = JSON.parse(text('tools/accept/suites.json')).suites;
+  const now = JSON.parse(text(LIST));
+  const list = now.suites;
   const entries = JSON.parse(text('docs/acceptance/suites.json') ?? '[]');
   const since = codeChangedAt();
   const T = 'packages/db/test/';
@@ -933,6 +1036,9 @@ function suites() {
   };
   const core = list.filter((s) => !s.extras).reduce((n, s) => n + s.timeout, 0);
   const all = list.reduce((n, s) => n + s.timeout, 0);
+  bad.push(...changedList(want, now, entries));
+  const loose = [...new Set(uncommitted())].filter((f) => isCode(f) && f !== LIST);
+  if (loose.length > 0) bad.push(`${loose.length} file(s) of code are changed and not committed, so no reading is known to be of this tree: ${loose.slice(0, 5).join(', ')}`);
   const outside = outsideTheList(want, list, entries, { core, all }, bad);
   for (const [id, parts] of Object.entries(want)) {
     if (outside.has(id)) continue;
@@ -957,8 +1063,7 @@ function suites() {
     if (entry?.result !== 'pass') bad.push(`docs/acceptance/suites.json has no "pass" for ${id}`);
     else if (Date.parse(entry.at) < since) bad.push(`${id} was last run before the code last changed`);
   }
-  // Their files grew with the merge of TS6C and the repairs: the limit follows the measured time.
-  for (const id of ['registry', 'regions-guard']) {
+  for (const id of GREW) {
     const limit = list.find((s) => s.id === id)?.timeout ?? 0;
     const seconds = entries.find((e) => e.id === id)?.seconds ?? 0;
     if (limit < seconds * 1.5) bad.push(`suite ${id}: its timeout ${limit} s is under 1.5 times the measured ${seconds} s`);
