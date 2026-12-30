@@ -9,11 +9,9 @@ Kept true on the branch. A session that continues: read CHAIN.md ("A track sessi
 ## REST until Tuesday 5 January 2027, 21:00 UTC (95 percent of the week, chain session, 30 December 20:17 UTC)
 
 - Start no builder, reviewer, step or whole run before then. The chain session calls; the hourly check-in is off, one single wake-up is set for 5 January 21:19 UTC (after it: set the check-in to hourly at minute 19 again).
-- **Where it stands**: S01a, S01b, S01c, S02 closed, each covered by a green whole run. S03 built and reviewed, all pushed (main 9a262aa7a4 merged); its whole run `verify-TAS12S03-20261230T185330351` was going at 20:17 UTC and may
-  end, and S03 may close by its gate after it. The end of this file ("Runs") says how it ended; no line there means: not known, so not proven.
-- **Next command**: `node autobuild/ab.mjs status`. S03 still in review: `V wait TAS12S03` (container gone: `V start TAS12S03`, then `wait`), at exit 0 `bash autobuild/checks/gate.sh` in the background (it asks the gate until it has a result; `autobuild/checks/finish-merge.sh` ends a merge of main), or `node autobuild/ab.mjs gate --wait 540`
-  until it no longer says "running". S03 done: the step may already be issued as S04 build; start its agent as `ab.mjs next` prints it, after a merge of main.
-- **Not proven yet**: S03's whole run; S04 (review and attacks), S05 (acceptance: K1, K2, browser suite, KTAS12A), S06 (documents), the close. KTAS12A read by S03's builder and reviewer: 112 of 112, hidden text in 0.
+- **Where it stands**: S01a, S01b, S01c, S02 and S03 are closed (5 of 8), each covered by a green whole run. `ab.mjs` has issued S04 (build, attempt 1); no agent was started for it.
+- **Next command**: `git fetch origin main`, `git merge --no-commit --no-ff origin/main`, `bash autobuild/checks/finish-merge.sh` (allowed inside the open step), then `node autobuild/ab.mjs next` and the agent of S04 as it prints it.
+- **Not proven yet**: S04 (review and attacks), S05 (acceptance: K1, K2, browser suite, KTAS12A), S06 (documents), the close. KTAS12A read by S03's builder and reviewer: 112 of 112, hidden text in 0.
 - Main may be merged inside an open step again: main 9a262aa7a4 holds the repaired `ab.mjs` (orders 1199, 1216).
 
 ## The orchestrator's sequence (differs from ORCHESTRATOR.md step 3)
@@ -100,4 +98,4 @@ GitHub's `e2e` and `verify` on the head of the pull request are the remaining pr
      held by main ce3475a2dd. Merged before the next run, which is on new content.
 - `verify-TAS12S01c-20261230T143815609` (main ce3475a2dd merged): exit 0. S01c closes by it.
 - `verify-TAS12S02-20261230T164142565` (main 44b7b2e62c, S02 after its review): exit 0. S02 closes by it.
-- `verify-TAS12S03-20261230T185330351` (main 9a262aa7a4, S03 after its review): exit 0. S03 closes by it, if its gate passes (`ab.mjs status` says so).
+- `verify-TAS12S03-20261230T185330351` (main 9a262aa7a4, S03 after its review): exit 0. S03 closed by it.
