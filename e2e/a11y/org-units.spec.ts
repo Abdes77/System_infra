@@ -2,7 +2,7 @@
 // the groups page and the units-and-groups dialog of the members page, each with its dialog open,
 // in the default language and in the test language. See e2e/a11y/scan.ts.
 import { expect, type Page, test } from '@playwright/test';
-import { call, signIn, tenantHost, unique } from '../helpers';
+import { call, openSettings, signIn, tenantHost, unique } from '../helpers';
 import { expectBasicPlan } from '../plan';
 import { scanBoth } from './scan';
 
@@ -55,7 +55,7 @@ test('organisation, groups and the units-and-groups dialog', async ({ page }) =>
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
 
-  await page.goto(`http://${BASIC}/settings/groups`);
+  await openSettings(page, BASIC, 'Groups');
   await expect(page.getByRole('heading', { name: 'Groups', level: 1 })).toBeVisible();
   const groupRow = page.locator('[data-group]').filter({ hasText: groupName });
   await expect(groupRow).toBeVisible();
@@ -68,7 +68,7 @@ test('organisation, groups and the units-and-groups dialog', async ({ page }) =>
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
 
-  await page.goto(`http://${BASIC}/settings/members`);
+  await openSettings(page, BASIC, 'Members');
   await expect(page.getByRole('heading', { name: 'Members', level: 1 })).toBeVisible();
   const unitsButton = page
     .locator('[data-member="sales@basic.test"]')
