@@ -25,6 +25,11 @@ type Answer = (input: unknown) => unknown;
 export const fake = {
   answers: {} as Record<string, Answer>,
   calls: [] as { name: string; input: unknown }[],
+  /**
+   * Each call passes the interceptors `src/api.ts` gave its link, as it does in the real one: a
+   * refusal then raises the app's events. Off until a test asks for it; `unmount` puts it back.
+   */
+  intercepted: false,
 };
 export const callsOf = (name: string) => fake.calls.filter((c) => c.name === name);
 
@@ -46,10 +51,29 @@ async function answer(name: string, input: unknown): Promise<unknown> {
   return structuredClone(await given(input));
 }
 
+/** One call as oRPC's link hands it to an interceptor of `src/api.ts`. */
+type Interceptor = (call: {
+  path: readonly string[];
+  input: unknown;
+  next: () => Promise<unknown>;
+}) => Promise<unknown>;
+
 /** Stands in for oRPC's link; the client above it is the real one, with all its reserved names. */
 export class RPCLink {
+  readonly #interceptors: readonly Interceptor[];
+
+  constructor(options?: { interceptors?: readonly Interceptor[] }) {
+    this.#interceptors = options?.interceptors ?? [];
+  }
+
   call(path: readonly string[], input: unknown): Promise<unknown> {
-    return answer(path.join('.'), input);
+    const send = () => answer(path.join('.'), input);
+    if (!fake.intercepted) return send();
+    // The first one is the outermost, and each is entered in the tick of the call, as in the link.
+    return this.#interceptors.reduceRight<() => Promise<unknown>>(
+      (next, interceptor) => () => interceptor({ path, input, next }),
+      send,
+    )();
   }
 }
 
@@ -141,6 +165,7 @@ export async function unmount(): Promise<void> {
   }
   fake.answers = {};
   fake.calls = [];
+  fake.intercepted = false;
 }
 
 /** The button with this text or name, anywhere on the screen (a drawer is not inside the page). */
