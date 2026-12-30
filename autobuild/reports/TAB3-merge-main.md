@@ -144,3 +144,28 @@ On ad1ea38f2 unless a line says otherwise; what changed after it is documents an
 **Near its limit.** The platform tick has 130 ms left of its 2,000; TAB2's closing read 1,748.97 and TAB3S09c 1,835.77 with the same sizes. The account rule is not in it: the platform's home does not ask it. In a tenant's tick, which does ask, the p95 is 333.32 ms (TAB3S09c: 321.51; TAB2's closing: 234.17).
 
 **Red and expected.** `node tools/checks/frozen.mjs --reviewed`: the review report of TAB3S14b does not stand yet (above). **Not run**: the whole `pnpm verify`, which the gate of TAB3S13 makes, and the browser suites. Nothing red is main's.
+
+# Merge of `main` 79c123d8e (30 December 2026), before TAB3S14a
+
+Merge d296357086. It was tried twice before in a tree of its own (`main` 13d894911, then 18e051dd6), so the steps could go on meanwhile; the tried resolutions were taken over, because no conflicted test file had changed since on either side.
+
+## The conflicts
+
+- autobuild/FINDINGS.md, docs/DECISIONS.md, docs/KPI_LOG.md: the lines of both sides, this track's sections kept together.
+- autobuild/kpi.json: `main`'s readings, with this track's for KTB3, KTB4-tick and KTB6 to KTB9, and for K1 the last one.
+- tools/contract-frozen.json: made by `pnpm contract:record`.
+- packages/db/test/tenant-tables.test.ts: counted from the merged manifest: 75 keep (70 in the second count), 158 tables.
+- packages/server-admin/test/experiments/{figure-stories,permissions}.test.ts, packages/server/test/experiments/gates.test.ts, tools/kpi/test/experiments.test.ts: both sides' imports and `main`'s block for fresh modules.
+- packages/server-admin/test/experiments/{store,whole-path}.test.ts: `main`'s block, then this track's stand-in gates; `passGatesForTests` stays out, since nothing names it any more.
+- packages/server/test/billing/revenue-webhook.test.ts: both sides had made the same repair; `main`'s words.
+
+## Changed beside the conflicts
+
+- docs/DECISIONS.md: the merge line of tenancy.md of 29 December (b43a77e1) is a change record now, reviewed by TAB3S14b, because `main` names one of its parents in a merge line of its own. The merge line of this merge is ee336cf5 (24da8a91 of this track, 14235770 of `main`).
+- packages/server-admin/test/experiments/{procedures,figures-procedures}.test.ts, packages/server-admin/test/revenue/before-delete.test.ts: `main` lets them share a worker, but the helpers this track gave them write `process.env`. They keep a copy and put it back, in `main`'s own form.
+
+## What `main` changed under the guard
+
+- No product file of packages/server/src/experiments, packages/server-admin/src/experiments, packages/experiment-rules or packages/experiments, and no function of the engine in a migration. In the tests of the engine: blocks for shared workers and imports only.
+- Below it: packages/db/src/tenant-db.ts and registry.ts. As `client`, the first use of a database in a process asks the platform for its region and remembers the answer. With the platform away, `main` counts as eu and any other database is refused until it was once named. A cold process that has to answer while the platform is cut off meets this, so KTB 8 and KTB 9 are measured again after this merge.
+- Its migrations (0646_limits_text, 3110 to 3114, tenant 4640) use none of 4320 to 4329 or 4380.
