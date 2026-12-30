@@ -1226,7 +1226,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Lane into main
 
-Empty.
+1. Pull request 329, repair: ab.mjs merge guard, webhooks test, chain a. Deploy: nothing
 
 ## Who builds what
 
@@ -1291,7 +1291,7 @@ Empty.
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:30Z, orders read 1205 of 1206; 25 places
+- a: last heard from 2026-12-30T17:48Z, orders read 1205 of 1206; 25 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1206; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-30T17:16Z, orders read 1202 of 1206; 12 places
 - d: last heard from 2026-12-30T17:20Z, orders read 1202 of 1206; 14 places
