@@ -84,3 +84,10 @@ every line the step joined in a shared list. A reviewer does not run the full `p
 ## From steps that were built before
 
 - TADS, by the chain session: the merge notes for TADK, TADH, TADY and `main` stand in autobuild/reports/TADSS00.md on origin/claude/final-build-tads-c (head 270c4ba64); migrations 4115 and 4117 changed in place, so make new local databases after the merge.
+- TADMS06c: The clock of a handler is read in three places: `packages/server/src/procedures/advertising/managed.ts` (`advertising.details.set`), `packages/server-admin/src/procedures/advertising/managed.ts` twice (`tasks.add`, `managedSettings.get`). Each becomes the clock of TADS when it is there; nothing under `managed/` reads one.
+- TADMS06c: The router `advertising` is spread from this track alone: `packages/api-contract/src/contract/index.ts` and `packages/server/src/procedures/index.ts` (`{ ...advertisingManaged }`), `packages/api-contract-admin/src/contract.ts` (`{ ...managedAdvertising }`). TADS has the same key: both are spread into one, or one replaces the other without a conflict in a type.
+- TADMS06c: `packages/permissions/test/matrix/part-41.test.ts`: its head and its rows are of this track; TADS writes the same file. The merge keeps the rows of both and one head.
+- TADMS06c: The guard's input that `needOf` and `costOf` get is made by hand in `deposit-need.test.ts` and in `second-half.test.ts` (`costsOf`): compare `from`, `days`, `figuresReadAt` and `inFlight` with TADS's builder.
+- TADMS06c: The spending that `putIn`, `writeOff` and the views get is one number for the account and one through a day, days of the account's zone that are over: TADS must be able to say both, and say when a day is settled.
+- TADMS06c: `StopFact` (`money-views.ts`) names a cause, since when and what ends it: compare with TADS's stop and its `system_…` causes.
+- TADMS06c: `LinkedIdentity` (`managed/extras.ts`) must still fit `WireIdentity` of the merged contract file.

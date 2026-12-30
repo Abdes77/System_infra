@@ -117,3 +117,6 @@ a new month. A reviewer does not run the full `pnpm verify` (contract section 1)
 ## From steps that were built before
 
 - TADMS20d: a deposit in that TikTok's answer calls `done` counts as arrived at once. Whether such money can still move for up to 5 days is not known (TADT2's live check); until then a reading in between may show a gap that is none.
+- TADMS25b (review): ask `managedSpendingRefusal()` (`managed/spending-gate.ts`, also from `@erp/server`) under the locks at each claim and keep no answer; null: the money may go. The code `no_invoice_comparison` is in `REFUSALS`.
+- TADMS25b (review): in a test `registerInvoiceComparison('stand-in')`, then `resetInvoiceComparisonForTests()` from the module's path. Such a helper lives only under `packages/*/test/**`; anywhere under `src` the test `production code registers no comparison` is red, rightly.
+- TADMS06c (review): `claimRow` does not ask `managedSpendingRefusal()`; the claim of a deposit in has to, under the locks.

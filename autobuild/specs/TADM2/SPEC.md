@@ -54,7 +54,8 @@ without fee and tax. A test over 500 lines holds the two together; neither is co
 - `get { platform, month, cursor }`, `advertising.read`: the sums of media, fee, tax and our cost per currency, every line as `invoiceRow`, and, 100
   slots at a time, the accounts that spent in the month and have no line as `missingInvoiceRow`.
 - `accept { platform, month, externalId, version, note }`, `advertising.money`: `acceptTax`, offered only on a line that holds `tax_unusual` (an accepted
-  line without tax would set a rate of 0). It accepts the tax rate of that line, nothing else: a
+  line without tax would set a rate of 0), and the procedure itself answers `refused` for a line without it: `acceptTax` takes any line with a rate.
+  The view gets `expected` as the comparison had it, and a name for `setBy` and `acceptedBy` also of staff who are gone: without one the whole list throws. It accepts the tax rate of that line, nothing else: a
   difference of media or ledger stays.
 - What the shapes of TADMS26a lack is added here before a screen uses them: the fee that was expected and the tax rate accepted before
   (computed, there is no column), the currency the account should have when the line has another one, the cursor, and in the sums of
@@ -69,7 +70,9 @@ next one has it too, by the platform's daily job, from the slots and with no ten
 **Q41.1294 Nothing is booked.** Neither fee, tax nor a difference ever reaches `bookSpend`, `view`, `summary` or an answer to a customer. A
 difference in the ledger is corrected by staff in TADY.
 
-**Q41.1295 TADY's alarms.** `setFundsAlarm` in `connectAdsTasks()`, once per process, with the codes TADY has when it is merged: on 25 December
+**Q41.1295 TADY's alarms.** (Main since 30 December 2026: TADY tells staff itself, `funds/tell-staff.ts` with the alerts `ads_funds_alarm` and
+`ads_funds_stranger`, counted in `platform.ads_alarms` under the platform `stripe`; `setFundsAlarm` has one listener. So this step first decides whether tasks are
+still needed; if so the listener does both, and TADY's code `invoice_mismatch` gets another name than our task of that name.) `setFundsAlarm` in `connectAdsTasks()`, once per process, with the codes TADY has when it is merged: on 25 December
 2026 `paid_without_money`, `refund_failed`, `dispute`, `fee_missing`, one more, and `share_open`, which is not in TADM's list of tasks: it is added there
 with its text. Its Stripe ids (`in_…`) do not pass the check of a task's params: the task holds our `chargeId`, never the vendor's. A listener that
 fails never fails its caller.

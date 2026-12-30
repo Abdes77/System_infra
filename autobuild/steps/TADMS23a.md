@@ -22,6 +22,8 @@ customer that comes back gets a new one.
 
 - `packages/server/src/advertising/managed/leave.ts`, `packages/server/src/advertising/managed/{job,index}.ts`
 - `packages/server/test/advertising/managed/leave.test.ts`
+- `packages/server/src/advertising/managed/request.ts` (one function each that notes, under the lock of the request, that step (4) began and when a closing was first sent; within one leaving neither is moved once it stands, a cancelled leaving clears `close_tried_since`)
+- `packages/server/src/advertising/managed/deposit-store.ts` (one function that notes `closed_at` of the balance row; closing a TikTok account calls it)
 
 ## Do not change
 
@@ -92,3 +94,5 @@ that already belongs to a new round. A reviewer does not run the full `pnpm veri
 - TADMS13a (review): a request that was `made`, then given up (`refused`) and is `leaving` goes back to `made` when a wish cancels the leaving, with an account that was not usable. Decide whether such a leaving is cancelled or the wish waits for `left`.
 - The chain session, from TADH: what the door gives stands in autobuild/archive/TADH/reports/TADHS17.md, section "For the chain session"; the table to copy for a call through the door is packages/server/test/advertising/transport/door.test.ts. TADH-F8: `feature_off` as the answer to a pause means "not stopped" (a token that ran out, a plan without advertising). A stop pauses campaigns, ad sets or ads, never a Google keyword or a Microsoft insertion order.
 - TADMS14a: `by_hand` of `afterClose` is only what can never work through the interface; that ten days of `again` end in `close_by_hand` is counted here (`close_tried_since`). After `conflict` or `notFound`: `getAccount`.
+- TADMS06c (review): this step closes the first account: it writes `closed_at` of the balance row. Without it `blindSince` counts no word of staff and no failed look, and what TikTok keeps is never written off.
+- TADMS06c (review): `money.depositEnded` is the last `endedAt` of the rows whose cause is not `loss`, as `leftAtMostOf` has it; else a write-off would ask for one more reading. After `end` the job of leaving sends nothing: LinkedIn's `do: 'close'` on day 35 is sent by TADMS24b alone.

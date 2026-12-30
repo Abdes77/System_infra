@@ -24,6 +24,7 @@ rules set, and nobody else can.
 - `packages/server-admin/test/advertising/deposits.test.ts`, `packages/server-admin/test/{coverage.test.ts,gate/gate.test.ts}`
 - `packages/server/src/advertising/managed/index.ts`, `packages/server/src/index.ts`,
   `packages/server/src/advertising/managed/locales/en.json` (the two refusals below)
+- `packages/server/src/advertising/managed/deposit-store.ts` (one read of the rows as the views want them, under the order of `readAccount`; one function that notes `back_asked_at` and `back_asked_minor`, unless TADMS21 built it), `packages/server-admin/src/advertising/{money-views,views}.ts` (`mayTake`, the texts of `twin_open` and `no_entry`)
 
 ## Do not change
 
@@ -87,3 +88,7 @@ these four procedures. A reviewer does not run the full `pnpm verify` (contract 
 
 - TADMS18b (review): `amountBack` answers 0 for an amount below 0; the input of `deposits.back` refuses it.
 - TADMS12a (review): staff who end `deposit_outside` in the task list leave the row counted; show `deposits.settle` first.
+- TADMS26c (review): each `DepositRowFact` needs `currency`; `AccountMoneyFacts.currency` is the one `readAccount` answers, the account's own where there is no deposit. For `writeOffSpent` ask `writeOffReading` first for its day, as `writeOff` does.
+- TADMS26c (review): `mayTake` and `no_entry` are added here, in `money-views.ts` too. `settle.mayFrom` is the first instant for any word; "failed" may be possible only later. `mayMoney` for `writeOff`, `settle` and `back` is `advertising.money` alone.
+- TADMS26c (review): a deposit in doubt is shown as waiting for staff from its first moment, while the server looks for a day and no word is taken for five; the text of `twin_open` names another movement also where there is none: write the new text here.
+- TADMS06c (review): a row of the views wants `tenantId`, `currency`, `balanceBeforeMinor`, `createdAt`, `nextLookAt`, `note` and `error`, which `readAccount` does not give. `spendingRefused` of each account's facts is what `managedSpendingRefusal()` answered for the top of the same answer. In `deposits.list` ask `writeOffReading` (by `staff`) first, then the spending through its day; the free amount is null while one figure is unknown, not the 0 of `freeMinor`.

@@ -2501,7 +2501,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS06c",
+     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS25b",
      "timeout_s": 120
     },
     {

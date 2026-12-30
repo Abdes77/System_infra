@@ -30,6 +30,7 @@ rows (the text of a note in neither of them), and later tracks reach exactly the
 - `packages/server/src/advertising/managed/index.ts`, `packages/server/test/advertising/managed/exports.test.ts`,
   `packages/server/src/index.ts`
 - `packages/server-admin/src/advertising/views.ts`, `packages/server-admin/test/advertising/views.test.ts` (the member `changed`)
+- `packages/server/src/advertising/managed/deposit-store.ts` (one function that notes `closed_by_hand_at`), `packages/server/src/advertising/managed/request.ts` (one function that notes `extra_ready_at`)
 
 ## Do not change
 
@@ -116,3 +117,8 @@ By an agent that did not see the work, on Opus at high effort. Do with `read` wh
 - TADMS11a (review): `managedSettings.set` refuses such an `ourAddress` at the path `region` or `street`.
 - TADMS00: `ads_task_end` throws for an answer that is none, also when there is no such task.
 - Order 344 (24 December 2026): write JSON as `$n::text::jsonb`; `platform.ads_managed_settings.value` has no check of its form, so a text encoded twice would be stored as a JSON string and `ads_managed_setting` would read the platform as closed. A test asks `jsonb_typeof(value)` after `managedSettings.set`.
+- TADMS26c (review): `accountRowOf` needs the row of `tenant.ads_account_requests` or of `ads_closed_accounts()`: `accounts.list` reads it per customer, not from slots and tasks alone. `AccountFacts.currency` is the account's own currency, not today's budget; for a request without an account it is the budget's.
+- TADMS26c (review): a closed account without a customer goes in with `tenant: null`, unless the request has the same `externalId`. Give the open tasks of this very account only: they decide who is waited for in every state but `waiting`.
+- TADMS26c (review): of two stops an unknown one hides `funds`: name each cause that is known. `accounts.request` on a waiting request still does something (`wanted_by` becomes `asked`), while the view says `done`: open the action there if staff shall use it.
+- TADMS26c: `AccountDetailFacts.money.freeMinor` is null when a figure is unknown; `freeMinor()` answers 0 then, and that 0 is not passed on. `changed` of a task is added here, in `views.ts` too.
+- TADMS06c (review): `spendingRefused` of each account's facts is what `managedSpendingRefusal()` answered for the top of the same answer.
