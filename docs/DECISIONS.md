@@ -17866,3 +17866,4 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TUI01S19: in "Unread", a line marked read stays until the list is read again, so that it does not vanish under the pointer.
 - TUI01S19: `n` leaves the address when the line was found or given up; a failed read keeps it, so that a reload tries again. A wrong value stays in the address and is ignored.
 - TUI01S19: the second-factor test mentions again until the comment names its new member, because the server keeps the member list for 30 seconds; the scans fill the page with `notifications.test`.
+- TUI01S19 (review): a change whose write failed is taken back on the page at once, not only at the next reading, which without a connection may be long in coming; a list whose reading a change stopped is read again after the write. A line opened in a tab of its own (ctrl-, shift- or middle-click) is marked read as well.

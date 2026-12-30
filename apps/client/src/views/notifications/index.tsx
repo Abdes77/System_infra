@@ -15,6 +15,8 @@ import { apply, type Change, type Filter, listQuery, type NotificationItem } fro
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Pages read to find the line the address names: the first and three more. */
 const PAGES_SEARCHED = 4;
+/** Readings begun for that line alone: a change made meanwhile stops one, so one is not enough. */
+const REREADS_MAX = 3;
 const MARK_MS = 2500;
 
 export function NotificationsPage() {
@@ -59,7 +61,7 @@ export function NotificationsPage() {
   const { n } = search;
   const wanted = typeof n === 'string' && UUID.test(n) ? n.toLowerCase() : null;
   const used = useRef<string | null>(null);
-  const reread = useRef<string | null>(null);
+  const rereads = useRef(0);
   // Lines read before the address named this one may not have it yet.
   const asked = useMemo(() => ({ id: wanted, at: Date.now() }), [wanted]);
   useEffect(() => {
@@ -67,6 +69,7 @@ export function NotificationsPage() {
       used.current = null;
       return;
     }
+    rereads.current = 0;
     setGone(false);
     setFilter('all');
   }, [wanted]);
@@ -78,8 +81,8 @@ export function NotificationsPage() {
     if (pagesRead === 0 || isFetching || isError) return;
     const found = items.find((item) => item.id === wanted);
     if (!found) {
-      if (dataUpdatedAt < asked.at && reread.current !== wanted) {
-        reread.current = wanted;
+      if (dataUpdatedAt < asked.at && rereads.current < REREADS_MAX) {
+        rereads.current += 1;
         void refetch();
         return;
       }
@@ -117,8 +120,12 @@ export function NotificationsPage() {
     return record ?? safeNext(item.link) ?? null;
   };
 
-  const open = (item: NotificationItem) => {
+  const read = (item: NotificationItem) => {
     if (item.readAt === null) void change({ do: 'read', id: item.id });
+  };
+
+  const open = (item: NotificationItem) => {
+    read(item);
     const href = hrefOf(item);
     if (href) router.history.push(href);
   };
@@ -230,6 +237,7 @@ export function NotificationsPage() {
               marked={marked === item.id}
               when={format.format(new Date(item.createdAt))}
               onOpen={() => open(item)}
+              onOpenApart={() => read(item)}
               onToggle={() =>
                 void change({ do: item.readAt === null ? 'read' : 'unread', id: item.id })
               }

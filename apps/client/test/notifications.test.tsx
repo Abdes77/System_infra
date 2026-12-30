@@ -21,12 +21,19 @@ interface Row {
   link: string | null;
 }
 
+type Wait = ((name: string, input: unknown) => Promise<void> | undefined) | undefined;
+
 const fake = vi.hoisted(() => ({
   rows: [] as unknown[],
   feature: true,
   /** While set, `notifications.list` fails with it; `''` is a failure of the connection. */
   listError: undefined as string | undefined,
   changeError: false,
+  /** Without a connection every call fails, without a code. */
+  away: false,
+  /** What a call waits for before the server hears it, and before its answer arrives. */
+  sent: undefined as Wait,
+  answered: undefined as Wait,
   calls: [] as { name: string; input: unknown }[],
   pages: [] as unknown[],
 }));
@@ -119,7 +126,11 @@ vi.mock('@orpc/client', () => {
                 const name = `${groupName}.${procedure}`;
                 fake.calls.push({ name, input });
                 await new Promise((resolve) => setTimeout(resolve, 0));
-                return answer(name, input);
+                await fake.sent?.(name, input);
+                if (fake.away) throw new TypeError('Failed to fetch');
+                const given = answer(name, input);
+                await fake.answered?.(name, input);
+                return given;
               }
             : undefined,
       },
@@ -217,6 +228,15 @@ async function mountApp(path: string) {
   return { host, router, queryClient, $, lines, line, click, button, badge, at };
 }
 
+/** A promise and what lets it go. */
+function gate() {
+  let open = () => {};
+  const wait = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { wait, open };
+}
+
 const listCalls = () => fake.calls.filter((c) => c.name === 'notifications.list');
 const writes = () =>
   fake.calls.filter((c) => /notifications\.(markRead|archive)/.test(c.name)).map((c) => c.input);
@@ -230,6 +250,9 @@ beforeEach(() => {
     feature: true,
     listError: undefined,
     changeError: false,
+    away: false,
+    sent: undefined,
+    answered: undefined,
     calls: [],
     pages: [PAGE],
   });
@@ -315,6 +338,32 @@ describe('opening a line', () => {
     expect(writes()).toEqual([{ ids: [idOf(1)], read: true }]);
   });
 
+  it('marks it read when it opens in a tab of its own, and stays', async () => {
+    fake.rows = [row(1, { typeId: 'T', recordId: 'R' }), row(2, { typeId: 'T', recordId: 'S' })];
+    const app = await mountApp('/inbox');
+    // The browser opens the tab itself: the click is not taken from it.
+    const press = async (n: number, type: string, init: MouseEventInit) => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, ...init });
+      let taken: boolean | undefined;
+      const seen = (e: Event) => {
+        taken = e.defaultPrevented;
+        e.preventDefault();
+      };
+      window.addEventListener(type, seen, { once: true });
+      await act(async () => void app.line(n)?.querySelector('a')?.dispatchEvent(event));
+      await settle();
+      expect(taken).toBe(false);
+    };
+    await press(1, 'click', { ctrlKey: true });
+    await press(2, 'auxclick', { button: 1 });
+    expect(app.at()).toBe('/inbox');
+    expect(writes()).toEqual([
+      { ids: [idOf(1)], read: true },
+      { ids: [idOf(2)], read: true },
+    ]);
+    expect(app.badge()).toBe('');
+  });
+
   it('only marks read when the link leads elsewhere or there is none', async () => {
     fake.rows = [
       row(1, { link: 'https://evil.example/x' }),
@@ -378,6 +427,73 @@ describe('the actions', () => {
   });
 });
 
+describe('a change beside a reading', () => {
+  it('reads the list again when the change came before its first answer', async () => {
+    fake.rows = [row(1), row(2)];
+    const first = gate();
+    fake.answered = (name) => (name === 'notifications.list' ? first.wait : undefined);
+    const app = await mountApp('/inbox');
+    expect(app.lines()).toHaveLength(0);
+    await app.click(app.$('[data-action="read-all"]'));
+    fake.answered = undefined;
+    first.open();
+    await settle();
+    expect(app.lines()).toHaveLength(2);
+    expect(app.lines().filter((l) => l.dataset.unread)).toHaveLength(0);
+  });
+
+  it('keeps the number when an older answer arrives after the change', async () => {
+    fake.rows = [row(1), row(2)];
+    const app = await mountApp('/inbox');
+    const older = gate();
+    const write = gate();
+    fake.answered = (name) => (name === 'me.get' ? older.wait : undefined);
+    fake.sent = (name) => (name === 'notifications.markRead' ? write.wait : undefined);
+    await act(async () => {
+      void app.queryClient.refetchQueries({ queryKey: ['me'] });
+    });
+    await settle();
+    await app.click(app.button(app.line(1), 'Mark as read'));
+    older.open();
+    await settle();
+    expect(app.badge()).toBe('1');
+    expect(app.line(1)?.dataset.unread).toBeUndefined();
+    write.open();
+    await settle();
+    expect(app.badge()).toBe('1');
+  });
+
+  it('does not bring back a line whose change is still under way', async () => {
+    fake.rows = [row(1), row(2), row(3)];
+    const app = await mountApp('/inbox');
+    const second = gate();
+    fake.sent = (name, input) =>
+      name === 'notifications.markRead' && (input as { ids: string[] }).ids[0] === idOf(2)
+        ? second.wait
+        : undefined;
+    await act(async () => app.button(app.line(2), 'Mark as read')?.click());
+    await app.click(app.button(app.line(1), 'Mark as read'));
+    expect(app.badge()).toBe('1');
+    expect(app.line(2)?.dataset.unread).toBeUndefined();
+    second.open();
+    await settle();
+    expect(app.badge()).toBe('1');
+  });
+
+  it('takes a change back that was made without a connection', async () => {
+    fake.rows = [row(1), row(2)];
+    const app = await mountApp('/inbox');
+    fake.away = true;
+    await app.click(app.button(app.line(1), 'Archive'));
+    expect(app.$('[data-slot="notification-change-failed"]')).not.toBeNull();
+    expect(app.$('[data-slot="notifications-problem"]')?.textContent).toContain(
+      'You have no connection.',
+    );
+    expect(app.lines()).toHaveLength(2);
+    expect(app.badge()).toBe('2');
+  });
+});
+
 describe('reading again', () => {
   it('reads on focus and when the number in the menu changes', async () => {
     fake.rows = [row(2)];
@@ -437,6 +553,24 @@ describe('the line the address names', () => {
     await settle();
     expect(app.line(1)?.dataset.marked).toBe('true');
     expect(app.$('[data-slot="notification-gone"]')).toBeNull();
+  });
+
+  it('is still looked for when a change crosses that reading', async () => {
+    fake.rows = [row(2), row(3)];
+    const app = await mountApp('/inbox');
+    fake.rows = [row(1), ...rows()];
+    const reading = gate();
+    fake.answered = (name) => (name === 'notifications.list' ? reading.wait : undefined);
+    await act(async () => app.router.history.push(`/inbox?n=${idOf(1)}`));
+    await settle();
+    await app.click(app.button(app.line(3), 'Mark as read'));
+    fake.answered = undefined;
+    reading.open();
+    await settle();
+    expect(app.$('[data-slot="notification-gone"]')).toBeNull();
+    expect(app.line(1)?.dataset.marked).toBe('true');
+    expect(app.line(3)?.dataset.unread).toBeUndefined();
+    expect(app.badge()).toBe('1');
   });
 
   it('ignores a wrong value', async () => {

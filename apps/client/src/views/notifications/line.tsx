@@ -11,11 +11,22 @@ export interface LineProps {
   marked: boolean;
   when: string;
   onOpen: () => void;
+  /** The browser opened it in a tab or window of its own. */
+  onOpenApart: () => void;
   onToggle: () => void;
   onArchive: () => void;
 }
 
-export function Line({ item, href, marked, when, onOpen, onToggle, onArchive }: LineProps) {
+export function Line({
+  item,
+  href,
+  marked,
+  when,
+  onOpen,
+  onOpenApart,
+  onToggle,
+  onArchive,
+}: LineProps) {
   const { t } = useTranslation('notifications');
   const unread = item.readAt === null;
   const titleId = `notification-${item.id}`;
@@ -43,9 +54,15 @@ export function Line({ item, href, marked, when, onOpen, onToggle, onArchive }: 
                 className={open}
                 onClick={(event) => {
                   // A ctrl-, middle- or shift-click is the browser's (a new tab or window).
-                  if (inAppHref(event) === null) return;
+                  if (inAppHref(event) === null) {
+                    if (event.ctrlKey || event.metaKey || event.shiftKey) onOpenApart();
+                    return;
+                  }
                   event.preventDefault();
                   onOpen();
+                }}
+                onAuxClick={(event) => {
+                  if (event.button === 1) onOpenApart();
                 }}
               >
                 {item.title}
