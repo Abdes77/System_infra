@@ -83,3 +83,6 @@ GitHub's `e2e` and `verify` on the head of the pull request are the remaining pr
 - `verify-TAS12S01c-20261230T114248017` (main c504fa1d67, S01c after its review), exit 1 in 5,074 s, 1 failed of 162,411; outside the track:
   1. `packages/ads-text/test/speed-growth.test.ts`, "the work for twice the length is twice the work" (memory 2.22 of 2.2): the sample of the memory was too coarse, so chance alone reached the bound. Named and repaired in main by
      04890970f2 (keeper). Main 2f26226093 holds it, and the repair of the shared random addresses (a435dd6f8b, 8ea7b7e620). Merged before the next run, which is on new content.
+- `verify-TAS12S01c-20261230T130823112` (main 2f26226093 merged), exit 1 in 5,338 s, 1 failed of 165,807; outside the track:
+  1. `apps/admin/test/request-id.test.tsx`, "sends the id a call was given" (a real `fetch` to localhost:3000, refused): the test took the client another file of the same worker had made. Named and repaired in main by c2ef16b748,
+     held by main ce3475a2dd. Merged before the next run, which is on new content.
