@@ -2,12 +2,12 @@
 // (`../jobs/index.ts`); a second call changes nothing.
 import { defineJob, type JobDef, jobByName, onEvent } from '@erp/jobs';
 import { registerRecordReaction } from '../assistant/reactions.ts';
-import { invoicingReacts } from './reaction.ts';
+import { invoicingReact } from './reaction.ts';
 import { INVOICING_RECALC_JOB, type RecalcOptions, recalcInvoices } from './recalc.ts';
 
 export { INVOICING_RECALC_JOB };
 
-registerRecordReaction(INVOICING_RECALC_JOB, invoicingReacts);
+registerRecordReaction('invoicing.recalc', invoicingReact);
 
 /**
  * `invoicing.recalc` on every `record.*` event; its own continuation starts it too. On `automation`,
@@ -21,7 +21,8 @@ export function registerInvoicingJobs(options: RecalcOptions = {}): JobDef {
     name: INVOICING_RECALC_JOB,
     queue: 'automation',
     feature: 'invoicing.core',
-    // A derived value of the draft, as `formula.recalc`: it stays true to the lines in every stage.
+    // It only keeps a draft's derived amounts true to its lines, as the formula jobs do: it asks
+    // nobody outside, sends nothing and never posts, so it goes on for an account that does not pay.
     account: 'records',
     handler: (ctx) => recalcInvoices(ctx, options),
   });

@@ -1,54 +1,118 @@
-// The rows of `invoicing` (packages/api-contract/src/contract/invoicing.ts): what an invoice amounts
+// The rows of `invoicing` (packages/api-contract/src/contract/invoicing.ts): what an invoice comes
 // to, its posting, and the invoicing settings of a legal entity. All of it concerns money.
 import { defineRules } from './registry.ts';
-import type { CardOf, CardRow } from './types.ts';
+import type { CardRow } from './types.ts';
 
-/** A page set back to null is the built-in page, not nothing. */
-const settingsCard: CardOf = async (_ctx, input, tools) => {
-  const { patch } = input as { patch?: Record<string, unknown> };
-  const rows: CardRow[] = [];
-  const used: string[] = [];
-  for (const member of ['printPageId', 'emailPageId']) {
-    if (patch?.[member] !== null) continue;
-    rows.push({ labelKey: `assistant:card.${member}`, value: tools.own('builtInPage') });
-    used.push(`patch.${member}`);
-  }
-  return { rows, used };
-};
+/** The money in a member of the input, or null when the call names none that can be read. */
+function moneyIn(input: unknown, member: string): { amount: number; currency: string } | null {
+  const money = (input as Record<string, { amount?: unknown; currency?: unknown } | undefined>)[
+    member
+  ];
+  return typeof money?.amount === 'number' && typeof money.currency === 'string'
+    ? { amount: money.amount, currency: money.currency }
+    : null;
+}
 
 defineRules('invoicing', {
-  // The amounts and the lines are of records, and the output does not name their types.
+  // It names lines by their id and not by their type, and holds amounts of the invoice.
   'documents.calculate': {
     class: 'read',
     about:
-      'Gives what an invoice amounts to, with its tax and with what still keeps it from posting.',
-    words: ['total', 'vat', 'sales tax', 'draft', 'bill', 'check'],
+      'Shows what an invoice comes to: net, tax and total, and for a draft what stands against posting it.',
+    words: ['invoice total', 'vat', 'moms', 'check the invoice', 'faktura'],
     grounds: 'overflow',
   },
-  // The input names the invoice by its id alone, so a card could not say which one it is.
+  // A posted invoice has its number and never changes again. The posting is refused when the total
+  // is another one by then, but only when the call names it: without it there is no card, so nobody
+  // confirms an amount they did not see.
   'documents.post': {
-    class: 'never',
-    why: 'A posted invoice can never be changed; no card here can name the invoice and its customer.',
+    class: 'always',
+    about:
+      'Posts a draft invoice for good: it gets its number and never changes again. Needs expectedTotal, the total worked out before.',
+    words: ['book the invoice', 'finalise', 'issue the invoice', 'bokför'],
+    repeat: 'command',
+    ids: { id: 'invoice' },
+    card: async (_ctx, input, tools) => {
+      const value = moneyIn(input, 'expectedTotal') ?? tools.hide();
+      return {
+        rows: [{ labelKey: 'assistant:card.expectedTotal', type: 'money', value }],
+        used: ['expectedTotal'],
+      };
+    },
   },
+  // It posts nothing, but it concerns money: the draft gives back what the invoice charged. The card
+  // names the invoice; what is given back is on the card of the credit note's own posting.
+  'documents.credit': {
+    class: 'always',
+    about:
+      'Makes the draft of a credit note of a posted invoice, with all its lines, to be changed and then posted.',
+    words: ['credit note', 'credit the invoice', 'correct the invoice', 'refund', 'kreditfaktura'],
+    repeat: 'command',
+    ids: { id: 'invoice' },
+  },
+  // Amounts of an invoice that the answer names by its id and not by its type.
+  'payments.list': {
+    class: 'read',
+    about: 'Lists the payments and refunds of an invoice, the newest day first, voided ones too.',
+    words: ['paid', 'is the invoice paid', 'refunds', 'betalningar', 'inbetalning'],
+    grounds: 'overflow',
+  },
+  // One row for the money, so that nobody reads an amount without its currency; minus is easily
+  // overlooked, so a refund is said in words too.
+  'payments.record': {
+    class: 'always',
+    about:
+      'Records money received for a posted invoice, or with a negative amount money paid back. It moves no money itself.',
+    words: ['invoice was paid', 'register a payment', 'refund', 'betalning', 'återbetalning'],
+    repeat: 'command',
+    ids: { documentId: 'invoice' },
+    card: async (_ctx, input, tools) => {
+      const value = moneyIn(input, 'amount') ?? tools.hide();
+      const { paidOn } = input as { paidOn?: unknown };
+      const day = typeof paidOn === 'string' ? paidOn : tools.hide();
+      const rows: CardRow[] = [
+        { labelKey: 'assistant:card.amount', type: 'money', value },
+        ...(value.amount < 0 ? [{ labelKey: 'assistant:card.paysBack', value: true }] : []),
+        { labelKey: 'assistant:card.paidOn', type: 'date', value: day },
+      ];
+      return { rows, used: ['amount', 'paidOn'] };
+    },
+  },
+  // Never given back: a payment voided by mistake is recorded again. A second call is refused.
+  'payments.void': {
+    class: 'always',
+    about:
+      'Voids a payment of an invoice that was recorded by mistake; it stays in the list, with the reason.',
+    words: ['undo a payment', 'cancel the payment', 'wrong payment', 'makulera betalning'],
+    repeat: 'safe',
+    ids: { id: 'payment' },
+  },
+  // Bank accounts are printed on every invoice; pages are those of the configuration, no records.
   'settings.get': {
     class: 'read',
     about:
-      'Shows the invoicing settings of a legal entity: payment days, bank accounts and footer.',
-    words: ['payment terms', 'iban', 'bankgiro', 'peppol'],
+      'Shows the invoicing settings of a legal entity: payment terms, bank accounts, pages and footer.',
+    words: ['payment terms', 'iban', 'bankgiro', 'plusgiro', 'ocr', 'peppol'],
     grounds: 'none',
   },
-  // After the first save the version it must name makes a second call a conflict.
+  // The version read makes a second call a conflict, also one that named none before the first save.
   'settings.set': {
     class: 'always',
     about:
-      'Changes the invoicing settings of a legal entity, such as payment days or bank accounts.',
-    words: ['payment terms', 'iban', 'bankgiro', 'peppol', 'footer'],
+      'Changes the invoicing settings of a legal entity: payment terms, bank accounts, pages and footer.',
+    words: ['payment terms', 'iban', 'bankgiro', 'plusgiro', 'ocr', 'peppol'],
     repeat: 'safe',
-    ids: {
-      legalEntityId: 'entity',
-      'patch.printPageId': 'page',
-      'patch.emailPageId': 'page',
+    ids: { legalEntityId: 'entity', 'patch.printPageId': 'page', 'patch.emailPageId': 'page' },
+    card: async (_ctx, input, tools) => {
+      const patch = (input as { patch?: Record<string, unknown> | null }).patch;
+      const rows: CardRow[] = [];
+      const used: string[] = [];
+      for (const member of ['printPageId', 'emailPageId']) {
+        if (patch?.[member] !== null) continue;
+        rows.push({ labelKey: `assistant:card.${member}`, value: tools.own('builtInPage') });
+        used.push(`patch.${member}`);
+      }
+      return { rows, used };
     },
-    card: settingsCard,
   },
 });

@@ -34,6 +34,7 @@
 // its own (T14ES05, T14ES06), and that entity a Swedish tax registration (T15KS06). Each has an
 // intake project of its owner (`seedIntake`, TIMPS1S03): a finished collect run, an uploaded file
 // with its bytes in the store, a staged table and a ledger.
+// Each has a draft invoice and a posted one with a payment (T15IS06, T15IS09, T15IS10).
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
 // and a paused one with a held delivery (T09ES04).
 import { createHash } from 'node:crypto';
@@ -59,7 +60,15 @@ import { recordTablesOf } from '@erp/records/testing';
 import { canonicalJson } from '@erp/workflow';
 import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
-import { insertSql } from '../../../db/test/contract/support.ts';
+import { insertSql, inTenant } from '../../../db/test/contract/support.ts';
+import {
+  documentWrite,
+  draftInvoice,
+  must,
+  OK,
+  postOutcome,
+  put,
+} from '../../../db/test/documents/support.ts';
 import { heldConn } from '../../../db/test/held-conn.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
@@ -435,7 +444,10 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
             ...Object.fromEntries(INBOX_TYPE_IDS.map((id) => [id, rule])),
             [SCHEDULE_BOOKING_TYPE_ID]: rule,
             ...Object.fromEntries(Object.values(INVOICE_TYPE_IDS).map((id) => [id, rule])),
-            [INVOICE_TYPE_IDS.invoice]: { ...rule, actions: { post: { allow: true } } },
+            [INVOICE_TYPE_IDS.invoice]: {
+              ...rule,
+              actions: { post: { allow: true }, pay: { allow: true } },
+            },
           },
         },
       },
@@ -1366,10 +1378,74 @@ async function buildTenant(
   });
   await invoiced(INVOICE_TYPE_IDS.line, {
     [lineFields('invoice_id')]: invoiceId,
-    [lineFields('description')]: `${sentinel} invoiced hours`,
+    [lineFields('description')]: `${sentinel} service`,
     [lineFields('quantity')]: 1,
     [lineFields('unit_price')]: { amount: 4711, currency: entity.baseCurrency },
   });
+  // A second one, posted (T15IS09). With SQL: the entity has no country pack to post it by, and no
+  // record event starts jobs in every test that runs the tenant's jobs to their end.
+  const invoicePaymentId = newId();
+  const postedInvoiceId = await inTenant(
+    'admin',
+    'tenant',
+    seeded.tenantId,
+    async (c) => {
+      const owned = { owner_id: user(ownerEmail), created_by: user(ownerEmail) };
+      const id = await draftInvoice(c, seeded.tenantId, entity.id, {
+        ...owned,
+        type_id: INVOICE_TYPE_IDS.invoice,
+        currency: entity.baseCurrency,
+        buyer_name: `${sentinel} buyer`,
+      });
+      await documentWrite(c, true);
+      await put(c, 'rt_invoice_line', {
+        ...owned,
+        tenant_id: seeded.tenantId,
+        id: newId(),
+        type_id: INVOICE_TYPE_IDS.line,
+        invoice_id: id,
+        position: 1,
+        description: `${sentinel} service`,
+        quantity: 1,
+        unit_price: 4711,
+        unit_price_currency: entity.baseCurrency,
+        net_amount: 4711,
+        net_amount_currency: entity.baseCurrency,
+        tax_category: 'S',
+        tax_rate: 25,
+        posted_tax_code: 'S25',
+      });
+      // What a posting and the payment below leave on the invoice.
+      const money = (column: string, amount: number) =>
+        `${column} = ${amount}, ${column}_currency = $2`;
+      await must(
+        c,
+        `update tenant.rt_invoice
+            set ${money('net_total', 4711)}, ${money('tax_total', 1178)}, ${money('total', 5889)},
+                ${money('credited_amount', 0)}, ${money('paid_amount', 100)},
+                ${money('open_amount', 5789)}, payment_state = 'partial'
+          where id = $1::uuid`,
+        [id, entity.baseCurrency],
+      );
+      const outcome = await postOutcome(c, id);
+      if (outcome !== OK) throw new Error(`world: posting the invoice answered ${outcome}`);
+      // Its payment (T15IS10).
+      await put(c, 'invoicing_payments', {
+        tenant_id: seeded.tenantId,
+        id: invoicePaymentId,
+        document_id: id,
+        legal_entity_id: entity.id,
+        paid_on: '2026-01-15',
+        amount: 100,
+        currency: entity.baseCurrency,
+        method: 'bank',
+        reference: `${sentinel} reference`,
+        note: `${sentinel} note`,
+      });
+      return id;
+    },
+    true,
+  );
   // A second entity, in the United States: its pack leaves the tax to a provider (part 15, R5).
   const usEntity = await createEntity(
     { db, actor, tenant: { id: seeded.tenantId, name: sentinel }, limits: {} },
@@ -1793,6 +1869,8 @@ async function buildTenant(
     taxRegistrationId,
     invoiceId,
     usEntityId: usEntity.id,
+    postedInvoiceId,
+    invoicePaymentId,
     manualRateDay: plan.manualRate.day,
     notificationId,
     pushEndpoint,
@@ -1898,6 +1976,8 @@ async function buildTenant(
       ids.taxRegistrationId,
       ids.invoiceId,
       ids.usEntityId,
+      ids.postedInvoiceId,
+      ids.invoicePaymentId,
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,

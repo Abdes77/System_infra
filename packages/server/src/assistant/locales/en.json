@@ -155,15 +155,6 @@
           "rotateKey": "Give the website chat a new secret"
         }
       },
-      "invoicing": {
-        "documents": {
-          "calculate": "Show what an invoice amounts to"
-        },
-        "settings": {
-          "get": "Show the invoicing settings of a legal entity",
-          "set": "Change the invoicing settings of a legal entity"
-        }
-      },
       "knowledge": {
         "sources": {
           "list": "Show the knowledge website",
@@ -257,6 +248,22 @@
         "taxProvider": {
           "get": "Show the tax provider account of a legal entity",
           "set": "Set the tax provider account of a legal entity"
+        }
+      },
+      "invoicing": {
+        "documents": {
+          "calculate": "Work out what an invoice comes to",
+          "post": "Post an invoice",
+          "credit": "Draft a credit note of an invoice"
+        },
+        "payments": {
+          "list": "List the payments of an invoice",
+          "record": "Record a payment of an invoice",
+          "void": "Void a payment of an invoice"
+        },
+        "settings": {
+          "get": "Show the invoicing settings",
+          "set": "Change the invoicing settings"
         }
       },
       "notifications": {
@@ -641,15 +648,25 @@
       "periodCloses": "Nothing dated up to that day can be posted in this area any more",
       "periodOpens": "This lock no longer stops what is dated after that day",
       "accountRef": "Stripe account",
+      "invoice": "Invoice",
+      "expectedTotal": "Total",
+      "payment": "Payment",
+      "paysBack": "This is money paid back to the buyer",
+      "paidOn": "Day of the payment",
+      "method": "Method",
+      "reference": "Reference",
+      "amount": "Amount",
+      "currency": "Currency",
+      "exchangeRate": "Exchange rate",
       "paymentTermsDays": "Days to pay",
-      "accounts": "Bank accounts",
+      "accounts": "Accounts on the invoice",
       "account": "Account number",
       "bic": "BIC",
-      "ocr": "Payment reference with check digit",
+      "ocr": "OCR payment references",
       "peppolId": "Peppol ID",
-      "printPageId": "Page for print",
-      "emailPageId": "Page for email",
-      "footer": "Footer",
+      "printPageId": "Page of the printed invoice",
+      "emailPageId": "Page of the email",
+      "footer": "Text at the foot",
       "builtInPage": "the built-in page"
     },
     "statement": {

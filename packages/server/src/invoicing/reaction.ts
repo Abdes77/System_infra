@@ -1,16 +1,15 @@
-// What the assistant is told of invoicing: a saved invoice or line makes `invoicing.recalc` write the
-// figures of the draft, as new versions with `record.*` events of their own, on which a workflow can
-// start or a webhook go out. So such a save is never made unasked (docs/design/part-46.md D4).
+// What the assistant is told of a saved invoice (docs/design/part-46.md D4).
 import { type RecordReaction, registerRecordReaction } from '../assistant/reactions.ts';
-import { invoicingTypes } from './context.ts';
+
+const TABLES = ['rt_invoice', 'rt_invoice_line'];
 
 /**
- * The reaction `invoicing.recalc`, registered by each file that takes or makes the record events of
- * invoicing: yes for the two types whose saves the job computes from. The features of the request
- * say nothing here: the job reads those of its own moment.
+ * The reaction `invoicing.recalc`, registered by the file that takes the record events and by the
+ * one that writes them: yes for an invoice and for a line. The job writes the amounts, the tax rows
+ * and a version of the draft, with record events of their own, which can start a workflow or leave
+ * the workspace. A save of a customer or a product starts no computation. The features of the
+ * request say nothing here: the job reads those of its own moment.
  */
-export const invoicingReacts: RecordReaction = async (ctx, typeId) => {
-  const types = invoicingTypes(ctx.schema);
-  return types !== null && (typeId === types.invoice.id || typeId === types.line.id);
-};
-registerRecordReaction('invoicing.recalc', invoicingReacts);
+export const invoicingReact: RecordReaction = async (ctx, typeId) =>
+  TABLES.includes(ctx.schema.types.find((t) => t.id === typeId)?.table ?? '');
+registerRecordReaction('invoicing.recalc', invoicingReact);

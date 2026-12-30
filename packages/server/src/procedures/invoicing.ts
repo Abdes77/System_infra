@@ -4,9 +4,12 @@
 // handlers only map: the rules live in `../invoicing/`, and what those refuse becomes the
 // contract's code through `mapped`.
 import type { schemas } from '@erp/api-contract';
+import { ValidationError } from '@erp/db';
 import { type CalculatedInvoice, calculateInvoice } from '../invoicing/calculate.ts';
 import type { InvoicingContext } from '../invoicing/context.ts';
+import { creditInvoice } from '../invoicing/credit.ts';
 import { InvoicingConflict, InvoicingNotFound } from '../invoicing/errors.ts';
+import { listPayments, type Payment, recordPayment, voidPayment } from '../invoicing/payments.ts';
 import { postInvoice } from '../invoicing/post.ts';
 import {
   type InvoicingSettings,
@@ -25,6 +28,9 @@ type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 const settingsJson = (settings: InvoicingSettings): schemas.InvoicingSettingsJson => settings;
 /** The same for the figures of a document and `invoicingCalculationSchema`. */
 const calculationJson = (figures: CalculatedInvoice): schemas.InvoicingCalculationJson => figures;
+
+/** The same for a payment and `invoicingPaymentSchema`. */
+const paymentJson = (payment: Payment): schemas.InvoicingPaymentJson => payment;
 
 /** What the invoicing functions need, from the procedure context. */
 function callContext(context: RequestContext): MoneyCallContext {
@@ -74,7 +80,31 @@ export const invoicing = {
       ),
     ),
     post: impl.invoicing.documents.post.handler(({ input, context, errors }) =>
-      mapped(errors, () => postInvoice(memberContext(context), input)),
+      mapped(errors, () => {
+        // The assistant posts only an amount that its card showed: without one it has no card, and
+        // no confirmation makes up for that. A person posts from the page that shows it.
+        if (context.toModel === true && input.expectedTotal === undefined) {
+          throw new ValidationError([{ path: 'expectedTotal', code: 'required' }]);
+        }
+        return postInvoice(memberContext(context), input);
+      }),
+    ),
+    credit: impl.invoicing.documents.credit.handler(({ input, context, errors }) =>
+      mapped(errors, () => creditInvoice(memberContext(context), input)),
+    ),
+  },
+
+  payments: {
+    list: impl.invoicing.payments.list.handler(({ input, context, errors }) =>
+      mapped(errors, async () => ({
+        payments: (await listPayments(memberContext(context), input)).map(paymentJson),
+      })),
+    ),
+    record: impl.invoicing.payments.record.handler(({ input, context, errors }) =>
+      mapped(errors, async () => paymentJson(await recordPayment(memberContext(context), input))),
+    ),
+    void: impl.invoicing.payments.void.handler(({ input, context, errors }) =>
+      mapped(errors, async () => paymentJson(await voidPayment(memberContext(context), input))),
     ),
   },
 

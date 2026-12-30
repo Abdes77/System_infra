@@ -68,12 +68,15 @@ async function ok<T>(name: string, input: unknown): Promise<T> {
   expect(r.status, `${name} ${JSON.stringify(r.data)}`).toBe(200);
   return r.data as T;
 }
-/** Applies the operations to the template's draft, at most `DRAFT_OPS_MAX` in a call. */
-async function applyAll(ops: unknown[]): Promise<void> {
+/** Applies the operations in calls of at most `DRAFT_OPS_MAX`; answers the draft's revision. */
+async function applyAll(rev: number, ops: ReturnType<typeof opsBetween>): Promise<number> {
+  let draftRev = rev;
   for (let at = 0; at < ops.length; at += DRAFT_OPS_MAX) {
     const some = ops.slice(at, at + DRAFT_OPS_MAX);
-    await ok('templates.draftApply', { templateId, draftRev: 0, ops: some });
+    await ok('templates.draftApply', { templateId, draftRev, ops: some });
+    draftRev += 1;
   }
+  return draftRev;
 }
 const upgradeInput = () => ({ tenantIds: [tenantId], target: { templateId, version: 2 } });
 const bodyOf = (id: string) =>
@@ -84,7 +87,7 @@ beforeAll(async () => {
   const key = `crmtoday_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
   templateId = (await ok<{ id: string }>('templates.create', { key, name: key })).id;
   const empty = { schemaVersion: after.schemaVersion, objects: [] };
-  await applyAll(opsBetween(empty, before));
+  const rev = await applyAll(0, opsBetween(empty, before));
   await ok('templates.publish', { templateId });
 
   ({ tenantId } = await createTestTenant());
@@ -115,7 +118,7 @@ beforeAll(async () => {
   });
   await publish(db, tenantUser, { baseVersion: 1, expectedRev: draft.rev });
 
-  await applyAll(opsBetween(before, after));
+  await applyAll(rev, opsBetween(before, after));
   await ok('templates.publish', { templateId });
 }, 60_000);
 

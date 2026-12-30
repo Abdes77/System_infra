@@ -14,7 +14,9 @@ import { documentWrite, must, OK, postOutcome } from '../../../db/test/documents
 import { registerServerJobs } from '../../src/index.ts';
 import { calculateInvoice } from '../../src/invoicing/calculate.ts';
 import type { InvoicingContext } from '../../src/invoicing/context.ts';
+import { creditInvoice } from '../../src/invoicing/credit.ts';
 import { INVOICING_RECALC_JOB, registerInvoicingJobs } from '../../src/invoicing/jobs.ts';
+import { recordPayment, voidPayment } from '../../src/invoicing/payments.ts';
 import { recalcInvoices } from '../../src/invoicing/recalc.ts';
 import {
   packEngine,
@@ -32,6 +34,7 @@ import {
   expectEventPerVersion,
   fieldId,
   type InvoicingWorkspace,
+  ISSUED,
   invoicingWorkspace,
   memberOf,
   pastMidnight,
@@ -197,7 +200,9 @@ describe('the job invoicing.recalc', () => {
     registerServerJobs();
     registerInvoicingJobs();
     const job = jobByName(INVOICING_RECALC_JOB);
-    expect(job).toMatchObject({ queue: 'automation', feature: 'invoicing.core' });
+    // It keeps derived amounts true, so it goes on for an account that does not pay.
+    const named = { queue: 'automation', feature: 'invoicing.core', account: 'records' };
+    expect(job).toMatchObject(named);
     expect(registeredJobs().filter((j) => j === job)).toHaveLength(1);
     for (const topic of ['record.created', 'record.updated', 'record.deleted']) {
       expect(subscribersOf(topic), topic).toContain(job);
@@ -904,7 +909,7 @@ describe('a formula of the tenant on a value of the money', () => {
     await own.run();
   }, 60_000);
 
-  it('that reads such a figure: no write of a posting starts the job again', async () => {
+  it('that reads such a figure: no write of a posting, a payment or a credit starts the job again', async () => {
     // Settles after the second save: the line is then computed with the discount it leads to.
     const discount = { formula: 'IF(AMOUNT(net_amount) > 5, 50, 0)' };
     const own = await owned([onTemplate('discount_percent', 'line', discount)]);
@@ -927,6 +932,48 @@ describe('a formula of the tenant on a value of the money', () => {
     expect((await postDocument(own.member, { id })).refused).toBeNull();
     expect(await storedInvoice(own.tenant, id)).toMatchObject({ status: 'posted', total: 6_250 });
     await rests(id);
+    // A payment and its voiding write the same document.
+    const amount = SEK(1_000);
+    const { id: payment } = await recordPayment(own.member, {
+      documentId: id,
+      paidOn: ISSUED,
+      amount,
+      method: 'bank',
+      commandId: newId(),
+    });
+    expect(await storedInvoice(own.tenant, id)).toMatchObject({ paid_amount: 1_000 });
+    await rests(id);
+    await voidPayment(own.member, { id: payment, reason: 'Mistake' });
+    await rests(id);
+    // The draft of a credit note ends its runs too, and so does its posting, also for the invoice.
+    const { id: note } = await creditInvoice(own.member, { id, commandId: newId() });
+    await own.run();
+    await rests(note);
+    const outcome = await postDocument(own.member, { id: note });
+    expect(outcome.refused).toBeNull();
+    expect(await storedInvoice(own.tenant, note)).toMatchObject({ total: 6_250 });
+    expect(await storedInvoice(own.tenant, id)).toMatchObject({ status: 'reversed' });
+    await rests(note);
+    await rests(id);
+  }, 60_000);
+
+  it('on what a credit note copies: the copy works its own value out, and credits what was posted', async () => {
+    const own = await owned([
+      onTemplate('discount_percent', 'line', { formula: 'IF(quantity > 1, 50, 0)' }),
+      onTemplate('tax_code', 'line', { formula: '"S12"' }),
+      onTemplate('buyer_reference', 'invoice', { formula: '"ref " & buyer_name' }),
+    ]);
+    const { id } = await own.maker.draft({ legal_entity: own.seller, buyer_name: 'Kim Berg' }, [
+      { quantity: 2 },
+    ]);
+    expect((await postDocument(own.member, { id })).refused).toBeNull();
+    const { id: note } = await creditInvoice(own.member, { id, commandId: newId() });
+    expect(await own.figuresNow(note)).toEqual({ total: 11_200, issues: [] });
+    expect((await postDocument(own.member, { id: note })).refused).toBeNull();
+    expect(await storedInvoice(own.tenant, id)).toMatchObject({
+      status: 'reversed',
+      open_amount: 0,
+    });
   }, 60_000);
 
   it('worked out only when shown, or not stored yet: no figures, and the reason, never a wrong sum', async () => {

@@ -6,13 +6,7 @@ import type { RecordRow } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
 import type { TaxCategory } from '@erp/tax';
 import type { VatDeps } from '../finance/vat.ts';
-import {
-  type ComputedInvoice,
-  computeInvoice,
-  exemptionTextOf,
-  inOrder,
-  taxPointOf,
-} from './compute.ts';
+import { type ComputedInvoice, exemptionTextOf, inOrder, taxPointOf } from './compute.ts';
 import {
   columns,
   type InvoicingContext,
@@ -21,6 +15,7 @@ import {
 } from './context.ts';
 import { InvoicingNotFound } from './errors.ts';
 import { cellsOf, hiddenOf, loadInvoiceContext } from './load.ts';
+import { computeDocument, creditedInvoice, sightOfCredited } from './post.ts';
 import { rateText, rowsOf } from './rows.ts';
 import type { TaxRow } from './tax-engine.ts';
 import { unstoredIssues } from './unstored.ts';
@@ -144,7 +139,8 @@ function storedFigures(
 /**
  * The figures of a draft with every issue a posting would raise, or the stored ones of a posted
  * document. `InvoicingNotFound` for an invoice the caller may not read; `ForbiddenError` when a
- * figure or a value behind it is hidden from the caller. Lines a rule hides are not in the answer.
+ * figure or a value behind it is hidden from the caller, on a credit note also of what it credits.
+ * Lines a rule hides are not in the answer.
  */
 export async function calculateInvoice(
   ctx: InvoicingContext,
@@ -159,12 +155,25 @@ export async function calculateInvoice(
   if (cellsOf(types.invoice, header).text('status') !== 'draft') {
     return storedFigures(types, header, lines, await rowsOf(ctx.store, types.tax, header.id));
   }
-  const { input, language } = await loadInvoiceContext(
+  // A credit note repeats the tax of its invoice. That is read as the posting reads it, whole; the
+  // caller gets figures made of it only when they may see all of it.
+  const credits = cellsOf(types.invoice, header).text('kind') === 'credit_note';
+  const read = credits ? await ctx.db.read((tx) => creditedInvoice(tx, types, ctx, header)) : null;
+  const sight = credits ? await sightOfCredited(ctx, types, read) : 'seen';
+  if (sight === 'hidden') throw new ForbiddenError();
+  // One the caller may not read is to them one that is not there.
+  const source = sight === 'absent' ? null : read;
+  const loaded = await loadInvoiceContext(
     ctx,
     { header, lines, schema: ctx.schema, types, reader: ctx, vat: 'draft' },
     deps,
   );
-  const { complete: _complete, breakdown, ...figures } = await computeInvoice(input);
+  const answer = await computeDocument(types, header, source, loaded, (credited) => ({
+    ...loaded.input,
+    ...(credited === undefined ? {} : { credited }),
+  }));
+  if (answer === null) throw new Error('a draft has no input');
+  const { complete: _complete, breakdown, ...figures } = answer.computed;
   const unstored = await unstoredIssues(ctx.schema, types, { header, lines }, ctx.store);
   if (unstored.length > 0) {
     // Figures made without a value would look right and be wrong, and so would their issues.
@@ -184,7 +193,7 @@ export async function calculateInvoice(
     // The base amounts a credit note's row may carry are no part of the answer.
     breakdown: breakdown.map(({ taxableBase: _taxable, taxBase: _tax, ...row }) => ({
       ...row,
-      exemptionText: exemptionTextOf(row.exemptionText, language),
+      exemptionText: exemptionTextOf(row.exemptionText, loaded.language),
     })),
   };
 }

@@ -34,10 +34,11 @@ import {
 import type { VatDeps } from '../finance/vat.ts';
 import { publishedSchemaIn } from '../packs/index.ts';
 import { defaultSchemaOf } from '../usage-sweep.ts';
-import { type ComputedInvoice, computeInvoice, exemptionTextOf, MAX_LINES } from './compute.ts';
+import { type ComputedInvoice, exemptionTextOf, MAX_LINES } from './compute.ts';
 import { columns, type InvoicingTypes, invoicingTypes } from './context.ts';
 import { recordDetail, rowEvents } from './events.ts';
 import { cellsOf, type LoadedInvoice, loadInvoiceContext } from './load.ts';
+import { computeDocument, creditedInvoice } from './post.ts';
 import {
   countLines,
   holds,
@@ -237,9 +238,13 @@ async function write(
     if (basis === null) throw new Moved();
     if ('loaded' in basis) {
       const { loaded } = basis;
-      const input = loaded.inputFor({ header: before, lines });
-      if (input === null) throw new Moved();
-      figures = figuresOf({ types, loaded, computed: await computeInvoice(input) }, lines);
+      // What a credit note credits is read here: its posted credit notes may be more by now.
+      const source = await creditedInvoice(tx, types, { schema, actor }, before);
+      const answer = await computeDocument(types, before, source, loaded, (credited) =>
+        loaded.inputFor({ header: before, lines, credited }),
+      );
+      if (answer === null) throw new Moved();
+      figures = figuresOf({ types, loaded, computed: answer.computed }, lines);
     } else if (basis.refusedAt !== before.version) {
       throw new Moved();
     }

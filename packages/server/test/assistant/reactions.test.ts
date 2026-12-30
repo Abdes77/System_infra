@@ -14,7 +14,7 @@ import { REACTION_NAMES, reactionNames, reactionRegistry } from '../../src/assis
 import { type Permit, ruleOf } from '../../src/assistant/rules/index.ts';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
 import { bindInbox } from '../../src/inbox/binding.ts';
-import { invoicingReacts } from '../../src/invoicing/reaction.ts';
+import { invoicingReact } from '../../src/invoicing/reaction.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
 import { calendarsReact } from '../../src/schedule/calendars/sync.ts';
@@ -387,9 +387,19 @@ describe('the outside calendar', () => {
 });
 
 describe('invoicing', () => {
+  // The job writes the amounts and a version of the draft, with events of their own.
+  it('reacts to an invoice and its lines, whatever the features, and to nothing an invoice names', async () => {
+    const off = { ...ctx, features: [] };
+    for (const key of ['invoice', 'invoice_line']) {
+      expect(await answers(ctx, typeOf(key)), key).toEqual(BOTH);
+      expect(await answers(off, typeOf(key)), key).toEqual(BOTH);
+    }
+    expect(await answers(ctx, typeOf('product'))).toEqual(NOBODY);
+  });
+
   it('reacts to a saved invoice and to its lines, whose figures the job writes again', async () => {
     const alone = reactionRegistry();
-    alone.register('invoicing.recalc', invoicingReacts);
+    alone.register('invoicing.recalc', invoicingReact);
     const own = await crmWorkspace('standard');
     const as = await contextOf(own.members.admin.session, own.host);
     for (const typeId of [typeOf('invoice'), typeOf('invoice_line')]) {

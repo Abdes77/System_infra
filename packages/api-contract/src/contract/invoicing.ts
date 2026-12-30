@@ -6,6 +6,13 @@ import { procedure } from '../meta.ts';
 import {
   invoicingCalculateInputSchema,
   invoicingCalculationSchema,
+  invoicingCreditInputSchema,
+  invoicingCreditOutputSchema,
+  invoicingPaymentRecordInputSchema,
+  invoicingPaymentSchema,
+  invoicingPaymentsListInputSchema,
+  invoicingPaymentsListOutputSchema,
+  invoicingPaymentVoidInputSchema,
   invoicingPostInputSchema,
   invoicingSettingsGetInputSchema,
   invoicingSettingsSchema,
@@ -38,6 +45,44 @@ export const invoicing = {
     post: procedure({ ...core, effect: 'change' })
       .input(invoicingPostInputSchema)
       .output(recordRowSchema),
+    /**
+     * Makes the draft of a credit note of a posted invoice, with all its lines, and answers its id;
+     * it is posted with `documents.post`. Needs the actions `post` and `create` of the invoice's
+     * type and `create` of its lines, also on the copies as written, and sight of all that is copied
+     * (else `FORBIDDEN`). `VALIDATION` at `id`: `not_posted`, `not_creditable` (a credit note) or
+     * `fully_credited`; at a column whose field no longer takes the value of the invoice: the code of
+     * that value, or `hidden_field` at `id`. The same `commandId` sent again answers the same draft.
+     */
+    credit: procedure({ ...core, effect: 'change' })
+      .input(invoicingCreditInputSchema)
+      .output(invoicingCreditOutputSchema),
+  },
+  payments: {
+    /**
+     * The payments of an invoice, the newest day first, voided ones too. `FORBIDDEN` when the
+     * invoice's paid amount is hidden from the caller.
+     */
+    list: procedure({ ...core, effect: 'read' })
+      .input(invoicingPaymentsListInputSchema)
+      .output(invoicingPaymentsListOutputSchema),
+    /**
+     * Records money paid, or with a negative amount paid back, on a posted invoice. The action `pay`
+     * of the invoice's type decides (else `FORBIDDEN`). `VALIDATION` when it is more than is open or
+     * owed back, in another currency, on a day in the future or in a closed period; `hidden_field`
+     * alone when that rests on something hidden from the caller. The same `commandId` sent again
+     * records nothing and answers the first payment.
+     */
+    record: procedure({ ...core, effect: 'change' })
+      .input(invoicingPaymentRecordInputSchema)
+      .output(invoicingPaymentSchema),
+    /**
+     * Voids a payment, once and with a reason: the row stays and no longer counts. The action `pay`
+     * decides, and the paid amount must be visible (else `FORBIDDEN`). `VALIDATION`:
+     * `already_voided`, `period_locked`, or `refund_exceeds` when money was paid back because of it.
+     */
+    void: procedure({ ...core, effect: 'change' })
+      .input(invoicingPaymentVoidInputSchema)
+      .output(invoicingPaymentSchema),
   },
   settings: {
     /** The defaults at `version` 0 while the entity has none saved. */

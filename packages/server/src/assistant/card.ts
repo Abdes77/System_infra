@@ -39,7 +39,7 @@ export const IDS_SHOWN: Readonly<Record<string, string>> = {
   'records.create.id': 'the id the new record will have; no record has it yet',
   'emailSenders.create.id': 'the id the new sender address will have; no sender has it yet',
   'invoicing.settings.set.patch.peppolId':
-    'an address on the Peppol network, as the user writes it; it names nothing that is kept here',
+    'the address of the legal entity in the Peppol network, as people write it; it names no row here',
   'builder.draftApply.ops':
     'inside the body of an object only: the id of a part (a block, a step, an option, a rule) that this same body brings with it',
 };

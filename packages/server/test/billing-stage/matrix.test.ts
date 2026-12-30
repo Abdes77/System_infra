@@ -170,7 +170,7 @@ describe('the classification of the contract', () => {
       intake.plan.get
       finance.tax.codes.list finance.tax.settings.get finance.tax.registrations.list
       finance.vat.history finance.taxProvider.get finance.periods.list
-      invoicing.documents.calculate invoicing.settings.get
+      invoicing.documents.calculate invoicing.payments.list invoicing.settings.get
       voice.recordingList
       payments.account.get`.split(/\s+/);
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,

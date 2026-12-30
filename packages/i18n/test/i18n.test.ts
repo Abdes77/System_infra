@@ -49,6 +49,7 @@ describe('catalogs', () => {
       'offline',
       'assistantFiles',
       'money',
+      'invoicing',
       'assistant',
       'inbox',
       'meetings',

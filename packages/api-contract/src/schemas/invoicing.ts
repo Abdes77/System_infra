@@ -114,7 +114,8 @@ export const invoicingSettingsSetInputSchema = z.strictObject({
 
 /**
  * `exchangeRate`: units of the company's currency for one of the invoice's, as decimal text.
- * `expectedTotal`: the total the person was shown, in minor units. A screen always sends it.
+ * `expectedTotal`: the total the person was shown, in minor units. A screen always sends it;
+ * a call of the assistant without it is refused.
  */
 export const invoicingPostInputSchema = z.strictObject({
   id: idSchema,
@@ -124,6 +125,53 @@ export const invoicingPostInputSchema = z.strictObject({
   expectedTotal: z.strictObject({ amount: z.number(), currency: z.string().max(10) }).optional(),
 });
 
+export const invoicingCreditInputSchema = z.strictObject({
+  id: idSchema,
+  commandId: z.string().uuid(),
+});
+/** The draft that was made. */
+export const invoicingCreditOutputSchema = z.object({ id: z.string() });
+
+export const invoicingPaymentMethodSchema = z.enum(['bank', 'card', 'cash', 'other']);
+
+/** Money paid on an invoice or, with a negative amount, paid back. A voided one does not count. */
+export const invoicingPaymentSchema = z.object({
+  id: z.string(),
+  documentId: z.string(),
+  /** `YYYY-MM-DD` */
+  paidOn: z.string(),
+  /** Minor units. */
+  amount: z.object({ amount: z.number().int(), currency: z.string() }),
+  method: invoicingPaymentMethodSchema,
+  reference: z.string(),
+  note: z.string(),
+  /** Null, like the reason, for a payment that counts. */
+  voidedAt: z.string().nullable(),
+  voidReason: z.string().nullable(),
+  createdAt: z.string(),
+  createdBy: z.string().nullable(),
+});
+
+export const invoicingPaymentsListInputSchema = z.strictObject({ documentId: idSchema });
+export const invoicingPaymentsListOutputSchema = z.object({
+  payments: z.array(invoicingPaymentSchema),
+});
+/** The server's rules are 500 characters of text and a real day; these only keep an input small. */
+export const invoicingPaymentRecordInputSchema = z.strictObject({
+  documentId: idSchema,
+  paidOn: z.string().max(30),
+  amount: z.strictObject({ amount: z.number(), currency: z.string().max(10) }),
+  method: invoicingPaymentMethodSchema,
+  reference: z.string().max(2000).optional(),
+  note: z.string().max(2000).optional(),
+  commandId: z.string().uuid(),
+});
+export const invoicingPaymentVoidInputSchema = z.strictObject({
+  id: idSchema,
+  reason: z.string().max(2000),
+});
+
+export type InvoicingPaymentJson = z.infer<typeof invoicingPaymentSchema>;
 export type InvoicingCalculationJson = z.infer<typeof invoicingCalculationSchema>;
 export type InvoicingSettingsJson = z.infer<typeof invoicingSettingsSchema>;
 export type InvoicingSettingsPatchInput = z.infer<typeof invoicingSettingsPatchSchema>;

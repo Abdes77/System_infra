@@ -18,7 +18,7 @@ import {
 import type { Connection } from '../offline/connection.ts';
 import type { OfflineRuntime } from '../offline-app/runtime.ts';
 import { errorCodeOf, isInvalidCursor, isOutsideFailure } from './errors.ts';
-import { IMPORT_JOBS_KEY, ME_KEY, sameSubject, typeKey } from './keys.ts';
+import { calculationPrefix, IMPORT_JOBS_KEY, ME_KEY, sameSubject, typeKey } from './keys.ts';
 
 /** Refresh period of visible data and of `me.get`. */
 export const POLL_MS = 30_000;
@@ -555,6 +555,8 @@ export function rereadType(
   if (!cache.mine()) return;
   markFresh(client, tenantId, typeId);
   void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
+  // The figures of an invoice on screen are made of records.
+  void client.invalidateQueries({ queryKey: calculationPrefix(tenantId) });
 }
 
 /** True within `FRESH_MS` after an own write settled on the type. */
