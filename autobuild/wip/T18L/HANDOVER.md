@@ -1,16 +1,50 @@
-# Track T18L: hand-over note (30 December 2026, 17:20 UTC)
+# Track T18L: hand-over note (30 December 2026, 18:00 UTC)
 
-18 of 26 steps are closed; T18LS08b is built (gate passed) and waits for its review gate. A shared whole run of
-T18LS08b, T18LS14, T18LS15, T18LS18 and T18LS20 is under way (`t18l-checks.mjs verify` with five commits).
+RESTS until Tuesday 5 January 2027, 21:00 UTC (the week's limit; order of the chain session). Until then a check-in
+answers with one line and starts nothing.
 
-- `stack-on-343629aef6.patch.gz`: eight commits on 343629aef6: those five, T18LS21 with its links tests, T18LS26
-  (documents; `TO FILL (T18LS25)` is filled after T18LS25). `gunzip -c ... | git am --3way`. Every one was reviewed by an
-  agent that did not build it; the move and today's corrections of tests too (`autobuild/reports/T18Lstack.review.md`).
-- `personal-tables-check.patch`: a reviewed repair of a check. `tools/checks` is protected inside a step: put it in at a pause.
-- `helpers/`: the scripts of this session (a second PostgreSQL in a namespace of its own, the shared run, the gates) and the
-  text that goes on top of each build report. They name folders of the container they were made in.
+## Where it stands
 
-Rules in force: no `takeover` by the running session; `pause` before the last gate of a step, merge main, `resume`; main only
-between two steps until chain A's repaired `ab.mjs` is named; nothing heavy beside a run (memory, connections).
-Before landing: `platform/4174_retained_kinds.sql` holds main's list of that moment plus `ledgeraccounts`, under a number above
-the highest in main. `commit_trailer` in the plan names an old session: correct it at the next replan.
+18 of 26 steps closed. T18LS08b: built, build gate passed (370e3ae9f3); issued for its review gate, which needs the
+shared whole run. Finished, reviewed, not on the branch as steps: T18LS14, T18LS15, T18LS18, T18LS20, T18LS21, T18LS26.
+Not begun: T18LS25 (the acceptance).
+
+- `stack-on-343629aef6.patch.gz`: eight commits on 343629aef6: T18LS08b, S14, S15, S18, S20, S21, "S21 links", S26.
+- `for-the-pause.patch`: two reviewed commits: the check `personal-tables` counts the ledger; `t18l-checks.mjs beside` runs its
+  static checks one after another; `kept-kinds.test.ts` at the turn of a year. Protected inside a step: put them in at a pause.
+- `helpers/`: scripts of this session and the text on top of each build report. Their folders (/home/user/pg2, wt-verify,
+  wt-int) exist only in the container they were made in; `in.sh` needs a copy of the data folder of PostgreSQL in `pg2/data`.
+- Reviews: `autobuild/reports/T18L{stack,order,pause}.review.md`, `T18LmergeMain4.review.md`, `T18LmergeMain5.review.md`.
+
+## What runs have proved (30 December)
+
+- K1 alone on the machine: 0 leaks of 4,928 cases without T18LS14 (316 s) and of 4,953 with it (291 s).
+- Shared whole run, three times, NONE GREEN, so no step has its proof yet:
+  1. 166,879 passed, 2 red: a test that pins the text of `role-access.ts` (corrected in T18LS08b), and test databases that still
+     listed the removed migration 1806 (make erp_test, erp_moved_* and erp_multi_* anew before a run).
+  2. stopped: PostgreSQL had no connection left for a minute (100), three tests of main timed out.
+  3. 166,880 passed, 1 red: undefined order of two equal balances in `isolation/part-18.test.ts` (corrected in T18LS15).
+- `beside` of T18LS21: see the last line of this note.
+
+## Next, in this order
+
+1. `git fetch origin main`, read the board. Do not merge main into the open step.
+2. A clean worktree at 343629aef6; `gunzip -c autobuild/wip/T18L/stack-on-343629aef6.patch.gz | git am --3way`; `git checkout --detach` the
+   commit "stack: T18LS20"; `pnpm install --offline --frozen-lockfile`; test databases new; nothing else heavy on the machine; then
+   `node autobuild/steps/t18l-checks.mjs verify T18LS08b=<c> T18LS14=<c> T18LS15=<c> T18LS18=<c> T18LS20=<c>` and
+   `node autobuild/steps/t18l-checks.mjs wait T18LS20 review for=14400` (about 95 minutes).
+3. Green: `helpers/review-gate.sh T18LS08b`, then for S14, S15, S18, S20 each `helpers/gate.sh <step>` and `helpers/review-gate.sh <step>`
+   (the review report of the step's commit, unchanged, plus the line `Verify: exit 0 in <n> s, run <id>`).
+4. BEFORE the review gate of T18LS20: `node autobuild/ab.mjs pause "main and repairs join"`. In the pause: `git am` of `for-the-pause.patch`,
+   main merged (independent review), `commit_trailer` of the plan set to the running session, `replan`, commit, `resume`, `next`. No `takeover`.
+5. T18LS21 with a whole run of its own; T18LS25; T18LS26 (fill `TO FILL (T18LS25)`); close.
+
+Before landing: `platform/4174_retained_kinds.sql` holds main's list of that moment plus `ledgeraccounts` (T15I adds `payments`, T16C
+`stockledger`), under a number above the highest in main. This folder goes away at the close.
+
+## For the closing report
+
+What TUI15 has to build and the texts it needs (report of T18LS20); the case `apps/admin/test/upgrade-choices.test.ts` handed on; the
+points for T18A; K6: main's shell is 348 kB against 320 at our start, so `k6 compare` needs its ceiling line with the reason;
+`e2e/README.md` lacks finance@acme.test; the connections of point 2 above; `advertising.test.ts` line 261 (main's) can go red at
+the turn of a year; rows of `tools/checks/report.mjs` red from main; a leftover local database `erp_s15_scratch`.

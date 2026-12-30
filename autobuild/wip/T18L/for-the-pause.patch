@@ -1,0 +1,300 @@
+From 0c939ec4d8224bf81fea1dfdb0088149fb071ed4 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 13:28:52 +0000
+Subject: [PATCH 1/2] T18L: the check of the personal tables counts the ledger
+ as access code
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro96LKLFhCFeRvy1z3Lg
+---
+ tools/checks/personal-tables.mjs          | 6 ++++--
+ tools/checks/test/personal-tables.test.ts | 3 +++
+ 2 files changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/tools/checks/personal-tables.mjs b/tools/checks/personal-tables.mjs
+index 589f6b3e6c..fe3f7e1323 100644
+--- a/tools/checks/personal-tables.mjs
++++ b/tools/checks/personal-tables.mjs
+@@ -103,8 +103,9 @@ const ACCESS_CODE = [
+   // Every folder that decides what a caller gets, or copies record data to another place. The last
+   // nine since TUP5S09, `finance` and `intake` since the merge of main 5067f0a71 (stored document
+   // files, staged rows), `activity`, `middleware` (it builds the context every access decision reads)
+-  // and `notifications` (record text in mails) since the review of TUP5S09: none of them imported
+-  // personal code, and none has a reason to.
++  // and `notifications` (record text in mails) since the review of TUP5S09, `ledger` (who gets sums of
++  // posted lines) since track T18L met part 47: none of them imported personal code, and none has a
++  // reason to.
+   ...[
+     'activity',
+     'ai',
+@@ -120,6 +121,7 @@ const ACCESS_CODE = [
+     'intake',
+     'jobs',
+     'knowledge',
++    'ledger',
+     'middleware',
+     'notifications',
+     'offline',
+diff --git a/tools/checks/test/personal-tables.test.ts b/tools/checks/test/personal-tables.test.ts
+index 6c7485d3db..fd2b15a901 100644
+--- a/tools/checks/test/personal-tables.test.ts
++++ b/tools/checks/test/personal-tables.test.ts
+@@ -490,6 +490,8 @@ describe('personal tables check: webhooks and access code', () => {
+       'activity',
+       'middleware',
+       'notifications',
++      // Since track T18L met part 47: who gets sums of posted journal lines.
++      'ledger',
+     ]) {
+       cases[`packages/server/src/${folder}/a.ts`] = server;
+     }
+@@ -595,6 +597,7 @@ describe('personal tables check: its own lists', () => {
+         'intake',
+         'jobs',
+         'knowledge',
++        'ledger',
+         'middleware',
+         'notifications',
+         'offline',
+-- 
+2.43.0
+
+
+From b3fbdce477e7c32e8408280e180346d10487b514 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 17:55:03 +0000
+Subject: [PATCH 2/2] T18L: the gate's static checks run one after another; the
+ kept books' test at the turn of a year
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro96LKLFhCFeRvy1z3Lg
+---
+ autobuild/reports/T18Lorder.review.md         | 47 +++++++++++++++
+ autobuild/reports/T18Lpause.review.md         | 29 +++++++++
+ autobuild/reports/T18Lstack.review.md         | 60 +++++++++++++++++++
+ autobuild/steps/t18l-checks.mjs               |  6 +-
+ .../test/lifecycle/kept-kinds.test.ts         | 19 +++---
+ 5 files changed, 150 insertions(+), 11 deletions(-)
+ create mode 100644 autobuild/reports/T18Lorder.review.md
+ create mode 100644 autobuild/reports/T18Lpause.review.md
+ create mode 100644 autobuild/reports/T18Lstack.review.md
+
+diff --git a/autobuild/reports/T18Lorder.review.md b/autobuild/reports/T18Lorder.review.md
+new file mode 100644
+index 0000000000..eac529a26a
+--- /dev/null
++++ b/autobuild/reports/T18Lorder.review.md
+@@ -0,0 +1,47 @@
++# T18Lorder: order and dates in the ledger tests (reading review, nothing run)
++Read: branch t18l-stack at 6e3bc9b796, diff against 4c3b6c7be1. Nothing was changed in /home/user/wt-int.
++Verdict: the correction is right and as strict as before. One more real fault (New Year), two weak spots.
++## 1. balancesOf (packages/server/test/isolation/part-18.test.ts:194)
++- Total order: month, account number, account id; one entity, and a balance is one row per entity, account and month.
++- Left join on tenant and id (at most one match): no balance is lost or doubled. One without an account
++  shows, last in its month (null number). The compared columns are the same.
++- All callers expect 1930 before 3001, which is the new order: lines 298 (empty), 310, 315, 399.
++## 2. Findings
++### F1, medium: kept-kinds.test.ts:184 (packages/server-admin/test/lifecycle) is red across New Year UTC
++The year is read after the deletion. The chart's years count from the start of the pass, those of the three
++ads tables from `created_at`. A 1 January between any of these gives another year. Any other day it passes.
++Repair, two places. Before `const { state } = await quietly(() => runToEnd(id, { runner: runnerOf({ pageSize: 1 }) }));` add:
++    const from = new Date().getUTCFullYear();
++Old, lines 184-190:
++    const year = new Date().getUTCFullYear();
++    expect(new Set(files.map((f) => `${f.kind} ${f.expires_at}`))).toEqual(
++      new Set([
++        `ledgeraccounts ${year + 10}-01-01T00:00:00Z`,
++        ...BEFORE.map((t) => `${t.kind} ${year + 9}-01-01T00:00:00Z`),
++      ]),
++    );
++New:
++    // A year may end while this runs: the chart counts from the deletion, the others from their rows.
++    const booked = BEFORE.map((t) => {
++      const [row] = held[t.kind]?.values() ?? [];
++      return `${t.kind} ${new Date(String(row?.created_at)).getUTCFullYear() + 9}-01-01T00:00:00Z`;
++    });
++    expect(
++      [from, new Date().getUTCFullYear()].map(
++        (year) => new Set([`ledgeraccounts ${year + 10}-01-01T00:00:00Z`, ...booked]),
++      ),
++    ).toContainEqual(new Set(files.map((f) => `${f.kind} ${f.expires_at}`)));
++### F2, low: packages/server/test/ledger/harden.test.ts:705 and :740 compare rows without `order by`
++Two lines, before and after refused writes; the order holds only while the query plan does. Repair, both places:
++old `where entry_id = $1::uuid'`, new `where entry_id = $1::uuid order by id'` (only in these two `select *`).
++### F3, low: packages/server/test/ledger/accounts.test.ts:221-222 (`trace`), same reason
++old `json_agg(s)`, new `json_agg(s order by s.legal_entity_id)`;
++old `json_agg(p)`, new `json_agg(p order by p.legal_entity_id)`.
++## 3. Looked at and sound
++- `newId()` (packages/db/src/id.ts) rises inside one process, also in one millisecond or when the clock steps back;
++  not between processes. accounts.test.ts:826 (outbox `order by id`) relies on it, rightly.
++- `balances` in db support.ts orders by account id and month. journal.test.ts sorts its hand-written list by id
++  (:100); elsewhere it is compared with itself, with `summedLines`, as equal values (:177) or sorted.
++- Results of postings at once are sorted, counted or kept by id. Totals are ordered by their group keys.
++- Dates: template.test.ts:334 takes both days; ledger-accounts.test.ts:532 fixes its year first and passes the
++  database's time. Entry dates are fixed and the ledger code compares none with today.
+diff --git a/autobuild/reports/T18Lpause.review.md b/autobuild/reports/T18Lpause.review.md
+new file mode 100644
+index 0000000000..eca535ee9f
+--- /dev/null
++++ b/autobuild/reports/T18Lpause.review.md
+@@ -0,0 +1,29 @@
++No changes needed.
++
++Reading review only: no test, typecheck or biome was run here. No code was changed.
++
++1a. `autobuild/steps/t18l-checks.mjs`, `beside`
++- Same checks: typecheck, lint, `pnpm check`, the tests and each `with:` command. Only the parallel branch for small
++  sets went; the one-after-another branch that stays already served the large sets. `LARGE` has no other use.
++- No red passes unseen. Each phase is pushed with its exit code and the next runs whatever the last one gave; a phase
++  killed by a signal has code null, counted as 1, and one that cannot start 127. `bad`, the printed list and the final
++  `stop` are untouched, and so are the lock and the `timeout` of a `with:` command (124 is red).
++- No limit changed. Every `beside` line of `autobuild/plan.json` has the limit of 1800 s, by itself or by default. The
++  static checks now take the sum of their times, so a small set can take longer; over the limit is red, not green.
++
++1b. `packages/server-admin/test/lifecycle/kept-kinds.test.ts`
++- Source: `books` counts from `countedFrom(created_at)`, 1 January two years on, plus 7: year of the row + 9.
++  `deletion` counts from `keep.began`, one year more: year of the pass + 10. The test expects just these.
++- As strict: outside a turn of the year both candidates are the same set, equal to the old one. The whole set must
++  match, so a wrong, missing or extra kind or year is red. `toContainEqual` of the installed vitest (5.1.2) compares
++  Sets by their members (it passes `iterableEquality`), so it is not an empty check. No row gives an invalid date: red.
++- Turn of the year: `from` is read before the pass begins and the second year after it ended, so `began` lies in one
++  of the two. The rows are written before, and their year is taken from the rows themselves.
++
++2. `git diff 6e3bc9b796 t18l-stack`
++- Two files, 9 lines added and 6 removed: `order by legal_entity_id` twice in `accounts.test.ts`, `order by id` twice in
++  `harden.test.ts`, and line breaks. Nothing else. `legal_entity_id` is unique within a tenant in both tables
++  (primary key `tenant_id, legal_entity_id`), so the order is fixed. No assertion was loosened.
++
++Seen besides, optional: `advertising.test.ts` line 261 still expects "the year of now + 9", so it can go red (never
++wrongly green) if the year turns during that test. Repair: take the year from the `created_at` of the kept rows.
+diff --git a/autobuild/reports/T18Lstack.review.md b/autobuild/reports/T18Lstack.review.md
+new file mode 100644
+index 0000000000..2ea0d1250a
+--- /dev/null
++++ b/autobuild/reports/T18Lstack.review.md
+@@ -0,0 +1,60 @@
++# Review: the eight steps of `t18l-stack` moved onto 343629aef6
++
++**Verdict: the move lost and bent nothing. The steps may go on to their test run. One Low finding, a comment.**
++A reading review: no test, typecheck or biome ran, by order. Nothing in the reviewed worktree was changed.
++Compared: `b2c891692c~8..b2c891692c` with `343629aef6..t18l-stack` (head 91e6eede3f).
++
++## Findings
++
++| # | Severity | Finding | Repair (not made) |
++| --- | --- | --- | --- |
++| 1 | Low | `packages/server/test/ledger/packs.test.ts` line 423 says "a link's store has no method that writes". It has them: `linkStore` spreads `...store`, so `create`, `update` and `remove` are there. What stops a write is its actor (`readOnlyActor`), which the pre-commit check in `portal/access.ts` refuses with `ForbiddenError`. The entry in the list is right, its reason is not. | Replace the line by `// Reads only (public links; a change by a link's actor is refused before it commits).` |
++
++## 1. The differences
++
++- **T18LS15, T18LS20, T18LS21, T18LS21 links:** equal by range-diff. Every step's files under `autobuild/` are equal too.
++- **All 12 files outside `docs/` that differ from the old head** were traced: six hold only what the base brought (`packages/db/src/index.ts`, `exports.test.ts`, the two catalogs of `packages/i18n`, `packages/server/src/index.ts`, `isolation/world.ts`), as does the assistant's `en.json`; the other five are below.
++- **T18LS08b, `packs.test.ts`:** both files can write no account.
++  - `portal/link.ts`: one store is asked `allows` only; the other belongs to a read-only actor (finding 1).
++  - `procedures/portal-links.ts`: the store is local to `linkReads`, which calls `get` only. Its own writes go to `tenant.portal_links`.
++  - I computed the list as the test does: 13 files found, the same 13 listed, hooks included.
++- **T18LS14, `audit.ts`:** the code holds both rules.
++  - Ledger: `aboutOf` gives rows of `ledger_settings` the account type (or null); `aboutTypes` in `packages/records`, called through `auditDetailsFor`, answers `{}` when that type is null or not readable.
++  - Main: `auditDetails` then calls `withoutPersonalCounts` for the rows of a restore. The two concern different kinds of row and do not meet.
++  - The joined comment is true.
++- **T18LS14, `procedures.test.ts`:** same 13 malformed calls for each procedure, same expected 400, same bounds and the same case of text that cannot be stored. Only the drafts used as input are made more often (one per case, before: one). No limit changed.
++- **T18LS18, `verify-balances.test.ts`:** the same two runs with the same expected answer, one per case. No limit changed.
++- **T18LS26:** right. `platform/4174_retained_kinds.sql` exists, holds main's kinds and `ledgeraccounts`; no 1806 migration is left. The remaining mentions of 1806 in `DECISIONS.md` are history, and the line of merge 4 explains them.
++- **`docs/DECISIONS.md`:** the 33 lines the steps add are the same, none missing, and no line of the base is taken away.
++- **Frozen manifest:** `frozen.mjs --reviewed` is green (54 files); `configuration.md` and `permissions.md` have the base's hashes, `records.md` the step's. No conflict mark is left in the tree.
++
++## 2. Would a step be wrong because of the new base?
++
++Nothing found, by reading:
++
++- **`personal_users`:** the counts of tenant tables stand in tests of the base, and the stack adds no table and no migration. `harden 5` copies a fixed list of seven ledger tables. The world of K1 holds both the personal row and the books.
++- **`PLAN_FEATURES`:** leaves out `ledger.core`, which `settings-second.test.ts` needs. The stack's tests switch the key on by override.
++- **Audit rules:** `hiddenFromTenant` leaves out personal rows only; the ledger's rows stay in the log.
++- **Deletion:** `ledgeraccounts` has `yearsFrom: 'deletion'` and is still the first entry of `RETAINED_ON_DELETION`, which the test takes by place. `chart 7` runs without the settling of advertising money, and the order at the line (documents, then rows) is as it was, so its three visits still follow from the code.
++- **Lists stated by tests:** no `ledger` in the adapters, app servers or worker that `harden 6` reads; no `LEDGER_` variable; the billing matrix has the two reads of the ledger, and the contract has no `personal.*` procedure yet.
++- **Checks run on the moved tree, all green:** personal-tables, layout, feature-keys, migrations, licences, frozen, assistant-actions, public-api, markers, literal-text, db-access, log-tables, record-tables, runbook, owner-docs, neutral-words, ai-catalogue, settings-docs, contract. Both catalogs have the same 7,422 keys.
++
++## 3. Files changed twice
++
++T18LS08b, T18LS14, T18LS15, T18LS18 and T18LS20 share no file outside `autobuild/` and `docs/`. In the whole stack two files are changed twice, `packages/server/src/ledger/balances.ts` and `post.ts`, by T18LS20 and T18LS21, in that order.
++
++## Open
++
++- The tests have to run on the new base. First: `packages/server/test/ledger`, `test/isolation`, `test/assistant`, `test/billing-stage`, `packages/server-admin/test/lifecycle/ledger-accounts.test.ts`, `packages/db/test/write-path`, `tools/ledger`.
++- `tools/checks/report.mjs` is red for the rows `test:e2e`, `kpi:k1` and `kpi:k2`. The review of T18LS26 named the same three before the move; T18LS25 writes that file anew.
++- The `TO FILL (T18LS25)` values of `docs/BUILD_REPORT.md` are open, as before.
++
++## The corrected workflow test
++
++By reading only (`66b9d283a0`, `packages/server/test/workflows/harden.test.ts`). Verdict: right, nothing to change.
++
++- **As strict as before:** one expected text is replaced by the new exact text. `buildServicePolicy(roles)`, exactly one `createRecordStore(`, no record table and no store write in `role-access.ts`, and the scan of the engine's files are untouched.
++- **No new right or read for a role:** the store asks the hook only in `create`, after `writeAccess` allowed it. The hook gets a read-only transaction, reads the tenant's applied packs, and its values are not used for the access. It may set system fields only, else `InvalidChangeError`; a value the workflow sends for `pack` is still dropped. The answer goes through the same access as before, so a hidden `pack` stays hidden.
++- **What does change:** a role that may create accounts now succeeds when the workspace has one applied pack; before, the empty `pack_id` (`not null`) stopped it. That is the purpose of the step. With no or several packs the step fails with `legalEntityId:pack_required`, since a workflow names no legal entity.
++- **What the block protects holds:** effects still run through the principal's store under the role's policy; `account-pack.ts` writes nothing and builds no store.
++- **Other pinned texts:** no other wrong one found. Read against the changes: the tests that pin `csv.ts`, `csv-import.ts`, `print.ts`, `contract.ts`, `schemas/records.ts`, `write.ts`, `write-path.ts` and `tenant-config.ts`, the list of system importers, and `packs.test.ts`, which lists `role-access.ts` with the hook.
+diff --git a/autobuild/steps/t18l-checks.mjs b/autobuild/steps/t18l-checks.mjs
+index 01d249d633..53349a9d81 100644
+--- a/autobuild/steps/t18l-checks.mjs
++++ b/autobuild/steps/t18l-checks.mjs
+@@ -533,10 +533,9 @@ function run(command, argv, how = 'show', env = {}) {
+   });
+ }
+ 
+-const LARGE = ['packages/db', 'packages/records'];
+ /**
+- * typecheck, lint and check use no database, so they run beside the tests: at the same time, or
+- * one after another beside the large sets, which need the CPUs. All must exit 0.
++ * typecheck, lint and check use no database, so they run beside the tests, one after another: all
++ * four at once slow a test of one second down to over five. All must exit 0.
+  */
+ async function beside() {
+   // `with:<seconds>=<command>`: a gate command on another database, with a time limit of its own.
+@@ -556,7 +555,6 @@ async function beside() {
+   const other = async ({ seconds, command }) => ({ name: `"${command}" (at most ${seconds} s)`, ...(await run('timeout', [seconds, 'bash', '-c', command], 'keep')) });
+   const names = ['typecheck', 'lint', 'check'];
+   const lane = async () => {
+-    if (!tested.some((a) => LARGE.includes(a.replace(/\/$/, '')))) return Promise.all(names.map(phase));
+     const done = [];
+     for (const name of names) done.push(await phase(name));
+     return done;
+diff --git a/packages/server-admin/test/lifecycle/kept-kinds.test.ts b/packages/server-admin/test/lifecycle/kept-kinds.test.ts
+index e902d28d0b..777f3ebdc0 100644
+--- a/packages/server-admin/test/lifecycle/kept-kinds.test.ts
++++ b/packages/server-admin/test/lifecycle/kept-kinds.test.ts
+@@ -170,6 +170,7 @@ describe('the plain tables a deletion keeps, together', () => {
+     const tenantId = await withRows('kka', 2);
+     const held = await allHeld(tenantId);
+     const id = await ask(tenantId);
++    const from = new Date().getUTCFullYear();
+     const { state } = await quietly(() => runToEnd(id, { runner: runnerOf({ pageSize: 1 }) }));
+     expect(state).toBe('done');
+     const { files, rows } = await keptOf(tenantId, 1);
+@@ -181,13 +182,17 @@ describe('the plain tables a deletion keeps, together', () => {
+     expect((await operationRow(id))?.result).toMatchObject({
+       retainedRows: all.reduce((n, f) => n + Number(f.rows), 0),
+     });
+-    const year = new Date().getUTCFullYear();
+-    expect(new Set(files.map((f) => `${f.kind} ${f.expires_at}`))).toEqual(
+-      new Set([
+-        `ledgeraccounts ${year + 10}-01-01T00:00:00Z`,
+-        ...BEFORE.map((t) => `${t.kind} ${year + 9}-01-01T00:00:00Z`),
+-      ]),
+-    );
++    // The chart's years count from the start of the pass, the money's from the day of its rows: the
++    // turn of a year may fall between them, and between the deletion and this line.
++    const booked = BEFORE.map((t) => {
++      const [row] = held[t.kind]?.values() ?? [];
++      return `${t.kind} ${new Date(String(row?.created_at)).getUTCFullYear() + 9}-01-01T00:00:00Z`;
++    });
++    expect(
++      [from, new Date().getUTCFullYear()].map(
++        (year) => new Set([`ledgeraccounts ${year + 10}-01-01T00:00:00Z`, ...booked]),
++      ),
++    ).toContainEqual(new Set(files.map((f) => `${f.kind} ${f.expires_at}`)));
+     expect(await allHeld(tenantId)).toEqual(
+       Object.fromEntries(RETAINED_ON_DELETION.map((t) => [t.kind, new Map()])),
+     );
+-- 
+2.43.0
+
