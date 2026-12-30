@@ -286,6 +286,42 @@ describe('FieldInput: the stored value an edit produces', () => {
     expect(host.querySelector('[role=listbox]')).toBeNull();
     expect(onChange).toHaveBeenCalledTimes(1);
   });
+  it('reference: the option the arrow keys are at is scrolled into the list', async () => {
+    found = [ROW, ROW_2];
+    const into = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const { host } = await edit(f('reference', { targetTypeId: TARGET }), null);
+    const box = host.querySelector('input') as HTMLInputElement;
+    act(() => box.focus());
+    expect(into).not.toHaveBeenCalled();
+    const press = () =>
+      act(() => {
+        box.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      });
+    press();
+    press();
+    expect(into.mock.contexts.map((el) => (el as Element).textContent)).toEqual([
+      'Acme Ltd',
+      'Bolt Ltd',
+    ]);
+    expect(into).toHaveBeenLastCalledWith({ block: 'nearest' });
+    into.mockRestore();
+  });
+  it('reference: Enter that ends a word of an input method chooses nothing', async () => {
+    const { host, onChange } = await edit(f('reference', { targetTypeId: TARGET }), null);
+    const box = host.querySelector('input') as HTMLInputElement;
+    act(() => box.focus());
+    type(box, 'a');
+    const enter = (keyCode: number) =>
+      act(() => {
+        const init = { key: 'Enter', keyCode, bubbles: true, cancelable: true };
+        box.dispatchEvent(new KeyboardEvent('keydown', init));
+      });
+    enter(229);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(box.getAttribute('aria-expanded')).toBe('true');
+    enter(13);
+    expect(onChange).toHaveBeenLastCalledWith(ROW);
+  });
   it('reference: a search without an answer does not send the form', async () => {
     found = [];
     const { host, onChange } = await edit(f('reference', { targetTypeId: TARGET }), null);

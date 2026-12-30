@@ -110,6 +110,8 @@ function ChoiceControl(props: FieldInputProps) {
 }
 
 const PICKER_LIMIT = 20;
+/** The list is lower than its options: the one the arrow keys are at is scrolled to. */
+const intoView = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' });
 
 function ReferenceControl(props: FieldInputProps) {
   const { field, value } = props;
@@ -156,6 +158,8 @@ function ReferenceControl(props: FieldInputProps) {
     }
   };
   const onKeyDown = (e: KeyboardEvent) => {
+    // The keys of an input method (Japanese, Chinese) that is still making a word are its own.
+    if (e.keyCode === 229) return;
     const row = records.rows[current];
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
@@ -228,6 +232,7 @@ function ReferenceControl(props: FieldInputProps) {
           {records.rows.map((r, i) => (
             <div
               key={r.id}
+              ref={i === current ? intoView : undefined}
               id={optionId(i)}
               role="option"
               aria-selected={r.id === selected}

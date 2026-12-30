@@ -214,7 +214,10 @@ test("another company's record and its files are not there, by address and by ca
     typeId: ids.x_ticket,
     values: { ...title, [ids.x_company]: ids.alpha },
   });
-  expect(planted.status).toBeGreaterThanOrEqual(400);
+  expect({ status: planted.status, code: planted.data?.code }).toEqual({
+    status: 403,
+    code: 'FORBIDDEN',
+  });
   expect((await Promise.all(answers)).join('\n')).not.toMatch(/delivery-plan|delivery date/);
   await context.close();
 });
