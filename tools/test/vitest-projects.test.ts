@@ -10,12 +10,13 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join, matchesGlob } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import config, {
   ALONE_FILES,
   browserIsolationReasons,
   browserTestFiles,
   FRESH_MODULE_REASONS,
+  factsKept,
   globMatches,
   ISOLATION_PATTERNS,
   KEEP_ISOLATED_FILES,
@@ -88,19 +89,29 @@ describe('vitest projects', () => {
     });
   }
 
-  it('runs one worker per two CPUs, under `pnpm test:split` too', () => {
+  it('runs the workers of `workersFor`, under `pnpm test:split` too', () => {
     // This file runs in `pnpm test` (ERP_TEST_ENV unset) and in `pnpm test:split`
     // (ERP_TEST_ENV=split), so the case pins the worker count of both runs (TVSP close).
     expect(maxWorkers).toBe(workersFor(availableParallelism()));
     expect(project('node-alone')?.maxWorkers).toBe(1);
   });
 
-  it('leaves half of the CPUs to PostgreSQL: one worker on up to three CPUs, two on four', () => {
-    expect(workersFor(1)).toBe(1);
-    expect(workersFor(2)).toBe(1);
-    expect(workersFor(3)).toBe(1);
-    expect(workersFor(4)).toBe(2);
-    expect(workersFor(8)).toBe(4);
+  it('leaves half of the CPUs to PostgreSQL on GitHub: one worker on up to three CPUs, two on four', () => {
+    expect([1, 2, 3, 4, 8].map((cpus) => workersFor(cpus, true))).toEqual([1, 1, 1, 2, 4]);
+  });
+
+  it("leaves one CPU to PostgreSQL on a session's machine: three workers on four CPUs", () => {
+    expect([1, 2, 3, 4, 8].map((cpus) => workersFor(cpus, false))).toEqual([1, 1, 2, 3, 7]);
+    // `CI` alone is not GitHub: the gates of autobuild/ab.mjs set it.
+    try {
+      vi.stubEnv('CI', 'true');
+      vi.stubEnv('GITHUB_ACTIONS', '');
+      expect(workersFor(4)).toBe(3);
+      vi.stubEnv('GITHUB_ACTIONS', 'true');
+      expect(workersFor(4)).toBe(2);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('runs tools tests in node and app tests in browser', () => {
@@ -513,6 +524,25 @@ describe('a file that undoes what it changes', () => {
       'a helper registers cases or hooks when it loads',
       'stubs env or globals',
     ]);
+  });
+
+  it('keeps nothing for the next load of a file whose helper is not written yet', () => {
+    const user = (name: string, helper: string) =>
+      file(name, `${head}import { use } from './${helper}';\nit('y', () => { use(); });\n`);
+    const early = user('early.ts', 'written-later.ts');
+    expect(nodeIsolationReasons(early)).toEqual([]);
+    expect(factsKept(early)).toBe(false);
+    file(
+      'written-later.ts',
+      "import { vi } from 'vitest';\nexport function use(): void {\n  vi.stubEnv('A', '1');\n}\n",
+    );
+    // The helper is there: found through it, and kept.
+    const late = user('late.ts', 'written-later.ts');
+    expect(nodeIsolationReasons(late)).toEqual(['stubs env or globals']);
+    expect(factsKept(late)).toBe(true);
+    // the text of an import in a string or a comment waits for no file
+    const told = "// import './never.ts';\nconst text = \"import './never.ts'\";\n";
+    expect(factsKept(file('told.ts', `${head}${told}it(text, () => {});\n`))).toBe(true);
   });
 
   it('takes each seam of module state by what it does: a reset, no state, or the calls that undo it', () => {
