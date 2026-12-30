@@ -42,3 +42,72 @@ No protected path and no frozen contract file was changed, by the build or by th
 Red before green: local 1: two tests of main's own files, which this track never changed. (a) `packages/ads-wire-google/test/media.test.ts`, "builds the largest image in under a second": stack overflow in the regular expression of the test helper `jsonBody`; the product code is not in the trace; repaired by cause in chain A's pull request 302. (b) `packages/server/test/intake/sources/monday-connector.test.ts`, "a hostile answer does not hold the thread": 5,250 ms against the limit of 5 s; 2,885 and 3,128 ms in the two whole runs before, 1.9 s alone. Both files passed alone three times of three. The other 147,432 tests passed.
 
 The second local run of the same code (351a4a24c5) was stopped after 5,596 s because it was red as well: the images test (a) again, `tools/test/verify-no-browser.test.ts` over its 5 s limit, and four cases of `packages/server-admin/test/revenue/deletion.test.ts`. All of main's own files, unchanged here, and all green when run alone right after. Main's bundle 12 (pull request 304) repairs these three by cause. So this step is proven together with the merge of main that follows, on code that holds those repairs.
+
+## Second and third look (30 December 2026)
+
+Verdict: the step holds. No code was changed in either look.
+
+Neither earlier gate failure had to do with the code: at the first, the plan and later briefs had been corrected during merges; at the second, a browser run of another worktree deleted the shared browser database.
+
+**Second look.** All five repairs above are still in place. Two low points in later code, both given to step TUI02S09.
+
+**Third look**, with fresh eyes, at the code as it stands (81db1c8f51): `ReachPicker.tsx`, `reach.ts`, `RolesEditor.tsx`, the condition editor's hand-over of a value, the texts, and `reach-picker.test.tsx`. The diff named for the review also holds merges of main; those files were not reviewed here.
+
+- *Can a reach be stored wider than the words say?* No way was found. An unfinished condition, unit field or link is never sent: the stored rule stays, the screen says "Not stored yet" and publishing is held. An empty or refused condition counts as unfinished, never as "every record". A link list without a tick is not sent. A link with an `action`, a condition beside links, or an unknown member is kept whole and in words, and changes only after "Replace this rule". Several links read "Any of these", which is what the rule does. For `export`, "Not allowed" is written, since no entry would reach what reading reaches.
+- *Without `access.rules`* the governed choices are absent and a rule that uses them has no control. The picker decides this with `accessRuleUnits` of `@erp/config`, the function made for that key, not a copy of its rules.
+- *Portal roles*: no unit or colleague choice; the portal record is offered only there and never with "is not"; a stored negated one says whom it reaches.
+- *Tests*: they compare the stored rule by deep equality, check that nothing was sent, and check the publish button, through the real builder and a draft in memory. The three changed old tests are justified above.
+
+No new problem was found.
+
+### Review items (low, for TUI02S09, not repaired here)
+
+- `useRoleNames` looks up the names of people only for the four basic actions, not for named actions.
+- The "who this reaches" note of a portal role (`role-portal-not`) also shows at a rule with `allow: false`, which reaches nothing.
+
+### Run
+
+- Third look: `pnpm test packages/builder/test/roles-editor`: 14 files, 480 tests passed.
+- Full verify: GitHub run 52748507493 is green on 81db1c8f51 (checked: head commit, conclusion `success`, the jobs static, tests 1 to 8, browser 1 to 3, e2e, second-factor and verify). The working tree differs from that commit only under `autobuild/`.
+- Not run in this look: the browser suites, typecheck, lint and check locally; the GitHub run stands for them.
+- No frozen contract file and no protected path was changed by the step's own commits (5c56ba661c, 351a4a24c5) or by this look; no file was copied from elsewhere.
+
+## Protected files changed in this review
+
+Written by the gate: the plan protects these paths, and they differ from the build that was reviewed.
+
+- `apps/client/src/views/settings/members.tsx`
+- `apps/client/test/members-refusals.test.tsx`
+- `autobuild/SPEC.md`
+- `autobuild/steps/TUI02-DESIGN.md`
+- `autobuild/steps/TUI02S07b.md`
+- `autobuild/steps/TUI02S08a.md`
+- `autobuild/steps/TUI02S08b.md`
+- `autobuild/steps/TUI02S09.md`
+- `autobuild/steps/TUI02S10.md`
+- `autobuild/steps/TUI02S11.md`
+- `autobuild/steps/TUI02S12a.md`
+- `autobuild/steps/TUI02S12b.md`
+- `autobuild/steps/TUI02S13.md`
+- `autobuild/steps/TUI02S14.md`
+- `autobuild/steps/TUI02S15.md`
+- `autobuild/steps/TUI02S15a.md`
+- `autobuild/steps/TUI02S16.md`
+- `autobuild/steps/TUI02S17.md`
+- `autobuild/steps/TUI02S18.md`
+- `autobuild/steps/TUI02S19.md`
+- `autobuild/steps/tui02-checks.mjs`
+- `autobuild/steps/tui02-checks.test.mjs`
+- `packages/blocks/package.json`
+- `packages/blocks/src/blocks/list/Component.tsx`
+- `packages/blocks/src/blocks/list/CsvTools.tsx`
+- `packages/blocks/src/blocks/list/FilterEditor.tsx`
+- `packages/blocks/src/fields/FieldValue.tsx`
+- `packages/blocks/src/fields/units.ts`
+- `packages/blocks/test/list/csv.test.tsx`
+- `packages/runtime/src/data/org-units.ts`
+- `packages/runtime/src/render/OpenPageProvider.tsx`
+- `packages/runtime/test/data/org-units.test.tsx`
+- `packages/runtime/test/print-refused.test.tsx`
+- `packages/server/src/testing.ts`
+- `tools/contract-frozen.json`
