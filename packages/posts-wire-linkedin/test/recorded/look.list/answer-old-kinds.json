@@ -1,0 +1,94 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/ugc-post-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows an entry with another kind of id; the older page names the state.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 50,
+        "links": [
+          {
+            "type": "application/json",
+            "rel": "next",
+            "href": "/rest/posts?author=urn%3Ali%3Aorganization%3A1000001&count=50&q=author&start=50"
+          }
+        ]
+      },
+      "elements": [
+        {
+          "id": "urn:li:share:7000000000000000001",
+          "author": "urn:li:organization:1000001",
+          "commentary": "Example text",
+          "visibility": "PUBLIC",
+          "lifecycleState": "PUBLISHED",
+          "createdAt": 1800000000000,
+          "lastModifiedAt": 1800000000000,
+          "publishedAt": 1800000000000,
+          "distribution": {
+            "feedDistribution": "MAIN_FEED",
+            "thirdPartyDistributionChannels": []
+          },
+          "lifecycleStateInfo": {
+            "isEditedByAuthor": false
+          },
+          "isReshareDisabledByAuthor": false
+        },
+        {
+          "id": "urn:li:groupPost:1-7000000000000000002",
+          "author": "urn:li:organization:1000001",
+          "commentary": "Example text",
+          "visibility": "PUBLIC",
+          "lifecycleState": "PUBLISHED",
+          "createdAt": 1799996400000,
+          "lastModifiedAt": 1799996400000,
+          "publishedAt": 1799996400000,
+          "distribution": {
+            "feedDistribution": "MAIN_FEED",
+            "thirdPartyDistributionChannels": []
+          },
+          "lifecycleStateInfo": {
+            "isEditedByAuthor": false
+          },
+          "isReshareDisabledByAuthor": false
+        },
+        {
+          "id": "urn:li:share:7000000000000000003",
+          "author": "urn:li:organization:1000001",
+          "commentary": "Example text",
+          "visibility": "PUBLIC",
+          "lifecycleState": "ARCHIVED",
+          "createdAt": 1799992800000,
+          "lastModifiedAt": 1799992800000,
+          "publishedAt": 1799992800000,
+          "distribution": {
+            "feedDistribution": "MAIN_FEED",
+            "thirdPartyDistributionChannels": []
+          },
+          "lifecycleStateInfo": {
+            "isEditedByAuthor": false
+          },
+          "isReshareDisabledByAuthor": false
+        }
+      ]
+    }
+  },
+  "value": {
+    "state": "candidates",
+    "posts": [
+      {
+        "externalId": "urn:li:share:7000000000000000001",
+        "state": "public",
+        "url": "https://www.linkedin.com/feed/update/urn:li:share:7000000000000000001/",
+        "text": "Example text",
+        "link": null,
+        "at": "2027-01-15T08:00:00.000Z",
+        "ours": null
+      }
+    ],
+    "next": null
+  }
+}

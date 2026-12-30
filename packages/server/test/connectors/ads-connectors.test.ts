@@ -43,6 +43,8 @@ afterAll(async () => {
 });
 
 const FEATURES_OF_PART_41 = [
+  // Prepaid advertising money (track TADY).
+  'advertising.funds',
   'advertising.core',
   'advertising.google',
   'advertising.meta',
@@ -215,7 +217,7 @@ it("Microsoft's text says that Microsoft asks for a second sign-in factor", () =
   );
 });
 
-it('has the eight feature keys, and the standard plan holds none of them', () => {
+it('has the nine feature keys, and the standard plan holds none of them', () => {
   expect(FEATURE_KEYS.filter((key) => key.startsWith('advertising.'))).toEqual(FEATURES_OF_PART_41);
   for (const key of FEATURES_OF_PART_41) expect(STANDARD_PLAN.features).not.toContain(key);
 });

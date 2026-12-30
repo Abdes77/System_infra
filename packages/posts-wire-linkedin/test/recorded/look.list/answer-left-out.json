@@ -1,0 +1,115 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page shows these members in posts by their id and not in a list.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      },
+      "elements": [
+        {
+          "id": "urn:li:ugcPost:7000000000000000005",
+          "author": "urn:li:organization:1000001",
+          "commentary": "Example text",
+          "visibility": "PUBLIC",
+          "lifecycleState": "PUBLISHED",
+          "createdAt": 1800000000000,
+          "lastModifiedAt": 1800000000000,
+          "publishedAt": 1800000000000,
+          "distribution": {
+            "feedDistribution": "NONE",
+            "thirdPartyDistributionChannels": []
+          },
+          "lifecycleStateInfo": {
+            "isEditedByAuthor": false
+          },
+          "isReshareDisabledByAuthor": false,
+          "adContext": {
+            "dscStatus": "ACTIVE",
+            "dscAdType": "VIDEO",
+            "isDsc": true,
+            "dscAdAccount": "urn:li:sponsoredAccount:1000009"
+          }
+        },
+        {
+          "id": "urn:li:share:7000000000000000006",
+          "author": "urn:li:organization:1000001",
+          "commentary": "Example text",
+          "visibility": "PUBLIC",
+          "lifecycleState": "PUBLISHED",
+          "createdAt": 1800000000000,
+          "lastModifiedAt": 1800000000000,
+          "publishedAt": 1800000000000,
+          "distribution": {
+            "feedDistribution": "MAIN_FEED",
+            "thirdPartyDistributionChannels": []
+          },
+          "lifecycleStateInfo": {
+            "isEditedByAuthor": false
+          },
+          "isReshareDisabledByAuthor": false,
+          "reshareContext": {
+            "parent": "urn:li:share:6900000000000000001",
+            "root": "urn:li:share:6900000000000000001"
+          }
+        },
+        {
+          "id": "urn:li:share:7000000000000000007",
+          "author": "urn:li:organization:1000001",
+          "commentary": "Example text",
+          "visibility": "PUBLIC",
+          "lifecycleState": "DRAFT",
+          "createdAt": 1800000000000,
+          "lastModifiedAt": 1800000000000,
+          "distribution": {
+            "feedDistribution": "MAIN_FEED",
+            "thirdPartyDistributionChannels": []
+          },
+          "lifecycleStateInfo": {
+            "isEditedByAuthor": false
+          },
+          "isReshareDisabledByAuthor": false
+        },
+        {
+          "id": "urn:li:share:7000000000000000001",
+          "author": "urn:li:organization:1000001",
+          "commentary": "Example text",
+          "visibility": "PUBLIC",
+          "lifecycleState": "PUBLISHED",
+          "createdAt": 1800000000000,
+          "lastModifiedAt": 1800000000000,
+          "publishedAt": 1800000000000,
+          "distribution": {
+            "feedDistribution": "MAIN_FEED",
+            "thirdPartyDistributionChannels": []
+          },
+          "lifecycleStateInfo": {
+            "isEditedByAuthor": false
+          },
+          "isReshareDisabledByAuthor": false
+        }
+      ]
+    }
+  },
+  "value": {
+    "state": "candidates",
+    "posts": [
+      {
+        "externalId": "urn:li:share:7000000000000000001",
+        "state": "public",
+        "url": "https://www.linkedin.com/feed/update/urn:li:share:7000000000000000001/",
+        "text": "Example text",
+        "link": null,
+        "at": "2027-01-15T08:00:00.000Z",
+        "ours": null
+      }
+    ],
+    "next": null
+  }
+}

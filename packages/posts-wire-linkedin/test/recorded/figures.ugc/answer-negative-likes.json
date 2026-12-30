@@ -1,0 +1,105 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/share-statistics?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page says in words that likeCount can become negative; no sample shows one.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "elements": [
+        {
+          "organizationalEntity": "urn:li:organization:1000001",
+          "ugcPost": "urn:li:ugcPost:7000000000000000004",
+          "totalShareStatistics": {
+            "clickCount": 3,
+            "commentCount": 1,
+            "engagement": 0.05,
+            "impressionCount": 100,
+            "likeCount": -2,
+            "shareCount": 0
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:1000001",
+          "ugcPost": "urn:li:ugcPost:7000000000000000005",
+          "totalShareStatistics": {
+            "clickCount": 7,
+            "commentCount": 4,
+            "engagement": 0.06,
+            "impressionCount": 230,
+            "likeCount": 5,
+            "shareCount": 1
+          }
+        }
+      ],
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      }
+    }
+  },
+  "value": [
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000004",
+      "figure": "shown",
+      "value": 100
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000004",
+      "figure": "reached",
+      "value": null
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000004",
+      "figure": "clicks",
+      "value": 3
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000004",
+      "figure": "reactions",
+      "value": 0
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000004",
+      "figure": "comments",
+      "value": 1
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000004",
+      "figure": "shares",
+      "value": 0
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000005",
+      "figure": "shown",
+      "value": 230
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000005",
+      "figure": "reached",
+      "value": null
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000005",
+      "figure": "clicks",
+      "value": 7
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000005",
+      "figure": "reactions",
+      "value": 5
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000005",
+      "figure": "comments",
+      "value": 4
+    },
+    {
+      "externalId": "urn:li:ugcPost:7000000000000000005",
+      "figure": "shares",
+      "value": 1
+    }
+  ]
+}
