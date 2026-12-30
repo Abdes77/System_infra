@@ -2,9 +2,11 @@
 // `expected/<source>.json` names for every standard column of every object of a source the field of
 // the CRM template it belongs into, or the reason it belongs nowhere. The lists were written by hand
 // from the source and the note on the vendor before any profile existed, and whoever writes a profile
-// does not change them. A row becomes one record: a place is a field of that record.
+// does not change them. A row becomes one record: a place is a field of that record. Where the template
+// has no field for a column, but the import of the same vendor's file makes one, the place is that new
+// field (`tools/seed/crm-new-fields.ts`): who connects an account gets no less than who uploads a file.
 import { readFileSync } from 'node:fs';
-import type { IntakePlan, PlanField, PlanObject } from '@erp/intake';
+import type { IntakePlan, PlanField, PlanObject, TargetField } from '@erp/intake';
 
 /**
  * How a column reaches its field, where the field alone does not say it:
@@ -18,8 +20,8 @@ export type As =
   | 'person by id'
   | 'money'
   | 'currency';
-/** `field` is `<type>.<field>`. */
-export type Entry = { field: string; as?: As } | { none: string };
+/** `field` is `<type>.<field>`; `new` says that the import makes it, and of which type. */
+export type Entry = { field: string; new?: TargetField['type']; as?: As } | { none: string };
 /** Object -> column -> its place. */
 export type Expected = Readonly<Record<string, Readonly<Record<string, Entry>>>>;
 
@@ -46,8 +48,10 @@ export interface Compared {
 }
 
 interface Reached {
-  /** `<type>.<field>`, `new <type>.<field>` for a field the plan makes, or `ownerId`. */
+  /** `<type>.<field>`, with `new type` before it where the plan makes the type, or `ownerId`. */
   field: string;
+  /** The type of a field the plan makes. */
+  made: string | undefined;
   as: string | undefined;
 }
 
@@ -55,10 +59,8 @@ const OWNER = 'ownerId';
 
 function fieldOf({ target }: PlanObject, { to }: PlanField): string {
   if ('system' in to) return OWNER;
-  const isNew = 'newType' in target || 'newField' in to;
-  const type = 'newType' in target ? target.newType.key : target.typeKey;
-  const key = 'newField' in to ? to.newField.key : to.fieldKey;
-  return `${isNew ? 'new ' : ''}${type}.${key}`;
+  const type = 'newType' in target ? `new type ${target.newType.key}` : target.typeKey;
+  return `${type}.${'newField' in to ? to.newField.key : to.fieldKey}`;
 }
 
 function asOf({ transform }: PlanField): string | undefined {
@@ -82,20 +84,32 @@ function reachedBy(object: PlanObject): Map<string, Reached[]> {
   const add = (column: string, one: Reached) =>
     reached.set(column, [...(reached.get(column) ?? []), one]);
   for (const planned of object.fields) {
-    const { from, transform } = planned;
+    const { to, from, transform } = planned;
     const field = fieldOf(object, planned);
     const columns = 'column' in from ? [from.column] : 'columns' in from ? from.columns : [];
-    const as = field === OWNER ? undefined : asOf(planned);
-    for (const column of columns) add(column, { field, as });
+    const made = 'newField' in to ? to.newField.type : undefined;
+    const as = asOf(planned);
+    for (const column of columns) add(column, { field, made, as });
     if (transform.kind === 'money' && 'column' in transform.currency) {
-      add(transform.currency.column, { field, as: 'currency' });
+      add(transform.currency.column, { field, made, as: 'currency' });
     }
   }
   return reached;
 }
 
-const shown = ({ field, as }: { field: string; as?: string | undefined }): string =>
-  as === undefined ? field : `${field} (${as})`;
+function shown({ field, made, as }: Reached): string {
+  const how = [made && `new ${made}`, as].filter((one) => one !== undefined).join(', ');
+  return how === '' ? field : `${field} (${how})`;
+}
+
+/**
+ * Whether a column reaches the place the list names. A new field may be there already, from an earlier
+ * import; one of another type, or in place of a field the template has, is another place.
+ */
+const isAt = (entry: Extract<Entry, { field: string }>, { field, made, as }: Reached): boolean =>
+  field === entry.field &&
+  (made === undefined || made === entry.new) &&
+  (entry.as === undefined || as === entry.as);
 
 /** Holds a plan of the tables of a source, each named by its object, against the list. */
 export function compare(expected: Expected, plan: IntakePlan): Compared {
@@ -109,18 +123,16 @@ export function compare(expected: Expected, plan: IntakePlan): Compared {
       const all = objects.get(object)?.get(column) ?? [];
       // The person in charge is the owner of the record too: that is no second place.
       const reached = all.filter(
-        ({ field }) =>
-          field !== OWNER || !(isPlace && entry.as === 'person by id' && all.length > 1),
+        ({ field, as }) =>
+          field !== OWNER ||
+          !(isPlace && entry.as === 'person by id' && as === entry.as && all.length > 1),
       );
       if (reached.length === 0) continue;
-      const isRight =
-        isPlace &&
-        reached.every(
-          ({ field, as }) => field === entry.field && (entry.as === undefined || as === entry.as),
-        );
-      if (isRight) result.mapped += 1;
+      if (isPlace && reached.every((one) => isAt(entry, one))) result.mapped += 1;
       else {
-        const wanted = isPlace ? shown(entry) : 'none';
+        const wanted = isPlace
+          ? shown({ field: entry.field, made: entry.new, as: entry.as })
+          : 'none';
         result.wrong.push({
           object,
           column,

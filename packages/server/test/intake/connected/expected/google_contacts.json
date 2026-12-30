@@ -10,7 +10,8 @@
       "none": "The same name again, put together for show: its parts hold it."
     },
     "honorificPrefix": {
-      "none": "A contact has no field for what stands before or after the name."
+      "field": "contact.salutation",
+      "new": "text"
     },
     "givenName": {
       "field": "contact.first_name"
@@ -22,62 +23,69 @@
       "field": "contact.last_name"
     },
     "honorificSuffix": {
-      "none": "A contact has no field for what stands before or after the name."
+      "field": "contact.name_suffix",
+      "new": "text"
     },
     "nickname": {
-      "none": "A contact has no field for a nickname."
+      "field": "contact.nickname",
+      "new": "text"
     },
     "email": {
       "field": "contact.email"
     },
     "emailAddresses": {
-      "none": "A contact has one e-mail address, and `email` holds the main one; there is no place for the others."
+      "field": "contact.more_emails",
+      "new": "text"
     },
     "phone": {
       "field": "contact.phone"
     },
     "phoneNumbers": {
-      "none": "A contact has one telephone number, and `phone` holds the main one; there is no place for the others."
+      "field": "contact.more_phones",
+      "new": "text"
     },
     "organization": {
-      "field": "contact.company",
-      "as": "reference by name"
+      "field": "contact.company_name",
+      "new": "text"
     },
     "jobTitle": {
       "field": "contact.job_title"
     },
     "department": {
-      "none": "A contact has no field for a department."
+      "field": "contact.department",
+      "new": "text"
     },
     "organizations": {
-      "none": "A contact has one company and one job title, and `organization` and `jobTitle` hold the main ones."
+      "none": "The main company, job title and department again: `organization`, `jobTitle` and `department` hold them, and a contact has no place for a second job."
     },
     "address": {
-      "none": "A contact has no address."
+      "field": "contact.address",
+      "new": "longText"
     },
     "streetAddress": {
-      "none": "A contact has no address."
+      "none": "A part of the address: `address` holds the whole of it in one text, as the workspace does."
     },
     "extendedAddress": {
-      "none": "A contact has no address."
+      "none": "A part of the address: `address` holds the whole of it in one text, as the workspace does."
     },
     "poBox": {
-      "none": "A contact has no address."
+      "none": "A part of the address: `address` holds the whole of it in one text, as the workspace does."
     },
     "postalCode": {
-      "none": "A contact has no address."
+      "none": "A part of the address: `address` holds the whole of it in one text, as the workspace does."
     },
     "city": {
-      "none": "A contact has no address."
+      "none": "A part of the address: `address` holds the whole of it in one text, as the workspace does."
     },
     "region": {
-      "none": "A contact has no address."
+      "none": "A part of the address: `address` holds the whole of it in one text, as the workspace does."
     },
     "country": {
-      "none": "A contact has no address."
+      "none": "A part of the address: `address` holds the whole of it in one text, as the workspace does."
     },
     "addresses": {
-      "none": "A contact has no address."
+      "field": "contact.other_address",
+      "new": "longText"
     },
     "birthday": {
       "none": "A private matter: a birthday is not taken along unasked."
@@ -86,13 +94,16 @@
       "none": "A private matter: a birthday is not taken along unasked."
     },
     "note": {
-      "none": "A contact has no field for remarks: here each is a record of its own, and a row becomes one record."
+      "field": "contact.notes",
+      "new": "longText"
     },
     "url": {
-      "none": "A contact has no field for a web address."
+      "field": "contact.website",
+      "new": "url"
     },
     "urls": {
-      "none": "A contact has no field for a web address."
+      "field": "contact.website_2",
+      "new": "url"
     },
     "events": {
       "none": "A private matter: anniversaries and other days of a person's life."
@@ -101,7 +112,8 @@
       "none": "A private matter: who a person is married or related to."
     },
     "userDefined": {
-      "none": "Fields a person made up, several in one text: a contact has no field for them."
+      "field": "contact.custom_fields",
+      "new": "longText"
     },
     "memberships": {
       "field": "contact.tags"

@@ -4,14 +4,16 @@
       "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
     },
     "isCompany": {
-      "none": "A contact has no field that says it stands for a company."
+      "field": "contact.is_company",
+      "new": "boolean"
     },
     "companyName": {
-      "field": "contact.company",
-      "as": "reference by name"
+      "field": "contact.company_name",
+      "new": "text"
     },
     "title": {
-      "none": "The form of address (Mr, Dr), not the work a person does: a contact has no field for it."
+      "field": "contact.salutation",
+      "new": "text"
     },
     "firstName": {
       "field": "contact.first_name"
@@ -29,40 +31,51 @@
       "field": "contact.email"
     },
     "emails_all": {
-      "none": "A contact has one e-mail address, and `emails` holds the main one; there is no place for the others."
+      "field": "contact.more_emails",
+      "new": "text"
     },
     "phones": {
       "field": "contact.phone"
     },
     "phones_all": {
-      "none": "A contact has one telephone number, and `phones` holds the main one; there is no place for the others."
+      "field": "contact.more_phones",
+      "new": "text"
     },
     "billingAddress_street1": {
-      "none": "A contact has no address."
+      "field": "contact.billing_address",
+      "new": "longText"
     },
     "billingAddress_street2": {
-      "none": "A contact has no address."
+      "field": "contact.billing_address",
+      "new": "longText"
     },
     "billingAddress_city": {
-      "none": "A contact has no address."
+      "field": "contact.billing_address",
+      "new": "longText"
     },
     "billingAddress_province": {
-      "none": "A contact has no address."
+      "field": "contact.billing_address",
+      "new": "longText"
     },
     "billingAddress_postalCode": {
-      "none": "A contact has no address."
+      "field": "contact.billing_address",
+      "new": "longText"
     },
     "billingAddress_country": {
-      "none": "A contact has no address."
+      "field": "contact.billing_address",
+      "new": "longText"
     },
     "isLead": {
       "none": "A contact has no mark for a client who has not bought yet."
     },
     "isArchived": {
-      "none": "A contact has no mark for the archive."
+      "field": "contact.archived",
+      "new": "boolean"
     },
     "balance": {
-      "none": "What a client owes belongs to the invoices, which the workspace does not hold; a contact has no field for an amount."
+      "field": "contact.account_balance",
+      "new": "money",
+      "as": "money"
     },
     "tags": {
       "field": "contact.tags"
@@ -82,31 +95,31 @@
       "none": "The id in the old system: the import keeps it beside the record to know the row again, no field shows it."
     },
     "client": {
-      "none": "The workspace has no record type for the places a client has work done at, and a contact has no address."
+      "none": "The workspace has no record type for the places a client has work done at, and a row becomes one record: as a contact it would be the same client a second time."
     },
     "name": {
-      "none": "The workspace has no record type for the places a client has work done at, and a contact has no address."
+      "none": "The workspace has no record type for the places a client has work done at, and a row becomes one record: as a contact it would be the same client a second time."
     },
     "address_street1": {
-      "none": "The workspace has no record type for the places a client has work done at, and a contact has no address."
+      "none": "The workspace has no record type for the places a client has work done at, and a row becomes one record: as a contact it would be the same client a second time."
     },
     "address_street2": {
-      "none": "The workspace has no record type for the places a client has work done at, and a contact has no address."
+      "none": "The workspace has no record type for the places a client has work done at, and a row becomes one record: as a contact it would be the same client a second time."
     },
     "address_city": {
-      "none": "The workspace has no record type for the places a client has work done at, and a contact has no address."
+      "none": "The workspace has no record type for the places a client has work done at, and a row becomes one record: as a contact it would be the same client a second time."
     },
     "address_province": {
-      "none": "The workspace has no record type for the places a client has work done at, and a contact has no address."
+      "none": "The workspace has no record type for the places a client has work done at, and a row becomes one record: as a contact it would be the same client a second time."
     },
     "address_postalCode": {
-      "none": "The workspace has no record type for the places a client has work done at, and a contact has no address."
+      "none": "The workspace has no record type for the places a client has work done at, and a row becomes one record: as a contact it would be the same client a second time."
     },
     "address_country": {
-      "none": "The workspace has no record type for the places a client has work done at, and a contact has no address."
+      "none": "The workspace has no record type for the places a client has work done at, and a row becomes one record: as a contact it would be the same client a second time."
     },
     "isBillingAddress": {
-      "none": "The workspace has no record type for the places a client has work done at, and a contact has no address."
+      "none": "The workspace has no record type for the places a client has work done at, and a row becomes one record: as a contact it would be the same client a second time."
     }
   },
   "requests": {
@@ -120,7 +133,8 @@
       "field": "deal.stage"
     },
     "source": {
-      "none": "A deal has no field for where it came from."
+      "field": "deal.lead_source",
+      "new": "choice"
     },
     "client": {
       "field": "deal.contact",

@@ -4,17 +4,7 @@
   "started_at": "2026-12-30T11:05:59Z",
   "runner": "01Mqro985C4dLXpKpVfBjo52",
   "lean": true,
-  "current": {
-    "id": "TIMPVWS05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "d6c4fd49ea9ba38b5caa14545ef5f9aea023e991",
-    "issued": true,
-    "issued_at": "2026-12-30T18:35:00Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "dbef78ca3e2adccb1148ed1ce50ad3b8e5988f0e"
-  },
+  "current": null,
   "steps": {
     "TIMPVWS01": {
       "status": "done",
@@ -41,8 +31,12 @@
       "review": "applied"
     },
     "TIMPVWS05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T18:49:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVWS05c": {
       "status": "todo",
@@ -108,5 +102,5 @@
   ],
   "watchdog": "trig_01LW1pg1qJXqeQMwAccKWZBY",
   "runner_started_at": "2026-12-30T11:06:13Z",
-  "reason": "rest until Tuesday 5 January 21:03 UTC; the chain session wakes this track"
+  "reason": "the plan's corrections after S05"
 }

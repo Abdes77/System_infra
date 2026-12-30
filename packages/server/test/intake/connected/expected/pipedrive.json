@@ -44,13 +44,17 @@
       "field": "company.website"
     },
     "annual_revenue": {
-      "none": "A company has no field for its turnover."
+      "field": "company.annual_revenue",
+      "new": "money",
+      "as": "money"
     },
     "employee_count": {
-      "field": "company.size"
+      "field": "company.employees",
+      "new": "number"
     },
     "label_ids": {
-      "none": "A company has no tags; only a contact has."
+      "field": "company.tags",
+      "new": "multiChoice"
     },
     "add_time": {
       "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
@@ -84,13 +88,15 @@
       "field": "contact.email"
     },
     "emails_all": {
-      "none": "A contact has one e-mail address, and `emails` holds the main one; there is no place for the others."
+      "field": "contact.more_emails",
+      "new": "text"
     },
     "phones": {
       "field": "contact.phone"
     },
     "phones_all": {
-      "none": "A contact has one telephone number, and `phones` holds the main one; there is no place for the others."
+      "field": "contact.more_phones",
+      "new": "text"
     },
     "label_ids": {
       "field": "contact.tags"
@@ -124,7 +130,8 @@
       "field": "deal.stage"
     },
     "pipeline_id": {
-      "none": "The workspace has one row of stages for all deals and no field that says which pipeline a deal is in."
+      "field": "deal.pipeline",
+      "new": "choice"
     },
     "stage_id": {
       "field": "deal.stage"
@@ -145,16 +152,20 @@
       "field": "deal.expected_close"
     },
     "won_time": {
-      "none": "A deal has no field for the time it was won or lost; that it was, its stage says."
+      "field": "deal.won_at",
+      "new": "dateTime"
     },
     "lost_time": {
-      "none": "A deal has no field for the time it was won or lost; that it was, its stage says."
+      "field": "deal.lost_at",
+      "new": "dateTime"
     },
     "lost_reason": {
-      "none": "A deal has no field for the reason it was lost."
+      "field": "deal.lost_reason",
+      "new": "text"
     },
     "label_ids": {
-      "none": "A deal has no tags; only a contact has."
+      "field": "deal.tags",
+      "new": "multiChoice"
     },
     "add_time": {
       "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
@@ -197,7 +208,8 @@
       "field": "deal.expected_close"
     },
     "source_name": {
-      "none": "A deal has no field for where it came from."
+      "field": "deal.lead_source",
+      "new": "choice"
     },
     "add_time": {
       "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
@@ -206,7 +218,8 @@
       "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."
     },
     "label_ids": {
-      "none": "A deal has no tags; only a contact has."
+      "field": "deal.tags",
+      "new": "multiChoice"
     },
     "is_archived": {
       "none": "A deal has no mark for the archive."
@@ -220,7 +233,8 @@
       "field": "task.title"
     },
     "type": {
-      "none": "A task has no field for its kind."
+      "field": "task.activity_type",
+      "new": "choice"
     },
     "due_date": {
       "field": "task.due"
@@ -240,10 +254,13 @@
       "as": "reference to persons by id"
     },
     "org_id": {
-      "none": "A task has no link to a company, only to a deal and a contact."
+      "field": "task.company",
+      "new": "reference",
+      "as": "reference to organizations by id"
     },
     "note": {
-      "none": "A task has no field for a text besides its title."
+      "field": "task.description",
+      "new": "longText"
     },
     "add_time": {
       "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."

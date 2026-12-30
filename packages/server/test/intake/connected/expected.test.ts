@@ -3,6 +3,7 @@ import { closeConnections } from '@erp/db/testing';
 import type { IntakePlan, PlanField, PlanObject } from '@erp/intake';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { crmTargets } from '../../../../../tools/seed/crm-exports-run.ts';
+import { NEW_FIELDS, NEW_REFERENCES } from '../../../../../tools/seed/crm-new-fields.ts';
 import { getIntakeSource } from '../../../src/intake/sources/index.ts';
 import { googleContactsFake } from '../sources/fakes/google-contacts.ts';
 import { jobberFake } from '../sources/fakes/jobber.ts';
@@ -95,14 +96,14 @@ describe('compare:', () => {
       field({ newField: { key: 'name', label: 'Name', type: 'text' } } as PlanField['to'], 'title'),
       'title',
       'deal.name',
-      'new deal.name',
+      'deal.name (new text)',
     ],
     [
       'the owner of the record alone',
       field({ system: 'ownerId' }, 'owner_id', { kind: 'user', by: 'sourceId' }),
       'owner_id',
       'deal.owner (person by id)',
-      'ownerId',
+      'ownerId (person by id)',
     ],
     [
       'a person by e-mail',
@@ -138,6 +139,20 @@ describe('compare:', () => {
     expect(answer.wrong).toEqual([{ object: 'deals', column, expected, got }]);
   });
 
+  it('wrong place: the owner of the record by e-mail beside the right field', () => {
+    const owner = field('owner', 'owner_id', { kind: 'user', by: 'sourceId' });
+    const record = field({ system: 'ownerId' }, 'owner_id', { kind: 'user', by: 'email' });
+    expect(compare(LIST, planOf('deals', [owner, record]))).toMatchObject({
+      mapped: 0,
+      wrong: [
+        {
+          column: 'owner_id',
+          got: 'deal.owner (person by id) and ownerId (person by e-mail)',
+        },
+      ],
+    });
+  });
+
   it('wrong place: its place and another one besides, and a record of another type', () => {
     const both = [field('name', 'title'), field('description', 'title')];
     expect(compare(LIST, planOf('deals', both))).toMatchObject({
@@ -147,6 +162,67 @@ describe('compare:', () => {
     expect(compare(LIST, planOf('deals', both.slice(0, 1), { typeKey: 'lead' }))).toMatchObject({
       mapped: 0,
       wrong: [{ column: 'title', got: 'lead.name' }],
+    });
+  });
+
+  describe('a field the import makes', () => {
+    const NEW: Expected = {
+      people: {
+        firm: { field: 'contact.company_name', new: 'text' },
+        debt: { field: 'contact.account_balance', new: 'money', as: 'money' },
+      },
+    };
+    const made = (key: string, type: string) =>
+      ({ newField: { key, type, label: 'Made' } }) as PlanField['to'];
+    const dollars: PlanField['transform'] = {
+      kind: 'money',
+      decimal: '.',
+      currency: { fixed: 'USD' },
+    };
+    const people = (fields: PlanField[], target: PlanObject['target'] = { typeKey: 'contact' }) =>
+      compare(NEW, planOf('people', fields, target));
+
+    it('right: made by the plan, or there from an earlier import', () => {
+      const all = { standard: 2, withPlace: 2, mapped: 2, wrong: [] };
+      const debt = field(made('account_balance', 'money'), 'debt', dollars);
+      expect(people([field(made('company_name', 'text'), 'firm'), debt])).toEqual(all);
+      expect(people([field('company_name', 'firm'), debt])).toEqual(all);
+    });
+
+    it.each([
+      [
+        'another new field',
+        field(made('employer', 'text'), 'firm'),
+        'contact.employer (new text)',
+        undefined,
+      ],
+      [
+        'of another type',
+        field(made('company_name', 'choice'), 'firm'),
+        'contact.company_name (new choice)',
+        undefined,
+      ],
+      [
+        'a link in its place',
+        field('company', 'firm', { kind: 'reference', object: 'firms', by: { column: 'name' } }),
+        'contact.company (reference by name)',
+        undefined,
+      ],
+      [
+        'of a type the plan makes',
+        field(made('company_name', 'text'), 'firm'),
+        'new type contact.company_name (new text)',
+        { newType: { key: 'contact', label: 'Contact' } },
+      ],
+    ])('wrong place: %s', (_, planned, got, target) => {
+      expect(people([planned], target)).toEqual({
+        standard: 2,
+        withPlace: 2,
+        mapped: 0,
+        wrong: [
+          { object: 'people', column: 'firm', expected: 'contact.company_name (new text)', got },
+        ],
+      });
     });
   });
 
@@ -204,7 +280,7 @@ describe('lists:', () => {
     },
   );
 
-  it.each(LISTED)('%s: each field named is one the template lets an import write', (key) => {
+  it.each(LISTED)('%s: each field named is one an import may write or make', (key) => {
     const expected = expectedOf(key);
     /** The type the records of an object get: one for each object. */
     const typeOf = (object: string): string | undefined => {
@@ -224,9 +300,19 @@ describe('lists:', () => {
         }
         const [type, name] = entry.field.split('.');
         const type_ = crmTargets().find((one) => one.key === type);
-        const field_ = type_?.fields.find((one) => one.key === name);
+        const existing = type_?.fields.find((one) => one.key === name);
+        const { as, new: made } = entry;
+        if (made !== undefined) {
+          // Only what the template lacks and the profiles of files make, of the same type.
+          expect(type_, where).toBeDefined();
+          expect(existing, `${where}: ${entry.field} is in the template`).toBeUndefined();
+          expect(NEW_FIELDS[type ?? '']?.[name ?? ''], `${where}: ${entry.field}`).toBe(made);
+        }
+        const field_ =
+          made === undefined
+            ? existing
+            : { type: made, writable: true, referenceTo: NEW_REFERENCES[type ?? '']?.[name ?? ''] };
         expect(field_, `${where}: ${entry.field}`).toMatchObject({ writable: true });
-        const { as } = entry;
         const byId = as?.match(/^reference to (\w+) by id$/)?.[1];
         // An amount, a person and a link have to say how they are read; nothing else has to.
         const kinds: Record<string, unknown> = {

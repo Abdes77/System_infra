@@ -25,113 +25,142 @@
       "field": "contact.last_name"
     },
     "nickName": {
-      "none": "A contact has no field for a nickname."
+      "field": "contact.nickname",
+      "new": "text"
     },
     "initials": {
       "none": "The first letters of a name whose parts are there."
     },
     "title": {
-      "none": "The form of address (Mr, Dr), not the work a person does: a contact has no field for it."
+      "field": "contact.salutation",
+      "new": "text"
     },
     "generation": {
-      "none": "A contact has no field for what stands after the name."
+      "field": "contact.name_suffix",
+      "new": "text"
     },
     "yomiGivenName": {
-      "none": "How a name is read in Japanese: a contact has no field for it."
+      "field": "contact.phonetic_name",
+      "new": "text"
     },
     "yomiSurname": {
-      "none": "How a name is read in Japanese: a contact has no field for it."
+      "field": "contact.phonetic_name",
+      "new": "text"
     },
     "yomiCompanyName": {
-      "none": "How a name is read in Japanese: a contact has no field for it."
+      "none": "The company's name again, as it is read in Japanese: `companyName` holds the name."
     },
     "email": {
       "field": "contact.email"
     },
     "emailAddresses": {
-      "none": "A contact has one e-mail address, and `email` holds the main one; there is no place for the others."
+      "field": "contact.more_emails",
+      "new": "text"
     },
     "phone": {
       "field": "contact.phone"
     },
     "mobilePhone": {
-      "none": "A contact has one telephone number, and `phone` holds the main one, the mobile before the others; there is no place for the rest."
+      "none": "The same number again: `phone` holds the mobile number whenever there is one."
     },
     "businessPhones": {
-      "none": "A contact has one telephone number, and `phone` holds the main one, the mobile before the others; there is no place for the rest."
+      "field": "contact.business_phone",
+      "new": "phone"
     },
     "homePhones": {
-      "none": "A contact has one telephone number, and `phone` holds the main one, the mobile before the others; there is no place for the rest."
+      "field": "contact.home_phone",
+      "new": "phone"
     },
     "businessStreet": {
-      "none": "A contact has no address."
+      "field": "contact.address",
+      "new": "longText"
     },
     "businessCity": {
-      "none": "A contact has no address."
+      "field": "contact.address",
+      "new": "longText"
     },
     "businessState": {
-      "none": "A contact has no address."
+      "field": "contact.address",
+      "new": "longText"
     },
     "businessPostalCode": {
-      "none": "A contact has no address."
+      "field": "contact.address",
+      "new": "longText"
     },
     "businessCountryOrRegion": {
-      "none": "A contact has no address."
+      "field": "contact.address",
+      "new": "longText"
     },
     "homeStreet": {
-      "none": "A contact has no address."
+      "field": "contact.home_address",
+      "new": "longText"
     },
     "homeCity": {
-      "none": "A contact has no address."
+      "field": "contact.home_address",
+      "new": "longText"
     },
     "homeState": {
-      "none": "A contact has no address."
+      "field": "contact.home_address",
+      "new": "longText"
     },
     "homePostalCode": {
-      "none": "A contact has no address."
+      "field": "contact.home_address",
+      "new": "longText"
     },
     "homeCountryOrRegion": {
-      "none": "A contact has no address."
+      "field": "contact.home_address",
+      "new": "longText"
     },
     "otherStreet": {
-      "none": "A contact has no address."
+      "field": "contact.other_address",
+      "new": "longText"
     },
     "otherCity": {
-      "none": "A contact has no address."
+      "field": "contact.other_address",
+      "new": "longText"
     },
     "otherState": {
-      "none": "A contact has no address."
+      "field": "contact.other_address",
+      "new": "longText"
     },
     "otherPostalCode": {
-      "none": "A contact has no address."
+      "field": "contact.other_address",
+      "new": "longText"
     },
     "otherCountryOrRegion": {
-      "none": "A contact has no address."
+      "field": "contact.other_address",
+      "new": "longText"
     },
     "companyName": {
-      "field": "contact.company",
-      "as": "reference by name"
+      "field": "contact.company_name",
+      "new": "text"
     },
     "department": {
-      "none": "A contact has no field for a department."
+      "field": "contact.department",
+      "new": "text"
     },
     "jobTitle": {
       "field": "contact.job_title"
     },
     "officeLocation": {
-      "none": "A contact has no field for the office a person sits in."
+      "field": "contact.office_location",
+      "new": "text"
     },
     "profession": {
-      "none": "A contact has no field for a profession; `jobTitle` holds the work the person does."
+      "field": "contact.profession",
+      "new": "text"
     },
     "businessHomePage": {
-      "none": "A contact has no field for a web address."
+      "field": "contact.website",
+      "new": "url"
     },
     "manager": {
-      "none": "A contact has no field for the people around it at work."
+      "field": "contact.manager",
+      "new": "text"
     },
     "assistantName": {
-      "none": "A contact has no field for the people around it at work."
+      "field": "contact.assistant",
+      "new": "text"
     },
     "spouseName": {
       "none": "A private matter: the family of a person is not taken along unasked."
@@ -140,7 +169,8 @@
       "none": "A private matter: the family of a person is not taken along unasked."
     },
     "imAddresses": {
-      "none": "A contact has no field for chat addresses."
+      "field": "contact.chat",
+      "new": "text"
     },
     "categories": {
       "field": "contact.tags"
@@ -152,7 +182,8 @@
       "none": "A private matter: a birthday is not taken along unasked."
     },
     "personalNotes": {
-      "none": "A contact has no field for remarks: here each is a record of its own, and a row becomes one record."
+      "field": "contact.notes",
+      "new": "longText"
     },
     "createdDateTime": {
       "none": "When the old system made or changed the row: its bookkeeping, not the workspace's."

@@ -32,13 +32,18 @@ afterAll(() => {
 });
 
 const crm = new URL('../../../../../templates/crm/', import.meta.url);
-const filesOf = (folder: string): { id: string }[] => {
+/** The files of a folder by their names without the ending. */
+const filesOf = (folder: string): Record<string, { id: string }> => {
   const url = new URL(`intake/${folder}/`, crm);
-  if (!existsSync(url)) return [];
-  return readdirSync(url)
-    .filter((name) => name.endsWith('.json'))
-    .sort()
-    .map((name) => JSON.parse(readFileSync(new URL(name, url), 'utf8')));
+  if (!existsSync(url)) return {};
+  return Object.fromEntries(
+    readdirSync(url)
+      .filter((name) => name.endsWith('.json'))
+      .map((name) => [
+        name.slice(0, -'.json'.length),
+        JSON.parse(readFileSync(new URL(name, url), 'utf8')),
+      ]),
+  );
 };
 const byId = (all: readonly unknown[]) =>
   (all as { id: string }[]).toSorted((a, b) => (a.id < b.id ? -1 : 1));
@@ -48,8 +53,9 @@ it('wired: connected.ts names every file of profiles/ and connected/, under the 
   expect(Object.keys(PROFILES)).toEqual([id]);
   const { files = [], connected = {} } = PROFILES[id] ?? {};
   expect(files.length).toBeGreaterThan(0);
-  expect(byId(files)).toEqual(byId(filesOf('profiles')));
-  expect(byId(Object.values(connected))).toEqual(byId(filesOf('connected')));
+  expect(byId(files)).toEqual(byId(Object.values(filesOf('profiles'))));
+  // Each under the key of its source, which is the name of its file.
+  expect(connected).toEqual(filesOf('connected'));
 });
 
 it.each([
