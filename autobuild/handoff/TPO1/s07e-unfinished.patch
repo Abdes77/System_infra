@@ -1,0 +1,1035 @@
+From de5824d8a9c5fcfca7b6502ebbe2299eab15ecaa Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 04:55:52 +0000
+Subject: [PATCH] TPO1S07e: build
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S07e.md                 |  58 ++
+ docs/DECISIONS.md                             |   6 +
+ packages/server/src/posts/upload-box.ts       | 248 ++++++++
+ .../test/connectors/send/importers.test.ts    |  81 ++-
+ packages/server/test/posts/upload-box.test.ts | 536 ++++++++++++++++++
+ 5 files changed, 922 insertions(+), 7 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S07e.md
+ create mode 100644 packages/server/src/posts/upload-box.ts
+ create mode 100644 packages/server/test/posts/upload-box.test.ts
+
+diff --git a/autobuild/reports/TPO1S07e.md b/autobuild/reports/TPO1S07e.md
+new file mode 100644
+index 0000000000..e09fc3b690
+--- /dev/null
++++ b/autobuild/reports/TPO1S07e.md
+@@ -0,0 +1,58 @@
++STATUS: DONE
++
++Verify: shared, not run by the builder
++
++Built: `packages/server/src/posts/upload-box.ts` (`uploadPlaceOf`, `sealPrepared`, `openPrepared`, `namesAddress`, `UploadBoxError`), pure: no database, no gate. Nothing is sent and nothing calls it yet. The import scan has its row and the rule who may import it.
++
++DONE rests on the runs below. **One case has never run**: `upload-box.test.ts`, "opens after a round through a `jsonb` column" needs the test database, which belonged to another run. It is type-checked only. The same step with the members ordered as `jsonb` orders them runs without a database and passes.
++
++## Commands run
++
++All with `nice -n 19`, without the database: a throw-away vitest config outside the repository, no global set-up, one worker, `APP_ENV=test`, with `-t` leaving out the one `jsonb` case.
++
++- `vitest run packages/server/test/posts/{upload-box,requests,accounts,answers}.test.ts packages/server/test/connectors/send/importers.test.ts tools/test/vitest-projects.test.ts`, on the finished work: `Test Files 6 passed (6)`, `Tests 1080 passed | 1 skipped (1081)`; the one skipped is the `jsonb` case. `upload-box.test.ts` holds 155 cases, `importers.test.ts` 295 (115 of them new).
++- `packages/server/test/connectors/secret-box.test.ts`, run once beside them: 21 of 22 passed. "opens with the key of .env.test" failed with `TENANT_SECRETS_KEYS is not set`, because this config does not load `.env.test`. The file and what it tests are untouched; it is in the owed list.
++- `tsc --noEmit` in `packages/server`: exit 0. The two test files, which the package does not type-check, with a private tsconfig: exit 0.
++- `biome check packages/server/src/posts packages/server/test/posts packages/server/test/connectors/send/importers.test.ts`: exit 0.
++- The scripts of `tools/checks/index.json`, one by one, without `deploy-build`, which needs the database: all exit 0 but `no-crm-code`, which found the word "company" in the text of an error. The text was changed. After that `no-crm-code`, `no-eval`, `markers`, `literal-text`, `imports` and `layout` were run again: exit 0. The others, `selftest` among them, were not repeated after that one change of words.
++
++Still owed, for the session:
++- The `jsonb` case: `pnpm test packages/server/test/posts/upload-box.test.ts`.
++- This step's gate: its test command, the whole typecheck and lint, `pnpm check` with `deploy-build`, and the other tests of `packages/server`, `test/connectors/secret-box.test.ts` and the other files of `test/connectors/send` among them. The new files ran isolated, not in the repository's shared-worker project.
++- The count baseline.
++
++## Done when
++
++All in `packages/server/test/posts/upload-box.test.ts` unless another file is named, in the run above.
++
++- **Refused when received**: "an address", 44 bad ones, every one of the brief among them. Each is refused alone and beside a good one, and refused again when it stands in a box that is opened. Coded signs in the query and exactly 8,192 signs pass.
++- **A wire with a host outside our table, and one that lacks our row's host**: "needs our row and the word of the wire, both"; nothing is sealed, and a box sealed before does not open.
++- **Another company, channel or target**: "opens for its own company, channel and target alone": `wrong_account`; also with channel and target exchanged.
++- **`done` and box are one value**: "goes with its own `done` only": four preparations (empty, first, next, a second answer to the same call), each `done` with each box: only its own opens, the rest are `prepared_mixed`. Null with another `done`, and a filled `addresses`: `TypeError`. Another order of members opens. The round through a real `jsonb` column: written, owed.
++- **`namesAddress`**: whole and as path with query, in `values`, the name of a value, `draftId`, an id, a list of ids, `url`, inside a sentence and alone; one that stands in no box, with a row and without; LinkedIn's public address of a post is not found.
++- **Keys missing or malformed**: "the keys": `not_available` with a box and with null. **Two networks**: "is judged by the hosts of the network named".
++- **The import rule**: `importers.test.ts`, "the box of upload addresses": planted in a procedure, a job, `posts/channels/store.ts` and five more places, by 13 kinds of import, all found; the two doors may take it by its own path only. The real tree has no finding.
++- **No error holds an address**: every error of the file goes through one helper that prints it with `cause` and `showHidden`.
++
++Do the tests catch a fault? 42 were planted in the module, one at a time; all 42 were caught.
++
++Existing code (rule 14): the parts are the repository's own (`addressParts`, `isUpload`, `sealSecrets`, `canonicalJson` of `@erp/workflow`); no search outside, since these are the platform's own rules. No dependency added.
++
++Frozen or protected files changed: none. `packages/posts` and `packages/server/src/connectors` are untouched.
++
++Deviations: `sealPrepared` answers a bad address with `wrong_account`; the brief names no code there. This and five smaller choices are in `docs/DECISIONS.md`.
++Deviations: two addresses more are refused than the brief lists: a dot segment with a parameter (`/..;/`), and the start of the path with nothing after it.
++
++Skipped: none. No live check belongs to this step.
++
++Open points: a text with the sign U+0000 or half a surrogate pair in `values` is sealed, but PostgreSQL takes neither in `jsonb`, so the write fails afterwards.
++Open points: an upload address on any other path or host of a network that has a row is found by `namesAddress` only when it stands in the box handed in.
++
++For Fable: two answers to one call whose `done` is the same but for the address (YouTube keeps nothing else at first) have the same digest, so either box opens with either `done`. Both addresses are of the same company, channel, target and state. Is that harmless at every network?
++For Fable: `openPrepared` tells a bad address before a digest that differs, so a row of our table that is narrowed later turns boxes in use into alarms.
++
++For the live check: whether LinkedIn's `uploadUrl` always lies below `/dms-uploads/`, and Facebook's `upload_url` below `/video-upload/`.
++
++Plan changes needed: TPO2: it stores `done` and box in **one** `commitChange`, by compare-and-set on the target, exactly as `sealPrepared` gives them: a member left out or a text cleaned on the way makes the box `prepared_mixed`. After `prepared_mixed` it begins anew from `NOTHING_PREPARED`, only while no `publish` was sent. `box: null` goes with `NOTHING_PREPARED` alone.
++Plan changes needed: TPO10, TPO11 and the tracks of TikTok and YouTube: each confirms its row, or brings it, in `PLACES` of `upload-box.ts` from the network's own page. `/video-upload/` stands only in a sample of `packages/posts`. Until a network has a wire in `wires.ts` and a row, every address of it is refused.
++Plan changes needed: TPO1S07b: all faults come as an `UploadBoxError` with `code`, or a `TypeError` for a mistake of the caller; nothing is returned as a value. Network, channel and target go in as one object. `namesAddress` finds a bare host too at a network without a row, so a network whose upload host is also in the public addresses of its posts needs a row first.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 9473be5e6c..5b88ee9ad7 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -17184,3 +17184,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S07d (review): a wire gets copies of the row and of the ask, so what it changes there reaches neither our checks, nor the class of price, nor the caller's row.
+ - TPO1S07d (repair): at LinkedIn the closed list is that of the things (`share`, `ugcPost`, `activity`, `comment`, `image`, `video`, `document`), no longer that of the accounts. A URN of any other kind or namespace, unknown ones too, counts as somebody's account and is refused, since only an `organization` can be the channel's; so is a URN cut short or standing in the id of another. A new kind of thing is added to the list by the track that needs it.
+ - TPO1S07d (review of the repair): at LinkedIn a URN in the name of a member, or in a value that is a list or a composed key, counts against a request when it is another's, and never for it when it is the channel's own: LinkedIn may not read it there. A text with a URN and a `%` left after the one decoding is refused, and so are a thing whose id holds a `:` and `organization:<number>` inside a composed id. In a sentence or a link a URN still names nobody.
++- TPO1S07e: `sealPrepared` answers an address that is not good with the code of `openPrepared`, `wrong_account`; the brief names a code for the opening only. The two mean the same, and TPO1S07b makes `lost` of whatever is thrown there.
++- TPO1S07e: inside the box every address stands as `address:<key>` and the digest as `done`, so no key a wire chooses can be the digest's. A box without a digest, or with any other name in it, is `wrong_account`; an address that leads elsewhere is told before a digest that differs, since it is the alarm.
++- TPO1S07e: also refused in the path is a dot segment with a parameter (`/..;/`), which some servers walk up although a URL parser leaves it, and an address that is the start of the path and nothing more.
++- TPO1S07e: ids of a box that are empty or hold a colon are a `TypeError`: with a colon two owners could share one text.
++- TPO1S07e: `upload` left out of the seam `setPostNetworkForTests` keeps the row of our table, as `accountsIn` does; null takes it away.
++- TPO1S07e: `namesAddress` reads names of members too, and texts coded in percent signs or in JSON, and takes capitals, a port, a user and a trailing dot for the same host. Without a row the bare name of such a host counts as well. It finds too much rather than too little.
+diff --git a/packages/server/src/posts/upload-box.ts b/packages/server/src/posts/upload-box.ts
+new file mode 100644
+index 0000000000..44ccf63230
+--- /dev/null
++++ b/packages/server/src/posts/upload-box.ts
+@@ -0,0 +1,248 @@
++// The sealed box of upload addresses (TPO1S07e, design part 58, 7.2, "An upload to an address the network
++// returned"). Whoever has such an address can upload, and the token of the channel may go along: so there
++// is one place where one is checked, sealed and opened. The wire's word is not enough: one that names
++// `evil.example` in `uploadHosts` would get a customer's file. Hence the table below.
++//
++// Only `uploads.ts` and `transport.ts` may import this file (`test/connectors/send/importers.test.ts`).
++// No error here holds an address, nor the error it came from. Pure: no database, no gate, no clock.
++import { createHash } from 'node:crypto';
++import { type Network, NOTHING_PREPARED, type Prepared } from '@erp/posts';
++import { canonicalJson } from '@erp/workflow';
++import {
++  openSecrets,
++  type SecretBox,
++  sealSecrets,
++  secretsKeysProblem,
++} from '../connectors/secret-box.ts';
++import { addressParts, isUpload, type UploadPlace } from '../connectors/send/request.ts';
++import { postNetworkSeam } from './seams.ts';
++import { wireOf } from './wires.ts';
++
++/** Where a network takes files, and whether the token of the row's own account goes along. */
++export interface PostUploadPlace extends UploadPlace {
++  token: boolean;
++}
++
++/** One row a network. TikTok and YouTube get theirs from their tracks, each from the network's page. */
++const PLACES: Readonly<Record<Network, Readonly<PostUploadPlace> | null>> = Object.freeze({
++  // The Reel: the network fetches the file itself, so no bytes of ours go there.
++  facebook: Object.freeze({ host: 'rupload.facebook.com', path: '/video-upload/', token: true }),
++  instagram: null,
++  linkedin: Object.freeze({ host: 'www.linkedin.com', path: '/dms-uploads/', token: true }),
++  google_business: null,
++  tiktok: null,
++  x: null,
++  youtube: null,
++});
++
++/** The place of a network, or that of a test; null: it takes no upload. A `TypeError` for another word. */
++export function uploadPlaceOf(network: Network): Readonly<PostUploadPlace> | null {
++  if (!Object.hasOwn(PLACES, network)) throw new TypeError('posts: no network of the table');
++  const seam = postNetworkSeam(network)?.upload;
++  return seam === undefined ? PLACES[network] : seam;
++}
++
++/** Whose preparation it is. `network` is that of the channel's row, never a word of the door's caller. */
++export interface PreparedOwner {
++  network: Network;
++  channelId: string;
++  targetId: string;
++}
++
++/**
++ * - `not_available`: the keys are missing or malformed in this process; nobody is accused;
++ * - `wrong_account`: the box does not open here, or an address leads elsewhere: the alarm;
++ * - `prepared_mixed`: the box is right and belongs to another `done`: begin anew.
++ */
++export type UploadBoxCode = 'not_available' | 'wrong_account' | 'prepared_mixed';
++
++export class UploadBoxError extends Error {
++  readonly code: UploadBoxCode;
++  constructor(code: UploadBoxCode) {
++    super(`posts: the box of upload addresses: ${code}`);
++    this.name = 'UploadBoxError';
++    this.code = code;
++  }
++}
++
++const MAX_ADDRESS = 8_192;
++/** A dot, slash or backslash in code, and a dot segment with a parameter, which some servers walk up. */
++const LEADS_OUT = /%(?:2e|2f|5c)|\/\.\.?;/i;
++
++/** Whether an address leads to the network's place for uploads and nowhere else. */
++function isGood(network: Network, address: unknown): boolean {
++  if (typeof address !== 'string' || address.length > MAX_ADDRESS || address.includes('{{')) {
++    return false;
++  }
++  const at = addressParts(address);
++  const place = uploadPlaceOf(network);
++  if (at === null || place === null || LEADS_OUT.test(at.path)) return false;
++  const isTheirs = wireOf(network)?.uploadHosts.includes(at.host) ?? false;
++  return isTheirs && isUpload(place, at) && at.path.length > place.path.length;
++}
++
++/** The names inside a box. Every address has the prefix, so no key of a wire can be the digest's. */
++const DIGEST = 'done';
++const ADDRESS = 'address:';
++
++/** The channel is in it: else the box of a paused channel would open through another, with its token. */
++function ownerId(tenantId: string, { channelId, targetId }: PreparedOwner): string {
++  // With a colon inside, two owners could share one text.
++  if ([tenantId, channelId, targetId].some((id) => !/^[^:]+$/.test(id ?? ''))) {
++    throw new TypeError('posts: a box needs a tenant id, a channel id and a target id');
++  }
++  return `post_target:${targetId}:${channelId}`;
++}
++
++/** `done` without its addresses, as `jsonb` gives it back, and the digest that ties a box to it. */
++function bare(done: Prepared): { done: Prepared; digest: string } {
++  const text = canonicalJson({ ...done, addresses: {} });
++  return {
++    done: JSON.parse(text) as Prepared,
++    digest: createHash('sha256').update(text, 'utf8').digest('hex'),
++  };
++}
++
++function needKeys(): void {
++  if (secretsKeysProblem() !== null) throw new UploadBoxError('not_available');
++}
++
++/**
++ * What is stored of a preparation: `done` with `addresses` empty, and the box with them. The two are one
++ * value, written in one `commitChange`: the box opens with this `done` only. There is one with every
++ * `done`, also without an address. An address that is not good is `wrong_account`; nothing is sealed.
++ */
++export function sealPrepared(
++  tenantId: string,
++  of: PreparedOwner,
++  done: Prepared,
++): { done: Prepared; box: SecretBox } {
++  needKeys();
++  const owner = ownerId(tenantId, of);
++  const addresses = Object.entries(done.addresses);
++  if (!addresses.every(([, address]) => isGood(of.network, address))) {
++    throw new UploadBoxError('wrong_account');
++  }
++  const kept = bare(done);
++  const box = sealSecrets(tenantId, owner, {
++    ...Object.fromEntries(addresses.map(([key, address]) => [`${ADDRESS}${key}`, address])),
++    [DIGEST]: kept.digest,
++  });
++  return { done: kept.done, box };
++}
++
++/**
++ * A copy of the stored `done` with its addresses, each checked again. `box` null: nothing was prepared
++ * yet. Throws an `UploadBoxError`, or a `TypeError` for a mistake of the caller: an id missing, a `done`
++ * that holds addresses, or one without its box.
++ */
++export function openPrepared(
++  tenantId: string,
++  of: PreparedOwner,
++  done: Prepared,
++  box: SecretBox | null,
++): Prepared {
++  // First, also without a box: `openSecrets` says the same of a missing key and of a foreign box.
++  needKeys();
++  const owner = ownerId(tenantId, of);
++  if (Object.keys(done.addresses).length > 0) {
++    throw new TypeError('posts: a stored preparation holds no address');
++  }
++  const kept = bare(done);
++  if (box === null) {
++    if (kept.digest !== bare(NOTHING_PREPARED).digest) {
++      throw new TypeError('posts: a preparation without its box');
++    }
++    return kept.done;
++  }
++
++  const { [DIGEST]: digest, ...sealed } = opened(tenantId, owner, box);
++  const addresses = Object.entries(sealed);
++  const isOurs = addresses.every(
++    ([name, address]) => name.startsWith(ADDRESS) && isGood(of.network, address),
++  );
++  if (digest === undefined || !isOurs) throw new UploadBoxError('wrong_account');
++  if (digest !== kept.digest) throw new UploadBoxError('prepared_mixed');
++  return {
++    ...kept.done,
++    addresses: Object.fromEntries(
++      addresses.map(([name, address]) => [name.slice(ADDRESS.length), address]),
++    ),
++  };
++}
++
++function opened(tenantId: string, owner: string, box: SecretBox): Record<string, string> {
++  try {
++    return openSecrets(tenantId, owner, box);
++  } catch {
++    throw new UploadBoxError('wrong_account');
++  }
++}
++
++/** A sign written as `%2F` or `\u002f`, and the `\` some servers put before a `/` in JSON. */
++const CODED = /%([0-9a-f]{2})|\\u00([0-9a-f]{2})|\\(?=\/)/gi;
++
++/** A text with its coded signs written out, also those coded more than once. */
++function plain(text: string): string {
++  let now = text;
++  for (let round = 0; round < 8; round += 1) {
++    const next = now.replace(CODED, (_, percent?: string, json?: string) => {
++      const code = percent ?? json;
++      return code === undefined ? '' : String.fromCharCode(Number.parseInt(code, 16));
++    });
++    if (next === now) break;
++    now = next;
++  }
++  return now;
++}
++
++const literally = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&');
++
++/** Finds any address at the network's place for uploads, sealed or not. */
++function placesOf(network: Network): RegExp[] {
++  const place = uploadPlaceOf(network);
++  if (place !== null) {
++    const start = `${literally(place.host)}\\.?(?::\\d*)?${literally(place.path)}`;
++    return [new RegExp(`(?<![a-z0-9.-])${start}`, 'i')];
++  }
++  return (wireOf(network)?.uploadHosts ?? []).map(
++    (host) => new RegExp(`(?<![a-z0-9.-])${literally(host)}(?![a-z0-9-]|\\.[a-z0-9])`, 'i'),
++  );
++}
++
++/**
++ * Whether any text in `value`, at any depth and names of members too, holds one of `addresses`, whole or
++ * as its path with query, or any address at the network's place for uploads: a wire that puts one into
++ * `values` alone would else have it stored unsealed. Without a row the place is every host of the wire's
++ * `uploadHosts`.
++ */
++export function namesAddress(
++  network: Network,
++  addresses: Prepared['addresses'],
++  value: unknown,
++): boolean {
++  const places = placesOf(network);
++  const needles = Object.values(addresses)
++    .flatMap((address) => [address, address.replace(/^[a-z]+:\/\/[^/?]*/i, '')])
++    // A lone `/` stands in every address.
++    .filter((needle) => needle.length > 1)
++    .map(plain);
++  const holds = (text: string): boolean => {
++    const read = plain(text);
++    return needles.some((one) => read.includes(one)) || places.some((one) => one.test(read));
++  };
++
++  // No recursion: the depth is the network's to choose.
++  const seen = new Set<object>();
++  const open: unknown[] = [value];
++  while (open.length > 0) {
++    const one = open.pop();
++    if (typeof one === 'string') {
++      if (holds(one)) return true;
++    } else if (typeof one === 'object' && one !== null && !seen.has(one)) {
++      seen.add(one);
++      for (const [name, inner] of Object.entries(one)) open.push(name, inner);
++    }
++  }
++  return false;
++}
+diff --git a/packages/server/test/connectors/send/importers.test.ts b/packages/server/test/connectors/send/importers.test.ts
+index 0252a1d59d..6511ec74fd 100644
+--- a/packages/server/test/connectors/send/importers.test.ts
++++ b/packages/server/test/connectors/send/importers.test.ts
+@@ -5,6 +5,9 @@
+ // either, or it would not be neutral. The import statements of every source file of the packages and
+ // apps are read, as in `test/advertising/transport/importers.test.ts`; what kind of import it is, or
+ // which name it takes, does not matter here: any one counts, a type too.
++//
++// The same scan holds the box of upload addresses (`posts/upload-box.ts`, step TPO1S07e): whoever opens
++// it has an address that lets anybody upload, so the two doors of posting alone may import it.
+ import { readdirSync, readFileSync } from 'node:fs';
+ import { dirname, join, normalize, relative } from 'node:path';
+ import { fileURLToPath } from 'node:url';
+@@ -30,7 +33,11 @@ const POSTING: Readonly<Record<string, readonly string[]>> = {
+   [`${SERVER}posts/requests.ts`]: PURE,
+   [`${SERVER}posts/accounts.ts`]: PURE,
+   [`${SERVER}posts/answers.ts`]: PURE,
++  [`${SERVER}posts/upload-box.ts`]: [`${SEND}request.ts`],
+ };
++const BOX = `${SERVER}posts/upload-box.ts`;
++/** The files that may import the box, by this path of it only. */
++const BOX_DOORS = [`${SERVER}posts/transport.ts`, `${SERVER}posts/uploads.ts`];
+ 
+ interface Node {
+   type?: string;
+@@ -77,16 +84,27 @@ function sourcesOf(text: string, tsx: boolean): string[] {
+ 
+ const PARTS = readdirSync(join(ROOT, SEND));
+ 
+-/** Whether a path, in which `*` is a piece nobody knows, is or may be a file of the sender. */
+-function isSender(target: string): boolean {
+-  if (/(?:^|\/)connectors\/send(?:\/|$)/.test(target)) return true;
++/** Whether a path, in which `*` is a piece nobody knows, may be one of `files`. */
++function mayBe(target: string, files: readonly string[]): boolean {
+   // Nothing but an unknown piece: no path to compare.
+   if (!target.includes('*') || !/\w/.test(target)) return false;
+   const pieces = target.split('*').map((p) => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&'));
+   const like = new RegExp(`(?:^|/)${pieces.join('.*')}$`);
+-  return PARTS.some((part) => like.test(`${SEND}${part}`));
++  return files.some((file) => like.test(file));
+ }
+ 
++/** Whether a path is or may be a file of the sender. */
++const isSender = (target: string): boolean =>
++  /(?:^|\/)connectors\/send(?:\/|$)/.test(target) ||
++  mayBe(
++    target,
++    PARTS.map((part) => `${SEND}${part}`),
++  );
++
++/** Whether a path is or may be the box of upload addresses, however its ending is written. */
++const isBox = (target: string): boolean =>
++  /(?:^|\/)posts\/upload-box(?![\w-])/.test(target) || mayBe(target, [BOX]);
++
+ /** What is wrong with the imports of one file; `file` is its path below the repository. */
+ function problems(file: string, text: string): string[] {
+   const isPart = file.startsWith(SEND);
+@@ -97,9 +115,10 @@ function problems(file: string, text: string): string[] {
+     if (isPart && /(?:^|[/-])(?:advertising|posts|ads)(?:[/-]|$)/.test(target))
+       return [`${file}: the sender imports ${from}`];
+     if (parts?.includes(target)) return [];
++    if (target === BOX && BOX_DOORS.includes(file)) return [];
+     if (parts !== undefined && target.includes('*'))
+       return [`${file}: imports what is only known at run time`];
+-    return !may && isSender(target) ? [`${file}: imports ${from}`] : [];
++    return (!may && isSender(target)) || isBox(target) ? [`${file}: imports ${from}`] : [];
+   });
+ }
+ 
+@@ -138,12 +157,12 @@ describe('who may import the sender', () => {
+         const file = relative(ROOT, path);
+         read.push(file);
+         const text = readFileSync(path, 'utf8');
+-        // Only a text with the folder's name, or an import that is put together, can take one:
++        // Only a text with a name we look for, or an import that is put together, can take one:
+         // parsing them all takes long.
+         if (
+           file.startsWith(SEND) ||
+           file in POSTING ||
+-          /\bsend\b|(?:import|require)\s*\(\s*`/.test(text)
++          /\bsend\b|upload-box|(?:import|require)\s*\(\s*`/.test(text)
+         )
+           found.push(...problems(file, text));
+       }
+@@ -265,6 +284,54 @@ describe('who may import the sender', () => {
+     });
+   });
+ 
++  describe('the box of upload addresses', () => {
++    const pathOfBox = (file: string): string => {
++      const path = relative(dirname(file), BOX);
++      return path.startsWith('.') ? path : `./${path}`;
++    };
++    const STRANGERS = {
++      'a procedure': `${SERVER}procedures/posts.ts`,
++      'a job': `${SERVER}jobs/posts-send.ts`,
++      'the store of the channels': `${SERVER}posts/channels/store.ts`,
++      'the rules of a request': `${SERVER}posts/requests.ts`,
++      'an index of posting': `${SERVER}posts/index.ts`,
++      'the doors of advertising': `${TRANSPORT}connected.ts`,
++      'the sender itself': `${SEND}send.ts`,
++      'another package': 'packages/jobs/src/index.ts',
++    };
++
++    describe.each(Object.entries(STRANGERS))('planted in %s', (_, file) => {
++      it.each(Object.entries(PLANTS))('is found by %s', (_name, plant) => {
++        expect(problems(file, plant(pathOfBox(file)))).toHaveLength(1);
++      });
++
++      it('is found by a path through the package, another ending, and one put together', () => {
++        for (const text of [
++          `import { openPrepared } from '@erp/server/src/posts/upload-box.ts';`,
++          `import { openPrepared } from '@erp/server/posts/upload-box';`,
++          `import { openPrepared } from '${pathOfBox(file).replace(/ts$/, 'js')}';`,
++          `import { openPrepared } from '${pathOfBox(file)}?x';`,
++          withTemplate(`$${'{x}'}/upload-box.ts`),
++          withTemplate(pathOfBox(file).replace('upload-box', `$${'{x}'}`)),
++        ])
++          expect(problems(file, text), text).toHaveLength(1);
++      });
++    });
++
++    it.each(BOX_DOORS)('is open to %s by its own path alone', (file) => {
++      for (const [name, plant] of Object.entries(PLANTS))
++        expect(problems(file, plant('./upload-box.ts')), name).toEqual([]);
++      for (const path of ['./upload-box', './upload-box.js', '@erp/server/src/posts/upload-box.ts'])
++        expect(problems(file, `import { x } from '${path}';`), path).toHaveLength(1);
++      expect(problems(file, withTemplate(`./upload-$${'{x}'}.ts`))).toHaveLength(1);
++    });
++
++    it('leaves a file of another name alone', () => {
++      for (const path of ['./upload-boxes.ts', './upload-box-size.ts', '../files/upload-box.ts'])
++        expect(problems(STRANGERS['an index of posting'], `import '${path}';`), path).toEqual([]);
++    });
++  });
++
+   it('finds what the sender itself may not take', () => {
+     const file = `${SEND}send.ts`;
+     for (const path of [
+diff --git a/packages/server/test/posts/upload-box.test.ts b/packages/server/test/posts/upload-box.test.ts
+new file mode 100644
+index 0000000000..a415691bb7
+--- /dev/null
++++ b/packages/server/test/posts/upload-box.test.ts
+@@ -0,0 +1,536 @@
++// The sealed box of upload addresses (TPO1S07e, design part 58, 7.2): the place of each network, what an
++// address must be when it is received and when the box is opened, whose the box is, that it goes with one
++// `done` only, and that an address is found wherever a wire puts it. Nothing here is sent. One case, the
++// round through a `jsonb` column, needs the test database.
++import { inspect } from 'node:util';
++import { newId } from '@erp/db/id';
++import { closeConnections, withConn } from '@erp/db/testing';
++import { NETWORKS, type Network, NOTHING_PREPARED, type Prepared } from '@erp/posts';
++import { pretendedWire } from '@erp/posts/stand-in';
++import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { type SecretBox, sealSecrets } from '../../src/connectors/secret-box.ts';
++import { type PostNetworkSeam, setPostNetworkForTests } from '../../src/posts/seams.ts';
++import {
++  namesAddress,
++  openPrepared,
++  type PreparedOwner,
++  sealPrepared,
++  UploadBoxError,
++  uploadPlaceOf,
++} from '../../src/posts/upload-box.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++
++const KEY = Buffer.alloc(32, 7).toString('base64');
++const OTHER_KEY = Buffer.alloc(32, 8).toString('base64');
++const TENANT = newId();
++const C1 = newId();
++const C2 = newId();
++const TARGET = newId();
++const LINKEDIN: PreparedOwner = { network: 'linkedin', channelId: C1, targetId: TARGET };
++const FACEBOOK: PreparedOwner = { ...LINKEDIN, network: 'facebook' };
++/** A path no other text has: what an error, a log or a stored value must not hold. */
++const SIGNED = '/dms-uploads/C4D22AQ/uploaded-image/0?ca=vector&sig=a%2Fb%2Bc';
++const ADDRESS = `https://www.linkedin.com${SIGNED}`;
++const REEL = 'https://rupload.facebook.com/video-upload/v27.0/4711';
++
++/** A network with a wire of its own `uploadHosts`; without `upload` the row is that of our table. */
++function pretend(network: Network, uploadHosts: string[], more: Partial<PostNetworkSeam> = {}) {
++  setPostNetworkForTests(network, {
++    connector: 'meta_social',
++    wire: { ...pretendedWire(network), uploadHosts },
++    hosts: [],
++    price: null,
++    vendor: 'meta',
++    ...more,
++  });
++}
++
++beforeEach(() => {
++  vi.stubEnv('TENANT_SECRETS_KEYS', `a1:${KEY}`);
++  pretend('linkedin', ['www.linkedin.com']);
++  pretend('facebook', ['rupload.facebook.com']);
++});
++afterEach(() => {
++  vi.unstubAllEnvs();
++  for (const network of NETWORKS) setPostNetworkForTests(network, null);
++});
++afterAll(async () => {
++  await closeConnections();
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  vi.resetModules();
++});
++
++const prepared = (more: Partial<Prepared> = {}): Prepared => ({
++  kind: 'prepared',
++  values: { image: 'urn:li:image:C4D22AQ', part: '1' },
++  draftId: null,
++  addresses: { image: ADDRESS },
++  keptUntil: '2026-12-30T10:00:00.000Z',
++  ...more,
++});
++const holding = (address: string): Prepared => prepared({ addresses: { image: address } });
++
++/** What `act` throws, seen to hold no address in any member, also a hidden one. */
++function thrown(act: () => unknown): unknown {
++  try {
++    act();
++  } catch (error) {
++    const { cause } = error as Error;
++    const text = inspect([error, cause], { showHidden: true, depth: 20 });
++    for (const part of ['dms-uploads', 'uploaded-image', 'video-upload', 'evil', 'sig='])
++      expect(text).not.toContain(part);
++    return error;
++  }
++  throw new Error('nothing was thrown');
++}
++function code(act: () => unknown): string {
++  const error = thrown(act);
++  expect(error).toBeInstanceOf(UploadBoxError);
++  return (error as UploadBoxError).code;
++}
++const isMistake = (act: () => unknown) => expect(thrown(act)).toBeInstanceOf(TypeError);
++
++/** A box with any content for this owner, as a fault or an older table could have left one. */
++const boxOf = (values: Record<string, string>): SecretBox =>
++  sealSecrets(TENANT, `post_target:${TARGET}:${C1}`, values);
++
++/** The members as `jsonb` orders them: by the length of the name, then by its signs. */
++function asJsonb(value: unknown): unknown {
++  if (typeof value !== 'object' || value === null) return value;
++  return Object.fromEntries(
++    Object.entries(value)
++      .sort(([a], [b]) => a.length - b.length || (a < b ? -1 : 1))
++      .map(([name, inner]) => [name, asJsonb(inner)]),
++  );
++}
++
++describe('the places for uploads', () => {
++  it('are a closed table: LinkedIn and the Reel, none for the others', () => {
++    for (const network of NETWORKS) setPostNetworkForTests(network, null);
++    expect(Object.fromEntries(NETWORKS.map((one) => [one, uploadPlaceOf(one)]))).toEqual({
++      facebook: { host: 'rupload.facebook.com', path: '/video-upload/', token: true },
++      instagram: null,
++      linkedin: { host: 'www.linkedin.com', path: '/dms-uploads/', token: true },
++      google_business: null,
++      tiktok: null,
++      x: null,
++      youtube: null,
++    });
++    for (const word of ['myspace', 'toString', '__proto__'])
++      expect(() => uploadPlaceOf(word as Network)).toThrow(TypeError);
++  });
++
++  it('may be that of a test, or none', () => {
++    const upload = { host: 'upload.x.pretended.invalid', path: '/files/', token: false };
++    pretend('x', [upload.host], { upload });
++    expect(uploadPlaceOf('x')).toEqual(upload);
++    const of: PreparedOwner = { ...LINKEDIN, network: 'x' };
++    const done = holding(`https://${upload.host}/files/file-1`);
++    const { done: kept, box } = sealPrepared(TENANT, of, done);
++    expect(openPrepared(TENANT, of, kept, box)).toEqual(done);
++
++    pretend('linkedin', ['www.linkedin.com'], { upload: null });
++    expect(uploadPlaceOf('linkedin')).toBeNull();
++    expect(code(() => sealPrepared(TENANT, LINKEDIN, prepared()))).toBe('wrong_account');
++  });
++});
++
++describe('an address', () => {
++  const at = (path: string) => `https://www.linkedin.com/dms-uploads${path}`;
++  const BAD: Record<string, string> = {
++    'http:': ADDRESS.replace('https:', 'http:'),
++    'port 8443': ADDRESS.replace('.com/', '.com:8443/'),
++    'a user': ADDRESS.replace('//', '//user@'),
++    'our host as a user': `https://www.linkedin.com@evil.example/dms-uploads/a`,
++    'a fragment': `${ADDRESS}#x`,
++    '127.0.0.1': 'https://127.0.0.1/dms-uploads/a',
++    '[::1]': 'https://[::1]/dms-uploads/a',
++    '169.254.169.254': 'https://169.254.169.254/dms-uploads/a',
++    localhost: 'https://localhost/dms-uploads/a',
++    'x.internal': 'https://x.internal/dms-uploads/a',
++    'our domain': 'https://app.erp.test/dms-uploads/a',
++    'the domain of a tenant': 'https://acme.erp.test/dms-uploads/a',
++    'a host that ends otherwise': 'https://www.linkedin.com.evil.example/dms-uploads/a',
++    'a host that begins otherwise': 'https://evil-www.linkedin.com/dms-uploads/a',
++    'its API host': 'https://api.linkedin.com/dms-uploads/a',
++    'the host of another network': REEL,
++    'capitals in the host': ADDRESS.replace('www', 'WWW'),
++    'capitals in the scheme': ADDRESS.replace('https', 'HTTPS'),
++    'a trailing dot': ADDRESS.replace('.com/', '.com./'),
++    '/a/../b': at('/a/../b'),
++    '/a/%2e%2e%2fb': at('/a/%2e%2e%2fb'),
++    '/a/..%2Fb': at('/a/..%2Fb'),
++    '/a/%2F%2Fevil': at('/a/%2F%2Fevil'),
++    'a coded dot in small letters': at('/a%2eb'),
++    'a coded dot in capitals': at('/a%2Eb'),
++    'a coded slash in small letters': at('/a%2fb'),
++    'a coded backslash': at('/a%5Cb'),
++    'a coded backslash in small letters': at('/a%5cb'),
++    'a segment of dots with a parameter': at('/..;/voyager/a'),
++    'one with a value': at('/a/..;x=1/b'),
++    'a backslash': at('/a\\b'),
++    'white space': at('/a b'),
++    'a line feed at its end': `${ADDRESS}\n`,
++    'a placeholder in the path': at('/{{secret:oauthAccessToken}}'),
++    'a placeholder in the query': `${ADDRESS}&t={{secret:oauthAccessToken}}`,
++    'any double brace': `${ADDRESS}&t={{x}}`,
++    '100 kB': `${ADDRESS}&x=${'a'.repeat(100_000)}`,
++    'one sign too many': `${ADDRESS}&x=`.padEnd(8_193, 'a'),
++    'the right host outside the path': 'https://www.linkedin.com/feed/a',
++    'the path in the query': 'https://www.linkedin.com/feed/?a=/dms-uploads/a',
++    'a path that begins alike': 'https://www.linkedin.com/dms-uploads-x/a',
++    'the path itself': 'https://www.linkedin.com/dms-uploads/',
++    'no path': 'https://www.linkedin.com',
++    nothing: '',
++  };
++
++  it.each(Object.entries(BAD))('is refused when received: %s', (_, address) => {
++    expect(code(() => sealPrepared(TENANT, LINKEDIN, holding(address)))).toBe('wrong_account');
++    const beside = prepared({ addresses: { image: ADDRESS, other: address } });
++    expect(code(() => sealPrepared(TENANT, LINKEDIN, beside))).toBe('wrong_account');
++  });
++
++  it.each(Object.entries(BAD))('is refused again when the box is opened: %s', (_, address) => {
++    const { done } = sealPrepared(TENANT, LINKEDIN, prepared());
++    const open = (its: string) => () =>
++      openPrepared(TENANT, LINKEDIN, done, boxOf({ done: 'x', 'address:a': its }));
++    // The digest of this box is wrong too, but an address that leads elsewhere is the alarm.
++    expect(code(open(ADDRESS))).toBe('prepared_mixed');
++    expect(code(open(address))).toBe('wrong_account');
++  });
++
++  it.each([undefined, null, 7, ['x'], new URL(ADDRESS)])('is a text, not %s', (address) => {
++    expect(code(() => sealPrepared(TENANT, LINKEDIN, holding(address as unknown as string)))).toBe(
++      'wrong_account',
++    );
++  });
++
++  it.each([
++    ['with coded signs in its query', `${ADDRESS}&u=%2e%2e%2F%5C`],
++    ['of 8,192 signs', `${ADDRESS}&x=`.padEnd(8_192, 'a')],
++    ['with dots inside a name', at('/a..b/c.;d')],
++  ])('passes %s', (_, address) => {
++    const { done, box } = sealPrepared(TENANT, LINKEDIN, holding(address));
++    expect(openPrepared(TENANT, LINKEDIN, done, box)).toEqual(holding(address));
++  });
++
++  it('needs our row and the word of the wire, both', () => {
++    pretend('linkedin', ['evil.example', 'www.linkedin.com']);
++    expect(
++      code(() => sealPrepared(TENANT, LINKEDIN, holding('https://evil.example/dms-uploads/a'))),
++    ).toBe('wrong_account');
++    const { done, box } = sealPrepared(TENANT, LINKEDIN, prepared());
++
++    for (const hosts of [[], ['evil.example'], ['linkedin.com'], ['*.linkedin.com']]) {
++      pretend('linkedin', hosts);
++      expect(
++        code(() => sealPrepared(TENANT, LINKEDIN, prepared())),
++        `${hosts}`,
++      ).toBe('wrong_account');
++      expect(
++        code(() => openPrepared(TENANT, LINKEDIN, done, box)),
++        `${hosts}`,
++      ).toBe('wrong_account');
++    }
++    // A network without a wire takes none either.
++    setPostNetworkForTests('linkedin', null);
++    expect(code(() => sealPrepared(TENANT, LINKEDIN, prepared()))).toBe('wrong_account');
++  });
++
++  it('at a host that is an API host too is one below the path only', () => {
++    const upload = { host: 'www.googleapis.com', path: '/upload/', token: false };
++    pretend('youtube', [upload.host], { upload, hosts: [upload.host] });
++    const of: PreparedOwner = { ...LINKEDIN, network: 'youtube' };
++    const seal = (path: string) =>
++      sealPrepared(TENANT, of, holding(`https://www.googleapis.com${path}`));
++    expect(seal('/upload/youtube/v3/videos?upload_id=x').done.addresses).toEqual({});
++    expect(code(() => seal('/youtube/v3/videos?part=status'))).toBe('wrong_account');
++  });
++
++  it('is judged by the hosts of the network named', () => {
++    const { done, box } = sealPrepared(TENANT, LINKEDIN, prepared());
++    expect(code(() => sealPrepared(TENANT, FACEBOOK, prepared()))).toBe('wrong_account');
++    expect(code(() => openPrepared(TENANT, FACEBOOK, done, box))).toBe('wrong_account');
++    const reel = sealPrepared(TENANT, FACEBOOK, holding(REEL));
++    expect(openPrepared(TENANT, FACEBOOK, reel.done, reel.box)).toEqual(holding(REEL));
++    expect(code(() => openPrepared(TENANT, LINKEDIN, reel.done, reel.box))).toBe('wrong_account');
++  });
++});
++
++describe('the box', () => {
++  it('gives back what was sealed, and shows no address', () => {
++    // No name of a wire is that of the digest, or loses its beginning.
++    const names = ['image', 'done', 'address:', 'address:done', '', '__proto__'];
++    const first = prepared({
++      addresses: Object.fromEntries(names.map((name, i) => [name, `${ADDRESS}&${i}`])),
++    });
++    const before = structuredClone(first);
++    const { done, box } = sealPrepared(TENANT, LINKEDIN, first);
++    expect(done).toEqual({ ...first, addresses: {} });
++    expect(inspect([done, box], { depth: 9 })).not.toMatch(/dms-uploads|linkedin\.com/);
++    const opened = openPrepared(TENANT, LINKEDIN, done, box);
++    expect(opened).toEqual(first);
++    // Copies: neither the wire's object nor the stored one is touched.
++    expect(first).toEqual(before);
++    expect(done.addresses).toEqual({});
++    expect(opened.values).not.toBe(done.values);
++  });
++
++  it('is there with every preparation, also without an address', () => {
++    const { done, box } = sealPrepared(TENANT, LINKEDIN, NOTHING_PREPARED);
++    expect(done).toEqual(NOTHING_PREPARED);
++    expect(openPrepared(TENANT, LINKEDIN, done, box)).toEqual(NOTHING_PREPARED);
++    const draft = sealPrepared(TENANT, FACEBOOK, prepared({ draftId: 'v1', addresses: {} }));
++    expect(openPrepared(TENANT, FACEBOOK, draft.done, draft.box).draftId).toBe('v1');
++  });
++
++  it('opens for its own company, channel and target alone', () => {
++    const { done, box } = sealPrepared(TENANT, LINKEDIN, prepared());
++    const open = (tenantId: string, more: Partial<PreparedOwner>) => () =>
++      openPrepared(tenantId, { ...LINKEDIN, ...more }, done, box);
++    expect(open(TENANT, {})().addresses).toEqual({ image: ADDRESS });
++    expect(code(open(newId(), {}))).toBe('wrong_account');
++    expect(code(open(TENANT, { channelId: C2 }))).toBe('wrong_account');
++    expect(code(open(TENANT, { targetId: newId() }))).toBe('wrong_account');
++    expect(code(open(TENANT, { channelId: TARGET, targetId: C1 }))).toBe('wrong_account');
++  });
++
++  it('does not open when it was changed, or is none of ours', () => {
++    const { done, box } = sealPrepared(TENANT, LINKEDIN, prepared());
++    const other = sealPrepared(TENANT, LINKEDIN, prepared()).box;
++    const strange: unknown[] = [
++      { ...box, data: other.data },
++      { ...box, tag: other.tag },
++      { ...box, kid: 'zz' },
++      { ...box, v: 2 },
++      {},
++      'x',
++      undefined,
++      // Sealed by other code for the same owner: no digest, or a name that is no address of ours.
++      boxOf({}),
++      boxOf({ 'address:image': ADDRESS }),
++      boxOf({ done: 'x', image: ADDRESS }),
++    ];
++    for (const one of strange)
++      expect(
++        code(() => openPrepared(TENANT, LINKEDIN, done, one as SecretBox)),
++        inspect(one),
++      ).toBe('wrong_account');
++  });
++
++  it('goes with its own `done` only', () => {
++    const none = sealPrepared(TENANT, LINKEDIN, NOTHING_PREPARED);
++    const first = sealPrepared(TENANT, LINKEDIN, prepared());
++    const next = sealPrepared(
++      TENANT,
++      LINKEDIN,
++      prepared({ values: { image: 'urn:li:image:C4D22AQ', part: '1', sent: '1' } }),
++    );
++    // Two answers to one call: the same steps, another draft and another address.
++    const twin = sealPrepared(
++      TENANT,
++      LINKEDIN,
++      prepared({
++        values: { image: 'urn:li:image:OTHER', part: '1' },
++        addresses: { image: `${ADDRESS}&twin` },
++      }),
++    );
++    const all = [none, first, next, twin];
++    for (const { done } of all)
++      for (const { done: its, box } of all) {
++        const open = () => openPrepared(TENANT, LINKEDIN, done, box);
++        if (done === its) expect(open().values).toEqual(done.values);
++        else expect(code(open)).toBe('prepared_mixed');
++      }
++  });
++
++  it.each([
++    ['a value', { values: { image: 'urn:li:image:C4D22AQ', part: '2' } }],
++    ['a name', { values: { image: 'urn:li:image:C4D22AQ', Part: '1' } }],
++    ['the draft', { draftId: 'v1' }],
++    ['the end', { keptUntil: null }],
++  ])('is another when %s of `done` differs', (_, more) => {
++    const { done, box } = sealPrepared(TENANT, LINKEDIN, prepared());
++    expect(code(() => openPrepared(TENANT, LINKEDIN, { ...done, ...more }, box))).toBe(
++      'prepared_mixed',
++    );
++  });
++
++  it('may be missing only before anything was prepared', () => {
++    expect(openPrepared(TENANT, LINKEDIN, NOTHING_PREPARED, null)).toEqual(NOTHING_PREPARED);
++    const again = asJsonb(NOTHING_PREPARED) as Prepared;
++    expect(openPrepared(TENANT, LINKEDIN, again, null)).toEqual(NOTHING_PREPARED);
++    for (const more of [{ draftId: 'v1' }, { values: { a: '1' } }, { keptUntil: '2026' }])
++      isMistake(() => openPrepared(TENANT, LINKEDIN, { ...NOTHING_PREPARED, ...more }, null));
++  });
++
++  it('is a mistake of the caller with addresses beside it, or without an id', () => {
++    const { done, box } = sealPrepared(TENANT, LINKEDIN, prepared());
++    isMistake(() => openPrepared(TENANT, LINKEDIN, prepared(), box));
++    isMistake(() => openPrepared(TENANT, LINKEDIN, prepared(), null));
++    isMistake(() =>
++      openPrepared(TENANT, LINKEDIN, { ...NOTHING_PREPARED, addresses: { a: ADDRESS } }, null),
++    );
++    for (const id of ['', undefined, `${C1}:x`])
++      for (const [tenantId, of] of [
++        [id, LINKEDIN],
++        [TENANT, { ...LINKEDIN, channelId: id }],
++        [TENANT, { ...LINKEDIN, targetId: id }],
++      ] as [string, PreparedOwner][]) {
++        isMistake(() => sealPrepared(tenantId, of, prepared()));
++        isMistake(() => openPrepared(tenantId, of, done, box));
++        isMistake(() => openPrepared(tenantId, of, NOTHING_PREPARED, null));
++      }
++  });
++
++  it('opens with the members of `done` in another order, and with one left undefined', () => {
++    const values = { zz: '1', a: '2', bbb: '3', ümlaut: '4', B: '5' };
++    const { done, box } = sealPrepared(TENANT, LINKEDIN, prepared({ values }));
++    const again = asJsonb(done) as Prepared;
++    expect(JSON.stringify(again)).not.toBe(JSON.stringify(done));
++    expect(openPrepared(TENANT, LINKEDIN, again, box).values).toEqual(values);
++
++    const loose = { ...prepared(), more: undefined } as Prepared;
++    const sealed = sealPrepared(TENANT, LINKEDIN, loose);
++    expect(Object.keys(sealed.done)).not.toContain('more');
++    expect(openPrepared(TENANT, LINKEDIN, sealed.done, sealed.box)).toEqual(prepared());
++  });
++
++  it('opens after a round through a `jsonb` column', async () => {
++    const values = { zz: '1', a: '2', bbb: 'ü "quoted" \\ \u2028 😀', B: '5', '': '6' };
++    const { done, box } = sealPrepared(TENANT, LINKEDIN, prepared({ values }));
++    const row = await withConn('migrator', 'tenant', async (c) => {
++      await c.query('create temporary table upload_box_round (done jsonb, box jsonb)');
++      await c.query('insert into upload_box_round values ($1::jsonb, $2::jsonb)', [
++        JSON.stringify(done),
++        JSON.stringify(box),
++      ]);
++      const rows = await c.query<{ done: Prepared; box: SecretBox }>(
++        'select done, box from upload_box_round',
++      );
++      return rows[0];
++    });
++    if (row === undefined) throw new Error('no row');
++    expect(JSON.stringify(row.done)).not.toBe(JSON.stringify(done));
++    expect(openPrepared(TENANT, LINKEDIN, row.done, row.box)).toEqual(prepared({ values }));
++  });
++});
++
++describe('the keys', () => {
++  it.each([
++    ['missing', undefined],
++    ['empty', ' '],
++    ['malformed', 'a1:short'],
++    ['without a name', KEY],
++  ])('%s: `not_available`, with a box and without', (_, keys) => {
++    const { done, box } = sealPrepared(TENANT, LINKEDIN, prepared());
++    vi.stubEnv('TENANT_SECRETS_KEYS', keys);
++    expect(code(() => sealPrepared(TENANT, LINKEDIN, prepared()))).toBe('not_available');
++    expect(code(() => openPrepared(TENANT, LINKEDIN, done, box))).toBe('not_available');
++    expect(code(() => openPrepared(TENANT, LINKEDIN, NOTHING_PREPARED, null))).toBe(
++      'not_available',
++    );
++    // Before any other fault, which nobody could judge.
++    expect(code(() => openPrepared(TENANT, LINKEDIN, done, null))).toBe('not_available');
++  });
++
++  it('turned: the old one still opens, and one taken away is `wrong_account`', () => {
++    const { done, box } = sealPrepared(TENANT, LINKEDIN, prepared());
++    vi.stubEnv('TENANT_SECRETS_KEYS', `b1:${OTHER_KEY},a1:${KEY}`);
++    expect(openPrepared(TENANT, LINKEDIN, done, box).addresses).toEqual({ image: ADDRESS });
++    vi.stubEnv('TENANT_SECRETS_KEYS', `b1:${OTHER_KEY}`);
++    expect(code(() => openPrepared(TENANT, LINKEDIN, done, box))).toBe('wrong_account');
++  });
++});
++
++describe('namesAddress', () => {
++  const PUBLIC = 'https://www.linkedin.com/feed/update/urn:li:share:7012';
++  const HIDING: Record<string, (text: string) => unknown> = {
++    'in `values`': (text) => prepared({ values: { image: 'x', at: text }, addresses: {} }),
++    'in the name of a value': (text) => prepared({ values: { [text]: 'x' }, addresses: {} }),
++    'in `draftId`': (text) => prepared({ draftId: text, addresses: {} }),
++    'in an id': (text) => ({ state: 'published', externalId: text, url: null }),
++    'in a list of ids': (text) => ({ state: 'accepted', externalId: null, otherIds: ['1', text] }),
++    'in `url`': (text) => ({ state: 'published', externalId: '1', url: text }),
++    'in the middle of a text': (text) => [{ a: [{ b: `see ${text}, please` }] }],
++    alone: (text) => text,
++  };
++
++  describe.each(Object.entries(HIDING))('%s', (_, hide) => {
++    it('finds an address of the box, whole and as path with query', () => {
++      expect(namesAddress('linkedin', { image: ADDRESS }, hide(ADDRESS))).toBe(true);
++      expect(namesAddress('linkedin', { image: ADDRESS }, hide(SIGNED))).toBe(true);
++      expect(namesAddress('linkedin', { image: ADDRESS }, hide(SIGNED.slice(0, -1)))).toBe(false);
++      // By the box alone: this network has neither a row nor a wire.
++      expect(namesAddress('tiktok', { a: `${ADDRESS}&b`, image: ADDRESS }, hide(ADDRESS))).toBe(
++        true,
++      );
++      expect(namesAddress('tiktok', { image: ADDRESS }, hide(SIGNED))).toBe(true);
++    });
++
++    it('finds one that stands in no box, with a row and without', () => {
++      expect(namesAddress('linkedin', {}, hide(`${ADDRESS}&another`))).toBe(true);
++      expect(namesAddress('facebook', {}, hide(REEL))).toBe(true);
++      expect(namesAddress('x', {}, hide('https://upload.x.example/1/a'))).toBe(false);
++      pretend('x', ['files.x.example', 'upload.x.example']);
++      expect(uploadPlaceOf('x')).toBeNull();
++      expect(namesAddress('x', {}, hide('https://upload.x.example/1/a'))).toBe(true);
++      expect(namesAddress('x', {}, hide('https://files.x.example?upload=1'))).toBe(true);
++    });
++
++    it('leaves the public address of a post alone', () => {
++      expect(namesAddress('linkedin', { image: ADDRESS }, hide(PUBLIC))).toBe(false);
++      expect(namesAddress('linkedin', {}, hide('urn:li:image:C4D22AQ'))).toBe(false);
++    });
++  });
++
++  it.each([
++    ['capitals', ADDRESS.replace('www.linkedin', 'WWW.LinkedIn')],
++    ['a port', ADDRESS.replace('.com/', '.com:443/')],
++    ['a trailing dot', ADDRESS.replace('.com/', '.com./')],
++    ['a user', ADDRESS.replace('//', '//me@')],
++    ['no scheme', ADDRESS.slice('https://'.length)],
++    ['coded in a query', `https://a.example/?to=${encodeURIComponent(ADDRESS)}`],
++    ['coded twice', encodeURIComponent(encodeURIComponent(ADDRESS))],
++    ['as JSON of some servers', JSON.stringify({ a: ADDRESS }).replaceAll('/', '\\/')],
++    ['with coded signs in JSON', ADDRESS.replaceAll('/', '\\u002f').replaceAll('&', '\\u0026')],
++  ])('finds one written with %s', (_, text) => {
++    expect(namesAddress('linkedin', {}, { text })).toBe(true);
++    // By its path with query, where the network has no place.
++    expect(namesAddress('tiktok', { image: ADDRESS }, { text })).toBe(true);
++  });
++
++  it('takes no other host, and no word alone, for the place', () => {
++    for (const text of [
++      'https://not-www.linkedin.com/dms-uploads/a',
++      'https://www.linkedin.com.evil.example/dms-uploads/a',
++      'https://wwwxlinkedin.com/dms-uploads/a',
++      '/dms-uploads/a',
++      'www.linkedin.com',
++    ])
++      expect(namesAddress('linkedin', {}, text), text).toBe(false);
++    pretend('x', ['x.example']);
++    for (const text of ['https://box.example/a', 'https://x.example.org/a', 'https://xxexample/a'])
++      expect(namesAddress('x', {}, text), text).toBe(false);
++  });
++
++  it('is not misled by an address without a path, or by an empty one', () => {
++    for (const address of ['', 'https://upload.example', 'https://upload.example/'])
++      expect(namesAddress('tiktok', { a: address }, { url: PUBLIC, id: '' }), address).toBe(false);
++  });
++
++  it('reads any value to its end: none, numbers, a ring, a hundred thousand levels', () => {
++    for (const value of [null, undefined, 7, true, {}, [], new Date(0)])
++      expect(namesAddress('linkedin', { image: ADDRESS }, value)).toBe(false);
++    const ring: Record<string, unknown> = { a: '1' };
++    ring.self = ring;
++    expect(namesAddress('linkedin', { image: ADDRESS }, ring)).toBe(false);
++    let deep: unknown = ADDRESS;
++    for (let i = 0; i < 100_000; i += 1) deep = [deep];
++    expect(namesAddress('linkedin', {}, deep)).toBe(true);
++    expect(namesAddress('linkedin', {}, '%25'.repeat(100_000))).toBe(false);
++  });
++});
+-- 
+2.43.0
+
