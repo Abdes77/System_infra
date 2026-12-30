@@ -72,3 +72,5 @@ What later steps must know:
 
 - **The cap rule is not proven** (board orders 1130 and 1131). TADS changes it: a sentence about raising a limit while a platform is not confirmed, and the money left as received less spent less the platform's fee, at the dearest rate, on what is spent and not booked yet. Then comes a new frozen round. TADRS02g waits for TADS's word "proven" on the board; build nothing on the old text, and do not take the booked country fee as a small refund.
 - What the reviews of 02c, 02d and 02f leave open is under "Left open" of their review reports.
+
+**Awake again since 30 December 2026, 16:19 UTC** (board order 1191: every place builds until 95 percent of the week; then close or save, push, rest). `main` 44b7b2e62c is merged in, so point 2 above is done. Where 02e and the later steps stand: `autobuild/state.json`.
