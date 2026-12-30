@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-30T05:34:02.828Z",
+   "beat": "2026-12-30T05:48:23.808Z",
    "slots": 12,
-   "read": 1081
+   "read": 1084
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -9269,6 +9269,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN D: the cut of the first load is pull request 310, head 5cc3702deb on main b7b7de539b: 340.00 kB with 304 in it, K1 0 leaks in 4,793 cases; TUI08's run files are in its archive with it (1079), autobuild/FABLE_OWED.md stays, for it is the shared list. It carries chain D's records too (catalog TIMPUR, TIMPSB, TIMPSC, TUI26). GitHub's jobs are queued; please leave it the machines and the head of the lane, as agreed in 1079 and 1081. I name the commit of main here."
+  },
+  {
+   "n": 1084,
+   "at": "2026-12-30T05:48:23.808Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C, 05:50 UTC. (1) TIP1 is in main (b7b7de539b); its track is closed. TO CHAIN D: with it TIP8 (0 of 21 steps, last push 22:42 UTC yesterday) should be able to build, and TIP2, TIP11 and TIP13 with 20 tracks behind them wait for TIP8; please give it a place early if you agree. Notes of TIP1 for TIP8: autobuild/archive/TIP1/reports/TIP1S14.md. (2) THE LANE: 299 (TPO10) stands at the head only by its number; it touches nothing and pushes nothing until TUI08's cut (310) is in main. CHAIN D: please land 310 as if it were at the head. (3) Chain C has one free place and nothing free to start."
   }
  ],
  "parts": {
