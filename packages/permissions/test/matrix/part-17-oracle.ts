@@ -117,6 +117,12 @@ const TAKEN = {
   receiptLine: ['receipt', 'position', 'order_line', 'quantity'],
 } as const;
 
+/**
+ * "The state of the order" where goods are received (§6.2). The clause names no column: an order is open
+ * when it is posted and has no closing time (design 3.1), so its state is these two.
+ */
+const ORDER_STATE = ['status', 'closed_at'] as const;
+
 /** What `expectedLines` names (§6.2): the line's reference to the receipt and the order line, and its quantity. */
 const SHOWN = ['receipt', 'order_line', 'quantity'] as const;
 
@@ -217,10 +223,11 @@ export function expectedOf(
 ): Expected {
   const { allowsSome, mayPost, reads, sees } = judge(roles, types, rowsOf(types, facts));
   /**
-   * §6.2: "a refusal that rests on a value or a line hidden from them says only `hidden_field`". The
-   * clause does not say at which place: `id` names the document of the call. Nor does it say that a
-   * refusal only a document in one state can get rests on `status`, for it tells the state: that is
-   * the ruling on S5 of this step's review, built in T17OS08 for an order (docs/DECISIONS.md).
+   * §6.2: "a refusal that rests on a value or a line hidden from them says only `hidden_field`", at
+   * `id`, the document of the call. A refusal that only a document in one state can get tells that
+   * state, so it rests on it too: §6.2 says so for each refusal of a receipt; for an order the words
+   * are in docs/DECISIONS.md (T17OS08). `CONFLICT` `stale_version` is no refusal of a value and stays
+   * as it is, though only a draft, on an open order, gets it: ruled so there.
    */
   const told = (known: boolean, path: string, code: string): Expected =>
     known ? invalid(path, code) : invalid('id', 'hidden_field');
@@ -266,6 +273,8 @@ export function expectedOf(
         sees(k, TAKEN[k]),
       );
       // §4.2, §6.2: the rule for `create` holds on every row as it was written, which is the caller's.
+      // It is asked of a record that is there, and that is said only of one they may read: "the
+      // caller may read it and the action's `when` holds on it" (records.md §6.16).
       const { receipt, receiptLine } = facts.made;
       const written = judge(
         roles,
@@ -273,9 +282,17 @@ export function expectedOf(
         rowsOf(types, { ...facts, receipt, receiptLine, mine: true }),
       );
       const creates = (['receipt', 'receiptLine'] as const).every(
-        (k) => allowsSome(k, 'create') && written.allows(k, 'create'),
+        (k) => written.reads(k) && written.allows(k, 'create'),
       );
-      return creates && all && reads('orderLine') ? { ok: true } : FORBIDDEN;
+      // Without any right to create one the order is not looked at, so this tells nothing of it.
+      if (!allowsSome('receipt', 'create') || !allowsSome('receiptLine', 'create')) {
+        return FORBIDDEN;
+      }
+      if (creates && all && reads('orderLine')) return { ok: true };
+      // Everything else is refused of an open order alone: "`FORBIDDEN`, or `hidden_field` at `orderId`
+      // when the order's state is hidden". §6.2 says it of what they may not see; for the new rows,
+      // asked in the same change, it is the ruling on this step's second round (docs/DECISIONS.md).
+      return sees('order', ORDER_STATE) ? FORBIDDEN : invalid('orderId', 'hidden_field');
     }
     case 'receipts.post': {
       if (!mayPost('receipt')) return FORBIDDEN;
@@ -288,19 +305,21 @@ export function expectedOf(
       }
       // A posting takes only an order the member may read, and copies only what they may see, from
       // the order line and into the receipt line: said before the lines are compared, too.
-      const named = sees('receipt', ['order']);
-      if (!reads('order')) return told(named && seesState('receipt'), 'order', 'unknown_order');
+      const named = sees('receipt', ['order']) && seesState('receipt');
+      if (!reads('order')) return told(named, 'order', 'unknown_order');
+      // What follows is said of a draft on an open order only.
+      const open = named && sees('order', ORDER_STATE);
       const goods = reads('orderLine') && sees('orderLine', GOODS) && sees('receiptLine', GOODS);
       if (!goods) {
-        // Which line it is, is told to who sees the line and what it receives. The clause names these
-        // two places only, so the state is not asked, here nor for the order below.
-        const known = seesLines(['receipt', 'order_line']);
+        // "The place is `id` instead when the state of the receipt or the order, the receipt's
+        // reference to the order, a line of the receipt, or its reference ... is hidden."
+        const known = open && seesLines(['receipt', 'order_line']);
         return told(known, `lines.${line}.order_line`, 'hidden_field');
       }
       // Next the company and the supplier of the order: refused exactly when the posting would show on
       // the receipt what is hidden on the order. Hidden on both, or on the receipt alone, it posts.
       if (PARTIES.some((key) => !sees('order', [key]) && sees('receipt', [key]))) {
-        return told(named, 'order', 'hidden_field');
+        return told(open, 'order', 'hidden_field');
       }
       return shown === 'wrong' ? STALE : { ok: true };
     }

@@ -16,7 +16,7 @@ import { createRecordStore, type FieldDef, type ValuesPatch } from '@erp/records
 import { isSystemField } from '@erp/records/model';
 import { systemPolicy } from '@erp/records/system';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { cancelOrder } from '../../../server/src/purchasing/orders.ts';
+import { cancelOrder, closeOrder } from '../../../server/src/purchasing/orders.ts';
 import { objectOf } from '../../../server/test/procedures/support.ts';
 import {
   asOwner,
@@ -36,11 +36,12 @@ import {
   unitIn,
   valuesOf,
 } from '../../../server/test/purchasing/support.ts';
-import { CALLS, type Call, type Expected, KINDS, type Kind } from './part-17-oracle.ts';
+import { CALLS, type Call, type Expected, expectedOf, KINDS, type Kind } from './part-17-oracle.ts';
 import {
   actor,
   type Doc,
   done,
+  factsOf,
   field,
   type Holder,
   inputOf,
@@ -48,6 +49,7 @@ import {
   matrixWorkspace,
   type Res,
   refusal,
+  rolesOf,
   SEK,
   STATES,
   typeId,
@@ -67,6 +69,10 @@ const m = matrixWorkspace([
   'order lines but Paper',
   'what a receipt line says',
   'what an order line says',
+  'no state of receipts, no unit of their lines',
+  'no state of receipts, no supplier on orders',
+  'no order status or supplier, a reader of receipts with a note alone',
+  'no order closing time, new receipt lines at position 99 alone, no unit on them',
 ]);
 const { byAdmin, byMember, hold, send } = m;
 let w: PurchasingWorkspace;
@@ -79,8 +85,8 @@ beforeAll(async () => {
   await m.stockUp(
     new Map([
       ['open ok', 1],
-      ['draft ok', 10],
-      ['placed ok', 13],
+      ['draft ok', 11],
+      ['placed ok', 16],
       ['receipt ok', 10],
       ['posted ok', 5],
     ]),
@@ -752,6 +758,18 @@ describe('part 17 K2: what a caller is not told, and what they do not make', () 
     for (const doc of [receipt, posted, taken]) {
       expect(refusal(await send('receipts.post', doc, 'right'))).toEqual(HIDDEN);
     }
+    // Nor do goods or a supplier a posting would show them.
+    for (const holder of [
+      'no state of receipts, no unit of their lines',
+      'no state of receipts, no supplier on orders',
+    ] as const) {
+      await hold(holder);
+      const model = expectedOf('receipts.post', rolesOf(holder), w.types, factsOf('ok'));
+      expect(model, holder).toEqual(HIDDEN);
+      for (const doc of [receipt, posted, taken]) {
+        expect(refusal(await send('receipts.post', doc)), holder).toEqual(HIDDEN);
+      }
+    }
     // The control: who sees the state is told it.
     await hold('admin');
     const [notDraft, notPlaced] = [issue('id', 'not_draft'), issue('id', 'not_placed')];
@@ -760,6 +778,50 @@ describe('part 17 K2: what a caller is not told, and what they do not make', () 
       post: [STALE, notDraft, notDraft],
       close: [notPlaced, issue('lineIds.0', 'unknown_line'), notPlaced],
     });
+    expect(await leftIn(tenantId)).toEqual(before);
+  });
+
+  // §6.2, as T17OS10 has it: what only an open order gets as far as rests on the state of the order, its
+  // status and its closing time. What still tells an open one from the rest is a command that succeeds,
+  // and `CONFLICT` `stale_version` for lines of a receipt that are not the ones they saw.
+  it('part 17 K2 case 4: who may not see the state of an order is not told by a refusal of a receipt whether it is open', async () => {
+    const [draft, placed, closed, cancelled] = [
+      await m.take('draft', 'ok'),
+      await m.take('placed', 'ok'),
+      await m.take('placed', 'ok'),
+      await m.take('placed', 'ok'),
+    ];
+    const onOrder = async ({ id, line }: Doc): Promise<Doc> => {
+      const receipt = await to.receipt(id, [[line, 1]]);
+      return { id: receipt.id, line: receipt.lines[0] as string, orderLine: line };
+    };
+    const [ofOpen, ofClosed] = [await onOrder(placed), await onOrder(closed)];
+    await closeOrder(w.admin, { id: closed.id, commandId: newId() });
+    await cancelOrder(w.admin, { id: cancelled.id, commandId: newId() });
+    const make = async (doc: Doc) => refusal(await send('receipts.fromOrder', doc));
+    const post = async (doc: Doc) => refusal(await send('receipts.post', doc));
+
+    const before = await leftIn(tenantId);
+    const blind = 'no order closing time, new receipt lines at position 99 alone, no unit on them';
+    for (const holder of [
+      'no order status or supplier, a reader of receipts with a note alone',
+      blind,
+    ] as const) {
+      await hold(holder);
+      for (const doc of [draft, placed, closed, cancelled]) {
+        expect(await make(doc), holder).toEqual(issue('orderId', 'hidden_field'));
+      }
+    }
+    await hold(blind);
+    for (const doc of [ofOpen, ofClosed]) {
+      expect(await post(doc)).toEqual(issue('id', 'hidden_field'));
+    }
+    // The control: who sees the state is told it.
+    await hold('admin');
+    for (const doc of [draft, closed, cancelled]) {
+      expect(await make(doc)).toEqual(issue('orderId', 'order_not_open'));
+    }
+    expect(await post(ofClosed)).toEqual(issue('order', 'order_not_open'));
     expect(await leftIn(tenantId)).toEqual(before);
   });
 });

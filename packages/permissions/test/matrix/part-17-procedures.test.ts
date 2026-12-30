@@ -16,7 +16,6 @@ import {
   type Call,
   type Expected,
   expectedOf,
-  type Facts,
   hiddenOf,
   type Shown,
   showsOrderLine,
@@ -26,6 +25,7 @@ import {
   type Caller,
   callers,
   type Doc,
+  factsOf,
   inputOf,
   matrixWorkspace,
   nothing,
@@ -53,15 +53,6 @@ const rowsOf = (caller: Caller): readonly Which[] => {
   const one = CALLERS[caller];
   return 'rows' in one ? one.rows : ['ok'];
 };
-/** What stands on the documents of the support file, and on the receipt `fromOrder` makes of one. */
-const factsOf = (which: Which): Facts => ({
-  mine: which === 'mine',
-  order: { supplier_reference: which },
-  orderLine: { position: 1 },
-  receipt: { delivery_note: which },
-  receiptLine: { position: 2 },
-  made: { receipt: {}, receiptLine: { position: 1 } },
-});
 const wants = (caller: Caller, call: Call, which: Which, shown: Shown = 'none', line = '') =>
   expectedOf(call, rolesOf(caller), m.w.types, factsOf(which), shown, line);
 

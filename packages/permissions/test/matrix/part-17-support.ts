@@ -25,7 +25,14 @@ import {
 } from '../../../server/test/purchasing/support.ts';
 import type { RoleDef, TypeRule } from '../../src/index.ts';
 import { createRoleCache, setUserRoles } from '../../src/server/index.ts';
-import { type Call, type Expected, KINDS, type Kind, type Shown } from './part-17-oracle.ts';
+import {
+  type Call,
+  type Expected,
+  type Facts,
+  KINDS,
+  type Kind,
+  type Shown,
+} from './part-17-oracle.ts';
 
 export const SEK = (amount: number) => ({ amount, currency: 'SEK' });
 export const actor = { userId: null, staffId: null, requestId: 'k2-part-17' };
@@ -192,9 +199,7 @@ export const CALLERS = {
     rows: ['mine', 'ok'],
     roles: [admin({ orderLine: { read: theirOwn } })],
   },
-  // Their own beside those with the note, so they read the receipt they make: the contract does not
-  // say what `fromOrder` answers who may create a receipt and not read it (§4.2 against records.md
-  // §6.16; the code refuses).
+  // Their own beside those with the note, so they read the receipt they make.
   'a reader of some receipts': {
     rows: ['ok', 'other'],
     roles: [
@@ -213,6 +218,11 @@ export const CALLERS = {
         },
       }),
     ],
+  },
+  // They may create any receipt and would not read the one they make: it has no note
+  // (records.md §6.16).
+  'a reader of receipts with a note alone': {
+    roles: [admin({ receipt: { read: where('receipt', 'delivery_note', 'ok') } })],
   },
   // §4.2: a condition on `create` is asked of the row as it was written.
   'new receipts with a note alone': {
@@ -274,6 +284,27 @@ export const CALLERS = {
       }),
     ],
   },
+  // The state of the order is its status and its closing time. A receipt is refused to these for what
+  // only an open order gets as far as: the one they would make, and the posting of one.
+  'no order status or supplier, a reader of receipts with a note alone': {
+    roles: [
+      admin({
+        order: hide('order', 'status', 'supplier'),
+        receipt: { read: where('receipt', 'delivery_note', 'ok') },
+      }),
+    ],
+  },
+  'no order closing time, new receipt lines at position 99 alone, no unit on them': {
+    roles: [
+      admin({
+        order: hide('order', 'closed_at'),
+        receiptLine: {
+          create: where('receiptLine', 'position', 99),
+          ...hide('receiptLine', 'unit'),
+        },
+      }),
+    ],
+  },
   purchasing: { roles: [templateRole('purchasing')] },
   finance: { roles: [templateRole('finance')] },
   sales: { roles: [templateRole('sales')] },
@@ -291,6 +322,15 @@ export const HIDES = {
   }),
   'what a receipt line says': admin({
     receiptLine: hide('receiptLine', 'description', 'product', 'unit'),
+  }),
+  // From these a posting is refused before anything is compared, which only a draft gets to.
+  'no state of receipts, no unit of their lines': admin({
+    receipt: hide('receipt', 'status'),
+    receiptLine: hide('receiptLine', 'unit'),
+  }),
+  'no state of receipts, no supplier on orders': admin({
+    order: hide('order', 'supplier'),
+    receipt: hide('receipt', 'status'),
   }),
   'what an order line says': admin({
     orderLine: hide('orderLine', 'description', 'product', 'unit'),
@@ -338,6 +378,15 @@ export interface Doc {
   /** Of a receipt: the order line that line receives. */
   orderLine?: string;
 }
+/** What stands on the documents of the stock, and on the receipt `fromOrder` makes of one. */
+export const factsOf = (which: Which): Facts => ({
+  mine: which === 'mine',
+  order: { supplier_reference: which },
+  orderLine: { position: 1 },
+  receipt: { delivery_note: which },
+  receiptLine: { position: 2 },
+  made: { receipt: {}, receiptLine: { position: 1 } },
+});
 /** A document that is nowhere. */
 export const nothing = (): Doc => ({ id: newId(), line: newId(), orderLine: newId() });
 /** `expectedLines` of a receipt: the one place that knows the form of its entries. */
