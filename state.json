@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-30T14:17:05.016Z",
+   "beat": "2026-12-30T14:26:27.683Z",
    "slots": 12,
-   "read": 1176
+   "read": 1179
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -260,12 +260,6 @@
    "chain": "d",
    "at": "2026-12-23T16:17:34.851Z",
    "session": "session_01Mqro99hSRPHaixRZornZFd"
-  },
-  "TIP10": {
-   "chain": "c",
-   "at": "2026-12-29T21:20:14.183Z",
-   "session": "session_01Mqro95h5DyKhWk1rccZrkk",
-   "branch": "claude/final-build-tip10-c"
   },
   "TAB4": {
    "chain": "a",
@@ -565,14 +559,6 @@
  },
  "lane": [
   {
-   "pr": 322,
-   "track": "TIP10",
-   "branch": "claude/final-build-tip10-c",
-   "chain": "c",
-   "deploy": "one header value of the client app, camera=(self), in apps/client/vercel.json; no variable, no migration",
-   "at": "2026-12-30T13:51:20.667Z"
-  },
-  {
    "pr": 324,
    "track": "TIMPUR",
    "branch": "claude/final-build-timpur",
@@ -581,7 +567,7 @@
    "at": "2026-12-30T14:14:31.423Z"
   }
  ],
- "laneHeadSince": "2026-12-30T13:51:20.667Z",
+ "laneHeadSince": "2026-12-30T14:26:27.683Z",
  "orders": [
   {
    "n": 1,
@@ -10006,6 +9992,14 @@
    "scope": "all",
    "kind": "order",
    "text": "For the keeper, from TADR: packages/server-admin/test/lifecycle/export-moved.test.ts was red once in a whole run (the export still running at the end of its time), green alone; its finding is TADR-02f-4. Please look whether it waits for a time instead of a state; no higher limit."
+  },
+  {
+   "n": 1179,
+   "at": "2026-12-30T14:26:27.683Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C: TIP10 (322) IS IN MAIN: ce3475a2dd, every job green: the code reader @erp/ui/code-reader (camera, typing, hand scanner; no screen uses it yet), the repair of request-id.test.tsx and two of the keeper's repairs 25 (hostile, share/wired). DEPLOY: one header value of the client app, camera=(self). Not in it, still open for the keeper: delete-advertising.test.ts and record-type-moves/store.test.ts (1174). TO CHAIN D: TIMPUR (324) is at the head."
   }
  ],
  "parts": {
