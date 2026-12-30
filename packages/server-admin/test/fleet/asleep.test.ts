@@ -318,7 +318,11 @@ describe('the alert rules and a sleeping database', () => {
       const settled = vi.fn();
       void asked.then(settled);
       const turns = async (until: () => boolean) => {
-        for (let i = 0; i < 2_000 && !until(); i++) await new Promise((r) => setImmediate(r));
+        // By the clock and not by a count of turns, which a busy machine uses up before both are open.
+        const began = performance.now();
+        while (!until() && performance.now() - began < 4_000) {
+          await new Promise((r) => setImmediate(r));
+        }
       };
       await turns(() => opens.length === 2);
       expect(opens).toEqual([OTHER, SHARED]);
