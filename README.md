@@ -1120,6 +1120,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 1. Pull request 299, TPO10, chain c. Deploy: nothing
 2. Pull request 312, bundle 13 (T20D, TUI18, TPO10, 310, repairs 19), chain a. Deploy: migration tenant 2001 (additive); no variable, no start-up check
 3. Pull request 310, TUI08's cut of the first load, its archive, chain D's records, chain d. Deploy: nothing
+4. Pull request 314, TADY, chain c. Deploy: tenant migrations 4105, 4107, 4108, 4109 and platform 4106, 4172, 4173, additive, before the release; no variable, no start-up check; key advertising.funds stays off
 
 ## Who builds what
 
@@ -1190,7 +1191,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 - a: last heard from 2026-12-30T06:58Z, orders read 1096 of 1097; 25 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1097; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-30T06:17Z, orders read 1090 of 1097; 12 places
+- c: last heard from 2026-12-30T07:07Z, orders read 1090 of 1097; 12 places
 - d: last heard from 2026-12-30T07:04Z, orders read 1097 of 1097; 14 places
 - e: last heard from 2026-12-25T16:42Z, orders read 944 of 1097; marked away until 2026-12-31T21:00Z; 26 places
 - f: last heard from 2026-12-26T21:11Z, orders read 992 of 1097; 27 places
