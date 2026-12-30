@@ -1,852 +1,540 @@
 diff --git a/autobuild/FINDINGS.md b/autobuild/FINDINGS.md
-index c88c9bb27..1083074b2 100644
+index 1083074b2..36dad4b7a 100644
 --- a/autobuild/FINDINGS.md
 +++ b/autobuild/FINDINGS.md
-@@ -901,3 +901,6 @@ that touches the code named, which repairs the cause with a test and never loose
- - 2026-12-30 (TUI18, closing gate; for the keeper; OPEN): `packages/ads-wire-google/test/media.test.ts`, "uploadImage > builds the largest image in under a second, within the gate", was red once in a full `pnpm verify` (1 of 147,196) and green alone right after (24 of 24): `RangeError: Maximum call stack size exceeded` in the helper `packages/ads-wire-google/test/fields.ts`, line 50. Its pattern `/("(?:[^"\\]|\\.)*")|\s+/g` runs over the whole body of the largest image and can use up the stack. The file is main's, unchanged by the track. A repair would walk the text instead of one repeated group.
- - TPO10-F1 (30 December 2026, track TPO10, low, open, for the keeper, not repaired here): `packages/ads-wire-google/test/media.test.ts`, "uploadImage > builds the largest image in under a second, within the gate", was red once in a whole local `pnpm verify` on 4 CPUs (main 13d894911; 149,662 others passed) and green in the run before it and on GitHub. It compares the time of the clock with one second while other test files use the same CPUs, so it says little about the code when the machine is busy.
- - 30 December 2026 (track TADR, finding TADR-02d-1): packages/ads-wire-google/test/media.test.ts, "builds the largest image in under a second, within the gate", red in 1 of 1 full runs after the merge of `main` 79c123d8e (stack overflow in test/fields.ts), passes alone. Repaired by its cause with commit d4d0c906cd of `claude/final-build-timps2`, by the word of the chain session; it changes two test files and loosens nothing.
-+- 30 December 2026 (track TADR, finding TADR-02f-1): packages/server/test/security/two-factor-tries.test.ts, "the right password starts the count anew", over 5 s in 1 of 1 full runs on `main` 5656e4d24a, passes alone.
-+- 30 December 2026 (track TADR, finding TADR-02f-2): packages/server/test/portal/writes.test.ts, "under the limit the create goes through" (quota records.count), over 5 s in 1 of 1 full runs on `main` 5656e4d24a, passes alone.
-+- 30 December 2026 (track TADR, finding TADR-02f-3): packages/server-admin/test/trials/lock-order.test.ts, "a staff change that waits for a pass of the meter holds the tenant; an extension, a saved subscription ...", red in 1 of 2 full runs on `main` 5656e4d24a (422 for the extension: the test let two calls race), passes alone. `main` has repaired its cause since (d460ba0d3); the track took that commit.
-diff --git a/autobuild/reports/TADRS02f.md b/autobuild/reports/TADRS02f.md
+@@ -904,3 +904,4 @@ that touches the code named, which repairs the cause with a test and never loose
+ - 30 December 2026 (track TADR, finding TADR-02f-1): packages/server/test/security/two-factor-tries.test.ts, "the right password starts the count anew", over 5 s in 1 of 1 full runs on `main` 5656e4d24a, passes alone.
+ - 30 December 2026 (track TADR, finding TADR-02f-2): packages/server/test/portal/writes.test.ts, "under the limit the create goes through" (quota records.count), over 5 s in 1 of 1 full runs on `main` 5656e4d24a, passes alone.
+ - 30 December 2026 (track TADR, finding TADR-02f-3): packages/server-admin/test/trials/lock-order.test.ts, "a staff change that waits for a pass of the meter holds the tenant; an extension, a saved subscription ...", red in 1 of 2 full runs on `main` 5656e4d24a (422 for the extension: the test let two calls race), passes alone. `main` has repaired its cause since (d460ba0d3); the track took that commit.
++- 30 December 2026 (track TADR, finding TADR-02f-4): packages/server-admin/test/lifecycle/export-moved.test.ts, "holds the tenant's rows of its generated table and of its placement, and nothing of B", red in 1 of 4 full runs on `main` 5656e4d24a (the export was still `running` when its time ended), passes alone.
+diff --git a/autobuild/reports/TADRS02f.review.md b/autobuild/reports/TADRS02f.review.md
 new file mode 100644
-index 000000000..9ec47659c
+index 000000000..73f0a7c52
 --- /dev/null
-+++ b/autobuild/reports/TADRS02f.md
-@@ -0,0 +1,50 @@
-+STATUS: DONE
++++ b/autobuild/reports/TADRS02f.review.md
+@@ -0,0 +1,32 @@
++# TADRS02f, review
 +
-+TADRS02f, the speaker's check: a mistake at every member. The full verify is started after this report; its line is added by the track session (TADR-common section 3).
++The full verify was started over the reviewed code (`tadr-checks.mjs start TADRS02f`, 2026-12-30T13:03:43Z). It had not ended when this was written, so its result is not known here; the track session waits for it.
 +
-+## Done when
++All repairs are in `packages/server/test/advertising/platforms/shared/blind-spots.ts`, their tests in `blind-spots.test.ts` beside it. The toy was clean before and after. To see what the toy cannot show, I ran the spoiling over the recorded fixtures of the five real wires with a temporary test, since removed.
 +
-+- `blind-spots.test.ts`, the toy passes with mistakes tried at each operation and error: `pnpm exec vitest run packages/server/test/advertising/platforms/shared/blind-spots.test.ts --disableConsoleIntercept`: 8 tests passed, "170 mistakes tried, 445 a second".
-+- Planted, each found: in the same file, under `each planted gap is found` (see `Planted:`).
-+- Tests of TADRS02c and 02d unchanged: `node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/platforms/shared/`: 10 files, 697 tests passed; typecheck, lint and check exit 0. None of their files was edited.
-+- Ends in under 5 s: the file takes 2.1 s with import.
-+- `tadr-checks.mjs types`: ok. `free`: ok. `scope TADRS02f`: ok.
-+- Full verify: started after this report.
++## Found and changed
 +
-+Rule 14: nothing generic in this step (CSV and ZIP through `csv-parse` and `fflate`, already installed; nothing copied).
++1. **Serious: ids that were never exchanged, without a word.** Only the first id of a text was tried, and only one between `:/~,()`. So the account at Meta (`act_<id>`), the second id of Google's resource names and ids inside Google's queries were never spoiled. Now every id in a text is a mistake of its own (`id exchanged`, `id 2 exchanged`), also inside a text; an id that is a member's name is exchanged too (`id in the name exchanged`). In the last scan, the ids still listed that I looked up were effects of the scan itself, not misses.
++2. **Serious: pages that were never dropped.** Only a text equal to our whole cursor counted. At Google none of 46 held cursors was tried, at TikTok 1 of 45, at Microsoft 2 of 7. Now the parts of a cursor count too (`manual:2`, base64), unless the part stands elsewhere in the input or the value. Where the cursor stands inside a Google query it is exchanged, not dropped. See "Left open" for what remains.
++3. **Medium: an error of a batch that fails in part was never spoiled**: `BAD_HASH` of `sendResults` was missing from `tried`. Now it is there.
++4. **Medium: `subjectOf` kept the `unread` entries of other operations**, so splitting by operation, which the report recommends, gave `unread: getObject is no operation`. Repaired; each toy operation is now tested alone.
++5. **Medium: LinkedIn's records were encoded whole once spoiled** (`(year%3A2026...`), and an encoded path part was written bare. A strict speaker would refuse that for its form, and the mistake would count as noticed. Now written as the original was.
++6. **Medium: a wrong message was tried only as an empty one**, which is noticed even where nobody compares the text. The platform's own message is now changed; one the wire makes itself is still emptied.
++7. **Low:** a fixture in `notHeld` counted as a probe; rules of `changed` for one fixture alone were ignored; `currencyDigits` was taken for an amount and an id; a long number times 10 became a text.
 +
-+Provides:
-+- `interface BlindSpotSubject extends SayingSubject { unread: Readonly<Record<string, readonly { path: string; reason: string }[]>> }`
-+- `blindSpots(subject: BlindSpotSubject): string[]`
-+- `blindSpotReport(subject: BlindSpotSubject): { problems: string[]; tried: ReadonlyMap<string, number> }`: `tried` by operation, and by `<operation> error <code>`
-+- `subjectOf<Subject extends SayingSubject>(subject: Subject, operations: readonly string[]): Subject`: the subject with these operations alone
-+- `toyBlindSpots(): BlindSpotSubject` in `toy/kit.ts`
-+- Paths of `unread`: `request.<place>`, `answer.<place>`, `error.<code>.<member>`; places are `body.a[].b`, `query.a`, `path.1`, `header.a`, and `body.<column>` for a CSV (packed or not). An entry covers every mistake at its path; it is needless when all of them are noticed.
++`docs/DECISIONS.md` has one new line on 1 and 2.
 +
-+Planted:
-+- a fixture's amount set to 0 (`readFigures`): found, the finding names `[].spendMinor`
-+- the second page taken out of `given` and out of the recorded answer that holds one (`listAccounts`): found, names `nextCursor`
-+- an error whose wait nobody compares (`createAdGroup` without its `errors` entry for TOO_MANY_CALLS): found, `TOO_MANY_CALLS.retryAfterMs`
-+- a needless `unread` entry, one that fits no member and one without a reason: each found
-+- an operation without any probe (`toyAds.extra`): found
-+- besides: a member nobody reads and nobody listed (`answer.body.currency`): named exactly
++## Checked
 +
-+Seconds: the toy 445 mistakes a second (170 mistakes, 7 operations, 33 fixtures). The time of one mistake grows with the fixtures of its operation: with the toy's fixtures copied, about 170 a second at 165 fixtures (about 24 for each operation) and about 48 a second at 660 fixtures (about 95 for each). A binding with 700 fixtures over 30 or more operations is near the first figure: 2,000 mistakes in about 12 s, so its test needs a time limit of its own or a split by operation (`subjectOf`). This is an estimate from the toy, not measured on a binding.
++- By hand: three members made tolerable to the toy's speaker (`campaign_id`, `after`, `toy-business`), with `unread` emptied. Exactly these were named (`after` at both operations that share the request), plus the two known `currency` members.
++- `tadr-checks.mjs quick` on the shared folder: 10 files, 715 tests passed, typecheck, lint and check exit 0. `types`, `free`, `scope TADRS02f`: ok. The tests of TADRS02c and 02d are unchanged.
++- Time: the toy now tries 165 mistakes, 336 to 381 a second in three runs of the file alone; the build's version gave 425 on the same machine. The build report's `Seconds:` are therefore somewhat too good. The test file took 2.4 s in `quick`.
++- `packages/server-admin/test/trials/lock-order.test.ts`, outside the step, is the same as in commit d460ba0d3 of `main`.
++- No frozen contract file changed, neither protected path was changed by this review, nothing was copied from elsewhere.
 +
-+What the toy showed: two members of its answers that nothing reads (`getObject` and `toyAds.extra`, `answer.body.currency`); both are listed in `toyBlindSpots` with their reason.
++## Left open
 +
-+Limits, besides the two named in the head of `blind-spots.ts`: a body that is neither JSON, a form nor CSV (bytes, multipart) is not spoiled; a member of a value that no recorded answer and no `given` entry ever has cannot be known.
-+
-+Deviations:
-+- `check/request.ts`: `parsed`, `rawJSON` and `isRawJSON` are exported (no repair, no change of behaviour), so that long ids stay whole without a second copy of the reader.
-+- A mistake in an answer is put into the speaker's text as the wire gets it, not into what `sayingProblems` compares as the speaker's form; otherwise every renamed member would be "noticed" by the form alone and `unread` would mean nothing.
-+- The number of mistakes is returned by `blindSpotReport`; `blindSpots` has the settled signature.
-+- Choices are in `docs/DECISIONS.md` (two lines, TADRS02f).
-+
-+Shared types changed: none (only additions).
-+
-+For the screens: none
-+
-+Full run 1 was red in two tests outside the track that went over their 5 s (TADR-02f-1 and TADR-02f-2 of `autobuild/FINDINGS.md`); both pass alone, and the track session started the run again.
-+
-+Full run 2 was red in one test outside the track (TADR-02f-3), whose repair is already in `main` (d460ba0d3); the track session took it and started the run again.
++- A next page told by a count alone (page 2 of 3), by a word or by a day has no cursor text to drop. There only the renames count. The head of the file names the count.
++- A day is spoiled like an id and mostly becomes an impossible date, so it proves little about days. Days are not among the brief's four mistakes.
++- Points 18 to 20 of `c42015d12:autobuild/reports/TADF2S04b.md` could not be read: that commit is not in this checkout. I could not compare the step with them.
++- `autobuild/handoff/TADR/TADRS02f-open.patch` came in with the step's changes and looks like a leftover; it is for the track session to remove.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 0010fcb11..da4b1dd55 100644
+index da4b1dd55..76cf5dab8 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18296,3 +18296,5 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
- - TADRS02d: operations that share one request (`sameRequest`) share what is recorded for the form of an answer; an error may have the form of an error recorded at any operation of the platform, but always of one as a whole, every 5xx counting as one status.
- - TADRS02d: `formOf` is asked only about a body that is no JSON, and undefined from it means the default; a success that is neither JSON nor CSV and that no `formOf` explains is a finding. A `content-type` that no fixture has is none, because many fixtures leave the headers out.
+@@ -18298,3 +18298,4 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - TADRS02d (review): the value in `given` that every operation needs must also be one that no recorded answer is read as, where the recorded value has a text of the answer's own: a value that differs only in what the wire takes from its input (the kind it asked for) let a speaker pass that always gives the recorded answer.
-+- TADRS02f: a mistake is made once for an operation (operation, place, path, mistake), in all its texts together: into the request the wire builds, into the speaker's answer as the wire gets it (the form of the speaker's own text is compared by `sayingProblems` already, so it would notice every rename), and into what the wire reads of an error. A dropped or changed member of an error is noticed only when an entry of `errors` or a value makes the speaker say that error.
-+- TADRS02f: paths of `unread` are `request.<place>`, `answer.<place>` or `error.<code>.<member>`; operations that share a request (`sameRequest`) are spoiled together with their group; `blindSpotReport` gives the number of mistakes tried beside the findings; `check/request.ts` exports its JSON reader (long ids stay whole) instead of a second copy.
+ - TADRS02f: a mistake is made once for an operation (operation, place, path, mistake), in all its texts together: into the request the wire builds, into the speaker's answer as the wire gets it (the form of the speaker's own text is compared by `sayingProblems` already, so it would notice every rename), and into what the wire reads of an error. A dropped or changed member of an error is noticed only when an entry of `errors` or a value makes the speaker say that error.
+ - TADRS02f: paths of `unread` are `request.<place>`, `answer.<place>` or `error.<code>.<member>`; operations that share a request (`sameRequest`) are spoiled together with their group; `blindSpotReport` gives the number of mistakes tried beside the findings; `check/request.ts` exports its JSON reader (long ids stay whole) instead of a second copy.
++- TADRS02f (review): the texts are searched as the real wires write them: an id also counts inside a text (`act_<id>`, Google's queries), each id of one text is a mistake of its own (`id 2 exchanged`), and a cursor counts by its parts too (`manual:2`, base64), unless the part stands in the input or the value for something else. Before, the account at Meta, the second id of Google's resource names and most pages of Google, Microsoft and TikTok were never spoiled.
 diff --git a/packages/server/test/advertising/platforms/shared/blind-spots.test.ts b/packages/server/test/advertising/platforms/shared/blind-spots.test.ts
-new file mode 100644
-index 000000000..13f7140b8
---- /dev/null
+index 13f7140b8..5675ece52 100644
+--- a/packages/server/test/advertising/platforms/shared/blind-spots.test.ts
 +++ b/packages/server/test/advertising/platforms/shared/blind-spots.test.ts
-@@ -0,0 +1,119 @@
-+// @vitest-environment node
-+import { describe, expect, it } from 'vitest';
-+import { type BlindSpotSubject, blindSpotReport, blindSpots, subjectOf } from './blind-spots.ts';
-+import { toyBlindSpots } from './toy/kit.ts';
-+
-+const toy = toyBlindSpots();
-+const started = performance.now();
-+const whole = blindSpotReport(toy);
-+const seconds = (performance.now() - started) / 1000;
-+
-+describe('the toy', () => {
-+  it('has no blind spot', () => {
-+    expect(whole.problems).toEqual([]);
-+  });
-+
-+  it('had a mistake tried at each operation and each error', () => {
-+    for (const operation of toy.kit.operations.keys()) {
-+      expect(whole.tried.get(operation), operation).toBeGreaterThan(0);
-+    }
-+    for (const { operation, code } of toy.errors) {
-+      expect(whole.tried.get(`${operation} error ${code}`), code).toBeGreaterThan(0);
-+    }
-+    const count = [...whole.tried].reduce((sum, [key, n]) => sum + (key.includes(' ') ? 0 : n), 0);
-+    console.info(`${count} mistakes tried, ${Math.round(count / seconds)} a second`);
+@@ -20,11 +20,19 @@ describe('the toy', () => {
+     for (const { operation, code } of toy.errors) {
+       expect(whole.tried.get(`${operation} error ${code}`), code).toBeGreaterThan(0);
+     }
++    // One of two that fails is an error too, though the answer is read as a success.
++    expect(whole.tried.get('sendResults error BAD_HASH')).toBeGreaterThan(0);
+     const count = [...whole.tried].reduce((sum, [key, n]) => sum + (key.includes(' ') ? 0 : n), 0);
+     console.info(`${count} mistakes tried, ${Math.round(count / seconds)} a second`);
+   });
+ });
+ 
++describe('one operation at a time', () => {
++  it.each([...toy.kit.operations.keys()])('%s has no blind spot by itself', (operation) => {
++    expect(blindSpots(subjectOf(toy, [operation]))).toEqual([]);
 +  });
 +});
 +
-+type Fixture = BlindSpotSubject['fixtures'][number];
-+type Given = BlindSpotSubject['given'][number];
-+/** The toy of one operation, with its records and given values changed. */
-+function planted(
-+  operation: string,
-+  change: {
-+    fixture?: (one: Fixture) => Fixture | null;
-+    given?: (one: Given) => Given | null;
-+    more?: (subject: BlindSpotSubject) => Partial<BlindSpotSubject>;
-+  },
-+): string[] {
-+  const subject = subjectOf(toy, [operation]);
-+  const each = <One>(all: readonly One[], act: (one: One) => One | null = (one) => one) =>
-+    all.map(act).filter((one): one is One => one !== null);
-+  const changed = {
-+    ...subject,
-+    fixtures: each(subject.fixtures, change.fixture),
-+    given: each(subject.given, change.given),
-+  };
-+  return blindSpots({ ...changed, ...change.more?.(changed) });
-+}
-+
-+describe('each planted gap is found', () => {
-+  it("a fixture's amount set to 0", () => {
+ type Fixture = BlindSpotSubject['fixtures'][number];
+ type Given = BlindSpotSubject['given'][number];
+ /** The toy of one operation, with its records and given values changed. */
+@@ -107,6 +115,27 @@ describe('each planted gap is found', () => {
+     expect(found).toEqual(['toyAds.extra, answer: body.currency, renamed: nobody notices it']);
+   });
+ 
++  it('an amount that only a fixture has which is not held', () => {
++    const name = 'readFigures/answer.json';
 +    const found = planted('readFigures', {
-+      given: () => null,
-+      fixture: (one) =>
-+        one.kind !== 'answer'
-+          ? one
-+          : {
-+              ...one,
-+              value: (one.value as object[]).map((row) => ({ ...row, spendMinor: 0 })),
-+            },
++      given: (one) => ({ ...one, value: (one.value as object[]).map(() => ({ spendMinor: 0 })) }),
++      more: () => ({ notHeld: { [name]: 'planted' } }),
 +    });
 +    expect(found).toContain(
 +      'readFigures: nobody probed "[].spendMinor": every answer and every `given` has it as null, 0 or empty',
 +    );
 +  });
 +
-+  it('the second page taken out of given', () => {
-+    const found = planted('listAccounts', {
-+      fixture: (one) => (one.name === 'listAccounts/answer.json' ? null : one),
-+      given: (one) => ({ ...one, value: { ...(one.value as object), nextCursor: null } }),
-+    });
-+    expect(found).toContain(
-+      'listAccounts: nobody probed "nextCursor": every answer and every `given` has it as null, 0 or empty',
-+    );
-+  });
-+
-+  it('an error whose wait nobody compares', () => {
-+    const found = planted('createAdGroup', {
-+      more: ({ errors }) => ({ errors: errors.filter(({ code }) => code !== 'TOO_MANY_CALLS') }),
-+    });
-+    expect(found).toContain(
-+      'createAdGroup, error: TOO_MANY_CALLS.retryAfterMs, retryAfterMs: nobody notices it',
-+    );
-+  });
-+
-+  it('a needless unread entry, one that fits nothing and one without a reason', () => {
-+    const found = planted('toyAds.extra', {
-+      more: ({ unread }) => ({
-+        unread: {
-+          'toyAds.extra': [
-+            ...(unread['toyAds.extra'] ?? []),
-+            { path: 'answer.body.balance_minor', reason: 'planted' },
-+            { path: 'answer.body.nothing', reason: ' ' },
-+          ],
-+        },
-+      }),
++  it("another message than the platform's, where a message is all that is asked for", () => {
++    const reader = 'toyAds.extra';
++    const found = planted(reader, {
++      more: ({ errors }) => ({ errors: errors.map(({ message: _message, ...rest }) => rest) }),
 +    });
 +    expect(found).toEqual([
-+      'unread: toyAds.extra "answer.body.nothing" has no reason',
-+      'unread: toyAds.extra answer.body.balance_minor is noticed all the same',
-+      'unread: toyAds.extra answer.body.nothing fits no member',
++      'toyAds.extra, error: TOKEN_EXPIRED.message, message: nobody notices it',
 +    ]);
 +  });
 +
-+  it('a member nobody reads and nobody listed', () => {
-+    const found = planted('toyAds.extra', { more: () => ({ unread: {} }) });
-+    expect(found).toEqual(['toyAds.extra, answer: body.currency, renamed: nobody notices it']);
+   it('an operation without any probe', () => {
+     const found = planted('toyAds.extra', {
+       fixture: (one) => (one.kind === 'answer' ? null : one),
+@@ -117,3 +146,81 @@ describe('each planted gap is found', () => {
+     );
+   });
+ });
++
++describe('texts as the real wires write them', () => {
++  const OPERATION = 'listRows';
++  const cursor = Buffer.from('g1.row.7117').toString('base64url');
++  const input = { rowId: '5001', groupId: '6001', cursor };
++  const [base] = toy.fixtures;
++  const ctx = { ...(base as Fixture).ctx, accountId: '1001', managerId: null, identityId: null };
++  const query = 'SELECT row.id FROM row WHERE row.group = 6001 AND row.id > 7117';
++  const url = [
++    'https://ads.toy.example/v1/act_1001/(row:urn%3Atoy%3Arow%3A5001)/groups%2F6001%2Frows%2F5001',
++    `?rows=List(urn%3Atoy%3Arow%3A5001)&query=${encodeURIComponent(query)}&page=41`,
++    '&range=(start:(year:2026,month:1))',
++  ].join('');
++  const request = { method: 'GET' as const, url, headers: {}, secrets: [] };
++
++  /** Every address the speaker was asked to hear. */
++  function addresses(asked: Readonly<Record<string, unknown>>): Set<string> {
++    const heard = new Set<string>();
++    const fixture = { ...(base as Fixture), operation: OPERATION, ctx, input: asked };
++    const build = { ...fixture, name: `${OPERATION}/build.json`, kind: 'build' as const, request };
++    blindSpots({
++      ...subjectOf(toy, []),
++      kit: {
++        operations: new Map([
++          [
++            OPERATION,
++            {
++              effect: 'read' as const,
++              build: () => request,
++              parse: () => ({ ok: true as const, value: null }),
++            },
++          ],
++        ]),
++        sameRequest: {},
++      },
++      fixtures: [{ ...build, response: null, value: null, error: null }],
++      speakerFor: () => ({
++        platform: 'google',
++        hear: (one) => {
++          heard.add(one.url);
++          throw new Error('only listens');
++        },
++        say: () => {
++          throw new Error('says nothing');
++        },
++      }),
++    });
++    return heard;
++  }
++  const heard = addresses(input);
++
++  it.each([
++    ['an id behind act_', 'act_1001', 'act_2112'],
++    ['the first id of a path of two', 'groups%2F6001', 'groups%2F7112'],
++    ['the second id of a path of two', 'rows%2F5001', 'rows%2F6112'],
++    [
++      'an id in a record of the path',
++      '(row:urn%3Atoy%3Arow%3A5001)',
++      '(row:urn%3Atoy%3Arow%3A6112)',
++    ],
++    [
++      'an id in a list, its signs bare',
++      'List(urn%3Atoy%3Arow%3A5001)',
++      'List(urn%3Atoy%3Arow%3A6112)',
++    ],
++    ['an id in a query of words', '%206001%20', '%207112%20'],
++    ["the platform's cursor in ours of base64", '7117', '8228'],
++    ['a member of a record', 'month:1', 'month_x:1'],
++  ])('%s is spoiled, and nothing else', (_what, right, wrong) => {
++    expect([...heard]).toContain(url.replace(right, wrong));
 +  });
 +
-+  it('an operation without any probe', () => {
-+    const found = planted('toyAds.extra', {
-+      fixture: (one) => (one.kind === 'answer' ? null : one),
-+      given: () => null,
-+    });
-+    expect(found).toContain(
-+      'toyAds.extra: nobody probed it: it needs a build, and an answer or a `given` value',
++  it('a page that stands in our cursor among other words is dropped', () => {
++    expect([...addresses({ ...input, cursor: 'manual:41' })]).toContain(
++      url.replace('&page=41', ''),
 +    );
 +  });
 +});
 diff --git a/packages/server/test/advertising/platforms/shared/blind-spots.ts b/packages/server/test/advertising/platforms/shared/blind-spots.ts
-new file mode 100644
-index 000000000..7d75909af
---- /dev/null
+index 7d75909af..a35a1b355 100644
+--- a/packages/server/test/advertising/platforms/shared/blind-spots.ts
 +++ b/packages/server/test/advertising/platforms/shared/blind-spots.ts
-@@ -0,0 +1,597 @@
-+// The speaker's check, checked (Q41.2204). One mistake after another is put into every member of what is
-+// sent, answered and refused: a member renamed, an amount times 10 and times 100, the next page dropped,
-+// an id exchanged for another of the same form. A mistake is noticed when `hearingProblems` or
-+// `sayingProblems` finds something it did not find before (a speaker that throws is one of those). One that
-+// nobody notices is named, unless `unread` names its member. Which number is an amount, which text a cursor
-+// or an id, is told by comparing input or value with the text, never by a member's name alone.
-+//
-+// Where a mistake goes: into the request the wire builds; into the text the speaker says, as the wire gets
-+// it (the form of the speaker's own text is compared by `sayingProblems` itself, so it is left as it is);
-+// and into what the wire reads of an error. Paths: `request.<place>`, `answer.<place>` and
-+// `error.<code>.<member>`, with places `body.a[].b`, `query.a`, `path.1`, `header.a`; a CSV, packed or not,
-+// is `body.<column>`.
-+//
-+// Two things it cannot see: a `findByMarker` that no longer compares (the marker does not leave: the fault
-+// `marker_not_compared` of TADRS07b), and whose object an exchanged id is (a world with two tenants:
-+// TADRS06b and KAD27). A body that is neither JSON, a form nor CSV (a file of bytes) is not spoiled.
-+import { parse } from 'csv-parse/sync';
-+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-+import type {
-+  WireError,
-+  WireRequest,
-+  WireResponse,
-+} from '../../../../src/advertising/transport/wire-types.ts';
-+import { expectedOf } from './check/lists.ts';
-+import { formsOf, isRawJSON, parsed, rawJSON } from './check/request.ts';
-+import { errorsIn, firstBuild, isRefusal } from './check/said.ts';
-+import { asJson, type Branch, isBranch, isObject, textsOf, wholesOf } from './check/values.ts';
-+import type { AnyOperation } from './kit.ts';
-+import { hearingProblems, type SayingSubject, sayingProblems } from './speaker-check.ts';
-+
-+export interface BlindSpotSubject extends SayingSubject {
-+  /** Members of a request or an answer that nothing of ours reads: by operation, with the reason. */
-+  unread: Readonly<Record<string, readonly { path: string; reason: string }[]>>;
-+}
-+
-+export interface BlindSpotReport {
-+  problems: string[];
-+  /** The mistakes tried, by operation, and by `<operation> error <code>` for each error. */
-+  tried: ReadonlyMap<string, number>;
-+}
-+
-+type Kind = 'renamed' | 'times 10' | 'times 100' | 'next page dropped' | 'id exchanged';
-+
-+/** What the texts of one exchange are compared with. */
-+interface Refs {
-+  amounts: ReadonlySet<string>;
-+  ids: ReadonlySet<string>;
-+  cursors: ReadonlySet<string>;
-+}
-+
-+/** Told of every mistake a text can have, at its path; true: make it now. */
-+type Spoil = (path: string, kind: Kind) => boolean;
-+
-+const SUFFIX = '_x';
-+const GONE = Symbol('the member is gone');
-+
-+const numbersIn = (value: unknown): number[] => {
-+  if (isBranch(value)) return Object.values(value).flatMap(numbersIn);
-+  return typeof value === 'number' && value !== 0 ? [value] : [];
-+};
-+
-+function refsOf(digits: number, ...of: unknown[]): Refs {
-+  const amounts = new Set<string>();
-+  for (const number of numbersIn(of)) {
-+    for (const form of formsOf(String(number), { timeZone: 'UTC' })) amounts.add(form);
-+    // Millionths of the unit, as some platforms write money.
-+    amounts.add(String(number * 10 ** (6 - digits)));
-+  }
-+  const ids = new Set(
-+    textsOf(of)
-+      .flatMap(wholesOf)
-+      .filter((one) => /\d/.test(one) && !/\s/.test(one)),
-+  );
-+  const cursors = new Set(
-+    of.flatMap((one) => {
-+      if (!isObject(one)) return [];
-+      return [one.cursor, one.nextCursor].filter((x): x is string => typeof x === 'string');
-+    }),
-+  );
-+  return { amounts, ids, cursors };
-+}
-+
-+/** Another id of the same form: each digit one further, and none becomes a leading zero. */
-+const otherId = (id: string): string => id.replace(/\d/g, (d) => String(d === '9' ? 1 : +d + 1));
-+
-+/** A number or the text of one, `factor` times as large and written as before. */
-+function times(text: string, factor: number): string {
-+  const decimals = /\.(\d+)$/.exec(text)?.[1]?.length ?? 0;
-+  return (Number(text) * factor).toFixed(decimals);
-+}
-+
-+/** One text or number at a path, with the one mistake asked for; `GONE` for a dropped page. */
-+function leaf(value: unknown, path: string, refs: Refs, spoil: Spoil): unknown {
-+  const raw = isRawJSON(value);
-+  if (!raw && typeof value !== 'string' && typeof value !== 'number') return value;
-+  const text = raw ? String((value as { rawJSON: string }).rawJSON) : String(value);
-+  let out: unknown = value;
-+  if (refs.cursors.has(text) && spoil(path, 'next page dropped')) return GONE;
-+  if (refs.amounts.has(text) && Number.isFinite(Number(text)) && Number(text) !== 0) {
-+    for (const factor of [10, 100] as const) {
-+      if (!spoil(path, `times ${factor}`)) continue;
-+      out = typeof value === 'number' ? value * factor : times(text, factor);
-+    }
-+  }
-+  const id = wholesOf(text).find((one) => refs.ids.has(one));
-+  // A number that is an amount is not also taken for an id.
-+  if (id !== undefined && !(typeof value === 'number' && refs.amounts.has(text))) {
-+    if (spoil(path, 'id exchanged')) {
-+      const next = text.replace(id, () => otherId(id));
-+      out = raw ? rawJSON(next) : typeof value === 'number' ? Number(next) : next;
-+    }
-+  }
-+  return out;
-+}
-+
-+/** A JSON value with the mistake: every member of every object, every text and number. */
-+function inJson(value: unknown, path: string, refs: Refs, spoil: Spoil): unknown {
-+  if (Array.isArray(value)) {
-+    return value.flatMap((part) => {
-+      const out = inJson(part, `${path}[]`, refs, spoil);
-+      return out === GONE ? [] : [out];
-+    });
-+  }
-+  if (!isObject(value) || isRawJSON(value)) return leaf(value, path, refs, spoil);
-+  return Object.fromEntries(
-+    Object.entries(value).map(([name, part]) => {
-+      // A name that holds data (an id as a member) counts as one member.
-+      const here = `${path}.${/^\d+$|^act_\d+$|^urn:/.test(name) ? '<id>' : name}`;
-+      const renamed = spoil(here, 'renamed');
-+      const out = inJson(part, here, refs, spoil);
-+      return [renamed ? `${name}${SUFFIX}` : name, out === GONE ? null : out];
-+    }),
-+  );
-+}
-+
-+/** A query or a form body: names, texts, and the JSON and records that stand in a text. */
-+function inQuery(query: string, place: string, refs: Refs, spoil: Spoil): string {
-+  return query
-+    .split('&')
-+    .flatMap((part) => {
-+      const [name = ''] = part.split('=', 1);
-+      const value = decodeURIComponent(part.slice(name.length + 1).replaceAll('+', ' '));
-+      const here = `${place}.${decodeURIComponent(name)}`;
-+      let changed = false;
-+      const marked: Spoil = (path, kind) => {
-+        const make = spoil(path, kind);
-+        changed ||= make;
-+        return make;
-+      };
-+      const renamed = marked(here, 'renamed');
-+      let out: unknown = value;
-+      const inner = /^[[{]/.test(value) ? parsed(value, rawJSON) : undefined;
-+      if (inner !== undefined) out = JSON.stringify(inJson(inner, here, refs, marked));
-+      else if (/^(List)?\(/.test(value)) {
-+        // LinkedIn's records: (year:2026,month:1,day:5).
-+        out = value.replace(/(\w+)(:)(?=[^,()]*[,)(])/g, (all, key: string) =>
-+          marked(`${here}.${key}`, 'renamed') ? `${key}${SUFFIX}:` : all,
-+        );
-+        out = leaf(out, here, refs, marked);
-+      } else out = leaf(value, here, refs, marked);
-+      if (out === GONE) return [];
-+      if (!changed) return [part];
-+      const newName = renamed ? `${name}${SUFFIX}` : name;
-+      return [`${newName}=${encodeURIComponent(String(out))}`];
-+    })
-+    .join('&');
-+}
-+
-+function inRequest(request: WireRequest, refs: Refs, spoil: Spoil): WireRequest {
-+  const [address = '', ...rest] = request.url.split('?');
-+  const [, origin = '', path = ''] = /^(https?:\/\/[^/]*\/?)(.*)$/.exec(address) ?? [];
-+  const parts = path.split('/').map((part, at) => {
-+    const here = `path.${at}`;
-+    if (spoil(here, 'renamed')) return `${part}${SUFFIX}`;
-+    const out = leaf(decodeURIComponent(part), here, refs, spoil);
-+    return out === GONE ? '' : out === decodeURIComponent(part) ? part : String(out);
-+  });
-+  const query = rest.length > 0 ? inQuery(rest.join('?'), 'query', refs, spoil) : '';
-+  const headers = Object.fromEntries(
-+    Object.entries(request.headers).map(([name, value]) => {
-+      // The header of the token is the door's.
-+      if (value.includes('{{secret:')) return [name, value];
-+      const here = `header.${name}`;
-+      const renamed = spoil(here, 'renamed');
-+      const out = leaf(value, here, refs, spoil);
-+      return [renamed ? `${name}${SUFFIX}` : name, out === GONE ? '' : String(out)];
-+    }),
-+  );
-+  const out: WireRequest = {
-+    ...request,
-+    url: `${origin}${parts.join('/')}${query ? `?${query}` : ''}`,
-+    headers,
-+  };
-+  const { body } = request;
-+  if (typeof body !== 'string') return out;
-+  if (Object.values(request.headers).some((one) => one.includes('x-www-form-urlencoded'))) {
-+    return { ...out, body: inQuery(body, 'body', refs, spoil) };
-+  }
-+  const value = parsed(body, rawJSON);
-+  if (value === undefined) return out;
-+  return { ...out, body: JSON.stringify(inJson(value, 'body', refs, spoil)) };
-+}
-+
-+/** A CSV by its columns: the header's names and every cell below them. Untouched text stays as it was. */
-+function inCsv(text: string, refs: Refs, spoil: Spoil): string {
-+  let rows: string[][];
-+  try {
-+    rows = parse(text, { bom: true, relax_column_count: true, relax_quotes: true });
-+  } catch {
-+    return text;
-+  }
-+  const [head = [], ...lines] = rows;
-+  let changed = false;
-+  const marked: Spoil = (path, kind) => {
-+    const make = spoil(path, kind);
-+    changed ||= make;
-+    return make;
-+  };
-+  const names = head.map((name) => (marked(`body.${name}`, 'renamed') ? `${name}${SUFFIX}` : name));
-+  const cells = lines.map((line) =>
-+    line.map((cell, at) => {
-+      const out = leaf(cell, `body.${head[at] ?? at}`, refs, marked);
-+      return out === GONE ? '' : String(out);
-+    }),
-+  );
-+  if (!changed) return text;
-+  const quoted = (cell: string) =>
-+    /[",\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
-+  const end = text.includes('\r\n') ? '\r\n' : '\n';
-+  const bom = text.startsWith('\uFEFF') ? '\uFEFF' : '';
-+  const lineOf = (line: string[]) => line.map(quoted).join(',');
-+  return `${bom}${[names, ...cells].map(lineOf).join(end)}${/\n$/.test(text) ? end : ''}`;
-+}
-+
-+/** The answer with the mistake; the very same object where none was made. */
-+function inAnswer(response: WireResponse, refs: Refs, spoil: Spoil): WireResponse {
-+  let changed = false;
-+  const marked: Spoil = (path, kind) => {
-+    const make = spoil(path, kind);
-+    changed ||= make;
-+    return make;
-+  };
-+  const headers = Object.fromEntries(
-+    Object.entries(response.headers).map(([name, value]) => {
-+      if (name === 'content-type') return [name, value];
-+      const renamed = marked(`header.${name}`, 'renamed');
-+      const out = leaf(value, `header.${name}`, refs, marked);
-+      return [renamed ? `${name}${SUFFIX}` : name, out === GONE ? '' : String(out)];
-+    }),
-+  );
-+  const inText = (text: string): string => {
-+    const value = parsed(text, rawJSON);
-+    if (value === undefined) return inCsv(text, refs, marked);
-+    let here = false;
-+    const out = inJson(value, 'body', refs, (path, kind) => {
-+      const make = marked(path, kind);
-+      here ||= make;
-+      return make;
-+    });
-+    return here ? JSON.stringify(out === GONE ? null : out) : text;
-+  };
-+  let { body } = response;
-+  if (body[0] === 0x50 && body[1] === 0x4b) {
-+    const files = Object.entries(unzipSync(body));
-+    const packed = files.map(([name, bytes]) => [name, strToU8(inText(strFromU8(bytes)))]);
-+    if (changed) body = zipSync(Object.fromEntries(packed));
-+  } else if (body.length > 0) {
-+    const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(body);
-+    const out = inText(text);
-+    if (out !== text) body = new TextEncoder().encode(out);
-+  }
-+  return changed ? { ...response, headers, body } : response;
-+}
-+
-+// ---------- errors ----------
-+
-+const ERROR_MEMBERS = ['class', 'outcome', 'message', 'field', 'retryAfterMs'] as const;
-+type ErrorMember = (typeof ERROR_MEMBERS)[number];
-+
-+/** Which error it is; its message is one of the members that are spoiled, so it is not part of this. */
-+const errorKey = ({
-+  code,
-+  class: kind,
-+  outcome,
-+  field,
-+  retryAfterMs,
-+}: Partial<WireError>): string => JSON.stringify([code, kind, outcome, field, retryAfterMs]);
-+
-+function wrongError(error: WireError, member: ErrorMember): WireError {
-+  if (member === 'class') {
-+    return { ...error, class: error.class === 'invalid' ? 'unknown' : 'invalid' };
-+  }
-+  if (member === 'outcome') {
-+    return { ...error, outcome: error.outcome === 'unknown' ? 'not_applied' : 'unknown' };
-+  }
-+  if (member === 'message') return { ...error, message: '' };
-+  if (member === 'field') return { ...error, field: `${error.field}${SUFFIX}` };
-+  return { ...error, retryAfterMs: (error.retryAfterMs ?? 0) * 10 };
-+}
-+/** A member that is null cannot be read wrongly by one of the mistakes. */
-+const canHave = (error: WireError, member: ErrorMember): boolean =>
-+  (member !== 'field' || error.field !== null) &&
-+  (member !== 'retryAfterMs' || !!error.retryAfterMs);
-+
-+// ---------- one operation ----------
-+
-+/** The operations that share a request: one is heard as the other, so they are looked at together. */
-+function groupsOf({ kit }: SayingSubject): string[][] {
-+  const groups = new Map([...kit.operations.keys()].map((name) => [name, [name]]));
-+  for (const [from, to] of Object.entries(kit.sameRequest)) {
-+    const [one, two] = [from.split('/')[0] ?? from, to.split('/')[0] ?? to].map((x) =>
-+      groups.get(x),
-+    );
-+    if (!one || !two || one === two) continue;
-+    one.push(...two);
-+    for (const name of two) groups.set(name, one);
-+  }
-+  return [...new Set(groups.values())];
-+}
-+
-+/** The subject with nothing but these operations, so that one mistake is not paid for with all the others. */
-+export function subjectOf<Subject extends SayingSubject>(
-+  subject: Subject,
-+  operations: readonly string[],
-+): Subject {
-+  const names = new Set(operations);
-+  const isOurs = (key: string) => names.has(key) || names.has(key.split('/')[0] ?? key);
-+  const ofKeys = <Value>(record: Readonly<Record<string, Value>>): Record<string, Value> =>
-+    Object.fromEntries(Object.entries(record).filter(([key]) => isOurs(key)));
-+  const { kit, lists } = subject;
-+  return {
-+    ...subject,
-+    kit: { ...kit, operations: new Map([...kit.operations].filter(([name]) => names.has(name))) },
-+    fixtures: subject.fixtures.filter(({ operation }) => names.has(operation)),
-+    lists: {
-+      unheard: ofKeys(lists.unheard),
-+      changed: ofKeys(lists.changed),
-+      alike: ofKeys(lists.alike),
-+    },
-+    namedIds: ofKeys(subject.namedIds),
-+    notHeld: ofKeys(subject.notHeld),
-+    malformed: [],
-+    given: subject.given.filter(({ operation }) => names.has(operation)),
-+    lost: ofKeys(subject.lost),
-+    errors: subject.errors.filter(({ operation }) => names.has(operation)),
-+  };
-+}
-+
-+/** One mistake: at which operation, where, at which path, which. `spoils` it in the wire or the speaker. */
-+interface Mistake {
-+  operation: string;
-+  where: 'request' | 'answer' | 'error';
-+  path: string;
-+  kind: Kind | ErrorMember;
-+  /** For an error: which one (`errorKey`). */
-+  error?: string;
-+}
-+
-+/** The group with `act` between the check and its wire: it sees every text, and spoils the mistake's. */
-+function between(
-+  subject: BlindSpotSubject,
-+  mistake: Mistake | null,
-+  seen: (one: Mistake) => void,
-+  read: (operation: string, error: WireError) => void = () => {},
-+): BlindSpotSubject {
-+  // What the speaker said: each value by its answer, and every answer, a refusal too.
-+  const said = new WeakMap<WireResponse, unknown>();
-+  const answers = new WeakSet<WireResponse>();
-+  const spoilAt =
-+    (operation: string, where: 'request' | 'answer'): Spoil =>
-+    (path, kind) => {
-+      if (mistake === null) seen({ operation, where, path, kind });
-+      return (
-+        mistake?.operation === operation &&
-+        mistake.where === where &&
-+        mistake.path === path &&
-+        mistake.kind === kind
-+      );
-+    };
-+  const wrap = (operation: string, good: AnyOperation): AnyOperation => ({
-+    ...good,
-+    build(ctx, input) {
-+      const request = good.build(ctx, input);
-+      const given = asJson(input) as Branch;
-+      const about = { operation, name: '', ctx };
-+      const { wanted } = expectedOf(about, given, subject);
-+      const refs = refsOf(ctx.currencyDigits, given, wanted, ctx);
-+      let changed = false;
-+      const spoil = spoilAt(operation, 'request');
-+      const out = inRequest(request, refs, (path, kind) => {
-+        const make = spoil(path, kind);
-+        changed ||= make;
-+        return make;
-+      });
-+      // Where nothing is wrong, the wire's own request, byte for byte.
-+      return changed ? out : request;
-+    },
-+    parse(ctx, input, response) {
-+      let answer = response;
-+      if (said.has(response) && response.status < 400) {
-+        const refs = refsOf(ctx.currencyDigits, asJson(input), asJson(said.get(response)), ctx);
-+        answer = inAnswer(response, refs, spoilAt(operation, 'answer'));
-+      }
-+      const result = good.parse(ctx, input, answer);
-+      const misread = (error: WireError): WireError => {
-+        // A record read with another context (is it a replay?) is no reading of an error.
-+        if (answers.has(response)) read(operation, error);
-+        const isIt =
-+          mistake?.where === 'error' &&
-+          mistake.operation === operation &&
-+          mistake.error === errorKey(error);
-+        return isIt ? wrongError(error, mistake.kind as ErrorMember) : error;
-+      };
-+      if (!result.ok) return { ok: false, error: misread(result.error) };
-+      if (errorsIn(result.value).length === 0) return result;
-+      const entries = result.value as readonly Branch[];
-+      return {
-+        ok: true,
-+        value: entries.map((one) => ({
-+          ...one,
-+          error: misread(one.error as unknown as WireError),
-+        })),
-+      };
-+    },
-+  });
-+  return {
-+    ...subject,
-+    kit: {
-+      ...subject.kit,
-+      operations: new Map(
-+        [...subject.kit.operations].map(([name, good]) => [name, wrap(name, good)]),
-+      ),
-+    },
-+    speakerFor(fixture, foreign) {
-+      const speaker = subject.speakerFor(fixture, foreign);
-+      return {
-+        ...speaker,
-+        say(heard, result) {
-+          const response = speaker.say(heard, result);
-+          answers.add(response);
-+          if (result.ok) said.set(response, result.value);
-+          return response;
-+        },
-+      };
-+    },
-+  };
-+}
-+
-+interface Tried extends Mistake {
-+  noticed: boolean;
-+}
-+
-+function tryGroup(group: BlindSpotSubject, refusals: SayingSubject['fixtures']): Tried[] {
-+  // The recorded errors of every operation show the form of an error, so saying has them all.
-+  const forSaying = (one: BlindSpotSubject): BlindSpotSubject => ({
-+    ...one,
-+    fixtures: [...new Set([...one.fixtures, ...refusals])],
-+    notHeld: group.notHeld,
-+  });
-+  const sites = new Map<string, Mistake>();
-+  const seen = (one: Mistake) => sites.set(JSON.stringify(one), one);
-+  const errors = new Map<string, { operation: string; error: WireError }>();
-+  const read = (operation: string, error: WireError) =>
-+    errors.set(`${operation} ${errorKey(error)}`, { operation, error });
-+
-+  const plain = between(group, null, seen, read);
-+  // Without the errors other things are wrong ("has no error"), and those are not a mistake's doing.
-+  const valuesOnly = (one: BlindSpotSubject): SayingSubject => ({ ...forSaying(one), errors: [] });
-+  const before = new Set([
-+    ...hearingProblems(plain),
-+    ...sayingProblems(forSaying(plain)),
-+    ...sayingProblems(valuesOnly(plain)),
-+  ]);
-+  // What a record holds is read, whether a speaker says it or not.
-+  for (const fixture of group.fixtures) {
-+    const { operation, ctx, input, response } = fixture;
-+    const wired = group.kit.operations.get(operation);
-+    if (!response || !wired || !isRefusal(fixture)) continue;
-+    const result = wired.parse(ctx, structuredClone(input), response);
-+    const all = result.ok ? errorsIn(result.value) : [result.error];
-+    for (const error of all) read(operation, error as unknown as WireError);
-+  }
-+  for (const { operation, error } of errors.values()) {
-+    for (const member of ERROR_MEMBERS.filter((one) => canHave(error, one))) {
-+      const path = `${error.code}.${member}`;
-+      seen({ operation, where: 'error', path, kind: member, error: errorKey(error) });
-+    }
-+  }
-+
-+  const isNew = (problems: readonly string[]) => problems.some((one) => !before.has(one));
-+  return [...sites.values()].map((mistake): Tried => {
-+    const spoiled = between(group, mistake, seen);
-+    const noticed =
-+      (mistake.where === 'request' && isNew(hearingProblems(spoiled))) ||
-+      // Only a mistake in an error shows at the errors alone; the others are not paid for with them.
-+      isNew(sayingProblems((mistake.where === 'error' ? forSaying : valuesOnly)(spoiled)));
-+    return { ...mistake, noticed };
-+  });
-+}
-+
-+// ---------- what nobody probed ----------
-+
-+const isHeld = (value: unknown): boolean =>
-+  !(value === null || value === 0 || value === '' || (Array.isArray(value) && value.length === 0));
-+
-+/** Each member of a value, and whether it holds something. An error's members are for `errors`. */
-+function* members(value: unknown, path: string): Generator<[path: string, held: boolean]> {
-+  if (path !== '' || value !== null) yield [path, isHeld(value)];
-+  if (Array.isArray(value)) {
-+    for (const part of value) yield* members(part, `${path}[]`);
-+  } else if (isObject(value) && !('class' in value && 'outcome' in value)) {
-+    for (const [name, part] of Object.entries(value)) {
-+      yield* members(part, [path, name].filter(Boolean).join('.'));
-+    }
-+  }
-+}
-+
-+function* unprobed(subject: SayingSubject): Generator<string> {
-+  for (const operation of subject.kit.operations.keys()) {
-+    const values = [
-+      ...subject.fixtures
-+        .filter((one) => one.operation === operation && one.response && !isRefusal(one))
-+        .map(({ value }) => value),
-+      ...subject.given
-+        .filter((one) => one.operation === operation)
-+        .map(({ value, reads }) => (reads === undefined ? value : reads)),
-+    ];
-+    if (values.length === 0 || !firstBuild(subject, operation)) {
-+      yield `${operation}: nobody probed it: it needs a build, and an answer or a \`given\` value`;
-+      continue;
-+    }
-+    const held = new Map<string, boolean>();
-+    for (const value of values) {
-+      for (const [path, is] of members(asJson(value ?? null), '')) {
-+        held.set(path, is || held.get(path) === true);
-+      }
-+    }
-+    const lost = Object.hasOwn(subject.lost, operation) ? (subject.lost[operation] ?? []) : [];
-+    for (const [path, is] of held) {
-+      if (is || lost.includes(path)) continue;
-+      yield `${operation}: nobody probed "${path || 'the value'}": every answer and every \`given\` has it as null, 0 or empty`;
-+    }
-+  }
-+}
-+
-+// ---------- the whole ----------
-+
-+export function blindSpotReport(subject: BlindSpotSubject): BlindSpotReport {
-+  const problems: string[] = [];
-+  const tried = new Map<string, number>();
-+  const count = (key: string) => tried.set(key, (tried.get(key) ?? 0) + 1);
-+  const refusals = subject.fixtures.filter((one) => one.response !== null && isRefusal(one));
-+  const all = groupsOf(subject).flatMap((operations) =>
-+    tryGroup(
-+      subjectOf(subject, operations),
-+      refusals.filter((one) => !Object.hasOwn(subject.notHeld, one.name)),
-+    ),
-+  );
-+
-+  const listed = new Map<string, Tried[]>();
-+  for (const [operation, entries] of Object.entries(subject.unread)) {
-+    if (!subject.kit.operations.has(operation)) {
-+      problems.push(`unread: ${operation} is no operation`);
-+      continue;
-+    }
-+    for (const { path, reason } of entries) {
-+      if (!reason.trim()) problems.push(`unread: ${operation} "${path}" has no reason`);
-+      listed.set(`${operation} ${path}`, []);
-+    }
-+  }
-+  for (const one of all) {
-+    const { operation, where, path, kind, noticed } = one;
-+    count(operation);
-+    if (where === 'error') count(`${operation} error ${path.slice(0, path.lastIndexOf('.'))}`);
-+    const entry = listed.get(`${operation} ${where}.${path}`);
-+    if (entry) entry.push(one);
-+    else if (!noticed) {
-+      problems.push(`${operation}, ${where}: ${path}, ${kind}: nobody notices it`);
-+    }
-+  }
-+  for (const [key, its] of listed) {
-+    if (its.length === 0) problems.push(`unread: ${key} fits no member`);
-+    else if (its.every(({ noticed }) => noticed)) {
-+      problems.push(`unread: ${key} is noticed all the same`);
-+    }
-+  }
-+  for (const operation of subject.kit.operations.keys()) {
-+    if (!tried.has(operation)) problems.push(`${operation}: no mistake was tried`);
-+  }
-+  problems.push(...unprobed(subject));
-+  return { problems: [...new Set(problems)], tried };
-+}
-+
-+/** One sentence for each: operation, where (request, answer, error), path, which mistake. None: every mistake is noticed or listed. */
-+export function blindSpots(subject: BlindSpotSubject): string[] {
-+  return blindSpotReport(subject).problems;
-+}
-diff --git a/packages/server/test/advertising/platforms/shared/check/request.ts b/packages/server/test/advertising/platforms/shared/check/request.ts
-index 823bb63d8..828b8e752 100644
---- a/packages/server/test/advertising/platforms/shared/check/request.ts
-+++ b/packages/server/test/advertising/platforms/shared/check/request.ts
-@@ -8,13 +8,13 @@ import { type Branch, isBranch, isObject, textsOf, valuesAt, wholesOf } from './
+@@ -13,10 +13,12 @@
+ //
+ // Two things it cannot see: a `findByMarker` that no longer compares (the marker does not leave: the fault
+ // `marker_not_compared` of TADRS07b), and whose object an exchanged id is (a world with two tenants:
+-// TADRS06b and KAD27). A body that is neither JSON, a form nor CSV (a file of bytes) is not spoiled.
++// TADRS06b and KAD27). A body that is neither JSON, a form nor CSV (a file of bytes) is not spoiled. A next
++// page the answer tells by a count alone (page 2 of 3) has no cursor to drop: there the renames count.
+ import { parse } from 'csv-parse/sync';
+ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+ import type {
++  WireContext,
+   WireError,
+   WireRequest,
+   WireResponse,
+@@ -39,7 +41,15 @@ export interface BlindSpotReport {
+   tried: ReadonlyMap<string, number>;
+ }
  
- type Reviver = Parameters<typeof JSON.parse>[1];
- /** Node has it; the library types do not know it yet. */
--const { rawJSON, isRawJSON } = JSON as unknown as {
-+export const { rawJSON, isRawJSON } = JSON as unknown as {
-   rawJSON(text: string): unknown;
-   isRawJSON(value: unknown): boolean;
+-type Kind = 'renamed' | 'times 10' | 'times 100' | 'next page dropped' | 'id exchanged';
++type Kind =
++  | 'renamed'
++  | 'times 10'
++  | 'times 100'
++  | 'next page dropped'
++  | 'id exchanged'
++  /** The second id of one text (`customers/1/campaigns/2`), and so on. */
++  | `id ${number} exchanged`
++  | 'id in the name exchanged';
+ 
+ /** What the texts of one exchange are compared with. */
+ interface Refs {
+@@ -59,25 +69,75 @@ const numbersIn = (value: unknown): number[] => {
+   return typeof value === 'number' && value !== 0 ? [value] : [];
  };
  
- /** The value of a JSON text, each whole number too long for JavaScript as `long` makes it; else undefined. */
--function parsed(text: string, long: (digits: string) => unknown): unknown {
-+export function parsed(text: string, long: (digits: string) => unknown): unknown {
-   const exact = (_key: string, value: unknown, { source }: { source?: string }) =>
-     Number.isInteger(value) && !Number.isSafeInteger(value) ? long(String(source)) : value;
-   try {
-diff --git a/packages/server/test/advertising/platforms/shared/toy/kit.ts b/packages/server/test/advertising/platforms/shared/toy/kit.ts
-index 7be984f9a..38a4b821f 100644
---- a/packages/server/test/advertising/platforms/shared/toy/kit.ts
-+++ b/packages/server/test/advertising/platforms/shared/toy/kit.ts
-@@ -1,6 +1,7 @@
- // The toy as a binding would hand it over, and what the speaker's check needs to know of it.
- import { createHash } from 'node:crypto';
- import type { WireContext } from '../../../../../src/advertising/transport/wire-types.ts';
-+import type { BlindSpotSubject } from '../blind-spots.ts';
- import { type FixtureSource, readFixtures } from '../fixtures.ts';
- import type { SpeakerKit } from '../kit.ts';
- import type { AccountFacts, SpeakerLook } from '../speaker.ts';
-@@ -228,3 +229,14 @@ export const toySaying = (): SayingSubject => ({
-     tooMany('readFigures', 60_000),
-   ],
- });
+-function refsOf(digits: number, ...of: unknown[]): Refs {
++const hasDigit = (text: string): boolean => /\d/.test(text);
 +
-+/** What of the toy's answers nothing reads. */
-+export const toyBlindSpots = (): BlindSpotSubject => ({
-+  ...toySaying(),
-+  unread: {
-+    getObject: [{ path: 'answer.body.currency', reason: "the wire takes the account's currency" }],
-+    'toyAds.extra': [
-+      { path: 'answer.body.currency', reason: 'a balance is read in the currency of the account' },
-+    ],
-+  },
-+});
++/** The ids of a text one by one: `customers/1/campaigns/2` has two, an instant or an address is one whole. */
++function idsOf(text: string): string[] {
++  const parts = /^\d{4}-\d\d-\d\dT/.test(text) ? [] : wholesOf(text).slice(1).filter(hasDigit);
++  return parts.length > 0 ? parts : [text];
++}
++
++/** What of a cursor may be the platform's own: our wires wrap it (`manual:2`), Google's in base64. */
++function partsOfCursor(cursor: string): string[] {
++  const inside = Buffer.from(cursor, 'base64url').toString();
++  return [cursor, ...(/^[ -~]+$/.test(inside) ? [inside] : [])]
++    .flatMap((text) => [
++      ...text.split(/[^A-Za-z0-9-]+/),
++      ...[...text.matchAll(/[.:]/g)].map(({ index }) => text.slice(index + 1)),
++    ])
++    .filter(hasDigit);
++}
++
++function refsOf({ currencyDigits, ...ctx }: WireContext, ...of: unknown[]): Refs {
+   const amounts = new Set<string>();
+   for (const number of numbersIn(of)) {
+     for (const form of formsOf(String(number), { timeZone: 'UTC' })) amounts.add(form);
+     // Millionths of the unit, as some platforms write money.
+-    amounts.add(String(number * 10 ** (6 - digits)));
++    amounts.add(String(number * 10 ** (6 - currencyDigits)));
+   }
+-  const ids = new Set(
+-    textsOf(of)
+-      .flatMap(wholesOf)
+-      .filter((one) => /\d/.test(one) && !/\s/.test(one)),
+-  );
+-  const cursors = new Set(
+-    of.flatMap((one) => {
+-      if (!isObject(one)) return [];
+-      return [one.cursor, one.nextCursor].filter((x): x is string => typeof x === 'string');
+-    }),
++  const cursorsOf = (one: unknown): string[] =>
++    isObject(one)
++      ? [one.cursor, one.nextCursor].filter((x): x is string => typeof x === 'string')
++      : [];
++  const whole = of.flatMap(cursorsOf);
++  const others = of.map((one) =>
++    isObject(one) ? { ...one, cursor: null, nextCursor: null } : one,
+   );
+-  return { amounts, ids, cursors };
++  // A part that is also something else (the account whose turn it is) says nothing of the page.
++  const elsewhere = new Set(textsOf([...others, ctx]).flatMap(wholesOf));
++  const parts = whole.flatMap(partsOfCursor).filter((part) => !elsewhere.has(part));
++  const ids = [...textsOf([...of, ctx]).flatMap(idsOf), ...parts];
++  return {
++    amounts,
++    ids: new Set(ids.filter((one) => hasDigit(one) && !/\s/.test(one))),
++    cursors: new Set([...whole, ...parts]),
++  };
++}
++
++/**
++ * Every id that stands in a text, the longest at each place, also between words (`act_1`, Google's
++ * queries); there one or two characters are no evidence.
++ */
++function idsIn(text: string, ids: ReadonlySet<string>): { at: number; id: string }[] {
++  if (ids.has(text)) return [{ at: 0, id: text }];
++  const wholes = new Set(wholesOf(text));
++  const words = [...text.matchAll(/[A-Za-z0-9]+/g)].map((word) => ({
++    at: word.index,
++    end: word.index + word[0].length,
++  }));
++  const found: { at: number; id: string }[] = [];
++  let free = 0;
++  for (const [first, { at }] of words.entries()) {
++    if (at < free) continue;
++    const id = words
++      .slice(first, first + 8)
++      .map(({ end }) => text.slice(at, end))
++      .findLast((one) => ids.has(one) && (one.length > 2 || wholes.has(one)));
++    if (id === undefined) continue;
++    found.push({ at, id });
++    free = at + id.length;
++  }
++  return found;
+ }
+ 
+ /** Another id of the same form: each digit one further, and none becomes a leading zero. */
+@@ -99,16 +159,16 @@ function leaf(value: unknown, path: string, refs: Refs, spoil: Spoil): unknown {
+   if (refs.amounts.has(text) && Number.isFinite(Number(text)) && Number(text) !== 0) {
+     for (const factor of [10, 100] as const) {
+       if (!spoil(path, `times ${factor}`)) continue;
+-      out = typeof value === 'number' ? value * factor : times(text, factor);
++      if (typeof value === 'number') out = value * factor;
++      else out = raw ? rawJSON(times(text, factor)) : times(text, factor);
+     }
+   }
+-  const id = wholesOf(text).find((one) => refs.ids.has(one));
+   // A number that is an amount is not also taken for an id.
+-  if (id !== undefined && !(typeof value === 'number' && refs.amounts.has(text))) {
+-    if (spoil(path, 'id exchanged')) {
+-      const next = text.replace(id, () => otherId(id));
+-      out = raw ? rawJSON(next) : typeof value === 'number' ? Number(next) : next;
+-    }
++  if (typeof value === 'number' && refs.amounts.has(text)) return out;
++  for (const [nth, { at, id }] of idsIn(text, refs.ids).entries()) {
++    if (!spoil(path, nth === 0 ? 'id exchanged' : `id ${nth + 1} exchanged`)) continue;
++    const next = `${text.slice(0, at)}${otherId(id)}${text.slice(at + id.length)}`;
++    out = raw ? rawJSON(next) : typeof value === 'number' ? Number(next) : next;
+   }
+   return out;
+ }
+@@ -126,20 +186,51 @@ function inJson(value: unknown, path: string, refs: Refs, spoil: Spoil): unknown
+     Object.entries(value).map(([name, part]) => {
+       // A name that holds data (an id as a member) counts as one member.
+       const here = `${path}.${/^\d+$|^act_\d+$|^urn:/.test(name) ? '<id>' : name}`;
+-      const renamed = spoil(here, 'renamed');
++      let newName = spoil(here, 'renamed') ? `${name}${SUFFIX}` : name;
++      const [named] = idsIn(name, refs.ids);
++      if (named && spoil(here, 'id in the name exchanged')) {
++        newName = name.replace(named.id, () => otherId(named.id));
++      }
+       const out = inJson(part, here, refs, spoil);
+-      return [renamed ? `${name}${SUFFIX}` : name, out === GONE ? null : out];
++      return [newName, out === GONE ? null : out];
+     }),
+   );
+ }
+ 
++/** A text in place of another in an address: encoded where that one was, or where it must be. */
++function asWritten(text: string, before: string): string {
++  if (text === decodeURIComponent(before)) return before;
++  return before.includes('%') || /[^\w.,:~-]/.test(text) ? encodeURIComponent(text) : text;
++}
++
++const RECORD = /^(List)?\(/;
++/**
++ * LinkedIn's records, (year:2026,month:1,day:5) and List(a,b), as they are written: their signs stand bare
++ * and what is between them is encoded, so a record that was encoded whole would be refused for that alone.
++ */
++function inRecord(written: string, path: string, refs: Refs, spoil: Spoil): string {
++  let here = path;
++  return written.replace(/([^(),:]+)(:?)/g, (all, atom: string, colon: string) => {
++    if (colon) {
++      here = `${path}.${atom}`;
++      return spoil(here, 'renamed') ? `${atom}${SUFFIX}:` : all;
++    }
++    if (atom === 'List') return all;
++    const text = decodeURIComponent(atom);
++    const out = leaf(text, here, refs, spoil);
++    if (out === GONE) return '';
++    return asWritten(String(out), atom);
++  });
++}
++
+ /** A query or a form body: names, texts, and the JSON and records that stand in a text. */
+ function inQuery(query: string, place: string, refs: Refs, spoil: Spoil): string {
+   return query
+     .split('&')
+     .flatMap((part) => {
+       const [name = ''] = part.split('=', 1);
+-      const value = decodeURIComponent(part.slice(name.length + 1).replaceAll('+', ' '));
++      const written = part.slice(name.length + 1);
++      const value = decodeURIComponent(written.replaceAll('+', ' '));
+       const here = `${place}.${decodeURIComponent(name)}`;
+       let changed = false;
+       const marked: Spoil = (path, kind) => {
+@@ -147,21 +238,15 @@ function inQuery(query: string, place: string, refs: Refs, spoil: Spoil): string
+         changed ||= make;
+         return make;
+       };
+-      const renamed = marked(here, 'renamed');
+-      let out: unknown = value;
++      const newName = marked(here, 'renamed') ? `${name}${SUFFIX}` : name;
++      if (RECORD.test(written)) return [`${newName}=${inRecord(written, here, refs, marked)}`];
+       const inner = /^[[{]/.test(value) ? parsed(value, rawJSON) : undefined;
+-      if (inner !== undefined) out = JSON.stringify(inJson(inner, here, refs, marked));
+-      else if (/^(List)?\(/.test(value)) {
+-        // LinkedIn's records: (year:2026,month:1,day:5).
+-        out = value.replace(/(\w+)(:)(?=[^,()]*[,)(])/g, (all, key: string) =>
+-          marked(`${here}.${key}`, 'renamed') ? `${key}${SUFFIX}:` : all,
+-        );
+-        out = leaf(out, here, refs, marked);
+-      } else out = leaf(value, here, refs, marked);
++      const out =
++        inner === undefined
++          ? leaf(value, here, refs, marked)
++          : JSON.stringify(inJson(inner, here, refs, marked));
+       if (out === GONE) return [];
+-      if (!changed) return [part];
+-      const newName = renamed ? `${name}${SUFFIX}` : name;
+-      return [`${newName}=${encodeURIComponent(String(out))}`];
++      return changed ? [`${newName}=${asWritten(String(out), written)}`] : [part];
+     })
+     .join('&');
+ }
+@@ -172,8 +257,9 @@ function inRequest(request: WireRequest, refs: Refs, spoil: Spoil): WireRequest
+   const parts = path.split('/').map((part, at) => {
+     const here = `path.${at}`;
+     if (spoil(here, 'renamed')) return `${part}${SUFFIX}`;
++    if (RECORD.test(part)) return inRecord(part, here, refs, spoil);
+     const out = leaf(decodeURIComponent(part), here, refs, spoil);
+-    return out === GONE ? '' : out === decodeURIComponent(part) ? part : String(out);
++    return out === GONE ? '' : asWritten(String(out), part);
+   });
+   const query = rest.length > 0 ? inQuery(rest.join('?'), 'query', refs, spoil) : '';
+   const headers = Object.fromEntries(
+@@ -286,14 +372,18 @@ const errorKey = ({
+   retryAfterMs,
+ }: Partial<WireError>): string => JSON.stringify([code, kind, outcome, field, retryAfterMs]);
+ 
+-function wrongError(error: WireError, member: ErrorMember): WireError {
++const isError = (x: unknown): boolean => isObject(x) && 'class' in x && 'outcome' in x;
++
++/** `isTheirs`: the message is the platform's; one of the wire's own may be any text, but not none. */
++function wrongError(error: WireError, member: ErrorMember, isTheirs: boolean): WireError {
+   if (member === 'class') {
+     return { ...error, class: error.class === 'invalid' ? 'unknown' : 'invalid' };
+   }
+   if (member === 'outcome') {
+     return { ...error, outcome: error.outcome === 'unknown' ? 'not_applied' : 'unknown' };
+   }
+-  if (member === 'message') return { ...error, message: '' };
++  if (member === 'message')
++    return { ...error, message: isTheirs ? `${error.message}${SUFFIX}` : '' };
+   if (member === 'field') return { ...error, field: `${error.field}${SUFFIX}` };
+   return { ...error, retryAfterMs: (error.retryAfterMs ?? 0) * 10 };
+ }
+@@ -343,6 +433,9 @@ export function subjectOf<Subject extends SayingSubject>(
+     given: subject.given.filter(({ operation }) => names.has(operation)),
+     lost: ofKeys(subject.lost),
+     errors: subject.errors.filter(({ operation }) => names.has(operation)),
++    ...('unread' in subject
++      ? { unread: ofKeys((subject as unknown as BlindSpotSubject).unread) }
++      : {}),
+   };
+ }
+ 
+@@ -382,9 +475,14 @@ function between(
+     build(ctx, input) {
+       const request = good.build(ctx, input);
+       const given = asJson(input) as Branch;
+-      const about = { operation, name: '', ctx };
+-      const { wanted } = expectedOf(about, given, subject);
+-      const refs = refsOf(ctx.currencyDigits, given, wanted, ctx);
++      // Which fixture this is nobody says here, so rules for one fixture alone count for each.
++      const names = Object.keys(subject.lists.changed).filter((key) =>
++        key.startsWith(`${operation}/`),
++      );
++      const wanted = ['', ...names].map(
++        (name) => expectedOf({ operation, name, ctx }, given, subject).wanted,
++      );
++      const refs = refsOf(ctx, given, ...wanted);
+       let changed = false;
+       const spoil = spoilAt(operation, 'request');
+       const out = inRequest(request, refs, (path, kind) => {
+@@ -398,7 +496,7 @@ function between(
+     parse(ctx, input, response) {
+       let answer = response;
+       if (said.has(response) && response.status < 400) {
+-        const refs = refsOf(ctx.currencyDigits, asJson(input), asJson(said.get(response)), ctx);
++        const refs = refsOf(ctx, asJson(input), asJson(said.get(response)));
+         answer = inAnswer(response, refs, spoilAt(operation, 'answer'));
+       }
+       const result = good.parse(ctx, input, answer);
+@@ -409,18 +507,20 @@ function between(
+           mistake?.where === 'error' &&
+           mistake.operation === operation &&
+           mistake.error === errorKey(error);
+-        return isIt ? wrongError(error, mistake.kind as ErrorMember) : error;
++        if (!isIt) return error;
++        const words = JSON.stringify(error.message).slice(1, -1);
++        const isTheirs = new TextDecoder().decode(response.body).includes(words);
++        return wrongError(error, mistake.kind as ErrorMember, isTheirs);
+       };
+       if (!result.ok) return { ok: false, error: misread(result.error) };
+-      if (errorsIn(result.value).length === 0) return result;
+-      const entries = result.value as readonly Branch[];
+-      return {
+-        ok: true,
+-        value: entries.map((one) => ({
+-          ...one,
+-          error: misread(one.error as unknown as WireError),
+-        })),
+-      };
++      // A batch has an error for each entry that failed, be it one or all.
++      if (!Array.isArray(result.value)) return result;
++      const entries = result.value.map((one: unknown) =>
++        isObject(one) && isError(one.error)
++          ? { ...one, error: misread(one.error as unknown as WireError) }
++          : one,
++      );
++      return { ok: true, value: entries };
+     },
+   });
+   return {
+@@ -508,7 +608,7 @@ function* members(value: unknown, path: string): Generator<[path: string, held:
+   if (path !== '' || value !== null) yield [path, isHeld(value)];
+   if (Array.isArray(value)) {
+     for (const part of value) yield* members(part, `${path}[]`);
+-  } else if (isObject(value) && !('class' in value && 'outcome' in value)) {
++  } else if (isObject(value) && !isError(value)) {
+     for (const [name, part] of Object.entries(value)) {
+       yield* members(part, [path, name].filter(Boolean).join('.'));
+     }
+@@ -520,6 +620,8 @@ function* unprobed(subject: SayingSubject): Generator<string> {
+     const values = [
+       ...subject.fixtures
+         .filter((one) => one.operation === operation && one.response && !isRefusal(one))
++        // Nobody compares what is not held.
++        .filter(({ name }) => !Object.hasOwn(subject.notHeld, name))
+         .map(({ value }) => value),
+       ...subject.given
+         .filter((one) => one.operation === operation)
