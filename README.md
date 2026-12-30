@@ -1181,6 +1181,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 1. Pull request 316, TSHO18, chain c. Deploy: nothing
 2. Pull request 319, bundle 15 (TUP5, TSHO18, repairs 21 and 22), chain a. Deploy: tenant migration 4700 and platform migration 4701 before the new code, both additive; no variable, no start-up check, no online step
+3. Pull request 320, TPO11, chain c. Deploy: nothing
 
 ## Who builds what
 
@@ -1250,7 +1251,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 - a: last heard from 2026-12-30T12:11Z, orders read 1159 of 1159; 25 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1159; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-30T11:28Z, orders read 1155 of 1159; 12 places
+- c: last heard from 2026-12-30T12:15Z, orders read 1155 of 1159; 12 places
 - d: last heard from 2026-12-30T11:41Z, orders read 1158 of 1159; 14 places
 - e: last heard from 2026-12-25T16:42Z, orders read 944 of 1159; marked away until 2026-12-31T21:00Z; 26 places
 - f: last heard from 2026-12-26T21:11Z, orders read 992 of 1159; 27 places
