@@ -1075,6 +1075,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 1. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
 2. Pull request 295, TUI05, chain a. Deploy: no migration, no online step, no new variable; after the deploy set MIN_CLIENT_BUILD of the client to the new build's id and redeploy the client once (blocks list, board, chart, figure are version 2; HUMAN_TODO 5.TUI05-1)
+3. Pull request 300, T20D, chain a. Deploy: migration tenant 2001 (additive); no variable, no start-up check, no online step
 
 ## Who builds what
 
@@ -1144,7 +1145,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-30T02:10Z, orders read 1049 of 1053; 25 places
+- a: last heard from 2026-12-30T03:04Z, orders read 1049 of 1053; 25 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1053; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-30T02:17Z, orders read 1051 of 1053; 12 places
 - d: last heard from 2026-12-30T02:23Z, orders read 1053 of 1053; 14 places
