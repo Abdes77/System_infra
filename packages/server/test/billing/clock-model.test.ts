@@ -234,13 +234,14 @@ const leftAgain = (w: World) => {
   );
 };
 
-/** Stripe gave up on `sub`, and the workspace runs on another one that was paid: its status owes nothing. */
+/** Stripe gave up on `sub`, and the workspace runs on another it bought and paid: its status owes nothing. */
 const leftBehind = (w: World, sub: Sub) =>
   sub.status === 'unpaid' &&
   ownOf(w).some(
     (s) =>
       s.id !== sub.id &&
       RUNS_ON.includes(s.status) &&
+      (s.metadata.tenantId || s.metadata.signupId) &&
       s.invoices.some((i) => i.status === 'paid' && i.total > 0),
   );
 

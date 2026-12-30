@@ -595,7 +595,9 @@ at one written off, at a failed payment that is not owed any more, when a subscr
 - one of them was written off ("uncollectible"). Only one that staff forgave by hand is no debt (Stripe then gives the reason
   `user_forgiven`), however long ago it was: forgive it in Stripe, or have it paid;
 - the subscription is `unpaid` or `past_due`, and its newest invoice is a draft: finalize it, then pay or void it. When the
-  workspace bought another subscription since and paid it, the draft of the `unpaid` one holds nothing up; an open invoice of it does;
+  workspace bought another subscription since and paid it, the draft of the `unpaid` one holds nothing up; an open invoice of it does.
+  A subscription that staff made by hand in Stripe does not count as bought: when it really takes the place of the old one,
+  cancel the old one in Stripe or void its draft;
 - the payment was a one-off invoice, which belongs to no subscription: it settles nothing by itself. Void what it stands for, or
   mark that invoice as paid;
 - the workspace has more than one subscription (staff made one in Stripe beside the one it bought; it may belong to another

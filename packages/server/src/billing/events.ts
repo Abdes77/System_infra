@@ -112,8 +112,9 @@
 //   debt         an own subscription's invoice that is open and was tried, or is past its due date; or one
 //                written off for any reason but `user_forgiven`; or, while the subscription is overdue, its
 //                newest one still being a draft (Stripe leaves those of an `unpaid` one so). Not that draft
-//                once the workspace runs on another subscription that was paid (`isLeftBehind`): nobody will
-//                be asked to pay it, and only staff could end the clock. An open one is owed all the same.
+//                once the workspace runs on another subscription that was bought for it and paid
+//                (`isLeftBehind`): nobody will be asked to pay it, and only staff could end the clock. An
+//                open one is owed all the same.
 //   the end      settles nothing: a debt of a subscription that ended counts, and starts the clock, until
 //                the workspace came back: until it runs on one that was paid.
 //   never began  a subscription whose first payment never came (`incomplete`) is no own one: a declined
@@ -905,7 +906,9 @@ async function cameBack(deps: BillingDeps, live: Stripe.Subscription[]): Promise
 
 /**
  * Whether the workspace no longer runs on a subscription of its own that has not ended: Stripe gave up on
- * charging it (`unpaid`, `paused`), and the workspace runs on another one that was paid.
+ * charging it (`unpaid`, `paused`), and the workspace runs on another one that was bought for it and paid.
+ * One that staff made by hand is meant to charge beside the workspace's own (`secondInEvent`), so it takes
+ * the place of none: else a workspace whose own one is never charged again would stay open.
  */
 const isLeftBehind = async (
   deps: BillingDeps,
@@ -915,7 +918,7 @@ const isLeftBehind = async (
   !isCurrent(sub) &&
   (await cameBack(
     deps,
-    live.filter((other) => other.id !== sub.id && isCurrent(other)),
+    live.filter((other) => other.id !== sub.id && isCurrent(other) && !madeByStaff(other)),
   ));
 
 /**

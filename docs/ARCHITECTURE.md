@@ -3548,7 +3548,7 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   failed payment is owed there (`failureOwed`), and it is cleared only by proof that nothing is owed
   (`nothingOwed`): no invoice of the workspace's own subscriptions is open after an attempt or past its
   due date, none was written off by Stripe itself, and none that is overdue has a draft as its newest
-  invoice (but for an `unpaid` one the workspace left behind: it runs on another that was paid). The table of the rules is in `docs/DECISIONS.md`, "Chain F repairs 24", with the lines "TUI08
+  invoice (but for an `unpaid` one the workspace left behind: it runs on another that it bought and that was paid). The table of the rules is in `docs/DECISIONS.md`, "Chain F repairs 24", with the lines "TUI08
   merge (29 December 2026)". Own is a subscription with a row here; the first row is made only for one
   that runs and names the workspace in its metadata, while the workspace runs on no other; an invoice
   without a subscription is none of the clock's. The clock is written over the state that was read

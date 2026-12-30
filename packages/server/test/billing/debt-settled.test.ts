@@ -570,6 +570,19 @@ describe('the workspace runs on more than one subscription', () => {
     expect(await clockOf(tenantId)).toBeNull();
   });
 
+  it('the one it bought is unpaid with a draft, and only the one beside is paid: the clock stays', async () => {
+    const { tenantId, owed, since, sub, beside, theirs, ...of } = await besideOverdue(true);
+    const draft = await invoice({ tenantId, sub, ...of }, { status: 'draft' });
+    says(sub, 'unpaid').latest_invoice = draft;
+    expect(await rig.post(pay(await invoice(theirs, {}, beside), -30))).toBe(200);
+    expect(await rig.post(pay(owed, -20))).toBe(200);
+    expect(await clockOf(tenantId)).toEqual(since);
+    // Staff void the draft, since the one they made takes its place.
+    Object.assign(invoiceAt(draft), { status: 'void' });
+    expect(await rig.post(eventOf(draft, 'voided', -10))).toBe(200);
+    expect(await clockOf(tenantId)).toBeNull();
+  });
+
   it('the one beside has ended with a debt: that holds up no payment of the one it runs on', async () => {
     const { tenantId, owed, beside, theirs } = await besideOverdue(false);
     await invoice(theirs, {}, beside);

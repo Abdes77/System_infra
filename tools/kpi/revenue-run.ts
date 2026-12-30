@@ -69,7 +69,8 @@ export function cutting(platform: PlatformApi, write: number, isAfter: boolean) 
     billing_event_begin: (id, token) => cut(() => platform.billing_event_begin(id, token)),
     billing_event_finish: (id, token) => cut(() => platform.billing_event_finish(id, token)),
     billing_event_applied: (id, about) => cut(() => platform.billing_event_applied(id, about)),
-    billing_event_done: (id, note) => cut(() => platform.billing_event_done(id, note)),
+    billing_event_done: (id, token, note) =>
+      cut(() => platform.billing_event_done(id, token, note)),
     billing_subscription_save: (row, how) =>
       cut(() => platform.billing_subscription_save(row, how)),
     billing_clock_save: (...args) => cut(() => platform.billing_clock_save(...args)),
