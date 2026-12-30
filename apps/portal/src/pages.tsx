@@ -12,6 +12,7 @@ import {
   RuntimeShell,
   useRuntime,
 } from '@erp/runtime';
+import { useIsMobile, useSidebar } from '@erp/ui';
 import {
   Link,
   type RouterState,
@@ -36,7 +37,7 @@ import { Waiting } from './views/root';
 
 export { dropNavigation, landingPage, loadPageBehind } from './page-client';
 
-/** The bar holds the menu on every device. */
+/** The menu stands at the side navigation's place on every device: the bar, on a phone its sheet. */
 const NAVIGATION = { desktop: 'side', mobile: 'side' } as const;
 
 /**
@@ -91,6 +92,7 @@ export interface PortalPagesProps {
 export function PortalPages({ person, config, children }: PortalPagesProps) {
   const { t } = useTranslation(['portal', 'common', 'shell']);
   const router = useRouter();
+  const phone = useIsMobile();
   const { href, navigate } = useShownPage();
   const [client] = useState(() => runtimeClient(person));
   useEffect(() => tellRuntime(client, person), [client, person]);
@@ -111,6 +113,7 @@ export function PortalPages({ person, config, children }: PortalPagesProps) {
   if (leadsOn && !drawn.current) return <Waiting />;
 
   const { name, email } = person.portalUser;
+  const hasMenu = config.navigation.length > 0;
   return (
     <AppRuntime
       config={config}
@@ -122,10 +125,11 @@ export function PortalPages({ person, config, children }: PortalPagesProps) {
     >
       <div
         // Without a menu there is no empty one for a screen reader to find.
-        className={`contents ${config.navigation.length > 0 ? '' : '[&_[data-slot=top-nav]]:hidden'}`}
+        className={`contents ${hasMenu ? '' : '[&_[data-slot=top-nav]]:hidden'}`}
       >
         <RuntimeShell
-          layout="topbar"
+          // On a phone the menu folds into a sheet: beside a long title the bar has no room for it.
+          layout={phone && hasMenu ? 'sidebar' : 'topbar'}
           navigation={NAVIGATION}
           toggleLabel={t('shell:toggleSidebar')}
           sidebarTitle={t('common:sidebarTitle')}
@@ -159,11 +163,14 @@ export function PortalPages({ person, config, children }: PortalPagesProps) {
 function Brand() {
   const { i18n } = useTranslation();
   const portal = usePortal();
+  const { setOpenMobile } = useSidebar();
   if (!portal) return null;
   return (
     <Link
       to="/"
-      className="flex min-h-11 min-w-0 items-center gap-2 rounded-md px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      // It stands in the phone's sheet too, which goes with the press.
+      onClick={() => setOpenMobile(false)}
+      className="flex min-h-11 min-w-0 items-center gap-2 rounded-md px-2 outline-none md:max-w-80 focus-visible:ring-2 focus-visible:ring-ring"
     >
       <PortalLogo alt="" className="h-6 w-auto max-w-32 shrink-0 object-contain" />
       <span className="truncate font-semibold">{portalTitle(portal, i18n.language)}</span>

@@ -251,6 +251,42 @@ describe('the frame', () => {
   });
 });
 
+describe('the frame on a phone', () => {
+  const wide = window.innerWidth;
+  const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]');
+  const trigger = () => document.querySelector<HTMLElement>('[data-slot="sidebar-trigger"]');
+  const inSheet = (label: string) =>
+    [...(sheet()?.querySelectorAll('a') ?? [])].find((a) => a.textContent === label);
+  beforeEach(() => {
+    window.innerWidth = 360;
+  });
+  afterEach(() => {
+    window.innerWidth = wide;
+  });
+
+  it('has the menu in a sheet, which goes with a press on an entry or on the title', async () => {
+    await mountPortal(`/p/${HOME}`);
+    expect(menu()).toEqual([]);
+    await act(async () => trigger()?.click());
+    await act(async () => inSheet('New quote')?.click());
+    await until(() => heading() === 'New quote');
+    expect(address()).toBe(`/p/${NEW}`);
+    await until(() => sheet() === null);
+    await act(async () => trigger()?.click());
+    await act(async () => inSheet('Acme Trading')?.click());
+    await until(() => heading() === 'Quotes');
+    await until(() => sheet() === null);
+  });
+
+  it('has no button for a menu that is not there', async () => {
+    server.config = () => answer(configOf());
+    await mountPortal('/');
+    expect(heading()).toBe('Hello, Anna Alpha');
+    expect(trigger()).toBeNull();
+    expect(document.querySelector('[data-slot="user-menu"]')).not.toBeNull();
+  });
+});
+
 describe('the page a person lands on', () => {
   it.each<[string, () => ResolvedConfig, string]>([
     [

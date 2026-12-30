@@ -212,7 +212,9 @@ test('20 changes of page never leave the content empty', async ({ browser }) => 
   await context.close();
 });
 
-test('on a phone the page is no wider than the window', async ({ browser }) => {
+test('on a phone the page is no wider than the window, and the menu is a sheet', async ({
+  browser,
+}) => {
   const context = await portalSession(browser, 'anna');
   const page = await context.newPage();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -223,10 +225,15 @@ test('on a phone the page is no wider than the window', async ({ browser }) => {
   ]) {
     await page.goto(NORDIC + path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(menu(page, 'Tickets')).toBeVisible();
+    await expect(page.locator('[data-slot="sidebar-trigger"]')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('[data-slot="user-menu"]')).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,
     );
   }
+  await page.locator('[data-slot="sidebar-trigger"]').click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Tickets', exact: true }).click();
+  await expect(title(page, 'Tickets')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await context.close();
 });
