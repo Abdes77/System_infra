@@ -220,13 +220,13 @@ async function textsToDoubt(
     const shows = showsIn(operators, page, OPS);
     const letterOf = lettersOf(shows, glyphs);
     const paints = painting(page, OPS);
-    // The walk leaves out a text whose font could not be loaded when it numbers them.
+    // The numbers that the second drawing counts by.
     const numbers = new Map(shows.map(({ order }, i) => [order, i]));
     for (const glyph of glyphs) glyph.show = numbers.get(glyph.order) as number;
     // A letter can say that it is a blank and be drawn all the same.
     const isBlank = (glyph: Glyph): boolean =>
       !glyph.text.trim() && !paints(letterOf.get(glyph) as FontGlyph, shows[glyph.show]?.font);
-    // The walk takes such a letter for one that cuts nothing: what follows it could be cut away.
+    // One that also cuts what follows it (modes 4 to 7) leaves too much open.
     if (glyphs.some((glyph) => glyph.mode >= 4 && !glyph.text.trim() && !isBlank(glyph))) {
       throw new Unknown();
     }

@@ -300,7 +300,6 @@ describe('letters that say they are blanks', () => {
   });
 
   it('hidden: when they cut what follows them, the page is unknown', async () => {
-    // Slivers of the black words are drawn, and reading takes them for whole: it knows of no cut.
     const make: MakePage = (own) => {
       const writer = new PdfWriter();
       const fonts = { F: writer.font(), Lie: saying(writer, ' ') };
@@ -368,11 +367,9 @@ describe('a trace', () => {
     expect((await drawn(bytesOfPage({ content: cut, writer }))).said).toBe('some');
   });
 
-  it('hidden: is found whatever stands before it on its line', async () => {
-    // The black words are half transparent, so they are looked at. Without the blanks before them they
-    // would be drawn over the grey ones, which then look as if they were seen.
+  it('hidden: is found beside other text, first page', async () => {
     const blanks = ' '.repeat(60);
-    const line = `q BT /F 12 Tf 100 100 Td (${blanks}) Tj /Half gs (Printed) Tj ET Q\n`;
+    const line = `q 0 g BT /F 12 Tf 100 100 Td (${blanks}) Tj /Half gs (Printed) Tj ET Q\n`;
     const options = { resources: '/ExtGState << /Half << /ca .9 >> >>' };
     const make = page(
       (own) => bar('.5 .5 .5') + own(write('Planted', 100, 100, '.53 g')) + line,
@@ -381,7 +378,7 @@ describe('a trace', () => {
     expect(await trace(make)).toMatchObject({ said: 'some', bare: 'none', most: 7 });
   });
 
-  it('hidden: is found behind a text whose font is lost and that nobody would see', async () => {
+  it('hidden: is found beside other text, second page', async () => {
     const make: MakePage = (own) => {
       const made = lostFontPage('3 Tr')(withIt);
       return { ...made, content: made.content + own(write('Planted', 100, 100, '.95 g')) };

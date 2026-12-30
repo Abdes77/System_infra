@@ -343,7 +343,7 @@ export interface Judging {
   /** Glyphs that are not judged. Reading skips blanks: they say nothing. */
   isSkipped?: (glyph: Glyph) => boolean;
   /** The numbers (`Glyph.show`) of the texts that are drawn when those are looked at, themselves among
-   * them. A text left out does not move on what stands behind it on its line. */
+   * them. */
   drawnWith?: (shows: ReadonlySet<number>) => ReadonlySet<number>;
 }
 

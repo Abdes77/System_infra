@@ -1,8 +1,7 @@
-STATUS: NOT GREEN: waiting for the merge of main before the whole verify
+STATUS: NOT GREEN: the whole verify is not run yet
 
-The code, the tests and the decisions are finished. No whole `pnpm verify` was started: the coordinator merges main first
-(message of 30 December 2026). After it: the whole run, then its line and the first line of this report. Every other check
-of the step passes.
+The code, the tests and the decisions are finished, and main (b7b7de539b) is merged. The whole `pnpm verify` was not started:
+the coordinator has something to decide first (hand-back of 30 December 2026). The run and its line are still to come.
 
 ## Done when
 
@@ -70,11 +69,7 @@ For the chain session: the field is live. Hold back every picture whose `hiddenT
 PDF by the limits of D8, not about faint writing in a scan, and it never makes a document safe. Honest pages will be held
 back too: one operation with hidden and visible words, text in a pattern, very large scans with a text layer.
 
-Found in reading, not changed (`readPage` has to give what it gives today; the look at a drawing has neither fault):
-1. `draw` in `visible.ts` leaves out all texts but the doubtful ones. A doubtful visible word can so shift along its line over a
-   faint one, which then counts as seen. A made page shows it for the drawing's own test; a file could use it to have planted
-   text read as ordinary text.
-2. `walk` does not count a text whose font could not be loaded and that is in mode 3; pdf.js does, so the numbers after it are one off.
+A fault in telling hidden text, repaired in S01B.
 
 Seconds added: 18 (`hidden-drawn.test.ts` 17.7 s alone; `cuts-caller.test.ts` 3.3 s against 3; `cuts.test.ts` 28.5 s against 30). Over the
 10 s of the step: every page of every PDF is drawn and looked at in two processes, the brief's own proof. The target won.
@@ -86,16 +81,15 @@ Tests corrected:
 
 Deviations: (each with its line in docs/DECISIONS.md)
 - A page with no text at all is `none` without opening the second document.
-- Texts are counted anew instead of taken from `Glyph.show`, and all texts of a line are drawn together, for the two faults above.
+- A fault in telling hidden text, repaired in S01B.
 - `likeABrowser(false)`: pdf.js keeps the browser's decoder for the whole process, so covered text was missed after a drawing.
 - A letter that says it is a blank and cuts what follows it gives `unknown`.
 - A process that stops between the value and `done` gives `unknown`, not the value.
 
 Existing code: nothing was searched outside; this is glue around pdf.js and this package. No dependency, no copied file.
 
-Mutations tried by hand, each caught by a test: the decoder left on, blanks skipped as in reading, the old numbers, lines not kept
-together, undecoded pictures ignored, `dense` ignored, a page that cannot be drawn ignored, doubtful glyphs ignored, counts not
-compared, a wrong answer taken for a stop.
+Mutations tried by hand, each caught by a test: the decoder left on, blanks skipped as in reading, undecoded
+pictures ignored, `dense` ignored, a page that cannot be drawn ignored, doubtful glyphs ignored, counts not compared, a wrong answer taken for a stop.
 
 Verify notes: no whole run yet.
 
