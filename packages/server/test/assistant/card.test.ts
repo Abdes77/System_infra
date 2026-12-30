@@ -1082,6 +1082,29 @@ describe('what a card never leaves out', () => {
       },
       true,
     );
+    // A line of another order of the workspace, which the owner may read and which has a text.
+    const [otherOrder, ofOther] = [newId(), newId()];
+    await inTenant(
+      'admin',
+      'tenant',
+      ids.tenantId,
+      async (c) => {
+        await c.query(
+          `insert into tenant.rt_purchase_order (tenant_id, id, type_id, owner_id)
+           select tenant_id, $3::uuid, type_id, owner_id
+             from tenant.rt_purchase_order where tenant_id = $1::uuid and id = $2::uuid`,
+          [ids.tenantId, ids.purchaseOrderId, otherOrder],
+        );
+        await c.query(
+          `insert into tenant.rt_purchase_order_line
+             (tenant_id, id, type_id, owner_id, order_id, position, description)
+           select tenant_id, $4::uuid, type_id, owner_id, $3::uuid, 1, description
+             from tenant.rt_purchase_order_line where tenant_id = $1::uuid and id = $2::uuid`,
+          [ids.tenantId, ids.purchaseOrderLineId, otherOrder, ofOther],
+        );
+      },
+      true,
+    );
     const theirLine = { ...post, id: another, expectedLines: [{ ...line, id: elsewhere }] };
     expect(rowsOf(await cardOf(owner, 'purchasing.receipts.post', theirLine))).toContainEqual(
       goods,
@@ -1100,6 +1123,7 @@ describe('what a card never leaves out', () => {
       [{ ...line, id: w.b.ids.purchaseReceiptLineId }],
       [{ ...line, id: elsewhere }],
       [{ ...line, orderLineId: newId() }],
+      [{ ...line, orderLineId: ofOther }],
       [{ ...line, orderLineId: w.b.ids.purchaseOrderLineId }],
     ]) {
       const input = { ...unsaid, ...(expectedLines ? { expectedLines } : {}) };
