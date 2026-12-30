@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-30T08:56:46.087Z",
+   "beat": "2026-12-30T09:04:55.277Z",
    "slots": 25,
-   "read": 1126
+   "read": 1128
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -9617,6 +9617,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 09:05 UTC. TADY (314) has finished its checks on main 5656e4d24a (K1 0 leaks of 4,896, KAD15 and KAD16 0) and waits for bundle 14 with chain D's repair in it; after it TADY needs about an hour to its push. FOR THE KEEPER, small, tests only, reported by TADY: packages/server/test/billing/signup-checkout-once.test.ts seems to leave two open billing events per run in the test database; once they are over an hour old, fleet/alert-rules.test.ts can go red on billing_event_open (TADY had that red from a test of its own that did the same, and cleaned up its own)."
+  },
+  {
+   "n": 1128,
+   "at": "2026-12-30T09:04:55.277Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A: bundle 14 (315) has its last head d0b62e5416, pushed. New in it: chain D's dadedfcd1c, the public links after a restore (T20D-F5 and F10, reviewed), upgrades R17, the toast cases of the read-only banner. Nothing more goes in. TADY (314) lands next. 1127 (open billing events of signup-checkout-once) and 1125 (2) are the keeper's repairs 21."
   }
  ],
  "parts": {
