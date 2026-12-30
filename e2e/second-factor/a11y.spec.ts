@@ -6,7 +6,7 @@
 import { expect, test } from '@playwright/test';
 import { scanBoth } from '../a11y/scan';
 import { totpCode } from '../admin/helpers';
-import { unique } from '../helpers';
+import { apiSignIn, unique } from '../helpers';
 import { emailedCode, messagesTo } from '../ui';
 import {
   ACME,
@@ -24,7 +24,7 @@ import {
   signInThroughApi,
   wrongCode,
 } from './people';
-import { darken, expectNoSideways, scanOverPage } from './scans';
+import { darken, expectNoSideways, scanOverPage, takePicture } from './scans';
 
 for (const mode of ['light', 'dark'] as const) {
   test.describe(mode, () => {
@@ -50,6 +50,22 @@ for (const mode of ['light', 'dark'] as const) {
       await expect(page.getByText('Vanyre', { exact: true })).toBeVisible();
       await scanBoth(page, `sign-in on the platform, ${mode}`);
       await expectNoSideways(page);
+    });
+
+    test(`the notifications, empty and with a line (${mode})`, async ({ page }) => {
+      if (mode === 'dark') await darken(page);
+      const email = newMember('acme');
+      await signInThroughApi(page, ACME, email);
+      await page.goto(`http://${ACME}/inbox`);
+      await expect(page.locator('[data-slot="notifications-empty"]')).toBeVisible();
+      await takePicture(page, `inbox-empty-${mode}`);
+      await scanOverPage(page, `notifications, none, ${mode}`);
+      const member = await apiSignIn(email, ACME);
+      expect((await member.call('notifications.test')).status).toBe(200);
+      await page.reload();
+      await expect(page.locator('li[data-notification]')).toHaveCount(1);
+      await takePicture(page, `inbox-${mode}`);
+      await scanOverPage(page, `notifications, ${mode}`);
     });
 
     test(`the password: the form, the page that sets one and where it leads (${mode})`, async ({

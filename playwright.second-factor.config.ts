@@ -11,8 +11,8 @@ import { browserUse } from './tools/e2e/browser.mjs';
 // configuration; here SIGNIN_METHODS is given to the web server alone. The database is reset the way
 // `pnpm test:e2e` does it (tools/e2e/reset.mjs, once, before the web server starts), then the
 // workspaces get their rules, all before the server starts, because it keeps what it read:
-// globex requires a second factor; at acme it is the person's own choice, every method is accepted
-// and "Stay signed in" lasts 30 days; gallery is open to one network only, and no test comes from it.
+// globex requires a second factor; at acme it is the person's own choice, every method is accepted,
+// "Stay signed in" lasts 30 days and members have notifications; gallery is open to one network only, and no test comes from it.
 const IDP = `http://127.0.0.1:${PORTS.idpMock}`;
 const tenantOf = (name: string) =>
   `(select tenant_id from platform.tenant_domains where hostname = '${name}.ws.localhost')`;
@@ -31,6 +31,13 @@ const RULES = [
   `insert into tenant.signin_policy
      (tenant_id, methods, second_factor, idle_minutes, remember_idle_days, absolute_hours)
    values (${ACME}, '{email-code,password,passkey,google,microsoft}', 'optional', 720, 30, 720)`,
+  // The notifications page (TUI01S19), with the comments whose mentions fill it.
+  `insert into platform.features (key) values ('notifications.inbox'), ('records.comments')
+   on conflict do nothing`,
+  `insert into platform.tenant_overrides (tenant_id, features)
+   values (${ACME}, '{"notifications.inbox": true, "records.comments": true}'::jsonb)
+   on conflict (tenant_id) do update
+     set features = platform.tenant_overrides.features || excluded.features`,
   // A range for documentation (RFC 5737): nobody's address.
   `insert into tenant.network_policy (tenant_id, cidrs)
    values (${tenantOf('gallery')}, '{203.0.113.0/24}')`,

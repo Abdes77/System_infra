@@ -17861,3 +17861,8 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TUI01S18: "Sign in again" of `/passkeys` leads to `/login?next=passkeys`, and the sign-in page takes that one value only, never an address from the URL. No window over the page as in the client (default of the brief).
 - TUI01S18: the language switch gets its 44 px on a phone from an inline `min-height` that depends on the window's width, because no app's stylesheet scans `packages/i18n` and the step owns no stylesheet.
 - TUI01S18: `/passkeys` uses the console's own form drawer and question (`views/page-parts.tsx`), so a passkey is added in a drawer with "Save", not in a field on the page as in the client.
+- TUI01S19: `detailHref` moved from the client's `views/search.tsx` to `@erp/runtime` (`nav/record-href.ts`), and search still exports it: a lazy page that imported it from the search box split the box into a chunk of its own and cost the first load 0.8 kB.
+- TUI01S19: the number at "Notifications" is changed in the cached `me` before the write is answered; at the server's limit of 100 one line changes nothing there, because the real count is unknown.
+- TUI01S19: in "Unread", a line marked read stays until the list is read again, so that it does not vanish under the pointer.
+- TUI01S19: `n` leaves the address when the line was found or given up; a failed read keeps it, so that a reload tries again. A wrong value stays in the address and is ignored.
+- TUI01S19: the second-factor test mentions again until the comment names its new member, because the server keeps the member list for 30 seconds; the scans fill the page with `notifications.test`.

@@ -8276,7 +8276,27 @@
   "notifications": {
     "menu": "Notifications",
     "unread_one": "{{count}} notification you have not read",
-    "unread_other": "{{count}} notifications you have not read"
+    "unread_other": "{{count}} notifications you have not read",
+    "page": {
+      "filter": "Which notifications",
+      "all": "All",
+      "unread": "Unread",
+      "markAll": "Mark all as read",
+      "new": "Unread",
+      "markRead": "Mark as read",
+      "markUnread": "Mark as unread",
+      "archive": "Archive",
+      "more": "Show more",
+      "loading": "Loading your notifications…",
+      "none": "You have no notifications.",
+      "noneUnread": "You have nothing unread.",
+      "gone": "This notification is no longer here.",
+      "loadFailed": "Your notifications could not be loaded.",
+      "offline": "You have no connection. Your notifications show when you are back online.",
+      "changeFailed": "That did not work. Try again.",
+      "retry": "Try again",
+      "formerMember": "Someone who has left"
+    }
   },
   "signin": {
     "menu": "Sign-in rules",
