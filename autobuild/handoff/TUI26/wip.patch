@@ -1,0 +1,2719 @@
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index cc92d8e015..e78c720351 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -3091,7 +3091,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ 
+ | Group | Procedures |
+ | --- | --- |
+-| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `state`, `trialEndsAt`, `support`, `signIn`, `inbox`, `approvals`, `navigation`, `shell`) |
++| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `state`, `trialEndsAt`, `subscriptionEndsAt`, `ended`, `support`, `signIn`, `inbox`, `approvals`, `navigation`, `shell`) |
+ | `tenants` (scope `app`) | `mine`, `handoff` (`mine` lists `id`, `name`, `subdomain` and `host` of each active workspace of the user) |
+ | `signup` (scope `app`) | `regions`, `start`, `verify`, `status` |
+ | `branding` (scope `public`) | `get` (`name`, `logoUrl`; the colours come from `GET /api/branding/colors`, §4) |
+@@ -3160,7 +3160,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `notifications` (feature `notifications.inbox`, grant `customize`) | `defaultsGet`, `defaultsSet` (the workspace defaults per kind, the kind's own default where none is set; `locked` makes them apply to everyone) |
+ | `push` (feature `notifications.push`) | `subscribe`, `unsubscribe` (the caller's own devices only; an endpoint is stored only on a host of `PUSH_HOSTS` whose addresses are public, else `VALIDATION` code `push_host`, and only with the VAPID variables set, else `push_off`; an endpoint another member registered moves to the caller; a support session is refused with `FORBIDDEN`) |
+ | `comments` (feature `records.comments`) | `list`, `create`, `edit`, `remove` (only when the record store's `get` answers the record for the caller, else `NOT_FOUND`; `edit` by the author, `remove` by the author or grant `customize`; a support session writes nothing) |
+-| `billing` (lock-exempt) | `status`, `portal`, `checkout` |
++| `billing` (lock-exempt) | `status`, `portal`, `checkout`, `cancel`, `resume` |
+ | `billing` (lock-exempt, feature `billing.self_service`) | `plans`, `preview`, `change` |
+ | `changes` (feature `changes.feed`, no grant) | `since` (track T06A, docs/design/part-06.md 2.2, 2.5, 4.1: `{ cursor }`, at most 120 characters; answers `cursor`, `reset`, `all`, `types` (per record type the caller may read, the changed ids `getMany` of the caller's own store returned, at most 200, with `partial`), `subjects`, `permissionsVersion`, `configVersion` and `pollSeconds`; `packages/server/src/feed/`) |
+ | `connections` (feature `connectors.core`, grant `config.edit.workflows`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` |
+@@ -9682,7 +9682,9 @@ Track T06B (design `docs/design/part-06.md`) makes the plans and what a tenant m
+ 
+ **The plan follows the subscription.** `keepSubscription` in `billing/events.ts` calls `followPlan`: the plan becomes the price's lookup key through `tenant_set_plan` (an unknown key is ignored; when Stripe gave the key to a newer price since, the plan that was sold with this very price: `planKey` and `priceId` in the metadata of a tenant's session, or the change itself), for `billing.change`, the `customer.subscription.updated` webhook and `attachTenantCheckout` (a completed session that names a tenant and no signup; kept only when tenant, organization, customer and subscription all match and the tenant has no other current subscription, through `billing_subscription_attach`). The sign-in plugin reads its plans from `plans_public()` (5 minute cache). The plan lives only in `platform.tenants.plan_key`; KB1 measures the new features within 60 s.
+ 
+-**A subscription that is over or set to end** (review E3, 25 December 2026). State and stage are those of a paying workspace (`active`, `ok`); only the pages tell them apart, from our own row and without a call to Stripe. The webhook keeps `cancel_at_period_end` (also when Stripe gives the end of the period as `cancel_at`), `period_end` and `ended_at`. `billing.status` gives everyone `endsAt` while every current subscription is cancelled to the end of its period (`subscriptionEndsAt`), and a member `subscribed: false` once a workspace with a payment customer pays for nothing any more. The staff's `tenants.get` and `overrides.get` give `billing.subscription` (`{ ended, at }`, `packages/server-admin/src/auth/subscription-end.ts`). Without these fields the pages say what they said before. Where a page cannot know of a subscription (a member's `/billing`, the staff's overview and billing tab) the words of a customer without a debt are "No payment is overdue", which is true of a free workspace and of one billed outside Stripe too. The reminder `trial_ending` has three texts, chosen when it is sent: a trial without a card is asked for a payment method; one with a card reads that it is charged (`trial_card`), or, when it was cancelled, that nothing is (`trial_cancelled`).
++**A subscription that is over or set to end** (review E3, 25 December 2026). State and stage are those of a paying workspace (`active`, `ok`); only the pages tell them apart, from our own row and without a call to Stripe. The webhook keeps `cancel_at_period_end` (also when Stripe gives the end of the period as `cancel_at`), `period_end` and `ended_at`. `billing.status` gives everyone `endsAt` while every current subscription is cancelled to the end of its period, and a member `subscribed: false` once a workspace with a payment customer pays for nothing any more. The staff's `tenants.get` and `overrides.get` give `billing.subscription` (`{ ended, at }`, `packages/server-admin/src/auth/subscription-end.ts`). Without these fields the pages say what they said before. Where a page cannot know of a subscription (a member's `/billing`, the staff's overview and billing tab) the words of a customer without a debt are "No payment is overdue", which is true of a free workspace and of one billed outside Stripe too. The reminder `trial_ending` has three texts, chosen when it is sent: a trial without a card is asked for a payment method; one with a card reads that it is charged (`trial_card`), or, when it was cancelled, that nothing is (`trial_cancelled`).
++
++**The customer cancels and takes it back** (TUI26S03). `billing.cancel` and `billing.resume` (`packages/server/src/billing/cancel.ts`; feature `core`, `billingUserOnly`) end every current subscription with its paid period, or clear that again. `cancel` takes the day the customer read (`cancelEndsAt` of `billing.status`); with another one by now it is refused. A subscription left behind (`unpaid`, `paused`) is ended at once, before the others are set, and our row notes first that the end was asked for, so that no 14 days are given for it. The audit rows `billing.cancel` and `billing.resume` hold the day before and after and Stripe's ids, one row for each change (`billing/cancel-record.ts`). Every day a page shows comes from `workspace_end` (`billing/end.ts`): `billing.status` asks it always; the request path only when a cancellation is stored or the stage is `shut`, known from the statement that reads the seats (`seatsAndEnd`), and `me.get` tells `subscriptionEndsAt` and `ended` from it. In a database without the function nothing has ended.
+ 
+ **The sweep and the notices.** `billingAdvanceJob` (`billing/advance-job.ts`, entry `billing-advance` of the cron list in `packages/server/src/cron.ts`) runs at most once in ten minutes for the whole installation (a cursor `billing.advance` and process memory; it ignores the tenant id). It calls `billing_advance(200)` until nothing is returned (stored state follows the computed one; an ended card-less trial is closed, a failed payment never closes) and `billing_notices_claim(200)`: each due notice (`payment_failed`, `trial_ending`, `restricted`, `shut`, `closed`; key date a UTC day; only the newest passed reminder day is claimed) is claimed once, again after an hour without `billing_notice_sent`, three times at most. For each, one `commitChange` (action `billing.notice`) starts the job `billing.notice` (`jobs/billing-notice.ts`, registered by `registerServerJobs`), which mails the billing user and admins from `emails/billing-notice.tsx` with the catalog texts `billingMail` of `emails/locales/en.json`; the idempotency key is `billing-notice:<tenantId>:<notice key>:<recipient>`, so a repeat never mails twice. A notice of a tenant that is not active is mailed without the workspace link, and for a tenant closed a moment ago the sweep mails it itself, because the job queue skips closed tenants. The notices of before the migration were inserted as sent. KB3 proves 0 claimed or mailed twice and 0 unsent over 200 tenants, 50 sweeps and 5 worker kills.
+ 
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index f2b2c6d8a0..ccbe16693f 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -19221,3 +19221,12 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - CONTRACT 2026-12-30 | file: `docs/contracts/tenancy.md` | sha256: 5a725d0954fc539312874d51fea79d8bd08ccae9945d90c77525d80c4bf5e295 | clause: §3 (row `workspace_end`: `cancelled` is true only when the end was asked for, whether a debt was paid since or not, but for one that ended before migration 5990; a period is paid also when the payment is heard of before the end; row `billing_end_hold`: ending what was left behind takes back no hold after a payment either, and with a null `end` a debt that began with the end or later opens a workspace whose subscription Stripe had given up) | reason: a debt paid after Stripe's own end is no cancellation, and who pays has the whole period in whatever order the two are told (migration 5990, autobuild/SPEC.md D15 as ruled on 30 December, 15:39 UTC) | review: autobuild/reports/TUI26S02e.review.md
+ - TUI19, merge of main ce3475a2dd: the staff workspace app keeps the camera closed as it does the microphone (the client may use it since Q48.1004); its header test says so.
+ - Keeper, order 1187 (tenant isolation): `assertSafeDbRole` checks every database side by side and tells an unsafe role also when another database cannot be reached, whichever comes first; before, the first error ended the check, so the health route said only that a database was away. The error is told when no role is unsafe. One that hangs hides nothing either: once one database had an unsafe role or could not be reached, the others have two seconds left, so the readiness route (5 s) says `role-unsafe`. The same for the sealed credentials of a regional deployment when a named database is away (`packages/db/src/role-safety.ts`).
++- TUI26S03: `billing.cancel` first ends what was left behind (`unpaid`, `paused`) and only then sets the end of what runs: were it the other way round, a failure in between would leave a workspace that reads as cancelled, and nobody would press again for the one left over.
++- TUI26S03: before one left behind is ended at Stripe, our own row notes that its end was asked for (`cancel_at_period_end`), so that whoever hears of the end first, this request or the event, gives no 14 days for it (autobuild/SPEC.md D13, D15).
++- TUI26S03: the audit row of a cancellation or of taking it back is written once per change, also when Stripe's answer was lost and only the next press finds it done. A part that was done before a failure has its own row.
++- TUI26S03: `changed_meanwhile` can also be answered after the cancellation, when the subscription was renewed between our look and Stripe's work: it is then cancelled to the later day, and the page reads that day anew.
++- TUI26S03: what a cancellation would come to (`cancelEndsAt`, `keptUntil`, `keepDays` while nothing is cancelled) is told to the billing user only; once it is cancelled or ended, every member reads the days.
++- TUI26S03: the request path asks the database for the seats and for a stored cancellation in one statement, so a workspace that pays and stays asks for nothing more per request; `workspace_end` is asked only when a cancellation is stored or the stage is `shut`. The portal's reader does not ask it.
++- TUI26S03: `packages/server/test/billing/procedures.test.ts`: `billing.status` of a paid workspace had 13 fields; it has `cancelEndsAt`, `keptUntil` and `keepDays` as well.
++- TUI26S03: `packages/server/test/billing/subscription-end.test.ts`: after an end at once within a paid period it expected no `endsAt`; it expects the day the workspace is open until, as the brief has it, and no `endedAt`.
++- TUI26S03: `packages/server/test/billing-stage/matrix.test.ts` and `packages/server/test/isolation/billing.test.ts`: the lists of what costs money and of what only the billing user may do got `billing.resume`, and the second one `billing.cancel` too; it also compares the end of the subscription at Stripe.
+diff --git a/packages/api-contract/src/contract/billing.ts b/packages/api-contract/src/contract/billing.ts
+index 10ce005892..0e6b0d4bda 100644
+--- a/packages/api-contract/src/contract/billing.ts
++++ b/packages/api-contract/src/contract/billing.ts
+@@ -56,10 +56,35 @@ export const billingStatusSchema = z.object({
+    */
+   subscribed: z.boolean().optional(),
+   /**
+-   * The current subscription, a trial with a card too, is cancelled and ends at this time (ISO date);
+-   * nothing is charged after it. Absent while it goes on and without one.
++   * The last day (ISO date) of a workspace that is cancelled and still open: the last paid one while a
++   * subscription, a trial with a card too, runs until then, and nothing is charged after it; once it ended,
++   * the day it is open until. Absent while it goes on, without a subscription, once access ended, and while
++   * an ended workspace is open without a day.
+    */
+   endsAt: z.string().optional(),
++  /**
++   * The last paid day (ISO date) a cancellation made now would have; `billing.cancel` takes it back. Given
++   * to the billing user while a subscription runs on and that day is known.
++   */
++  cancelEndsAt: z.string().optional(),
++  /** The last paid day of a workspace whose access ended because it was cancelled, not for a debt. */
++  endedAt: z.string().optional(),
++  /** The day access ends or ended, where it is later than the last paid day (14 days more, say). */
++  openUntil: z.string().optional(),
++  /**
++   * The day the data is kept until, after that it can be deleted; while the workspace is not cancelled, given
++   * only to the billing user, as if it were cancelled now. Absent while no such day is known.
++   */
++  keptUntil: z.string().optional(),
++  /** The days the data is kept after access ended; given with `keptUntil`. */
++  keepDays: z.number().int().optional(),
++  /** `true`: the subscription ended and no last day is known; the workspace stays open. Else absent. */
++  endedDayUnknown: z.boolean().optional(),
++  /**
++   * Something is owed and the subscription is over: paying opens the workspace for this many days, after
++   * that a new plan has to be bought. Else absent.
++   */
++  payOpensDays: z.number().int().optional(),
+   /** Who to ask to pay; given to everyone but the billing user, and only when it is known. */
+   payer: z.object({ name: z.string(), email: z.string() }).nullable().optional(),
+ });
+@@ -117,6 +142,24 @@ export const BILLING_CHANGE_REFUSALS = [
+ ] as const;
+ export type BillingChangeRefusal = (typeof BILLING_CHANGE_REFUSALS)[number];
+ 
++/**
++ * The codes of a refused `billing.cancel` or `billing.resume` (`VALIDATION`, `data.issues[0].code`). A
++ * client shows a general text for a code it does not know; codes are only ever added.
++ */
++export const BILLING_CANCEL_REFUSALS = [
++  /** There is no subscription that runs. */
++  'no_subscription',
++  /**
++   * The last day is another one than the customer read, or the subscription changed meanwhile: read
++   * `billing.status` again. Never say that nothing was changed: when it was renewed or changed right beside
++   * the cancellation, that was made all the same.
++   */
++  'changed_meanwhile',
++  /** Of `billing.resume`: the subscription is over, a new plan has to be bought. */
++  'already_ended',
++] as const;
++export type BillingCancelRefusal = (typeof BILLING_CANCEL_REFUSALS)[number];
++
+ /** An amount in the minor units of `@erp/money` with its currency (lower case, as Stripe writes it). */
+ export const moneySchema = z.object({ amount: z.number().int(), currency: z.string() });
+ 
+@@ -210,6 +253,21 @@ export const billing = {
+   checkout: procedure({ ...exempt, effect: 'spend' })
+     .input(z.strictObject({ planKey: planKeySchema, seats: seatCountSchema }))
+     .output(z.object({ url: z.string() })),
++  /**
++   * Ends the subscription for its last paid day; until then everything works, and `billing.resume` takes it
++   * back. `endsAt` is the day the customer read (`cancelEndsAt` of `billing.status`): with another one by now
++   * it is refused. What is cancelled already is answered as done. A debt stays owed. The answer: the last
++   * paid day, and the day the data is kept until (null: not known). Refusals: `VALIDATION` with a code of
++   * `BILLING_CANCEL_REFUSALS`. Only for the billing user, signed in by himself.
++   */
++  cancel: procedure({ ...exempt, effect: 'change' })
++    .input(z.strictObject({ endsAt: z.iso.datetime() }))
++    .output(z.object({ endsAt: z.string(), keptUntil: z.string().nullable() })),
++  /**
++   * Takes a cancellation back before its last day: the subscription goes on and is charged as before. One
++   * that is not cancelled is answered as done. Refusals and caller as `billing.cancel`.
++   */
++  resume: procedure({ ...exempt, effect: 'spend' }).output(z.object({})),
+   /**
+    * The current plan and the plans the workspace may choose, with their prices: the public ones, and first
+    * its own when that is not public. A retired one is listed only while the subscription runs on it (its
+diff --git a/packages/api-contract/src/contract/me.ts b/packages/api-contract/src/contract/me.ts
+index 861eb29e81..6474d1c098 100644
+--- a/packages/api-contract/src/contract/me.ts
++++ b/packages/api-contract/src/contract/me.ts
+@@ -71,7 +71,7 @@ export const meSchema = z.object({
+       daysLeft: z.number().int(),
+     })
+     .nullable(),
+-  /** The workspace is shut for non-payment (`stage === 'shut'`). */
++  /** The workspace is shut (`stage === 'shut'`): for non-payment or, with `ended`, because it was cancelled. */
+   locked: z.boolean(),
+   /** The non-payment stage: in `restricted` the workspace reads but changes nothing. */
+   stage: billingStageSchema.optional(),
+@@ -83,6 +83,16 @@ export const meSchema = z.object({
+   state: billingStateNameSchema.optional(),
+   /** When the trial ends (ISO date); `null` outside a trial. */
+   trialEndsAt: z.string().nullable().optional(),
++  /**
++   * The last day (ISO date) of a cancelled workspace that is still open (`endsAt` of `billing.status`): given
++   * to the billing user from the cancellation on, to everybody in the last 7 days. Else absent.
++   */
++  subscriptionEndsAt: z.string().optional(),
++  /**
++   * Access ended because the workspace was cancelled, not for a debt; its data is kept until `keptUntil`
++   * (ISO date). Else absent.
++   */
++  ended: z.object({ keptUntil: z.string() }).optional(),
+   /** Set when the session is a support sign-in by staff. */
+   support: z.object({ staffId: z.string(), expiresAt: z.string() }).nullable(),
+   /**
+diff --git a/packages/api-contract/src/index.ts b/packages/api-contract/src/index.ts
+index 39fa47234f..5688fdbfe0 100644
+--- a/packages/api-contract/src/index.ts
++++ b/packages/api-contract/src/index.ts
+@@ -23,8 +23,10 @@ export {
+   type ApiKeyItem,
+ } from './contract/api-keys.ts';
+ export {
++  BILLING_CANCEL_REFUSALS,
+   BILLING_CHANGE_REFUSALS,
+   BILLING_CHECKOUT_REFUSALS,
++  type BillingCancelRefusal,
+   type BillingChangeRefusal,
+   type BillingCheckoutRefusal,
+ } from './contract/billing.ts';
+diff --git a/packages/server/src/assistant/rules/billing.ts b/packages/server/src/assistant/rules/billing.ts
+index 2a8968d8f8..f89b01da54 100644
+--- a/packages/server/src/assistant/rules/billing.ts
++++ b/packages/server/src/assistant/rules/billing.ts
+@@ -32,6 +32,16 @@ defineRules('billing', {
+     why: 'It is about paying for the subscription, which the user does on the billing page.',
+     page: '/billing',
+   },
++  cancel: {
++    class: 'never',
++    why: 'It ends the subscription, which the user does on the billing page.',
++    page: '/billing',
++  },
++  resume: {
++    class: 'never',
++    why: 'It is about paying for the subscription, which the user does on the billing page.',
++    page: '/billing',
++  },
+   portal: {
+     class: 'never',
+     why: 'It is about paying for the subscription, which the user does on the billing page.',
+diff --git a/packages/server/src/billing/cancel-record.ts b/packages/server/src/billing/cancel-record.ts
+new file mode 100644
+index 0000000000..d1f55f386b
+--- /dev/null
++++ b/packages/server/src/billing/cancel-record.ts
+@@ -0,0 +1,83 @@
++// The audit rows of `billing.cancel` and `billing.resume` (./cancel.ts): one for each time the end was asked
++// for or taken back, however often the button was pressed and whichever press got Stripe's answer. The day
++// before and after, and Stripe's ids; no amount, name or address.
++import { type Actor, AUDIT_LOG_SOURCE, commitChange, type TenantDb } from '@erp/db';
++import type { EndChanged, RecordEnd } from './cancel.ts';
++
++export const END_ASKED = 'billing.cancel';
++export const END_TAKEN_BACK = 'billing.resume';
++export type EndAction = typeof END_ASKED | typeof END_TAKEN_BACK;
++/** The topics of their events. */
++const TOPIC = {
++  [END_ASKED]: 'billing.cancelled',
++  [END_TAKEN_BACK]: 'billing.resumed',
++} as const satisfies Record<EndAction, string>;
++
++/** The row is there already: nothing more is written. */
++class AlreadyWritten extends Error {}
++
++interface Last {
++  id: string;
++  action: string;
++  after: string | null;
++}
++/** The last of these rows of the workspace. */
++async function lastOf(
++  tx: { query(text: string, params?: unknown[]): Promise<Record<string, unknown>[]> },
++  tenantId: string,
++): Promise<Last | null> {
++  const [row] = await tx.query(
++    `select a.id::text as id, a.action, a.detail -> 'after' ->> 'endsAt' as after
++       from ${AUDIT_LOG_SOURCE} a
++      where a.tenant_id = $1::uuid and a.action in ($2, $3)
++      order by a.at desc, a.id desc limit 1`,
++    [tenantId, END_ASKED, END_TAKEN_BACK],
++  );
++  return (row as unknown as Last | undefined) ?? null;
++}
++
++/**
++ * Writes the row of one press; made when it begins, so that a row another press writes meanwhile is known. A
++ * press that found everything done writes one only when the last row says something else: then the answer of
++ * the press that did it was lost.
++ */
++export async function endRecorder(
++  db: TenantDb,
++  actor: Actor,
++  action: EndAction,
++): Promise<RecordEnd> {
++  const { tenantId } = db;
++  const first = await db.read((tx) => lastOf(tx, tenantId));
++  return async (changed: EndChanged) => {
++    const endsAt = changed.after?.toISOString() ?? null;
++    const detail = {
++      before: { endsAt: changed.before?.toISOString() ?? null },
++      after: { endsAt },
++      subscriptionIds: changed.subscriptionIds,
++      endedSubscriptionIds: changed.endedSubscriptionIds,
++    };
++    try {
++      await commitChange(db, {
++        actor,
++        action,
++        object: { kind: 'tenant', id: tenantId },
++        authorize: async () => {},
++        // Of two presses at once the second waits here and then sees the row of the first.
++        validate: async (tx) => {
++          await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
++            `billing.end:${tenantId}`,
++          ]);
++          const last = await lastOf(tx, tenantId);
++          const says = last?.action === action && last.after === endsAt;
++          if (says && (!changed.made || last.id !== first?.id)) throw new AlreadyWritten();
++          if (!changed.made && !last && action === END_TAKEN_BACK) throw new AlreadyWritten();
++        },
++        apply: async () => detail,
++        audit: (result) => result,
++        events: () => [{ topic: TOPIC[action], payload: { endsAt } }],
++      });
++    } catch (error) {
++      if (!(error instanceof AlreadyWritten)) throw error;
++    }
++  };
++}
+diff --git a/packages/server/src/billing/cancel.ts b/packages/server/src/billing/cancel.ts
+new file mode 100644
+index 0000000000..2bce65477e
+--- /dev/null
++++ b/packages/server/src/billing/cancel.ts
+@@ -0,0 +1,348 @@
++// The billing user ends the subscription for the last paid day, and takes that back (track TUI26,
++// autobuild/SPEC.md D11). Which day that is, and what a workspace is after it, the database says
++// (`platform_api.workspace_end`); nothing here counts a day.
++//
++// `cancelWorkspace`, in order:
++//  1. Each own subscription that is not over is read from Stripe, and what our row did not know is saved. So
++//     the day that is compared is the one Stripe would end on, not that of a period that was renewed meanwhile.
++//  2. The day has to be the one the customer read, else nothing is asked for (`changed_meanwhile`).
++//  3. What was left behind (`unpaid`, `paused`) is ended at once, without an invoice or a proration. First,
++//     because after 4 the workspace reads as cancelled and nobody would press again. It charges nothing. Before
++//     Stripe is asked our row notes that the end was asked for (`cancel_at_period_end`): the database tells by
++//     it that Stripe did not give the workspace up, which would open it for 14 days (D13, D15), and it does so
++//     whoever hears of the end first, this request or the event.
++//  4. Each one that runs is set to end with its period. None of these is ever ended at once.
++// What Stripe answers is saved over the token read before it was asked, as an event does it
++// (`keepSubscription`); when something was written meanwhile, Stripe is asked what it has now. The idempotency
++// key is that token: of two presses at once Stripe does one, and the other finds it done. A failure proves
++// nothing: what Stripe has afterwards counts. When it is not done, the failure is thrown, so nobody reads that
++// it was; what was done before it is on record, and a second press does the rest.
++//
++// `resumeWorkspace` clears, on each one that runs, whichever of Stripe's two fields is set.
++// Tests: test/billing/cancel.test.ts.
++import type { BillingCancelRefusal } from '@erp/api-contract';
++import { type PlatformApi, platformApi, type WorkspaceEnd } from '@erp/db';
++import type Stripe from 'stripe';
++import { scrubError } from '../adapters/scrub.ts';
++import { askAboutSubscription } from './ask-end.ts';
++import { ENDED, endMissing, isCurrent, keepSubscription, tokenOf } from './events.ts';
++import { noteBillingChange } from './grace.ts';
++import { storedSubscription, subscriptionIds } from './store.ts';
++import {
++  cancelSubscription,
++  END_CALL,
++  type EndWanted,
++  readSubscription,
++  setSubscriptionEnd,
++  stripeClient,
++} from './stripe.ts';
++import type { BillingDeps } from './types.ts';
++
++/** Why an end is not asked for or not taken back: the procedure answers `VALIDATION` with it. */
++export class EndRefused extends Error {
++  constructor(
++    readonly code: BillingCancelRefusal,
++    readonly path: 'subscription' | 'endsAt' = 'subscription',
++  ) {
++    super(`billing: end refused (${code})`);
++    this.name = 'EndRefused';
++  }
++}
++
++/** What was changed at Stripe, for the audit row (./cancel-record.ts). */
++export interface EndChanged {
++  /** This call did it; false: all of it was done already, by another press or one whose answer was lost. */
++  made: boolean;
++  /** The last paid day the workspace was cancelled to before, and now; null: it goes on. */
++  before: Date | null;
++  after: Date | null;
++  /** The Stripe ids whose end was set or taken back; all that run when this call did nothing. */
++  subscriptionIds: string[];
++  /** Those left behind that were ended at once. */
++  endedSubscriptionIds: string[];
++}
++/** Called once: when all is done, or when a part was done and the rest failed. */
++export type RecordEnd = (changed: EndChanged) => Promise<void>;
++
++/** How often something is looked at anew because it was written or asked for meanwhile. */
++const ROUNDS = 5;
++/** Stripe's code while a request with the same idempotency key is still being answered. */
++const KEY_IN_USE = 'idempotency_key_in_use';
++const KEY_WAIT_MS = 300;
++/** The most subscriptions the database names (migration 0648). */
++const SUBSCRIPTIONS_MAX = 100;
++
++interface Work {
++  tenantId: string;
++  stripe: Stripe;
++  api: PlatformApi;
++  deps: BillingDeps;
++}
++const workOf = (tenantId: string, deps: BillingDeps): Work => {
++  const stripe = deps.stripe ?? stripeClient();
++  return { tenantId, stripe, api: deps.platform ?? platformApi(), deps: { ...deps, stripe } };
++};
++
++const hasEnd = (sub: Stripe.Subscription): boolean => sub.cancel_at_period_end || !!sub.cancel_at;
++const leftBehind = (sub: Stripe.Subscription): boolean => ['unpaid', 'paused'].includes(sub.status);
++
++const read = ({ deps }: Work, id: string, customerOf: () => Promise<string | null>) =>
++  readSubscription(id, customerOf, deps, END_CALL);
++
++/**
++ * A subscription as Stripe has it now, our row brought up to it; null when it is over. One whose row runs is
++ * asked about as the sweep does it, so an end nobody told gets its 14 days. For one that was left behind there
++ * is no such end: the workspace does not run on it.
++ */
++async function look(work: Work, id: string): Promise<Stripe.Subscription | null> {
++  const { api, deps, tenantId } = work;
++  for (let round = 0; round < ROUNDS; round += 1) {
++    const row = await storedSubscription(id, deps.db);
++    if (!row || ENDED.has(row.status)) return null;
++    let sub: Stripe.Subscription | 'missing' | undefined;
++    if (isCurrent(row)) {
++      const asked = await askAboutSubscription(api, deps, id, {
++        read: async (...question) => {
++          sub = await read(work, ...question);
++          return sub;
++        },
++      });
++      if (asked === 'changed') continue;
++    } else {
++      const token = await tokenOf(api, id);
++      sub = await read(work, id, async () => row.stripeCustomerId);
++      const saved =
++        sub === 'missing'
++          ? await endMissing(api, deps, id, token)
++          : sub.status !== row.status && (await keepSubscription(api, deps, tenantId, sub, token));
++      if (saved === 'changed') continue;
++    }
++    return !sub || sub === 'missing' || ENDED.has(sub.status) ? null : sub;
++  }
++  throw new EndRefused('changed_meanwhile');
++}
++
++const answered = (stripe: Stripe, error: unknown): error is Stripe.errors.StripeError =>
++  error instanceof stripe.errors.StripeError;
++
++/**
++ * Asks Stripe for the end of one subscription, or to take it back, until it has what is `wanted`. Answers
++ * whether this call did it (another press may have). One that is over by now is left as it is: the caller
++ * looks at the workspace afterwards.
++ */
++async function setEnd(
++  work: Work,
++  seen: Stripe.Subscription,
++  wanted: 'end' | 'go_on',
++): Promise<boolean> {
++  const { api, stripe, deps, tenantId } = work;
++  const reached = (sub: Stripe.Subscription) => hasEnd(sub) === (wanted === 'end');
++  const { id } = seen;
++  let now: Stripe.Subscription | null = seen;
++  let made = false;
++  for (let round = 0; round < ROUNDS; round += 1) {
++    if (!now || ENDED.has(now.status) || reached(now)) return made;
++    const field: EndWanted =
++      wanted === 'end' ? 'with_period' : now.cancel_at_period_end ? 'not_with_period' : 'no_day';
++    const token = await tokenOf(api, id);
++    let replayed: boolean;
++    try {
++      const answer = await setSubscriptionEnd(id, field, `end:${field}:${id}:${token}`, deps);
++      replayed = answer.lastResponse?.headers['idempotent-replayed'] === 'true';
++      if (!replayed) {
++        made = true;
++        const saved = await keepSubscription(api, deps, tenantId, answer, token);
++        now = saved === 'changed' ? await look(work, id) : answer;
++        continue;
++      }
++      now = await look(work, id);
++    } catch (error) {
++      if (!answered(stripe, error)) throw error;
++      if (error.code === KEY_IN_USE) {
++        await new Promise((done) => setTimeout(done, KEY_WAIT_MS));
++        now = await look(work, id);
++        continue;
++      }
++      try {
++        now = await look(work, id);
++      } catch (other) {
++        console.error('billing: a subscription could not be read', scrubError(other));
++        throw error;
++      }
++      if (!now || reached(now)) {
++        made = now !== null;
++        continue;
++      }
++      await newKey(work, id, now);
++      // Stripe gives a failure again for the same key: that says nothing of this request.
++      replayed = error.headers?.['idempotent-replayed'] === 'true';
++      if (!replayed) throw error;
++      continue;
++    }
++    // Done once by the same key and undone since.
++    if (now && !reached(now)) await newKey(work, id, now);
++  }
++  throw new EndRefused('changed_meanwhile');
++}
++
++/** Saves what Stripe has, which gives the row another token, and so the next request another key. */
++async function newKey({ api, deps, tenantId }: Work, id: string, sub: Stripe.Subscription) {
++  await keepSubscription(api, deps, tenantId, sub, await tokenOf(api, id));
++}
++
++/** Ends one that was left behind (step 3 above); answers whether this call did. */
++async function endLeftBehind(work: Work, seen: Stripe.Subscription): Promise<boolean> {
++  const { api, stripe, deps, tenantId } = work;
++  const { id } = seen;
++  let now: Stripe.Subscription | null = seen;
++  let noted = false;
++  for (let round = 0; round < ROUNDS && !noted; round += 1) {
++    // Paid meanwhile: it runs again, or it is over already.
++    if (!now || !leftBehind(now)) return false;
++    const token = await tokenOf(api, id);
++    const asked = { ...now, cancel_at_period_end: true };
++    noted = (await keepSubscription(api, deps, tenantId, asked, token)) !== 'changed';
++    if (!noted) now = await look(work, id);
++  }
++  if (!noted) throw new EndRefused('changed_meanwhile');
++  let failure: Stripe.errors.StripeError | null = null;
++  let made = false;
++  try {
++    made = (await cancelSubscription(id, deps, END_CALL)) === 'cancelled';
++  } catch (error) {
++    if (!answered(stripe, error)) throw error;
++    failure = error;
++  }
++  try {
++    now = await look(work, id);
++  } catch (other) {
++    // It is ended; the event of the end brings our row up to date.
++    if (made) {
++      console.error('billing: an ended subscription could not be read', scrubError(other));
++      return true;
++    }
++    throw failure ?? other;
++  }
++  if (now) throw failure ?? new Error(`billing: subscription ${id} did not end`);
++  return made || failure !== null;
++}
++
++/** The own subscriptions that are not over, as Stripe has them now. */
++async function lookAtAll(work: Work): Promise<Stripe.Subscription[]> {
++  const subs: Stripe.Subscription[] = [];
++  for (const id of await subscriptionIds(work.tenantId, SUBSCRIPTIONS_MAX, work.deps.db)) {
++    const sub = await look(work, id);
++    if (sub) subs.push(sub);
++  }
++  return subs;
++}
++
++/**
++ * Sets what is `wanted` on each of `running`, ends those `behind` first, and records it, also when a part was
++ * done and the rest failed; the failure is then the one to tell. Answers what the workspace is afterwards.
++ */
++async function changeEnds(
++  work: Work,
++  subs: { behind: Stripe.Subscription[]; running: Stripe.Subscription[] },
++  wanted: 'end' | 'go_on',
++  before: Date | null,
++  record: RecordEnd,
++): Promise<WorkspaceEnd> {
++  const { api, tenantId } = work;
++  const set: string[] = [];
++  const ended: string[] = [];
++  const made = () => set.length + ended.length > 0;
++  const write = async (): Promise<WorkspaceEnd> => {
++    noteBillingChange();
++    const end = await api.workspace_end(tenantId);
++    const after = wanted === 'end' ? (end.endsAt ?? end.endedAt) : end.endsAt;
++    // Neither this press nor another one reached it: it ended meanwhile, say.
++    if (!made() && (wanted === 'end' ? !after : !end.wouldEndAt)) return end;
++    await record({
++      made: made(),
++      before,
++      after,
++      subscriptionIds: made() ? set : subs.running.map((sub) => sub.id),
++      endedSubscriptionIds: ended,
++    });
++    return end;
++  };
++  try {
++    for (const sub of subs.behind) if (await endLeftBehind(work, sub)) ended.push(sub.id);
++    for (const sub of subs.running) if (await setEnd(work, sub, wanted)) set.push(sub.id);
++  } catch (error) {
++    if (made()) {
++      await write().catch((other) =>
++        console.error('billing: a change of the end is not on record', scrubError(other)),
++      );
++    }
++    throw error;
++  }
++  return write();
++}
++
++/** The last day of a workspace that is cancelled, and until when its data is kept. */
++export interface Cancelled {
++  endsAt: Date;
++  keptUntil: Date | null;
++}
++
++/**
++ * Ends the subscriptions of the workspace for the last paid day, `day`, the one the customer read (see the
++ * top of this file). One that is cancelled to that day, or over already, is answered as done. Throws
++ * `EndRefused`, or the failure of Stripe. `changed_meanwhile` can also be said after the cancellation, when a
++ * renewal came in between: it is then cancelled, to a later day than he read, and the page has to say so.
++ */
++export async function cancelWorkspace(
++  tenantId: string,
++  day: Date,
++  record: RecordEnd,
++  deps: BillingDeps = {},
++): Promise<Cancelled> {
++  const work = workOf(tenantId, deps);
++  const before = (await work.api.workspace_end(tenantId)).endsAt;
++  const subs = await lookAtAll(work);
++  const found = await work.api.workspace_end(tenantId);
++  const running = subs.filter(isCurrent);
++  if (running.length === 0) {
++    if (!found.endedAt) throw new EndRefused('no_subscription');
++    return { endsAt: found.endedAt, keptUntil: found.keepUntil };
++  }
++  const isDay = (at: Date | null) => at?.getTime() === day.getTime();
++  if (!isDay(found.endsAt ?? found.wouldEndAt)) {
++    throw new EndRefused('changed_meanwhile', 'endsAt');
++  }
++  const parts = { behind: subs.filter(leftBehind), running };
++  const end = await changeEnds(work, parts, 'end', before, record);
++  // The day came while this ran: it is over by Stripe's own moment, some seconds later.
++  const endsAt = end.endsAt ?? end.endedAt;
++  if (!endsAt || (end.endsAt && !isDay(endsAt))) {
++    throw new EndRefused('changed_meanwhile', 'endsAt');
++  }
++  return { endsAt, keptUntil: end.keepUntil };
++}
++
++/**
++ * Takes the end back on every subscription that runs; one that runs on is answered as done. Throws
++ * `EndRefused` (`already_ended`: nothing runs any more, a new plan has to be bought), or the failure of Stripe.
++ */
++export async function resumeWorkspace(
++  tenantId: string,
++  record: RecordEnd,
++  deps: BillingDeps = {},
++): Promise<void> {
++  const work = workOf(tenantId, deps);
++  const { api } = work;
++  const before = (await api.workspace_end(tenantId)).endsAt;
++  const over = (end: WorkspaceEnd) =>
++    end.endedAt || end.dayUnknown || end.payOpensDays !== null
++      ? 'already_ended'
++      : 'no_subscription';
++  const runs = async () => (await api.billing_current_subscriptions(tenantId)).length > 0;
++  if (!(await runs())) throw new EndRefused(over(await api.workspace_end(tenantId)));
++  const running = (await lookAtAll(work)).filter(isCurrent);
++  const end = await changeEnds(work, { behind: [], running }, 'go_on', before, record);
++  if (!(await runs())) throw new EndRefused(over(end));
++  // Cancelled again meanwhile.
++  if (end.endsAt) throw new EndRefused('changed_meanwhile');
++}
+diff --git a/packages/server/src/billing/end.ts b/packages/server/src/billing/end.ts
+new file mode 100644
+index 0000000000..86ad80d624
+--- /dev/null
++++ b/packages/server/src/billing/end.ts
+@@ -0,0 +1,50 @@
++// What the app tells of the end of a workspace (track TUI26). The one answer is `platform_api.workspace_end`
++// (migration 5990); this only names its columns for `billing.status` and `me.get`, and counts no day.
++import { platformApi, type WorkspaceEnd } from '@erp/db';
++
++/** SQLSTATE undefined_function: a server released before the platform migration ran. */
++const UNDEFINED_FUNCTION = '42883';
++
++/** What `workspace_end` says; null in a database that does not have it: then nothing has ended. */
++export async function workspaceEndOf(tenantId: string): Promise<WorkspaceEnd | null> {
++  try {
++    return await platformApi().workspace_end(tenantId);
++  } catch (error) {
++    if ((error as { code?: unknown } | null)?.code === UNDEFINED_FUNCTION) return null;
++    throw error;
++  }
++}
++
++/** The days of the end, as the contract of `billing.status` names them. */
++export interface EndFacts {
++  /** Cancelled and still open: the last paid day, or once it ended the day it is open until. */
++  endsAt: Date | null;
++  /** The last paid day a cancellation made now would have. */
++  cancelEndsAt: Date | null;
++  /** The last paid day, once access ended. */
++  endedAt: Date | null;
++  /** The day access ends or ended, where it is later than the last paid day. */
++  openUntil: Date | null;
++  keptUntil: Date | null;
++  keepDays: number;
++  endedDayUnknown: boolean;
++  payOpensDays: number | null;
++}
++
++/** `WorkspaceEnd` as it is told. */
++export function endFacts(end: WorkspaceEnd): EndFacts {
++  // `goneAt` of an ended workspace: nobody can use it any more, by the database's clock.
++  const gone = end.endedAt !== null && end.goneAt !== null;
++  const lastDay = end.endsAt ?? end.endedAt;
++  const later = lastDay && end.openUntil && end.openUntil > lastDay;
++  return {
++    endsAt: end.endsAt ?? (end.endedAt && !gone ? end.openUntil : null),
++    cancelEndsAt: end.wouldEndAt,
++    endedAt: gone ? end.endedAt : null,
++    openUntil: later ? end.openUntil : null,
++    keptUntil: end.keepUntil,
++    keepDays: end.keepDays,
++    endedDayUnknown: end.dayUnknown,
++    payOpensDays: end.payOpensDays,
++  };
++}
+diff --git a/packages/server/src/billing/index.ts b/packages/server/src/billing/index.ts
+index 84d45d8b78..8de1c02279 100644
+--- a/packages/server/src/billing/index.ts
++++ b/packages/server/src/billing/index.ts
+@@ -1,8 +1,9 @@
+ // Billing (docs/ARCHITECTURE.md section 12): Stripe through the plugin of the sign-in library,
+ // subscriptions owned by the organization with quantity = seats, verified webhooks applied
+ // once each, and the seat limit taken from the subscription.
+-import type { TenantRuntime } from '@erp/db';
+-import { subscriptionSeats } from './store.ts';
++import type { BillingState, TenantRuntime, WorkspaceEnd } from '@erp/db';
++import { workspaceEndOf } from './end.ts';
++import { seatsAndEnd, subscriptionSeats } from './store.ts';
+ import type { BillingDeps } from './types.ts';
+ 
+ export {
+@@ -12,6 +13,15 @@ export {
+   toStripe,
+ } from '../adapters/stripe-decimals.ts';
+ export { type BeyondInput, billedBeyondOf } from './beyond.ts';
++export {
++  type Cancelled,
++  cancelWorkspace,
++  type EndChanged,
++  EndRefused,
++  type RecordEnd,
++  resumeWorkspace,
++} from './cancel.ts';
++export { END_ASKED, END_TAKEN_BACK, type EndAction, endRecorder } from './cancel-record.ts';
+ export {
+   type AppliedChange,
+   applyPlanChange,
+@@ -44,6 +54,7 @@ export {
+   type TenantCheckoutRefusal,
+   TRIAL_DAYS_MAX,
+ } from './checkout.ts';
++export { endFacts, workspaceEndOf } from './end.ts';
+ export { HANDLED_EVENTS, onBillingEvent, subscriptionFields } from './events.ts';
+ export {
+   billingChanges,
+@@ -105,7 +116,7 @@ export {
+   lockExemptFeaturesOf,
+   tenantAllowance,
+ } from './state.ts';
+-export { customerOfTenant, subscriptionEndsAt, subscriptionSeats } from './store.ts';
++export { customerOfTenant, subscriptionSeats } from './store.ts';
+ export {
+   type CancelOutcome,
+   type ChangePreview,
+@@ -164,3 +175,20 @@ export async function tenantLimits(
+ ): Promise<Record<string, number>> {
+   return limitsWithSeats(runtime.limits, await subscriptionSeats(tenantId, deps.db));
+ }
++
++/**
++ * `tenantLimits` for the member's request path, and what a workspace that is cancelled or shut is
++ * (`WorkspaceEnd`; null for every other one). Who pays and stays costs no question more: the seats come with
++ * the answer whether a cancellation is stored.
++ */
++export async function tenantLimitsAndEnd(
++  tenantId: string,
++  runtime: Pick<TenantRuntime, 'limits'>,
++  billing: Promise<Pick<BillingState, 'stage'>>,
++): Promise<{ limits: Record<string, number>; end: WorkspaceEnd | null }> {
++  const [{ seats, cancelled }, { stage }] = await Promise.all([seatsAndEnd(tenantId), billing]);
++  return {
++    limits: limitsWithSeats(runtime.limits, seats),
++    end: cancelled || stage === 'shut' ? await workspaceEndOf(tenantId) : null,
++  };
++}
+diff --git a/packages/server/src/billing/store.ts b/packages/server/src/billing/store.ts
+index 05f33ab4f3..24654f1693 100644
+--- a/packages/server/src/billing/store.ts
++++ b/packages/server/src/billing/store.ts
+@@ -2,7 +2,7 @@
+ // `stripe_customer_id` of an organization (docs/contracts/tenancy.md §1.3). Reached only through
+ // the keyed functions of migration 0107 (finding F-01, docs/design/part-01.md section 3.1), never
+ // table SQL; a subscription belongs to the organization whose id is the tenant id.
+-import { type AuthDb, authDb, platformApi } from '@erp/db';
++import { type AuthDb, authDb } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { recordAuthCall } from '../auth/keys.ts';
+ 
+@@ -205,6 +205,34 @@ export async function subscriptionSeats(tenantId: string, given?: AuthDb): Promi
+   return row && row.seats !== null && row.seats !== undefined ? Number(row.seats) : null;
+ }
+ 
++/**
++ * `subscriptionSeats`, and whether the workspace is cancelled as far as its rows say: one that runs is
++ * cancelled to a day, or none runs and one ended. For the request path, which asks the database for the seats
++ * anyway: this is the same one question. What the workspace is then, `workspaceEndOf` (./end.ts) says.
++ */
++export async function seatsAndEnd(
++  tenantId: string,
++  given?: AuthDb,
++): Promise<{ seats: number | null; cancelled: boolean }> {
++  recordAuthCall('subscription', 'subscriptionSeats', 'reference_id');
++  const [row] = await db(given).query(
++    `select platform_api.auth_subscription_seats($1::uuid) as seats,
++            case when coalesce(bool_or(s.runs), false)
++                 then bool_or(s.runs and (s.r ->> 'cancel_at_period_end' = 'true'
++                                          or s.r ->> 'cancel_at' is not null))
++                 else coalesce(bool_or(s.r ->> 'status' = 'canceled'), false) end as cancelled
++       from (select r.r, r.r ->> 'status' = any (string_to_array($2, ',')) as runs
++               from platform_api.billing_subscription_ids($1::uuid, 100) i(id)
++              cross join lateral platform_api.auth_subscription_by_stripe_id(i.id) r(r)) s`,
++    [tenantId, SEATED_STATUSES.join(',')],
++  );
++  const seats = row?.seats;
++  return {
++    seats: seats === null || seats === undefined ? null : Number(seats),
++    cancelled: row?.cancelled === true,
++  };
++}
++
+ /**
+  * The Stripe ids of the tenant's subscriptions, those with a row, whatever Stripe customer they
+  * hang on: at most `limit` (migration 0648).
+@@ -231,11 +259,3 @@ export async function customerOfTenant(tenantId: string, given?: AuthDb): Promis
+   );
+   return (row?.customer as string | null | undefined) ?? null;
+ }
+-
+-/**
+- * The last paid day of a workspace whose every current subscription is cancelled to a day; null while one
+- * goes on and without a current one (`ends_at` of `platform_api.workspace_end`, migration 5990).
+- */
+-export async function subscriptionEndsAt(tenantId: string): Promise<Date | null> {
+-  return (await platformApi().workspace_end(tenantId)).endsAt;
+-}
+diff --git a/packages/server/src/billing/stripe.ts b/packages/server/src/billing/stripe.ts
+index 83ff33fa3b..3ecc9dca10 100644
+--- a/packages/server/src/billing/stripe.ts
++++ b/packages/server/src/billing/stripe.ts
+@@ -344,29 +344,69 @@ async function askPreview(
+   return { invoice, lines: lines.filter(ours) };
+ }
+ 
++/**
++ * What is asked of the end of a subscription (read on 30 December 2026):
++ * - `with_period`: `cancel_at_period_end` true, "to complete the duration of time the customer has already
++ *   paid for" (docs.stripe.com/billing/subscriptions/cancel, "Cancel at the end of the current billing period");
++ * - `not_with_period`: the same field false, which "only affects subscriptions that haven't reached the end of
++ *   their billing period" (that page, "Stop a pending cancellation");
++ * - `no_day`: `cancel_at` empty, for a day of its own (that page, "Set a custom cancel date": such a day is
++ *   changed, added or removed by `cancel_at`; docs.stripe.com/api/subscriptions/update; an empty value unsets
++ *   a field, as the type of the installed SDK has it).
++ * The two fields are never sent together.
++ */
++const END_PARAMS = {
++  with_period: { cancel_at_period_end: true },
++  not_with_period: { cancel_at_period_end: false },
++  no_day: { cancel_at: '' },
++} as const satisfies Record<string, Stripe.SubscriptionUpdateParams>;
++export type EndWanted = keyof typeof END_PARAMS;
++
++/**
++ * How long somebody who cancels waits for one answer. No retry: what Stripe has is read after a failure, and
++ * all of it has to fit into the 30 s a hosted function may run.
++ */
++export const END_CALL = { timeout: 8_000, maxNetworkRetries: 0 } as const;
++
++/** Sets a subscription to end, or takes that back (`POST /v1/subscriptions/:id`); nothing else changes. */
++export async function setSubscriptionEnd(
++  subscriptionId: string,
++  wanted: EndWanted,
++  idempotencyKey: string,
++  deps: Pick<BillingDeps, 'stripe'> = {},
++): Promise<Stripe.Response<Stripe.Subscription>> {
++  const stripe = deps.stripe ?? stripeClient();
++  return stripe.subscriptions.update(subscriptionId, END_PARAMS[wanted], {
++    ...END_CALL,
++    idempotencyKey,
++  });
++}
++
+ /** What a cancellation came to: Stripe's answers for a cancelled or unknown subscription are not errors here. */
+ export type CancelOutcome = 'cancelled' | 'already_cancelled' | 'not_found';
+ 
+ /**
+  * Cancels a subscription at once (`DELETE /v1/subscriptions/:id`). When Stripe refuses the
+  * request, the subscription is looked up to tell "already cancelled" (it exists, status
+- * `canceled`) from "no such subscription" (`resource_missing`); any other failure throws.
++ * `canceled`) from "no such subscription" (`resource_missing`); any other failure throws. No final
++ * invoice and no proration is made: both are Stripe's default, and nothing here asks for them.
+  */
+ export async function cancelSubscription(
+   subscriptionId: string,
+   deps: Pick<BillingDeps, 'stripe'> = {},
++  bound?: Stripe.RequestOptions,
+ ): Promise<CancelOutcome> {
+   const stripe = deps.stripe ?? stripeClient();
+   const invalid = (error: unknown): error is Stripe.errors.StripeInvalidRequestError =>
+     error instanceof stripe.errors.StripeInvalidRequestError;
+   try {
+-    await stripe.subscriptions.cancel(subscriptionId);
++    await stripe.subscriptions.cancel(subscriptionId, {}, bound);
+     return 'cancelled';
+   } catch (error) {
+     if (!invalid(error)) throw error;
+     let found: Stripe.Subscription;
+     try {
+-      found = await stripe.subscriptions.retrieve(subscriptionId);
++      found = await stripe.subscriptions.retrieve(subscriptionId, {}, bound);
+     } catch (lookup) {
+       if (invalid(lookup) && lookup.code === 'resource_missing') return 'not_found';
+       throw lookup;
+diff --git a/packages/server/src/middleware/context.ts b/packages/server/src/middleware/context.ts
+index ff26f3e0cd..65fa24a0e7 100644
+--- a/packages/server/src/middleware/context.ts
++++ b/packages/server/src/middleware/context.ts
+@@ -3,7 +3,7 @@
+ // (`config`, `schema`, `policy`, `store`) that `../context.ts` adds for a member of a tenant.
+ import type { ProcedureScope } from '@erp/api-contract';
+ import type { ResolvedConfig } from '@erp/config';
+-import type { Actor, BillingState, Branding, TenantDb, TenantRuntime } from '@erp/db';
++import type { Actor, BillingState, Branding, TenantDb, TenantRuntime, WorkspaceEnd } from '@erp/db';
+ import { GRANT_KEYS, type Grants } from '@erp/permissions';
+ import type { AccessPolicy, RecordStore, RecordStoreDeps, SchemaView } from '@erp/records';
+ import type { ApiPrincipal } from '../api-keys/credentials.ts';
+@@ -57,6 +57,11 @@ export type TenantState = TenantRuntime & {
+   billing: BillingState;
+   /** The features of the plan and the overrides alone, before the billing state (T05S14a F1). */
+   held?: readonly string[];
++  /**
++   * What `workspace_end` says of a workspace that is cancelled or shut; null for any other, and for a
++   * reader that does not ask (the portal). It decides nothing here: `billing.stage` does.
++   */
++  end?: WorkspaceEnd | null;
+ };
+ 
+ /** The base context of a handler: `{ tenant, user, actor, features, limits, db }` and the rest. */
+diff --git a/packages/server/src/middleware/runtime.ts b/packages/server/src/middleware/runtime.ts
+index 03d3cea27b..b308cf225c 100644
+--- a/packages/server/src/middleware/runtime.ts
++++ b/packages/server/src/middleware/runtime.ts
+@@ -7,7 +7,7 @@
+ // and limits (a trial's offer, a read-only policy) is applied by the function the app passes too:
+ // the member API and the portal both pass `allowanceIn` (./allowance.ts), so a feature off for a
+ // tenant is off in both. This file imports nothing of `billing/` or `auth/`.
+-import { type BillingState, platformApi, type TenantRuntime } from '@erp/db';
++import { type BillingState, platformApi, type TenantRuntime, type WorkspaceEnd } from '@erp/db';
+ import { ttlCache } from './cache.ts';
+ import type { TenantState } from './context.ts';
+ 
+@@ -32,6 +32,16 @@ export type LimitsOf = (
+   runtime: Pick<TenantRuntime, 'limits'>,
+ ) => Promise<Record<string, number>>;
+ 
++/**
++ * The limits, and the end of a workspace that is cancelled or shut (null: any other), for a reader that tells
++ * it: the member API's. `billing` is on its way while this is asked.
++ */
++export type LimitsAndEndOf = (
++  tenantId: string,
++  runtime: Pick<TenantRuntime, 'limits'>,
++  billing: Promise<BillingState>,
++) => Promise<{ limits: Record<string, number>; end: WorkspaceEnd | null }>;
++
+ /** The features and limits a tenant's context holds once its billing state is applied. */
+ export type AllowanceOf = (
+   current: { features: string[]; limits: Record<string, number> },
+@@ -40,10 +50,14 @@ export type AllowanceOf = (
+ 
+ /** Reads `tenant_runtime` and `billing_state` through `platformApi`; one reader per app. */
+ export function runtimeReaderWith(
+-  limitsOf: LimitsOf,
++  limitsOf: LimitsOf | { limitsAndEndOf: LimitsAndEndOf },
+   now?: () => number,
+   allowanceOf?: AllowanceOf,
+ ): FreshRuntimeReader {
++  const limitsAndEndOf: LimitsAndEndOf =
++    typeof limitsOf === 'function'
++      ? async (tenantId, runtime) => ({ limits: await limitsOf(tenantId, runtime), end: null })
++      : limitsOf.limitsAndEndOf;
+   const cache = ttlCache<TenantState>(RUNTIME_TTL_MS, now);
+   const fresh = async (tenantId: string): Promise<TenantState | null> => {
+     const found = await platformApi().tenant_runtime(tenantId);
+@@ -51,9 +65,10 @@ export function runtimeReaderWith(
+       cache.delete(tenantId);
+       return null;
+     }
+-    const [limits, billing] = await Promise.all([
+-      limitsOf(tenantId, found),
+-      platformApi().billing_state(tenantId),
++    const asked = platformApi().billing_state(tenantId);
++    const [{ limits, end }, billing] = await Promise.all([
++      limitsAndEndOf(tenantId, found, asked),
++      asked,
+     ]);
+     const current = { features: [...found.features], limits };
+     const allowed = allowanceOf ? allowanceOf(current, billing) : current;
+@@ -64,6 +79,7 @@ export function runtimeReaderWith(
+       limits: allowed.limits,
+       held: found.features,
+       billing,
++      end,
+     };
+     cache.set(tenantId, runtime);
+     return runtime;
+diff --git a/packages/server/src/middleware/tenant-state.ts b/packages/server/src/middleware/tenant-state.ts
+index b259c6e074..a34bc41d74 100644
+--- a/packages/server/src/middleware/tenant-state.ts
++++ b/packages/server/src/middleware/tenant-state.ts
+@@ -7,7 +7,7 @@
+ // billing state is `closed` is closed (the request path answers NOT_FOUND) before the job that
+ // stores it has run. The reader itself is `runtimeReaderWith` (runtime.ts), which the portal API
+ // shares.
+-import { allowanceIn, tenantLimits } from '../billing/index.ts';
++import { allowanceIn, tenantLimitsAndEnd } from '../billing/index.ts';
+ import {
+   type FreshRuntimeReader,
+   RUNTIME_TTL_MS,
+@@ -17,7 +17,10 @@ import {
+ 
+ export { type FreshRuntimeReader, RUNTIME_TTL_MS, type RuntimeReader };
+ 
+-/** The member API's reader: the limits with the subscription's seats, the billing state applied. */
++/**
++ * The member API's reader: the limits with the subscription's seats, the billing state applied, and for a
++ * workspace that is cancelled or shut what its end is (`TenantState.end`).
++ */
+ export function runtimeReader(now?: () => number): FreshRuntimeReader {
+-  return runtimeReaderWith(tenantLimits, now, allowanceIn);
++  return runtimeReaderWith({ limitsAndEndOf: tenantLimitsAndEnd }, now, allowanceIn);
+ }
+diff --git a/packages/server/src/procedures/billing.ts b/packages/server/src/procedures/billing.ts
+index b190439f08..3f26471c18 100644
+--- a/packages/server/src/procedures/billing.ts
++++ b/packages/server/src/procedures/billing.ts
+@@ -1,11 +1,13 @@
+ // `billing`: the subscription of the workspace. Every procedure is lock-exempt (contract), so a
+-// read-only or shut workspace can still see why and pay. `portal`, `checkout`, `plans`, `preview`
+-// and `change` are only for the tenant's billing user, signed in by themselves (`billingUserOnly`): changes
++// read-only or shut workspace can still see why and pay. `portal`, `checkout`, `cancel`, `resume`, `plans`,
++// `preview` and `change` are only for the tenant's billing user, signed in by themselves (`billingUserOnly`): changes
+ // made in the Stripe portal never reach the audit, so a support session (R22: every change audited
+ // with both identities) cannot open it (finding F-05), nor change the plan (design part 6, 4.3).
+ // `plans`, `preview` and `change` need the feature `billing.self_service` (design 2.16).
+ // `checkout` (feature `core`) lets a workspace without a current subscription pay through Stripe
+ // Checkout: a card-less trial, running or ended, or a workspace made by staff (design 4.3).
++// `cancel` and `resume` (feature `core`: leaving must not depend on a plan) end the subscription for its last
++// paid day and take that back (../billing/cancel.ts).
+ 
+ import { customerFeatures } from '@erp/config';
+ import { commitChange, platformApi } from '@erp/db';
+@@ -15,22 +17,31 @@ import { countSeats, findMember } from '../auth/index.ts';
+ import {
+   applyPlanChange,
+   BillingError,
++  cancelWorkspace,
+   checkPlanChange,
+   createPortalLink,
+   createTenantCheckout,
+   currentSubscription,
+   customerOfTenant,
++  END_ASKED,
++  END_TAKEN_BACK,
++  type EndAction,
++  EndRefused,
++  endFacts,
++  endRecorder,
+   openOwnPlan,
+   PlanChangeError,
+   type PlanChangeRefusal,
+   previewPlanChange,
+   priceObjectOf,
++  type RecordEnd,
++  resumeWorkspace,
+   sameCurrency,
+   stripeClient,
+-  subscriptionEndsAt,
+   subscriptionSeats,
+   TenantCheckoutError,
+   type TenantCheckoutRefusal,
++  workspaceEndOf,
+ } from '../billing/index.ts';
+ import { planName } from '../billing/plan-names.ts';
+ import { type TenantContext, tenantContext } from '../middleware/context.ts';
+@@ -119,6 +130,30 @@ function returnUrlOf(headers: Headers, hostname: string): string {
+   return `${local ? 'http' : 'https'}://${host}/`;
+ }
+ 
++/**
++ * What `billing.status` tells of the end: each day that is known. What a cancellation would come to is told
++ * only who can make one.
++ */
++async function endStatus(tenantId: string, billingUser: boolean) {
++  const end = await workspaceEndOf(tenantId);
++  if (!end) return {};
++  const facts = endFacts(end);
++  const day = <K extends string>(key: K, at: Date | null) =>
++    (at ? { [key]: iso(at) } : {}) as { [P in K]?: string };
++  const cancelled = facts.endsAt !== null || facts.endedAt !== null;
++  return {
++    ...day('endsAt', facts.endsAt),
++    ...day('endedAt', facts.endedAt),
++    ...day('openUntil', facts.openUntil),
++    ...(billingUser ? day('cancelEndsAt', facts.cancelEndsAt) : {}),
++    ...((billingUser || cancelled) && facts.keptUntil
++      ? { keptUntil: iso(facts.keptUntil), keepDays: facts.keepDays }
++      : {}),
++    ...(facts.endedDayUnknown ? { endedDayUnknown: true } : {}),
++    ...(facts.payOpensDays === null ? {} : { payOpensDays: facts.payOpensDays }),
++  };
++}
++
+ export const billing = {
+   status: impl.billing.status.handler(async ({ context }) => {
+     const t = tenantContext(context);
+@@ -130,7 +165,6 @@ export const billing = {
+     // payment service.
+     const portal = (await customerOfTenant(t.tenant.id)) !== null;
+     const subscribed = (await subscriptionSeats(t.tenant.id)) !== null;
+-    const endsAt = subscribed ? await subscriptionEndsAt(t.tenant.id) : null;
+     return {
+       // The name staff gave a public plan; the key for any other plan (../billing/plan-names.ts).
+       plan: { key: runtime.planKey, name: await planName(runtime.planKey) },
+@@ -145,7 +179,7 @@ export const billing = {
+       state,
+       trialEndsAt: trialEndsAt ? iso(trialEndsAt) : null,
+       billingUser,
+-      ...(endsAt ? { endsAt: iso(endsAt) } : {}),
++      ...(await endStatus(t.tenant.id, billingUser)),
+       // A member hears of a subscription only that it is over, so that the page does not call the
+       // workspace paid up. Without a payment customer there never was one.
+       ...(billingUser
+@@ -185,6 +219,22 @@ export const billing = {
+     }
+   }),
+ 
++  cancel: impl.billing.cancel.handler(async ({ context, input, errors }) => {
++    const t = tenantContext(context);
++    billingUserOnly(t, () => errors.FORBIDDEN());
++    const { endsAt, keptUntil } = await endOrRefuse(t, END_ASKED, errors, (record) =>
++      cancelWorkspace(t.tenant.id, new Date(input.endsAt), record),
++    );
++    return { endsAt: iso(endsAt), keptUntil: keptUntil ? iso(keptUntil) : null };
++  }),
++
++  resume: impl.billing.resume.handler(async ({ context, errors }) => {
++    const t = tenantContext(context);
++    billingUserOnly(t, () => errors.FORBIDDEN());
++    await endOrRefuse(t, END_TAKEN_BACK, errors, (record) => resumeWorkspace(t.tenant.id, record));
++    return {};
++  }),
++
+   plans: impl.billing.plans.handler(async ({ context, errors }) => {
+     const t = tenantContext(context);
+     billingUserOnly(t, () => errors.FORBIDDEN());
+@@ -304,6 +354,22 @@ export const billing = {
+ 
+ type BillingErrors = Parameters<Parameters<typeof impl.billing.change.handler>[0]>[0]['errors'];
+ 
++/** Runs a change of the subscription's end with its audit row; a refusal becomes `VALIDATION`. */
++async function endOrRefuse<T>(
++  t: TenantContext,
++  action: EndAction,
++  errors: BillingErrors,
++  change: (record: RecordEnd) => Promise<T>,
++): Promise<T> {
++  try {
++    return await change(await endRecorder(t.db, t.actor, action));
++  } catch (error) {
++    if (!(error instanceof EndRefused)) throw error;
++    const { path, code } = error;
++    throw errors.VALIDATION({ data: { issues: [{ path, code }] } });
++  }
++}
++
+ /**
+  * The answer of a refused change or Checkout: `VALIDATION` with one issue, or `SEAT_LIMIT`;
+  * anything else as it is.
+diff --git a/packages/server/src/procedures/me.ts b/packages/server/src/procedures/me.ts
+index 1196250f19..da1c34b359 100644
+--- a/packages/server/src/procedures/me.ts
++++ b/packages/server/src/procedures/me.ts
+@@ -3,7 +3,7 @@ import { customerFeatures } from '@erp/config';
+ import { platformApi } from '@erp/db';
+ import { dormant, NULL_METHODS, signinDeps } from '../auth/index.ts';
+ import { platformOrigin } from '../auth/instance.ts';
+-import { daysLeft } from '../billing/index.ts';
++import { DAY_MS, daysLeft, endFacts } from '../billing/index.ts';
+ import { permissionsVersion } from '../context.ts';
+ import { type TenantContext, tenantContext } from '../middleware/context.ts';
+ import { type PersonalSwitch, personalSwitch } from '../personal/switch.ts';
+@@ -47,6 +47,24 @@ export function signInOf(ctx: Pick<TenantContext, 'session' | 'auth'>) {
+   };
+ }
+ 
++/** So long before the last day of a cancelled workspace everybody in it is told, not only who pays. */
++const TELL_ALL_MS = 7 * DAY_MS;
++
++/** What the shell tells of the end of a workspace that is cancelled (`subscriptionEndsAt`, `ended`). */
++function endOf({ runtime, user }: Pick<TenantContext, 'runtime' | 'user'>) {
++  if (!runtime.end) return {};
++  const { endsAt, endedAt, keptUntil } = endFacts(runtime.end);
++  const told =
++    endsAt && (runtime.billingUserId === user.id || endsAt.getTime() - Date.now() <= TELL_ALL_MS);
++  return {
++    ...(told ? { subscriptionEndsAt: iso(endsAt) } : {}),
++    // The stage shuts, never this: both come from one read of the database, but not from one moment.
++    ...(runtime.billing.stage === 'shut' && endedAt && keptUntil
++      ? { ended: { keptUntil: iso(keptUntil) } }
++      : {}),
++  };
++}
++
+ /** The features of the personal layer, each with the part of the stop that switches it off. */
+ const PERSONAL_FEATURES: ReadonlyMap<string, keyof PersonalSwitch> = new Map([
+   ['personal.layout', 'layout'],
+@@ -85,7 +103,8 @@ export async function buildMe(ctx: TenantContext) {
+   const { tenant, user, session, runtime, features, config, configVersion, grants, db } = ctx;
+   const { attributesHash } = ctx;
+   const { stage, restrictedAt, shutAt, state, trialEndsAt } = runtime.billing;
+-  // The alert counts down to the day changes stop (the read-only stage); `locked` is the shut.
++  // The alert counts down to the day changes stop (the read-only stage); `locked` is the shut. An ended
++  // workspace has no such day (`restrictedAt` is null), so a debt from after the end counts to none.
+   let billingAlert: { pastDueSince: string; lockAt: string | null; daysLeft: number } | null = null;
+   if (runtime.pastDueSince && restrictedAt && runtime.billingUserId === user.id) {
+     billingAlert = {
+@@ -128,6 +147,7 @@ export async function buildMe(ctx: TenantContext) {
+     shutAt: shutAt ? iso(shutAt) : null,
+     state,
+     trialEndsAt: trialEndsAt ? iso(trialEndsAt) : null,
++    ...endOf(ctx),
+     support: session.supportStaffId
+       ? { staffId: session.supportStaffId, expiresAt: iso(session.expiresAt) }
+       : null,
+diff --git a/packages/server/test/billing-stage/ended.test.ts b/packages/server/test/billing-stage/ended.test.ts
+new file mode 100644
+index 0000000000..44eedc490a
+--- /dev/null
++++ b/packages/server/test/billing-stage/ended.test.ts
+@@ -0,0 +1,590 @@
++// TUI26S03: a workspace whose cancelled subscription ended yesterday (autobuild/SPEC.md D2, D11, D13). Every
++// procedure in every stage is the matrix (matrix.test.ts); here are the doors that are no procedure: an API
++// key, the portal, jobs and a schedule, an incoming workflow call, the website chat, a payment page of its
++// customers, an invitation, a share that is sent, and a directory (SCIM). The same doors are tried a moment
++// before the last day, after the end, and after a new purchase. Then what stays open: signing in, `me.get`,
++// `/billing`. One workspace, bought, cancelled and bought again through the app; Stripe is the stand-in.
++import { type ConfigObject, FEATURE_KEYS } from '@erp/config';
++import { commitChange, type Json, platformApi } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { type ScratchQueue, scratchQueue, withConn } from '@erp/db/testing';
++import {
++  defineJob,
++  defineSchedule,
++  enqueueJob,
++  type JobDef,
++  runJob,
++  runSchedules,
++  syncSchedules,
++} from '@erp/jobs';
++import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++import { authRouter, createAuth, inviteMember } from '../../src/auth/index.ts';
++import { bindInbox, publishedSchema } from '../../src/inbox/binding.ts';
++import { registerServerJobs } from '../../src/index.ts';
++import { runtimeReader } from '../../src/middleware/tenant-state.ts';
++import { portalHostFor } from '../../src/portal/domain.ts';
++import { createScimToken } from '../../src/scim/tokens.ts';
++import { createShare, readShare } from '../../src/share/store.ts';
++import { preparePayment } from '../../src/tenant-payments/prepare.ts';
++import { definePaymentPurpose } from '../../src/tenant-payments/purposes.ts';
++import { portalApp, portalSignIn, seedPortalUser, signInAs, testApp } from '../../src/testing.ts';
++import { SIGNATURE_HEADER, signWebhookBody } from '../../src/workflows/hook-signature.ts';
++import { createHook } from '../../src/workflows/hooks.ts';
++import { setHookRuntime } from '../../src/workflows/testing.ts';
++import { v1 } from '../api-keys/support.ts';
++import { codeBox, post } from '../auth/support.ts';
++import { platformSql } from '../billing/advance-support.ts';
++import { DAY, daysPass, endOf, stateOf } from '../billing/ended-support.ts';
++import {
++  type BillingRig,
++  billingRig,
++  ensureStandardPlan,
++  subscriptionsOf,
++  testPlan,
++} from '../billing/support.ts';
++import type { InboxTenant } from '../inbox/support.ts';
++import {
++  postMessages,
++  postSession,
++  releaseWidgetRoutes,
++  type WidgetChannel,
++  widgetApp,
++  widgetChannel,
++} from '../inbox/widget/http-support.ts';
++import { errorOf, portalCall } from '../portal/limits-support.ts';
++import {
++  AMOUNT,
++  crmWorkspace,
++  DEAL,
++  NAME,
++  ROLE_IDS,
++  STAGE,
++  type Workspace,
++} from '../procedures/support.ts';
++import { unique } from '../request-path/support.ts';
++import { newShare, personActor } from '../share/support.ts';
++import { verifyDomain } from '../sso/support.ts';
++import {
++  clearPaymentsEnv,
++  giveAccount,
++  type PaymentsRig,
++  paymentInput,
++  prepared,
++  startRig,
++  tokenOf,
++} from '../tenant-payments/support.ts';
++
++const SEATS = 20;
++const PURPOSE = 'test.ended';
++const actor = { userId: null, staffId: null, requestId: 'ended-test' };
++const jobName = (what: string) => `endedtest.${what}${newId().replaceAll('-', '').slice(-12)}`;
++
++const start = newId();
++const WORKFLOW: ConfigObject = {
++  id: newId(),
++  kind: 'workflow',
++  key: 'x_wf_ended',
++  rev: 1,
++  body: {
++    name: { en: 'Incoming' },
++    enabled: true,
++    start,
++    trigger: { kind: 'webhook', inputs: [{ name: 'title', type: 'text' }] },
++    runAs: { kind: 'role', roleId: ROLE_IDS.sales },
++    steps: [{ id: start, type: 'condition', when: { formula: '1 = 1' } }],
++  },
++} as ConfigObject;
++
++let rig: BillingRig;
++let pays: PaymentsRig;
++let scratch: ScratchQueue;
++let ws: Workspace;
++let plan = '';
++let subscriptionId = '';
++/** Made while the workspace was open, and used at every try. */
++let key = '';
++let portal = { host: '', cookie: '', email: '' };
++let hook = { id: '', secret: '' };
++let chat: WidgetChannel;
++let visitor = '';
++let directory = { token: '', domain: '' };
++const started: string[] = [];
++let accountId = '';
++let waits: JobDef;
++let records: JobDef;
++let scheduled: JobDef;
++/** The jobs that ran, by their event, or by their name for a schedule. */
++const ran: string[] = [];
++
++const box = codeBox();
++/** Made once the stand-in is set: it makes the process's Stripe client. */
++let auth: ReturnType<typeof createAuth>;
++
++/** A call of a member through an app that reads the workspace anew. */
++const call = (procedure: string, input?: unknown, who = ws.members.admin.session) =>
++  testApp().as(who, ws.host).call(procedure, input);
++async function ok<T = Record<string, unknown>>(procedure: string, input?: unknown): Promise<T> {
++  const res = await call(procedure, input);
++  expect(res.status, `${procedure} ${JSON.stringify(res.data)}`).toBe(200);
++  return res.data as T;
++}
++const codeOf = (data: unknown) => (data as { code?: string } | undefined)?.code;
++
++/** The billing stand-in is what the process talks to, but for the payments of the workspace itself. */
++function billingEnv(): void {
++  vi.stubEnv('STRIPE_SECRET_KEY', '');
++  vi.stubEnv('STRIPE_MOCK_URL', rig.mock.url);
++}
++async function withPayments<T>(work: () => Promise<T>): Promise<T> {
++  pays.use();
++  try {
++    return await work();
++  } finally {
++    clearPaymentsEnv();
++    billingEnv();
++  }
++}
++
++/** Buys the plan through `billing.checkout` and the stand-in's page; the paid event attaches it. */
++async function buy(): Promise<string> {
++  const { url } = await ok<{ url: string }>('billing.checkout', { planKey: plan, seats: SEATS });
++  const session = url.slice(url.lastIndexOf('/') + 1);
++  const res = await fetch(`${rig.mock.url}/checkout/${session}/pay`, {
++    method: 'POST',
++    redirect: 'manual',
++  });
++  expect(res.status).toBe(303);
++  return rig.mock.state.sessions.get(session)?.subscription as string;
++}
++
++const inWrite = <T>(apply: Parameters<typeof commitChange<T>>[1]['apply']) =>
++  commitChange<T>(ws.db, {
++    actor,
++    action: 'test.ended',
++    object: { kind: 'test', id: newId() },
++    authorize: async () => {},
++    validate: async () => {},
++    apply,
++    audit: () => ({}),
++    events: () => [{ topic: 'test.ended', payload: {} }],
++  });
++
++/** A new payment page of the workspace for one of its customers: its token, or why there is none. */
++const newPayment = () =>
++  withPayments(() => inWrite((tx) => preparePayment(tx, paymentInput(PURPOSE))));
++
++/** Queues `job` with an event; its id. */
++const queued = (job: JobDef) => inWrite((tx) => enqueueJob(tx, job.name, {} as Json));
++/** The worker takes the job of that event: what became of it. */
++async function worked(job: JobDef, ref: string): Promise<string> {
++  const { queue } = scratch;
++  const data = { v: 1 as const, job: job.name, tenantId: ws.tenantId, ref, n: 0 };
++  const id = await queue.send('bulk', data);
++  for (let n = 0; n < 60; n += 1) {
++    const found = (await queue.fetch('bulk', { tenantIds: [ws.tenantId] })).find(
++      (j) => j.id === id,
++    );
++    if (found) return runJob(found, { queue, role: 'client' });
++    await new Promise((resolve) => setTimeout(resolve, 50));
++  }
++  throw new Error('the job was not fetched');
++}
++
++async function invited() {
++  const email = `${unique('guest')}@example.test`;
++  const headers = new Headers({ cookie: ws.members.admin.session.cookie });
++  const { id } = await inviteMember(headers, ws.tenantId, email, [], auth);
++  return { id, email };
++}
++type Invited = Awaited<ReturnType<typeof invited>>;
++const invitations: Invited[] = [];
++
++/** The directory (SCIM) makes or changes a person. */
++const scim = (method: string, path: string, body: unknown) =>
++  testApp().fetch(
++    new Request(`https://${ws.host}/api/scim/v2${path}`, {
++      method,
++      headers: {
++        authorization: `Bearer ${directory.token}`,
++        'content-type': 'application/scim+json',
++      },
++      body: JSON.stringify(body),
++    }),
++  );
++const activeOp = (value: boolean) => ({
++  schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
++  Operations: [{ op: 'replace', path: 'active', value }],
++});
++const person = () => ({
++  schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'],
++  userName: `${unique('u')}@${directory.domain}`,
++  active: true,
++});
++const people: string[] = [];
++
++/** Every door, tried once, by what it answers. */
++async function doors() {
++  const out: Record<string, unknown> = {};
++
++  const read = await v1(testApp(), ws.host, key, 'records/list', { typeId: DEAL });
++  out.apiKey = [read.status, codeOf(read.body) ?? null];
++
++  const page = await portalApp().fetch(portalCall(portal.host, 'portal.me', portal.cookie));
++  out.portal = [page.status, page.status === 200 ? null : (await errorOf(page)).code];
++
++  setHookRuntime(runtimeReader());
++  const body = JSON.stringify({ title: newId() });
++  const hooked = await testApp().fetch(
++    new Request(`https://${ws.host}/api/hooks/${hook.id}`, {
++      method: 'POST',
++      headers: {
++        'content-type': 'application/json',
++        [SIGNATURE_HEADER]: signWebhookBody(hook.secret, body, new Date()),
++      },
++      body,
++    }),
++  );
++  out.workflowCall = hooked.status;
++
++  const app = widgetApp();
++  out.chatNewVisitor = (await postSession(app, ws.host, { key: chat.key })).status;
++  out.chatWithToken = (await postMessages(app, ws.host, visitor, { text: 'Hello?' })).status;
++
++  const payment = await newPayment();
++  out.paymentNew = payment.ok ? 'ok' : payment.code;
++  const token = started.pop() as string;
++  out.paymentStarted = await withPayments(
++    async () => (await testApp().fetch(new Request(`https://${ws.host}/api/pay/${token}`))).status,
++  );
++
++  const { id, email } = invitations.pop() as Invited;
++  const guest = await signInAs(email, ws.host);
++  const accepted = await authRouter(auth).fetch(
++    post(ws.host, '/organization/accept-invitation', { invitationId: id }, guest.cookie),
++  );
++  out.invitation = accepted.status;
++
++  const share = await createShare(
++    ws.db,
++    personActor(ws.members.admin.userId),
++    newShare({ addresses: [`${unique('reader')}@mail.test`] }),
++  );
++  await runJobsUntilIdle({ tenantIds: [ws.tenantId] });
++  out.share = (await readShare(ws.db, share.id))?.recipients.map((r) => r.state);
++
++  const [waiting, recording] = [await queued(waits), await queued(records)];
++  out.jobThatWaits = [await worked(waits, waiting), ran.includes(waiting)];
++  out.jobThatRecords = [await worked(records, recording), ran.includes(recording)];
++  if (!ran.includes(waiting)) leftWaiting.push(waiting);
++
++  await withConn('dispatch', 'tenant', (c) =>
++    c.query(`update jobs.schedules set next_run_at = now() - interval '1 second' where name = $1`, [
++      scheduled.name,
++    ]),
++  );
++  const { sent } = await runSchedules(scratch.queue, {
++    tenantIds: [ws.tenantId],
++    scheduleNames: [scheduled.name],
++  });
++  out.schedule = sent;
++  const { queue } = scratch;
++  for (const found of await queue.fetch('bulk', { batchSize: 20, tenantIds: [ws.tenantId] })) {
++    expect(await runJob(found, { queue, role: 'client' })).toBe('done');
++  }
++
++  const gone = people.pop() as string;
++  out.directory = {
++    removes: (await scim('PATCH', `/Users/${gone}`, activeOp(false))).status,
++    adds: (await scim('POST', '/Users', person())).status,
++  };
++  return out;
++}
++/** Events whose job was not run while the workspace was shut. */
++const leftWaiting: string[] = [];
++
++const OPEN = {
++  apiKey: [200, null],
++  portal: [200, null],
++  workflowCall: 202,
++  chatNewVisitor: 200,
++  chatWithToken: 200,
++  paymentNew: 'ok',
++  paymentStarted: 303,
++  invitation: 200,
++  share: ['sent'],
++  jobThatWaits: ['done', true],
++  jobThatRecords: ['done', true],
++  schedule: 1,
++  directory: { removes: 200, adds: 201 },
++};
++
++let lastDay = '';
++let dealId = '';
++
++beforeAll(async () => {
++  rig = await billingRig();
++  pays = await startRig('gate');
++  billingEnv();
++  auth = createAuth({
++    sendCode: box.sendCode,
++    sendInvitation: async () => {},
++    seatLimit: async () => 100,
++  });
++  await ensureStandardPlan();
++  plan = await testPlan(rig, 'ended', { unitAmount: 1000 });
++  scratch = await scratchQueue({ retryDelay: 0 });
++  registerServerJobs();
++  definePaymentPurpose({
++    key: PURPOSE,
++    ...{ paid: async () => {}, waiting: async () => {}, expired: async () => {} },
++    ...{ refunded: async () => {}, disputed: async () => {}, differs: async () => {} },
++  });
++  const job = (what: string, account: 'waits' | 'records') =>
++    defineJob({
++      name: jobName(what),
++      queue: 'bulk',
++      feature: 'core',
++      account,
++      handler: async (ctx) => void ran.push(ctx.event?.id ?? ctx.job),
++    });
++  waits = job('waits', 'waits');
++  records = job('records', 'records');
++  scheduled = job('schedule', 'waits');
++  defineSchedule({ name: scheduled.name, job: scheduled, everySeconds: 3600 });
++  await syncSchedules(scratch.queue, { scheduleNames: [scheduled.name] });
++
++  ws = await crmWorkspace('standard', [WORKFLOW]);
++  const { tenantId, host } = ws;
++  const on = FEATURE_KEYS.filter((k) => k !== 'admin.core');
++  for (const feature of on) {
++    await platformSql('insert into platform.features (key) values ($1) on conflict do nothing', [
++      feature,
++    ]);
++  }
++  await platformSql(
++    `insert into platform.tenant_overrides (tenant_id, features) values ($1::uuid, $2::jsonb)
++     on conflict (tenant_id) do update set features = $2::jsonb`,
++    [tenantId, JSON.stringify(Object.fromEntries(on.map((k) => [k, true])))],
++  );
++  await platformSql(
++    `insert into platform.tenant_billing (tenant_id, billing_user_id) values ($1::uuid, $2::uuid)
++     on conflict (tenant_id) do update set billing_user_id = excluded.billing_user_id`,
++    [tenantId, ws.members.admin.userId],
++  );
++  subscriptionId = await buy();
++
++  const values = {
++    [NAME]: 'Kept deal',
++    [STAGE]: 'lead',
++    [AMOUNT]: { amount: 1000, currency: 'EUR' },
++  };
++  dealId = (await ok<{ id: string }>('records.create', { typeId: DEAL, values })).id;
++  const made = await ok<{ key: string }>('apiKeys.create', {
++    id: newId(),
++    name: 'Export',
++    roleId: ROLE_IDS.viewer,
++  });
++  key = made.key;
++  const email = `${unique('visitor')}@portal.test`;
++  await seedPortalUser({ tenantId, email, name: 'Visitor' });
++  const portalHost = portalHostFor(host.split('.')[0] as string);
++  portal = { host: portalHost, email, cookie: (await portalSignIn(email, portalHost)).cookie };
++  const { id, secret } = await createHook(ws.db, actor, { id: newId(), workflowId: WORKFLOW.id });
++  hook = { id, secret };
++  await bindInbox(ws.db, actor, await publishedSchema(tenantId));
++  chat = await widgetChannel(ws as unknown as InboxTenant);
++  const session = await postSession(widgetApp(), host, { key: chat.key });
++  visitor = ((await session.json()) as { token: string }).token;
++  accountId = await withPayments(() => giveAccount(pays, tenantId));
++  expect(accountId).toMatch(/^acct_/);
++  for (let n = 0; n < 3; n += 1) {
++    started.push(tokenOf(prepared(await newPayment()).payUrl));
++    invitations.push(await invited());
++  }
++  const domain = `${unique('d')}.example`;
++  await verifyDomain({ tenantId, host }, domain);
++  directory = { domain, token: (await createScimToken(ws.db, actor, 'directory')).token };
++  for (let n = 0; n < 3; n += 1) {
++    const res = await scim('POST', '/Users', person());
++    expect(res.status).toBe(201);
++    people.push(((await res.json()) as { id: string }).id);
++  }
++}, 180_000);
++
++afterAll(async () => {
++  setHookRuntime(null);
++  await releaseWidgetRoutes();
++  if (scheduled) {
++    await withConn('dispatch', 'tenant', (c) =>
++      c.query('delete from jobs.schedules where name = $1', [scheduled.name]),
++    );
++  }
++  await scratch?.drop();
++  await closeJobsHarness();
++  resetJobs();
++  await pays?.close();
++  vi.unstubAllEnvs();
++  await rig?.close();
++}, 60_000);
++
++const passes = (days: number) => daysPass(rig, ws.tenantId, [subscriptionId], days);
++
++describe('cancelled, before the last day', () => {
++  it('every door is open, and a member works on', async () => {
++    const { cancelEndsAt } = await ok<{ cancelEndsAt: string }>('billing.status');
++    expect(await ok('billing.cancel', { endsAt: cancelEndsAt })).toMatchObject({
++      endsAt: cancelEndsAt,
++    });
++    // An hour before.
++    await passes((Date.parse(cancelEndsAt) - Date.now()) / DAY - 1 / 24);
++    lastDay = (await ok<{ endsAt: string }>('billing.status')).endsAt;
++    expect((Date.parse(lastDay) - Date.now()) / 60_000).toBeGreaterThan(50);
++    expect(await doors()).toEqual(OPEN);
++    await ok('records.create', { typeId: DEAL, values: { [NAME]: 'Late', [STAGE]: 'lead' } });
++    expect(await ok('me.get')).toMatchObject({ stage: 'ok', subscriptionEndsAt: lastDay });
++  }, 120_000);
++});
++
++describe('it ended yesterday', () => {
++  beforeAll(async () => {
++    await passes(1 / 24);
++    await rig.mock.endPeriod(subscriptionId);
++    await passes(1);
++    // `daysPass` writes the clock of a debt, which stamps it with now; nothing was heard of one since.
++    await platformSql(
++      `update platform.tenant_billing set clock_event_at = now() - interval '30 days'
++        where tenant_id = $1::uuid`,
++      [ws.tenantId],
++    );
++    expect(await stateOf(ws.tenantId)).toMatchObject({ state: 'shut', stage: 'shut' });
++    const end = await endOf(ws.tenantId);
++    expect(end.cancelled).toBe(true);
++    expect((Date.now() - (end.endedAt?.getTime() ?? 0)) / DAY).toBeCloseTo(1, 1);
++  });
++
++  it('every door is shut; a payment under way may finish, and a directory takes people away as in a debt', async () => {
++    expect(await doors()).toEqual({
++      apiKey: [402, 'TENANT_LOCKED'],
++      portal: [402, 'TENANT_LOCKED'],
++      workflowCall: 404,
++      chatNewVisitor: 401,
++      chatWithToken: 401,
++      paymentNew: 'tenant_restricted',
++      paymentStarted: 303,
++      invitation: 402,
++      share: ['cancelled'],
++      jobThatWaits: ['again', false],
++      jobThatRecords: ['done', true],
++      schedule: 0,
++      directory: { removes: 200, adds: 403 },
++    });
++    expect(leftWaiting).toHaveLength(1);
++  }, 120_000);
++
++  it('signing in works, `me.get` says until when the data is kept, and reading a record is refused', async () => {
++    const { members, host } = ws;
++    const { keptUntil } = await ok<{ keptUntil: string }>('billing.status');
++    for (const who of [members.admin, members.sales]) {
++      const session = await signInAs(who.email, host);
++      const me = await call('me.get', undefined, session);
++      expect(me.status).toBe(200);
++      expect(me.data).toMatchObject({
++        stage: 'shut',
++        locked: true,
++        ended: { keptUntil },
++        // No debt: no day it became read-only, no alert that counts to one.
++        ...{ readOnlyAt: null, billingAlert: null },
++      });
++      expect(me.data).not.toHaveProperty('subscriptionEndsAt');
++      const list = await call('records.list', { typeId: DEAL }, session);
++      expect([list.status, codeOf(list.data)]).toEqual([402, 'TENANT_LOCKED']);
++    }
++    expect((Date.parse(keptUntil) - Date.now()) / DAY).toBeCloseTo(89, 1);
++  });
++
++  it('every `billing.*` answers; there is nothing to take back', async () => {
++    const status = await ok('billing.status');
++    const ended = (await endOf(ws.tenantId)).endedAt?.toISOString();
++    expect(status).toMatchObject({
++      ...{ state: 'shut', stage: 'shut', locked: true, subscribed: false, billingUser: true },
++      ...{ endedAt: ended, keepDays: 90, pastDueSince: null },
++    });
++    for (const field of [
++      'endsAt',
++      'cancelEndsAt',
++      'openUntil',
++      'endedDayUnknown',
++      'payOpensDays',
++    ]) {
++      expect(status).not.toHaveProperty(field);
++    }
++    const member = await call('billing.status', undefined, ws.members.sales.session);
++    expect(member.data).toMatchObject({ endedAt: ended, billingUser: false });
++    const answers: Record<string, unknown> = {};
++    const change = { planKey: plan, seats: SEATS };
++    for (const [name, input] of [
++      ['billing.plans', undefined],
++      ['billing.portal', undefined],
++      ['billing.preview', change],
++      ['billing.change', { ...change, prorationDate: Math.floor(Date.now() / 1000) }],
++      ['billing.cancel', { endsAt: ended }],
++      ['billing.resume', undefined],
++    ] as const) {
++      const { status: http, data } = await call(name, input);
++      const issue = (data as { data?: { issues?: { code: string }[] } })?.data?.issues?.[0];
++      answers[name] = issue?.code ?? http;
++    }
++    expect(answers).toEqual({
++      'billing.plans': 200,
++      'billing.portal': 200,
++      'billing.preview': 'no_subscription',
++      'billing.change': 'no_subscription',
++      'billing.cancel': 200,
++      'billing.resume': 'already_ended',
++    });
++  });
++
++  it('a debt that starts after the end opens nothing, and `billing.status` still names it', async () => {
++    const since = new Date(Date.now() - 60_000);
++    await platformApi('migrator').billing_set_past_due(ws.tenantId, since);
++    try {
++      expect(await stateOf(ws.tenantId)).toMatchObject({ state: 'shut', stage: 'shut' });
++      expect(await ok('billing.status')).toMatchObject({
++        stage: 'shut',
++        pastDueSince: since.toISOString(),
++        endedAt: expect.any(String),
++      });
++      expect(await ok('me.get')).toMatchObject({ locked: true, billingAlert: null });
++      expect(codeOf((await call('records.list', { typeId: DEAL })).data)).toBe('TENANT_LOCKED');
++    } finally {
++      await platformApi('migrator').billing_set_past_due(ws.tenantId, null);
++    }
++  });
++});
++
++describe('bought again', () => {
++  it('`billing.checkout` sells, the paid event opens every door at once, and what was there is there', async () => {
++    const was = subscriptionId;
++    subscriptionId = await buy();
++    expect(subscriptionId).not.toBe(was);
++    expect((await subscriptionsOf(ws.tenantId)).map((s) => s.status).sort()).toEqual([
++      'active',
++      'canceled',
++    ]);
++    expect(await stateOf(ws.tenantId)).toMatchObject({ state: 'active', stage: 'ok' });
++    const status = await ok('billing.status');
++    expect(status).toMatchObject({ subscribed: true, cancelEndsAt: expect.any(String) });
++    for (const field of ['endsAt', 'endedAt', 'openUntil'])
++      expect(status).not.toHaveProperty(field);
++    const me = await ok('me.get');
++    expect(me).toMatchObject({ stage: 'ok', locked: false });
++    for (const field of ['ended', 'subscriptionEndsAt']) expect(me).not.toHaveProperty(field);
++
++    const { rows } = await ok<{ rows: { id: string }[] }>('records.list', { typeId: DEAL });
++    expect(rows.map((r) => r.id)).toContain(dealId);
++    expect(await doors()).toEqual(OPEN);
++    // The job that waited while it was shut was done now, once.
++    expect(ran.filter((event) => leftWaiting.includes(event))).toEqual(leftWaiting);
++  }, 120_000);
++});
+diff --git a/packages/server/test/billing-stage/matrix.test.ts b/packages/server/test/billing-stage/matrix.test.ts
+index 320b8b143e..8f979907c2 100644
+--- a/packages/server/test/billing-stage/matrix.test.ts
++++ b/packages/server/test/billing-stage/matrix.test.ts
+@@ -177,13 +177,14 @@ describe('the classification of the contract', () => {
+       payments.account.get
+       screens.sharedGet screens.sharedList`.split(/\s+/);
+     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
+-    // 4.3), a crawl of a website (it reads pages and asks the model), and speech.
++    // 4.3), taking a cancellation back (it renews), a crawl of a website (it reads pages and asks the model), and speech.
+     const spends = [
+       'ai.ask',
+       'aiBuilder.propose',
+       'ai.converse',
+       'billing.change',
+       'billing.checkout',
++      'billing.resume',
+       'knowledge.sources.add',
+       'knowledge.sources.crawl',
+       'voice.speak',
+diff --git a/packages/server/test/billing/cancel.test.ts b/packages/server/test/billing/cancel.test.ts
+new file mode 100644
+index 0000000000..8690a2e9b9
+--- /dev/null
++++ b/packages/server/test/billing/cancel.test.ts
+@@ -0,0 +1,760 @@
++// TUI26S03: the billing user ends the subscription for the last paid day and takes that back
++// (`billing.cancel`, `billing.resume`; the order is the comment of src/billing/cancel.ts, the rules
++// autobuild/SPEC.md D2, D11, D13, D15). Through the whole app and the events of Stripe; Stripe is the
++// stand-in, no live call. Days pass by moving back every time known of the workspace (`ended-support.ts`).
++import { Socket } from 'node:net';
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import type Stripe from 'stripe';
++import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { addOrganizationMember, findOrCreateUser } from '../../src/auth/index.ts';
++import { stripeClient, subscriptionFields } from '../../src/billing/index.ts';
++import { saveSubscription } from '../../src/billing/store.ts';
++import { signInAs, testApp } from '../../src/testing.ts';
++import { unique } from '../request-path/support.ts';
++import { platformSql } from './advance-support.ts';
++import {
++  atStripe,
++  clockOf,
++  DAY,
++  daysPass,
++  endOf,
++  holdOf,
++  rowOf,
++  stateOf,
++} from './ended-support.ts';
++import { auditOf } from './once-support.ts';
++import {
++  type BillingRig,
++  billingRig,
++  ensureStandardPlan,
++  paidTenant,
++  supportCookie,
++} from './support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  await closeConnections();
++  vi.resetModules();
++});
++
++let rig: BillingRig;
++beforeAll(async () => {
++  rig = await billingRig();
++  // The shared client of the process (used by the procedures) talks to this stand-in.
++  vi.stubEnv('STRIPE_SECRET_KEY', '');
++  vi.stubEnv('STRIPE_MOCK_URL', rig.mock.url);
++  await ensureStandardPlan();
++}, 60_000);
++afterEach(() => {
++  vi.restoreAllMocks();
++  rig.held.splice(0);
++});
++afterAll(async () => {
++  vi.unstubAllEnvs();
++  await rig?.close();
++});
++
++type Status = Record<string, unknown> & { cancelEndsAt?: string; endsAt?: string };
++interface Answer {
++  status: number;
++  data: unknown;
++}
++const now = () => Math.floor(Date.now() / 1000);
++const isoOf = (seconds: number) => new Date(seconds * 1000).toISOString();
++const plus = (iso: string, days: number) => new Date(Date.parse(iso) + days * DAY).toISOString();
++
++/** The refusal's code, or the status when it is none. */
++function heard({ status, data }: Answer): string | number {
++  if (status === 200) return 'done';
++  const issues = (data as { data?: { issues?: { code: string }[] } }).data?.issues;
++  return issues?.[0]?.code ?? status;
++}
++
++/** A workspace that pays for 2 seats, and its billing user. */
++async function workspace() {
++  const t = await paidTenant(rig, 2);
++  const owner = await signInAs(t.ownerEmail, t.host);
++  const ids = [t.subscriptionId];
++  const call = (procedure: string, input?: unknown): Promise<Answer> =>
++    testApp().as(owner, t.host).call(procedure, input);
++  const status = async (): Promise<Status> => {
++    const res = await call('billing.status');
++    expect(res.status, JSON.stringify(res.data)).toBe(200);
++    return res.data as Status;
++  };
++  return {
++    ...t,
++    id: t.subscriptionId,
++    call,
++    status,
++    cancel: (endsAt: string) => call('billing.cancel', { endsAt }),
++    resume: () => call('billing.resume'),
++    /** Another subscription of the workspace, a copy of the first with `change`, with its row. */
++    beside: async (
++      change: Partial<Stripe.Subscription>,
++      periodEnd = atStripe(rig, t.subscriptionId).items.data[0]?.current_period_end as number,
++    ) => {
++      const id = `sub_${unique('beside')}`;
++      const sub = structuredClone(atStripe(rig, t.subscriptionId));
++      Object.assign(sub, { id, latest_invoice: null, ...change });
++      const [item] = sub.items.data;
++      Object.assign(item ?? {}, { id: `si_${id}`, current_period_end: periodEnd });
++      rig.mock.state.subscriptions.set(id, sub);
++      await saveSubscription(t.tenantId, 'standard', subscriptionFields(sub as never));
++      ids.push(id);
++      return id;
++    },
++    passes: (days: number) => daysPass(rig, t.tenantId, ids, days),
++    /** The audit rows of the two procedures, ordered by action. */
++    audits: async () =>
++      (await auditOf(t.tenantId)).filter((r) =>
++        ['billing.cancel', 'billing.resume'].includes(r.action),
++      ) as { action: string; detail: Record<string, unknown> }[],
++  };
++}
++type Workspace = Awaited<ReturnType<typeof workspace>>;
++
++const periodEnd = (id: string) => atStripe(rig, id).items.data[0]?.current_period_end as number;
++/** The day `billing.status` offers. */
++async function offered(ws: Workspace): Promise<string> {
++  const { cancelEndsAt } = await ws.status();
++  expect(cancelEndsAt).toEqual(expect.any(String));
++  return cancelEndsAt as string;
++}
++/** Delivers the events the stand-in sent while they were held back. */
++async function deliverHeld(): Promise<number> {
++  const events = rig.held.splice(0);
++  for (const event of events) expect((await rig.post(JSON.parse(event))).status).toBe(200);
++  return events.length;
++}
++
++/**
++ * The last day comes, `day` as the customer read it: open until then, and in that moment it is shut, for
++ * nothing but the end he asked for.
++ */
++async function endsOn(
++  ws: Workspace,
++  day: string,
++  running: string[],
++  late?: () => Promise<unknown>,
++) {
++  const left = (Date.parse(day) - Date.now()) / DAY;
++  await ws.passes(left - 0.01);
++  expect(await stateOf(ws.tenantId)).toMatchObject({ stage: 'ok' });
++  await ws.passes(0.011);
++  for (const id of running) await rig.mock.endPeriod(id);
++  await late?.();
++  expect(await stateOf(ws.tenantId)).toMatchObject({ state: 'shut', stage: 'shut' });
++  const end = await endOf(ws.tenantId);
++  expect(end).toMatchObject({ cancelled: true, held: false });
++  // The day of now is the day he read, but for the two minutes this went past it.
++  expect(Math.abs((end.openUntil?.getTime() ?? 0) - Date.now())).toBeLessThan(5 * 60_000);
++  expect(end.openUntil).toEqual(end.endedAt);
++}
++
++/** Replaces one call of the shared Stripe client; `real` makes it. */
++function onStripe(
++  which: 'update' | 'cancel' | 'retrieve',
++  instead: (real: () => Promise<unknown>, id: string) => Promise<unknown>,
++) {
++  const { subscriptions } = stripeClient();
++  const real = (subscriptions[which] as (...args: unknown[]) => Promise<unknown>).bind(
++    subscriptions,
++  );
++  return vi
++    .spyOn(subscriptions, which)
++    .mockImplementation(((...args: unknown[]) =>
++      instead(() => real(...args), String(args[0]))) as never);
++}
++const noAnswer = () => {
++  const { errors } = stripeClient();
++  return new errors.StripeConnectionError({ message: 'no answer', type: 'api_error' } as never);
++};
++/**
++ * How often each function of the platform about the state of a workspace is asked for while `work` runs, by
++ * the statements this process sends: the first function each one names.
++ */
++async function platformCalls(work: () => Promise<void>): Promise<Record<string, number>> {
++  const proto = Socket.prototype as unknown as { write: (...args: unknown[]) => boolean };
++  const own = Object.getOwnPropertyDescriptor(proto, 'write');
++  const write = proto.write;
++  const calls: Record<string, number> = {};
++  proto.write = function sent(this: Socket, ...args: unknown[]): boolean {
++    const text = args[0] instanceof Uint8Array ? Buffer.from(args[0]).toString('latin1') : '';
++    // The text of a statement ends with a zero byte.
++    for (const statement of text.split('\0')) {
++      const name = /platform_api\.(\w+)/.exec(statement)?.[1];
++      if (name && /runtime|billing|subscription|workspace_end/.test(name)) {
++        calls[name] = (calls[name] ?? 0) + 1;
++      }
++    }
++    return write.apply(this, args);
++  };
++  try {
++    await work();
++  } finally {
++    if (own) Object.defineProperty(proto, 'write', own);
++    else delete (proto as { write?: unknown }).write;
++  }
++  return calls;
++}
++const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {});
++
++describe('one subscription', () => {
++  it('cancel, read, take it back, cancel again; each on record once', async () => {
++    const ws = await workspace();
++    const day = await offered(ws);
++    expect(day).toBe(isoOf(periodEnd(ws.id)));
++    const before = await ws.status();
++    // What the page says before he confirms.
++    expect(before).toMatchObject({ keptUntil: plus(day, 90), keepDays: 90 });
++    expect(before).not.toHaveProperty('endsAt');
++
++    const cancelled = await ws.cancel(day);
++    expect(cancelled.data).toEqual({ endsAt: day, keptUntil: plus(day, 90) });
++    expect(atStripe(rig, ws.id)).toMatchObject({ status: 'active', cancel_at_period_end: true });
++    expect(await rowOf(ws.id)).toMatchObject({ status: 'active', cancel_at_period_end: true });
++    const read = await ws.status();
++    expect(read).toMatchObject({ endsAt: day, stage: 'ok', state: 'active', subscribed: true });
++    for (const key of ['cancelEndsAt', 'endedAt', 'openUntil', 'endedDayUnknown', 'payOpensDays']) {
++      expect(read).not.toHaveProperty(key);
++    }
++    // Nothing is given twice, and nobody waits 14 days for it.
++    expect(await holdOf(ws.tenantId)).toBeNull();
++    expect(await endOf(ws.tenantId)).toMatchObject({ openUntil: new Date(day), cancelled: false });
++
++    // Pressed again: it is done.
++    expect((await ws.cancel(day)).data).toEqual(cancelled.data);
++    expect(await ws.audits()).toHaveLength(1);
++
++    const resumed = await ws.resume();
++    expect([resumed.status, resumed.data]).toEqual([200, {}]);
++    expect(atStripe(rig, ws.id)).toMatchObject({ cancel_at_period_end: false, cancel_at: null });
++    expect(await ws.status()).toEqual(before);
++    expect(heard(await ws.resume())).toBe('done');
++
++    expect((await ws.cancel(day)).data).toEqual(cancelled.data);
++    expect(await ws.status()).toEqual(read);
++
++    const of = (from: string | null, to: string | null) => ({
++      before: { endsAt: from },
++      after: { endsAt: to },
++      subscriptionIds: [ws.id],
++      endedSubscriptionIds: [],
++    });
++    expect((await ws.audits()).map((r) => [r.action, r.detail])).toEqual([
++      ['billing.cancel', of(null, day)],
++      ['billing.cancel', of(null, day)],
++      ['billing.resume', of(day, null)],
++    ]);
++    await endsOn(ws, day, [ws.id]);
++    // After the end there is nothing to take back, and nothing left to cancel.
++    expect(heard(await ws.resume())).toBe('already_ended');
++    expect(heard(await ws.cancel(day))).toBe('done');
++    expect(await ws.audits()).toHaveLength(3);
++  });
++
++  it('another day than the one of now is refused, and Stripe is asked for nothing', async () => {
++    const ws = await workspace();
++    const day = await offered(ws);
++    const [update, cancel] = [onStripe('update', (r) => r()), onStripe('cancel', (r) => r())];
++    expect(heard(await ws.cancel(plus(day, 1)))).toBe('changed_meanwhile');
++    // Renewed at Stripe a moment ago, and we have not heard of it: he read the day of the old period.
++    const later = periodEnd(ws.id) + 30 * 86_400;
++    Object.assign(atStripe(rig, ws.id).items.data[0] ?? {}, { current_period_end: later });
++    expect(heard(await ws.cancel(day))).toBe('changed_meanwhile');
++    expect(update).not.toHaveBeenCalled();
++    expect(cancel).not.toHaveBeenCalled();
++    expect(atStripe(rig, ws.id)).toMatchObject({ cancel_at_period_end: false, cancel_at: null });
++    expect(await ws.audits()).toEqual([]);
++    // Read again, the page has the new day, and that one is taken.
++    expect(await offered(ws)).toBe(isoOf(later));
++    expect(heard(await ws.cancel(isoOf(later)))).toBe('done');
++    // Cancelled to it: the old day is no answer to it either.
++    expect(heard(await ws.cancel(day))).toBe('changed_meanwhile');
++    expect((await ws.call('billing.cancel', { endsAt: 'tomorrow' })).status).toBe(400);
++    expect((await ws.call('billing.cancel', { endsAt: day, id: ws.id })).status).toBe(400);
++  });
++
++  it('it was renewed between the look and the cancellation: cancelled, and told that the day is another', async () => {
++    const ws = await workspace();
++    const day = await offered(ws);
++    onStripe('update', async (real) => {
++      Object.assign(atStripe(rig, ws.id).items.data[0] ?? {}, {
++        current_period_end: periodEnd(ws.id) + 30 * 86_400,
++      });
++      return real();
++    });
++    expect(heard(await ws.cancel(day))).toBe('changed_meanwhile');
++    expect((await ws.status()).endsAt).toBe(plus(day, 30));
++    expect((await ws.audits()).map((r) => r.detail.after)).toEqual([{ endsAt: plus(day, 30) }]);
++  });
++
++  it('a trial with a card ends on its last day, before the first charge', async () => {
++    const ws = await workspace();
++    const end = now() + 9 * 86_400;
++    Object.assign(atStripe(rig, ws.id), { status: 'trialing', trial_end: end });
++    Object.assign(atStripe(rig, ws.id).items.data[0] ?? {}, { current_period_end: end });
++    await rig.mock.setQuantity(ws.id, 2);
++    const day = await offered(ws);
++    expect(day).toBe(isoOf(end));
++    expect(heard(await ws.cancel(day))).toBe('done');
++    expect(await ws.status()).toMatchObject({ state: 'trialing', trialEndsAt: day, endsAt: day });
++    await endsOn(ws, day, [ws.id]);
++  });
++
++  it('a debt stays owed: its clock runs on, and the end does not settle it', async () => {
++    const ws = await workspace();
++    await rig.mock.renew(ws.id, 'failed');
++    const since = await clockOf(ws.tenantId);
++    expect(since).not.toBeNull();
++    const day = await offered(ws);
++    expect(heard(await ws.cancel(day))).toBe('done');
++    expect(await clockOf(ws.tenantId)).toEqual(since);
++    expect(await ws.status()).toMatchObject({
++      endsAt: day,
++      state: 'past_due',
++      pastDueSince: since?.toISOString(),
++    });
++    await ws.passes((Date.parse(day) - Date.now()) / DAY + 0.01);
++    await rig.mock.endPeriod(ws.id);
++    expect(await clockOf(ws.tenantId)).not.toBeNull();
++    // The stages of the debt, and what paying it would bring.
++    const after = await ws.status();
++    expect(after).toMatchObject({ payOpensDays: 14, pastDueSince: expect.any(String) });
++    expect(after).not.toHaveProperty('endedAt');
++    expect(await endOf(ws.tenantId)).toMatchObject({ cancelled: true, goneAt: null });
++    expect(heard(await ws.resume())).toBe('already_ended');
++    expect(heard(await ws.cancel(day))).toBe('no_subscription');
++  });
++
++  it.each([
++    ['a day of its own', (id: string) => ({ cancel_at: periodEnd(id) + 40 * 86_400 })],
++    ['the end of the period as a day', (id: string) => ({ cancel_at: periodEnd(id) })],
++  ])('staff cancelled it to %s: read, taken back by one press', async (_, set) => {
++    const ws = await workspace();
++    const { cancel_at } = set(ws.id);
++    await rig.stripe.subscriptions.update(ws.id, { cancel_at });
++    expect((await ws.status()).endsAt).toBe(isoOf(cancel_at));
++    expect(heard(await ws.resume())).toBe('done');
++    expect(atStripe(rig, ws.id)).toMatchObject({ cancel_at: null, cancel_at_period_end: false });
++    const read = await ws.status();
++    expect(read).not.toHaveProperty('endsAt');
++    expect(read.cancelEndsAt).toBe(isoOf(periodEnd(ws.id)));
++    expect((await ws.audits()).map((r) => r.detail.before)).toEqual([{ endsAt: isoOf(cancel_at) }]);
++  });
++
++  it('without a subscription there is nothing to cancel and nothing to take back', async () => {
++    const ws = await workspace();
++    await platformSql('delete from auth.subscription where reference_id = $1::uuid', [ws.tenantId]);
++    const read = await ws.status();
++    for (const key of ['cancelEndsAt', 'endsAt', 'keptUntil']) expect(read).not.toHaveProperty(key);
++    expect(heard(await ws.cancel(isoOf(now())))).toBe('no_subscription');
++    expect(heard(await ws.resume())).toBe('no_subscription');
++    expect(await ws.audits()).toEqual([]);
++  });
++});
++
++describe('more than one subscription', () => {
++  it('two that run: both end with their periods, the later day is the last one, one press takes both back', async () => {
++    const ws = await workspace();
++    const second = await ws.beside({}, periodEnd(ws.id) + 5 * 86_400);
++    const day = await offered(ws);
++    expect(day).toBe(isoOf(periodEnd(second)));
++    const cancel = onStripe('cancel', (real) => real());
++    expect(heard(await ws.cancel(day))).toBe('done');
++    for (const id of [ws.id, second]) {
++      expect(atStripe(rig, id)).toMatchObject({ status: 'active', cancel_at_period_end: true });
++    }
++    expect((await ws.status()).endsAt).toBe(day);
++    expect(heard(await ws.resume())).toBe('done');
++    for (const id of [ws.id, second]) {
++      expect(atStripe(rig, id)).toMatchObject({ status: 'active', cancel_at_period_end: false });
++    }
++    expect(await offered(ws)).toBe(day);
++    expect(cancel).not.toHaveBeenCalled();
++    expect(heard(await ws.cancel(day))).toBe('done');
++    await ws.passes(26);
++    await rig.mock.endPeriod(ws.id);
++    expect(await stateOf(ws.tenantId)).toMatchObject({ stage: 'ok' });
++    await endsOn(ws, plus(day, -26), [second]);
++  });
++
++  it('the second one fails: nothing is said to be done, and the next press does the rest', async () => {
++    const ws = await workspace();
++    const second = await ws.beside({}, periodEnd(ws.id) + 5 * 86_400);
++    const day = await offered(ws);
++    quiet();
++    let broken = true;
++    onStripe('update', async (real, id) => {
++      if (broken && id === second) throw noAnswer();
++      return real();
++    });
++    expect((await ws.cancel(day)).status).toBe(500);
++    const read = await ws.status();
++    expect(read).not.toHaveProperty('endsAt');
++    expect(read.cancelEndsAt).toBe(day);
++    broken = false;
++    expect(heard(await ws.cancel(day))).toBe('done');
++    expect((await ws.status()).endsAt).toBe(day);
++    // What the first press did is on record too.
++    const rows = (await ws.audits()).map((r) => [r.detail.subscriptionIds, r.detail.after]);
++    expect(rows).toHaveLength(2);
++    expect(rows).toEqual(
++      expect.arrayContaining([
++        [[ws.id], { endsAt: null }],
++        [[second], { endsAt: day }],
++      ]),
++    );
++  });
++
++  describe.each(['unpaid', 'paused'] as const)('one left behind, `%s`, of a year', (status) => {
++    it.each([
++      ['its event told at once', false],
++      ['its event told only after the last day', true],
++    ])(
++      '%s: ended at once without an invoice, and access ends on the day he read',
++      async (_, late) => {
++        const ws = await workspace();
++        const old = await ws.beside({ status }, now() + 300 * 86_400);
++        const day = await offered(ws);
++        expect(day).toBe(isoOf(periodEnd(ws.id)));
++        const [invoices, pending] = [rig.mock.state.invoices.size, rig.mock.state.pending.size];
++        const cancel = onStripe('cancel', (real) => real());
++        const press = () => ws.cancel(day);
++        const res = late ? await rig.hold(press) : await press();
++        expect(res.data).toEqual({ endsAt: day, keptUntil: plus(day, 90) });
++        expect(atStripe(rig, old).status).toBe('canceled');
++        expect(atStripe(rig, ws.id)).toMatchObject({
++          status: 'active',
++          cancel_at_period_end: true,
++        });
++        expect(cancel.mock.calls.map((args) => [args[0], args[1]])).toEqual([[old, {}]]);
++        expect([rig.mock.state.invoices.size, rig.mock.state.pending.size]).toEqual([
++          invoices,
++          pending,
++        ]);
++        expect((await ws.status()).endsAt).toBe(day);
++        expect(await holdOf(ws.tenantId)).toBeNull();
++        const [note] = await platformSql(
++          `select end_asked, period_unpaid from platform.billing_end_checks
++          where stripe_subscription_id = $1`,
++          [old],
++        );
++        expect(note).toEqual({ end_asked: true, period_unpaid: true });
++        expect((await ws.audits())[0]?.detail).toMatchObject({
++          subscriptionIds: [ws.id],
++          endedSubscriptionIds: [old],
++        });
++        await endsOn(ws, day, [ws.id], late ? deliverHeld : undefined);
++      },
++    );
++  });
++
++  it('the one left behind cannot be ended: nothing else was asked for, and the next press does it all', async () => {
++    const ws = await workspace();
++    const old = await ws.beside({ status: 'unpaid' }, now() + 300 * 86_400);
++    const day = await offered(ws);
++    quiet();
++    const broken = onStripe('cancel', async () => {
++      throw noAnswer();
++    });
++    expect((await ws.cancel(day)).status).toBe(500);
++    expect(atStripe(rig, old).status).toBe('unpaid');
++    expect(atStripe(rig, ws.id).cancel_at_period_end).toBe(false);
++    expect(await ws.audits()).toEqual([]);
++    expect(await offered(ws)).toBe(day);
++    broken.mockRestore();
++    expect(heard(await ws.cancel(day))).toBe('done');
++    expect(atStripe(rig, old).status).toBe('canceled');
++    await endsOn(ws, day, [ws.id]);
++  });
++
++  it('the server dies after Stripe ended it: the event finds that the end was asked for', async () => {
++    const ws = await workspace();
++    const old = await ws.beside({ status: 'unpaid' }, now() + 300 * 86_400);
++    const day = await offered(ws);
++    quiet();
++    // Ended, but no answer, and nothing can be read from then on.
++    let dead = false;
++    onStripe('retrieve', (real) => (dead ? Promise.reject(noAnswer()) : real()));
++    onStripe('cancel', async (real) => {
++      await rig.hold(real);
++      dead = true;
++      throw noAnswer();
++    });
++    expect((await ws.cancel(day)).status).toBe(500);
++    expect(await rowOf(old)).toMatchObject({ status: 'unpaid' });
++    vi.restoreAllMocks();
++    expect(await deliverHeld()).toBe(1);
++    expect(await rowOf(old)).toMatchObject({ status: 'canceled' });
++    expect(heard(await ws.cancel(day))).toBe('done');
++    expect(await holdOf(ws.tenantId)).toBeNull();
++    await endsOn(ws, day, [ws.id]);
++  });
++
++  it('the one left behind was paid at Stripe a moment ago: it is not ended at once', async () => {
++    const ws = await workspace();
++    const old = await ws.beside({ status: 'unpaid' });
++    const day = await offered(ws);
++    Object.assign(atStripe(rig, old), { status: 'active' });
++    const cancel = onStripe('cancel', (real) => real());
++    // (Told of it, `events.ts` ends it as a second one that charges, with its trace for staff.)
++    expect(heard(await rig.hold(() => ws.cancel(day)))).toBe('done');
++    expect(cancel).not.toHaveBeenCalled();
++    expect(atStripe(rig, old)).toMatchObject({ status: 'active', cancel_at_period_end: true });
++  });
++});
++
++describe('presses that meet', () => {
++  it('two at once: both hear that it is done, Stripe did it once, and it is on record once', async () => {
++    const ws = await workspace();
++    const day = await offered(ws);
++    const updates = () =>
++      (rig.mock.state.events as { type: string; event: { data: { object: { id: string } } } }[])
++        .filter((e) => e.type === 'customer.subscription.updated')
++        .filter((e) => e.event.data.object.id === ws.id).length;
++    const sent = updates();
++    const both = await Promise.all([ws.cancel(day), ws.cancel(day)]);
++    expect(both.map(heard)).toEqual(['done', 'done']);
++    expect(updates() - sent).toBe(1);
++    expect(await ws.audits()).toHaveLength(1);
++    const back = await Promise.all([ws.resume(), ws.resume()]);
++    expect(back.map(heard)).toEqual(['done', 'done']);
++    expect(updates() - sent).toBe(2);
++    expect(await ws.audits()).toHaveLength(2);
++    expect(await offered(ws)).toBe(day);
++  });
++
++  it('it is taken back right after Stripe cancelled it: nobody hears that it is cancelled', async () => {
++    const ws = await workspace();
++    const day = await offered(ws);
++    onStripe('update', async (real) => {
++      const answer = await real();
++      vi.restoreAllMocks();
++      await rig.stripe.subscriptions.update(ws.id, { cancel_at_period_end: false });
++      return answer;
++    });
++    const res = heard(await ws.cancel(day));
++    // Done anew by this press, or refused; never "done" while the subscription goes on.
++    const { endsAt } = await ws.status();
++    expect([res, endsAt]).toEqual(
++      res === 'done' ? ['done', day] : ['changed_meanwhile', undefined],
++    );
++    expect(atStripe(rig, ws.id).cancel_at_period_end).toBe(res === 'done');
++  });
++
++  it('it ended while it was taken back: that is said, and nothing runs', async () => {
++    const ws = await workspace();
++    const day = await offered(ws);
++    await ws.cancel(day);
++    onStripe('update', async (real) => {
++      await rig.hold(() => rig.mock.endPeriod(ws.id));
++      return real();
++    });
++    expect(heard(await ws.resume())).toBe('already_ended');
++    expect(await rowOf(ws.id)).toMatchObject({ status: 'canceled' });
++    expect((await ws.audits()).map((r) => r.action)).toEqual(['billing.cancel']);
++  });
++});
++
++describe('Stripe fails', () => {
++  it('before it did the work: nothing is said to be done, and the next press does it', async () => {
++    const ws = await workspace();
++    const day = await offered(ws);
++    quiet();
++    const broken = onStripe('update', async () => {
++      throw noAnswer();
++    });
++    expect((await ws.cancel(day)).status).toBe(500);
++    expect(broken).toHaveBeenCalledTimes(1);
++    expect(await ws.status()).toMatchObject({ cancelEndsAt: day });
++    expect(await ws.audits()).toEqual([]);
++    broken.mockRestore();
++    expect(heard(await ws.cancel(day))).toBe('done');
++    const again = onStripe('update', async () => {
++      throw noAnswer();
++    });
++    expect((await ws.resume()).status).toBe(500);
++    expect(await ws.status()).toMatchObject({ endsAt: day });
++    again.mockRestore();
++    expect(heard(await ws.resume())).toBe('done');
++    expect((await ws.audits()).map((r) => r.action)).toEqual(['billing.cancel', 'billing.resume']);
++  });
++
++  it('after it did the work: it is done, and on record', async () => {
++    const ws = await workspace();
++    const day = await offered(ws);
++    onStripe('update', async (real) => {
++      await rig.hold(real);
++      throw noAnswer();
++    });
++    expect(heard(await ws.cancel(day))).toBe('done');
++    expect((await ws.status()).endsAt).toBe(day);
++    expect(heard(await ws.resume())).toBe('done');
++    expect(await offered(ws)).toBe(day);
++    expect((await ws.audits()).map((r) => r.action)).toEqual(['billing.cancel', 'billing.resume']);
++  });
++
++  it('after the work, and it stays away: the next press finds it done and puts it on record', async () => {
++    const ws = await workspace();
++    const day = await offered(ws);
++    quiet();
++    let away = false;
++    onStripe('retrieve', (real) => (away ? Promise.reject(noAnswer()) : real()));
++    onStripe('update', async (real) => {
++      await rig.hold(real);
++      away = true;
++      throw noAnswer();
++    });
++    expect((await ws.cancel(day)).status).toBe(500);
++    expect(await ws.audits()).toEqual([]);
++    vi.restoreAllMocks();
++    // Whichever comes first, the event or he: here the event.
++    expect(await deliverHeld()).toBe(1);
++    const update = onStripe('update', (real) => real());
++    expect(heard(await ws.cancel(day))).toBe('done');
++    expect(update).not.toHaveBeenCalled();
++    expect((await ws.audits()).map((r) => r.detail.after)).toEqual([{ endsAt: day }]);
++  });
++
++  it('it gives the failure of the last press again for the same key: another key is taken', async () => {
++    const ws = await workspace();
++    const day = await offered(ws);
++    quiet();
++    const keys: string[] = [];
++    const { subscriptions } = stripeClient();
++    const real = subscriptions.update.bind(subscriptions) as (...a: unknown[]) => Promise<unknown>;
++    vi.spyOn(subscriptions, 'update').mockImplementation((async (...args: unknown[]) => {
++      keys.push((args[2] as { idempotencyKey: string }).idempotencyKey);
++      if (keys.length > 1) return real(...args);
++      throw new (stripeClient().errors.StripeAPIError)({
++        message: 'failed',
++        type: 'api_error',
++        headers: { 'idempotent-replayed': 'true' },
++      } as never);
++    }) as never);
++    expect(heard(await ws.cancel(day))).toBe('done');
++    expect(new Set(keys).size).toBe(2);
++  });
++});
++
++describe('who may', () => {
++  it('a member, an administrator who does not pay and a support session are refused, and nothing moves', async () => {
++    const ws = await workspace();
++    const day = await offered(ws);
++    const email = `${unique('other')}@example.test`;
++    const other = await findOrCreateUser(email);
++    await addOrganizationMember(ws.tenantId, other);
++    const member = await signInAs(email, ws.host);
++    const owner = await signInAs(ws.ownerEmail, ws.host);
++    const support = await supportCookie(ws.ownerId, ws.tenantId);
++    const [update, cancel] = [onStripe('update', (r) => r()), onStripe('cancel', (r) => r())];
++    const refused = async (who: { cookie: string }) => {
++      for (const [procedure, input] of [
++        ['billing.cancel', { endsAt: day }],
++        ['billing.resume', undefined],
++      ] as const) {
++        const res = await testApp().as(who, ws.host).call(procedure, input);
++        expect([res.status, (res.data as { code: string }).code]).toEqual([403, 'FORBIDDEN']);
++      }
++    };
++    const told = async (who: { cookie: string }) =>
++      (await testApp().as(who, ws.host).call('billing.status')).data as Status;
++    await refused(member);
++    await refused(support);
++    // What a cancellation would come to is told only who can make one.
++    for (const key of ['cancelEndsAt', 'keptUntil', 'keepDays']) {
++      expect(await told(member)).not.toHaveProperty(key);
++    }
++    const payer = (userId: string) =>
++      platformSql(
++        'update platform.tenant_billing set billing_user_id = $2::uuid where tenant_id = $1::uuid',
++        [ws.tenantId, userId],
++      );
++    // The owner, an administrator, while somebody else pays.
++    await payer(other);
++    await refused(owner);
++    await payer(ws.ownerId);
++    expect(update).not.toHaveBeenCalled();
++    expect(cancel).not.toHaveBeenCalled();
++    expect(await ws.audits()).toEqual([]);
++    expect(heard(await ws.cancel(day))).toBe('done');
++    expect(await told(member)).toMatchObject({ endsAt: day, keptUntil: plus(day, 90) });
++  });
++});
++
++describe('what the shell is told (`me.get`)', () => {
++  it('the last day: the billing user from the cancellation on, everybody in the last 7 days', async () => {
++    const ws = await workspace();
++    const email = `${unique('member')}@example.test`;
++    await addOrganizationMember(ws.tenantId, await findOrCreateUser(email));
++    const member = await signInAs(email, ws.host);
++    const me = async (who?: { cookie: string }) => {
++      const res = who ? await testApp().as(who, ws.host).call('me.get') : await ws.call('me.get');
++      expect(res.status, JSON.stringify(res.data)).toBe(200);
++      return res.data as Record<string, unknown>;
++    };
++    const day = await offered(ws);
++    expect(await me()).not.toHaveProperty('subscriptionEndsAt');
++    await ws.cancel(day);
++    expect((await me()).subscriptionEndsAt).toBe(day);
++    expect(await me(member)).not.toHaveProperty('subscriptionEndsAt');
++    await ws.passes((Date.parse(day) - Date.now()) / DAY - 6.9);
++    const near = (await ws.status()).endsAt;
++    for (const who of [undefined, member]) {
++      expect(await me(who)).toMatchObject({ subscriptionEndsAt: near, billingAlert: null });
++      expect(await me(who)).not.toHaveProperty('ended');
++    }
++    await ws.resume();
++    expect(await me()).not.toHaveProperty('subscriptionEndsAt');
++  });
++
++  it('a workspace that pays and stays is asked about no more than before; the end is read once in 30 s', async () => {
++    const ws = await workspace();
++    const day = await offered(ws);
++    const owner = await signInAs(ws.ownerEmail, ws.host);
++    /** The platform's functions two requests of one server call, each by the first name of its statement. */
++    const asked = async () => {
++      const app = testApp().as(owner, ws.host);
++      const calls: Record<string, number>[] = [];
++      for (let n = 0; n < 2; n += 1) {
++        calls.push(
++          await platformCalls(async () => {
++            expect((await app.call('me.get')).status).toBe(200);
++          }),
++        );
++      }
++      return calls;
++    };
++    // The state of the workspace is three questions, as it was, and none while it is cached.
++    const state = { tenant_runtime: 1, billing_state: 1, auth_subscription_seats: 1 };
++    expect(await asked()).toEqual([state, {}]);
++    await ws.cancel(day);
++    expect(await asked()).toEqual([{ ...state, workspace_end: 1 }, {}]);
++    await ws.resume();
++    expect(await asked()).toEqual([state, {}]);
++  });
++});
++
++// Last: it loads the module anew.
++it('a database without `workspace_end` answers as if nothing had ended; another failure is thrown', async () => {
++  let code = '42883';
++  vi.resetModules();
++  vi.doMock('@erp/db', async (importOriginal) => ({
++    ...(await importOriginal<typeof import('@erp/db')>()),
++    platformApi: () => ({
++      workspace_end: () => Promise.reject(Object.assign(new Error('refused'), { code })),
++    }),
++  }));
++  try {
++    const { workspaceEndOf } = await import('../../src/billing/end.ts');
++    expect(await workspaceEndOf(newId())).toBeNull();
++    code = '42501';
++    await expect(workspaceEndOf(newId())).rejects.toThrow('refused');
++  } finally {
++    vi.doUnmock('@erp/db');
++  }
++});
+diff --git a/packages/server/test/billing/procedures.test.ts b/packages/server/test/billing/procedures.test.ts
+index b6a2abb4ab..839b3bb3e6 100644
+--- a/packages/server/test/billing/procedures.test.ts
++++ b/packages/server/test/billing/procedures.test.ts
+@@ -7,6 +7,7 @@ import { addOrganizationMember, findOrCreateUser } from '../../src/auth/index.ts
+ import { createCheckout, limitsWithSeats } from '../../src/billing/index.ts';
+ import { signInAs, testApp } from '../../src/testing.ts';
+ import { unique } from '../request-path/support.ts';
++import { rowOf } from './ended-support.ts';
+ import { type BillingRig, billingRig, DOMAIN, ensureStandardPlan, startSignup } from './support.ts';
+ 
+ // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+@@ -64,7 +65,13 @@ describe('billing.status', () => {
+     const listed = (await platformApi().plans_public()).find((p) => p.key === 'standard');
+     const res = await app().as(owner, host).call('billing.status');
+     expect(res.status).toBe(200);
++    const { period_end: end } = await rowOf(sub);
++    const paidUntil = (end as Date).getTime();
+     expect(res.data).toEqual({
++      // What a cancellation would come to (TUI26S03).
++      cancelEndsAt: new Date(paidUntil).toISOString(),
++      keptUntil: new Date(paidUntil + 90 * 86_400_000).toISOString(),
++      keepDays: 90,
+       plan: { key: 'standard', name: listed?.name ?? 'standard' },
+       seats: { used: 2, limit: 2 },
+       pastDueSince: null,
+diff --git a/packages/server/test/billing/subscription-end.test.ts b/packages/server/test/billing/subscription-end.test.ts
+index 1121e055e2..bfdf08d305 100644
+--- a/packages/server/test/billing/subscription-end.test.ts
++++ b/packages/server/test/billing/subscription-end.test.ts
+@@ -129,7 +129,8 @@ describe('billing.status', () => {
+       const ended = await read(who);
+       // Cancelled at once at Stripe: the rest of the period was paid, so it stays open until its end.
+       expect(ended).toMatchObject({ state: 'active', stage: 'ok', subscribed: false });
+-      expect(ended).not.toHaveProperty('endsAt');
++      expect(ended).toMatchObject({ endsAt });
++      expect(ended).not.toHaveProperty('endedAt');
+     }
+     expect((await read('member')).payer).toEqual({
+       name: expect.any(String),
+diff --git a/packages/server/test/isolation-inputs/billing.ts b/packages/server/test/isolation-inputs/billing.ts
+index 19b603b5e2..f48a969bb0 100644
+--- a/packages/server/test/isolation-inputs/billing.ts
++++ b/packages/server/test/isolation-inputs/billing.ts
+@@ -1,5 +1,5 @@
+ // Isolation inputs of `billing.*`: no input carries an id; the tenant comes from the host, and the
+-// subscription of `preview` and `change` is the one the server finds for that tenant, and the
++// subscription of `preview`, `change`, `cancel` and `resume` is the one the server finds for that tenant, and the
+ // tenant of `checkout` the one its session names (the input schemas are strict: a body naming a
+ // subscription or a tenant is refused).
+ import type { ProcedureInputs } from './types.ts';
+@@ -25,4 +25,11 @@ export const procedures: ProcedureInputs = {
+     swap: {},
+     valid: [422],
+   },
++  // The same row: `no_subscription`, after the guard, before any Stripe call is made.
++  'billing.cancel': {
++    input: () => ({ endsAt: '2027-01-31T00:00:00.000Z' }),
++    swap: {},
++    valid: [422],
++  },
++  'billing.resume': { input: () => undefined, swap: {}, valid: [422] },
+ };
+diff --git a/packages/server/test/isolation/billing.test.ts b/packages/server/test/isolation/billing.test.ts
+index 573204b30a..93058c40b2 100644
+--- a/packages/server/test/isolation/billing.test.ts
++++ b/packages/server/test/isolation/billing.test.ts
+@@ -61,7 +61,7 @@ const issuesOf = (data: unknown) =>
+ const onA = (session: { cookie: string }, procedure: string, input?: unknown) =>
+   testApp().as(session, w.a.ids.host).call(procedure, input);
+ 
+-/** The four procedures of the billing user, each with a valid input for A. */
++/** The procedures of the billing user, each with a valid input for A. */
+ const guarded = (): [string, unknown][] => [
+   ['billing.plans', undefined],
+   ['billing.preview', { planKey: plans.open, seats: SEATS }],
+@@ -70,6 +70,8 @@ const guarded = (): [string, unknown][] => [
+     { planKey: plans.open, seats: SEATS, prorationDate: Math.floor(Date.now() / 1000) },
+   ],
+   ['billing.checkout', { planKey: plans.open, seats: SEATS }],
++  ['billing.cancel', { endsAt: new Date(Date.now() + 30 * 86_400_000).toISOString() }],
++  ['billing.resume', undefined],
+ ];
+ 
+ /** A's subscription as the platform and the stand-in hold it, and B's rows: what must not move. */
+@@ -81,7 +83,8 @@ async function subscriptions() {
+   );
+   const sub = await stripe.subscriptions.retrieve(stripeSubId);
+   const item = sub.items.data[0];
+-  return { rows, atStripe: [sub.status, item?.price.lookup_key, item?.quantity] };
++  const ends = [sub.cancel_at_period_end, sub.cancel_at];
++  return { rows, atStripe: [sub.status, item?.price.lookup_key, item?.quantity, ...ends] };
+ }
+ const updatesSent = () =>
+   (mock.state.events as { type: string }[]).filter(
+@@ -98,7 +101,7 @@ async function nothingMoves(attack: () => Promise<void>): Promise<void> {
+   expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+ }
+ 
+-/** Each of the four procedures answers FORBIDDEN to the session. */
++/** Each of these procedures answers FORBIDDEN to the session. */
+ async function refusedAll(session: { cookie: string }, who: string): Promise<void> {
+   await nothingMoves(async () => {
+     for (const [procedure, input] of guarded()) {
