@@ -19,6 +19,8 @@ export {
   formatDate,
   formatMoney,
   hasTwoReadings,
+  instantToLocalInput,
+  localInputToInstant,
   majorToMinor,
   minorToMajor,
   moneyWithTwoReadings,

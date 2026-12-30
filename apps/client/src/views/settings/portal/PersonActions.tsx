@@ -67,7 +67,8 @@ export function SaidLine({ said }: { said: Said | null }) {
 }
 
 /** Whether the line took the focus already: a dialog that closes late must not take it back. */
-const lineHasFocus = () => document.activeElement?.getAttribute('data-slot') === 'portal-said';
+export const lineHasFocus = () =>
+  document.activeElement?.getAttribute('data-slot') === 'portal-said';
 
 export function PersonActions({
   user,

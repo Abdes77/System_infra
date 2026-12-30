@@ -3,9 +3,8 @@
 // stands in `portal/access.ts`; everyone else gets the not-found page, and nothing is read. Data
 // comes from `api.portalSettings.*` and `api.portalUsers.*`; each part has its own loading and error.
 import { useTranslation } from '@erp/i18n';
-import { Button, inAppHref } from '@erp/ui';
+import { Button } from '@erp/ui';
 import { type QueryClient, useQuery } from '@tanstack/react-query';
-import { useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 import { meQuery, queryClient } from '../../api';
 import type { PageMe } from '../../page-chunk';
@@ -20,6 +19,7 @@ import {
   pageAllowed,
   portalPage,
 } from './portal/access';
+import { PageLink } from './portal/PageLink';
 import { People } from './portal/People';
 import { PersonActions, type Said, SaidLine } from './portal/PersonActions';
 import { PersonDrawer } from './portal/PersonDrawer';
@@ -120,22 +120,10 @@ export function PortalPage() {
 /** The ways to the other two pages of the portal. */
 function PortalLinks({ pages }: { pages: readonly PortalAccess[] }) {
   const { t } = useTranslation('portalSettings');
-  const router = useRouter();
   return (
     <nav aria-label={t('more')} className="flex flex-wrap gap-x-6 gap-y-2">
-      {pages.map(({ path, labelKey }) => (
-        <a
-          key={path}
-          href={path}
-          className="inline-flex items-center rounded-sm text-sm font-medium underline underline-offset-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 max-md:min-h-11"
-          onClick={(event) => {
-            if (inAppHref(event) === null) return;
-            event.preventDefault();
-            router.history.push(path);
-          }}
-        >
-          {t(labelKey)}
-        </a>
+      {pages.map((page) => (
+        <PageLink key={page.path} page={page} />
       ))}
     </nav>
   );

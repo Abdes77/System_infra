@@ -283,14 +283,15 @@ describe('who opens the page', () => {
     const links = other('portal-links', '/settings/portal/links');
     const domain = other('portal-domain', '/settings/portal/domain');
     const features = ['core', 'portal', 'portal.links', 'portal.domains'];
-    const withEntries = (me: ReturnType<typeof meOf>, ...entries: (typeof links)[]) => ({
-      ...me,
-      shell: { ...me.shell, settings: [...me.shell.settings, ...entries] },
-    });
+    /** The entries of the two pages are those given, whatever the server would answer. */
+    const withEntries = (me: ReturnType<typeof meOf>, ...entries: (typeof links)[]) => {
+      const others = me.shell.settings.filter(({ key }) => ![links.key, domain.key].includes(key));
+      return { ...me, shell: { ...me.shell, settings: [...others, ...entries] } };
+    };
     const hrefs = () => [...host.querySelectorAll('nav a')].map((a) => a.getAttribute('href'));
 
     // The server answers neither entry: no way to a page that is not there.
-    fake.me = meOf({ features });
+    fake.me = withEntries(meOf({ features }));
     await mount();
     expect(host.querySelector('nav')).toBeNull();
 

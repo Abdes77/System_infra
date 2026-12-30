@@ -37,6 +37,10 @@ export type FormDrawerProps = {
   cannotSaveReason?: string;
   /** No save button at all: the form cannot be saved here; the reason still stands. */
   noSave?: boolean;
+  /** The text of the button that closes the drawer; "Cancel" when left out. */
+  cancelLabel?: string;
+  /** The question before the drawer closes while `dirty`; that typed text is lost when left out. */
+  leave?: { title: string; text: string; keep: string; leave: string };
   /** Why the save was refused, in our words; stands above the footer. */
   problem?: ReactNode;
   onSubmit: () => void;
@@ -55,6 +59,8 @@ export function FormDrawer({
   canSave = true,
   cannotSaveReason,
   noSave = false,
+  cancelLabel,
+  leave,
   problem,
   onSubmit,
   onClose,
@@ -135,7 +141,7 @@ export function FormDrawer({
                 className="aria-disabled:opacity-50"
                 onClick={close}
               >
-                {t('cancel')}
+                {cancelLabel ?? t('cancel')}
               </Button>
               {noSave ? null : (
                 <Button
@@ -161,12 +167,12 @@ export function FormDrawer({
           }}
         >
           <DialogHeader>
-            <DialogTitle>{t('leave.title')}</DialogTitle>
-            <DialogDescription>{t('leave.text')}</DialogDescription>
+            <DialogTitle>{leave?.title ?? t('leave.title')}</DialogTitle>
+            <DialogDescription>{leave?.text ?? t('leave.text')}</DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex-col">
             <Button type="button" variant="outline" onClick={() => setAsking(false)}>
-              {t('leave.keep')}
+              {leave?.keep ?? t('leave.keep')}
             </Button>
             <Button
               type="button"
@@ -176,7 +182,7 @@ export function FormDrawer({
                 onClose();
               }}
             >
-              {t('leave.leave')}
+              {leave?.leave ?? t('leave.leave')}
             </Button>
           </DialogFooter>
         </DialogContent>

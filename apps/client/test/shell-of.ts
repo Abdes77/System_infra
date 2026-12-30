@@ -28,6 +28,14 @@ const SETTINGS = [
   ['modules', 'billing:links.modules', '/settings/modules', 'settings.module', 'customize'],
   ['domain', 'shell:domain.menu', '/settings/domain', 'domains.custom', 'customize'],
   ['portal', 'portalSettings:menu', '/settings/portal', 'portal', 'manageMembers'],
+  ['portal-links', 'portalSettings:links.menu', '/settings/portal/links', 'portal.links', null],
+  [
+    'portal-domain',
+    'portalSettings:domain.menu',
+    '/settings/portal/domain',
+    'portal.domains',
+    'customize',
+  ],
   ['email', 'shell:email.menu', '/settings/email', 'email.domains', 'customize'],
   [
     'connections',
