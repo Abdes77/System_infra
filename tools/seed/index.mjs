@@ -466,20 +466,21 @@ async function main({ storage, target }) {
   // acme has the visual page editor (R57), CSV import and export, PDF of a record, the AI chat (R60), the
   // custom domain (R61) and search across record types by override, on top of plan `standard`, which
   // now holds them too (the override stays: the staff tests read it); connections (connectors.core,
-  // http, slack) by override only: no plan has them.
+  // http, slack), the timeline of a record (records.comments, records.history), print templates and the
+  // notifications of a mention (notifications.inbox) by override only: no plan has them.
   {
     const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
     try {
       await sql.unsafe(
         `insert into platform.tenant_overrides (tenant_id, features)
-         values ($1::uuid, '{"editor.visual": true, "records.csv": true, "records.pdf": true, "ai.chat": true, "domains.custom": true, "records.search": true, "connectors.core": true, "connectors.http": true, "connectors.slack": true}'::jsonb)
+         values ($1::uuid, '{"editor.visual": true, "records.csv": true, "records.pdf": true, "ai.chat": true, "domains.custom": true, "records.search": true, "connectors.core": true, "connectors.http": true, "connectors.slack": true, "records.comments": true, "records.history": true, "print.templates": true, "notifications.inbox": true}'::jsonb)
          on conflict (tenant_id) do update
            set features = platform.tenant_overrides.features
-             || '{"editor.visual": true, "records.csv": true, "records.pdf": true, "ai.chat": true, "domains.custom": true, "records.search": true, "connectors.core": true, "connectors.http": true, "connectors.slack": true}'::jsonb`,
+             || '{"editor.visual": true, "records.csv": true, "records.pdf": true, "ai.chat": true, "domains.custom": true, "records.search": true, "connectors.core": true, "connectors.http": true, "connectors.slack": true, "records.comments": true, "records.history": true, "print.templates": true, "notifications.inbox": true}'::jsonb`,
         [acme.tenantId],
       );
       console.log(
-        'seed: acme has editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, connectors.core, connectors.http and connectors.slack',
+        'seed: acme has editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, connectors.core, connectors.http, connectors.slack, records.comments, records.history, print.templates and notifications.inbox',
       );
     } finally {
       await sql.end({ timeout: 5 });

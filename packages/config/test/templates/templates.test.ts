@@ -295,6 +295,87 @@ describe('templates', () => {
     }
   });
 
+  it('crm: company, contact and deal show the latest activity and the tab Activity, both open the drawers of an interaction', () => {
+    const t = readTemplate(folders.find((f) => f.endsWith('/crm')) as string);
+    const doc = parseConfigDoc(t.doc);
+    const page = (key: string) => {
+      const found = doc.objects.find((o) => o.kind === 'page' && o.key === key);
+      if (!found) throw new Error(`no page ${key}`);
+      return { id: found.id, body: found.body as { params: unknown; root: BlockNode } };
+    };
+    const typeId = (key: string) =>
+      doc.objects.find((o) => o.kind === 'record_type' && o.key === key)?.id as string;
+    const interaction = typeId('interaction');
+    const field = (key: string) =>
+      doc.objects.find(
+        (o) =>
+          o.kind === 'field' &&
+          o.key === key &&
+          (o.body as { typeId: string }).typeId === interaction,
+      )?.id as string;
+    const buttons = [
+      ['Log a call', 'call'],
+      ['Log a meeting', 'meeting'],
+      ['Log an e-mail', 'email'],
+    ].map(([en, value]) => ({ label: { en }, typeId: interaction, value }));
+
+    for (const key of ['company', 'contact', 'deal']) {
+      const { root } = page(`${key}_detail`).body;
+      const { tabs } = root.settings as { tabs: { id: string }[] };
+      expect(tabs[0]?.id, key).toBe('details');
+      expect(tabs[1], key).toEqual({
+        id: 'activity',
+        label: { en: 'Activity' },
+        feature: 'records.comments',
+      });
+      const both = {
+        typeId: typeId(key),
+        recordId: { var: 'page.item' },
+        related: [
+          {
+            typeId: interaction,
+            fieldId: field(key),
+            dateFieldId: field('happened_at'),
+            titleFieldId: field('kind'),
+          },
+        ],
+        add: buttons,
+      };
+      const on = {
+        add: {
+          do: 'openDrawer',
+          pageId: page('interaction_new').id,
+          params: { [key]: { var: 'page.item' }, kind: { field: 'value' } },
+        },
+        openRelated: {
+          do: 'openDrawer',
+          pageId: page('interaction_detail').id,
+          params: { item: { field: 'id' } },
+        },
+      };
+      expect(root.slots?.details?.at(-1), key).toMatchObject({ type: 'timeline', v: 2, on });
+      expect(root.slots?.details?.at(-1)?.settings, key).toEqual({
+        ...both,
+        title: { en: 'Latest activity' },
+        compose: false,
+        pageSize: 5,
+      });
+      expect(root.slots?.activity, key).toHaveLength(1);
+      expect(root.slots?.activity?.[0], key).toMatchObject({ type: 'timeline', v: 2, on });
+      expect(root.slots?.activity?.[0]?.settings, key).toEqual({
+        ...both,
+        title: { en: 'Activity' },
+      });
+    }
+    expect(page('interaction_new').body.params).toEqual([
+      { name: 'company', type: 'id' },
+      { name: 'contact', type: 'id' },
+      { name: 'deal', type: 'id' },
+      { name: 'date', type: 'text' },
+      { name: 'kind', type: 'text' },
+    ]);
+  });
+
   it('crm has the page Today for every role: my tasks and my deals, everything filtered by the user', () => {
     const t = readTemplate(folders.find((f) => f.endsWith('/crm')) as string);
     const doc = parseConfigDoc(t.doc);
