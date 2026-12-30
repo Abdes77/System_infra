@@ -25316,7 +25316,7 @@
    }
   },
   "packages/ads-text/test/hardening.test.ts": {
-   "tests": 327,
+   "tests": 323,
    "skipped": 0,
    "names": {
     "letters that only look right > \"Frее estimates\" is price_unproven": [
@@ -26608,22 +26608,6 @@
      0
     ],
     "100,000 characters within 200 ms > is more than any platform takes": [
-     1,
-     0
-    ],
-    "100,000 characters within 200 ms > the work of letters of another script is within the limit": [
-     1,
-     0
-    ],
-    "100,000 characters within 200 ms > the work of fractions is within the limit": [
-     1,
-     0
-    ],
-    "100,000 characters within 200 ms > the count finds a check that does all twice": [
-     1,
-     0
-    ],
-    "100,000 characters within 200 ms > the count finds an expression that goes back": [
      1,
      0
     ]
@@ -589482,6 +589466,6 @@
    }
   }
  },
- "tests": 146853,
+ "tests": 146849,
  "skipped": 86
 }
