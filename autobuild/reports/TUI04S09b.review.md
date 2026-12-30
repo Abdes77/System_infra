@@ -1,6 +1,6 @@
 Review of TUI04S09b (briefs S09b and S09c) and of the joins of merge 9136c7e3c2. Six problems were found and repaired, and one claim of the merge had no test.
 
-Verify: to run
+Verify: GitHub 71c3d4bc70df705b7a4fcea80c8433883b0303ee
 
 Changed: `packages/builder/src/{store.ts,versions/VersionsSection.tsx,workflow-editor/HiddenNotice.tsx,workflow-editor/right-words.ts}`, three test files, the two catalogs, two lines at the end of `docs/DECISIONS.md`. No frozen contract file and no path of the "do not change" lists was touched.
 
@@ -49,3 +49,7 @@ Not run: the full verify, browser tests, the tests of `apps/client` and `apps/ad
 - When a proposal of the AI help is refused and then closed, the draft is loaded, which clears the general line of an earlier refused publish; its cards stay. Main clears that line in the same way. Read in the code, not tried.
 - "No sideways scroll at 390 px" is proven by classes only (no layout in happy-dom); S10 can measure it.
 - From the merge report, not of this step: the workflow's formula inputs offer every field name of the draft, though section 6 of the spec asks for only what the person may read; the step forms use plain `lazy`.
+
+## The full verify (written by the track session)
+
+GitHub's run 52694211824 on 71c3d4bc70 (this review's code with main b7b7de539b): every job green. The job `tests (6)` was red in its first attempt in one test, `apps/client/test/shell-other-user.test.tsx` ("draws its page anew for the second when the task ends"), which the track does not touch; its one re-run was green. It stands in autobuild/FINDINGS.md.

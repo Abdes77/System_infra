@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T21:42:10Z",
   "runner": "016VpDmn2FvkGBbGRfhoNY2v",
   "lean": true,
-  "current": {
-    "id": "TUI04S09b",
-    "phase": "review",
-    "attempt": 3,
-    "base": "f5505439dae0468ee5ee7c9455ce471171c5a595",
-    "issued": false,
-    "issued_at": "2026-12-30T06:13:39Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI04S01": {
       "status": "done",
@@ -96,8 +87,15 @@
       "review": "applied"
     },
     "TUI04S09b": {
-      "status": "todo",
-      "attempts": 3
+      "status": "done",
+      "attempts": 3,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui04-checks.mjs tests packages/builder/test packages/i18n -- packages/builder/test/workflow-editor/publish-refusal.test.tsx=12 packages/builder/test/workflow-editor/draft-problems.test.tsx=4 packages/builder/test/workflow-editor/hidden-notice.test.tsx=8"
+      ],
+      "done_at": "2026-12-30T07:23:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI04S10": {
       "status": "todo",
@@ -228,13 +226,5 @@
   ],
   "watchdog": "trig_01HG4jWWwPiMqYxxPVew4LHx",
   "runner_started_at": "2026-12-23T21:42:22Z",
-  "taken_over_at": "2026-12-29T12:17:26Z",
-  "last_failure": {
-    "id": "TUI04S09b",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The agent changed files it must not touch: autobuild/SPEC.md (protected, and the default branch changed it in conflict with this branch: it is as it was before that merge, so the change of the default branch is missing and has to be merged by the coordinator). They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-30T06:13:39Z"
-  }
+  "taken_over_at": "2026-12-29T12:17:26Z"
 }
