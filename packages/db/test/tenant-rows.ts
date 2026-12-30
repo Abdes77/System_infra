@@ -1337,6 +1337,16 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       expires_at: '2030-01-01T00:00:00Z',
     },
   }),
+  // What a version of an automation did (TSI1, migration 4402), outside a trial.
+  automation_units: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      key: 'k1.unit',
+      unit: newId(),
+      number: 1,
+      trial_id: '00000000-0000-0000-0000-000000000000',
+    },
+  }),
   // Websites (TWS1, migrations 4502 to 4508). The migrator inserts these past the triggers, so each
   // row is one the app could write too: a site without pointers, an approval that is a feedback.
   sites: (tenantId) => ({ row: siteRow(tenantId) }),

@@ -1,10 +1,11 @@
-// `settings.module.get`, `.set` and `.reset` against the test app (step TSETS05; autobuild/SPEC.md
+// `settings.module.list`, `.get`, `.set` and `.reset` against the test app (step TSETS05; autobuild/SPEC.md
 // Q37.123, Q37.125; design part 37 section 4): the feature key off answers NOT_FOUND like an
 // unknown path, a member without `customize` FORBIDDEN, `get` shows each setting's value with its
 // source (default, preset, tenant) and an invalid stored row as an issue without its value, `set`
 // then `get` shows the tenant value and version, a setting a tenant may not change is refused,
 // an invalid value is refused with one issue per problem at `value.<path>`, a stale version is a
 // CONFLICT, `reset` returns to the inherited value, and the audit rows and events of a sensitive
+// setting hold no value. `list` (TUI08S01) names exactly the modules `get` answers for.
 // setting hold no value. A setting only staff know of (`staffOnly`, TWS1S08d) is not there for a tenant:
 // not in the view, its issues or its hash, nor for `set` and `reset`.
 import { contract } from '@erp/api-contract';
@@ -25,6 +26,7 @@ import type { z } from 'zod';
 import {
   createModuleSettingsReader,
   MODULE_SETTINGS,
+  moduleSettingsRegistry,
   registerModuleSettings,
 } from '../../src/settings-module/index.ts';
 import { type TestSession, testApp, unregisterModuleSettings } from '../../src/testing.ts';
@@ -73,6 +75,9 @@ interface View {
   hash: string;
   settings: Entry[];
   issues: { layer: string; key: string; reason: string; codes: string[] }[];
+}
+interface ModuleList {
+  modules: { module: string; settings: number; editable: number }[];
 }
 interface Refusal {
   code?: string;
@@ -127,7 +132,8 @@ afterAll(async () => {
 });
 
 describe('who may call settings.module.*', () => {
-  const calls: [string, Record<string, unknown>][] = [
+  const calls: [string, Record<string, unknown> | undefined][] = [
+    ['settings.module.list', undefined],
     ['settings.module.get', { module: written }],
     [
       'settings.module.set',
@@ -138,16 +144,18 @@ describe('who may call settings.module.*', () => {
 
   it('answers NOT_FOUND to a tenant without the feature settings.module, like an unknown path', async () => {
     for (const [path, input] of calls) {
-      const res = await call(path, input, plain);
+      const res = await call<Refusal>(path, input, plain);
       expect(res.status, path).toBe(404);
+      expect(res.data.code, path).toBe('NOT_FOUND');
     }
     expect(await storedRow(plain.tenantId, written, 'reply.greeting')).toBeUndefined();
   });
 
   it('answers FORBIDDEN to a member without the grant customize, and writes nothing', async () => {
     for (const [path, input] of calls) {
-      const res = await call(path, input, ws, ws.members.sales.session);
+      const res = await call<Refusal>(path, input, ws, ws.members.sales.session);
       expect(res.status, path).toBe(403);
+      expect(res.data.code, path).toBe('FORBIDDEN');
     }
     expect(await storedRow(ws.tenantId, written, 'reply.greeting')).toBeUndefined();
   });
@@ -161,6 +169,54 @@ describe('who may call settings.module.*', () => {
     expect((await reset('reply.nothing', 1)).status).toBe(404);
     expect((await call('settings.module.get', { module: 'Not A Module' })).status).toBe(400);
     expect((await set('Bad Key', 'Hi', null)).status).toBe(400);
+  });
+});
+
+describe('settings.module.list', () => {
+  const list = () => call<ModuleList>('settings.module.list');
+
+  it('names every module of the registry in its order, with its settings and how many a tenant may change', async () => {
+    const res = await list();
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(Object.keys(res.data)).toEqual(['modules']);
+    const names = res.data.modules.map((m) => m.module);
+    expect(names).toEqual(
+      moduleSettingsRegistry()
+        .modules()
+        .map((m) => m.module),
+    );
+    expect(names).toEqual(expect.arrayContaining(['shell', shown, written]));
+    // The fixture module declares 15 settings; `plan.quota` and `plan.style` are the staff's.
+    expect(res.data.modules.find((m) => m.module === shown)).toEqual({
+      module: shown,
+      settings: 15,
+      editable: 13,
+    });
+    // `modules.locked` is the staff's.
+    expect(res.data.modules.find((m) => m.module === 'shell')).toEqual({
+      module: 'shell',
+      settings: 4,
+      editable: 3,
+    });
+  });
+
+  it('lists exactly what get answers for: each listed module opens with those counts, and one get refuses is not listed', async () => {
+    const gone = moduleName('tsets05_gone');
+    registerModuleSettings(fixtureModule(gone));
+    try {
+      const { modules } = (await list()).data;
+      expect(modules.map((m) => m.module)).toContain(gone);
+      for (const listed of modules) {
+        const view = await get(listed.module);
+        expect(view.status, listed.module).toBe(200);
+        expect(view.data.settings, listed.module).toHaveLength(listed.settings);
+        expect(view.data.settings.filter((s) => s.tenantEditable)).toHaveLength(listed.editable);
+      }
+    } finally {
+      unregisterModuleSettings(gone);
+    }
+    expect((await get(gone)).status).toBe(404);
+    expect((await list()).data.modules.map((m) => m.module)).not.toContain(gone);
   });
 });
 

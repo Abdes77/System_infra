@@ -236,6 +236,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TAS5: a share that was taken back, or a mail that was sent, must not come back with a restore.
   shared_screens: { restore: 'keep' },
   shared_screen_opens: { restore: 'keep' },
+  // TSI1: what each version of an automation did, evidence that the totals of the platform are
+  // computed from: a rewind would make a version look better or worse than it was.
+  automation_units: { restore: 'keep' },
   // TWS1: a stop, a withdrawal, a flag or an outcome of a website is never rewound, and a kept
   // version keeps its approvals and pictures.
   sites: { restore: 'keep' },

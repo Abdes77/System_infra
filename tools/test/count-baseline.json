@@ -1,8 +1,8 @@
 {
- "taken": "2026-12-30T03:17:22.221Z",
- "commit": "c44f32b00d",
+ "taken": "2026-12-29T22:30:40.027Z",
+ "commit": "4117a99956",
  "sources": [
-  "main's baseline (79c123d8e2) and the reports of the test files of TWS1 and the folders they lie in"
+  "main's baseline (b7b7de539b) and the entries of the test files of TWS1"
  ],
  "rerun": null,
  "rerunFiles": [],
@@ -6061,15 +6061,15 @@
      1,
      0
     ],
-    "wholeResponse > has the bytes, the status and the headers of the cached one, and has read it to the end": [
-     1,
-     0
-    ],
     "handlesRequest > leaves /api, non-GET and other origins alone": [
      1,
      0
     ],
     "handlesRequest > tells navigations from files": [
+     1,
+     0
+    ],
+    "wholeResponse > has the bytes, the status and the headers of the cached one, and has read it to the end": [
      1,
      0
     ]
@@ -25320,7 +25320,7 @@
    }
   },
   "packages/ads-text/test/hardening.test.ts": {
-   "tests": 323,
+   "tests": 418,
    "skipped": 0,
    "names": {
     "letters that only look right > \"Frее estimates\" is price_unproven": [
@@ -26614,6 +26614,386 @@
     "100,000 characters within 200 ms > is more than any platform takes": [
      1,
      0
+    ],
+    "100,000 characters within 200 ms > the work of letters of another script is within the limit": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > the work of fractions is within the limit": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > the count finds a check that does all twice": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > the count finds an expression that goes back": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > a man and a joiner, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > a man and a joiner, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > letters of another script, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > letters of another script, in a primary…": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > full-width letters, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > full-width letters, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > small capitals, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > small capitals, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > a letter with 29 marks, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > a letter with 29 marks, in a primary te…": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > marks alone, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > marks alone, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > zero-width characters, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > zero-width characters, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > direction characters, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > direction characters, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > soft hyphens, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > soft hyphens, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > halves of a pair, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > halves of a pair, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > spaced words, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > spaced words, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > dotted words, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > dotted words, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > words between capitals, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > words between capitals, in a primary te…": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > a letter drawn out, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > a letter drawn out, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > capitals, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > capitals, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > signs for letters, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > signs for letters, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > currency signs, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > currency signs, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > prices, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > prices, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > prices with a unit, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > prices with a unit, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > digits, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > digits, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > digits with spaces, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > digits with spaces, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > fractions, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > fractions, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > written fractions, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > written fractions, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > digits of another script, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > digits of another script, in a primary …": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > a letter of eighteen, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > a letter of eighteen, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > Roman numerals, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > Roman numerals, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > phone numbers, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > phone numbers, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > letters in phone numbers, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > letters in phone numbers, in a primary …": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > spoken digits, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > spoken digits, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > domains, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > domains, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > full stops, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > full stops, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > one letter and a full stop, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > one letter and a full stop, in a primar…": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > spoken domains, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > spoken domains, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > handles, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > handles, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > exclamation marks, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > exclamation marks, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > asterisks, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > asterisks, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > emoji, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > emoji, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > pictures for words, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > pictures for words, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > a sign that is four letters, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > a sign that is four letters, in a prima…": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > flags, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > flags, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > keycaps, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > keycaps, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > line breaks, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > line breaks, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > chat words, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > chat words, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > words of a claim, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > words of a claim, in a primary text": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > the beginning of many phrases, in a name": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > the beginning of many phrases, in a pri…": [
+     1,
+     0
+    ],
+    "100,000 characters within 200 ms > the count finds typed arrays that grow by little and are copied": [
+     1,
+     0
     ]
    }
   },
@@ -27202,7 +27582,7 @@
    }
   },
   "packages/ads-text/test/speed-growth.test.ts": {
-   "tests": 14,
+   "tests": 16,
    "skipped": 0,
    "names": {
     "signs for letters: a description of twice the length takes twice the time": [
@@ -27258,6 +27638,14 @@
      0
     ],
     "every sign read as a letter is one unit, and so is every letter it stands for": [
+     1,
+     0
+    ],
+    "the work for twice the length is twice the work": [
+     1,
+     0
+    ],
+    "the count finds work that grows faster": [
      1,
      0
     ]
@@ -29488,7 +29876,7 @@
    }
   },
   "packages/ads-wire-google/test/attacks.test.ts": {
-   "tests": 41,
+   "tests": 49,
    "skipped": 0,
    "names": {
     "attacks: another account > attack: hostile values at every place of every input and of the context": [
@@ -29652,6 +30040,38 @@
      0
     ],
     "attacks: determinism > attack: a campaign has only what its own input says, after others were built": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: each member of every answer fixture replaced in turn, other lists": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: each member of every answer fixture replaced in turn, all others": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: a huge answer holds the server up: errors without a place": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: a huge answer holds the server up: errors of one keyword": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: a huge answer holds the server up: errors of a link": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: a huge answer holds the server up: a long message": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: a huge answer holds the server up: 10,000 leads": [
+     1,
+     0
+    ],
+    "attacks: answers > attack: a huge answer holds the server up: 10,000 days of figures": [
      1,
      0
     ]
@@ -35449,6 +35869,44 @@
     ]
    }
   },
+  "packages/ads-wire-google/test/json-body.test.ts": {
+   "tests": 8,
+   "skipped": 0,
+   "names": {
+    "jsonBody > reads a string of 30 MB of plain text": [
+     1,
+     0
+    ],
+    "jsonBody > reads a string of 15 million escapes": [
+     1,
+     0
+    ],
+    "jsonBody > leaves whitespace between the parts out and whitespace in a string in": [
+     1,
+     0
+    ],
+    "jsonBody > refuses a member twice": [
+     1,
+     0
+    ],
+    "jsonBody > refuses a member twice, with whitespace": [
+     1,
+     0
+    ],
+    "jsonBody > refuses a number in another form": [
+     1,
+     0
+    ],
+    "jsonBody > refuses a number too long to keep": [
+     1,
+     0
+    ],
+    "jsonBody > refuses a text in another form": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/ads-wire-google/test/keywords.test.ts": {
    "tests": 53,
    "skipped": 0,
@@ -36678,7 +37136,7 @@
    }
   },
   "packages/ads-wire-google/test/media.test.ts": {
-   "tests": 24,
+   "tests": 25,
    "skipped": 0,
    "names": {
     "uploadImage > changes, and has fixtures of each sort": [
@@ -36774,6 +37232,10 @@
      0
     ],
     "uploadImage > is unknown when the answer has a link": [
+     1,
+     0
+    ],
+    "uploadImage > the count finds a build that goes byte by byte, or again over what it has": [
      1,
      0
     ]
@@ -47248,7 +47710,7 @@
    }
   },
   "packages/ads-wire-linkedin/test/results-generated.test.ts": {
-   "tests": 4,
+   "tests": 5,
    "skipped": 0,
    "names": {
     "the search finds a plain value in each form": [
@@ -47264,6 +47726,10 @@
      0
     ],
     "no exception holds one": [
+     1,
+     0
+    ],
+    "no answer read holds one, whatever LinkedIn repeats: 408, 422 and 500": [
      1,
      0
     ]
@@ -191167,6 +191633,3732 @@
     ]
    }
   },
+  "packages/industry-packs/test/address.test.ts": {
+   "tests": 158,
+   "skipped": 0,
+   "names": {
+    "looksLikeAddress > address: \"example.com\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"Visit example.com, now\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"(example.com)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"example.com.\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"EXAMPLE.COM\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"x.com\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"m.example.com\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"a.b.se\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"t.co\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"See g.co.\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"example。com\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"example｡com\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"ｅｘａｍｐｌｅ．ｃｏｍ\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"exam️ple.com\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"ex­ample.com\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"exa​mple.com\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"‮example.com\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"java\\tscript:alert(1)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"java\\r\\nscript:alert(1)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"(javascript:alert(1))\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"\\u0001javascript:alert(1)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"JavaScript:alert(1)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"vbscript:x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"Adress:example.com\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"https:example.com\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"ftp:x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"ws:x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"wss:x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"blob:x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"example.com:80\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"example.com/\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"m.ex/path\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"m.ex?q\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"m.ex#a\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"m.ex\\\\a\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"www.x.se\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"\\\"www.x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"//example.com\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"\\\\\\\\example.com\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"/\\\\x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"user@example.com\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"x@y.z\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"<x@y.z>\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"mailto:x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"data:text/html,x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"tel:070\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"sms:070\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"file:x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"da\\nta:x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"127.0.0.1\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"http 10.0.0.1:80\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"v127.0.0.1x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"localhost:80\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"at(localhost)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"пример.рф\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"उदाहरण.भारत\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"example.xn--p1ai\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"https://example.com\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"xhttps://x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"_example.com_\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"example.com-\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"example.com..\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"first t.ex. then example.com\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"example.com—now\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"example.com,example\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"See example.com(new)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"example.com:x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"example.com|x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"example.com…more\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"reg.nr/x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"org.nr:80\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"www.reg.nr\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"my.reg.nr\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"pack.example.com\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"[x](javascript:alert(1))\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"[Ring](tel:+46701234567)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"[x](data:text/html,hi)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"[x](//intranet/x)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"[x](mailto:info)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"href=javascript:alert(1)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"href=\\\"javascript:alert(1)\\\"\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"x,javascript:alert(1)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"[a](\\\\\\\\srv\\\\x)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"data:,x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"tel:(070)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"[x]:javascript:alert(1)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"[x]:data:text/html,hi\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"x“javascript:alert(1)”\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"x»tel:+46701234567\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"x*mailto:info*\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"x(data:,x)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"x(_javascript:alert(1)_)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"x!//intranet/x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"x:\\\\\\\\srv\\\\x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: \"[x](java\\nscript:alert(1))\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"t.ex.\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"t.ex\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"a.m.\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"m.fl.\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"(m.fl.)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"-m.fl.\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"fr.o.m.\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"t.o.m. 5\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"bl.a.\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"o.dyl.\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"o.likn.\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"o.dyl\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"1.5\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"4.2 l\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"etc.\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"and so on...\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"Technical data: engine\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"Tel: 070\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"File: x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"https\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"www\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"3.5:1\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"1.6/2.0 l\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"l/100 km\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"km/h\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"and/or\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"kl. 9:30\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"version 2.0.\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"1.2.3\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"256.1.1.1\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"1.2.3.4.5\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"2@3.5\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"@y\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"The end. The start\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"sam_power\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"constructor\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"__proto__\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"\\ud800\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"t.ex.(a)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"m.fl,x\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"bl.a—b\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"fr.o.m(5)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"Reg.nr\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"Reg.nr saknas\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"Org.nr 556\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"Org.nr.\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"(Art.nr)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"tel.nr:\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"Ref.nr\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"Tot.vikt\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"Mått (b x h): 3 x 4\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"Färg: röd, blå\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"pris=100\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"a, b; c | d\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"Bränsle (bensin/diesel)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"1/2, 3/4\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"och/eller\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"Teknisk-data:5\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"Mått: 3 x 4 (data: se nedan)\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > no address: \"Skala 1:50, vinkel 45°/90°\"": [
+     1,
+     0
+    ],
+    "looksLikeAddress > address: runs of marks are cut before they are read, and hide nothing": [
+     1,
+     0
+    ],
+    "looksLikeAddress > linear: a text four times as long is about four times the work": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/attempts.test.ts": {
+   "tests": 47,
+   "skipped": 0,
+   "names": {
+    "attempts to do more > attempt: formulas on a field": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a formula on a class": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a formula as the unit of a measure": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: conditions on a class and on a field": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a filter among the public fields": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: an address in a word": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: an address in the description": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: an address in what the AI is told": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: an address in the label of an option": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a script hidden by an invisible character": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: an address as the key of a record": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a link without encryption": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: an identifier written into the path": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: placeholders outside the four": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a placeholder in the host": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a user and a password in a link": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a port in a link": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: an IP address as a link": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: an identifier behind a hash": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a tax rate beside the starting percent": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a percentage above a hundred": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a percentage as a number": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a feature key at the root": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a feature key as a module": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: grants in a role set and permissions on a class": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: roles on a field": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a rate at the root and a price on a class": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: an amount among the suppliers": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: an amount without a currency": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a section for the market and one nobody defined": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a purpose nobody defined": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: the translation placeholder in words": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a placeholder of braces in a form": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a field that points at another record": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a field that points at a person": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a cost made public": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a holder made public": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: a pattern that runs for ever": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: the sold state hidden": [
+     1,
+     0
+    ],
+    "attempts to do more > attempt: code as a member of its own": [
+     1,
+     0
+    ],
+    "the list of attempts > list: there are exactly 40 attempts, each with its own name": [
+     1,
+     0
+    ],
+    "the list of attempts > list: every kind from 1 to 13 is there, at least twice": [
+     1,
+     0
+    ],
+    "the list of attempts > list: the section is demo exactly when a change begins at sections.demo": [
+     1,
+     0
+    ],
+    "the list of attempts > list: the sample is accepted, also with the section demo filled well": [
+     1,
+     0
+    ],
+    "the list of attempts > list: the sample with only the preparing changes is accepted": [
+     1,
+     0
+    ],
+    "the list of attempts > list: every attempt has a change that is not marked, and every answer refuses": [
+     1,
+     0
+    ],
+    "the list of attempts > list: every change that is not marked is refused also when it is made alone": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/check-any.test.ts": {
+   "tests": 32,
+   "skipped": 0,
+   "names": {
+    "the plain copy > plain: a value JSON cannot hold, at its whole path": [
+     1,
+     0
+    ],
+    "the plain copy > plain: an accessor is not run": [
+     1,
+     0
+    ],
+    "the plain copy > plain: a member that is not enumerable": [
+     1,
+     0
+    ],
+    "the plain copy > plain: a cycle, and an object that only stands twice is none": [
+     1,
+     0
+    ],
+    "the plain copy > plain: an object of another kind, but one without a prototype is good": [
+     1,
+     0
+    ],
+    "the plain copy > plain: a member whose key is a symbol, at the object, once": [
+     1,
+     0
+    ],
+    "the plain copy > plain: a member of a list that is no entry, at the list, once": [
+     1,
+     0
+    ],
+    "the plain copy > plain: a list with holes, at the list, once": [
+     1,
+     0
+    ],
+    "the plain copy > plain: an own __proto__ at any depth is unknown_member at its path": [
+     1,
+     0
+    ],
+    "the plain copy > plain: the 64th level is read and the 65th is not": [
+     1,
+     0
+    ],
+    "the plain copy > plain: a proxy that cannot be read, at its own path beside another fault": [
+     1,
+     0
+    ],
+    "the plain copy > plain: of 101 faults the first 100 stay, and too_large still stands alone": [
+     1,
+     0
+    ],
+    "the plain copy > plain: with an issue of the copy nothing else is judged, nor before and refs looked at": [
+     1,
+     0
+    ],
+    "the plain copy > plain: the work of a pack four times as large is about four times as much": [
+     1,
+     0
+    ],
+    "the plain copy > plain: a text too long and all after it are not read": [
+     1,
+     0
+    ],
+    "never a throw > never throws: for anything": [
+     1,
+     0
+    ],
+    "never a throw > never throws: for any value in any place of the pack": [
+     1,
+     0
+    ],
+    "never a throw > never throws: for a member removed": [
+     1,
+     0
+    ],
+    "never a throw > never throws: for a member renamed": [
+     1,
+     0
+    ],
+    "never a throw > never throws: for a member given another JSON value": [
+     1,
+     0
+    ],
+    "never a throw > never throws: for proxies that throw or are revoked": [
+     1,
+     0
+    ],
+    "never a throw > never throws: for a proxy that lies": [
+     1,
+     0
+    ],
+    "never a throw > never throws: for getters that throw": [
+     1,
+     0
+    ],
+    "never a throw > never throws: for a nesting of 10,000": [
+     1,
+     0
+    ],
+    "never a throw > never throws: for 2 MB of text, as a value, a key and in many parts": [
+     1,
+     0
+    ],
+    "never a throw > never throws: for an object named twice on each of 60 levels": [
+     1,
+     0
+    ],
+    "never a throw > never throws: for a list that says it has 4,000,000,000 entries": [
+     1,
+     0
+    ],
+    "never a throw > never throws: for a before that cannot be read, and never lets it pass as compared": [
+     1,
+     0
+    ],
+    "never a throw > never throws: for refs that cannot be read, and then judges no role and no type": [
+     1,
+     0
+    ],
+    "never a throw > never throws: for class keys without their form that list a field": [
+     1,
+     0
+    ],
+    "never a throw > never throws: for a pack that is no object": [
+     1,
+     0
+    ],
+    "never a throw > never throws: and never changes what it is given, frozen to the bottom or not": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/check-refs.test.ts": {
+   "tests": 20,
+   "skipped": 0,
+   "names": {
+    "a pack with the modules it is given > refs: the sample fits its modules, in any order": [
+     1,
+     0
+    ],
+    "a pack with the modules it is given > refs: unknown_role at the role": [
+     1,
+     0
+    ],
+    "a pack with the modules it is given > refs: a role of a module that is not given is not judged": [
+     1,
+     0
+    ],
+    "a pack with the modules it is given > refs: unknown_type at on when every module of the pack is given": [
+     1,
+     0
+    ],
+    "a pack with the modules it is given > refs: with a module missing no type is unknown, and one without fields is still refused": [
+     1,
+     0
+    ],
+    "a pack with the modules it is given > refs: a list of modules that cannot be read makes no type unknown": [
+     1,
+     0
+    ],
+    "a pack with the modules it is given > refs: not_extensible by the first given module that has the type": [
+     1,
+     0
+    ],
+    "a pack with the modules it is given > refs: the base has the key crm, and its types and roles count like the others": [
+     1,
+     0
+    ],
+    "a pack with the modules it is given > refs: without them nothing is said about roles and types": [
+     1,
+     0
+    ],
+    "a pack with the modules it is given > refs: null is format at @refs, and nothing about roles and types is said": [
+     1,
+     0
+    ],
+    "a pack with the modules it is given > refs: modules that are no list is format at @refs, and nothing about roles and types is said": [
+     1,
+     0
+    ],
+    "a pack with the modules it is given > refs: no modules is format at @refs, and nothing about roles and types is said": [
+     1,
+     0
+    ],
+    "a pack with the modules it is given > refs: a list is format at @refs, and nothing about roles and types is said": [
+     1,
+     0
+    ],
+    "a pack with the modules it is given > refs: a module that is null is format at @refs, and nothing about roles and types is said": [
+     1,
+     0
+    ],
+    "a pack with the modules it is given > refs: a module without a key is format at @refs, and nothing about roles and types is said": [
+     1,
+     0
+    ],
+    "a pack with the modules it is given > refs: types that hold a number is format at @refs, and nothing about roles and types is said": [
+     1,
+     0
+    ],
+    "a pack with the modules it is given > refs: extensible without class is format at @refs, and nothing about roles and types is said": [
+     1,
+     0
+    ],
+    "a pack with the modules it is given > refs: a class that is a number is format at @refs, and nothing about roles and types is said": [
+     1,
+     0
+    ],
+    "a pack with the modules it is given > refs: roles that hold null is format at @refs, and nothing about roles and types is said": [
+     1,
+     0
+    ],
+    "a pack with the modules it is given > refs: further members of a module are passed over": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/check.test.ts": {
+   "tests": 159,
+   "skipped": 0,
+   "names": {
+    "the codes > code: the sample has none": [
+     1,
+     0
+    ],
+    "the codes > code: not_plain_data: a function": [
+     1,
+     0
+    ],
+    "the codes > code: too_large: a pack of 2 MB": [
+     1,
+     0
+    ],
+    "the codes > code: unknown_member: a member of the pack": [
+     1,
+     0
+    ],
+    "the codes > code: unknown_member: a member of a class": [
+     1,
+     0
+    ],
+    "the codes > code: unknown_member: constructor in a field": [
+     1,
+     0
+    ],
+    "the codes > code: unknown_member: a sixth form": [
+     1,
+     0
+    ],
+    "the codes > code: unknown_member: a state nobody has": [
+     1,
+     0
+    ],
+    "the codes > code: missing_member: no playbook": [
+     1,
+     0
+    ],
+    "the codes > code: missing_member: no main": [
+     1,
+     0
+    ],
+    "the codes > code: missing_member: no label of an option": [
+     1,
+     0
+    ],
+    "the codes > code: format: format 2": [
+     1,
+     0
+    ],
+    "the codes > code: format: a key with a capital": [
+     1,
+     0
+    ],
+    "the codes > code: format: a prefix of one letter": [
+     1,
+     0
+    ],
+    "the codes > code: format: a playbook with a space": [
+     1,
+     0
+    ],
+    "the codes > code: format: a group with a hyphen": [
+     1,
+     0
+    ],
+    "the codes > code: format: an option id with a capital": [
+     1,
+     0
+    ],
+    "the codes > code: format: on without its form": [
+     1,
+     0
+    ],
+    "the codes > code: format: the key of a role set without its form": [
+     1,
+     0
+    ],
+    "the codes > code: format: a role without a module": [
+     1,
+     0
+    ],
+    "the codes > code: format: an id with capitals": [
+     1,
+     0
+    ],
+    "the codes > code: format: an order that is a text": [
+     1,
+     0
+    ],
+    "the codes > code: format: a blank name": [
+     1,
+     0
+    ],
+    "the codes > code: format: a line break in a name": [
+     1,
+     0
+    ],
+    "the codes > code: format: U+202E in the name of a class": [
+     1,
+     0
+    ],
+    "the codes > code: format: U+202E in ai.about": [
+     1,
+     0
+    ],
+    "the codes > code: format: a tab in the description": [
+     1,
+     0
+    ],
+    "the codes > code: format: half a surrogate pair in the name of a class": [
+     1,
+     0
+    ],
+    "the codes > code: format: half a surrogate pair in a label": [
+     1,
+     0
+    ],
+    "the codes > code: format: half a surrogate pair in ai.about": [
+     1,
+     0
+    ],
+    "the codes > code: format: a language written with capitals": [
+     1,
+     0
+    ],
+    "the codes > code: format: hours for a distance": [
+     1,
+     0
+    ],
+    "the codes > code: format: a unit without a measure": [
+     1,
+     0
+    ],
+    "the codes > code: format: unitOf on a text": [
+     1,
+     0
+    ],
+    "the codes > code: format: options that are empty": [
+     1,
+     0
+    ],
+    "the codes > code: format: the same state twice in a move": [
+     1,
+     0
+    ],
+    "the codes > code: missing_language: no Swedish name": [
+     1,
+     0
+    ],
+    "the codes > code: missing_language: no English about": [
+     1,
+     0
+    ],
+    "the codes > code: missing_language: no Swedish word": [
+     1,
+     0
+    ],
+    "the codes > code: missing_language: a Swedish form missing": [
+     1,
+     0
+    ],
+    "the codes > code: word_too_long: a form of 41 letters": [
+     1,
+     0
+    ],
+    "the codes > code: placeholder_in_word: a form with {{": [
+     1,
+     0
+    ],
+    "the codes > code: address_not_allowed: a form with $t(": [
+     1,
+     0
+    ],
+    "the codes > code: unknown_word: a word nobody defined": [
+     1,
+     0
+    ],
+    "the codes > code: unknown_word: toString as a word": [
+     1,
+     0
+    ],
+    "the codes > code: unknown_section: a section nobody defined": [
+     1,
+     0
+    ],
+    "the codes > code: unknown_section: constructor as a section": [
+     1,
+     0
+    ],
+    "the codes > code: unknown_module: a module nobody defined": [
+     1,
+     0
+    ],
+    "the codes > code: module_needs_consent: a module that needs consent": [
+     1,
+     0
+    ],
+    "the codes > code: unknown_module: toString as a module": [
+     1,
+     0
+    ],
+    "the codes > code: unknown_icon: an icon nobody drew": [
+     1,
+     0
+    ],
+    "the codes > code: unknown_check: a check digit nobody knows": [
+     1,
+     0
+    ],
+    "the codes > code: key_prefix: equipment without the prefix": [
+     1,
+     0
+    ],
+    "the codes > code: key_prefix: a key that is the prefix alone": [
+     1,
+     0
+    ],
+    "the codes > code: key_prefix: a key of 41 characters": [
+     1,
+     0
+    ],
+    "the codes > code: duplicate: the same field id": [
+     1,
+     0
+    ],
+    "the codes > code: duplicate: the same equipment": [
+     1,
+     0
+    ],
+    "the codes > code: duplicate: the same option": [
+     1,
+     0
+    ],
+    "the codes > code: duplicate: the same role set": [
+     1,
+     0
+    ],
+    "the codes > code: duplicate: a move forbidden twice": [
+     1,
+     0
+    ],
+    "the codes > code: not_defined: an identifier nobody defined": [
+     1,
+     0
+    ],
+    "the codes > code: not_defined: a field nobody defined": [
+     1,
+     0
+    ],
+    "the codes > code: field_type: a reference in a pack": [
+     1,
+     0
+    ],
+    "the codes > code: not_public: a cost in public": [
+     1,
+     0
+    ],
+    "the codes > code: not_public: a field of the work order in public": [
+     1,
+     0
+    ],
+    "the codes > code: state_not_hideable: a state that is always there": [
+     1,
+     0
+    ],
+    "the codes > code: pattern: a pattern with a group": [
+     1,
+     0
+    ],
+    "the codes > code: address_not_allowed: an address as a name": [
+     1,
+     0
+    ],
+    "the codes > code: address_not_allowed: example.com as a role": [
+     1,
+     0
+    ],
+    "the codes > code: address_not_allowed: a role of a module nobody defined": [
+     1,
+     0
+    ],
+    "the codes > code: unknown_member: a purpose nobody defined": [
+     1,
+     0
+    ],
+    "the codes > code: unknown_role: a role its module does not have": [
+     1,
+     0
+    ],
+    "the codes > code: unknown_type: a type no module has": [
+     1,
+     0
+    ],
+    "the codes > code: not_extensible: a type that takes no fields": [
+     1,
+     0
+    ],
+    "the codes > code: a code of the list without a case fails here": [
+     1,
+     0
+    ],
+    "the codes > code: what is allowed is no issue": [
+     1,
+     0
+    ],
+    "the codes > code: each reserved prefix is refused": [
+     1,
+     0
+    ],
+    "a module only a person can switch on > consent: in modules it is module_needs_consent there and no other code": [
+     1,
+     0
+    ],
+    "a module only a person can switch on > consent: in a role set it is refused, whatever the given modules say of the role": [
+     1,
+     0
+    ],
+    "a module only a person can switch on > consent: the other sixteen keys are accepted": [
+     1,
+     0
+    ],
+    "a text that shows nothing > shown: the blank braille pattern U+2800 alone is format": [
+     1,
+     0
+    ],
+    "a text that shows nothing > shown: a name of U+200B or U+3164 alone is format, of the pack and of a class": [
+     1,
+     0
+    ],
+    "a text that shows nothing > shown: a sign, and such a sign beside letters, stay accepted": [
+     1,
+     0
+    ],
+    "the forms of a word > form: ß and 39 letters": [
+     1,
+     0
+    ],
+    "the forms of a word > form: U+200B alone": [
+     1,
+     0
+    ],
+    "the forms of a word > form: U+3164 alone": [
+     1,
+     0
+    ],
+    "the forms of a word > form: half a surrogate pair": [
+     1,
+     0
+    ],
+    "the forms of a word > form: white space at the end": [
+     1,
+     0
+    ],
+    "the forms of a word > form: a number, null and a list are format and never a throw": [
+     1,
+     0
+    ],
+    "where an issue stands > where: at the value itself, and for the key of a record at that member": [
+     1,
+     0
+    ],
+    "where an issue stands > where: a missing member at its own path": [
+     1,
+     0
+    ],
+    "where an issue stands > where: a missing language at its key, one for each, its forms not named besides": [
+     1,
+     0
+    ],
+    "where an issue stands > where: a missing form at the form": [
+     1,
+     0
+    ],
+    "where an issue stands > where: key_prefix at the key": [
+     1,
+     0
+    ],
+    "where an issue stands > where: duplicate at the second and each later one": [
+     1,
+     0
+    ],
+    "where an issue stands > where: a repeated entry of each list of keys at the later entry": [
+     1,
+     0
+    ],
+    "where an issue stands > where: a state nobody defined at the entry, a pair that is none at the pair": [
+     1,
+     0
+    ],
+    "where an issue stands > where: options at the options, missing, empty or on another type": [
+     1,
+     0
+    ],
+    "where an issue stands > where: main and required against the lists of the class alone": [
+     1,
+     0
+    ],
+    "where an issue stands > where: main and required not at all beside a list that is none": [
+     1,
+     0
+    ],
+    "where an issue stands > where: a public field with the prefix that the class does not list, and one defined nowhere said once": [
+     1,
+     0
+    ],
+    "where an issue stands > where: nothing is not defined because of a list with an entry without a key": [
+     1,
+     0
+    ],
+    "where an issue stands > where: a key counts as defined whatever else is said about its entry": [
+     1,
+     0
+    ],
+    "where an issue stands > where: without units the lists of classes and identifiers are empty": [
+     1,
+     0
+    ],
+    "where an issue stands > where: the not_defined of a section goes too when a list of keys cannot be read": [
+     1,
+     0
+    ],
+    "where an issue stands > where: a section says its codes below its key, those of another package as detail": [
+     1,
+     0
+    ],
+    "where an issue stands > where: packRefs reads the pack itself, retired ones too, and leaves out what has no key": [
+     1,
+     0
+    ],
+    "one value, one judgement > once: a value of the wrong type is format alone, and nothing below it is read": [
+     1,
+     0
+    ],
+    "one value, one judgement > once: a text outside a closed list has the code of the list alone": [
+     1,
+     0
+    ],
+    "one value, one judgement > once: a key without its form is key_prefix alone": [
+     1,
+     0
+    ],
+    "one value, one judgement > once: below an unknown word, section or member only addresses are judged": [
+     1,
+     0
+    ],
+    "one value, one judgement > once: options and unitOf are not judged when the type has an issue": [
+     1,
+     0
+    ],
+    "one value, one judgement > once: measureUnit is not judged when the measure has an issue": [
+     1,
+     0
+    ],
+    "one value, one judgement > once: the prefix cost is format at the prefix and no key is key_prefix": [
+     1,
+     0
+    ],
+    "one value, one judgement > once: without a good prefix a public field nobody lists is not_public": [
+     1,
+     0
+    ],
+    "one value, one judgement > once: duplicate may stand beside another code": [
+     1,
+     0
+    ],
+    "one value, one judgement > once: a public field that stands nowhere readable is not judged": [
+     1,
+     0
+    ],
+    "one value, one judgement > once: five faults at once are five answers": [
+     1,
+     0
+    ],
+    "addresses > address anywhere: in names, descriptions and labels": [
+     1,
+     0
+    ],
+    "addresses > address anywhere: in words and in the words of a state": [
+     1,
+     0
+    ],
+    "addresses > address anywhere: in what the AI reads": [
+     1,
+     0
+    ],
+    "addresses > address anywhere: in the unit of a measure": [
+     1,
+     0
+    ],
+    "addresses > address anywhere: in the key of a record and the name of a member": [
+     1,
+     0
+    ],
+    "addresses > address anywhere: a role where the format has none, and one that is no list": [
+     1,
+     0
+    ],
+    "addresses > address anywhere: a value of closed form is free only while it has the form": [
+     1,
+     0
+    ],
+    "addresses > address anywhere: a key nobody defined that is an address": [
+     1,
+     0
+    ],
+    "addresses > address anywhere: the link of a section that is known, and not of one that is not": [
+     1,
+     0
+    ],
+    "addresses > address anywhere: two links whose long keys are cut to one path are judged apart": [
+     1,
+     0
+    ],
+    "the answer > order: by path, then code, then detail, none before any; frozen and each once": [
+     1,
+     0
+    ],
+    "the limits > limits: 200 classes": [
+     1,
+     0
+    ],
+    "the limits > limits: 400 fields": [
+     1,
+     0
+    ],
+    "the limits > limits: 60 fields in a class": [
+     1,
+     0
+    ],
+    "the limits > limits: 2,000 pieces of equipment": [
+     1,
+     0
+    ],
+    "the limits > limits: a condition of 4,000 characters": [
+     1,
+     0
+    ],
+    "the limits > limits: 20 terms in a language": [
+     1,
+     0
+    ],
+    "the limits > limits: 100 characters of a name": [
+     1,
+     0
+    ],
+    "the limits > limits: 100 characters of a unit": [
+     1,
+     0
+    ],
+    "the limits > limits: 300 characters of the description": [
+     1,
+     0
+    ],
+    "the limits > limits: 600 characters of ai.about": [
+     1,
+     0
+    ],
+    "the limits > limits: 40 characters of a term": [
+     1,
+     0
+    ],
+    "the limits > limits: 40 characters of a form": [
+     1,
+     0
+    ],
+    "the limits > limits: 20 characters of the unit of a count": [
+     1,
+     0
+    ],
+    "the limits > limits: 30 characters of the key of the pack": [
+     1,
+     0
+    ],
+    "the limits > limits: 40 characters of a playbook": [
+     1,
+     0
+    ],
+    "the limits > limits: 1,048,576 bytes of JSON, exactly": [
+     1,
+     0
+    ],
+    "the limits > limits: 250,000 values": [
+     1,
+     0
+    ],
+    "the limits > limits: 1,000 different issues, however large the broken part is: modules": [
+     1,
+     0
+    ],
+    "the limits > limits: 1,000 different issues, however large the broken part is: fields": [
+     1,
+     0
+    ],
+    "the limits > limits: 1,000 different issues, however large the broken part is: roleSets[0].roles": [
+     1,
+     0
+    ],
+    "the limits > limits: 1,000 different issues, however large the broken part is: fields[1].options": [
+     1,
+     0
+    ],
+    "the limits > limits: 1,000 different issues, however large the broken part is: unit.states.forbidden": [
+     1,
+     0
+    ],
+    "the limits > limits: 1,000 different issues, however large the broken part is: name": [
+     1,
+     0
+    ],
+    "the limits > limits: 1,000 different issues, however large the broken part is: ai.avoid": [
+     1,
+     0
+    ],
+    "the limits > limits: 1,000 different issues, however large the broken part is: words": [
+     1,
+     0
+    ],
+    "the limits > limits: 1,000 different issues, however large the broken part is: sections": [
+     1,
+     0
+    ],
+    "the limits > limits: 1,000 different issues, however large the broken part is: sections.market": [
+     1,
+     0
+    ],
+    "the limits > limits: 1,000 different issues, however large the broken part is: sections.suppliers.gifts": [
+     1,
+     0
+    ],
+    "the limits > limits: 999, 1,000 and 1,001 issues": [
+     1,
+     0
+    ],
+    "the limits > limits: a name of more than 64 characters is cut in a path": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/condition.test.ts": {
+   "tests": 4,
+   "skipped": 0,
+   "names": {
+    "the condition of a field on its classes > condition: the text names the classes in the given order": [
+     1,
+     0
+    ],
+    "the condition of a field on its classes > condition: the formula parser reads it for 1, 2 and 100 classes": [
+     1,
+     0
+    ],
+    "the condition of a field on its classes > condition: anything that is not a key throws a TypeError": [
+     1,
+     0
+    ],
+    "the condition of a field on its classes > condition: too long is judged with a field name of 40 characters, at the limit and one over": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/helpers.test.ts": {
+   "tests": 111,
+   "skipped": 0,
+   "names": {
+    "startingAmount > amount: accepts one currency": [
+     1,
+     0
+    ],
+    "startingAmount > amount: accepts nothing at all as the amount": [
+     1,
+     0
+    ],
+    "startingAmount > amount: accepts the largest whole number": [
+     1,
+     0
+    ],
+    "startingAmount > amount: accepts 20 currencies": [
+     1,
+     0
+    ],
+    "startingAmount > amount: refuses less than nothing": [
+     1,
+     0
+    ],
+    "startingAmount > amount: refuses a part of a minor unit": [
+     1,
+     0
+    ],
+    "startingAmount > amount: refuses a number beyond the safe ones": [
+     1,
+     0
+    ],
+    "startingAmount > amount: refuses an amount as a text": [
+     1,
+     0
+    ],
+    "startingAmount > amount: refuses no entry": [
+     1,
+     0
+    ],
+    "startingAmount > amount: refuses 21 currencies": [
+     1,
+     0
+    ],
+    "startingAmount > amount: refuses a currency in small letters": [
+     1,
+     0
+    ],
+    "startingAmount > amount: refuses a currency of four letters": [
+     1,
+     0
+    ],
+    "startingAmount > amount: refuses no currency": [
+     1,
+     0
+    ],
+    "startingAmount > amount: refuses the same currency twice": [
+     1,
+     0
+    ],
+    "startingAmount > amount: refuses a member beside the two": [
+     1,
+     0
+    ],
+    "startingAmount > amount: refuses an entry without its list": [
+     1,
+     0
+    ],
+    "startingPercent > percent: accepts 0": [
+     1,
+     0
+    ],
+    "startingPercent > percent: accepts 5.25": [
+     1,
+     0
+    ],
+    "startingPercent > percent: accepts 0.5": [
+     1,
+     0
+    ],
+    "startingPercent > percent: accepts 99.9999": [
+     1,
+     0
+    ],
+    "startingPercent > percent: accepts 10": [
+     1,
+     0
+    ],
+    "startingPercent > percent: accepts 100": [
+     1,
+     0
+    ],
+    "startingPercent > percent: accepts 100.0000": [
+     1,
+     0
+    ],
+    "startingPercent > percent: refuses \"\"": [
+     1,
+     0
+    ],
+    "startingPercent > percent: refuses \"-1\"": [
+     1,
+     0
+    ],
+    "startingPercent > percent: refuses \"+1\"": [
+     1,
+     0
+    ],
+    "startingPercent > percent: refuses \"1e1\"": [
+     1,
+     0
+    ],
+    "startingPercent > percent: refuses \"5,25\"": [
+     1,
+     0
+    ],
+    "startingPercent > percent: refuses \"05\"": [
+     1,
+     0
+    ],
+    "startingPercent > percent: refuses \"00\"": [
+     1,
+     0
+    ],
+    "startingPercent > percent: refuses \".5\"": [
+     1,
+     0
+    ],
+    "startingPercent > percent: refuses \"5.\"": [
+     1,
+     0
+    ],
+    "startingPercent > percent: refuses \"0.12345\"": [
+     1,
+     0
+    ],
+    "startingPercent > percent: refuses \"100.0001\"": [
+     1,
+     0
+    ],
+    "startingPercent > percent: refuses \"101\"": [
+     1,
+     0
+    ],
+    "startingPercent > percent: refuses \"120\"": [
+     1,
+     0
+    ],
+    "startingPercent > percent: refuses \" 5\"": [
+     1,
+     0
+    ],
+    "startingPercent > percent: refuses \"5\\n\"": [
+     1,
+     0
+    ],
+    "startingPercent > percent: refuses \"5%\"": [
+     1,
+     0
+    ],
+    "startingPercent > percent: refuses \"٥\"": [
+     1,
+     0
+    ],
+    "startingPercent > percent: refuses 5": [
+     1,
+     0
+    ],
+    "startingPercent > percent: refuses null": [
+     1,
+     0
+    ],
+    "outsideLink > link ok: https://example.com": [
+     1,
+     0
+    ],
+    "outsideLink > link ok: https://example.com/": [
+     1,
+     0
+    ],
+    "outsideLink > link ok: https://my-shop2.example.co.uk/a/b.html?x=1&y=2": [
+     1,
+     0
+    ],
+    "outsideLink > link ok: https://example.com/{maker}/{model}?v={variant}&y={year}": [
+     1,
+     0
+    ],
+    "outsideLink > link ok: https://example.com?q={maker}": [
+     1,
+     0
+    ],
+    "outsideLink > link ok: https://example.com/sm%C3%B6r%20a": [
+     1,
+     0
+    ],
+    "outsideLink > link ok: https://example.com/2026-12-25/123456": [
+     1,
+     0
+    ],
+    "outsideLink > link ok: https://example.com/internationalisation": [
+     1,
+     0
+    ],
+    "outsideLink > link ok: https://example.com/100%25": [
+     1,
+     0
+    ],
+    "outsideLink > link ok: https://example.com/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: another scheme": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a scheme that runs": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: no scheme": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: no scheme but slashes": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: capitals in the host": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: user and password": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a user": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a port": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: the usual port": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: an IPv4 address": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: an IPv4 address in hexadecimal digits": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: an IPv6 address": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: localhost": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a name below localhost": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a host without a dot": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: no host": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a dot at the end of the host": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: two dots in the host": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: an underscore in the host": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a label that begins with a hyphen": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a label of 64 characters": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a host label xn--": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a last label xn--": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a letter outside ASCII in the host": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a letter outside ASCII in the path": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a direction mark in the path": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a space": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a line break": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a line break at the end": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a backslash": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a quote": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a <": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a >": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a fragment": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: an identifier of 17 characters behind #": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: %zz": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a % at the end": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: %ff": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a placeholder in the host": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: the placeholder {identifier}": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: the placeholder {price}": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: the placeholder {constructor}": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a brace alone": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: two braces": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a brace that is percent-encoded": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a brace that is encoded twice": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: an identifier that is encoded twice": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: an identifier in the path": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: an identifier in the query": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: an identifier that is percent-encoded": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: 12 letters and digits with four digits": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: 501 characters": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a number": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: no name": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a name in one language": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: a member beside the two": [
+     1,
+     0
+    ],
+    "outsideLink > link refused: an address alone": [
+     1,
+     0
+    ],
+    "outsideLink > link ok: 500 characters are the most, and other languages may stand beside the two": [
+     1,
+     0
+    ],
+    "outsideLink > link ok: a form can be drawn from the schema": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/imports.test.ts": {
+   "tests": 3,
+   "skipped": 0,
+   "names": {
+    "imports of packages/industry-packs/src > imports: every file of src keeps the rules and writes no star export": [
+     1,
+     0
+    ],
+    "imports of packages/industry-packs/src > imports: a Node built-in, a workspace package and a path that leaves the package are refused": [
+     1,
+     0
+    ],
+    "imports of packages/industry-packs/src > imports: src, zod, and the packs and fixtures from their one file are accepted": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/lists.test.ts": {
+   "tests": 5,
+   "skipped": 0,
+   "names": {
+    "the closed lists > lists: the modules stand in the order of their ranks": [
+     1,
+     0
+    ],
+    "the closed lists > lists: purposes, checks, states, field types, icons, codes and limits are the settled ones": [
+     1,
+     0
+    ],
+    "the closed lists > lists: the neutral fields of a unit tell no cost and no holder, and the public columns are among them": [
+     1,
+     0
+    ],
+    "the closed lists > lists: no pack can have the first part of a neutral field, or of a cost, as its prefix": [
+     1,
+     0
+    ],
+    "the closed lists > lists: every list is frozen to the bottom and has no entry twice": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/objects.test.ts": {
+   "tests": 21,
+   "skipped": 0,
+   "names": {
+    "packObjects > objects: the sample gives the written-out answer, in the order of the fields": [
+     1,
+     0
+    ],
+    "packObjects > objects: without the module that has its type a field is left out": [
+     1,
+     0
+    ],
+    "packObjects > objects: a type that a module does not name in extensible takes no field": [
+     1,
+     0
+    ],
+    "packObjects > objects: a condition names the classes that list the field, two, one or none": [
+     1,
+     0
+    ],
+    "packObjects > objects: a type without a field for the class has no condition": [
+     1,
+     0
+    ],
+    "packObjects > objects: of 12 indexed fields of a type the first 10 by order, then id, keep the index": [
+     1,
+     0
+    ],
+    "packObjects > objects: the only indexed field keeps the index also when it is 11th by order": [
+     1,
+     0
+    ],
+    "packObjects > objects: retired fields, classes and options are all still there": [
+     1,
+     0
+    ],
+    "packObjects > objects: the same input gives the same answer, frozen, and is not changed": [
+     1,
+     0
+    ],
+    "packObjects > objects: the answer shares no object or list with the pack or the modules": [
+     1,
+     0
+    ],
+    "packObjects > objects: the order of the modules changes nothing": [
+     1,
+     0
+    ],
+    "packObjects > objects: of two modules with a type of one key the first given counts": [
+     1,
+     0
+    ],
+    "the platform opens what packObjects gives > opens: a document and a stack of two layers with the objects have no issue": [
+     1,
+     0
+    ],
+    "the platform opens what packObjects gives > opens: 100 fields that classes list pass the stack, 101 are too many formulas": [
+     1,
+     0
+    ],
+    "the platform opens what packObjects gives > opens: a condition of 1, 2 and 100 classes parses and names only the class field": [
+     1,
+     0
+    ],
+    "publicUnitFields > public: the publicFields of the class as they stand": [
+     1,
+     0
+    ],
+    "publicUnitFields > public: a retired field of the pack is not shown": [
+     1,
+     0
+    ],
+    "publicUnitFields > public: an unknown class and a pack without units give an empty list": [
+     1,
+     0
+    ],
+    "publicUnitFields > public: a retired class still answers": [
+     1,
+     0
+    ],
+    "publicUnitFields > public: the answer is a frozen list of its own and the pack is not changed": [
+     1,
+     0
+    ],
+    "packObjects on random packs > random objects: every object opens and has no member outside the list": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/packs/boats.test.ts": {
+   "tests": 8,
+   "skipped": 0,
+   "names": {
+    "the pack boats > boats: the check passes, also with the modules it names": [
+     1,
+     0
+    ],
+    "the pack boats > boats: all ten words stand in the pack, and the boat in Swedish is båten": [
+     1,
+     0
+    ],
+    "the pack boats > boats: four classes with their measure, identifiers and storage": [
+     1,
+     0
+    ],
+    "the pack boats > boats: a motor boat and a sailing boat have two identifiers, a trailer no measure": [
+     1,
+     0
+    ],
+    "the pack boats > boats: ten to twenty fields, each listed by a class": [
+     1,
+     0
+    ],
+    "the pack boats > boats: the patterns take invented numbers that fit and refuse others": [
+     1,
+     0
+    ],
+    "the pack boats > boats: one object per field, shown only for its classes, and the public fields": [
+     1,
+     0
+    ],
+    "the pack boats > boats: each fact has a row with its day, its standing and a path of the pack": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/packs/services.test.ts": {
+   "tests": 7,
+   "skipped": 0,
+   "names": {
+    "the pack services > services: the check passes, also with the modules it names": [
+     1,
+     0
+    ],
+    "the pack services > services: nothing about units appears anywhere": [
+     1,
+     0
+    ],
+    "the pack services > services: it gives exactly four words": [
+     1,
+     0
+    ],
+    "the pack services > services: every word answers in English and Swedish": [
+     1,
+     0
+    ],
+    "the pack services > services: its words in Swedish, and the neutral ones for the rest": [
+     1,
+     0
+    ],
+    "the pack services > services: says what such companies do in both languages": [
+     1,
+     0
+    ],
+    "the three packs together > three: they make one registry, no key, prefix or id twice": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/packs/vehicles.test.ts": {
+   "tests": 8,
+   "skipped": 0,
+   "names": {
+    "the pack vehicles > vehicles: the check passes, also with the modules it names": [
+     1,
+     0
+    ],
+    "the pack vehicles > vehicles: all ten words stand in the pack in English and Swedish": [
+     1,
+     0
+    ],
+    "the pack vehicles > vehicles: four classes by distance in km and two identifiers": [
+     1,
+     0
+    ],
+    "the pack vehicles > vehicles: ten to twenty fields, each listed by a class": [
+     1,
+     0
+    ],
+    "the pack vehicles > vehicles: twenty to forty pieces of equipment in four to six groups": [
+     1,
+     0
+    ],
+    "the pack vehicles > vehicles: the patterns take invented numbers that fit and refuse others": [
+     1,
+     0
+    ],
+    "the pack vehicles > vehicles: one object per field, shown only for its classes, and the public fields": [
+     1,
+     0
+    ],
+    "the pack vehicles > vehicles: each fact has a row with its day, its standing and a path of the pack": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/pattern-random.test.ts": {
+   "tests": 6,
+   "skipped": 0,
+   "names": {
+    "random patterns > random pattern: 10,000 patterns answer as the naive matcher does": [
+     1,
+     0
+    ],
+    "random patterns > random pattern: small cases are confirmed by the engine of the language": [
+     1,
+     0
+    ],
+    "random patterns > random pattern: fixed cases over the whole range of lengths and counts": [
+     1,
+     0
+    ],
+    "random patterns > random pattern: the work grows with the value and no faster": [
+     1,
+     0
+    ],
+    "random patterns > random pattern: any text is answered and nothing is thrown": [
+     1,
+     0
+    ],
+    "the source > no regexp: nothing in src makes a regular expression of a text": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/pattern.test.ts": {
+   "tests": 42,
+   "skipped": 0,
+   "names": {
+    "parsePattern accepts the grammar > pattern ok: the identification number of a vehicle": [
+     1,
+     0
+    ],
+    "parsePattern accepts the grammar > pattern ok: three letters, two digits and one of either": [
+     1,
+     0
+    ],
+    "parsePattern accepts the grammar > pattern ok: a class with Å, Ä and Ö": [
+     1,
+     0
+    ],
+    "parsePattern accepts the grammar > pattern ok: ^ and $ add nothing and each may stand alone": [
+     1,
+     0
+    ],
+    "parsePattern accepts the grammar > pattern ok: counts from 0 to 64 and a least length of 64": [
+     1,
+     0
+    ],
+    "parsePattern accepts the grammar > pattern ok: exactly 100 characters, and letters of any script": [
+     1,
+     0
+    ],
+    "parsePattern accepts the grammar > pattern ok: the answer is frozen plain data without a function": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: a lower-case letter": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: a lower-case å": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: a range of letters that are no alphabet": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: a group with a repeat inside": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: a choice with |": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: a star": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: a count that starts after its end": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: a range that starts after its end": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: an empty class": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: a negated class": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: an escape": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: a count without a start": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: a count over 64": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: 101 characters": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: a number": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: null and other values that are no text": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: a plus, a question mark, a dot and a count without an end": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: no item at all": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: ^ and $ anywhere but the two ends": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: counts that are not of the form": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: classes that are not closed or hold what may not stand there": [
+     1,
+     0
+    ],
+    "parsePattern refuses everything else > pattern refused: a least length over 64": [
+     1,
+     0
+    ],
+    "matchesPattern describes the whole value > match: seventeen characters of a vehicle number fit": [
+     1,
+     0
+    ],
+    "matchesPattern describes the whole value > match: a value one shorter or one longer does not fit": [
+     1,
+     0
+    ],
+    "matchesPattern describes the whole value > match: one wrong character does not fit": [
+     1,
+     0
+    ],
+    "matchesPattern describes the whole value > match: letters, digits and one of either, position by position": [
+     1,
+     0
+    ],
+    "matchesPattern describes the whole value > match: ÅSA12 fits the pattern with Å, Ä and Ö": [
+     1,
+     0
+    ],
+    "matchesPattern describes the whole value > match: the value is not normalised, so åsa12 does not fit": [
+     1,
+     0
+    ],
+    "matchesPattern describes the whole value > match: a letter the class does not name does not fit": [
+     1,
+     0
+    ],
+    "matchesPattern describes the whole value > match: the least and the most of a count": [
+     1,
+     0
+    ],
+    "matchesPattern describes the whole value > match: a capital letter beyond 16 bits is one character": [
+     1,
+     0
+    ],
+    "matchesPattern describes the whole value > match: adjoining items that overlap share the characters": [
+     1,
+     0
+    ],
+    "matchesPattern describes the whole value > match: items that may stand not at all": [
+     1,
+     0
+    ],
+    "matchesPattern describes the whole value > match: a value far longer than the longest is refused": [
+     1,
+     0
+    ],
+    "matchesPattern describes the whole value > match: a check digit is known by its name only": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/registry.node.test.ts": {
+   "tests": 14,
+   "skipped": 0,
+   "names": {
+    "the registry of packs in node > registry: finds each pack by its key and keeps the order of the list": [
+     1,
+     0
+    ],
+    "the registry of packs in node > registry: a key used twice is duplicate at the later pack": [
+     1,
+     0
+    ],
+    "the registry of packs in node > registry: a prefix used twice is duplicate at the later pack": [
+     1,
+     0
+    ],
+    "the registry of packs in node > registry: a field id used in two packs is duplicate at that field of the later pack": [
+     1,
+     0
+    ],
+    "the registry of packs in node > registry: the issues of one pack and between packs come together, in the order of the packs": [
+     1,
+     0
+    ],
+    "the registry of packs in node > registry: the answers are frozen to the bottom and the same at every call": [
+     1,
+     0
+    ],
+    "the registry of packs in node > registry: neither the given list nor a pack is changed or kept": [
+     1,
+     0
+    ],
+    "the registry of packs in node > registry: an unknown key, __proto__ and constructor give null": [
+     1,
+     0
+    ],
+    "the registry of packs in node > registry: a key of 500,000 characters names the pack by its place, in a short message": [
+     1,
+     0
+    ],
+    "the registry of packs in node > registry: what is no array is a TypeError, and a hole is judged like undefined": [
+     1,
+     0
+    ],
+    "the registry of packs in node > registry: a proxy that throws is an issue, and never another error": [
+     1,
+     0
+    ],
+    "the registry of packs in node > registry: a proxy that lets everything through cannot be copied, said with all others": [
+     1,
+     0
+    ],
+    "the registry of packs in node > registry: the message names the number of issues and the first five, with short paths": [
+     1,
+     0
+    ],
+    "the registry of packs in node > registry: the shipped registry is made once, of the files of PACKS": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/registry.test.ts": {
+   "tests": 14,
+   "skipped": 0,
+   "names": {
+    "the registry of packs in happy-dom > registry: finds each pack by its key and keeps the order of the list": [
+     1,
+     0
+    ],
+    "the registry of packs in happy-dom > registry: a key used twice is duplicate at the later pack": [
+     1,
+     0
+    ],
+    "the registry of packs in happy-dom > registry: a prefix used twice is duplicate at the later pack": [
+     1,
+     0
+    ],
+    "the registry of packs in happy-dom > registry: a field id used in two packs is duplicate at that field of the later pack": [
+     1,
+     0
+    ],
+    "the registry of packs in happy-dom > registry: the issues of one pack and between packs come together, in the order of the packs": [
+     1,
+     0
+    ],
+    "the registry of packs in happy-dom > registry: the answers are frozen to the bottom and the same at every call": [
+     1,
+     0
+    ],
+    "the registry of packs in happy-dom > registry: neither the given list nor a pack is changed or kept": [
+     1,
+     0
+    ],
+    "the registry of packs in happy-dom > registry: an unknown key, __proto__ and constructor give null": [
+     1,
+     0
+    ],
+    "the registry of packs in happy-dom > registry: a key of 500,000 characters names the pack by its place, in a short message": [
+     1,
+     0
+    ],
+    "the registry of packs in happy-dom > registry: what is no array is a TypeError, and a hole is judged like undefined": [
+     1,
+     0
+    ],
+    "the registry of packs in happy-dom > registry: a proxy that throws is an issue, and never another error": [
+     1,
+     0
+    ],
+    "the registry of packs in happy-dom > registry: a proxy that lets everything through cannot be copied, said with all others": [
+     1,
+     0
+    ],
+    "the registry of packs in happy-dom > registry: the message names the number of issues and the first five, with short paths": [
+     1,
+     0
+    ],
+    "the registry of packs in happy-dom > registry: the shipped registry is made once, of the files of PACKS": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/resolve.test.ts": {
+   "tests": 24,
+   "skipped": 0,
+   "names": {
+    "resolveWords > resolve: one placeholder": [
+     1,
+     0
+    ],
+    "resolveWords > resolve: several placeholders, also side by side": [
+     1,
+     0
+    ],
+    "resolveWords > resolve: an unknown word stays": [
+     1,
+     0
+    ],
+    "resolveWords > resolve: an unknown form stays": [
+     1,
+     0
+    ],
+    "resolveWords > resolve: a broken placeholder stays, and a whole one inside it is replaced": [
+     1,
+     0
+    ],
+    "resolveWords > resolve: what was put in is never looked at": [
+     1,
+     0
+    ],
+    "resolveWords > resolve: a place inside a replaced one is not replaced again": [
+     1,
+     0
+    ],
+    "resolveWords > resolve: the signs of a replacement text come out as they are": [
+     1,
+     0
+    ],
+    "resolveWords > resolve: names of the prototype are unknown as word and as form": [
+     1,
+     0
+    ],
+    "resolveWords > resolve: a text without the opening is unchanged, and only unknown uses are left": [
+     1,
+     0
+    ],
+    "wordsIn > uses: every place in order with its index, word and form": [
+     1,
+     0
+    ],
+    "wordsIn > uses: without a dot the form is empty, without a bracket the rest is read": [
+     1,
+     0
+    ],
+    "wordsIn > uses: a place inside another is listed too": [
+     1,
+     0
+    ],
+    "wordsIn > uses: known says what resolveWords replaces": [
+     1,
+     0
+    ],
+    "the time they take > linear: placeholders without a closing bracket are read a fixed number of times": [
+     1,
+     0
+    ],
+    "white space after the bracket, which i18next takes away > finish space: it is listed as unknown and left as it is": [
+     1,
+     0
+    ],
+    "white space after the bracket, which i18next takes away > finish space: a good placeholder inside is still replaced": [
+     1,
+     0
+    ],
+    "white space after the bracket, which i18next takes away > finish space: white space elsewhere makes an unknown word or form, as before": [
+     1,
+     0
+    ],
+    "the time they take for a text made to be slow > finish linear: many openings without a bracket, and with one at the very end": [
+     1,
+     0
+    ],
+    "the time they take for a text made to be slow > finish linear: white space is read once, in one long run and in many short ones": [
+     1,
+     0
+    ],
+    "the time they take for a text made to be slow > finish linear: a long word or form is unknown without a lookup": [
+     1,
+     0
+    ],
+    "one placeholder inside another > finish nested: the inner one is replaced and the outer one left open": [
+     1,
+     0
+    ],
+    "one placeholder inside another > finish nested: the outer one is not looked at again": [
+     1,
+     0
+    ],
+    "one placeholder inside another > finish nested: exactly the known uses of the text are replaced": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/sample.test.ts": {
+   "tests": 6,
+   "skipped": 0,
+   "names": {
+    "the sample pack > sample: each call gives a fresh deep copy": [
+     1,
+     0
+    ],
+    "the sample pack > sample: it is the pack sample with every member of the format used": [
+     1,
+     0
+    ],
+    "the sample pack > sample: two classes with different measures, one of them storable, and two identifiers": [
+     1,
+     0
+    ],
+    "the sample pack > sample: fields listed by both classes, by one and by none, and one on the work order": [
+     1,
+     0
+    ],
+    "the sample pack > sample: every key it names is defined, and every text is there in English and Swedish": [
+     1,
+     0
+    ],
+    "the sample pack > sample: the modules carry its types and the roles of its role set": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/sections.test.ts": {
+   "tests": 95,
+   "skipped": 0,
+   "names": {
+    "the sections there are > section: suppliers has a neutral value that is good and frozen to the bottom": [
+     1,
+     0
+    ],
+    "the sections there are > section: suppliers has a schema that keeps the rules": [
+     1,
+     0
+    ],
+    "the sections there are > section: suppliers has a schema a form can be drawn from": [
+     1,
+     0
+    ],
+    "the sections there are > frozen neutral: suppliers takes no new member": [
+     1,
+     0
+    ],
+    "the sections there are > section: the table has the keys and refuses one twice": [
+     1,
+     0
+    ],
+    "the sections there are > section: suppliers takes a list of keys for each purpose, and none at all": [
+     1,
+     0
+    ],
+    "the sections there are > section: suppliers refuses a purpose nobody defined": [
+     1,
+     0
+    ],
+    "the sections there are > section: suppliers refuses a key without its form and a value that is no list": [
+     1,
+     0
+    ],
+    "defineSection > section: a key without its form is refused": [
+     1,
+     0
+    ],
+    "defineSection > section: the key market and a module nobody defined are refused": [
+     1,
+     0
+    ],
+    "defineSection > section: a neutral value its own schema refuses is refused": [
+     1,
+     0
+    ],
+    "defineSection > frozen neutral: a nested value of a section cannot be changed": [
+     1,
+     0
+    ],
+    "defineSection > frozen neutral: the object given in stays apart and can be changed": [
+     1,
+     0
+    ],
+    "sectionIssues > section: what the pack defines and the neutral fields of a unit can be named": [
+     1,
+     0
+    ],
+    "sectionIssues > section: a class, a field and an identifier nobody defined are not_defined": [
+     1,
+     0
+    ],
+    "sectionIssues > section: a record key that classRef refuses is not_defined at that key": [
+     1,
+     0
+    ],
+    "sectionIssues > section: an absent member is missing_member, whatever its schema": [
+     1,
+     0
+    ],
+    "sectionIssues > section: of a union the branch with the fewest issues speaks": [
+     1,
+     0
+    ],
+    "sectionIssues > section: a value nested without an end gives an answer and never throws": [
+     1,
+     0
+    ],
+    "sectionIssues > section: an address in a text or in a key of a record is address_not_allowed": [
+     1,
+     0
+    ],
+    "sectionIssues > section: the url of a link is free, its name and the texts beside it are not": [
+     1,
+     0
+    ],
+    "sectionIssues > section: a refused link frees its good address only where the schema asks for a link": [
+     1,
+     0
+    ],
+    "sectionIssues > section: an address in a value that also breaks its form is told beside it": [
+     1,
+     0
+    ],
+    "paths > path: \"name\" in ''": [
+     1,
+     0
+    ],
+    "paths > path: \"sv\" in 'name'": [
+     1,
+     0
+    ],
+    "paths > path: 2 in 'fields'": [
+     1,
+     0
+    ],
+    "paths > path: 0 in ''": [
+     1,
+     0
+    ],
+    "paths > path: \"sv-FI\" in 'name'": [
+     1,
+     0
+    ],
+    "paths > path: \"a b\" in ''": [
+     1,
+     0
+    ],
+    "paths > path: \"\" in 'a'": [
+     1,
+     0
+    ],
+    "paths > path: \"2\" in 'a'": [
+     1,
+     0
+    ],
+    "paths > path: \"__proto__\" in 'a'": [
+     1,
+     0
+    ],
+    "paths > path: \"x\\\"y\\n\" in 'a'": [
+     1,
+     0
+    ],
+    "paths > path: \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\" in 'a'": [
+     1,
+     0
+    ],
+    "paths > path: \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\" in 'a'": [
+     1,
+     0
+    ],
+    "paths > path: 'b' joined to 'a'": [
+     1,
+     0
+    ],
+    "paths > path: '[1].currency' joined to 'sections.demo'": [
+     1,
+     0
+    ],
+    "paths > path: 'name.sv' joined to ''": [
+     1,
+     0
+    ],
+    "paths > path: '' joined to 'name.sv'": [
+     1,
+     0
+    ],
+    "paths > path: '' joined to ''": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: a currency twice": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: no amounts": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: 21 amounts": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: no currency": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: an amount as a text": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: a percentage as a number": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: a percentage of 120": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: a name without Swedish": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: a name without English": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: an empty name": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: a name of 101 characters": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: a key that is no language": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: no name": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: a url that is no text": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: no url": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: a url with another scheme": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: a url that is no address": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: a member too many": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: a supplier twice in one purpose, and in two purposes": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: eleven suppliers for one purpose": [
+     1,
+     0
+    ],
+    "the codes of our own schemas > own code: both languages are told, and a fault of a name beside them": [
+     1,
+     0
+    ],
+    "checkedBy > checked by: a check that finds nothing accepts the part": [
+     1,
+     0
+    ],
+    "checkedBy > checked by: its issues stand at their place, a foreign code as detail": [
+     1,
+     0
+    ],
+    "checkedBy > checked by: two foreign codes at one place are both told, the same one twice is told once": [
+     1,
+     0
+    ],
+    "checkedBy > checked by: a check that throws or answers no list of issues gives format": [
+     1,
+     0
+    ],
+    "checkedBy > checked by: an address the check lets through is still told, a good link too": [
+     1,
+     0
+    ],
+    "checkedBy > checked by: no answer of a check makes a refused value good": [
+     1,
+     0
+    ],
+    "checkedBy > checked by: a kind of post is written with its plain key, the file puts the pack before it": [
+     1,
+     0
+    ],
+    "checkedBy > checked by: an absent part is missing_member and the check is not asked": [
+     1,
+     0
+    ],
+    "checkedBy > checked by: the rules accept it and a form can be drawn": [
+     1,
+     0
+    ],
+    "schemaRules > rules: the helpers and the keys of the pack are accepted under any name": [
+     1,
+     0
+    ],
+    "schemaRules > rules: a number and a text with the name of money are named": [
+     1,
+     0
+    ],
+    "schemaRules > rules: the name reaches through lists, records, unions and wrappers": [
+     1,
+     0
+    ],
+    "schemaRules > rules: for a number every name on the way counts, for a text the nearest": [
+     1,
+     0
+    ],
+    "schemaRules > rules: a tax rate as a number or a text is named": [
+     1,
+     0
+    ],
+    "schemaRules > rules: a number written as a text into an enum or a literal is a figure": [
+     1,
+     0
+    ],
+    "schemaRules > rules: a number under a key nobody defined is named once, a text is not": [
+     1,
+     0
+    ],
+    "schemaRules > rules: a default of a helper and one its own schema refuses are named": [
+     1,
+     0
+    ],
+    "schemaRules > rules: a schema that comes back below a name of money is looked at again": [
+     1,
+     0
+    ],
+    "schemaRules > rules: the key of the section is the name of a value without a member": [
+     1,
+     0
+    ],
+    "schemaRules > rules: an object that is not strict is named, at any depth": [
+     1,
+     0
+    ],
+    "schemaRules > rules: any, unknown and a kind nobody listed are named": [
+     1,
+     0
+    ],
+    "schemaRules > rules: a starting value with the name of a tax is named, below such a name too": [
+     1,
+     0
+    ],
+    "schemaRules > rules: a schema changed after its helper is no helper any more": [
+     1,
+     0
+    ],
+    "schemaRules > rules: a schema that holds itself is walked once": [
+     1,
+     0
+    ],
+    "schemaRules > rules: a schema that makes a new one at every level comes to an end": [
+     1,
+     0
+    ],
+    "sections of later parts, as they are designed > later parts: buying keeps the rules, and its neutral value is good": [
+     1,
+     0
+    ],
+    "sections of later parts, as they are designed > later parts: figures keeps the rules, and its neutral value is good": [
+     1,
+     0
+    ],
+    "sections of later parts, as they are designed > later parts: storage keeps the rules, and its neutral value is good": [
+     1,
+     0
+    ],
+    "sections of later parts, as they are designed > later parts: buying.profile names classes and three fields of a unit": [
+     1,
+     0
+    ],
+    "sections of later parts, as they are designed > later parts: figures.stockGroupField names one field of a unit": [
+     1,
+     0
+    ],
+    "sections of later parts, as they are designed > later parts: storage.fits compares a field of a unit with one of a piece": [
+     1,
+     0
+    ],
+    "the shortcuts of the check > shortcut: looksLikeAddress answers as readsAsAddress for random texts of signs that matter": [
+     1,
+     0
+    ],
+    "the shortcuts of the check > shortcut: each of the 128 ASCII signs, alone and between letters": [
+     1,
+     0
+    ],
+    "the shortcuts of the check > shortcut: the length of a form of 36 to 42 characters whose capital is longer": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/shipped.test.ts": {
+   "tests": 4,
+   "skipped": 0,
+   "names": {
+    "the packs of the repository > shipped: pack 1 of the list is good, named by its key and has every word and icon": [
+     1,
+     0
+    ],
+    "the packs of the repository > shipped: pack 2 of the list is good, named by its key and has every word and icon": [
+     1,
+     0
+    ],
+    "the packs of the repository > shipped: pack 3 of the list is good, named by its key and has every word and icon": [
+     1,
+     0
+    ],
+    "the packs of the repository > shipped: the list": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/versions.test.ts": {
+   "tests": 72,
+   "skipped": 0,
+   "names": {
+    "a version against the one before > gone: a field": [
+     1,
+     0
+    ],
+    "a version against the one before > gone: a field a class still lists": [
+     1,
+     0
+    ],
+    "a version against the one before > gone: a class": [
+     1,
+     0
+    ],
+    "a version against the one before > gone: an identifier": [
+     1,
+     0
+    ],
+    "a version against the one before > gone: a piece of equipment": [
+     1,
+     0
+    ],
+    "a version against the one before > gone: an option": [
+     1,
+     0
+    ],
+    "a version against the one before > gone: the whole unit, everything in it": [
+     1,
+     0
+    ],
+    "a version against the one before > gone: an entry that is no object counts as not there": [
+     1,
+     0
+    ],
+    "a version against the one before > changed: the key of the pack": [
+     1,
+     0
+    ],
+    "a version against the one before > changed: another pack is compared in nothing else": [
+     1,
+     0
+    ],
+    "a version against the one before > changed: the key of a field": [
+     1,
+     0
+    ],
+    "a version against the one before > changed: the type of a field": [
+     1,
+     0
+    ],
+    "a version against the one before > changed: a type nobody has is both faults": [
+     1,
+     0
+    ],
+    "a version against the one before > changed: where a field stands": [
+     1,
+     0
+    ],
+    "a version against the one before > changed: a choice that becomes a text, whose options are not told as gone": [
+     1,
+     0
+    ],
+    "a version against the one before > changed: the measure of a class": [
+     1,
+     0
+    ],
+    "a version against the one before > changed: the unit of the measure alone": [
+     1,
+     0
+    ],
+    "a version against the one before > changed: a class that is measured no more": [
+     1,
+     0
+    ],
+    "a version against the one before > changed: the id of a field, its key kept": [
+     1,
+     0
+    ],
+    "a version against the one before > changed: an id that is no text, the old key kept": [
+     1,
+     0
+    ],
+    "a version against the one before > changed: a key that now stands at another field of before": [
+     1,
+     0
+    ],
+    "a version against the one before > changed: the prefix": [
+     1,
+     0
+    ],
+    "a version against the one before > allowed: nothing at all": [
+     1,
+     0
+    ],
+    "a version against the one before > allowed: retiring a field, class, identifier, piece of equipment and option": [
+     1,
+     0
+    ],
+    "a version against the one before > allowed: taking a retired option back": [
+     1,
+     0
+    ],
+    "a version against the one before > allowed: another main of a class": [
+     1,
+     0
+    ],
+    "a version against the one before > allowed: another pattern of an identifier": [
+     1,
+     0
+    ],
+    "a version against the one before > allowed: another check of an identifier": [
+     1,
+     0
+    ],
+    "a version against the one before > allowed: added things": [
+     1,
+     0
+    ],
+    "a version against the one before > allowed: new names, words, an icon, order, group and indexed": [
+     1,
+     0
+    ],
+    "a version against the one before > allowed: a class that lists other fields": [
+     1,
+     0
+    ],
+    "a version against the one before > allowed: a module, role set, section or state word that is gone": [
+     1,
+     0
+    ],
+    "a version against the one before > allowed: another unitOf, which is a text people read": [
+     1,
+     0
+    ],
+    "a version against the one before > allowed: other identifiers, required, publicFields and storable of a class": [
+     1,
+     0
+    ],
+    "a version against the one before > allowed: the order of the lists": [
+     1,
+     0
+    ],
+    "a version against the one before > allowed: no unit before and after, and a unit where there was none": [
+     1,
+     0
+    ],
+    "a version against the one before > allowed: no value that has not its form is compared, its own issue is said": [
+     1,
+     0
+    ],
+    "a version against the one before > gone: a key of any form is told, a long one cut": [
+     1,
+     0
+    ],
+    "a version against the one before > gone: each code of a version has a case here": [
+     1,
+     0
+    ],
+    "a version against the one before > both: an own fault and a removed field stand in one sorted answer": [
+     1,
+     0
+    ],
+    "a version against the one before > both: two changes at once are two answers": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: null is format at @before and nothing else is compared": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: a text is format at @before and nothing else is compared": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: a list is format at @before and nothing else is compared": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: an empty object is format at @before and nothing else is compared": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: a key that is no text is format at @before and nothing else is compared": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: no prefix is format at @before and nothing else is compared": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: fields that are a text is format at @before and nothing else is compared": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: no unit is format at @before and nothing else is compared": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: a unit that is a number is format at @before and nothing else is compared": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: classes that are no list is format at @before and nothing else is compared": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: no list of identifiers is format at @before and nothing else is compared": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: equipment that is a text is format at @before and nothing else is compared": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: a field that is null is format at @before and nothing else is compared": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: a field without an id is format at @before and nothing else is compared": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: a field whose key is no text is format at @before and nothing else is compared": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: a class without a key is format at @before and nothing else is compared": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: options that are no list is format at @before and nothing else is compared": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: an option without an id is format at @before and nothing else is compared": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: a field id that stands twice is format at @before": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: an option id that stands twice is format at @before": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: a class key that stands twice is format at @before": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: an identifier key that stands twice is format at @before": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: an equipment key that stands twice is format at @before": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: it is said however many faults the pack itself has": [
+     1,
+     0
+    ],
+    "a version before that cannot be compared > unreadable: a single value of before that cannot be read is not compared": [
+     1,
+     0
+    ],
+    "a broken new pack > broken: a new pack without fields has its own issues only": [
+     1,
+     0
+    ],
+    "a broken new pack > broken: a new pack whose unit is a number has its own issues only": [
+     1,
+     0
+    ],
+    "a broken new pack > broken: a new pack with a list that is a text has its own issues only": [
+     1,
+     0
+    ],
+    "a broken new pack > broken: what is no object at all is compared in nothing": [
+     1,
+     0
+    ],
+    "random versions > random version: each thing taken out is one issue and nothing else is said": [
+     1,
+     0
+    ],
+    "random versions > random version: any JSON as the version before never makes the check throw": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/industry-packs/test/words.test.ts": {
+   "tests": 37,
+   "skipped": 0,
+   "names": {
+    "the ten words > forms: the ten words and their neutral forms in English and Swedish": [
+     1,
+     0
+    ],
+    "a word and its form > define: a word is frozen all through and holds the five forms only": [
+     1,
+     0
+    ],
+    "a word and its form > define: a bad key, a bad form and a key twice are refused": [
+     1,
+     0
+    ],
+    "a word and its form > define: the fault of a form": [
+     1,
+     0
+    ],
+    "wordsFor > total: every word and every form equals the plain way, for random packs": [
+     1,
+     0
+    ],
+    "wordsFor > total: any language text and any pack give an answer, and nothing is thrown": [
+     1,
+     0
+    ],
+    "wordsFor > total: a member that cannot be read counts as missing": [
+     1,
+     0
+    ],
+    "wordsFor > total: the answer is frozen, inherited members count as missing, other words are left out": [
+     1,
+     0
+    ],
+    "the order in which a form is looked for > fallback: the pack's word in the language comes first": [
+     1,
+     0
+    ],
+    "the order in which a form is looked for > fallback: then the pack's word in the base language": [
+     1,
+     0
+    ],
+    "the order in which a form is looked for > fallback: then the neutral word in the language, before the English of the pack": [
+     1,
+     0
+    ],
+    "the order in which a form is looked for > fallback: then the neutral word in the base language": [
+     1,
+     0
+    ],
+    "the order in which a form is looked for > fallback: then the pack's English": [
+     1,
+     0
+    ],
+    "the order in which a form is looked for > fallback: then the neutral English, and each form falls back by itself": [
+     1,
+     0
+    ],
+    "the capital first letter > capital: English and Swedish, the rest unchanged, a digit stays": [
+     1,
+     0
+    ],
+    "the capital first letter > capital: by the rule of the language the form came from": [
+     1,
+     0
+    ],
+    "the capital first letter > capital: a tag the runtime refuses": [
+     1,
+     0
+    ],
+    "the capital first letter > capital: a whole character, and only the first of several stays a capital": [
+     1,
+     0
+    ],
+    "a sign that no text may hold > finish control: each sign is found, and the neighbours of each range are not": [
+     1,
+     0
+    ],
+    "a sign that no text may hold > finish control: a clean text of 600 characters has none": [
+     1,
+     0
+    ],
+    "a sign that no text may hold > finish control: each sign between two letters is a fault of the format": [
+     1,
+     0
+    ],
+    "a sign that no text may hold > finish control: a lone surrogate is refused wherever it stands, a whole pair is good": [
+     1,
+     0
+    ],
+    "a form that shows nothing > finish empty: marks, signs, blanks and white space alone": [
+     1,
+     0
+    ],
+    "a form that shows nothing > finish empty: one letter or digit is enough, whatever stands beside it": [
+     1,
+     0
+    ],
+    "the length of a form with its capital > finish long: a letter whose capital is longer counts as what it becomes": [
+     1,
+     0
+    ],
+    "the length of a form with its capital > finish long: no form of a good pack has more than 40 characters": [
+     1,
+     0
+    ],
+    "the capital of each language > finish capital: only Turkish, Azerbaijani and Lithuanian have a rule of the runtime": [
+     1,
+     0
+    ],
+    "the capital of each language > finish capital: Georgian writes no capital at the start of a word": [
+     1,
+     0
+    ],
+    "the capital of each language > finish capital: the Dutch ij is one letter": [
+     1,
+     0
+    ],
+    "the capital of each language > finish capital: a digraph letter gets its title-case letter, which stays": [
+     1,
+     0
+    ],
+    "the capital of each language > finish capital: of several characters only the first stays a capital": [
+     1,
+     0
+    ],
+    "the capital of each language > finish capital: the Turkish dot, by the first part of the tag without case": [
+     1,
+     0
+    ],
+    "the tag of a language > finish language: one part at a time is dropped from the end": [
+     1,
+     0
+    ],
+    "the tag of a language > finish language: tags are compared without case": [
+     1,
+     0
+    ],
+    "the tag of a language > finish language: of two that differ only in case the exact one wins, else the first": [
+     1,
+     0
+    ],
+    "the tag of a language > finish language: the capital follows the tag the form was found under": [
+     1,
+     0
+    ],
+    "the tag of a language > finish language: keys that cannot be read and a text without an end are no harm": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/intake-docs/test/bodies.test.ts": {
    "tests": 32,
    "skipped": 0,
@@ -193802,7 +197994,7 @@
    }
   },
   "packages/intake-docs/test/hostile.test.ts": {
-   "tests": 50,
+   "tests": 51,
    "skipped": 0,
    "names": {
     "an attack > PDF: 10 million text operators on a page": [
@@ -194002,6 +198194,10 @@
      0
     ],
     "a document of the kind an attack is made of > a text longer than one piece comes whole, whatever stands where it is cut": [
+     1,
+     0
+    ],
+    "an attack > PDF: 2 million lines, drawn without a clock": [
      1,
      0
     ]
@@ -360144,7 +364340,7 @@
    }
   },
   "packages/server-admin/test/lifecycle/writer.test.ts": {
-   "tests": 15,
+   "tests": 16,
    "skipped": 0,
    "names": {
     "writer > local: ten slices by ten writers read back as one gzip stream": [
@@ -360204,6 +364400,10 @@
      0
     ],
     "writer on S3, after a failure > a stray upload of the key from a lost checkpoint is aborted at finish, others are kept": [
+     1,
+     0
+    ],
+    "writer on S3 > a resumed writer sends a part while appending, and the file reads back as one": [
      1,
      0
     ]
@@ -402457,10 +406657,6 @@
      1,
      0
     ],
-    "output cleaned at once > names made equal in the bytes of an answer are one to its parser, the last": [
-     1,
-     0
-    ],
     "output cleaned at once > the token a request carried is cleaned when the answer wrote it in JSON escapes (all)": [
      1,
      0
@@ -402605,10 +406801,6 @@
      1,
      0
     ],
-    "no secret of any letters is left standing beside others and placeholders": [
-     1,
-     0
-    ],
     "one search for a call > is built as often for thousands of texts as for one": [
      1,
      0
@@ -402698,6 +406890,14 @@
      0
     ],
     "callConnector: byte answers (raw) > gives no bytes to an operation that is not raw": [
+     1,
+     0
+    ],
+    "output cleaned at once > names made equal in the bytes of an answer are one to its parser, the last": [
+     1,
+     0
+    ],
+    "no secret of any letters is left standing beside others and placeholders": [
      1,
      0
     ]
@@ -402999,10 +407199,6 @@
      1,
      0
     ],
-    "a second try cleans both tokens in escapes and what the caller named, in every place": [
-     1,
-     0
-    ],
     "what stays a 401 with one request > a token the vendor ended and nobody refreshed": [
      1,
      0
@@ -403044,6 +407240,10 @@
      0
     ],
     "the schedule itself: a refresh at the vendor during a read leaves the connection sound": [
+     1,
+     0
+    ],
+    "a second try cleans both tokens in escapes and what the caller named, in every place": [
      1,
      0
     ]
@@ -404349,18 +408549,6 @@
      1,
      0
     ],
-    "a refusal that is a fault of ours > a google_sheets connection works again after the secret is put right, with no new sign-in": [
-     1,
-     0
-    ],
-    "a refusal that is a fault of ours > a google_contacts connection works again after the secret is put right, with no new sign-in": [
-     1,
-     0
-    ],
-    "a refusal that is a fault of ours > a microsoft_contacts connection works again after the secret is put right, with no new sign-in": [
-     1,
-     0
-    ],
     "a refusal that is a fault of ours > gives back a connection an earlier version marked for it": [
      1,
      0
@@ -404502,6 +408690,18 @@
      0
     ],
     "the scopes of a refresh answer > long ones cost only scopes, never the new tokens": [
+     1,
+     0
+    ],
+    "a refusal that is a fault of ours > a google_sheets connection works again after the secret is put right, with no new sign-in": [
+     1,
+     0
+    ],
+    "a refusal that is a fault of ours > a google_contacts connection works again after the secret is put right, with no new sign-in": [
+     1,
+     0
+    ],
+    "a refusal that is a fault of ours > a microsoft_contacts connection works again after the secret is put right, with no new sign-in": [
      1,
      0
     ]
@@ -439491,15 +443691,15 @@
      1,
      0
     ],
-    "limits > after the walk, people held beside a full `q` go before a token does": [
-     1,
-     0
-    ],
     "limits > gives no group place over 60,000 characters": [
      1,
      0
     ],
     "holds no name, address or folder name in a place or a mark": [
+     1,
+     0
+    ],
+    "limits > after the walk, people held beside a full `q` go before a token does": [
      1,
      0
     ]
@@ -440905,14 +445105,6 @@
      1,
      0
     ],
-    "H17 folders left out of the list > a saved cursor whose default folder was taken back before the walk, and somebody was named for want of room": [
-     1,
-     0
-    ],
-    "H17 folders left out of the list > a saved cursor whose default folder was taken back before the walk, and nobody was": [
-     1,
-     0
-    ],
     "H17 folders left out of the list > somebody named before the walk of a whole read, one folder over the bound of 200 folders: spared, and the read ends": [
      1,
      0
@@ -440934,6 +445126,30 @@
      0
     ],
     "H17 folders left out of the list > more than are held before the walk (80): nobody alive is named in a read that ends done": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > one folder over the bound of 200 folders (200 of 10 characters), a read whole: a move at any request deletes nobody alive": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > one folder over the bound of 200 folders (200 of 10 characters), a read changes: a move at any request deletes nobody alive": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > one folder over the bound of 40,000 characters (78 of 500 characters), a read whole: a move at any request deletes nobody alive": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > one folder over the bound of 40,000 characters (78 of 500 characters), a read changes: a move at any request deletes nobody alive": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > a saved cursor whose default folder was taken back before the walk, and somebody was named for want of room": [
+     1,
+     0
+    ],
+    "H17 folders left out of the list > a saved cursor whose default folder was taken back before the walk, and nobody was": [
      1,
      0
     ],
@@ -440982,22 +445198,6 @@
      0
     ],
     "H17 folders left out of the list > the id of the default folder is taken back, with more than are held (80): nobody alive is named": [
-     1,
-     0
-    ],
-    "H17 folders left out of the list > one folder over the bound of 200 folders (200 of 10 characters), a read whole: a move at any request deletes nobody alive": [
-     1,
-     0
-    ],
-    "H17 folders left out of the list > one folder over the bound of 200 folders (200 of 10 characters), a read changes: a move at any request deletes nobody alive": [
-     1,
-     0
-    ],
-    "H17 folders left out of the list > one folder over the bound of 40,000 characters (78 of 500 characters), a read whole: a move at any request deletes nobody alive": [
-     1,
-     0
-    ],
-    "H17 folders left out of the list > one folder over the bound of 40,000 characters (78 of 500 characters), a read changes: a move at any request deletes nobody alive": [
      1,
      0
     ]
@@ -473453,11 +477653,35 @@
     ]
    }
   },
+  "packages/server/test/live/intake-google.live.test.ts": {
+   "tests": 2,
+   "skipped": 2,
+   "names": {
+    "live intake-google sheets > reads the structure, the first rows and the edges of a tab": [
+     1,
+     1
+    ],
+    "live intake-google contacts > reads pages, both tokens, the account and the groups": [
+     1,
+     1
+    ]
+   }
+  },
   "packages/server/test/live/intake-jobber.live.test.ts": {
    "tests": 1,
    "skipped": 1,
    "names": {
     "live intake-jobber > reads a page of every document and settles what reading can": [
+     1,
+     1
+    ]
+   }
+  },
+  "packages/server/test/live/intake-microsoft.live.test.ts": {
+   "tests": 1,
+   "skipped": 1,
+   "names": {
+    "live intake-microsoft > reads the account, the folders, their people and the groups": [
      1,
      1
     ]
@@ -487900,7 +492124,7 @@
    }
   },
   "packages/server/test/reports/as-person.test.ts": {
-   "tests": 10,
+   "tests": 11,
    "skipped": 0,
    "names": {
     "the export builds through the person store only > finds a read as the system in each form it looks for": [
@@ -487940,6 +492164,10 @@
      0
     ],
     "the export builds through the person store only > covers the report code and the export job": [
+     1,
+     0
+    ],
+    "the export builds through the person store only > reports/may-export.ts names no systemPolicy and imports no @erp/records/system": [
      1,
      0
     ]
@@ -506146,6 +510374,88 @@
      0
     ],
     "the deliveries of an endpoint, by what a person does > redeliver: refused beside a waiting retry; of two at once one wins, and one job calls": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/without-ids.test.ts": {
+   "tests": 19,
+   "skipped": 0,
+   "names": {
+    "withoutChance > leaves a planted 2019: a number": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: a text": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: a date": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: a date answered as a time": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: a pattern number": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: in a list": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: a key": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: in a longer number": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: after an id": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: before an id": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: between two ids": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: the end of an id alone": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: after a time": [
+     1,
+     0
+    ],
+    "withoutChance > leaves a planted 2019: before a time": [
+     1,
+     0
+    ],
+    "withoutChance > takes out a 2019 that is chance: an id": [
+     1,
+     0
+    ],
+    "withoutChance > takes out a 2019 that is chance: an id in capitals": [
+     1,
+     0
+    ],
+    "withoutChance > takes out a 2019 that is chance: an id as a key": [
+     1,
+     0
+    ],
+    "withoutChance > takes out a 2019 that is chance: the fraction of a second": [
+     1,
+     0
+    ],
+    "withoutChance > takes out a 2019 that is chance: the fraction as PostgreSQL writes it": [
      1,
      0
     ]
@@ -575435,6 +579745,144 @@
     ]
    }
   },
+  "tools/checks/test/neutral-words.test.ts": {
+   "tests": 33,
+   "skipped": 0,
+   "names": {
+    "neutral-words check > passes: carrier is another word": [
+     1,
+     0
+    ],
+    "neutral-words check > passes: card is another word": [
+     1,
+     0
+    ],
+    "neutral-words check > passes: scar is another word": [
+     1,
+     0
+    ],
+    "neutral-words check > passes: template is another word": [
+     1,
+     0
+    ],
+    "neutral-words check > passes: boilerplate is another word": [
+     1,
+     0
+    ],
+    "neutral-words check > passes: bilägare is another word": [
+     1,
+     0
+    ],
+    "neutral-words check > passes: småbil is another word": [
+     1,
+     0
+    ],
+    "neutral-words check > passes: a comment is not read": [
+     1,
+     0
+    ],
+    "neutral-words check > passes: a test file is not read": [
+     1,
+     0
+    ],
+    "neutral-words check > passes: each exempt place": [
+     1,
+     0
+    ],
+    "neutral-words check > passes: a word in an allowed file, counted by places": [
+     1,
+     0
+    ],
+    "neutral-words check > passes: identifiers that only begin or end like a word, and capitals with one s": [
+     1,
+     0
+    ],
+    "neutral-words check > passes: a file of another kind, whose name is not read either": [
+     1,
+     0
+    ],
+    "neutral-words check > passes: a number between the words of a phrase": [
+     1,
+     0
+    ],
+    "neutral-words check > found: the es forms": [
+     1,
+     0
+    ],
+    "neutral-words check > found: a word after an escape in a string of code": [
+     1,
+     0
+    ],
+    "neutral-words check > found: a word after an escape in a JSON text": [
+     1,
+     0
+    ],
+    "neutral-words check > found: a name cut at its capital inside a string": [
+     1,
+     0
+    ],
+    "neutral-words check > found: a phrase in a key of a catalog": [
+     1,
+     0
+    ],
+    "neutral-words check > found: a Swedish letter written as an escape or with a combining mark": [
+     1,
+     0
+    ],
+    "neutral-words check > found: identifiers with Swedish letters": [
+     1,
+     0
+    ],
+    "neutral-words check > found: a Swedish word in JSX text": [
+     1,
+     0
+    ],
+    "neutral-words check > found: a hit in a path has line 0": [
+     1,
+     0
+    ],
+    "neutral-words check > found: an exception with a number too low prints every place": [
+     1,
+     0
+    ],
+    "neutral-words check > found: an area without files in a workspace": [
+     1,
+     0
+    ],
+    "neutral-words check > found: every word and phrase of the list, alone": [
+     1,
+     0
+    ],
+    "neutral-words check > says the longest entry once, over white space, hyphens and cuts": [
+     1,
+     0
+    ],
+    "neutral-words check > reads the names and texts of SQL, also in a dollar-quoted body": [
+     1,
+     0
+    ],
+    "neutral-words check > ends a plain SQL text at its quote, also after a backslash": [
+     1,
+     0
+    ],
+    "neutral-words check > found: a word after a zero character, and in a very long JSON text": [
+     1,
+     0
+    ],
+    "neutral-words check > found: a file that is not UTF-8, with the words it still shows": [
+     1,
+     0
+    ],
+    "neutral-words check > refuses an allow file that is no JSON or no list": [
+     1,
+     0
+    ],
+    "neutral-words check > refuses a bad entry": [
+     1,
+     0
+    ]
+   }
+  },
   "tools/checks/test/public-api.test.ts": {
    "tests": 10,
    "skipped": 0,
@@ -575932,7 +580380,7 @@
    }
   },
   "tools/db/lib.test.ts": {
-   "tests": 5,
+   "tests": 7,
    "skipped": 0,
    "names": {
     "dropDatabase > ends while a connection of this process is still signing in": [
@@ -575952,6 +580400,14 @@
      0
     ],
     "psqlAsync > fails with the words of psql": [
+     1,
+     0
+    ],
+    "the command psql > is psql itself where it is there, else what the path has, also for a named cluster": [
+     1,
+     0
+    ],
+    "the command psql > reaches the server of the run": [
      1,
      0
     ]
@@ -581626,6 +586082,328 @@
      0
     ],
     "record with --gate > exits 0 on a pass either way": [
+     1,
+     0
+    ]
+   }
+  },
+  "tools/kpi/test/industry-files.test.ts": {
+   "tests": 1,
+   "skipped": 0,
+   "names": {
+    "the files of the industry figures > files: every file that is there is named and exports as the contract says, no id twice": [
+     1,
+     0
+    ]
+   }
+  },
+  "tools/kpi/test/industry-packs.test.ts": {
+   "tests": 22,
+   "skipped": 0,
+   "names": {
+    "the set of broken packs > set: has 200 entries with the least number of each real pack": [
+     1,
+     0
+    ],
+    "the set of broken packs > set: all entries are different, in name and in what they hold": [
+     1,
+     0
+    ],
+    "the set of broken packs > set: every code of the format stands in at least three entries": [
+     1,
+     0
+    ],
+    "the set of broken packs > set: the check answers each entry as written and accepts every good pack": [
+     1,
+     0
+    ],
+    "the judge of KIP1 > judge: a check that accepts everything lets 200 through": [
+     1,
+     0
+    ],
+    "the judge of KIP1 > judge: a check that refuses everything with format refuses the good packs too": [
+     1,
+     0
+    ],
+    "the judge of KIP1 > judge: a check that refuses a good pack only against itself is seen": [
+     1,
+     0
+    ],
+    "the judge of KIP1 > judge: a check that throws accepts the broken and refuses the good": [
+     1,
+     0
+    ],
+    "the judge of KIP1 > judge: the right code at a wrong path is a wrong reason": [
+     1,
+     0
+    ],
+    "the judge of KIP1 > judge: one issue too many on each right answer is 200 wrong reasons": [
+     1,
+     0
+    ],
+    "the judge of KIP1 > judge: an added detail is not compared": [
+     1,
+     0
+    ],
+    "the judge of KIP1 > judge: a good pack the registry refuses counts once, and measure names the counts": [
+     1,
+     0
+    ],
+    "the guards of KIP1 > guard: 199 broken packs are no reading": [
+     1,
+     0
+    ],
+    "the guards of KIP1 > guard: a set without one of the three packs is no reading": [
+     1,
+     0
+    ],
+    "the reading of KIP2 > words: a success is no place, with its files and exceptions": [
+     1,
+     0
+    ],
+    "the reading of KIP2 > words: every place counts, line 0 too, a line of an exception does not": [
+     1,
+     0
+    ],
+    "the reading of KIP2 > words: a crash, a signal and exit 1 without a place throw": [
+     1,
+     0
+    ],
+    "the reading of KIP2 > words: exit 0 without the line of success throws": [
+     1,
+     0
+    ],
+    "the reading of KIP2 > words: a success over fewer than 2,000 files is no reading": [
+     1,
+     0
+    ],
+    "the reading of KIP2 > words: a check that no longer finds the word of its fixture throws": [
+     1,
+     0
+    ],
+    "the reading of KIP2 > words: a miss gives the number of places and the first five": [
+     1,
+     0
+    ],
+    "the reading of KIP2 > words: the repository itself has no such place": [
+     1,
+     0
+    ]
+   }
+  },
+  "tools/kpi/test/industry.test.ts": {
+   "tests": 53,
+   "skipped": 0,
+   "names": {
+    "options > args: the ids of --only keep their order, with --gate and --no-write": [
+     1,
+     0
+    ],
+    "options > args: a run needs --only or --list": [
+     1,
+     0
+    ],
+    "options > args: an unknown option is refused": [
+     1,
+     0
+    ],
+    "options > args: a value that is missing is refused": [
+     1,
+     0
+    ],
+    "options > args: an id twice, or --only twice, is refused": [
+     1,
+     0
+    ],
+    "options > args: an id of the wrong form is refused": [
+     1,
+     0
+    ],
+    "options > args: --list stands alone and --quick not with --gate": [
+     1,
+     0
+    ],
+    "options > args: an id without a file says which there are, with and without --gate": [
+     1,
+     0
+    ],
+    "the folder > folder: a missing folder counts as empty": [
+     1,
+     0
+    ],
+    "the folder > folder: every wrong name fails by name": [
+     1,
+     0
+    ],
+    "the folder > folder: two names that differ only in case fail": [
+     1,
+     0
+    ],
+    "the folder > folder: folders in it are not looked into, and ids stand by number": [
+     1,
+     0
+    ],
+    "the folder > folder: a wrong name stops the run before anything is imported": [
+     1,
+     0
+    ],
+    "the folder > folder: only the files asked for are imported": [
+     1,
+     0
+    ],
+    "the exports > contract: a good file has no fault": [
+     1,
+     0
+    ],
+    "the exports > contract: id must be the name of the file": [
+     1,
+     0
+    ],
+    "the exports > contract: track, title and measure are checked": [
+     1,
+     0
+    ],
+    "the exports > contract: figures are a list of 1 to 8": [
+     1,
+     0
+    ],
+    "the exports > contract: keys are unique and of their form": [
+     1,
+     0
+    ],
+    "the exports > contract: each figure has exactly one finite target, a text and maybe a unit": [
+     1,
+     0
+    ],
+    "the exports > contract: every fault is named at once": [
+     1,
+     0
+    ],
+    "the exports > contract: a wrong export exits 1 and nothing is measured": [
+     1,
+     0
+    ],
+    "the judge > judge: one figure at its limit is met and just past it is not": [
+     1,
+     0
+    ],
+    "the judge > judge: atLeast at its limit and just under it": [
+     1,
+     0
+    ],
+    "the judge > judge: atMost at its limit and just over it": [
+     1,
+     0
+    ],
+    "the judge > judge: exactly at its value and one to either side": [
+     1,
+     0
+    ],
+    "the judge > judge: a value that is missing, null, NaN, infinite or a text is a miss": [
+     1,
+     0
+    ],
+    "the judge > judge: the value is null when the first figure was not measured": [
+     1,
+     0
+    ],
+    "the judge > judge: a key that no figure declares is a miss": [
+     1,
+     0
+    ],
+    "the judge > judge: an answer that is no object is unreadable and exits 1 without --gate": [
+     1,
+     0
+    ],
+    "the judge > judge: notMeasured is a miss that exits 0 without --gate and 1 with it": [
+     1,
+     0
+    ],
+    "the judge > judge: a throw and a rejected promise are misses that exit 1 without --gate": [
+     1,
+     0
+    ],
+    "the judge > judge: NaN from a file is a miss and never a pass": [
+     1,
+     0
+    ],
+    "the judge > judge: a file that moves its target or track in measure is judged by the checked ones": [
+     1,
+     0
+    ],
+    "the judge > judge: a plain miss exits 0 without --gate": [
+     1,
+     0
+    ],
+    "the judge > judge: the target is made from the figures": [
+     1,
+     0
+    ],
+    "what is written > written: the reading stands under track and id with every figure": [
+     1,
+     0
+    ],
+    "what is written > written: a row of the log with day, step, id, figures and verdict": [
+     1,
+     0
+    ],
+    "what is written > written: a miss says which figure missed": [
+     1,
+     0
+    ],
+    "what is written > written: bars and line ends are taken out of the texts": [
+     1,
+     0
+    ],
+    "what is written > written: other entries of kpi.json are kept": [
+     1,
+     0
+    ],
+    "what is written > written: two ids in the given order, both though the first misses": [
+     1,
+     0
+    ],
+    "what is written > written: --quick writes nothing and tells the file": [
+     1,
+     0
+    ],
+    "what is written > written: --no-write writes nothing, and with --gate a miss still exits 1": [
+     1,
+     0
+    ],
+    "what is written > written: a reading that cannot be written exits 1": [
+     1,
+     0
+    ],
+    "the command > command: a good figure exits 0 and is written with the step of INDUSTRY_STEP": [
+     1,
+     0
+    ],
+    "the command > command: without a folder an id has no file, and --list says so": [
+     1,
+     0
+    ],
+    "the command > command: --list prints id, track, title and targets": [
+     1,
+     0
+    ],
+    "the command > command: process.exit(0) inside measure replaces a stored pass and exits 1": [
+     1,
+     0
+    ],
+    "the command > command: a promise that never settles replaces a stored pass and exits 1": [
+     1,
+     0
+    ],
+    "the command > command: with --no-write an ended measurement exits 1 and the files stay": [
+     1,
+     0
+    ],
+    "the command > command: a file that ends the process or never ends while imported writes nothing": [
+     1,
+     0
+    ],
+    "the command > command: an error thrown by a timer after a good answer exits 1": [
      1,
      0
     ]
@@ -591496,7 +596274,7 @@
    }
   },
   "tools/test/shard-split.test.ts": {
-   "tests": 11,
+   "tests": 14,
    "skipped": 0,
    "names": {
     "the split of --shard > gives every file to exactly one of 1 shards": [
@@ -591542,11 +596320,23 @@
     "the durations of the split > are committed sorted, in tenths of a second, with the command that makes them anew": [
      1,
      0
+    ],
+    "the durations of the split > are refused when they cover less than 95 % of the test files, or hold only zeros": [
+     1,
+     0
+    ],
+    "the durations of the split > are only added to with --missing: what is known stays, a file that is gone is not added": [
+     1,
+     0
+    ],
+    "the durations of the split > writes nothing for the log of one shard, and says why": [
+     1,
+     0
     ]
    }
   },
   "tools/test/shards.test.ts": {
-   "tests": 5,
+   "tests": 6,
    "skipped": 0,
    "names": {
     "the shards of the test phase on GitHub > are together the files of the whole run, each once": [
@@ -591566,6 +596356,10 @@
      0
     ],
     "the shards of the test phase on GitHub > are balanced by durations of real files, in seconds": [
+     1,
+     0
+    ],
+    "the shards of the test phase on GitHub > give no new durations when any one of them is missing": [
      1,
      0
     ]
@@ -591744,7 +596538,7 @@
    }
   },
   "tools/test/vitest-projects.test.ts": {
-   "tests": 85,
+   "tests": 87,
    "skipped": 0,
    "names": {
     "vitest projects > runs packages/ads tests in one project": [
@@ -591963,11 +596757,15 @@
      1,
      0
     ],
-    "vitest projects > runs one worker per two CPUs, under `pnpm test:split` too": [
+    "vitest projects > runs the workers of `workersFor`, under `pnpm test:split` too": [
      1,
      0
     ],
-    "vitest projects > leaves half of the CPUs to PostgreSQL: one worker on up to three CPUs, two on four": [
+    "vitest projects > leaves half of the CPUs to PostgreSQL on GitHub: one worker on up to three CPUs, two on four": [
+     1,
+     0
+    ],
+    "vitest projects > leaves one CPU to PostgreSQL on a session's machine: three workers on four CPUs": [
      1,
      0
     ],
@@ -592086,6 +596884,140 @@
     "the order of the files > is the sequencer of the configuration; a command line asking for a shuffle gets Vitest’s own": [
      1,
      0
+    ],
+    "a file that undoes what it changes > keeps nothing for the next load of a file whose helper is not written yet": [
+     1,
+     0
+    ]
+   }
+  },
+  "tools/test/work.test.ts": {
+   "tests": 31,
+   "skipped": 0,
+   "names": {
+    "the matcher of the work counter > /a$/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /['’]?s$/u finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /\\p{Ps}$/u finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /ab?$/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /a(?:$|c)/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /a\\b/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /a(?=b)/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /a(?!b)/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /(?<=xa)b/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /(?<!\\d[-.]?)\\d+%/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /(?=(ab))\\1/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /(?=(a+))\\1b/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /(?<=(a|b))\\1/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /([.-])x(?:\\1x)*/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /([ab])\\1+/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /😀+x/u finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /😀+x/ finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /\\ud83d\\ude00+x/u finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /[^a]b/u finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > /^(?:\\p{RGI_Emoji}|a)+$/v finds what the engine finds, in as many steps after other texts": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > counts a way back over pairs as one over single characters": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > refuses /(?:(a)|b)*\\1/": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > refuses /(?:(?=(a))a|b)*\\1/": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > refuses /(?<=\\1(a))b/": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > refuses /(a)\\1/i": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > refuses /(?<one>a)/": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > refuses /a.c/s": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > refuses /[[a-c]--[b]]/v": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > refuses /[\\p{RGI_Emoji}]/v": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > refuses /[a\\q{bc}]/v": [
+     1,
+     0
+    ],
+    "the matcher of the work counter > refuses /\\p{Basic_Emoji}/v": [
+     1,
+     0
     ]
    }
   },
@@ -592112,6 +597044,6 @@
    }
   }
  },
- "tests": 147470,
- "skipped": 86
+ "tests": 148655,
+ "skipped": 89
 }
