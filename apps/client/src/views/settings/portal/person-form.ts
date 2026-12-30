@@ -51,6 +51,20 @@ export function rebase(typed: PersonValues, was: PersonValues, stored: PersonVal
   return next;
 }
 
+/** Whether `stored` holds already what `typed` changed since `was`, but for the roles that are gone. */
+export function storedAlready(
+  typed: PersonValues,
+  was: PersonValues,
+  stored: PersonValues,
+  goneRoles: (id: string) => boolean,
+): boolean {
+  const live = (values: PersonValues) => ({
+    ...values,
+    roleIds: values.roleIds.filter((id) => !goneRoles(id)),
+  });
+  return differing(live(rebase(typed, was, stored)), live(stored)).length === 0;
+}
+
 /** A type is chosen and no record of it: the two go together or not at all. */
 export const recordMissing = (values: PersonValues): boolean =>
   values.typeId !== '' && values.recordId === null;

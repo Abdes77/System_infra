@@ -23,6 +23,7 @@ import {
   type PersonValues,
   rebase,
   recordMissing,
+  storedAlready,
   valuesOf,
 } from './person-form';
 import { PEOPLE_KEY, type PortalUserRow } from './queries';
@@ -66,7 +67,12 @@ async function save(work: OwnWork, { values, stored, gone }: Sent): Promise<Save
     return { kind: 'saved', row };
   } catch (error) {
     if (conflictReason(error) !== 'version') throw error;
-    return { kind: 'conflict', row: await readPerson(work, stored).catch(() => 'unread' as const) };
+    const row = await readPerson(work, stored).catch(() => 'unread' as const);
+    // An earlier save whose answer was lost has stored it: nobody else was at work.
+    if (row && row !== 'unread' && storedAlready(values, valuesOf(stored), valuesOf(row), gone)) {
+      return { kind: 'saved', row };
+    }
+    return { kind: 'conflict', row };
   }
 }
 
@@ -149,7 +155,15 @@ export function PersonDrawer({
 
   const storedValues = valuesOf(stored);
   const changed = stored ? differing(values, storedValues) : differing(values, valuesOf(null));
-  const movesAway = stored !== null && changed.some((f) => f === 'email' || f === 'record');
+  // The server ends the sessions at a new address only; another record counts from the next request.
+  const consequence =
+    stored === null
+      ? null
+      : changed.includes('email')
+        ? 'signsOut'
+        : changed.includes('record')
+          ? 'staysSignedIn'
+          : null;
 
   function change(next: Partial<PersonValues>) {
     setNoRecord(false);
@@ -400,9 +414,9 @@ export function PersonDrawer({
           {roleFields}
         </div>
       </PageStateView>
-      {movesAway ? (
-        <p role="status" className={HINT} data-slot="signs-out">
-          {t('people.form.signsOut', { name: stored.name })}
+      {stored && consequence ? (
+        <p role="status" className={HINT} data-slot="consequence">
+          {t(`people.form.${consequence}`, { name: stored.name })}
         </p>
       ) : null}
     </FormDrawer>

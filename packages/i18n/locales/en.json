@@ -9965,6 +9965,7 @@
         "noPortalRole": "No role for customers exists yet. Roles for customers are made in the builder.",
         "openBuilder": "Open the builder in a new tab",
         "signsOut": "When you save, {{name}} is signed out.",
+        "staysSignedIn": "When you save, what {{name}} sees follows this choice at once. {{name}} stays signed in.",
         "send": "Send invitation",
         "invited": "Invitation sent to {{email}}.",
         "saved": "{{name}} was saved.",

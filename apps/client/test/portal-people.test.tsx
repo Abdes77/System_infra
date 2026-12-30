@@ -530,23 +530,27 @@ describe('changing', () => {
     expect(made('portalUsers.update')).toEqual([]);
   });
 
-  it.each(['email', 'record'])(
-    'says before a new %s that the person is signed out',
-    async (what) => {
-      await mount();
-      await choose('anna', 'change');
-      const note = () => sheet()?.querySelector('[data-slot=signs-out]')?.textContent ?? null;
-      await type(words.name, 'Anna B');
-      expect(note()).toBeNull();
-      if (what === 'email') await type(words.email, 'anna@new.test');
-      else await pick('Red Rafts');
-      expect(note()).toBe('When you save, Name anna is signed out.');
-      await save();
-      expect(made('portalUsers.update')[0]).toMatchObject(
-        what === 'email' ? { email: 'anna@new.test' } : { record: { typeId: 'company', id: 'r2' } },
-      );
-    },
-  );
+  // The server ends the sessions at a new address only (`portal-users.test.ts`).
+  it.each([
+    ['email', 'When you save, Name anna is signed out.'],
+    [
+      'record',
+      'When you save, what Name anna sees follows this choice at once. Name anna stays signed in.',
+    ],
+  ])('says before a new %s is saved what it does to the sessions', async (what, sentence) => {
+    await mount();
+    await choose('anna', 'change');
+    const note = () => sheet()?.querySelector('[data-slot=consequence]')?.textContent ?? null;
+    await type(words.name, 'Anna B');
+    expect(note()).toBeNull();
+    if (what === 'email') await type(words.email, 'anna@new.test');
+    else await pick('Red Rafts');
+    expect(note()).toBe(sentence);
+    await save();
+    expect(made('portalUsers.update')[0]).toMatchObject(
+      what === 'email' ? { email: 'anna@new.test' } : { record: { typeId: 'company', id: 'r2' } },
+    );
+  });
 
   it('takes the link away with null', async () => {
     await mount();
@@ -632,6 +636,23 @@ describe('changing', () => {
     expect(under(control(words.email))).toBe('');
     await save();
     expect(made('portalUsers.update')[1]).toEqual({ id: 'id-anna', version: 7, name: 'Typed' });
+  });
+
+  it('counts a conflict with what it stored itself as saved', async () => {
+    fake.people = [personOf('anna', { roleIds: ['r-client', 'r-old'] })];
+    await mount();
+    await choose('anna', 'change');
+    await type(words.name, 'Typed');
+    await click(control('Board member'));
+    // An earlier save was stored and its answer lost.
+    fake.people = [
+      personOf('anna', { name: 'Typed', roleIds: ['r-board', 'r-client'], version: 4 }),
+    ];
+    fake.refusals['portalUsers.update'] = refused('CONFLICT', { reason: 'version' });
+    await save();
+    expect(sheet()).toBeNull();
+    expect(said().textContent).toBe('Typed was saved.');
+    expect(made('portalUsers.update')).toHaveLength(1);
   });
 
   it('says that a person removed meanwhile is gone', async () => {
@@ -788,5 +809,16 @@ describe('the menu of a row', () => {
     await release();
     expect(said().textContent).toBe('anna@customer.test can ask for a sign-in code again.');
     expect(trigger('anna').hasAttribute('aria-disabled')).toBe(false);
+  });
+
+  it('does not take the focus from who went on to something else', async () => {
+    await mount();
+    const release = hold('portalUsers.resetSignIn');
+    await choose('anna', 'reset');
+    const search = host.querySelector<HTMLInputElement>('input[type=search]') as HTMLInputElement;
+    await act(async () => search.focus());
+    await release();
+    expect(said().textContent).toBe('anna@customer.test can ask for a sign-in code again.');
+    expect(document.activeElement).toBe(search);
   });
 });

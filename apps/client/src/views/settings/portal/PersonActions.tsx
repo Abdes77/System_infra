@@ -40,7 +40,7 @@ async function run(work: OwnWork, call: Call, id: string): Promise<number> {
 /** What was done or refused; `number` tells one message from an equal one before it. */
 export type Said = { text: string; failed: boolean; focus: boolean; number: number };
 
-/** The line above the list; it takes the focus after a row's action. */
+/** The line above the list; it takes the focus after a row's action (`Said.focus`). */
 export function SaidLine({ said }: { said: Said | null }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -76,7 +76,8 @@ export function PersonActions({
 }: {
   user: PortalUserRow;
   onChange: (user: PortalUserRow) => void;
-  onSaid: (text: string, failed: boolean) => void;
+  /** `focus`: the person is still where the action left them, so the line may take the focus. */
+  onSaid: (text: string, failed: boolean, focus: boolean) => void;
 }) {
   const { t } = useTranslation('portalSettings');
   const [work] = useState(ownWork);
@@ -90,7 +91,10 @@ export function PersonActions({
   async function after(text: string, failed: boolean) {
     if (!work.cache.mine()) return;
     await work.cache.invalidateQueries({ queryKey: PEOPLE_KEY });
-    if (work.cache.mine()) onSaid(text, failed);
+    if (!work.cache.mine()) return;
+    // Who went on meanwhile (another row's menu, the search) is not torn away from there.
+    const at = document.activeElement;
+    onSaid(text, failed, !at?.isConnected || at === document.body || at === button.current);
   }
   const working = useMutation(
     {
