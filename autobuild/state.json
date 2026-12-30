@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T02:45:09Z",
   "runner": "016VpDmo9WGWiaf1V2PbLP4o",
   "lean": true,
-  "current": {
-    "id": "T15US06",
-    "phase": "review",
-    "attempt": 2,
-    "base": "2283e0201fe4b09d3a0d1883c37d512b57c35c41",
-    "issued": true,
-    "issued_at": "2026-12-30T04:39:52Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T15US01": {
       "status": "done",
@@ -57,12 +48,16 @@
       "review": "applied"
     },
     "T15US06": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
       "rescued": true,
       "flaky_checks": [
         "node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing"
-      ]
+      ],
+      "done_at": "2026-12-30T07:37:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T15US07": {
       "status": "todo",
@@ -162,13 +157,5 @@
   ],
   "watchdog": "trig_01ScCHFgwMJkfN3RfVWLBpCZ",
   "runner_started_at": "2026-12-23T02:45:14Z",
-  "taken_over_at": "2026-12-30T04:30:32Z",
-  "last_failure": {
-    "id": "T15US06",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"grep -q 'assertProviderBalance' packages/server/test/invoicing/us-tax/engine.test.ts\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/T15US06.build.1.log",
-    "at": "2026-12-30T04:30:10Z"
-  }
+  "taken_over_at": "2026-12-30T04:30:32Z"
 }
