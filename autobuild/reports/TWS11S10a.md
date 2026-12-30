@@ -4,7 +4,8 @@ STATUS: DONE
 
 **First reading: 84 of 121 right (69.4 %, target at least 90 %); 12 of 96 given values wrong (12.5 %, target at most 2 %); 28 missing.** Both targets are missed. Nothing was tuned: no product code and no expected value was changed after it.
 
-VERIFY-LINE: the session's
+Verify: exit 0 in 5051 s
+(the session's whole run on c07c6c8573, 30 December 2026; the run before it on db9011aa54 was red in one test outside the track, by 1 ms: TWS11-S10a-1)
 
 ## Done when
 
