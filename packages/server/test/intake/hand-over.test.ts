@@ -44,7 +44,11 @@ afterAll(async () => {
 const [FIRM, THING] = [newId(), newId()];
 const options = ['won', 'lost'].map((id) => ({ id, label: { en: id } }));
 const FIELDS: Record<string, Record<string, object>> = {
-  [FIRM]: { x_name: { type: 'text' }, x_parent: { type: 'reference', targetTypeId: FIRM } },
+  [FIRM]: {
+    x_name: { type: 'text' },
+    x_parent: { type: 'reference', targetTypeId: FIRM },
+    x_owner: { type: 'reference', targetTypeId: FIRM },
+  },
   [THING]: {
     x_name: { type: 'text' },
     x_note: { type: 'longText' },
@@ -713,6 +717,72 @@ describe('a batch', () => {
     ]);
   });
 
+  it('tells each reference to the own table that was lost at the load once, in the second pass', async () => {
+    const twice = object('firms', 'x_firm', [
+      field('x_name', 'Name'),
+      field('x_parent', 'Parent', to('firms')),
+      field('x_owner', 'Owner', to('firms')),
+    ]);
+    const load = await previewed([
+      {
+        object: twice,
+        columns: ['Id', 'Name', 'Parent', 'Owner'],
+        rows: [
+          ['a', 'Refused', null, null],
+          ['b', 'One left', 'a', 'e'],
+          ['c', 'Both', 'e', 'e'],
+          ['d', 'None left', 'a', null],
+          ['e', 'Parent', null, null],
+        ],
+      },
+    ]);
+    // The store refused the first row: the preview had promised its record.
+    const first = await someBatch(load, twice);
+    const rest = { ...first, lines: first.lines.slice(1), rows: first.rows.slice(1) };
+    await written(await hand(load, rest));
+    await settle(load);
+    await sql(
+      ws,
+      `update tenant.intake_rows set result = 'skipped'
+        where tenant_id = $1::uuid and project_id = $2::uuid and row_no = 1`,
+      [load.projectId],
+    );
+    const done = await loadAll(load, twice, 2);
+    expect(done.map(({ batch }) => [batch.header, batch.rows.map(({ rowNo }) => rowNo)])).toEqual([
+      [['id', 'x_owner'], [2]],
+      [['id', 'x_parent', 'x_owner'], [3]],
+    ]);
+    const issues = [{ field: 'x_parent', column: 'Parent', code: 'reference_not_imported' }];
+    expect(done[0]?.batch.rows[0]?.issues).toEqual(issues);
+    expect(done.flatMap(({ batch }) => batch.skipped)).toEqual([
+      { rowNo: 4, sourceKey: 'i:d', reason: 'reference_not_imported', issues, commandId: null },
+    ]);
+  });
+
+  it('leaves a record alone that was changed here since the preview, unless the project overwrites it', async () => {
+    const linked = await madeThing({ x_name: 'Before' });
+    const load = await things([['1', 'Of the file', 'n', '1', 'no']], { 1: linked });
+    const { store } = await accessOf(BOSS);
+    const values = { [FIELD_IDS[THING]?.x_name as string]: 'Of a person' };
+    await store.update(THING, linked, { expectedVersion: 1, values });
+    expect(await someBatch(load)).toMatchObject({
+      lines: [],
+      skipped: [{ rowNo: 1, reason: 'changed_here', commandId: null }],
+    });
+    await sql(
+      ws,
+      `update tenant.intake_projects set options = options || '{"onChangedHere":"overwrite"}'
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [load.projectId],
+    );
+    const [done] = await loadAll(load);
+    expect(done?.made).toMatchObject({ updated: 1, failed: 0 });
+    expect((await recordsOf(THING, [linked]))[0]).toMatchObject({
+      version: 3,
+      values: { x_name: 'Of the file' },
+    });
+  });
+
   it('names a row that is left out now, and one whose record is gone, and hands neither over', async () => {
     const gone = await madeThing({ x_name: 'Before' });
     const strict = object('things', 'x_thing', [
@@ -816,7 +886,8 @@ describe('the same rows again', () => {
         batch.rows.map(({ commandId }) => commandId),
       );
       const { after } = load.run;
-      const again = await someBatch(load);
+      // An update that was written is prepared no second time: its record has another version by now.
+      const again = mode === 'create' ? await someBatch(load) : batch;
       expect(again.rows).toEqual(batch.rows);
       expect(await written(await hand(load, again))).toMatchObject({
         status: 'done',

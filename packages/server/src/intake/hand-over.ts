@@ -37,7 +37,7 @@ import {
   type RowContext,
   rowContext,
 } from './rows.ts';
-import { projectOwner } from './store.ts';
+import { type ProjectOptions, projectOwner } from './store.ts';
 import { targetsFor } from './targets.ts';
 
 /** The run a batch belongs to. */
@@ -66,7 +66,8 @@ export interface BatchRow {
 
 /**
  * A row that is not imported after all. The caller ends it, in the commit of the batch. In pass 2 its
- * record is there, and only the references of the row are not written.
+ * record is there, and only the references of the row are not written: also those lost for an issue,
+ * which the preview could not know when the row they lead to was refused by the load.
  */
 export interface SkippedRow {
   rowNo: number;
@@ -130,6 +131,19 @@ const STAGED = `select r.row_no as "rowNo", r.source_key as "sourceKey", r.cells
   from tenant.intake_rows r
  where r.tenant_id = $1::uuid and r.project_id = $2::uuid and r.object_no = $3::int
    and r.outcome in ('create', 'update')`;
+
+/** C11: what the project does with a record that was changed here since it was imported, as it is now. */
+async function changedHereOf(
+  tx: TenantReadTx,
+  projectId: string,
+): Promise<ProjectOptions['onChangedHere']> {
+  const [project] = await tx.query<{ choice: string | null }>(
+    `select options->>'onChangedHere' as choice from tenant.intake_projects
+      where tenant_id = $1::uuid and id = $2::uuid`,
+    [tx.tenantId, projectId],
+  );
+  return project?.choice === 'overwrite' ? 'overwrite' : 'skip';
+}
 
 /** The tables of the project a plan can name. */
 const readyTables = (tx: TenantReadTx, projectId: string) =>
@@ -282,7 +296,10 @@ function preparedOf(
   object: PlanObject,
   row: Staged,
   pass: 1 | 2,
-  hasLater: boolean,
+  {
+    hasLater,
+    onChangedHere,
+  }: { hasLater: boolean; onChangedHere: ProjectOptions['onChangedHere'] },
 ): Pick<PreparedRow, 'cells' | 'issues' | 'skip'> {
   const { outcome: action } = row;
   const { cells, issues, skip } = prepareRow(ctx, object, row, pass, action);
@@ -302,6 +319,12 @@ function preparedOf(
   // T06C would make a new record of a row it finds none for.
   if (!isThere && (pass === 1 || Object.keys(cells).length > 0)) {
     return { cells: {}, issues, skip: 'record_gone' };
+  }
+  // The preview may be days old: what a person changed since is theirs (C11). Not asked in pass 2,
+  // which writes the references alone: by then the load itself, and what it sets off, wrote the record.
+  const isChanged = isThere && record.version !== link.recordVersion;
+  if (pass === 1 && isChanged && onChangedHere !== 'overwrite') {
+    return { cells: {}, issues, skip: 'changed_here' };
   }
   return { cells, issues };
 }
@@ -328,7 +351,10 @@ export async function prepareBatch(
   if ('newType' in target || (pass === 2 && !hasLater)) return null;
 
   const { access } = await ownerNow(ctx, projectId);
-  const tables = await ctx.db.read((tx) => readyTables(tx, projectId));
+  const [tables, onChangedHere] = await ctx.db.read(async (tx) => [
+    await readyTables(tx, projectId),
+    await changedHereOf(tx, projectId),
+  ]);
   const { issues: wrong } = checkPlan({ plan, objects: tables, targets: targetsFor(access) });
   const objectNo = tables.find(({ key }) => key === source)?.objectNo;
   const typeId = access.schema.types.find(({ key }) => key === target.typeKey)?.id;
@@ -341,9 +367,12 @@ export async function prepareBatch(
   /** False: the row stays for another batch. */
   const take = (row: Staged, open?: Open): boolean => {
     const { rowNo, sourceKey } = row;
-    const { cells, issues, skip } = preparedOf(rowsWith, object, row, pass, hasLater);
+    const { cells, issues, skip } = preparedOf(rowsWith, object, row, pass, {
+      hasLater,
+      onChangedHere,
+    });
     const isEmpty = pass === 2 && Object.keys(cells).length === 0;
-    if (isEmpty && skip === undefined && !open) return true;
+    if (isEmpty && skip === undefined && issues.length === 0 && !open) return true;
     if (isEmpty || skip !== undefined) {
       const reason = skip ?? issues[0]?.code ?? 'not_reached';
       const commandId = open?.commandId ?? null;
@@ -386,7 +415,11 @@ export async function prepareBatch(
   }
   if (left !== null) after = left - 1;
 
-  const { mode, columns, lines, rows, skipped } = filling;
+  const { mode, columns, lines, rows } = filling;
+  // In pass 2 nothing marks a row as skipped, so one after `after` is told by the batch that passes it.
+  const skipped = filling.skipped.filter(
+    ({ rowNo, commandId }) => pass === 1 || commandId !== null || rowNo <= after,
+  );
   if (lines.length === 0 && skipped.length === 0 && isEnd) return null;
   const header = ['id', ...columns];
   if (lines.length > 0) await judge(access, { typeId, mode, header, lines });
