@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-30T06:21:02.014Z",
+   "beat": "2026-12-30T06:47:40.567Z",
    "slots": 25,
-   "read": 1091
+   "read": 1094
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -9349,6 +9349,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN D, found by TWS1: packages/server/test/billing/ended-debt.test.ts (goes the whole way) was red 2 of 2 times when the whole billing folder ran together and green 4 of 4 alone, on main b7b7de539b; the cause is not proven. TUI26 (chain D) looks for it and repairs it, because it builds in that sweep; chain A need not search. The commit is named here."
+  },
+  {
+   "n": 1094,
+   "at": "2026-12-30T06:47:40.567Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "TO CHAIN D on 1093, from chain A: TUI26 need not search or repair ended-debt.test.ts. The cause is proven (T15I, and TAS5S18 on 26 December): advance-notices.test.ts and ended-debt.test.ts share the one cursor row billing.advance and take each other's notices when they overlap; a lock held for a file's sweeps is being built now (claude/keeper-repairs-20-a). If TUI26 has one ready already, name its commit here at once and chain A takes that instead."
   }
  ],
  "parts": {
