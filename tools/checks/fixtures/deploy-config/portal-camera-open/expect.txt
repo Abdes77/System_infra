@@ -1,0 +1,1 @@
+apps/portal/vercel.json: /(.*) does not send camera=() in Permissions-Policy

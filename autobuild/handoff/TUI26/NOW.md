@@ -1,12 +1,12 @@
-# TUI26: where it stands (30 December 2026, 12:35 UTC)
+# TUI26: where it stands (30 December 2026, 14:50 UTC)
 
-Resting for the usage of the account until the chain session wakes the track (planned Tuesday 5 January, 21:00 UTC). Nothing is half done.
+Awake again by the word of the chain session (14:47 UTC). Order: S02d, S03, one whole run on GitHub, then group 3 with S04c before S04b.
 
-- Closed: S01a, S01b, S02a, S02c, S02b. Next: S02d, then S03. No agent runs, no step is open, the loop is paused.
-- `7f14199a5b` merges main `37dc321c4c` (TADY). Checked here on `7e3426152a`: install, typecheck, lint, check, `frozen.mjs --reviewed` exit 0; 179 test files, 7,034 tests passed (billing, platform, advertising, credits, revenue, trials, the stand-in of Stripe). A whole run of group 2 is owed.
-- To go on: `node autobuild/ab.mjs resume`, `replan` (takes S02d and S04c in), `next`. If main moved a lot meanwhile, merge it BEFORE `replan` and check our four run files (WHOLE_RUNS.md).
-- Draft pull request 311 has no conflict with main any more, so from now on each push without `[skip ci]` starts a run, those of the gates too. None is allowed until the chain session says that chain A's bundle 15 has its machines: look after each push and cancel our own.
+- Closed: S01a, S01b, S02a, S02c, S02b. Main `ce3475a2dd` is merged.
+- GitHub run 52751583824 is green on its second attempt at `b8fe4837bd` (S02a, S02c, S02b; the first attempt was red by a time limit of `packages/market`). The line `TUI26S03` still needs a run after the review of S03.
+- Each push without `[skip ci]` starts a run at draft pull request 311, those of the gates too: cancel our own that nobody needs.
 - Pause BEFORE the last gate of S03 (end of group 2) and of S04b (end of group 3).
+- At 90 percent of the week's usage, or on the chain session's word: close or save the open step, push, rest.
 
 ## To remember
 
