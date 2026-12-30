@@ -1,11 +1,10 @@
-# TADM: hand-over (last change 30 December 2026, 10:30 UTC)
+# TADM: hand-over (last change 30 December 2026, 10:55 UTC)
 
 Chain C builds on the copy `claude/final-build-tadm-e-c`. 34 steps are closed, the last TADMS25a; the plan has 75 since TADMS06b holds 23c and 24a, TADMS25a holds 18e and TADMS25b holds 26c. What follows can be built without TADS; everything else waits for TADS in `main`.
 
 | Step | State | Where |
 | --- | --- | --- |
-| TADMS25b | built and reviewed on Fable; its full run waits for the part 26c | lane 2, `TADMS25b.patch` |
-| TADMS26c, a part of TADMS25b | built, review under way on the merged tree | lane 1, `TADMS26c.patch` (over 25b) |
+| TADMS25b with 26c | built, reviewed, joined on the merged head; issued by the run; checks, then its full run | lane 1, `TADMS25b.patch` (over b72277be15) |
 | TADMS06c | being built over 26c | lane 3 |
 
 - `main` is merged up to c504fa1d67 and the merge is reviewed (`autobuild/reports/TADM-merge-main.md`, `.review.md`). Its full run is that of TADMS25b with 26c, which comes next: until then the head has had typecheck, lint, check, K1, K2 and the tests of the parts it touches, no full run.
