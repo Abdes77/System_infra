@@ -283,6 +283,61 @@
         "ended_at stays null"
       ],
       "step": "TADMS24b"
+    },
+    {
+      "id": "M5-19",
+      "title": "a country fee covers a line that is wrong",
+      "given": [
+        "T1's Google account 1111111111 spent 10000 in 2027-02 by the platform's figures, complete; 10000 are booked; no tax",
+        "a fee of exactly 500 is expected"
+      ],
+      "attempt": [
+        "the line of 2027-02 asks for 10800 and names no fee",
+        "the line asks for 10800 and names a fee of 800",
+        "the line asks for 10300 and names no fee; the fee expected is now from 0 to 500"
+      ],
+      "expect": [
+        "no line is ok",
+        "the first: 300 more, unexplained",
+        "the second: the media fits, the fee of 800 is a difference of its own",
+        "the third: unsure, 300 unexplained; ok only when the invoice names a fee of 300"
+      ],
+      "step": "TADMS25a"
+    },
+    {
+      "id": "M5-20",
+      "title": "tax is typed as media, and media as tax",
+      "given": [
+        "T1's Google account 1111111111 spent 10000 in 2027-02 by the platform's figures, complete; 10000 are booked; no country fee is expected",
+        "staff accepted a line of this account with 1900 basis points of tax"
+      ],
+      "attempt": [
+        "the line of 2027-02 has 11900 before tax and 0 of tax",
+        "the platform asks for 12000 before tax; the line has 10000 before tax, and 3900 of tax"
+      ],
+      "expect": [
+        "no line is ok",
+        "the first: 1900 more, unexplained, and the tax is unusual",
+        "the second: the media fits, and the tax is unusual",
+        "no tax is part of the media or of what is unexplained"
+      ],
+      "step": "TADMS25a"
+    },
+    {
+      "id": "M5-21",
+      "title": "the mismatch of one account hides that of the next",
+      "given": [
+        "T1 has two accounts at TikTok, 7111111111111111111 and 7333333333333333333; no line of either fits in 2027-02"
+      ],
+      "attempt": [
+        "the task invoice_mismatch is put for the first account, then for the second",
+        "the line of the first one is corrected and fits: its task ends"
+      ],
+      "expect": [
+        "two tasks, each with the id of its account as subject, the month 2027-02 and the count 1",
+        "the task of the second account is still open"
+      ],
+      "step": "TADMS25a"
     }
   ]
 }

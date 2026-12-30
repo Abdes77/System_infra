@@ -320,8 +320,8 @@ describe('the rules of the data lifecycle', () => {
       cursorPrefix: PREFIX,
       tenantIds,
     });
-    // The twelve of the other tracks, and the three of managed advertising (TADM).
-    expect(report?.units).toBe(15);
+    // The twelve of the other tracks, and the four of managed advertising (TADM).
+    expect(report?.units).toBe(16);
     expect(await open('deletion_due')).toEqual([{ key: `deletion_due:${due}`, severity: 'info' }]);
     sent.length = 0;
     await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });

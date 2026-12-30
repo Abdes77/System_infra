@@ -12285,3 +12285,12 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TADMS11b: `details_changed` is one task for each account that exists and names the members that changed now and those that are no longer as they were sent, because the params of an open task are replaced.
 - TADMS11b review: this takes the place of the builder's fifth line. Whoever may read but not change is given the admins by name alone, `''` for one without a name, as `people.list` does; an email address is shown only with `manageMembers`.
 - TADMS11b review: what our staff save through `advertising.details.set` while signed in as an admin has the source `staff`, not `tenant`.
+- TADMS18e: `needOf` cuts a campaign without an end day to the 7th day too, so a managed account with one has a known need and an unknown cost; `costOf` answers null for a sum beyond the safe integers and throws for a `bookedMinor` that is no safe whole number.
+- TADMS18e: the first day that is not settled is worked out in `firstOpenDay` of `deposit-need.ts` as the guard does it, a clock put back over midnight included; 300 seeded inputs and one such night hold it to `fundsNeededMinor` and to the figure by hand.
+- TADMS25a: a line of an invoice is never `ok` while nothing is known of the country fee to expect, also when it equals what was counted: a fee in it would hide media that is missing (`surcharge_unsure` without a name, `surcharge_unknown` with one, even 0).
+- TADMS25a: a month with 0 counted, 0 invoiced and 0 booked, all complete, fits; `not_counted` means that the figures are not known.
+- TADMS25a: tax that differs from the accepted rate by less than one minor unit is rounding, no other rate.
+- TADMS25a: `unexplainedMinor` is null whenever `currency` is among the reasons, as the shape `invoiceRow` of TADMS26a asks.
+- TADMS25a: a task has a new form of param, `month` (`YYYY-MM`), used by `invoice_mismatch` alone; its subject is the platform's id of the account, which Q41.1202 left empty.
+- TADMS18e review: `needOf` answers null, and no longer throws, for a clock after the year 9998, which the guard does not read either; the bound in `lastOfWeek` is the first instant that no text the guard reads can mean.
+- TADMS18e review: a campaign without an end day in a managed account keeps its known need of 7 days, as the brief says; whether money goes in while the guard has no figures for that account is decided in TADMS18c.

@@ -44,6 +44,10 @@
       "title": "Nobody knows whether an advertising deposit arrived",
       "body": "We moved money at TikTok for a customer's advertising account and could not find out whether it arrived (task {{taskId}}). Until somebody settles it, we count the money as sent, and the account may get no new money. Open the task in the admin app, look for the transfer in TikTok's Business Center, and settle the deposit: as done when the transfer is there, as failed when it is not. Never send the money again by hand."
     },
+    "ads_invoice_mismatch": {
+      "title": "An advertising platform's invoice does not fit our books",
+      "body": "For one advertising account, the monthly line of the platform's invoice does not fit what the platform's own figures or our books say (task {{taskId}}). We may be paying for advertising that no customer paid for, or a customer may be able to spend the same money twice. Open the task in the admin app: it names the account. Compare the invoice with the line that was entered, look for a country fee and for tax, and find out where the difference comes from. A country fee and tax are our cost: never book them to the customer. Nothing was corrected by itself."
+    },
     "ads_account_twice": {
       "title": "A platform made two advertising accounts for one request",
       "body": "One customer's request led to two accounts at an advertising platform (task {{taskId}}). The second one uses up a place and nobody advertises in it. Open the task in the admin app, make sure that no campaign runs in the second account, and close it at the platform if that is possible."

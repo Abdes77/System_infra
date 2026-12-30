@@ -15,12 +15,13 @@ import { type ManagedPlatform, PLATFORM_RULES } from './rules.ts';
 import { managedText } from './text.ts';
 
 /**
- * The form of a param: `id` one of our own uuids; `count` a whole number from 0; `codes` one of
- * these; `members` a list of these, at least one, none twice.
+ * The form of a param: `id` one of our own uuids; `count` a whole number from 0; `month` as
+ * `YYYY-MM`; `codes` one of these; `members` a list of these, at least one, none twice.
  */
 export type TaskParamKind =
   | 'id'
   | 'count'
+  | 'month'
   | { readonly codes: readonly string[] }
   | { readonly members: readonly string[] };
 export type TaskParams = Readonly<Record<string, string | number | readonly string[]>>;
@@ -94,7 +95,8 @@ const RULES = {
   // The names of what is not as it was sent, never a value.
   details_changed: hand(DONE, { params: { changed: { members: DETAIL_MEMBERS } } }),
   compare_invoices: hand(DONE),
-  invoice_mismatch: hand(DONE),
+  // Of one account, so that the next account's is a task of its own; the month is that of the line.
+  invoice_mismatch: hand(DONE, { ...EXTERNAL, params: { month: 'month' } }),
   paid_without_money: hand(DONE),
   refund_failed: hand(DONE),
   dispute: hand(DONE),
@@ -226,6 +228,7 @@ export const tenantTasks = (tenantId: string): Promise<AdsTask[]> =>
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** All five platforms number their accounts. */
 const EXTERNAL_ID = /^[0-9]{1,30}$/;
+const MONTH = /^[0-9]{4}-(0[1-9]|1[0-2])$/;
 
 const matches = (form: RegExp, value: unknown): value is string =>
   typeof value === 'string' && form.test(value);
@@ -263,6 +266,7 @@ function address({ tenantId, platform, code, subject = '', now }: TaskAddress) {
 function checkedValue(kind: TaskParamKind | undefined, value: unknown): Json | undefined {
   if (kind === undefined) return undefined;
   if (kind === 'id') return matches(UUID, value) ? value : undefined;
+  if (kind === 'month') return matches(MONTH, value) ? value : undefined;
   if (kind === 'count') {
     return Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : undefined;
   }

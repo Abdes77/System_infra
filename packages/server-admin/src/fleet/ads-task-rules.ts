@@ -1,10 +1,12 @@
-// The alert rules of the tasks of managed advertising (autobuild/SPEC.md Q41.1260, step TADMS12a):
+// The alert rules of the tasks of managed advertising (autobuild/SPEC.md Q41.1260, steps TADMS12a and
+// TADMS25a):
 //
 //   ads_task_old         warning, platform   3600 s  staff tasks open for more than 3 days, counted
 //   ads_deposit_unclear  critical, tenant     300 s  a transfer of money that nobody can explain
+//   ads_invoice_mismatch critical, tenant     300 s  a platform's invoice, its figures and our ledger differ
 //   ads_account_twice    warning, tenant      300 s  two accounts made for one request
 //
-// They read `platform.ads_tasks` only. The last two make one alert per open task, so that a second
+// They read `platform.ads_tasks` only. All but the first make one alert per open task, so that a second
 // one is mailed too; its params are the id of the task and of its tenant, never the task's own
 // params or subject (a platform's account id). A task can be without a tenant.
 import { authDb } from '@erp/db';
@@ -73,10 +75,16 @@ export const ADS_DEPOSIT_UNCLEAR_RULE = taskRule(
   'critical',
   'deposit_unclear',
 );
+export const ADS_INVOICE_MISMATCH_RULE = taskRule(
+  'ads_invoice_mismatch',
+  'critical',
+  'invoice_mismatch',
+);
 export const ADS_ACCOUNT_TWICE_RULE = taskRule('ads_account_twice', 'warning', 'account_twice');
 
 export const ADS_TASK_RULES: readonly AlertRule[] = [
   ADS_TASK_OLD_RULE,
   ADS_DEPOSIT_UNCLEAR_RULE,
+  ADS_INVOICE_MISMATCH_RULE,
   ADS_ACCOUNT_TWICE_RULE,
 ];

@@ -108,6 +108,7 @@ describe('the list', () => {
       account_gone: 'external_id',
       account_twice: 'external_id',
       deposit_outside: 'external_id',
+      invoice_mismatch: 'external_id',
       smart_plus: 'account_id',
     });
   });
@@ -222,6 +223,24 @@ describe('putting a task', () => {
     expect(await rowsOf(t1, ALARM)).toMatchObject([{ params: ids }]);
   });
 
+  it('M5-21: each account whose invoice does not fit is a task of its own, with its month', async () => {
+    managedCase('M5-21');
+    const id = await tenant();
+    const [first, second] = ['7111111111111111111', '7333333333333333333'] as const;
+    const mismatch = (subject: string, month: string, minutes: number) =>
+      put('invoice_mismatch', { month }, { tenantId: id, subject, now: later(minutes) });
+    await mismatch(first, '2027-02', 0);
+    await mismatch(second, '2027-02', 1);
+    // The first one is compared again and its line fits now.
+    const done = { ...at('invoice_mismatch', { tenantId: id, subject: first }), how: null };
+    expect(await endAdsTask(done)).toBe(true);
+    expect(await endAdsTask(done)).toBe(false);
+    expect(await rowsOf(id, 'invoice_mismatch')).toMatchObject([
+      { subject: first, state: 'done', count: 1, params: { month: '2027-02' } },
+      { subject: second, state: 'open', count: 1, params: { month: '2027-02' } },
+    ]);
+  });
+
   it('puts and ends a task without a tenant', async () => {
     const task = at('account_unknown', { tenantId: null, subject: orphan });
     await putAdsTask({ ...task, params: null });
@@ -275,6 +294,13 @@ describe('what a task refuses to hold', () => {
     ['a member twice', 'advertiser_data', { missing: ['city', 'city'] }],
     ['no member', 'advertiser_data', { missing: [] }],
     ['a member outside a list', 'advertiser_data', { missing: 'city' }],
+    ['a month that is none', 'invoice_mismatch', { month: '2027-13' }],
+    ['a day for a month', 'invoice_mismatch', { month: '2027-02-01' }],
+    ['more than a month', 'invoice_mismatch', { month: '2027-02\nBakery' }],
+    ['a name before a month', 'invoice_mismatch', { month: 'Bakery 2027-02' }],
+    ['a month as a number', 'invoice_mismatch', { month: 202702 }],
+    ['the amount of the invoice', 'invoice_mismatch', { month: '2027-02', invoicedMinor: 7654321 }],
+    ['a month for another task', 'compare_invoices', { month: '2027-02' }],
     ['text for the params', 'refused', 'Your account was disabled'],
     ['a list for the params', 'refused', [uuid]],
   ])('%s', async (_what, code, params) => {
@@ -288,6 +314,7 @@ describe('what a task refuses to hold', () => {
   it.each<[string, string, Partial<TaskAddress>]>([
     ['a name as subject', 'money_left', { subject: 'Bakery GmbH' }],
     ['no subject where one is needed', 'money_left', { subject: '' }],
+    ['an invoice of no account', 'invoice_mismatch', { subject: '' }],
     ['our id for the id of the platform', 'money_left', { subject: uuid }],
     ['the id of the platform for ours', 'smart_plus', { subject: EXTERNAL }],
     ['a subject where there is none', 'refused', { subject: EXTERNAL }],

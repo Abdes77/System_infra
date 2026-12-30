@@ -1,0 +1,25 @@
+{
+ "step": "TADMS25a",
+ "at": "2026-12-30T07:53:02.088Z",
+ "exit": 0,
+ "seconds": 2844,
+ "files": 2571,
+ "tests": 113556,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "5d319b352670aa4b1cbebc2c26330d2501ca4b6292c59477aecf5054fc12e092",
+ "code": {
+  "packages/server-admin/src/fleet/ads-task-rules.ts": "e694c2b47789553f9cbd1640ecc8e8ed33412800258f0b56b617596ea84c7d31",
+  "packages/server-admin/src/fleet/locales/en.json": "aaeb0798559acb1ed67ecd06605a826a77134b578bce3dc5266530f38ed8753b",
+  "packages/server-admin/test/fleet/ads-task-rules.test.ts": "ceae5c74c1e29d94740f26d2c0327e73f6def15824c81927f827fb57a2895356",
+  "packages/server-admin/test/fleet/alert-rules.test.ts": "9aaf54c21b546fce59f84097878224e8a74d04597321d6c2cc8dada13af16662",
+  "packages/server-admin/test/lifecycle/alert-rules.test.ts": "952583147ed713b7c7d9ab385c17cba3a9274b6b76e8f508dae3e875c804fd16",
+  "packages/server/src/advertising/managed/deposit-need.ts": "3117c31ecc8aec26580592a333975b215c3181fb5f960942d5ea6671d7b10511",
+  "packages/server/src/advertising/managed/invoice-rules.ts": "5266241613a09ecb9c7e2bf21d51864674cab16d319536355a935f917e551607",
+  "packages/server/src/advertising/managed/tasks.ts": "2bd4e0f9c37be537ada37c145a504dddfddd276780106f8e09239174351a7853",
+  "packages/server/test/advertising/managed/attacks/lying-platform.json": "c49b918776336c571b38e2ff4b6f194ec5c62d2682849a6446bf9cda87b6216d",
+  "packages/server/test/advertising/managed/deposit-need.test.ts": "2b4efc055df5c1a9d0e2a0bf2fdcd863fd7ddf3ebabdd64f97d4158a6361677d",
+  "packages/server/test/advertising/managed/invoice-rules.test.ts": "d1615fc7110a9395a5206bca480b208ef58d6d563851dfe626ed1e550c57ac3f",
+  "packages/server/test/advertising/managed/tasks.test.ts": "ca7dad19b502d4975e73e1afc059b16ff38d2a9d5ee22262c8573fd4aac9ee70"
+ }
+}

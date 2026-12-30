@@ -1,4 +1,4 @@
-// TADMS12a: the alert rules of the tasks of managed advertising (Q41.1260): each condition at its
+// TADMS12a, TADMS25a: the alert rules of the tasks of managed advertising (Q41.1260): each condition at its
 // threshold and none below, and the alert it opens, mails and resolves. The tenants and tasks are
 // this file's own. Alerts are opened under rule codes of this file only: another file's evaluation
 // of the real rules would resolve them.
@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   ADS_ACCOUNT_TWICE_RULE,
   ADS_DEPOSIT_UNCLEAR_RULE,
+  ADS_INVOICE_MISMATCH_RULE,
   ADS_TASK_OLD_RULE,
   ADS_TASK_RULES,
 } from '../../src/fleet/ads-task-rules.ts';
@@ -65,7 +66,7 @@ async function put(
   );
   return row?.id as string;
 }
-const end = (tenantId: string, code: string, subject = '') =>
+const end = (tenantId: string | null, code: string, subject = '') =>
   platformApi().ads_task_end('tiktok', tenantId, code, null, subject, NOW.toISOString());
 
 /** The rule under a code of this file, with the text of the real one. */
@@ -126,6 +127,7 @@ describe('ads_task_old', () => {
 
 describe.each([
   ['ads_deposit_unclear', ADS_DEPOSIT_UNCLEAR_RULE, 'deposit_unclear', ''],
+  ['ads_invoice_mismatch', ADS_INVOICE_MISMATCH_RULE, 'invoice_mismatch', EXTERNAL],
   ['ads_account_twice', ADS_ACCOUNT_TWICE_RULE, 'account_twice', EXTERNAL],
 ] as const)('%s', (code, rule, task, subject) => {
   it('raises each open task at once, by its id and never by the id of an account', async () => {
@@ -142,13 +144,16 @@ describe.each([
     expect(await rule.evaluate({ now: NOW, tenantIds: [b] })).toHaveLength(1);
   });
 
-  it('raises one without a tenant', async () => {
-    const id = await put(null, task, NOW.toISOString(), { subject: `8${Date.now()}` });
+  it('raises one without a tenant, until it has ended', async () => {
+    const without = `8${Date.now()}`;
+    const id = await put(null, task, NOW.toISOString(), { subject: without });
     orphans.push(id);
-    const found = await rule.evaluate({ now: NOW });
-    expect(found.filter((c) => c.key.endsWith(id))).toEqual([
+    const found = async () => (await rule.evaluate({ now: NOW })).filter((c) => c.key.endsWith(id));
+    expect(await found()).toEqual([
       { key: `${code}:${id}`, subjectId: null, params: { taskId: id } },
     ]);
+    expect(await end(null, task, without)).toBe(true);
+    expect(await found()).toEqual([]);
   });
 });
 
@@ -156,6 +161,7 @@ describe('the alerts', () => {
   it.each([
     [ADS_TASK_OLD_RULE, 'trade_check'],
     [ADS_DEPOSIT_UNCLEAR_RULE, 'deposit_unclear'],
+    [ADS_INVOICE_MISMATCH_RULE, 'invoice_mismatch'],
     [ADS_ACCOUNT_TWICE_RULE, 'account_twice'],
   ])('$code opens, is mailed once and is resolved when the task has ended', async (real, task) => {
     const rule = own(real);
@@ -172,6 +178,22 @@ describe('the alerts', () => {
     expect(await evaluate(rule)).toEqual({ opened: 0, updated: 0, resolved: 0, emailed: 0 });
   });
 
+  it('one for each account whose invoice does not fit, each mailed, each ending with its task', async () => {
+    const rule = own(ADS_INVOICE_MISMATCH_RULE);
+    const since = Date.now();
+    await put(a, 'invoice_mismatch', before(2), { subject: EXTERNAL });
+    expect(await evaluate(rule)).toMatchObject({ opened: 1, emailed: 1 });
+    // The next account of the same customer, and the first one compared again.
+    await put(a, 'invoice_mismatch', before(1), { subject: '42' });
+    await put(a, 'invoice_mismatch', before(1), { subject: EXTERNAL });
+    expect(await evaluate(rule)).toEqual({ opened: 1, updated: 1, resolved: 0, emailed: 1 });
+    expect(await readFakeInboxSince(MAIL, since)).toHaveLength(2);
+    await end(a, 'invoice_mismatch', EXTERNAL);
+    expect(await evaluate(rule)).toEqual({ opened: 0, updated: 1, resolved: 1, emailed: 0 });
+    await end(a, 'invoice_mismatch', '42');
+    expect(await evaluate(rule)).toEqual({ opened: 0, updated: 0, resolved: 1, emailed: 0 });
+  });
+
   it('have a text of their own, whole also for a task without a tenant', () => {
     const params = { count: 1, taskId: newId() };
     for (const { code } of ADS_TASK_RULES) {
@@ -180,7 +202,17 @@ describe('the alerts', () => {
       expect(title, code).not.toContain(code);
       expect(`${title} ${body}`, code).not.toMatch(/[{}]/);
     }
+    // The title is the subject of the mail: none is empty, and no two alerts share one.
+    const titles = ADS_TASK_RULES.map(({ code }) => alertText(code, params).title.trim());
+    expect(titles.filter((title) => title.length > 0)).toHaveLength(ADS_TASK_RULES.length);
+    expect(new Set(titles).size).toBe(titles.length);
+    expect(alertText('ads_invoice_mismatch', params).title).toContain('invoice');
     expect(alertText('ads_task_old', params).body).toContain('3 days: 1.');
     expect(alertText('ads_deposit_unclear', params).body).toContain(params.taskId);
+    const invoice = alertText('ads_invoice_mismatch', params).body;
+    expect(invoice).toContain(params.taskId);
+    expect(invoice).toContain(
+      'A country fee and tax are our cost: never book them to the customer.',
+    );
   });
 });
