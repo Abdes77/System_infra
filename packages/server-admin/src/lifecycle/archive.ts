@@ -168,7 +168,9 @@ export function createArchiveRuns(seams: ArchiveSeams = {}): LifecyclePartRun {
     const db = authDb('admin');
     let created = 0;
     let ran = !claims;
-    const failures: unknown[] = 'failure' in reachable ? [reachable.failure] : [];
+    // Told once an hour, on the part's hour without an id, whether a database is due or not.
+    const told = 'failure' in reachable && (!claims || (await claims.platform()));
+    const failures: unknown[] = told ? [reachable.failure] : [];
     for (const databaseId of claims ? await claims.due(ids, reachOfSeams(seams)) : ids) {
       if (ctx.left() < RESERVE_MS) {
         return { ran, units: created, detail: { stopped: 'budget' } };
@@ -196,8 +198,7 @@ export function createArchiveRuns(seams: ArchiveSeams = {}): LifecyclePartRun {
         } else failures.push(error);
       }
     }
-    // A registry that cannot be read is told once an hour, with the look, or when there is none to make.
-    if (failures.length > 0 && (ran || ids.length === 0)) throw failures[0];
+    if (failures.length > 0) throw failures[0];
     return { ran, units: created };
   };
   return Object.assign(run, { ownClaims: true as const });

@@ -293,9 +293,13 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
       };
     }
 
-    // The databases of 3 and 4; null: all.
-    const databaseIds = claims ? await claims.take(due) : (ctx.databaseIds ?? null);
-    if (!platform && databaseIds?.length === 0) return { ran: false, units: 0 };
+    // The databases of 3 and 4; null: all. The question about the reach may have waited for one that
+    // hangs: without the time to make a deletion no hour is taken, and the next tick goes on.
+    const late = ctx.left() < CREATE_RESERVE_MS;
+    const databaseIds = claims ? await claims.take(late ? [] : due) : (ctx.databaseIds ?? null);
+    if (!platform && databaseIds?.length === 0) {
+      return { ran: false, units: 0, ...(late ? { detail: { stopped: 'budget' } } : {}) };
+    }
     /** Those that stopped being reached since the question. */
     const lost = new Set<string>();
     const leftOut = (databaseId: string): void => {
@@ -420,7 +424,7 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
         noticesSent: notices.sent,
         noticesFailed: notices.failed,
         noBillingUser: nobody + notices.noBillingUser,
-        ...(stopped || notices.stopped ? { stopped: 'budget' } : {}),
+        ...(stopped || notices.stopped || (late && due.length > 0) ? { stopped: 'budget' } : {}),
       },
     };
   };

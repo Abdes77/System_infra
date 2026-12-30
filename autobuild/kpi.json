@@ -51,10 +51,10 @@
     "notBuilt": "S065"
   },
   "KF1": {
-    "value": 21.8,
+    "value": 23.8,
     "target": "p95 <= 200 ms at 5,000 tenants",
     "pass": true,
-    "detail": "p95 at 5,000: first page 5.4 ms, search 21.8 ms, filtered next page 5.2 ms, health next page 7.2 ms; at 50,000 (no target): first page 7.4 ms, search 128.1 ms, filtered next page 9.3 ms, health next page 14.5 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50"
+    "detail": "p95 at 5,000: first page 5.5 ms, search 23.8 ms, filtered next page 6 ms, health next page 7.7 ms; at 50,000 (no target): first page 7.5 ms, search 141.9 ms, filtered next page 12.8 ms, health next page 23.4 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50"
   },
   "KJ1": {
     "value": {
@@ -142,7 +142,7 @@
     "value": 2,
     "target": "all 5,000 tenants refreshed within 10 ticks of one minute; no tick over its budget",
     "pass": true,
-    "detail": "3599 of 3599 active tenants refreshed in 2 ticks (2 simulated minutes); slowest tick 1 6100.1 ms of its 8000 ms budget (isolation+rules+experiments+credits+health); no tick over its budget; isolation check on tick 1: probe 346 ms (part 412.3 ms, 1 database(s)); pages per tick 42/4, rows per tick 4200/400; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 3599 snapshots carry its version"
+    "detail": "3599 of 3599 active tenants refreshed in 2 ticks (2 simulated minutes); slowest tick 1 6113.4 ms of its 8000 ms budget (isolation+rules+experiments+credits+health); no tick over its budget; isolation check on tick 1: probe 370 ms (part 445.2 ms, 1 database(s)); pages per tick 39/7, rows per tick 3900/700; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 3599 snapshots carry its version"
   },
   "KX1": {
     "value": 100,
@@ -385,10 +385,10 @@
     "detail": "MISSED: 4 of 11 readings on the final code met it; their longest saves 580, 882, 627, 528, 813, 282, 367, 376 (review of T11FS15ac), 743, 768 (T11FS15b), 474 ms (T11FS16); failed requests 1 in the first, 0 in the others (T11FS16: 0 of 5117); 10 of 19 readings since the repair of T11FS15ac met it; value is the worst longest save on the final code; no suite measures it, because one would pass or fail by luck; one more reading on the tree merged with main 406ae9800, 376 ms and 0 of 5102 failed, does not change the verdict"
   },
   "T11F-KL3": {
-    "value": 56.2,
+    "value": 43.3,
     "target": "K3 list p95 <= 300 ms while a tenant is deleted; no deletion transaction over 2 s",
     "pass": true,
-    "detail": "list p95 56.2 ms on the K3 tenant while 100,000 records and 300,000 index entries were deleted (page 21 p95 51.3 ms, max 52.3 ms (52 reads); page 1 p95 56.2 ms, max 60 ms (52 reads); alone before: page 21 p95 34.8 ms, max 37.3 ms (100 reads); page 1 p95 34.9 ms, max 47.1 ms (100 reads)); longest deletion transaction 212 ms of 1023 (557 batches, p95 11.9 ms, max 20.3 ms; longest per phase: check 20.4 ms, retain 10.6 ms, documents 5.5 ms, objects 124.5 ms, purge 100.7 ms, platform 212 ms); deleted in 3.9 s, 19.7 s scaled linearly to 500,000, 1 tick(s) of 20 s one after the other"
+    "detail": "list p95 43.3 ms on the K3 tenant while 100,000 records and 300,000 index entries were deleted (page 21 p95 43.3 ms, max 48.4 ms (53 reads); page 1 p95 42.2 ms, max 45.6 ms (53 reads); alone before: page 21 p95 30.6 ms, max 34.3 ms (100 reads); page 1 p95 31.9 ms, max 37.3 ms (100 reads)); longest deletion transaction 195.2 ms of 1023 (557 batches, p95 9.7 ms, max 19.3 ms; longest per phase: check 17.8 ms, retain 10.5 ms, documents 3 ms, objects 80.1 ms, purge 95.7 ms, platform 195.2 ms); deleted in 3.3 s, 16.3 s scaled linearly to 500,000, 1 tick(s) of 20 s one after the other"
   },
   "T11F-KL4": {
     "value": 12.9,

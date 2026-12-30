@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "016VpDmk55mo5t1eGGm4N9x1",
   "lean": true,
-  "current": {
-    "id": "T12HS04c",
-    "phase": "review",
-    "attempt": 2,
-    "base": "4ce80b1880fb4cfc1c6c81d1dd42df337e2c04c3",
-    "issued": false,
-    "issued_at": "2026-12-29T23:04:19Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -144,8 +135,12 @@
       "review": "applied"
     },
     "T12HS04c": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T00:22:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T12HS15b": {
       "status": "todo",
@@ -210,12 +205,5 @@
   "watchdog": "trig_01ABqoPqpp3tpNm8Q73Zuwvb",
   "runner_started_at": "2026-12-25T01:57:29Z",
   "taken_over_at": "2026-12-29T12:17:59Z",
-  "last_failure": {
-    "id": "T12HS04c",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: .env.example (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit 9b3c096793608aff66e5c57fab58a6e008443927 (git show 9b3c096793608aff66e5c57fab58a6e008443927:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-29T23:04:19Z"
-  }
+  "reason": "merge of main between two steps"
 }

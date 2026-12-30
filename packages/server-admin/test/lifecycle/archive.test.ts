@@ -358,6 +358,31 @@ describe('the archive of old audit months: the copy (T11FS09)', () => {
     expect(status.mock.calls.map(([id]) => id)).toEqual([LABEL]);
   });
 
+  it('in the tick the registry that cannot be read is told once an hour, also with no database to look at', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const hourly = (environment: string[]) => ({
+      registryGone: createArchiveRuns({
+        ...seams,
+        status: async () => parts,
+        configuredIds: async (): Promise<string[]> => {
+          throw Object.assign(new Error('the registry'), { code: 'registry_gone' });
+        },
+        environmentIds: () => environment,
+      }),
+    });
+    const told = { ran: false, units: 0, detail: { error: 'hourly.registryGone:registry_gone' } };
+    const quiet = { ran: false, units: 0 };
+    for (const [at, ids] of [
+      [0, []],
+      [HOUR, [LABEL]],
+    ] as const) {
+      const run = async () =>
+        (await tick(later(at), null, {}, hourly([...ids]))).hourly.registryGone;
+      expect(await run()).toEqual(told);
+      expect(await run()).toEqual(quiet);
+    }
+  });
+
   it('copies in slices stopped by the budget and by an error, and the files hold exactly the rows', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const inner = opsStore() as Extract<OpsStore, { kind: 'local' }>;

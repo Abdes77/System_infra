@@ -490,6 +490,40 @@ describe('an hour is taken by a host that can do its work', () => {
     );
   });
 
+  it('without time left after the question about the reach no hour of the deletions is taken', async () => {
+    const now = new Date();
+    const { tenantId } = await dueTenant('main', now);
+    await be('second');
+    let clock = 0;
+    const run = (asks: number) =>
+      runLifecycleTick({
+        budgetMs: 10_000,
+        now,
+        clock: () => clock,
+        seams: {
+          cursorPrefix: prefix,
+          runners: {},
+          perTick: [],
+          databaseNow: async () => now,
+          hourly: {
+            autoDeletions: createAutoDeletions({
+              reachOf: async () => {
+                clock += asks;
+                return { role: 'ops' };
+              },
+            }),
+          },
+        },
+      });
+    const stopped = { detail: { stopped: 'budget' } };
+    // The first has the platform's hour as well, the second only comes for the database.
+    expect((await run(9_500)).hourly.autoDeletions).toMatchObject({ ran: true, ...stopped });
+    expect((await run(9_500)).hourly.autoDeletions).toMatchObject({ ran: false, ...stopped });
+    expect(await slots('hourly.autoDeletions')).toEqual(['hourly.autoDeletions']);
+    expect((await run(0)).hourly.autoDeletions?.detail).toMatchObject({ created: 1 });
+    expect(await deletionsOf(tenantId)).toEqual([{ state: 'queued', told: true }]);
+  });
+
   it('while another check holds the lease no hour of the isolation check goes', async () => {
     const now = new Date();
     const lease = `${prefix}.isolation.running`;
