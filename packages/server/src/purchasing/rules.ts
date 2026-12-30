@@ -230,6 +230,23 @@ export function receiptIssues(
   return issues;
 }
 
+/**
+ * Whether `seen` names exactly `lines`, each once and with the same quantity (`1.50` is 1.5). An id
+ * may be sent in capitals.
+ */
+export function sameLines(
+  seen: readonly { id: string; quantity: string }[],
+  lines: readonly ReceiptLine[],
+): boolean {
+  const quantities = new Map(seen.map((line) => [line.id.toLowerCase(), line.quantity]));
+  if (seen.length !== lines.length || quantities.size !== lines.length) return false;
+  return lines.every(({ id, quantity }) => {
+    const shown = quantities.get(id);
+    if (shown === undefined || quantity === null) return false;
+    return parseQty(shown) === parseQty(quantity);
+  });
+}
+
 function countersOf(l: LineQty): Counters {
   return {
     received: qtyToNumber(l.received),

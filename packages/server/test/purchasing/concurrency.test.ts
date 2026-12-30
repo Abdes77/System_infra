@@ -4,14 +4,11 @@
 // a placing and a posting cost: but for two statements an event, as many with 50 lines as with 5
 // (KP2 times them, in `post-latency.slow.test.ts`; here they are counted, which no busy machine
 // changes).
-import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, purgeTenant, withConn } from '@erp/db/testing';
-import type { JobContext } from '@erp/jobs';
 import type { RecordRow } from '@erp/records';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { placeOrder } from '../../src/purchasing/orders.ts';
-import { PURCHASING_RECALC_JOB, recalcOrders } from '../../src/purchasing/recalc.ts';
 import { postReceipt } from '../../src/purchasing/receipts.ts';
 import { testApp } from '../../src/testing.ts';
 import { statementTexts } from '../support/statements.ts';
@@ -24,6 +21,7 @@ import {
   plantOrders,
   plantReceipts,
   purchasingWorkspace,
+  recalcAsJob,
   seeded,
   storedLines,
   storedOrder,
@@ -253,28 +251,6 @@ describe('100 receipts of one order at once, more than it can take', () => {
 // ---------- four orders ----------
 
 describe('receipts, reversals, closings, placings, line saves and the job, all at once', () => {
-  /** What the runner gives the job for a run asked for by the id of an order. */
-  function asked(id: string): JobContext {
-    const payload = { typeId: w.types.order.id, id };
-    const event = {
-      id: newId(),
-      topic: `job.${PURCHASING_RECALC_JOB}`,
-      payload,
-      createdAt: new Date(),
-    };
-    return {
-      job: PURCHASING_RECALC_JOB,
-      tenantId,
-      attempt: 1,
-      lastAttempt: false,
-      signal: new AbortController().signal,
-      db: w.ws.db,
-      actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
-      event,
-      idempotencyKey: `${PURCHASING_RECALC_JOB}:${event.id}`,
-      commit: (change) => commitChange(w.ws.db, change),
-    };
-  }
   const versionOf = async (type: string, id: string) =>
     ((await w.admin.store.get(type, id)) as RecordRow).version;
   /**
@@ -418,9 +394,7 @@ describe('receipts, reversals, closings, placings, line saves and the job, all a
         closings.map((one) => call('purchasing.orders.close', { ...one, commandId: newId() })),
       ),
       // The job answers nothing: a run that fails is thrown here.
-      Promise.all(
-        [...drafts, ...placed].flatMap(({ id }) => four.map(() => recalcOrders(asked(id)))),
-      ),
+      Promise.all([...drafts, ...placed].flatMap(({ id }) => four.map(() => recalcAsJob(w, id)))),
     ]);
 
     // What each kind may answer, and nothing else: no 500, which a deadlock would be.
@@ -532,14 +506,28 @@ describe('the statements of a placing and of a posting', () => {
     const cost = async (count: number) => {
       const quantities = Array.from({ length: count }, () => 10);
       const order = only(await plantOrders(w, 1, quantities, { entity }));
-      const placing = await costOf(() => place(order.id));
+      // As a screen sends them: with the total and the lines it shows, which are compared too.
+      const expectedTotal = { amount: count * 10 * 6000, currency: 'SEK' };
+      const placing = await costOf(() =>
+        placeOrder(w.admin, {
+          id: order.id,
+          expectedVersion: 1,
+          commandId: newId(),
+          expectedTotal,
+        }),
+      );
       const receipt = only(
         await plantReceipts(w, [
           { order: order.id, lines: order.lines.map((line) => [line, 4] as const) },
         ]),
       );
       const posting = await costOf(() =>
-        postReceipt(w.admin, { id: receipt.id, expectedVersion: 1, commandId: newId() }),
+        postReceipt(w.admin, {
+          id: receipt.id,
+          expectedVersion: 1,
+          commandId: newId(),
+          expectedLines: receipt.lines.map((id) => ({ id, quantity: '4' })),
+        }),
       );
       return { placing, posting };
     };

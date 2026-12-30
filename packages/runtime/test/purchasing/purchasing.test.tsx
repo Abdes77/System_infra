@@ -49,6 +49,11 @@ const CALCULATION: OrderCalculation = {
   netTotal: SEK(60_000),
   issues: [],
 };
+/** The lines a screen shows of a receipt; the quantity is text, as the contract takes it. */
+const SHOWN = [
+  { id: 'r1', quantity: '4' },
+  { id: 'r2', quantity: '1.5' },
+];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ALL = ['core', 'purchasing.orders'];
 
@@ -168,9 +173,15 @@ const CHANGES = [
   {
     name: 'postReceipt',
     call: 'post',
-    input: { id: 'gr', expectedVersion: 1, exchangeRate: '11.5' },
+    input: { id: 'gr', expectedVersion: 1, expectedLines: SHOWN, exchangeRate: '11.5' },
     answer: { id: 'gr', version: 2 },
-    run: () => purchasing().postReceipt({ id: 'gr', expectedVersion: 1, exchangeRate: '11.5' }),
+    run: () =>
+      purchasing().postReceipt({
+        id: 'gr',
+        expectedVersion: 1,
+        expectedLines: SHOWN,
+        exchangeRate: '11.5',
+      }),
   },
   {
     name: 'reverseReceipt',
@@ -310,6 +321,24 @@ describe('the changes', () => {
     await settle(() => purchasing().closeOrder({ id: 'po' }));
     await settle(() => purchasing().cancelOrder({ id: 'po' }));
     expect(ids(calls.close)).not.toEqual(ids(calls.cancel));
+  });
+
+  it('a receipt refused because other lines stand there now is not posted again by itself', async () => {
+    const { api, calls } = withPurchasing();
+    mounted = await mountRuntime(api, <Probe />);
+    const post = (expectedLines: typeof SHOWN) =>
+      settle(() => purchasing().postReceipt({ id: 'gr', expectedVersion: 1, expectedLines }));
+    calls.post.mockRejectedValueOnce(new FakeApiError('CONFLICT', { reason: 'stale_version' }));
+    const refused = await post(SHOWN);
+    expect(refused.error).toMatchObject({ code: 'CONFLICT', reason: 'stale_version' });
+    expect(calls.post).toHaveBeenCalledTimes(1);
+    // The version is the same, for a line does not raise it; other lines are another command.
+    const now = [{ id: 'r1', quantity: '4' }];
+    expect((await post(now)).error).toBeUndefined();
+    expect(
+      sent(calls.post).map((input) => (input as { expectedLines: unknown }).expectedLines),
+    ).toEqual([SHOWN, now]);
+    expect(new Set(ids(calls.post)).size).toBe(2);
   });
 
   it('are one ask when pressed twice, so no second answer can be lost', async () => {

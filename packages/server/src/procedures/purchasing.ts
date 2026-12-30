@@ -76,7 +76,13 @@ export const purchasing = {
       mapped(errors, () => receiptFromOrder(memberContext(context), input)),
     ),
     post: impl.purchasing.receipts.post.handler(({ input, context, errors }) =>
-      mapped(errors, () => postReceipt(memberContext(context), input)),
+      mapped(errors, () => {
+        // As `orders.place`: the assistant posts only the quantities its card showed.
+        if (context.toModel === true && input.expectedLines === undefined) {
+          throw new ValidationError([{ path: 'expectedLines', code: 'required' }]);
+        }
+        return postReceipt(memberContext(context), input);
+      }),
     ),
     reverse: impl.purchasing.receipts.reverse.handler(({ input, context, errors }) =>
       mapped(errors, () => reverseReceipt(memberContext(context), input)),

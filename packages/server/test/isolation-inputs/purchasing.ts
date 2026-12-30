@@ -31,15 +31,25 @@ let toCancel = NONE;
 /** The placed order `prepare` made to receive, and the receipts it made to post and to reverse. */
 let toReceive = NONE;
 interface SpareReceipt {
-  /** The receipt of A it stands in for. */
-  of: string;
+  /** The receipt and the line of A it stands in for. */
+  of: { receipt: string; line: string };
   id: string;
+  line: string;
+  quantity: string;
 }
-let toPost: SpareReceipt = { of: '', id: '' };
-let toReverse: SpareReceipt = { of: '', id: '' };
+const NO_RECEIPT: SpareReceipt = {
+  of: { receipt: '', line: '' },
+  id: '',
+  line: '',
+  quantity: '3',
+};
+let toPost = NO_RECEIPT;
+let toReverse = NO_RECEIPT;
 
 const receiptIn = (t: TenantIds, spare: SpareReceipt) =>
-  t.purchaseReceiptId === spare.of ? spare.id : t.purchaseReceiptId;
+  t.purchaseReceiptId === spare.of.receipt ? spare.id : t.purchaseReceiptId;
+const receiptLineIn = (t: TenantIds, spare: SpareReceipt) =>
+  t.purchaseReceiptLineId === spare.of.line ? spare.line : t.purchaseReceiptLineId;
 const orderIn = (t: TenantIds, spare: Spare) =>
   t.purchaseOrderId === spare.of.order ? spare.order : t.purchaseOrderId;
 const lineIn = (t: TenantIds, spare: Spare) =>
@@ -117,9 +127,32 @@ async function receiptLike(call: PrepareCall, t: TenantIds): Promise<SpareReceip
     orderId: order,
     commandId: newId(),
   });
-  return { of: t.purchaseReceiptId, id };
+  const typeId = objectOf('record_type', 'purchase_receipt_line').id;
+  const field = (key: string) => objectOf('field', key, typeId).id;
+  const { rows } = await answered<{ rows: { id: string; values: Record<string, unknown> }[] }>(
+    call,
+    'records.list',
+    {
+      typeId,
+      filter: { v: 1, root: { op: 'eq', left: { field: field('receipt') }, right: { value: id } } },
+    },
+  );
+  const [line] = rows;
+  if (line === undefined) throw new Error('the receipt has no line');
+  return {
+    of: { receipt: t.purchaseReceiptId, line: t.purchaseReceiptLineId },
+    id,
+    line: line.id,
+    quantity: String(line.values[field('quantity')]),
+  };
 }
-const post = (id: string) => ({ id, expectedVersion: 1, commandId: newId() });
+/** As a screen does: the lines shown are the ones that are sent. */
+const post = (id: string, line: string, quantity: string) => ({
+  id,
+  expectedVersion: 1,
+  commandId: newId(),
+  expectedLines: [{ id: line, quantity }],
+});
 
 export const procedures: ProcedureInputs = {
   'purchasing.orders.calculate': {
@@ -159,25 +192,30 @@ export const procedures: ProcedureInputs = {
     prepare: async (call, t) => {
       toReceive = await placedLike(call, t);
     },
-    // Of the three: A then holds what could be received, posted or reversed, so that only the id of B
-    // is left to refuse.
-    prepareSwapped: true,
+    // B's order is a draft and B's receipt one of it: past the boundary each would be 422.
+    swapRefusal: { purchaseOrderId: 404 },
   },
   'purchasing.receipts.post': {
-    input: (t) => post(receiptIn(t, toPost)),
-    swap: { purchaseReceiptId: 'purchaseReceiptId' },
+    input: (t) => post(receiptIn(t, toPost), receiptLineIn(t, toPost), toPost.quantity),
+    swap: {
+      purchaseReceiptId: 'purchaseReceiptId',
+      purchaseReceiptLineId: 'purchaseReceiptLineId',
+    },
     prepare: async (call, t) => {
       toPost = await receiptLike(call, t);
     },
+    // For the line of B: the lines are compared only for a receipt of A that could be posted.
     prepareSwapped: true,
+    swapRefusal: { purchaseReceiptId: 404, purchaseReceiptLineId: 409 },
   },
   'purchasing.receipts.reverse': {
     input: (t) => ({ id: receiptIn(t, toReverse), commandId: newId() }),
     swap: { purchaseReceiptId: 'purchaseReceiptId' },
     prepare: async (call, t) => {
       toReverse = await receiptLike(call, t);
-      await answered(call, 'purchasing.receipts.post', post(toReverse.id));
+      const { id, line, quantity } = toReverse;
+      await answered(call, 'purchasing.receipts.post', post(id, line, quantity));
     },
-    prepareSwapped: true,
+    swapRefusal: { purchaseReceiptId: 404 },
   },
 };

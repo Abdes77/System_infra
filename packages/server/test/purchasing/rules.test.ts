@@ -16,6 +16,7 @@ import {
   type ReceiptLine,
   receiptIssues,
   reversalIssues,
+  sameLines,
 } from '../../src/purchasing/rules.ts';
 
 const sek = (amount: number) => ({ amount, currency: 'SEK' });
@@ -166,6 +167,29 @@ describe('openLines', () => {
       { id: 'a', quantity: 6.5 },
       { id: 'd', quantity: 0.2 },
     ]);
+  });
+});
+
+describe('sameLines', () => {
+  const lines = [receipt('a', 'x', 1.5), receipt('b', 'y', 999_999_999.999999)];
+  const seen = [
+    { id: 'B', quantity: '999999999.999999' },
+    { id: 'a', quantity: '1.500000' },
+  ];
+
+  it('takes the lines in any order, by exact quantity', () => {
+    expect(sameLines(seen, lines)).toBe(true);
+    expect(sameLines([{ id: 'a', quantity: '1.500001' }, ...seen.slice(0, 1)], lines)).toBe(false);
+  });
+
+  it('refuses one missing, added, replaced, named twice or without a quantity', () => {
+    const [b, a] = seen as [(typeof seen)[0], (typeof seen)[0]];
+    expect(sameLines([a], lines)).toBe(false);
+    expect(sameLines([...seen, { id: 'c', quantity: '1' }], lines)).toBe(false);
+    expect(sameLines([a, { ...b, id: 'c' }], lines)).toBe(false);
+    expect(sameLines([a, { ...a, id: 'A' }], lines)).toBe(false);
+    expect(sameLines([a], [receipt('a', 'x', null)])).toBe(false);
+    expect(sameLines([a, a], [receipt('a', 'x', 1.5)])).toBe(false);
   });
 });
 

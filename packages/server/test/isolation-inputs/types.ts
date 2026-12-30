@@ -309,10 +309,12 @@ export interface TenantIds {
   /** Its one line: `purchaseProductId`, the text carrying the sentinel. */
   purchaseOrderLineId: string;
   /**
-   * A draft goods receipt of `purchaseOrderId` without a line (T17OS10), made with plain SQL, so that
-   * it starts no job; its delivery note carries the sentinel.
+   * A draft goods receipt of `purchaseOrderId` (T17OS10), made with plain SQL, so that it starts no
+   * job; its delivery note carries the sentinel.
    */
   purchaseReceiptId: string;
+  /** Its one line: 3 of `purchaseOrderLineId`. */
+  purchaseReceiptLineId: string;
   /**
    * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
    * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
@@ -371,6 +373,11 @@ export interface ProcedureEntry {
    * reads, value = the id of tenant B that replaces it. One case per entry.
    */
   swap: Partial<Record<IdKind, IdKind>>;
+  /**
+   * The one status a call with that id of B is refused with, by the key of `swap`. For a call that
+   * would be refused for the state of B's row too: any other refusal says that the row was reached.
+   */
+  swapRefusal?: Partial<Record<IdKind, number>>;
   /** HTTP statuses the valid call as tenant A may answer; default `[200]`. */
   valid?: number[];
   /**

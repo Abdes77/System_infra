@@ -1532,13 +1532,13 @@ async function buildTenant(
   });
   // A draft receipt of that order (T17OS10). With SQL, as the posted invoice: no record event starts
   // jobs in every test that runs the tenant's jobs to their end.
-  const purchaseReceiptId = newId();
+  const [purchaseReceiptId, purchaseReceiptLineId] = [newId(), newId()];
   await inTenant(
     'admin',
     'tenant',
     seeded.tenantId,
-    (c) =>
-      put(c, 'rt_purchase_receipt', {
+    async (c) => {
+      await put(c, 'rt_purchase_receipt', {
         tenant_id: seeded.tenantId,
         id: purchaseReceiptId,
         type_id: PURCHASE_TYPE_IDS.receipt,
@@ -1547,7 +1547,20 @@ async function buildTenant(
         order_id: purchaseOrderId,
         receipt_date: '2026-01-15',
         delivery_note: `${sentinel} delivery`,
-      }),
+      });
+      await put(c, 'rt_purchase_receipt_line', {
+        tenant_id: seeded.tenantId,
+        id: purchaseReceiptLineId,
+        type_id: PURCHASE_TYPE_IDS.receiptLine,
+        owner_id: user(ownerEmail),
+        created_by: user(ownerEmail),
+        receipt_id: purchaseReceiptId,
+        position: 1,
+        order_line_id: purchaseOrderLineId,
+        quantity: 3,
+        note: `${sentinel} receipt line`,
+      });
+    },
     true,
   );
 
@@ -2047,6 +2060,7 @@ async function buildTenant(
     purchaseOrderId,
     purchaseOrderLineId,
     purchaseReceiptId,
+    purchaseReceiptLineId,
     manualRateDay: plan.manualRate.day,
     notificationId,
     pushEndpoint,
@@ -2162,6 +2176,7 @@ async function buildTenant(
       ids.purchaseOrderId,
       ids.purchaseOrderLineId,
       ids.purchaseReceiptId,
+      ids.purchaseReceiptLineId,
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,

@@ -50,12 +50,19 @@ function percentile(values: number[], p: number): number {
   return sorted[Math.max(1, Math.ceil(p * sorted.length)) - 1] as number;
 }
 
-/** Calls `path` for each draft in turn; the p95 of the calls after the warm-up, in milliseconds. */
-async function p95Of(path: string, drafts: Planted[]): Promise<number> {
+/**
+ * Calls `path` for each draft in turn, with what a screen sends of what it shows; the p95 of the
+ * calls after the warm-up, in milliseconds.
+ */
+async function p95Of(
+  path: string,
+  drafts: Planted[],
+  shown: (draft: Planted) => object,
+): Promise<number> {
   const client = testApp().as(w.ws.members.admin.session, w.ws.host);
   const times: number[] = [];
-  for (const { id } of drafts) {
-    const input = { id, expectedVersion: 1, commandId: newId() };
+  for (const draft of drafts) {
+    const input = { id: draft.id, expectedVersion: 1, commandId: newId(), ...shown(draft) };
     const from = performance.now();
     const answer = await client.call(path, input);
     times.push(performance.now() - from);
@@ -67,7 +74,9 @@ async function p95Of(path: string, drafts: Planted[]): Promise<number> {
 
 describe('KP2: 50 lines, 100 times', () => {
   it('the p95 of a placing and of a receipt posting is at most 800 ms', async () => {
-    const place = await p95Of('purchasing.orders.place', orders);
+    const place = await p95Of('purchasing.orders.place', orders, () => ({
+      expectedTotal: { amount: LINES * 10 * 6000, currency: 'SEK' },
+    }));
     process.stdout.write(`KP2 place p95 ${Math.round(place)} ms\n`);
     const receipts = await plantReceipts(
       w,
@@ -76,7 +85,9 @@ describe('KP2: 50 lines, 100 times', () => {
         lines: lines.map((line) => [line, 4] as const),
       })),
     );
-    const receipt = await p95Of('purchasing.receipts.post', receipts);
+    const receipt = await p95Of('purchasing.receipts.post', receipts, ({ lines }) => ({
+      expectedLines: lines.map((id) => ({ id, quantity: '4' })),
+    }));
     process.stdout.write(`KP2 receipt p95 ${Math.round(receipt)} ms\n`);
 
     // They did the work they are timed for.

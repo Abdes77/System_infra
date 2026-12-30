@@ -44,6 +44,7 @@ import {
   postDraft,
   purchasingAudit,
   purchasingWorkspace,
+  recalcAsJob,
   reversed,
   type StoredReceipt,
   storedLines,
@@ -421,6 +422,59 @@ describe('a posted receipt', () => {
     await expectEventPerVersion(tenantId, order.id);
   });
 
+  it('counts in exact steps, from a millionth to the most a line holds', async () => {
+    const { order, receipt } = await drafted([0.3], [0.1]);
+    const line = order.lines[0] as string;
+    await postDraft(w.admin, receipt.id);
+    await postDraft(w.admin, (await to.receipt(order.id, [[line, 0.2]])).id);
+    const [stored] = await storedLines(tenantId, order.id);
+    expect([stored?.received_quantity, stored?.open_quantity].map(Number)).toEqual([0.3, 0]);
+    expect((await orderOf(order.id)).receipt_state).toBe('full');
+    const beyond = await to.receipt(order.id, [[line, 0.000001]]);
+    expect(await refused(order.id, () => postDraft(w.admin, beyond.id))).toEqual([
+      { path: `lines.${beyond.lines[0]}.quantity`, code: 'over_receipt', available: '0' },
+    ]);
+
+    const most = 999_999_999.999999;
+    const all = await to.order({}, [
+      { quantity: most, unit_price: { amount: 1, currency: 'SEK' } },
+    ]);
+    await place(w.admin, all.id);
+    const whole = await fromOrder(w.admin, all.id);
+    const expectedLines = [
+      { id: (await receiptOf(whole)).lines[0]?.id as string, quantity: '999999999.999999' },
+    ];
+    await postDraft(w.admin, whole, { expectedLines });
+    expect(await counters(all.id)).toEqual([[most, 0, 0]]);
+  });
+
+  it('writes its header twice, and once when it names the company and the supplier already', async () => {
+    const versions = async (id: string) =>
+      (
+        await asOwner(tenantId, (c) =>
+          c.query<{ version: number }>(
+            `select (payload ->> 'version')::int as version
+               from (select tenant_id, topic, payload from tenant.outbox
+                     union all
+                     select tenant_id, topic, payload from tenant.outbox_v2) o
+              where tenant_id = $1::uuid and topic = 'record.updated' and payload ->> 'id' = $2
+              order by 1`,
+            [tenantId, id],
+          ),
+        )
+      ).map(({ version }) => version);
+    const { order, receipt } = await drafted([10], [6]);
+    await postDraft(w.admin, receipt.id);
+    expect(await versions(receipt.id)).toEqual([2, 3]);
+    expect(await purchasingAudit(tenantId, receipt.id)).toHaveLength(1);
+    const next = await to.receipt(order.id, [[order.lines[0] as string, 1]]);
+    const company = 'legal_entity_id = $2::uuid, supplier_id = $3::uuid';
+    await plant('receipt', next.id, company, [w.entity.id, w.supplier]);
+    await postDraft(w.admin, next.id);
+    expect(await versions(next.id)).toEqual([2]);
+    await expectEventPerVersion(tenantId, order.id);
+  });
+
   it('may have 1,000 lines, and not one more', async () => {
     const { id } = await to.order();
     await plantLines(w, id, 999);
@@ -655,6 +709,24 @@ describe('a reversed receipt', () => {
     await expectEventPerVersion(tenantId, order.id);
   });
 
+  it('of a line closed by its name opens it again, for the order is not closed', async () => {
+    const { order, receipt } = await posted([10, 4], [6]);
+    await close(order.id, [order.lines[0] as string]);
+    expect(await counters(order.id)).toEqual([
+      [6, 4, 0],
+      [0, 0, 4],
+    ]);
+    await reversed(w.admin, receipt.id);
+    expect(await counters(order.id)).toEqual([
+      [0, 4, 6],
+      [0, 0, 4],
+    ]);
+    expect(await orderOf(order.id)).toMatchObject({ receipt_state: 'none', closed_at: null });
+    // What came back may come again, and what was cancelled may not.
+    const again = await fromOrder(w.admin, order.id);
+    expect((await receiptOf(again)).lines.map((line) => Number(line.quantity))).toEqual([6, 4]);
+  });
+
   it('is asked for no period', async () => {
     const own = await w.addEntity();
     const { order, receipt } = await posted([10], [6], { legal_entity: own.id });
@@ -833,6 +905,21 @@ describe('a command on a receipt sent again', () => {
   });
 });
 
+describe('an id in capitals', () => {
+  it('is no id of an order or a receipt, as in every read of a record', async () => {
+    const { order, receipt } = await drafted([10], [6]);
+    const { version: expectedVersion } = (await receiptOf(receipt.id)).header;
+    const id = receipt.id.toUpperCase();
+    for (const act of [
+      () => fromOrder(w.admin, order.id.toUpperCase()),
+      () => postReceipt(w.admin, { id, expectedVersion, commandId: newId() }),
+      () => reversed(w.admin, id),
+    ]) {
+      expect(await refused(order.id, act)).toBe('NOT_FOUND');
+    }
+  });
+});
+
 // ---------- what is hidden from the caller ----------
 
 describe('what is hidden from the caller', () => {
@@ -944,6 +1031,138 @@ describe('what is hidden from the caller', () => {
 });
 
 // ---------- at the same time ----------
+
+// ---------- the lines the caller was shown ----------
+
+/** The lines of a receipt as they stand, as a screen sends them. */
+const shownOf = async (id: string) =>
+  (await receiptOf(id)).lines.map((line) => ({ id: line.id, quantity: String(line.quantity) }));
+
+describe('the lines the caller was shown', () => {
+  it('let the receipt be posted when they are those that stand, in any order and spelling', async () => {
+    const { order, receipt } = await drafted([10, 4, 1], [6, 2.5, 1]);
+    const [a, b, c] = receipt.lines as [string, string, string];
+    await postDraft(w.admin, receipt.id, {
+      expectedLines: [
+        { id: c, quantity: '1.000000' },
+        { id: b.toUpperCase(), quantity: '2.50' },
+        { id: a, quantity: '6' },
+      ],
+    });
+    expect(await counters(order.id)).toEqual([
+      [6, 0, 4],
+      [2.5, 0, 1.5],
+      [1, 0, 0],
+    ]);
+  });
+
+  it('stop a posting when somebody else changed, added or removed a line', async () => {
+    const buyer = documentMaker(w, await as(templateRole('purchasing')));
+    const { order, receipt } = await drafted([10, 4], [1]);
+    const { version: expectedVersion } = (await receiptOf(receipt.id)).header;
+    const [line, orderLine] = [receipt.lines[0] as string, order.lines[1] as string];
+    const stale = async () => {
+      const expectedLines = [{ id: line, quantity: '1' }];
+      expect(
+        await refused(order.id, () =>
+          postDraft(w.admin, receipt.id, { expectedVersion, expectedLines }),
+        ),
+      ).toEqual(STALE);
+      // Nothing of it shows on the header.
+      expect((await receiptOf(receipt.id)).header.version).toBe(expectedVersion);
+    };
+    await buyer.change('receiptLine', line, { quantity: 1.000001 });
+    await stale();
+    await buyer.change('receiptLine', line, { quantity: 1 });
+    const values = { receipt: receipt.id, position: 2, order_line: orderLine, quantity: 4 };
+    const added = await buyer.make('receiptLine', values);
+    await stale();
+    // The same number of lines, of which one is another.
+    await buyer.remove('receiptLine', line);
+    await stale();
+    await buyer.remove('receiptLine', added);
+    await buyer.make('receiptLine', values);
+    // Loaded again, with what stands now.
+    const expectedLines = await shownOf(receipt.id);
+    await postDraft(w.admin, receipt.id, { expectedVersion, expectedLines });
+    expect(await counters(order.id)).toEqual([
+      [0, 0, 10],
+      [4, 0, 0],
+    ]);
+  });
+
+  it('do not name the same line twice in two spellings', async () => {
+    const { order, receipt } = await drafted([10, 4], [1, 1]);
+    const line = receipt.lines[0] as string;
+    const expectedLines = [line, line.toUpperCase()].map((id) => ({ id, quantity: '1' }));
+    expect(
+      await refused(order.id, () => postDraft(w.admin, receipt.id, { expectedLines })),
+    ).toEqual(STALE);
+  });
+
+  it('come after what stands against the receipt', async () => {
+    const { order, receipt } = await drafted([10], [11]);
+    const expectedLines = [{ id: receipt.lines[0] as string, quantity: '1' }];
+    expect(
+      await refused(order.id, () => postDraft(w.admin, receipt.id, { expectedLines })),
+    ).toMatchObject([{ code: 'over_receipt', available: '10' }]);
+  });
+
+  it('are no way to ask for what is hidden', async () => {
+    const { order, receipt } = await drafted([10, 4], [6, 2]);
+    const right = await shownOf(receipt.id);
+    const wrong = [{ id: newId(), quantity: '1' }];
+    const sixes = structuredClone(adminWithout(w.types, {}));
+    const rule = sixes.rules[w.types.receiptLine.id];
+    if (!rule) throw new Error('no rule');
+    rule.read = condition('quantity', 'receiptLine', 6) as unknown as typeof rule.read;
+    for (const role of [
+      adminWithout(w.types, { receiptLine: ['quantity'] }),
+      adminWithout(w.types, { receiptLine: ['receipt'] }),
+      // Said of what they sent, also when more is hidden from them.
+      adminWithout(w.types, { receiptLine: ['quantity'], order: ['status'] }),
+      adminWithout(w.types, {}, { receiptLine: null }),
+      sixes,
+    ]) {
+      const ctx = await as(role);
+      for (const expectedLines of [right, right.slice(0, 1), wrong]) {
+        expect(
+          await refused(order.id, () => postDraft(ctx, receipt.id, { expectedLines })),
+        ).toEqual(issue('expectedLines', 'hidden_field'));
+      }
+    }
+    // Without them the same member may post.
+    await postDraft(await as(sixes), receipt.id);
+  });
+
+  it('change nothing for a command sent again', async () => {
+    const { order, receipt } = await drafted([10], [6]);
+    const { version: expectedVersion } = (await receiptOf(receipt.id)).header;
+    const expectedLines = await shownOf(receipt.id);
+    const input = { id: receipt.id, commandId: newId(), expectedVersion, expectedLines };
+    const first = await postReceipt(w.admin, input);
+    const before = await traces(tenantId, order.id);
+    const wrong = [{ id: newId(), quantity: '1' }];
+    expect(await postReceipt(w.admin, { ...input, expectedLines: wrong })).toEqual(first);
+    // Not even for who may not see the quantity.
+    const blind = await as(adminWithout(w.types, { receiptLine: ['quantity'] }));
+    expect((await postReceipt(blind, input)).version).toBe(first.version);
+    expect(await traces(tenantId, order.id)).toEqual(before);
+  });
+
+  it('do not tell of a line that names another line of the order', async () => {
+    const { order, receipt } = await drafted([10, 4], [1]);
+    const expectedLines = await shownOf(receipt.id);
+    await to.change('receiptLine', receipt.lines[0] as string, {
+      order_line: order.lines[1] as string,
+    });
+    await postDraft(w.admin, receipt.id, { expectedLines });
+    expect(await counters(order.id)).toEqual([
+      [0, 0, 10],
+      [1, 0, 3],
+    ]);
+  });
+});
 
 describe('what changes between the reading and the lock', () => {
   /** The caller, for whom `change` happens once, after the order was read outside the change. */
@@ -1161,6 +1380,85 @@ describe('at the same time', () => {
       expect((await counters(id)).map(([received]) => received)).toEqual(came);
     }
     await expectEventPerVersion(tenantId, id);
+  }, 60_000);
+
+  it('a posting that names its lines beside a member saving them, 20 rounds: those or none', async () => {
+    const { id, lines } = await placed([100, 100]);
+    let came = 0;
+    for (let round = 0; round < 20; round += 1) {
+      const receipt = await to.receipt(
+        id,
+        lines.map((line): [string, number] => [line, 1]),
+      );
+      const { version: expectedVersion } = (await receiptOf(receipt.id)).header;
+      const expectedLines = receipt.lines.map((line) => ({ id: line, quantity: '1' }));
+      const save = (line: string) => errorOf(() => to.change('receiptLine', line, { quantity: 2 }));
+      const [posting, ...saves] = await Promise.all([
+        errorOf(() => postDraft(w.admin, receipt.id, { expectedVersion, expectedLines })),
+        ...[...receipt.lines].reverse().map(save),
+      ]);
+      if (posting === NONE) {
+        came += 1;
+        for (const error of saves) {
+          if (error instanceof ConflictError) continue;
+          expect(refusal(error)).toEqual([expect.objectContaining({ code: 'document_posted' })]);
+        }
+      } else {
+        expect(refusal(posting)).toEqual(STALE);
+        expect((await receiptOf(receipt.id)).header).toMatchObject({
+          status: 'draft',
+          number: null,
+        });
+      }
+      // Never a quantity nobody was shown.
+      expect((await counters(id)).map(([received]) => received)).toEqual([came, came]);
+    }
+    await expectEventPerVersion(tenantId, id);
+  }, 60_000);
+
+  it('a posting beside other work on its order and its company, 20 rounds: never a deadlock', async () => {
+    for (let round = 0; round < 20; round += 1) {
+      const { order, receipt } = await drafted([10, 4], [6]);
+      const draft = await to.order();
+      const [posting, saving, placing, , making] = await Promise.all([
+        errorOf(() => postDraft(w.admin, receipt.id)),
+        errorOf(() => to.change('orderLine', order.lines[0] as string, { quantity: 1 })),
+        errorOf(() => place(w.admin, draft.id)),
+        recalcAsJob(w, order.id),
+        fromOrder(w.admin, order.id),
+      ]);
+      expect([posting, placing]).toEqual([NONE, NONE]);
+      // The posting gave the line another version after the member had read it.
+      if (!(saving instanceof ConflictError)) {
+        expect(refusal(saving)).toEqual([expect.objectContaining({ code: 'document_posted' })]);
+      }
+      expect(await counters(order.id)).toEqual([
+        [6, 0, 4],
+        [0, 0, 4],
+      ]);
+      // Made before the posting or after it, of what was open then.
+      const made = (await receiptOf(making)).lines.map((line) => Number(line.quantity));
+      expect([
+        [10, 4],
+        [4, 4],
+      ]).toContainEqual(made);
+      await expectEventPerVersion(tenantId, order.id);
+    }
+  }, 60_000);
+
+  it('a reversal beside a cancel, 20 rounds: the cancel comes after it or is refused', async () => {
+    for (let round = 0; round < 20; round += 1) {
+      const { order, receipt } = await drafted([10], [6]);
+      await postDraft(w.admin, receipt.id);
+      const [reversing, cancelling] = await Promise.all([
+        errorOf(() => reversed(w.admin, receipt.id)),
+        errorOf(() => cancel(order.id)),
+      ]);
+      expect(reversing).toBe(NONE);
+      if (cancelling !== NONE) expect(refusal(cancelling)).toEqual(issue('id', 'has_receipts'));
+      expect(await counters(order.id)).toEqual([cancelling === NONE ? [0, 10, 0] : [0, 0, 10]]);
+      await expectEventPerVersion(tenantId, order.id);
+    }
   }, 60_000);
 
   it('a posting, a reversal and a closing of one order, 10 rounds: they stand in a row', async () => {

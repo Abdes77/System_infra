@@ -47,8 +47,10 @@ import {
 } from '../procedures/support.ts';
 import {
   documentMaker as orderMaker,
+  place as placeOf,
   purchasingWorkspace,
   storedOrder,
+  storedReceipt,
 } from '../purchasing/support.ts';
 import { type AnyRouter, asSent, contextOf, overHttp } from './support.ts';
 
@@ -527,7 +529,12 @@ describe('point 4: the approval', () => {
       'purchasing.orders.close': { id: newId(), commandId: newId(), lineIds: [newId()] },
       'purchasing.orders.cancel': { id: newId(), commandId: newId() },
       'purchasing.receipts.fromOrder': { orderId: newId(), commandId: newId() },
-      'purchasing.receipts.post': { id: newId(), expectedVersion: 1, commandId: newId() },
+      'purchasing.receipts.post': {
+        id: newId(),
+        expectedVersion: 1,
+        commandId: newId(),
+        expectedLines: [{ id: newId(), quantity: '1' }],
+      },
       'purchasing.receipts.reverse': { id: newId(), commandId: newId() },
     }[path];
     const holdsGrant = vi.fn(async () => true);
@@ -608,6 +615,48 @@ describe('point 4: the approval', () => {
     // A person's own call stays as it is.
     const mine = { id: other, expectedVersion: 1, commandId: newId() };
     expect(await overHttp(app, members.admin.session, host, place, mine)).toMatchObject({
+      ok: true,
+    });
+  }, 60_000);
+
+  it('posts no goods receipt without its lines either', async () => {
+    const own = await purchasingWorkspace();
+    const { tenantId, host, members } = own.ws;
+    const maker = orderMaker(own);
+    const { id: order, lines } = await maker.order();
+    await placeOf(own.admin, order);
+    const line = lines[0] as string;
+    const [receipt, other] = [
+      await maker.receipt(order, [[line, 6]]),
+      await maker.receipt(order, [[line, 1]]),
+    ];
+    const admin = await contextOf(members.admin.session, host);
+    const post = 'purchasing.receipts.post';
+    const act = (more: Record<string, unknown> = {}) =>
+      runAction(
+        admin,
+        post,
+        { id: receipt.id, expectedVersion: 1, commandId: newId(), ...more },
+        'confirmed',
+      );
+    const shown = (quantity: string) => ({
+      expectedLines: [{ id: receipt.lines[0] as string, quantity }],
+    });
+    expect(await act()).toEqual({
+      ok: false,
+      code: 'VALIDATION',
+      issues: [{ path: 'expectedLines', code: 'required' }],
+    });
+    expect(await act(shown('5'))).toMatchObject({ ok: false, code: 'CONFLICT' });
+    expect((await storedReceipt(tenantId, receipt.id)).header).toMatchObject({
+      status: 'draft',
+      number: null,
+    });
+    expect(await act(shown('6'))).toMatchObject({ ok: true });
+    expect((await storedReceipt(tenantId, receipt.id)).header.status).toBe('posted');
+    // A person's own call stays as it is.
+    const mine = { id: other.id, expectedVersion: 1, commandId: newId() };
+    expect(await overHttp(app, members.admin.session, host, post, mine)).toMatchObject({
       ok: true,
     });
   }, 60_000);

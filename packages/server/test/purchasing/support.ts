@@ -39,6 +39,7 @@ import {
   requirePurchasingTypes,
 } from '../../src/purchasing/context.ts';
 import { type PlaceInput, placeOrder } from '../../src/purchasing/orders.ts';
+import { PURCHASING_RECALC_JOB, recalcOrders } from '../../src/purchasing/recalc.ts';
 import {
   type PostReceiptInput,
   postReceipt,
@@ -1052,4 +1053,26 @@ export async function plainWorkspace(): Promise<{
   await setUserRoles(db, actor, users[email] as string, [role]);
   await overrideFeatures(tenantId, { 'purchasing.orders': true });
   return { tenantId, host, session: await signInAs(email, host) };
+}
+
+/** Runs `purchasing.recalc` for the order `id` as the runner does for an event that names it. */
+export async function recalcAsJob(w: PurchasingWorkspace, id: string): Promise<void> {
+  const event = {
+    id: newId(),
+    topic: `job.${PURCHASING_RECALC_JOB}`,
+    payload: { typeId: w.types.order.id, id },
+    createdAt: new Date(),
+  };
+  await recalcOrders({
+    job: PURCHASING_RECALC_JOB,
+    tenantId: w.ws.tenantId,
+    attempt: 1,
+    lastAttempt: false,
+    signal: new AbortController().signal,
+    db: w.ws.db,
+    actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
+    event,
+    idempotencyKey: `${PURCHASING_RECALC_JOB}:${event.id}`,
+    commit: (change) => commitChange(w.ws.db, change),
+  });
 }
