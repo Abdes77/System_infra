@@ -196,8 +196,11 @@ describe('with a row of our manager', () => {
   }, 120_000);
   beforeEach(clearManagers);
   afterAll(async () => {
-    if (release !== undefined) await clearManagers();
-    await release?.();
+    try {
+      if (release !== undefined) await clearManagers();
+    } finally {
+      await release?.();
+    }
   });
 
   describe.each(PLATFORMS)('%s: two tenants under one manager', (platform) => {

@@ -4,7 +4,7 @@
 // schedule (other files do so on the shared database). Each file has months of its own: compute
 // 2021, apply 2020, run 2017, races 2019; a test clears its months before it starts.
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { createTestTenant, waitForLock, withConn } from '@erp/db/testing';
 import { createStripeClient, type StripeClient } from '@erp/server';
 import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
 import { monthDate, monthEnd, monthStart } from '../../src/credits/calendar.ts';
@@ -128,7 +128,7 @@ const TEST_LOCK = 1_105_000_003;
  */
 export async function creditsLock<T>(fn: () => Promise<T>): Promise<T> {
   return withConn('migrator', 'platform', async (conn) => {
-    await conn.query('select pg_advisory_lock($1::bigint)', [TEST_LOCK]);
+    await waitForLock(conn, String(TEST_LOCK));
     try {
       await defaultBands();
       try {
