@@ -1153,6 +1153,8 @@ describe('T20D attacks 6 and 8: making and listing links', () => {
   const small = portalRole('x_p_small', rules(200));
   const its = page('x_sized', [large, small], [idParam('company', true)]);
   beforeAll(async () => {
+    // The 1,000 links of the case before stand over the ceiling `portal.links`.
+    await noLinks();
     await publishOps(
       ...[large, small, its].map(({ id, kind, key, body }) => ({
         op: 'add',
