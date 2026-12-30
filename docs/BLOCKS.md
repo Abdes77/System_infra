@@ -331,7 +331,9 @@ features of those blocks are `PORTAL_BLOCK_FEATURES` (`packages/config/src/porta
 reads no other block feature, so a page that needs one is not a page of the portal.
 `packages/blocks/test/audiences.test.ts` compares the two.
 
-The portal has no registry yet: which blocks it draws is built with its screens (`autobuild/UI_DEFERRED.md`).
+The portal has a registry of its own: `registerPortalBlocks` (`packages/blocks/src/portal.ts`) registers exactly these
+nine, `packages/blocks/test/portal-registry.test.ts` compares the list with the audiences, and the portal's build refuses
+the code of every other block (`docs/ARCHITECTURE.md`, "The portal's screens (track TUI23)").
 
 ## What a screen may hold
 

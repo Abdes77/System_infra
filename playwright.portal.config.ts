@@ -37,10 +37,11 @@ export default defineConfig({
     trace: 'off',
     baseURL: 'http://nordic.portal.localhost:3002',
   },
-  // Every spec file of the folder is in exactly one project (tools/test/portal-suite.test.ts).
+  // Every spec file of the folder is in exactly one project (tools/test/portal-suite.test.ts). The
+  // company's files begin: they wait for the server's 30 s caches, and one worker does the others beside.
   projects: [
-    { name: 'customers', testIgnore: 'e2e/portal/company/**', use: chromium },
     { name: 'company', testDir: 'e2e/portal/company', workers: 1, use: chromium },
+    { name: 'customers', testIgnore: 'e2e/portal/company/**', use: chromium },
   ],
   webServer: {
     command: 'node tools/dev/stack.mjs --target e2e --no-seed --portal',

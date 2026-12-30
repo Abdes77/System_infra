@@ -81,8 +81,8 @@ describe('the suite of the portal', () => {
     const { workers, fullyParallel, projects } = listing.config;
     expect({ workers, fullyParallel }).toEqual({ workers: 2, fullyParallel: false });
     expect(projects.map(({ name, retries, repeatEach }) => [name, retries, repeatEach])).toEqual([
-      ['customers', 0, 1],
       ['company', 0, 1],
+      ['customers', 0, 1],
     ]);
     // The runner's listing does not name the workers of a project.
     expect(read('playwright.portal.config.ts')).toMatch(/\{ name: 'company',[^}]*\bworkers: 1,/);

@@ -9,7 +9,13 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { type Browser, type BrowserContext, expect, type Page } from '@playwright/test';
+import {
+  type Browser,
+  type BrowserContext,
+  expect,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 import { literal, psql } from '../../tools/db/lib.mjs';
 import { PORTAL_FIRST_CUSTOMER, PORTAL_PEOPLE, portalSeed } from '../../tools/seed/portal.mjs';
 import { browserFetch, call, unique } from '../helpers';
@@ -309,4 +315,76 @@ export function watch(page: Page): Watched {
     seen.lines.push(thrown.stack || thrown.message);
   });
   return seen;
+}
+
+// ---------- texts and languages ----------
+
+/** What `listenToTexts` leaves in the page: the app's own i18next. */
+type TextsWindow = Window & { portalTexts?: { changeLanguage(lang: string): Promise<unknown> } };
+
+/**
+ * Collects every text the app asks its catalog for and does not find (`portal:no.such`), over every
+ * load of the page, also one that is never drawn. The app itself has no such listener: this one takes
+ * hold of its i18next in the moment the catalog file is read, before the first text is asked for. Call
+ * it before the first `goto`; `speak` needs it too.
+ */
+export async function listenToTexts(page: Page): Promise<string[]> {
+  const missing: string[] = [];
+  await page.exposeFunction('portalTextMissing', (key: string) => {
+    missing.push(key);
+  });
+  // The module the app has: the development server gives it one address.
+  let file: string | undefined;
+  page.on('request', (request) => {
+    if (/\/react-i18next\.js/.test(request.url())) file = request.url();
+  });
+  await page.exposeFunction('portalTextsFile', () => file);
+  // As text: Playwright would turn the `import` of a function into a `require`.
+  await page.addInitScript({
+    content: `{
+      const ask = window.fetch;
+      window.fetch = async (...asked) => {
+        const url = String(asked[0]?.url ?? asked[0]);
+        if (url.includes('/locales/') && !window.portalTexts) {
+          const { getI18n } = await import(await window.portalTextsFile());
+          const texts = getI18n();
+          texts.options.saveMissing = true;
+          texts.on('missingKey', (_, namespace, key) => window.portalTextMissing(namespace + ':' + key));
+          window.portalTexts = texts;
+        }
+        return ask(...asked);
+      };
+    }`,
+  });
+  return missing;
+}
+
+/** Changes the language of the page, also of one without a language switch; `listenToTexts` first. */
+export async function speak(page: Page, lang: 'en' | 'ar-XB'): Promise<void> {
+  await page.evaluate(async (next) => {
+    const { portalTexts } = window as TextsWindow;
+    if (!portalTexts) throw new Error('speak: call listenToTexts before the first goto');
+    await portalTexts.changeLanguage(next);
+  }, lang);
+  await expect(page.locator('html')).toHaveAttribute('dir', lang === 'en' ? 'ltr' : 'rtl');
+}
+
+/** Goes on with the Tab key until `target` has the focus, as somebody without a mouse does. */
+export async function tabTo(page: Page, target: Locator): Promise<void> {
+  for (let presses = 0; presses < 40; presses++) {
+    await page.keyboard.press('Tab');
+    if (await target.evaluate((element) => element === document.activeElement)) return;
+  }
+  throw new Error(`tabTo: 40 presses of Tab did not reach ${target}`);
+}
+
+// ---------- refusals ----------
+
+/** The answer of the portal's API that refuses a call with `code`, for `route.fulfill`. */
+export function refusal(status: number, code: string, data?: unknown) {
+  return {
+    status,
+    contentType: 'application/json',
+    body: JSON.stringify({ json: { defined: true, code, status, message: 'x', data }, meta: [] }),
+  };
 }

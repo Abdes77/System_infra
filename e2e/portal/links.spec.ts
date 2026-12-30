@@ -3,6 +3,7 @@
 // the next time it asks. The secret of the link stands in no address, referer, console line or storage
 // of the run but its one key.
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { literal, psql } from '../../tools/db/lib.mjs';
 import { type ApiSession, apiSignIn, tenantHost } from '../helpers';
 import {
   expiredLink,
@@ -19,7 +20,7 @@ const NORDIC = `http://${portalHost('nordic')}`;
 const ids = portalSeed.nordic;
 const KEY = 'erp.portal.link';
 
-const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
+const title = (page: Page, name: string | RegExp) => page.getByRole('heading', { level: 1, name });
 const row = (page: Page, id: string) => page.locator(`[data-row-id="${id}"]`);
 
 let office: ApiSession;
@@ -86,22 +87,12 @@ test('a link opens its quote with its lines and nothing else, until it is revoke
   await noRawKeys(page);
 
   // The API gives this link no other quote, past the page too.
-  const other = await page.evaluate(
-    async ({ key, typeId, id }) => {
-      const answer = await fetch('/api/rpc/portal/records/get', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-portal-link': JSON.parse(sessionStorage.getItem(key) ?? '{}').token,
-        },
-        body: JSON.stringify({ json: { typeId, id } }),
-      });
-      return answer.text();
-    },
-    { key: KEY, typeId: ids.quote, id: ids.beta_quote },
-  );
-  expect(other).toContain('null');
-  expect(other).not.toContain('values');
+  const other = await callByLink(page, 'portal.records.get', {
+    typeId: ids.quote,
+    id: ids.beta_quote,
+  });
+  expect(other.text).toContain('null');
+  expect(other.text).not.toContain('values');
 
   // A reload opens it again, without the link in the address.
   await page.reload();
@@ -141,6 +132,125 @@ test('another link in the same tab takes the place of the first', async ({ page,
   await expect(page).toHaveURL(`${NORDIC}/l`);
   await onlyInItsKey(page, context, seen, second.token);
   await onlyInItsKey(page, context, seen, first.token, false);
+});
+
+/** What the API answers a call of the page that holds the link, made past the screen. */
+function callByLink(page: Page, procedure: string, json: unknown) {
+  return page.evaluate(
+    async ({ key, path, json }) => {
+      const answer = await fetch(path, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-portal-link': JSON.parse(sessionStorage.getItem(key) ?? '{}').token,
+        },
+        body: JSON.stringify({ json }),
+      });
+      return { status: answer.status, text: await answer.text() };
+    },
+    { key: KEY, path: `/api/rpc/${procedure.replaceAll('.', '/')}`, json },
+  );
+}
+
+test('nothing can be written with a link, from the console either', async ({ browser }) => {
+  // Anna is signed in in the same browser: her right to write is not the link's.
+  const context = await portalSession(browser, 'anna');
+  const page = await context.newPage();
+  const { url } = await newLink(ids.alpha_quote);
+  await page.goto(url);
+  await expect(row(page, ids.alpha_line_1)).toBeVisible();
+  await expect(page.locator('input, textarea, [data-slot="form-block"]')).toHaveCount(0);
+  const read = await callByLink(page, 'portal.records.get', {
+    typeId: ids.quote,
+    id: ids.alpha_quote,
+  });
+  expect(read.status).toBe(200);
+  const quote = JSON.parse(read.text).json as { version: number };
+  const own = { typeId: ids.x_ticket, id: ids.alpha_ticket, expectedVersion: 1 };
+  for (const [procedure, input] of [
+    [
+      'portal.records.update',
+      { typeId: ids.quote, id: ids.alpha_quote, expectedVersion: quote.version, values: {} },
+    ],
+    [
+      'portal.records.remove',
+      { typeId: ids.quote, id: ids.alpha_quote, expectedVersion: quote.version },
+    ],
+    [
+      'portal.records.create',
+      {
+        typeId: ids.x_ticket,
+        values: { [ids.x_title]: 'By a link', [ids.x_company]: ids.alpha },
+      },
+    ],
+    ['portal.records.update', { ...own, values: { [ids.x_title]: 'By a link' } }],
+    ['portal.records.remove', own],
+    ['portal.profileSet', { name: 'By a link' }],
+  ] as const) {
+    const answer = await callByLink(page, procedure, input);
+    expect({ procedure, status: answer.status }).toEqual({ procedure, status: 401 });
+    expect(answer.text).toContain('UNAUTHENTICATED');
+  }
+  await page.reload();
+  await expect(row(page, ids.alpha_line_1)).toContainText('Heat pump');
+  await context.close();
+});
+
+test('a link that ends while its page is open takes the page with it', async ({
+  page,
+  context,
+}) => {
+  const seen = watch(page);
+  const { id, url, token } = await newLink(ids.alpha_quote);
+  await page.clock.install();
+  await page.goto(url);
+  await expect(row(page, ids.alpha_line_1)).toBeVisible();
+  // Its end comes on the server and, three days on, on the clock of the page.
+  psql(
+    `update tenant.portal_links set expires_at = now() - interval '1 second'
+      where id = ${literal(id)}`,
+    { db: 'erp_e2e' },
+  );
+  await page.clock.fastForward(73 * 3_600_000);
+  await expect(title(page, /^This link ended on \w+ \d+, \d{4}, /)).toBeVisible();
+  await expect(page.getByText('Ask whoever sent it for a new one.')).toBeVisible();
+  await expect(page.getByText('Heat pump')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  await noRawKeys(page);
+  await onlyInItsKey(page, context, seen, token, false);
+});
+
+test('a link that was cut short is no link, and leaves the address all the same', async ({
+  page,
+  context,
+}) => {
+  const seen = watch(page);
+  const { url, token } = await newLink(ids.alpha_quote);
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/rpc/')) asked.push(request.url());
+  });
+  const short = token.slice(0, 20);
+  await page.goto(`${NORDIC}/l#${short}`);
+  await expect(title(page, 'Open the link you were sent again')).toBeVisible();
+  await expect(page).toHaveURL(`${NORDIC}/l`);
+  await noRawKeys(page);
+  expect(asked).toEqual([]);
+  await onlyInItsKey(page, context, seen, short, false);
+  // The whole of it, in the same tab.
+  await page.evaluate((hash) => {
+    location.hash = hash;
+  }, token);
+  await expect(row(page, ids.alpha_line_1)).toBeVisible();
+  // A broken one after it takes nothing away.
+  await page.evaluate((hash) => {
+    location.hash = hash;
+  }, `${short}%20`);
+  await expect(page).toHaveURL(`${NORDIC}/l`);
+  await expect(row(page, ids.alpha_line_1)).toBeVisible();
+  await page.goto(url);
+  await expect(row(page, ids.alpha_line_1)).toBeVisible();
+  await onlyInItsKey(page, context, seen, token);
 });
 
 test('a signed-in customer sees the page of a link and stays signed in', async ({ browser }) => {

@@ -43,20 +43,45 @@ describe('the catalog file of the build', () => {
     for (const other of ['admin', 'builder', 'assistant', 'sharing', 'billing', 'connectors'])
       expect(texts).not.toHaveProperty(other);
     expect(texts.portal).toEqual(full(lang).portal);
-    for (const namespace of ['shell', 'records', 'money', 'formula', 'workflows'])
+    for (const namespace of [
+      'common',
+      'limits',
+      'shell',
+      'records',
+      'money',
+      'formula',
+      'workflows',
+    ])
       expect(Object.keys(texts[namespace] ?? {}).sort()).toEqual(
         PORTAL_CATALOG.filter((name) => name.startsWith(`${namespace}.`))
-          .map((name) => name.slice(namespace.length + 1))
+          .map((name) => name.split('.')[1])
           .sort(),
       );
-    expect(texts.shell?.navigation).toEqual(full(lang).shell?.navigation);
+    // One text of a group brings that text alone, and nothing names the settings of a block.
+    const { waiting, ...others } = (full(lang).shell?.navigation ?? {}) as Texts[string];
+    expect(texts.shell?.navigation).toEqual({ waiting });
+    expect(others).not.toEqual({});
+    expect(full(lang).records?.list).toHaveProperty('settings');
+    expect(JSON.stringify(texts)).not.toContain('"settings":{');
   });
 
   it('refuses a name that is not in the catalog', () => {
     const all = { a: { b: 'x' } };
     expect(cutCatalog(all, ['a.b'])).toEqual({ a: { b: 'x' } });
-    for (const name of ['c', 'a.c', 'a.b.c', 'toString'])
+    for (const name of ['c', 'a.c', 'toString'])
       expect(() => cutCatalog(all, [name]), name).toThrow(`no texts under "${name}"`);
+    expect(() => cutCatalog(all, ['a.b.c'])).toThrow('goes on after a text');
+  });
+
+  it('takes one text, two of a group, and no settings of a block', () => {
+    const all = {
+      a: { b: { c: 'x', d: 'y', e: 'z' }, f: { settings: { g: 'v' }, settingsOf: 'w' } },
+    };
+    expect(cutCatalog(all, ['a.b.c', 'a.b.e', 'a.f'])).toEqual({
+      a: { b: { c: 'x', e: 'z' }, f: { settingsOf: 'w' } },
+    });
+    // The catalog it was cut from is as it was.
+    expect(all.a.f.settings).toEqual({ g: 'v' });
   });
 });
 

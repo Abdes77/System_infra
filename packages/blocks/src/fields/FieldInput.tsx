@@ -7,7 +7,7 @@ import {
   type FieldValue as StoredValue,
   type ValueIssueCode,
 } from '@erp/records/model';
-import { useId, useState } from 'react';
+import { type KeyboardEvent, useId, useState } from 'react';
 import { hasPeople, hasUnits, useLabels, usePageScope, useRecords } from '../hooks.ts';
 import { CONTROL, DraftControl, type Parse } from './DraftControl.tsx';
 import { FieldValue, referenceText } from './FieldValue.tsx';
@@ -119,6 +119,9 @@ function ReferenceControl(props: FieldInputProps) {
   const typeId = field.targetTypeId ?? '';
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
+  // The option the arrow keys are at; none until one was pressed or something was typed, so that Enter
+  // in a field that was only reached never replaces what stands in it.
+  const [active, setActive] = useState(-1);
   const { recordTypes } = usePageScope();
   const labelFieldId = recordTypes.find((rt) => rt.id === typeId)?.labelFieldId;
   const term = search.trim();
@@ -138,6 +141,9 @@ function ReferenceControl(props: FieldInputProps) {
         }
       : {}),
   });
+  const count = records.rows.length;
+  const current = open ? Math.min(active, count - 1) : -1;
+  const optionId = (i: number) => `${id}-option-${i}`;
   const selected = typeof value === 'string' ? value : null;
   const ids = [...(selected ? [selected] : []), ...records.rows.map((r) => r.id)];
   const names = useLabels(typeId, ids);
@@ -146,6 +152,25 @@ function ReferenceControl(props: FieldInputProps) {
     if (report(props, next)) {
       setOpen(false);
       setSearch('');
+      setActive(-1);
+    }
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    const row = records.rows[current];
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setOpen(true);
+      const from = e.key === 'ArrowDown' ? current + 1 : (current < 0 ? count : current) - 1;
+      if (count > 0) setActive((from + count) % count);
+    } else if (e.key === 'Enter' && open && (row || term)) {
+      // A search that has not answered yet, or found nothing, does not send the form either.
+      e.preventDefault();
+      if (row) pick(row.id);
+    } else if (open && (e.key === 'Escape' || e.key === 'Tab')) {
+      // Tab goes on to the next field, which the open list would lie over.
+      if (e.key === 'Escape') e.preventDefault();
+      setOpen(false);
+      setActive(-1);
     }
   };
   return (
@@ -157,14 +182,18 @@ function ReferenceControl(props: FieldInputProps) {
           role="combobox"
           aria-expanded={open}
           aria-controls={`${id}-list`}
+          aria-autocomplete="list"
           aria-describedby={props.describedBy}
+          aria-activedescendant={current >= 0 ? optionId(current) : undefined}
           className={CONTROL}
           disabled={props.disabled}
           placeholder={selected ? nameOf(selected) : t('field.search')}
           value={search}
           onFocus={() => setOpen(true)}
+          onKeyDown={onKeyDown}
           onChange={(e) => {
             setSearch(e.target.value);
+            setActive(e.target.value.trim() ? 0 : -1);
             setOpen(true);
           }}
         />
@@ -196,13 +225,15 @@ function ReferenceControl(props: FieldInputProps) {
           {records.status === 'success' && records.rows.length === 0 && (
             <div className="text-muted-foreground px-3 py-1.5 text-sm">{t('field.noMatches')}</div>
           )}
-          {records.rows.map((r) => (
+          {records.rows.map((r, i) => (
             <div
               key={r.id}
+              id={optionId(i)}
               role="option"
               aria-selected={r.id === selected}
+              data-active={i === current ? '' : undefined}
               tabIndex={-1}
-              className="hover:bg-accent cursor-pointer px-3 py-1.5 text-sm"
+              className="hover:bg-accent data-active:bg-accent cursor-pointer px-3 py-1.5 text-sm"
               onClick={() => pick(r.id)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') pick(r.id);

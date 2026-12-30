@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { build } from 'vite';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { cutCatalog } from '../catalog';
+import { cutCatalog, PORTAL_CATALOG } from '../catalog';
 
 const root = join(import.meta.dirname, '..');
 const repo = join(root, '..', '..');
@@ -47,8 +47,20 @@ const NEVER: Readonly<Record<string, string>> = {
   'offline:': 'offline use needs a device grant, which only a member has',
   'shell:modules.': "entries of the modules (`me.shell`) are a member's",
   'shell:settings.': "entries of the settings (`me.shell`) are a member's",
+  'limits:quota.': "the import of a file, which says it, is a member's",
   'formula:fn.': 'the names of the functions are for who writes a formula',
 };
+
+/** Every text of `texts`, by its path without the ending of a plural. */
+const pathsOf = (texts: Texts, above = ''): string[] =>
+  Object.entries(texts).flatMap(([name, entry]) =>
+    typeof entry === 'string'
+      ? [`${above}${name}`.replace(/_(?:one|other)$/, '')]
+      : pathsOf(entry, `${above}${name}.`),
+  );
+
+/** The names of a block's settings, which only the builder shows; `cutCatalog` leaves them out. */
+const OF_SETTINGS = /^records:\w+\.settings\./;
 
 describe('the texts of the built portal', () => {
   let modules: string[] = [];
@@ -77,8 +89,34 @@ describe('the texts of the built portal', () => {
       ),
     );
     const never = Object.keys(NEVER);
-    expect(missing.filter((line) => !never.some((start) => line.startsWith(start)))).toEqual([]);
+    expect(
+      missing.filter(
+        (line) => !OF_SETTINGS.test(line) && !never.some((start) => line.startsWith(start)),
+      ),
+    ).toEqual([]);
     // Each exception is still needed.
     expect(never.filter((start) => !missing.some((line) => line.startsWith(start)))).toEqual([]);
+  });
+
+  it('are all that is in it: a built module names something of each entry of the list', () => {
+    // Loosely, for a key may stand in a condition or a table: the last names of its path, in quotes.
+    const sources = modules.map((id) => readFileSync(id, 'utf8')).join('\n');
+    const quoted = new Set(
+      [...sources.matchAll(/['"`]((?:[a-zA-Z]+:)?[a-zA-Z_.]+)(?:['"`]|\$\{)/g)].map((m) => m[1]),
+    );
+    const isNamed = (path: string): boolean => {
+      const [namespace, ...names] = path.split('.');
+      const key = names.join('.');
+      // Whole, or up to a dot when its end is made at run time.
+      const forms = names.map((_, i) => (i === 0 ? key : `${names.slice(0, i).join('.')}.`));
+      return forms.some((form) => quoted.has(form) || quoted.has(`${namespace}:${form}`));
+    };
+    const unasked = PORTAL_CATALOG.filter((name) => {
+      const texts = pathsOf(cutCatalog(full, [name]) as Texts);
+      return !texts.some(isNamed);
+    });
+    expect(unasked).toEqual([]);
+    const own = pathsOf(cut).filter((path) => /^(?:portal|common)\./.test(path));
+    expect(own.filter((path) => !isNamed(path))).toEqual([]);
   });
 });

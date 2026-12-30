@@ -4,7 +4,16 @@
   "started_at": "2026-12-30T04:10:29Z",
   "runner": "016VpDmoksWvfhkySvXnWjzD",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI23S10",
+    "phase": "review",
+    "attempt": 2,
+    "base": "7f08601cca139b9e20df96ec04d2da123b586d49",
+    "issued": false,
+    "issued_at": "2026-12-30T10:30:45Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI23S01": {
       "status": "done",
@@ -76,7 +85,7 @@
     },
     "TUI23S10": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TUI23S11": {
       "status": "todo",
@@ -121,6 +130,10 @@
     "TUI23S21": {
       "status": "todo",
       "attempts": 0
+    },
+    "TUI23S10b": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -147,5 +160,13 @@
     "TUI23S21"
   ],
   "watchdog": "trig_01UipbdGu8qxnjr1d1JUkwQR",
-  "runner_started_at": "2026-12-30T04:10:33Z"
+  "runner_started_at": "2026-12-30T04:10:33Z",
+  "last_failure": {
+    "id": "TUI23S10",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"node autobuild/steps/TUI23S-gate.mjs lines TUI23S10 'Suite:' 'States scanned:' 'Plan changes needed:'\" exited with code 1 (twice in a row). Last output:\nTUI23S-gate lines: autobuild/reports/TUI23S10.md has no line \"Plan changes needed: …\"",
+    "log": "autobuild/logs/TUI23S10.build.1.log",
+    "at": "2026-12-30T10:30:45Z"
+  }
 }
