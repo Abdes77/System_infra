@@ -1,0 +1,28 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/page/photos",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "request": {
+    "method": "POST",
+    "path": "/3001/feed",
+    "query": {},
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "Open on Saturday.",
+      "attached_media": [
+        {
+          "media_fbid": "7001"
+        },
+        {
+          "media_fbid": "7002"
+        },
+        {
+          "media_fbid": "7003"
+        }
+      ]
+    }
+  }
+}
