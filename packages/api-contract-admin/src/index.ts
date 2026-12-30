@@ -18,6 +18,26 @@ export {
   advertisingLimitsErrors,
   advertisingTenant,
 } from './advertising/tenant.ts';
+export {
+  type AutomationDetail,
+  type AutomationEvent,
+  type AutomationPart,
+  type AutomationPartValue,
+  type AutomationSummary,
+  type AutomationSwitch,
+  type AutomationVersion,
+  type AutomationVersionHead,
+  automationDetailSchema,
+  automationEventSchema,
+  automationFigureSchema,
+  automationLimitSchema,
+  automationPartSchema,
+  automationPartValueSchema,
+  automationSummarySchema,
+  automationSwitchSchema,
+  automationVersionHeadSchema,
+  automationVersionSchema,
+} from './automations.ts';
 export { permissionProblems } from './check.ts';
 export {
   type AdminContract,

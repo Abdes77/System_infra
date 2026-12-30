@@ -20,7 +20,8 @@ const sorted = (xs: readonly string[]) => [...xs].sort();
  * of track TRST1, `design.manage` of track TDSNS, `totals.manage` of track TS9B, the three of the
  * tests with real visitors of track TAB1, `advertising.money` of track TADH, `databases.read` and
  * `databases.manage` of track TS6B, `intake.profiles` of TIMPL1, `payments.refunds` of TWS9-F1,
- * `recordTypeMoves.read` and `recordTypeMoves.manage` of track TS10S, docs/DECISIONS.md).
+ * `recordTypeMoves.read` and `recordTypeMoves.manage` of track TS10S, `automations.read` and
+ * `automations.manage` of track TSI1, docs/DECISIONS.md).
  */
 const OWNER_BY_DEFINITION: readonly string[] = [
   'tenants.restore',
@@ -36,6 +37,8 @@ const OWNER_BY_DEFINITION: readonly string[] = [
   'recordTypeMoves.read',
   'recordTypeMoves.manage',
   'payments.refunds',
+  'automations.read',
+  'automations.manage',
 ];
 /** The names the migrations write into the row `owner`. */
 const OWNER_ROW = STAFF_PERMISSIONS.filter((p) => !OWNER_BY_DEFINITION.includes(p));

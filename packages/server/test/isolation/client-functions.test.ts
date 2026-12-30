@@ -345,6 +345,12 @@ const SURFACE: Record<string, Surface> = {
   experiment_unit_note: at('CF-8'),
   experiment_index_put: at('CF-8'),
   experiment_off: at('CF-8'),
+  // CF-8 too: the automations of track TSI1 (migration 4401; pg_temp last): the state for the tenant
+  // whose id the server passes, a version's content (platform data of no tenant), and the counts of
+  // that tenant's day; no text of a tenant is taken or answered.
+  automation_state: at('CF-8'),
+  automation_content: at('CF-8'),
+  automation_totals_put: at('CF-8'),
   // CF-8 too: the portal names of track T20E (migration 2002; pg_temp last), keyed by the tenant
   // id the server passes like the custom domains; a hostname is a workspace or a portal name.
   portal_domain_request: at('CF-8'),
