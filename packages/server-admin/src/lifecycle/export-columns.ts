@@ -197,6 +197,10 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at warehouse_id legal_entity_id product_id on_hand value value_currency average_cost average_cost_currency cost_rate min_quantity below_minimum last_entry_at extra',
   rt_stock_entry:
     'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at move_id line_id legal_entity_id warehouse_id product_id entry_date kind entry_type reason quantity value value_currency quantity_after value_after value_after_currency source_type_id source_id extra',
+  rt_stock_move:
+    'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at kind status number legal_entity_id warehouse_id to_warehouse_id move_date reason reference note currency exchange_rate total_value total_value_currency reverses_id source_type_id source_id posted_at posted_by extra',
+  rt_stock_move_line:
+    'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at move_id position product_id quantity counted_quantity unit_cost unit_cost_currency note unit expected_quantity quantity_delta value value_currency source_line_id given_value given_value_currency extra',
   rt_stock_reorder:
     'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at warehouse_id product_id min_quantity reorder_quantity note extra',
   schedule_calendars:

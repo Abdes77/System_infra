@@ -141,6 +141,7 @@ describe('the kinds of design part 38, 2.4', () => {
   // T15IS02a adds the invoicing settings of the legal entities, `invoicing_settings` (`restore`).
   // T16C's stock tables (T16CS02a): `inventory_warehouses`, `rt_stock_balance` and
   // `rt_stock_reorder` are `restore`; the ledger `rt_stock_entry` is a `guard` table (legally fixed).
+  // T16CS02b adds the stock moves and their lines as `guard`, like the invoices.
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
   // guard, one transient.
@@ -160,7 +161,7 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(74);
   });
 
-  it('has 69 restore, 69 keep, two counters, nine transient and eight guard', () => {
+  it('has 69 restore, 69 keep, two counters, nine transient and ten guard', () => {
     expect(of('restore')).toHaveLength(69);
     expect(TENANT_TABLES.invoicing_settings?.restore).toBe('restore');
     // T06A's two tables and TWS9's three are counted by the cases before this one.
@@ -214,7 +215,7 @@ describe('the kinds of design part 38, 2.4', () => {
       ),
     ).toEqual(['restore', 'restore', 'restore', 'restore', 'restore']);
     // TS10A: where a type's records live is guarded like the record layout (design part-33 3.2).
-    // T16C: the stock ledger is legally fixed.
+    // T16C: the stock moves and the stock ledger are legally fixed.
     expect(of('guard')).toEqual([
       'storage_state',
       'record_type_placements',
@@ -223,6 +224,8 @@ describe('the kinds of design part 38, 2.4', () => {
       'rt_invoice_line',
       'rt_invoice_tax',
       'document_renders',
+      'rt_stock_move',
+      'rt_stock_move_line',
       'rt_stock_entry',
     ]);
     expect(TENANT_TABLES.files?.pageRows).toBe(20);

@@ -34,6 +34,8 @@ const STOCK_TABLES = [
   'inventory_warehouses',
   'rt_stock_balance',
   'rt_stock_entry',
+  'rt_stock_move',
+  'rt_stock_move_line',
   'rt_stock_reorder',
 ];
 

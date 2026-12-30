@@ -277,7 +277,10 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   rt_invoice_line: { restore: 'guard' },
   rt_invoice_tax: { restore: 'guard' },
   document_renders: { restore: 'guard' },
-  // T16C: the stock ledger, legally fixed: a posted entry is never changed, deleted or rewound.
+  // T16C: stock moves with their lines, and the stock ledger, legally fixed: a posted entry is never
+  // changed, deleted or rewound.
+  rt_stock_move: { restore: 'guard' },
+  rt_stock_move_line: { restore: 'guard' },
   rt_stock_entry: { restore: 'guard' },
   // transient: the run's own working rows, and working rows of another process that are no
   // tenant content or can be read again from their source.

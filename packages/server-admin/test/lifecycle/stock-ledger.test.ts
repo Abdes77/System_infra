@@ -1,10 +1,14 @@
 // The stock ledger of a deleted tenant (part 16; `RETAINED_ON_DELETION` of `retained.ts`): its
 // entries are bookkeeping, so a deletion writes them, each once, to `retained/<tenant>/stockledger/`
-// before it removes them, and names the files in the certificate.
+// before it removes them, and names the files in the certificate. Its posted moves stand with their lines
+// in a `documents` file (`documents.ts` keeps every document table of the registry; migration 1601).
+import type { SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { insertSql } from '../../../db/test/contract/support.ts';
+import { closedMove, draftMove, draftMoveLine } from '../../../db/test/documents/stock-support.ts';
+import { newEntity } from '../../../db/test/documents/support.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import '../../src/index.ts';
 import { createDeleteRunner } from '../../src/lifecycle/delete.ts';
@@ -106,4 +110,79 @@ it('writes every entry of the stock ledger once, a file per month, before it rem
     return row?.text ?? '';
   });
   for (const f of files) expect(certificate).toContain(f.object_key);
+}, 30_000);
+
+/** The rows of a stock table the tenant has, by id. */
+const rowsOf = (tenantId: string, table: 'rt_stock_move' | 'rt_stock_move_line') =>
+  inTenant(
+    tenantId,
+    async (q) =>
+      new Map(
+        (
+          await q(`select to_jsonb(t)::text as row from tenant.${table} t where tenant_id = $1`, [
+            tenantId,
+          ])
+        ).map((r) => {
+          const row = JSON.parse(String(r.row)) as Record<string, unknown>;
+          return [String(row.id), row];
+        }),
+      ),
+  );
+
+it('writes a posted and a reversed stock move with their lines into a documents file, and no draft', async () => {
+  const { tenantId } = await newTenant('stm');
+  const other = await newTenant('stm');
+  const plant = (id: string) =>
+    inTenant(id, async (query) => {
+      const c = { query } as SqlRunner;
+      const entity = await newEntity(c, id);
+      const draft = await draftMove(c, id);
+      await draftMoveLine(c, id, draft);
+      return {
+        posted: await closedMove(c, id, entity),
+        reversed: await closedMove(c, id, entity, 'reversed'),
+        draft,
+      };
+    });
+  const mine = await plant(tenantId);
+  await plant(other.tenantId);
+  const [moves, lines] = [
+    await rowsOf(tenantId, 'rt_stock_move'),
+    await rowsOf(tenantId, 'rt_stock_move_line'),
+  ];
+  expect([moves.size, lines.size]).toEqual([3, 3]);
+  // The value a receipt line was given is there to be kept.
+  expect(lines.get(mine.posted.line)).toMatchObject({
+    given_value: 12_345,
+    given_value_currency: 'SEK',
+  });
+
+  const { id } = await createOperation(tenantId, 'delete', { requestedBy: newId() });
+  made.push(id);
+  const runner = createDeleteRunner({
+    onlyTables: ['file_objects', 'rt_stock_move', 'rt_stock_move_line'],
+    cancelSubscriptions: false,
+  });
+  expect(await quietly(() => runToEnd(id, { runner }))).toMatchObject({ state: 'done' });
+
+  const kept = (await registered(tenantId)).filter((f) => f.kind === 'documents');
+  expect(kept.map((f) => [f.period_from.slice(0, 7), Number(f.rows)])).toEqual([['2026-03', 2]]);
+  const [head, ...documents] = await retainedLines(kept[0]?.object_key ?? '');
+  expect(head).toMatchObject({ format: 'posted-documents', table: 'rt_stock_move' });
+  const byMove = new Map(
+    documents.map((d) => [String((d.document as Record<string, unknown>).id), d]),
+  );
+  expect(byMove.size).toBe(2);
+  for (const { move, line } of [mine.posted, mine.reversed]) {
+    // Whole: every column as the database held it.
+    expect(byMove.get(move)).toEqual({
+      document: moves.get(move),
+      children: { rt_stock_move_line: [lines.get(line)] },
+      files: [],
+    });
+  }
+  expect(JSON.stringify(documents)).not.toContain(mine.draft);
+  expect((await rowsOf(tenantId, 'rt_stock_move')).size).toBe(0);
+  expect((await rowsOf(tenantId, 'rt_stock_move_line')).size).toBe(0);
+  expect((await rowsOf(other.tenantId, 'rt_stock_move')).size).toBe(3);
 }, 30_000);

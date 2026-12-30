@@ -5,6 +5,7 @@ import { getTenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { type ConfigDoc, stackIssues } from '../../../config/src/index.ts';
 import { insertSql, inTenant } from '../../../db/test/contract/support.ts';
 import {
   closedInvoice,
@@ -30,7 +31,15 @@ import {
 } from '../../src/model/index.ts';
 import { withDefaults } from '../../src/model/typed-tables.ts';
 import { sampleSchema } from '../../src/testing.ts';
-import { fieldOf, INVOICE_IDS, invoiceSchema, typeByKey, withServicePlace } from './support.ts';
+import { closedMove, draftMove, STOCK_IDS, stockSchema } from './stock-support.ts';
+import {
+  fieldOf,
+  INVOICE_IDS,
+  invoiceDoc,
+  invoiceSchema,
+  typeByKey,
+  withServicePlace,
+} from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -283,6 +292,62 @@ describe('schemaIssues of a type on a typed table', () => {
   });
 });
 
+describe('a type on each stock table', () => {
+  const KEYS = ['stock_move', 'stock_move_line', 'stock_entry', 'stock_balance', 'stock_reorder'];
+
+  it('registry stock: the five types are sound, beside the invoice types too', () => {
+    expect(issuesOf(stockSchema())).toEqual([]);
+    expect(issuesOf({ types: [...invoiceSchema().types, ...stockSchema().types] })).toEqual([]);
+  });
+
+  it.each(KEYS)('registry stock: each column of %s must be mapped', (key) => {
+    const { id, fields, table = '' } = typeByKey(stockSchema(), key);
+    expect(fields.map((f) => f.column).sort()).toEqual(
+      Object.keys(typedTable(table)?.columns ?? {}).sort(),
+    );
+    for (const { column } of fields) {
+      const schema = stockSchema();
+      const type = typeByKey(schema, key);
+      type.labelFieldId = undefined;
+      type.fields = type.fields.filter((f) => f.column !== column);
+      expect(issuesOf(schema), column).toEqual([`types.${id} invalid_column`]);
+    }
+  });
+
+  it('registry stock: a line type names the move type and is deleted with it', () => {
+    for (const over of [
+      { onDelete: 'block' },
+      { targetTypeId: STOCK_IDS.product },
+    ] satisfies Partial<FieldDef>[]) {
+      const schema = stockSchema();
+      const line = typeByKey(schema, 'stock_move_line');
+      const field = Object.assign(fieldOf(line, 'move'), over);
+      expect(issuesOf(schema)).toEqual([`${at(line, field)} invalid_column`]);
+    }
+  });
+
+  it('registry stock: a template layer brings them, a layer of the tenant is refused', () => {
+    const doc = (objects: unknown[]) => ({ schemaVersion: 2, objects }) as ConfigDoc;
+    const layer = {
+      templateId: '0190a5e0-0000-7000-8000-0000001f0a01',
+      version: 1,
+      doc: doc(invoiceDoc({}, stockSchema())),
+    };
+    expect(stackIssues({ layers: [layer], doc: doc([]) })).toEqual([]);
+    const ids = {
+      ...{ product: newId(), move: newId(), line: newId() },
+      ...{ entry: newId(), balance: newId(), reorder: newId() },
+    };
+    const own = invoiceDoc({}, stockSchema(ids)).map((o) => ({ ...o, key: `x_${o.key}` }));
+    const refused = [ids.move, ids.line, ids.entry, ids.balance, ids.reorder];
+    expect(
+      stackIssues({ layers: [], doc: doc(own) })
+        .map((i) => `${i.path} ${i.code}`)
+        .sort(),
+    ).toEqual(refused.map((id) => `objects.${id} invalid_storage`).sort());
+  });
+});
+
 describe('the helpers of the registry', () => {
   it('registry helpers: typedTable finds the declared tables, each once and frozen', () => {
     const names = TYPED_TABLES.map((t) => t.table);
@@ -292,6 +357,11 @@ describe('the helpers of the registry', () => {
       'rt_invoice_line',
       'rt_invoice_tax',
       'rt_sample',
+      'rt_stock_balance',
+      'rt_stock_entry',
+      'rt_stock_move',
+      'rt_stock_move_line',
+      'rt_stock_reorder',
     ]);
     for (const name of names) {
       const table = typedTable(name);
@@ -314,6 +384,53 @@ describe('the helpers of the registry', () => {
       rows: 'system',
       parent: { table: 'rt_invoice', column: 'invoice_id' },
     });
+  });
+
+  it('registry helpers: the entries of the stock tables', () => {
+    const { columns: _move, ...move } = typedTable('rt_stock_move') ?? { columns: {} };
+    expect(move).toEqual({
+      table: 'rt_stock_move',
+      mapAll: true,
+      document: { area: 'inventory', dateColumn: 'move_date', entityColumn: 'legal_entity_id' },
+    });
+    const { columns: _line, ...line } = typedTable('rt_stock_move_line') ?? { columns: {} };
+    expect(line).toEqual({
+      table: 'rt_stock_move_line',
+      mapAll: true,
+      parent: { table: 'rt_stock_move', column: 'move_id' },
+    });
+    const { columns: _entry, ...entry } = typedTable('rt_stock_entry') ?? { columns: {} };
+    expect(entry).toEqual({
+      ...{ table: 'rt_stock_entry', mapAll: true },
+      ...{ rows: 'system', history: false, keys: [] },
+    });
+    const { columns: _balance, ...balance } = typedTable('rt_stock_balance') ?? { columns: {} };
+    expect(balance).toEqual({
+      ...{ table: 'rt_stock_balance', mapAll: true },
+      ...{ rows: 'system', keys: [['warehouse_id', 'product_id']] },
+    });
+    const { columns: _reorder, ...reorder } = typedTable('rt_stock_reorder') ?? { columns: {} };
+    expect(reorder).toEqual({ table: 'rt_stock_reorder', mapAll: true });
+  });
+
+  it('registry helpers: the system fields of the stock types', () => {
+    const schema = stockSchema();
+    const free = (key: string) => {
+      const type = typeByKey(schema, key);
+      return type.fields.filter((f) => !isSystemField(type, f)).map((f) => f.key);
+    };
+    expect(free('stock_move')).toEqual([
+      ...['kind', 'warehouse', 'to_warehouse', 'move_date', 'reason', 'reference', 'note'],
+      'currency',
+    ]);
+    expect(free('stock_move_line')).toEqual([
+      ...['move', 'position', 'product', 'quantity', 'counted_quantity', 'unit_cost', 'note'],
+    ]);
+    // The ledger and the balances: every field is the system's.
+    expect(free('stock_entry')).toEqual([]);
+    expect(free('stock_balance')).toEqual([]);
+    const reorder = typeByKey(schema, 'stock_reorder');
+    expect(free('stock_reorder')).toEqual(reorder.fields.map((f) => f.key));
   });
 
   it('registry helpers: columnKindOf is the kind of records.md §2.1', () => {
@@ -438,6 +555,30 @@ describe('documentStatus', () => {
     const w = await world();
     for (const state of ['draft', 'posted', 'reversed'] as const) {
       expect(await statusOf(w, w[state].typeId, w[state].id)).toBe(state);
+    }
+  });
+
+  it('registry status: the status of a stock move', async () => {
+    const w = await world();
+    const t = w.tenant.tenantId;
+    const typeId = newId();
+    const moves = await inTenant(
+      'client',
+      w.tenant.target,
+      t,
+      async (c) => {
+        const entity = await newEntity(c, t);
+        return {
+          draft: await draftMove(c, t, { type_id: typeId }),
+          posted: (await closedMove(c, t, entity, 'posted', { type_id: typeId })).move,
+          reversed: (await closedMove(c, t, entity, 'reversed', { type_id: typeId })).move,
+        };
+      },
+      true,
+    );
+    for (const state of ['draft', 'posted', 'reversed'] as const) {
+      expect(await statusOf(w, typeId, moves[state])).toBe(state);
+      expect(await statusOf(w, w.posted.typeId, moves[state])).toBeNull();
     }
   });
 

@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T02:41:33Z",
   "runner": "01Mqro97bVgFszEXjvfxTy61",
-  "lean": false,
-  "current": null,
+  "lean": true,
+  "current": {
+    "id": "T16CS02b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "7fbe6dd2782f6f924b8bbf0d82bc8afa5a06dadc",
+    "issued": false,
+    "issued_at": "2026-12-29T23:22:03Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T16CS02a": {
       "status": "done",
@@ -41,7 +50,7 @@
     },
     "T16CS02b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T16CS03": {
       "status": "todo",
@@ -181,7 +190,7 @@
     "T16CS21",
     "T16CS22"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01DkrpcrCcvzfZjAK4GUEiR6",
   "runner_started_at": "2026-12-23T02:41:36Z",
   "last_failure": {
     "id": "T16CS04",
@@ -191,6 +200,5 @@
     "log": null,
     "at": "2026-12-23T12:48:21Z"
   },
-  "reason": "parked by the chain session (order 317); see autobuild/steps/WAITS.md",
   "taken_over_at": "2026-12-29T23:22:01Z"
 }

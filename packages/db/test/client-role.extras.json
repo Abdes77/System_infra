@@ -274,6 +274,8 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.shared_screen_opens",
   "SELECT, INSERT, UPDATE, DELETE on tenant.invoicing_settings",
   "SELECT, INSERT, UPDATE on tenant.inventory_warehouses",
+  "SELECT, INSERT, UPDATE on tenant.rt_stock_move",
+  "SELECT, INSERT, UPDATE on tenant.rt_stock_move_line",
   "SELECT, INSERT on tenant.rt_stock_entry",
   "SELECT, INSERT, UPDATE on tenant.rt_stock_balance",
   "SELECT, INSERT, UPDATE, DELETE on tenant.rt_stock_reorder"

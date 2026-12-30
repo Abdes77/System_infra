@@ -133,11 +133,16 @@ const touching = (table: string) =>
 const ENTRIES = 'tenant."rt_sample"';
 
 describe('the registry', () => {
-  it('no history: only the replaced entry says so, and no entry names keys yet', () => {
+  it('no history: only the replaced entry and the stock ledger say so, and two entries name keys', () => {
     expect(typedTable('rt_sample')?.history).toBe(false);
+    const keys: Record<string, TypedTableDef['keys']> = {
+      rt_stock_entry: [],
+      rt_stock_balance: [['warehouse_id', 'product_id']],
+    };
     for (const t of TYPED_TABLES) {
-      if (t.table !== 'rt_sample') expect(t.history, t.table).toBeUndefined();
-      expect(t.keys, t.table).toBeUndefined();
+      const none = ['rt_sample', 'rt_stock_entry'].includes(t.table);
+      expect(t.history, t.table).toBe(none ? false : undefined);
+      expect(t.keys, t.table).toEqual(keys[t.table]);
     }
   });
 });

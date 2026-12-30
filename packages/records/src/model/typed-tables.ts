@@ -13,6 +13,7 @@ import {
   type SchemaView,
   type ValuesPatch,
 } from '../contract.ts';
+import { INVENTORY_TABLES } from './typed-tables/inventory.ts';
 import { INVOICING_TABLES } from './typed-tables/invoicing.ts';
 import { SAMPLE_TABLES } from './typed-tables/sample.ts';
 
@@ -33,6 +34,12 @@ export interface TypedColumnDef {
    * away becomes this one (`withDefaults`).
    */
   default?: string;
+  /**
+   * The database refuses a row without it: `not null` and no default (of a `money` column: its
+   * amount or its currency). Only on a table of system rows that is no document and no line table;
+   * a user's row lacks what the store judges `required` with a readable answer.
+   */
+  required?: true;
 }
 
 export interface TypedTableDef {
@@ -72,6 +79,7 @@ function freeze<T extends object>(value: T): Readonly<T> {
 export const TYPED_TABLES: readonly TypedTableDef[] = freeze([
   ...SAMPLE_TABLES,
   ...INVOICING_TABLES,
+  ...INVENTORY_TABLES,
 ]);
 
 const BY_NAME: ReadonlyMap<string, TypedTableDef> = new Map(TYPED_TABLES.map((t) => [t.table, t]));

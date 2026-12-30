@@ -90,6 +90,22 @@ function ofDraftInvoice(tenantId: string): TenantRows {
   };
 }
 
+/** A line of a stock move, with its draft move as the parent. */
+function ofDraftMove(tenantId: string): TenantRows {
+  const move = { tenant_id: tenantId, id: newId(), type_id: newId(), warehouse_id: newId() };
+  return {
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      move_id: move.id,
+      product_id: newId(),
+      quantity: '2.5',
+    },
+    parents: [{ table: 'rt_stock_move', row: move }],
+  };
+}
+
 export const tenantRows: Record<string, TenantRowFactory> = {
   audit_log: (tenantId) => ({
     row: {
@@ -1247,11 +1263,15 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   change_feed_epoch: (tenantId) => ({ row: { tenant_id: tenantId } }),
-  // Stock (T16C, migrations 1600, 1602, 1603). The ledger's ids are plain uuids, tied to no table;
+  // Stock (T16C, migrations 1600 to 1603). The ledger's ids are plain uuids, tied to no table;
   // a balance names a fresh warehouse and product, so its unique pair is new on every call.
   inventory_warehouses: (tenantId) => ({
     row: { tenant_id: tenantId, org_unit_id: newId(), legal_entity_id: newId() },
   }),
+  rt_stock_move: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), type_id: newId(), warehouse_id: newId() },
+  }),
+  rt_stock_move_line: ofDraftMove,
   rt_stock_entry: (tenantId) => ({
     row: {
       tenant_id: tenantId,

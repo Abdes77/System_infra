@@ -1,18 +1,14 @@
 // The registry of typed tables against the real tables (docs/design/part-15.md D3), both ways, on
 // the shared test databases: the columns with their types and defaults, and the arguments of the
-// guard triggers (which columns are the system's, which still change after posting).
+// guard triggers (which columns are the system's, which still change after posting). A table of
+// system rows without a guard (the stock ledger, docs/design/part-16.md 3.1) is held by its grants.
 import type { SqlRunner } from '@erp/db';
-import { newId } from '@erp/db/id';
 import { tenantDatabases, withConn } from '@erp/db/testing';
 import { describe, expect, it } from 'vitest';
 import { guardArgs } from '../../../db/test/documents/support.ts';
 import type { ColumnKind } from '../../src/contract.ts';
-import {
-  schemaIssues,
-  TYPED_TABLES,
-  type TypedTableDef,
-  typedTable,
-} from '../../src/model/index.ts';
+import { TYPED_TABLES, type TypedTableDef } from '../../src/model/index.ts';
+import { stockSchema } from './stock-support.ts';
 import { invoiceSchema, withServicePlace } from './support.ts';
 
 /** The ten columns every record table starts with, and the values of fields without a column. */
@@ -20,13 +16,6 @@ const COMMON = [
   ...['tenant_id', 'id', 'type_id', 'owner_id', 'created_at', 'created_by'],
   ...['updated_at', 'updated_by', 'version', 'deleted_at', 'extra'],
 ];
-/**
- * The record tables no type can name yet: migrations 1602 and 1603 made them, step T16CS02b enters
- * them in the registry with their columns (docs/design/part-16.md 3.1) and empties this list. The
- * case below holds that they are closed until then. The first case compares the exact lists, so any
- * other table without an entry fails it, and so does an entry for one of these.
- */
-const NOT_YET_REGISTERED = ['rt_stock_balance', 'rt_stock_entry', 'rt_stock_reorder'];
 const SQL_TYPE: Record<ColumnKind, string> = {
   text: 'text',
   numeric: 'numeric',
@@ -64,15 +53,9 @@ const columnsOf = (c: SqlRunner, table: string) =>
     [table],
   );
 
-describe('a record table that is not in the registry yet', () => {
-  it.each(NOT_YET_REGISTERED)('registry triggers: a type on %s is invalid_storage', (table) => {
-    expect(typedTable(table)).toBeNull();
-    const id = newId();
-    const fields = [{ id: newId(), key: 'note', type: 'text' as const, column: 'note' }];
-    const issues = schemaIssues({ types: [{ id, key: 'stock', storage: 'table', table, fields }] });
-    expect(issues.map((i) => `${i.path} ${i.code}`)).toEqual([`types.${id} invalid_storage`]);
-  });
-});
+/** A table of system rows that is no document and no line table: no guard, its grants keep it. */
+const systemRowsOnly = (t: TypedTableDef) =>
+  t.rows === 'system' && t.document === undefined && t.parent === undefined;
 
 for (const db of tenantDatabases()) {
   const run = (fn: (c: SqlRunner) => Promise<void>) => withConn('migrator', db.target, fn);
@@ -85,9 +68,7 @@ for (const db of tenantDatabases()) {
             where relnamespace = 'tenant'::regnamespace and relkind in ('r', 'p')
               and relname like 'rt\\_%'`,
         );
-        expect(rows.map((r) => r.name).sort()).toEqual(
-          [...TYPED_TABLES.map((t) => t.table), ...NOT_YET_REGISTERED].sort(),
-        );
+        expect(rows.map((r) => r.name).sort()).toEqual(TYPED_TABLES.map((t) => t.table).sort());
       }));
 
     it('registry triggers: the declared columns are those of the table, with their types', () =>
@@ -106,13 +87,22 @@ for (const db of tenantDatabases()) {
 
     it('registry triggers: a column may be left out, and a default is a value of its field', () =>
       run(async (c) => {
+        const types = [...withServicePlace(invoiceSchema()).types, ...stockSchema().types];
         const defaults: Record<string, string> = {};
         for (const table of TYPED_TABLES) {
-          for (const column of await columnsOf(c, table.table)) {
-            if (COMMON.includes(column.name)) continue;
+          const columns = (await columnsOf(c, table.table)).filter((x) => !COMMON.includes(x.name));
+          // What the database refuses a row without is what the registry marks `required`, no more
+          // and no less; an amount and its currency are one column there. The store never writes a
+          // system column of a document or a line, so on every other table none may ask for a value.
+          const asks = columns.filter((x) => x.required && x.value === null).map((x) => x.name);
+          for (const [name, column] of Object.entries(table.columns)) {
+            const asked = real(table, [name]).some((n) => asks.includes(n));
+            expect(asked, `${table.table}.${name} asks for a value`).toBe(column.required === true);
+            if (column.required) expect(systemRowsOnly(table), `${table.table}.${name}`).toBe(true);
+          }
+          if (!systemRowsOnly(table)) expect(asks, table.table).toEqual([]);
+          for (const column of columns) {
             const at = `${table.table}.${column.name}`;
-            // The store never writes a system column, so none may ask for a value.
-            expect(column.required && column.value === null, at).toBe(false);
             if (column.value === null) continue;
             const value = /^'([^']*)'::text$/.exec(column.value)?.[1] ?? column.value;
             defaults[at] = value;
@@ -120,9 +110,12 @@ for (const db of tenantDatabases()) {
             const { system, operational, default: named } = table.columns[column.name] ?? {};
             const never = column.required && !system && !operational;
             expect(named, at).toBe(never ? value : undefined);
-            const field = withServicePlace(invoiceSchema())
-              .types.find((t) => t.table === table.table)
+            const field = types
+              .find((t) => t.table === table.table)
               ?.fields.find((f) => f.column === column.name);
+            // On a table of system rows a default may also stand on a field that has no options.
+            if (systemRowsOnly(table) && field !== undefined && field.options === undefined)
+              continue;
             expect(
               field?.options?.map((o) => o.id),
               at,
@@ -134,6 +127,12 @@ for (const db of tenantDatabases()) {
           'rt_invoice.status': 'draft',
           'rt_invoice_line.service_place': 'supplier',
           'rt_invoice_line.supply': 'services',
+          'rt_stock_move.kind': 'receipt',
+          'rt_stock_move.status': 'draft',
+          'rt_stock_entry.entry_type': 'move',
+          'rt_stock_balance.on_hand': '0',
+          'rt_stock_balance.value': '0',
+          'rt_stock_balance.below_minimum': 'false',
         });
       }));
 
@@ -155,8 +154,27 @@ for (const db of tenantDatabases()) {
           const { document, parent } = table;
           expect(document && parent, table.table).toBeUndefined();
           if (!document && !parent) {
-            const flagged = [...namesWhere(table, 'system'), ...namesWhere(table, 'operational')];
-            expect(flagged, table.table).toEqual([]);
+            const system = namesWhere(table, 'system');
+            expect(namesWhere(table, 'operational'), table.table).toEqual([]);
+            if (table.rows !== 'system') {
+              expect(system, table.table).toEqual([]);
+              expect(table.history, table.table).toBeUndefined();
+              continue;
+            }
+            // Rows only the system writes, and no guard: every column is the system's, and the
+            // grants keep what is written.
+            expect(system, table.table).toEqual(real(table, Object.keys(table.columns)).sort());
+            for (const role of ['erp_client', 'erp_admin']) {
+              const [may] = await c.query<{ remove: boolean; change: boolean }>(
+                `select has_table_privilege($1, to_regclass('tenant.' || $2::text), 'DELETE') as remove,
+                        has_any_column_privilege($1, to_regclass('tenant.' || $2::text), 'UPDATE') as change`,
+                [role, table.table],
+              );
+              expect({ ...may }, `${role} on ${table.table}`).toEqual({
+                remove: false,
+                change: table.history !== false,
+              });
+            }
             continue;
           }
           const args = await guardArgs(c, table.table);
@@ -180,6 +198,29 @@ for (const db of tenantDatabases()) {
             system.length === real(table, Object.keys(table.columns)).length,
           );
         }
+      }));
+
+    it('registry triggers: the keys are the unique indexes of the live rows of the system', () =>
+      run(async (c) => {
+        const tables = TYPED_TABLES.filter((t) => t.rows === 'system');
+        const rows = await c.query<{ name: string }>(
+          `select i.indrelid::regclass::text || ' ' ||
+                  (select string_agg(coalesce(a.attname::text, '(expression)'), ',' order by k.at)
+                     from unnest(i.indkey::int2[]) with ordinality as k(num, at)
+                     left join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.num
+                    where k.at <= i.indnkeyatts) as name
+             from pg_index i
+            where i.indrelid = any ($1::regclass[]) and i.indisunique
+              and pg_get_expr(i.indpred, i.indrelid) = '(deleted_at IS NULL)'`,
+          [tables.map((t) => `tenant.${t.table}`)],
+        );
+        expect(rows.map((r) => r.name).sort()).toEqual(
+          tables
+            .flatMap((t) => (t.keys ?? []).map((k) => `tenant.${t.table} ${['tenant_id', ...k]}`))
+            .sort(),
+        );
+        // A table of rows a user writes promises none.
+        expect(TYPED_TABLES.filter((t) => t.rows !== 'system' && t.keys)).toEqual([]);
       }));
   });
 }

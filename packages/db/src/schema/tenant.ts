@@ -4129,6 +4129,129 @@ const quantity = customType<{ data: string; driverData: string }>({
   dataType: () => 'numeric(15,6)',
 });
 
+// Stock moves and their lines (part 16, migration 1601). Triggers guard both: a posted move and its
+// lines never change, but for `status`; no delete.
+export const rtStockMove = tenantSchema.table(
+  'rt_stock_move',
+  {
+    ...systemColumns,
+    kind: text('kind').notNull().default('receipt'),
+    status: text('status').notNull().default('draft'),
+    number: text('number'),
+    legalEntityId: uuid('legal_entity_id'),
+    warehouseId: uuid('warehouse_id'),
+    toWarehouseId: uuid('to_warehouse_id'),
+    moveDate: date('move_date'),
+    reason: text('reason'),
+    reference: text('reference'),
+    note: text('note'),
+    currency: text('currency'),
+    exchangeRate: rate('exchange_rate'),
+    totalValue: bigint('total_value', { mode: 'number' }),
+    totalValueCurrency: text('total_value_currency'),
+    reversesId: uuid('reverses_id'),
+    sourceTypeId: text('source_type_id'),
+    sourceId: text('source_id'),
+    postedAt: at('posted_at'),
+    postedBy: uuid('posted_by'),
+    extra: jsonb('extra').notNull().default({}),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('rt_stock_move_version_min', sql`${t.version} >= 1`),
+    check('rt_stock_move_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
+    check(
+      'rt_stock_move_kind_check',
+      sql`${t.kind} in ('receipt', 'issue', 'transfer', 'adjustment', 'count')`,
+    ),
+    check('rt_stock_move_status_check', sql`${t.status} in ('draft', 'posted', 'reversed')`),
+    check(
+      'rt_stock_move_reason_check',
+      sql`${t.reason} in ('purchase', 'sale', 'return', 'production', 'scrap', 'internal_use', 'correction', 'count', 'other')`,
+    ),
+    check('rt_stock_move_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check(
+      'rt_stock_move_total_value_pair',
+      sql`(${t.totalValue} is null) = (${t.totalValueCurrency} is null)`,
+    ),
+    index('rt_stock_move_type_idx')
+      .on(t.tenantId, t.typeId, t.id)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_stock_move_owner_idx')
+      .on(t.tenantId, t.typeId, t.ownerId)
+      .where(sql`${t.deletedAt} is null`),
+    uniqueIndex('rt_stock_move_number_key')
+      .on(t.tenantId, t.legalEntityId, t.number)
+      .where(sql`${t.number} is not null`),
+    index('rt_stock_move_warehouse_idx')
+      .on(t.tenantId, t.warehouseId, t.moveDate)
+      .where(sql`${t.deletedAt} is null`),
+    uniqueIndex('rt_stock_move_source_key')
+      .on(t.tenantId, t.sourceTypeId, t.sourceId)
+      .where(sql`${t.sourceId} is not null and ${t.reversesId} is null and ${t.deletedAt} is null`),
+    uniqueIndex('rt_stock_move_reverses_key')
+      .on(t.tenantId, t.reversesId)
+      .where(sql`${t.reversesId} is not null and ${t.deletedAt} is null`),
+    index('rt_stock_move_posted_idx')
+      .on(t.tenantId, t.postedAt, t.id)
+      .where(sql`${t.status} <> 'draft'`),
+  ],
+);
+
+export const rtStockMoveLine = tenantSchema.table(
+  'rt_stock_move_line',
+  {
+    ...systemColumns,
+    moveId: uuid('move_id'),
+    position: numeric('position'),
+    productId: uuid('product_id'),
+    quantity: quantity('quantity'),
+    countedQuantity: quantity('counted_quantity'),
+    unitCost: bigint('unit_cost', { mode: 'number' }),
+    unitCostCurrency: text('unit_cost_currency'),
+    note: text('note'),
+    unit: text('unit'),
+    expectedQuantity: quantity('expected_quantity'),
+    quantityDelta: quantity('quantity_delta'),
+    value: bigint('value', { mode: 'number' }),
+    valueCurrency: text('value_currency'),
+    sourceLineId: text('source_line_id'),
+    givenValue: bigint('given_value', { mode: 'number' }),
+    givenValueCurrency: text('given_value_currency'),
+    extra: jsonb('extra').notNull().default({}),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('rt_stock_move_line_version_min', sql`${t.version} >= 1`),
+    check('rt_stock_move_line_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
+    check('rt_stock_move_line_counted_quantity_check', sql`${t.countedQuantity} >= 0`),
+    check(
+      'rt_stock_move_line_unit_cost_pair',
+      sql`(${t.unitCost} is null) = (${t.unitCostCurrency} is null)`,
+    ),
+    check(
+      'rt_stock_move_line_value_pair',
+      sql`(${t.value} is null) = (${t.valueCurrency} is null)`,
+    ),
+    check(
+      'rt_stock_move_line_given_value_pair',
+      sql`(${t.givenValue} is null) = (${t.givenValueCurrency} is null)`,
+    ),
+    index('rt_stock_move_line_type_idx')
+      .on(t.tenantId, t.typeId, t.id)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_stock_move_line_owner_idx')
+      .on(t.tenantId, t.typeId, t.ownerId)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_stock_move_line_parent_idx')
+      .on(t.tenantId, t.moveId)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_stock_move_line_product_idx')
+      .on(t.tenantId, t.productId)
+      .where(sql`${t.deletedAt} is null`),
+  ],
+);
+
 /** The stock ledger (part 16, migration 1602): system rows; no update, no delete. */
 export const rtStockEntry = tenantSchema.table(
   'rt_stock_entry',

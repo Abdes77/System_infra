@@ -40,6 +40,7 @@ const NAMES_OWNER_ID: readonly string[] = [
   'packages/db/migrations/tenant/0004_records.sql',
   'packages/db/migrations/tenant/0251_records_v2.sql',
   'packages/db/migrations/tenant/1512_invoicing_tables.sql',
+  'packages/db/migrations/tenant/1601_inventory_moves.sql',
   'packages/db/migrations/tenant/1602_inventory_ledger.sql',
   'packages/db/migrations/tenant/1603_inventory_reorder.sql',
   'packages/db/migrations/tenant/4640_shared_screens.sql',
