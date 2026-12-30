@@ -48,7 +48,14 @@ const projects = (config as { test: { projects: Project[] } }).test.projects;
 const maxWorkers = (config as { test: { maxWorkers?: number } }).test.maxWorkers;
 const project = (name: string) => projects.find((p) => p.test.name === name)?.test;
 
+const known = new Map<string, string[]>();
+/** The projects that collect `file`; asked again for the same file by several cases. */
 function projectsOf(file: string): string[] {
+  const names = known.get(file) ?? matchingProjects(file);
+  known.set(file, names);
+  return [...names];
+}
+function matchingProjects(file: string): string[] {
   return projects
     .filter(
       ({ test }) =>
@@ -163,9 +170,10 @@ describe('the node side: shared and isolated files', () => {
     expect(shared.length).toBeGreaterThan(100);
     for (const file of shared) {
       const text = readFileSync(file, 'utf8');
-      const hooks = scanTopLevel(text)?.afterHooks.join('\n') ?? '';
-      for (const [why, re] of Object.entries(ISOLATION_PATTERNS)) {
-        if (!re.test(text)) continue;
+      const shown = Object.entries(ISOLATION_PATTERNS).filter(([, re]) => re.test(text));
+      // Reading the hooks takes the longest; most files show no pattern and need none.
+      const hooks = shown.length > 0 ? (scanTopLevel(text)?.afterHooks.join('\n') ?? '') : '';
+      for (const [why] of shown) {
         // only a reason the file undoes itself (TVSPS05a), with each of its causes undone in a
         // top-level after hook of the file; every other reason never in a shared file
         expect(nodeUndoneReasons(file), `${file}: ${why}`).toContain(why);
