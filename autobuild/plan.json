@@ -1,0 +1,1380 @@
+{
+  "version": 1,
+  "project": "erp-final-TUP2",
+  "branch": "claude/final-build-tup2-f",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYjt2vHSekhMn2ZYt3L",
+  "requirements": {
+    "Q47.201": "What an own field is: twelve types, label 1 to 80, at most 50 options, never required, unique, indexed or computed; its type never changes",
+    "Q47.202": "Tables tenant.personal_fields (4720) and tenant.personal_values (4721) with keys, indexes, protection and every list",
+    "Q47.203": "The store of own values: getMany first, then the rows of what it answered, then live fields; 16 kB a record, 20,000 records a user",
+    "Q47.204": "personal.fields.list, create, update, remove, restore and personal.values.get, set; an unusable field is listed without the name of its type",
+    "Q47.205": "The part fields: load for readable types, forget, and the sweep with lost_since, a second look and 30 days; an error never counts as lost",
+    "Q47.206": "isPersonalField is true for the caller's own live field only",
+    "Q47.207": "The canary: every way out searched for four kinds of caller, held against the router; no hidden row in the admin's log",
+    "Q47.208": "The full export contains both tables, the purge empties them, a restore brings them back, one case each",
+    "Q47.209": "usePersonalValues: no request without an own field of the type, batches of 200, never in the device copy",
+    "Q47.210": "erasePersonalOnRecord, personalOnRecord and the staff procedure personalData.export; no admin learns whether there was anything",
+    "Q47.211": "Joining T12I: its three lines in the specification of T12I while it is not in main"
+  },
+  "kpis": [
+    {
+      "id": "KUP2",
+      "name": "Nothing leaks",
+      "target": "0 marks found, at least 20 ways out, 4 kinds of caller",
+      "how": "pnpm test packages/server/test/personal/canary.test.ts",
+      "step": "TUP2S07"
+    },
+    {
+      "id": "KUP6",
+      "name": "Scale",
+      "target": "5,000 tenants, 5,000,000 rows: the statement of values.get for 200 records p95 at most 15 ms, index scans only",
+      "how": "node tools/kpi/personal.mjs --only KUP6 --gate",
+      "step": "TUP2S08"
+    },
+    {
+      "id": "KUP7",
+      "name": "The sweep, second half",
+      "target": "killed at each point, twice: 0 values deleted that were in reach in the last 30 days, 0 left over; 20,000 records of one user within one run",
+      "how": "node tools/kpi/personal.mjs --only KUP7 --gate",
+      "step": "TUP2S05"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0, with every tenant table and procedure covered",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TUP2S09"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TUP2S09"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Types, tables and the store"
+    },
+    {
+      "id": "M2",
+      "title": "The API, the sweep, and a person who is a record"
+    },
+    {
+      "id": "M3",
+      "title": "Nothing leaks; the client; scale"
+    },
+    {
+      "id": "M4",
+      "title": "Hardening, independent review, acceptance"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TUP2S01",
+      "title": "What an own field is, and its values by type",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Pure functions in one package with every signature and rule in the brief; the opus review looks for a rule repeated or a type let in. Its whole run is the one of TUP2S02.",
+      "depends_on": [],
+      "covers": [
+        "Q47.201"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs lines TUP2S01 'Rule 14:' 'Types:' 'Moved:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs shared TUP2S01",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs reviewed TUP2S01",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs cases packages/records/test/model/personal-field.test.ts 'own field=26'",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/experiments packages/server/test/share packages/records/test/model",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        ".github",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations/platform",
+        "packages/db/online",
+        "packages/db/src/personal.ts",
+        "packages/db/src/logs.ts",
+        "packages/permissions/src",
+        "packages/records/src/store",
+        "packages/jobs/src",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/personal/load.ts",
+        "packages/server/src/personal/forget.ts",
+        "packages/server/test/personal/matrix.test.ts",
+        "packages/server/test/personal/rows/types.ts",
+        "packages/server/test/personal/rows/load.ts",
+        "packages/server/test/personal/rows/tup5.ts",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "e2e",
+        "apps",
+        "packages/ui/src",
+        "packages/blocks/src",
+        "autobuild/steps/tup2-checks.mjs",
+        "autobuild/UI_DEFERRED.md",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/HUMAN_TODO.md",
+        "docs/THREAT_MODEL.md",
+        "packages/db/migrations/tenant",
+        "packages/db/src/schema",
+        "packages/db/src/tenant-tables.ts",
+        "packages/config/src",
+        "packages/server/src/personal/makers.ts",
+        "packages/server/src/personal/sweep.ts",
+        "packages/server/src/personal/batch.ts",
+        "packages/server/src/procedures",
+        "packages/server/src/assistant",
+        "packages/server-admin/src",
+        "packages/api-contract/src",
+        "packages/api-contract-admin/src",
+        "packages/runtime/src",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP2S02",
+      "title": "The two tables with every list they enter",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides what a deletion, a restore and the company's export do with own notes on customers; a table missing in one list is a leak or a loss. It closes the group of the first whole run.",
+      "depends_on": [
+        "TUP2S01"
+      ],
+      "covers": [
+        "Q47.202",
+        "Q47.208"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs lines TUP2S02 'Rule 14:' 'Export:' 'Restore:' 'Reached by:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs shared TUP2S02",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs reviewed TUP2S02",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db/test/personal-fields-table.test.ts packages/db/test/personal-values-table.test.ts packages/db/test/tenant-tables.test.ts packages/server/test/personal/world.test.ts packages/server/test/export/export-secrets.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server-admin/test/export-delete/personal-layer.test.ts 'full export=5'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/export-delete packages/server-admin/test/lifecycle/export.test.ts packages/server-admin/test/restore/swap.test.ts packages/server-admin/test/restore/other-tenants.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:contract packages/db/test/contract packages/server/test/isolation/tables.test.ts packages/server/test/isolation/whole.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        ".github",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations/platform",
+        "packages/db/online",
+        "packages/db/src/personal.ts",
+        "packages/db/src/logs.ts",
+        "packages/permissions/src",
+        "packages/records/src/store",
+        "packages/jobs/src",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/personal/load.ts",
+        "packages/server/src/personal/forget.ts",
+        "packages/server/test/personal/matrix.test.ts",
+        "packages/server/test/personal/rows/types.ts",
+        "packages/server/test/personal/rows/load.ts",
+        "packages/server/test/personal/rows/tup5.ts",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "e2e",
+        "apps",
+        "packages/ui/src",
+        "packages/blocks/src",
+        "autobuild/steps/tup2-checks.mjs",
+        "autobuild/UI_DEFERRED.md",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/HUMAN_TODO.md",
+        "docs/THREAT_MODEL.md",
+        "packages/config/src",
+        "packages/records/src",
+        "packages/server/src/personal/makers.ts",
+        "packages/server/src/personal/sweep.ts",
+        "packages/server/src/personal/batch.ts",
+        "packages/server/src/procedures",
+        "packages/server/src/assistant",
+        "packages/api-contract/src",
+        "packages/api-contract-admin/src",
+        "packages/runtime/src",
+        "tools/kpi",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP2S03",
+      "title": "The store of own fields and own values",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Every statement of a request on the two tables, the order of re-check and read, the locks and the limits; a mistake shows one person's notes to another. Reviewed on opus with faults planted in the wall.",
+      "depends_on": [
+        "TUP2S02"
+      ],
+      "covers": [
+        "Q47.203",
+        "Q47.204",
+        "Q47.206"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs lines TUP2S03 'Rule 14:' 'Refusals:' 'Limits:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs shared TUP2S03",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs reviewed TUP2S03",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs whole TUP2S02 TUP2S03",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server/test/personal/own-values.test.ts 'own values=22'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server/test/personal/own-fields.test.ts 'own fields=24'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/personal/forget.test.ts packages/records/test/model/personal-field.test.ts packages/config/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/personal-tables.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        ".github",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations/platform",
+        "packages/db/online",
+        "packages/db/src/personal.ts",
+        "packages/db/src/logs.ts",
+        "packages/permissions/src",
+        "packages/records/src/store",
+        "packages/jobs/src",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/personal/load.ts",
+        "packages/server/src/personal/forget.ts",
+        "packages/server/test/personal/matrix.test.ts",
+        "packages/server/test/personal/rows/types.ts",
+        "packages/server/test/personal/rows/load.ts",
+        "packages/server/test/personal/rows/tup5.ts",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "e2e",
+        "apps",
+        "packages/ui/src",
+        "packages/blocks/src",
+        "autobuild/steps/tup2-checks.mjs",
+        "autobuild/UI_DEFERRED.md",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/HUMAN_TODO.md",
+        "docs/THREAT_MODEL.md",
+        "packages/db/migrations/tenant",
+        "packages/db/src/schema",
+        "packages/db/src/tenant-tables.ts",
+        "packages/server/src/personal/makers.ts",
+        "packages/server/src/personal/sweep.ts",
+        "packages/server/src/personal/batch.ts",
+        "packages/server/src/procedures",
+        "packages/server/src/assistant",
+        "packages/server-admin/src",
+        "packages/api-contract/src",
+        "packages/api-contract-admin/src",
+        "packages/runtime/src",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP2S04",
+      "title": "Procedures, the part fields, the matrix and the assistant's rows",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Several packages, the first procedures of the part, a frozen clause and what the assistant may do unasked; the matrix proves it against six kinds of caller. It closes the second whole run.",
+      "depends_on": [
+        "TUP2S03"
+      ],
+      "covers": [
+        "Q47.204",
+        "Q47.205",
+        "Q47.206"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs lines TUP2S04 'Rule 14:' 'Refusals:' 'Joins:' 'Contract:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs shared TUP2S04",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs reviewed TUP2S04",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server/test/personal/own-procedures.test.ts 'own procedures=20'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server/test/personal/matrix.test.ts 'matrix other tenant:=1' 'matrix colleague:=1' 'matrix support session:=2' 'matrix preview:=3' 'matrix part off:=4' 'matrix offFor:=2' 'matrix stop:=4' 'matrix coverage:=5'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/personal packages/api-contract/test packages/server/test/assistant packages/server/test/billing-stage packages/i18n/test/i18n.test.ts tools/checks/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:contract packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/assistant-actions.mjs --only-groups=personal && node tools/checks/personal-tables.mjs && node tools/checks/frozen.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        ".github",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations/platform",
+        "packages/db/online",
+        "packages/db/src/personal.ts",
+        "packages/db/src/logs.ts",
+        "packages/permissions/src",
+        "packages/records/src/store",
+        "packages/jobs/src",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/personal/load.ts",
+        "packages/server/src/personal/forget.ts",
+        "packages/server/test/personal/matrix.test.ts",
+        "packages/server/test/personal/rows/types.ts",
+        "packages/server/test/personal/rows/load.ts",
+        "packages/server/test/personal/rows/tup5.ts",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "e2e",
+        "apps",
+        "packages/ui/src",
+        "packages/blocks/src",
+        "autobuild/steps/tup2-checks.mjs",
+        "autobuild/UI_DEFERRED.md",
+        "docs/HUMAN_TODO.md",
+        "docs/THREAT_MODEL.md",
+        "packages/db/migrations/tenant",
+        "packages/db/src/schema",
+        "packages/db/src/tenant-tables.ts",
+        "packages/config/src",
+        "packages/records/src",
+        "packages/server/src/personal/makers.ts",
+        "packages/server/src/personal/sweep.ts",
+        "packages/server/src/personal/batch.ts",
+        "packages/server-admin/src",
+        "packages/api-contract-admin/src",
+        "packages/runtime/src",
+        "tools/kpi",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP2S05",
+      "title": "The sweep of own fields and values, and KUP7's second half",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Deletes a person's notes for good by what they can reach at a moment; concurrency, kills and a tight time budget. A measure with kills at each point proves it.",
+      "depends_on": [
+        "TUP2S04"
+      ],
+      "covers": [
+        "Q47.205"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs lines TUP2S05 'Rule 14:' 'Batches:' 'KUP7:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs shared TUP2S05",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs reviewed TUP2S05",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs whole TUP2S04 TUP2S05",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server/test/personal/fields-sweep.test.ts 'fields sweep=20'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/personal/sweep.test.ts packages/server/test/personal/sweep-quiet.test.ts packages/server/test/personal/audit-quiet.test.ts packages/server/test/personal/forget.test.ts tools/kpi/test/personal-measures.test.ts tools/kpi/test/personal.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/kpi/personal.mjs --only KUP7 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/personal-tables.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        ".github",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations/platform",
+        "packages/db/online",
+        "packages/db/src/personal.ts",
+        "packages/db/src/logs.ts",
+        "packages/permissions/src",
+        "packages/records/src/store",
+        "packages/jobs/src",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/personal/load.ts",
+        "packages/server/src/personal/forget.ts",
+        "packages/server/test/personal/matrix.test.ts",
+        "packages/server/test/personal/rows/types.ts",
+        "packages/server/test/personal/rows/load.ts",
+        "packages/server/test/personal/rows/tup5.ts",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "e2e",
+        "apps",
+        "packages/ui/src",
+        "packages/blocks/src",
+        "autobuild/steps/tup2-checks.mjs",
+        "autobuild/UI_DEFERRED.md",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/HUMAN_TODO.md",
+        "docs/THREAT_MODEL.md",
+        "packages/db/migrations/tenant",
+        "packages/db/src/schema",
+        "packages/db/src/tenant-tables.ts",
+        "packages/config/src",
+        "packages/records/src",
+        "packages/server/src/personal/makers.ts",
+        "packages/server/src/personal/batch.ts",
+        "packages/server/src/procedures",
+        "packages/server/src/assistant",
+        "packages/server-admin/src",
+        "packages/api-contract/src",
+        "packages/api-contract-admin/src",
+        "packages/runtime/src",
+        "tools/checks",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP2S06",
+      "title": "A person who is a record, and what one person is given",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The only statements that go by a record and not by a user, the first importer of a maker and a staff answer with record data. It closes the third whole run.",
+      "depends_on": [
+        "TUP2S05"
+      ],
+      "covers": [
+        "Q47.210"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs lines TUP2S06 'Rule 14:' 'Makers:' 'Staff answers:' 'Exception:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs shared TUP2S06",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs reviewed TUP2S06",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server/test/personal/person.test.ts 'person=14'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server-admin/test/personal-data.test.ts 'personal data=14'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/personal/makers.test.ts tools/checks/test/personal-tables.test.ts packages/api-contract-admin/test packages/server-admin/test/gate packages/server-admin/test/overrides/no-record-data.test.ts packages/server-admin/test/tenant-access packages/server-admin/test/boundary packages/server-admin/test/coverage.test.ts packages/server-admin/test/personal-switch.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/checks/personal-tables.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        ".github",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations/platform",
+        "packages/db/online",
+        "packages/db/src/personal.ts",
+        "packages/db/src/logs.ts",
+        "packages/permissions/src",
+        "packages/records/src/store",
+        "packages/jobs/src",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/personal/load.ts",
+        "packages/server/src/personal/forget.ts",
+        "packages/server/test/personal/matrix.test.ts",
+        "packages/server/test/personal/rows/types.ts",
+        "packages/server/test/personal/rows/load.ts",
+        "packages/server/test/personal/rows/tup5.ts",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "e2e",
+        "apps",
+        "packages/ui/src",
+        "packages/blocks/src",
+        "autobuild/steps/tup2-checks.mjs",
+        "autobuild/UI_DEFERRED.md",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/HUMAN_TODO.md",
+        "docs/THREAT_MODEL.md",
+        "packages/db/migrations/tenant",
+        "packages/db/src/schema",
+        "packages/db/src/tenant-tables.ts",
+        "packages/config/src",
+        "packages/server/src/personal/sweep.ts",
+        "packages/server/src/personal/batch.ts",
+        "packages/server/src/procedures",
+        "packages/server/src/assistant",
+        "packages/api-contract/src",
+        "packages/runtime/src",
+        "tools/kpi",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP2S07",
+      "title": "The canary, and own values through export, deletion and restore",
+      "milestone": "M3",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The proof that nothing leaks is only as good as its list of ways out; it needs an agent that knows every way record data leaves the product.",
+      "depends_on": [
+        "TUP2S06"
+      ],
+      "covers": [
+        "Q47.207",
+        "Q47.208"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs lines TUP2S07 'Rule 14:' 'Ways:' 'Left out:' 'Restore:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs shared TUP2S07",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs reviewed TUP2S07",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs whole TUP2S06 TUP2S07",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server/test/personal/canary.test.ts 'canary way=24' 'canary complete:=3' 'canary log:=3' 'canary own:=2'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server-admin/test/restore/personal-values.test.ts 'own values and the workspace:=1'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/export-delete/personal-layer.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        ".github",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations/platform",
+        "packages/db/online",
+        "packages/db/src/personal.ts",
+        "packages/db/src/logs.ts",
+        "packages/permissions/src",
+        "packages/records/src/store",
+        "packages/jobs/src",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/personal/load.ts",
+        "packages/server/src/personal/forget.ts",
+        "packages/server/test/personal/matrix.test.ts",
+        "packages/server/test/personal/rows/types.ts",
+        "packages/server/test/personal/rows/load.ts",
+        "packages/server/test/personal/rows/tup5.ts",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "e2e",
+        "apps",
+        "packages/ui/src",
+        "packages/blocks/src",
+        "autobuild/steps/tup2-checks.mjs",
+        "autobuild/UI_DEFERRED.md",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/HUMAN_TODO.md",
+        "docs/THREAT_MODEL.md",
+        "packages/db/migrations/tenant",
+        "packages/db/src/schema",
+        "packages/db/src/tenant-tables.ts",
+        "packages/config/src",
+        "packages/server/src/personal/makers.ts",
+        "packages/server/src/personal/sweep.ts",
+        "packages/server/src/personal/batch.ts",
+        "packages/server/src/assistant",
+        "packages/api-contract/src",
+        "packages/api-contract-admin/src",
+        "packages/runtime/src",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP2S08",
+      "title": "Own values in the client's data layer, and KUP6",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One hook after the form of a neighbour and one measure on an existing harness, both written out in the brief; the opus review looks for what stays visible too long. It closes the fourth whole run.",
+      "depends_on": [
+        "TUP2S07"
+      ],
+      "covers": [
+        "Q47.209"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs lines TUP2S08 'Rule 14:' 'First load:' 'KUP6:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs shared TUP2S08",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs reviewed TUP2S08",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs cases packages/runtime/test/personal/values.test.tsx 'own values hook=14'",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/runtime/test/personal packages/runtime/test/timeline.test.tsx packages/runtime/test/device tools/kpi/test/personal-measures.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/kpi/personal.mjs --only KUP6 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        ".github",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations/platform",
+        "packages/db/online",
+        "packages/db/src/personal.ts",
+        "packages/db/src/logs.ts",
+        "packages/permissions/src",
+        "packages/records/src/store",
+        "packages/jobs/src",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/personal/load.ts",
+        "packages/server/src/personal/forget.ts",
+        "packages/server/test/personal/matrix.test.ts",
+        "packages/server/test/personal/rows/types.ts",
+        "packages/server/test/personal/rows/load.ts",
+        "packages/server/test/personal/rows/tup5.ts",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "e2e",
+        "apps",
+        "packages/ui/src",
+        "packages/blocks/src",
+        "autobuild/steps/tup2-checks.mjs",
+        "autobuild/UI_DEFERRED.md",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/HUMAN_TODO.md",
+        "docs/THREAT_MODEL.md",
+        "packages/db/migrations/tenant",
+        "packages/db/src/schema",
+        "packages/db/src/tenant-tables.ts",
+        "packages/config/src",
+        "packages/records/src",
+        "packages/server/src/personal/makers.ts",
+        "packages/server/src/personal/sweep.ts",
+        "packages/server/src/personal/batch.ts",
+        "packages/server/src/procedures",
+        "packages/server/src/assistant",
+        "packages/server-admin/src",
+        "packages/api-contract/src",
+        "packages/api-contract-admin/src",
+        "tools/checks",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP2S09",
+      "title": "Hardening, and the independent review of the track",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Attacks the track as a whole; its review is the one independent review of docs/REQUIREMENTS.md section 12. The track session moves that review, and nothing else, to the strongest tier (autobuild/steps/TUP2-TRACK.md), so that no other step can climb to it.",
+      "depends_on": [
+        "TUP2S08"
+      ],
+      "covers": [
+        "Q47.202",
+        "Q47.203",
+        "Q47.204",
+        "Q47.205",
+        "Q47.206",
+        "Q47.207",
+        "Q47.210"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs lines TUP2S09 'Rule 14:' 'Attacks:' 'Export:' 'Range:' 'For the chain session:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs shared TUP2S09",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs reviewed TUP2S09",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs whole TUP2S08 TUP2S09",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server/test/personal/fields-attacks.test.ts 'own fields attack=20'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/personal packages/records/test/model packages/db/test/personal-fields-table.test.ts packages/db/test/personal-values-table.test.ts packages/server-admin/test/personal-data.test.ts packages/runtime/test/personal tools/checks/test/personal-tables.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/kpi/personal.mjs --only KUP6,KUP7 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        ".github",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations/platform",
+        "packages/db/online",
+        "packages/db/src/personal.ts",
+        "packages/db/src/logs.ts",
+        "packages/permissions/src",
+        "packages/records/src/store",
+        "packages/jobs/src",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/personal/load.ts",
+        "packages/server/src/personal/forget.ts",
+        "packages/server/test/personal/matrix.test.ts",
+        "packages/server/test/personal/rows/types.ts",
+        "packages/server/test/personal/rows/load.ts",
+        "packages/server/test/personal/rows/tup5.ts",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "e2e",
+        "apps",
+        "packages/ui/src",
+        "packages/blocks/src",
+        "autobuild/steps/tup2-checks.mjs",
+        "autobuild/UI_DEFERRED.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUP2S10",
+      "title": "Acceptance: documents, readings, and what T12I is owed",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "opus",
+      "effort": "high",
+      "why": "Writes no product code, but its sentences tell a company and the track that erases persons what holds; opus compares them with the code, and a second agent does so again. The whole run and the browser suite on its commit close the track.",
+      "depends_on": [
+        "TUP2S09"
+      ],
+      "covers": [
+        "Q47.211",
+        "Q47.208"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs lines TUP2S10 'K1 seconds:' 'K3, K5, K7:' 'Frozen files:' 'Deleted files:' 'Deploy:' 'For the chain session:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs shared TUP2S10",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs reviewed TUP2S10",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs whole TUP2S10 TUP2S10",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs docs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs reviewed --control TUP2S01 TUP2S02 TUP2S03 TUP2S04 TUP2S05 TUP2S06 TUP2S07 TUP2S08 TUP2S09",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs owed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs readings KUP6 KUP7",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for k in KUP2 KUP6 KUP7 K1 K2; do grep -qE \"^[|] 20[0-9-]+ [|] TUP2S10 [|] $k [|].*target met\" docs/KPI_LOG.md || { echo \"docs/KPI_LOG.md has no met reading of TUP2S10 for $k\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/personal",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm rehearse:restore",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "tools/verify.mjs",
+        "tools/perf",
+        "tools/rehearse",
+        ".github",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations/platform",
+        "packages/db/online",
+        "packages/db/src/personal.ts",
+        "packages/db/src/logs.ts",
+        "packages/permissions/src",
+        "packages/records/src/store",
+        "packages/jobs/src",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/personal/load.ts",
+        "packages/server/src/personal/forget.ts",
+        "packages/server/test/personal/matrix.test.ts",
+        "packages/server/test/personal/rows/types.ts",
+        "packages/server/test/personal/rows/load.ts",
+        "packages/server/test/personal/rows/tup5.ts",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "e2e",
+        "apps",
+        "packages/ui/src",
+        "packages/blocks/src",
+        "autobuild/steps/tup2-checks.mjs",
+        "autobuild/UI_DEFERRED.md",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations/tenant",
+        "packages/db/src/schema",
+        "packages/db/src/tenant-tables.ts",
+        "packages/config/src",
+        "packages/records/src",
+        "packages/server/src/personal/makers.ts",
+        "packages/server/src/personal/sweep.ts",
+        "packages/server/src/personal/batch.ts",
+        "packages/server/src/procedures",
+        "packages/server/src/assistant",
+        "packages/server-admin/src",
+        "packages/api-contract/src",
+        "packages/api-contract-admin/src",
+        "packages/runtime/src",
+        "tools/checks",
+        "tools/kpi"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    }
+  ]
+}
