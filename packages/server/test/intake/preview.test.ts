@@ -12,7 +12,7 @@ import { closeConnections, grantTenantFeature } from '@erp/db/testing';
 import { type IntakePlan, loadOrder, type PlanField, type Transform } from '@erp/intake';
 import type { JobResult } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
-import { setUserRoles } from '@erp/permissions/server';
+import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { ensureDefaultEntity } from '@erp/records/entities';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INVOICE_IDS } from '../../../records/test/documents/support.ts';
@@ -29,7 +29,7 @@ import {
 } from '../../src/jobs/intake-preview.ts';
 import { registerRecordsImportJob } from '../../src/jobs/records-import.ts';
 import { recipientAccess } from '../../src/notifications/recipient.ts';
-import { IMPORT_MAX_BYTES } from '../../src/procedures/csv-import.ts';
+import { IMPORT_MAX_BYTES, rowErrors } from '../../src/procedures/csv-import.ts';
 import { seedTenant } from '../../src/testing.ts';
 import { contextOf } from '../files/jobs-support.ts';
 import { invoiceWorkspace } from '../finance/invoice-template.ts';
@@ -46,7 +46,7 @@ afterAll(async () => {
 
 // ---------- the workspace ----------
 
-const [FIRM, PERSON, BILL] = [newId(), newId(), newId()];
+const [FIRM, PERSON, BILL, VISIT] = [newId(), newId(), newId(), newId()];
 /** One field of money more than a table's sums are made of. */
 const AMOUNTS = Array.from({ length: 11 }, (_, i) => `x_m${i}`);
 const options = ['won', 'lost'].map((id) => ({ id, label: { en: id } }));
@@ -68,6 +68,13 @@ const FIELDS: Record<string, Record<string, object>> = {
     x_firm: { type: 'reference', targetTypeId: FIRM },
   },
   [BILL]: Object.fromEntries(AMOUNTS.map((key) => [key, { type: 'money' }])),
+  // A default reads what was sent, never another default.
+  [VISIT]: {
+    x_base: { type: 'number', defaultValue: { formula: '5' } },
+    x_need: { type: 'number', required: true, defaultValue: { formula: 'x_base' } },
+    x_contact: { type: 'text' },
+    x_mail: { type: 'email', defaultValue: { formula: 'x_contact' } },
+  },
 };
 const FIELD_IDS = Object.fromEntries(
   Object.entries(FIELDS).map(([type, fields]) => [
@@ -78,7 +85,7 @@ const FIELD_IDS = Object.fromEntries(
 
 const yes = { allow: true };
 const ALL = { read: yes, create: yes, update: yes, delete: yes };
-/** What a role may do with people, and with firms. */
+/** What a role may do with people, with firms, and with visits when it is not as with firms. */
 const ROLES = {
   all: [ALL, ALL],
   /** Makes people it cannot read. */
@@ -89,7 +96,10 @@ const ROLES = {
     { read: yes, create: yes },
   ],
   reader: [{ read: yes }, { read: yes }],
-} satisfies Record<string, [object, object]>;
+  /** May not write a field that has a default; of `needless` it is a required one. */
+  mailless: [ALL, ALL, { ...ALL, fields: { [FIELD_IDS[VISIT]?.x_mail as string]: 'readonly' } }],
+  needless: [ALL, ALL, { ...ALL, fields: { [FIELD_IDS[VISIT]?.x_need as string]: 'readonly' } }],
+} satisfies Record<string, [object, object, object?]>;
 type RoleName = keyof typeof ROLES;
 const ROLE_IDS = Object.fromEntries(Object.keys(ROLES).map((key) => [key, newId()])) as Record<
   RoleName,
@@ -101,10 +111,12 @@ const docOf = (parent: object = {}, rev = 1) =>
   ({
     schemaVersion: 1,
     objects: [
-      ...Object.entries({ x_firm: FIRM, x_person: PERSON, x_bill: BILL }).map(([key, id]) => ({
-        ...{ id, kind: 'record_type', key, rev: 1 },
-        body: { name: en(key), pluralName: en(key), storage: 'json' },
-      })),
+      ...Object.entries({ x_firm: FIRM, x_person: PERSON, x_bill: BILL, x_visit: VISIT }).map(
+        ([key, id]) => ({
+          ...{ id, kind: 'record_type', key, rev: 1 },
+          body: { name: en(key), pluralName: en(key), storage: 'json' },
+        }),
+      ),
       ...Object.entries(FIELDS).flatMap(([typeId, fields]) =>
         Object.entries(fields).map(([key, body], i) => ({
           ...{ id: FIELD_IDS[typeId]?.[key], kind: 'field', key },
@@ -115,7 +127,7 @@ const docOf = (parent: object = {}, rev = 1) =>
           },
         })),
       ),
-      ...Object.entries(ROLES).map(([key, [people, firms]]) => ({
+      ...Object.entries<[object, object, object?]>(ROLES).map(([key, [people, firms, visits]]) => ({
         ...{ id: ROLE_IDS[key as RoleName], kind: 'role', key: `x_${key}`, rev: 1 },
         body: {
           name: en(key),
@@ -124,6 +136,7 @@ const docOf = (parent: object = {}, rev = 1) =>
             [PERSON]: { fields: {}, ...people },
             [FIRM]: { fields: {}, ...firms },
             [BILL]: { fields: {}, ...firms },
+            [VISIT]: { fields: {}, ...(visits ?? firms) },
           },
         },
       })),
@@ -162,7 +175,10 @@ beforeAll(async () => {
 beforeEach(() => giveRole('all'));
 
 const storeOf = async (userId: string, w = ws) => {
-  const found = await recipientAccess(w.db, w.tenantId, userId, 'preview-test');
+  // The roles of this moment, as the jobs read them.
+  const found = await recipientAccess(w.db, w.tenantId, userId, 'preview-test', null, {
+    roles: createRoleCache(),
+  });
   if (!found) throw new Error('no member');
   return found.access.store;
 };
@@ -901,6 +917,75 @@ describe('the rights of the person', () => {
     expect(await runOf(second)).toMatchObject({ state: 'failed', error: 'plan_refused' });
     expect(await previewOf(projectId)).toBeNull();
   });
+});
+
+// ---------- defaults ----------
+
+describe('the defaults of a new row', () => {
+  const NUMBER: Transform = { kind: 'number', decimal: '.' };
+  const VISITS = object('visits', 'x_visit', [
+    field('x_base', 'Base', NUMBER),
+    field('x_contact', 'Contact'),
+  ]);
+  const ROWS = [
+    ['1', '3', 'ann@example.test'],
+    // No base: its default is no value the default of the required field could read.
+    ['2', '', 'bob@example.test'],
+    // What the default makes of this contact is no address.
+    ['3', '3', 'by phone'],
+  ];
+  /** What the store says when the person makes a record of each row, in the words of `told`. */
+  const stored = async (): Promise<string[]> => {
+    const store = await storeOf(ws.me);
+    const ids = FIELD_IDS[VISIT] ?? {};
+    const keyOf = new Map(Object.entries(ids).map(([key, id]) => [id, key]));
+    const said: string[] = [];
+    for (const [key, base, contact] of ROWS) {
+      const values = {
+        ...(base !== '' && { [ids.x_base as string]: Number(base) }),
+        [ids.x_contact as string]: contact,
+      };
+      const line = await store.create(VISIT, { values }).then(
+        () => `${key} create`,
+        (error: unknown) => {
+          const errors = rowErrors(error, keyOf);
+          const issues = errors.map(({ field: of, message }) => `${of ?? ''}:${message}`);
+          return [key, 'skip', errors[0]?.message, ...issues].join(' ');
+        },
+      );
+      said.push(line);
+    }
+    return said;
+  };
+
+  it.each<[RoleName, string[]]>([
+    [
+      'all',
+      [
+        '1 create',
+        '2 skip required x_need:required',
+        '3 skip invalid_format x_mail:invalid_format',
+      ],
+    ],
+    [
+      'mailless',
+      [
+        '1 create',
+        '2 skip required x_need:required',
+        '3 skip invalid_format x_mail:invalid_format',
+      ],
+    ],
+    ['needless', ['1', '2', '3'].map((key) => `${key} skip forbidden :forbidden`)],
+  ])(
+    'are judged as the store gives them, also where the person may not write: %s',
+    async (role, says) => {
+      const projectId = await project([VISITS], { visits: [['Id', 'Base', 'Contact'], ...ROWS] });
+      await giveRole(role);
+      await preview(projectId);
+      expect(await told(projectId, 'visits')).toEqual(says);
+      expect(await stored()).toEqual(says);
+    },
+  );
 });
 
 // ---------- documents and legal entities ----------

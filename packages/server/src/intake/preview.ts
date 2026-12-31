@@ -434,11 +434,11 @@ async function refusalsOf(
       return done === 'updated' ? [] : [{ field: '', code: 'record_gone' }];
     }
     if (how.pass === 1) {
-      // The store gives the defaults before it asks what is required; the dry check does not.
-      const given = (dry.defaults?.(values) ?? values) as typeof values;
-      await writeRow(store, def, 'create', { id, values: given }, { dry });
+      // As the row is handed over: the dry check gives the defaults itself, once, as the store does.
+      await writeRow(store, def, 'create', { id, values }, { dry });
     } else {
       // Pass 1 will have made the record by then: `writeRow` would not find it and judge a create.
+      // An update gets no defaults, and no plan fills a legal entity: there is no context to give.
       dryCheck(def, dry.rule, dry.locked, true, id, values);
     }
     return [];
