@@ -393,7 +393,7 @@ explains each one in one line. Make each secret fresh, for example with
       `STRIPE_WEBHOOK_SECRET`; without it every webhook is refused.
    4. Billing portal: Settings, Billing, Customer portal: allow updating the payment
       method and leave "Invoice history" on (the button "Open the payment page" on `/billing` opens
-      it). Leave switching plans and cancelling off (a customer who wants to stop asks us). Changing the quantity (the seats) there goes past our own
+      it). Leave switching plans and cancelling off (a customer who wants to stop does it on `/billing`: there the last paid day is shown and kept right). Changing the quantity (the seats) there goes past our own
       checks: what the customer sets is taken over as it is, also outside the seats a plan allows or
       below the number of members, and is not in the workspace's audit log. So leave it off for every plan
       that has the feature `billing.self_service`: there the customer changes seats on `/billing`. For
@@ -2121,6 +2121,64 @@ Nothing here is needed to start any app; without the two variables a hosted app 
    - Confirm: every case passes; the four `KAS13` lines and the date are recorded in `docs/BUILD_REPORT.md`.
 12.TAS3-4 (**Claude**, after 12.TAS3-1) **Read the prices in the account**, write them into `docs/plan/COSTS.md`, then set `voice.seconds_month` per plan (part 42). Until then the feature stays in no plan.
    - Confirm: `docs/plan/COSTS.md` has the price of listening and of speaking, and every plan that gets `assistant.voice` has a value for `voice.seconds_month`.
+
+## A customer cancels (track TUI26)
+
+12.TUI26-1 (**Claude**, the conversation that leads going online; Stripe TEST mode only; before the release that
+   holds TUI26) **Try whether Stripe takes an end on a subscription that is `unpaid`.** The code relies on it and
+   only our stand-in has answered so far. No real card, no live key.
+   What the code asks (`setSubscriptionEnd`, `packages/server/src/billing/stripe.ts`), always
+   `POST /v1/subscriptions/<id>` with an `Idempotency-Key`:
+
+   | Name | Parameters | When |
+   | --- | --- | --- |
+   | A | `cancel_at=<seconds>`, `proration_behavior=none` | the older `unpaid` one, to a day after its own current period |
+   | B | `cancel_at_period_end=true` | the same one, when its own period ends late enough; and every running one a customer cancels |
+   | C | `cancel_at=<another day>`, `proration_behavior=none` | an end of A or B is moved |
+   | D | `cancel_at=` (empty) | an end of A or C is taken back |
+   | E | `cancel_at_period_end=false` | an end of B is taken back |
+
+   Prepare:
+   1. In the test account choose what production uses for failed payments: when all retries fail, mark the
+      subscription as unpaid (Settings, Billing, failed payments).
+   2. Make a test clock, a customer on it with a test card that can be attached but is declined when charged, and
+      a monthly subscription U whose first period is free or paid, so that the renewal is what fails. Move the clock
+      past the renewal and all retries, until U is `unpaid` with an open invoice. Note the amount of that invoice.
+   3. Give the same customer a second subscription P with a card that works, `active`, whose period ends later.
+
+   Try, and read the subscription and its invoices back after each:
+   1. A on U, one hour after the end of P's period. **Good:** 200, `cancel_at` is that day, U is still `unpaid`, its
+      invoice is still open with the same amount, and there is no new invoice, invoice item or credit. **Bad:** an
+      error 4xx; U becomes `active` or `canceled` at once; the invoice is voided or changed; something is prorated.
+   2. C on U, 30 days later than before. Good and bad as in 1; only the day moves.
+   3. D on U. **Good:** 200, `cancel_at` is null, the rest as before.
+   4. B on U, then C on U (from "with its period" to a day of its own), then D. **Good:** after C `cancel_at` is the
+      day and `cancel_at_period_end` is false. **Bad:** an error because both fields are named or one was set. Then B
+      and E on U.
+   5. A on U again; move the clock past that day. **Good:** U is `canceled` with `ended_at` on that day,
+      `customer.subscription.deleted` comes, its invoice is still owed, nothing new is charged. Note what became of the
+      open invoice: open, void or uncollectible.
+   6. On P: B, then E, then B, and the clock past its period. **Good:** `canceled` at the end of the period, no further
+      invoice.
+   7. A repeated with the same idempotency key: the same answer, and the header `idempotent-replayed: true`.
+
+   What the code does when the answer is bad:
+   - **A, B or C refused on U:** the customer's cancellation is done all the same, and nobody is shut or charged by
+     it. The wish stays on record (`platform.billing_end_wishes`), staff get the alert `billing_end_refused`, and it
+     is asked for again. Until U has an end, whoever pays the old debt can be charged for U again each period. So a
+     steady refusal is no danger to data or access, but staff would have to end such subscriptions by hand:
+     **report it to the track before the release**; the code then needs another way to end U.
+   - **D or E refused on U:** U would end although the customer goes on, and its debt would no longer be held. Staff
+     get the same alert and take the end back by hand the same day.
+   - **B refused on P:** the customer reads that it did not work, and nothing is stored as cancelled. That stops the
+     release.
+   - **U changes its state, or an invoice is voided or prorated:** that stops the release; the track repairs it.
+   - Confirm: a table with the seven answers (status, `cancel_at`, `cancel_at_period_end`, `ended_at`, the invoice's
+     state) in the release's report, without ids of the account.
+   - In the same sitting, for track TOF2: a change of the **number of seats** on a subscription whose price is
+     **archived**: `items[0][id]` and `items[0][quantity]`, without `price`, with the preview of the invoice first. **Good:**
+     200 and the old price stays. **Bad:** an error about an inactive price. TOF2's own notes say what its code sends
+     and does (`docs/DECISIONS.md`, TOF2S01).
 
 ## Part 43: tests with real visitors and companies
 
