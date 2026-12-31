@@ -283,10 +283,14 @@ export async function conversationItems(
  * messages only is refused nothing.
  */
 export async function hidesText(store: RecordStore, b: InboxBindings): Promise<boolean> {
-  const { typeId, fields } = b.inbox_message;
+  return hidesField(store, b.inbox_message.typeId, b.inbox_message.fields.body);
+}
+
+/** `hidesText` for the field `fieldId` of `typeId`. */
+async function hidesField(store: RecordStore, typeId: string, fieldId: string): Promise<boolean> {
   const filter = expr({
     op: 'and',
-    args: [eq('id', newId()), { op: 'empty', arg: { field: fields.body } }],
+    args: [eq('id', newId()), { op: 'empty', arg: { field: fieldId } }],
   });
   try {
     await store.list({ typeId, filter, limit: 1 });
@@ -897,18 +901,15 @@ function meetsFilter(
   return true;
 }
 
-/** The order of both lists of leads. */
-const byLastMessage = (b: InboxBindings): NonNullable<ListQuery['sort']> => [
-  { field: b.lead.fields.last_message_at, dir: 'desc' },
-];
-
 /**
  * `inbox.leads.list` (design 13 L4): the leads the caller may read, by `last_message_at` desc,
  * through `store.list`; with `unreadOnly` a keyset page over `inbox_lead_state` whose ids go
  * through `store.getMany` (order kept, unreadable leads and those the filter does not meet
  * dropped, so the page may be short). With a lead binding, leads merged into another one are left
  * out (TINB4S04). To a caller who may not see the status the store refuses a filter on it: they get
- * the list without that filter, less the leads the inbox itself knows to be merged.
+ * the list without that filter, less the leads the inbox itself knows to be merged. Both pages are
+ * sorted by `last_message_at`: a caller from whom it is hidden, or who may read no lead, gets the
+ * store's own refusal of the plain list for either.
  */
 export async function listLeads(
   db: TenantDb,
@@ -918,12 +919,17 @@ export async function listLeads(
 ): Promise<Page<LeadItem>> {
   const limit = Math.min(Math.max(1, input.limit ?? LEADS_LIMIT_MAX), LEADS_LIMIT_MAX);
   const merged = await mergedStatusOf(db, b.lead.typeId);
-  if (input.filter?.unreadOnly === true) return unreadLeads(db, store, b, input, limit, merged);
+  if (
+    input.filter?.unreadOnly === true &&
+    !(await hidesField(store, b.lead.typeId, b.lead.fields.last_message_at))
+  ) {
+    return unreadLeads(db, store, b, input, limit, merged);
+  }
   const pageOf = (status: MergedStatus) => {
     const filter = leadFilter(b, input.filter, status);
     const query: ListQuery = {
       typeId: b.lead.typeId,
-      sort: byLastMessage(b),
+      sort: [{ field: b.lead.fields.last_message_at, dir: 'desc' }],
       limit,
       ...(filter ? { filter: expr(filter) } : {}),
       ...(input.cursor !== undefined ? { cursor: input.cursor } : {}),
@@ -990,8 +996,7 @@ async function unreadStates(
 /**
  * The `unreadOnly` page (`scanReturned`): the lead ids of the state rows are re-checked by
  * `store.getMany`, which drops the leads the caller may not read and removes hidden fields. It is
- * sorted by the record's `last_message_at`, as the list of every lead is, so the store is asked that
- * list's question first, for an id no lead has, and what it refuses there is refused here.
+ * sorted by the record's `last_message_at`: only for a caller from whom that is not hidden (`listLeads`).
  */
 async function unreadLeads(
   db: TenantDb,
@@ -1002,12 +1007,6 @@ async function unreadLeads(
   merged: MergedStatus,
 ): Promise<Page<LeadItem>> {
   const typeId = b.lead.typeId;
-  await store.list({
-    typeId,
-    filter: expr(eq('id', newId())),
-    sort: byLastMessage(b),
-    limit: 1,
-  });
   const page = await scanReturned({
     list: 'u',
     cursor: input.cursor,

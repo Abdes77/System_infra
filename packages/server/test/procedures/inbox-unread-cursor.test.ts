@@ -26,14 +26,19 @@ const role = (key: string, lead: Record<string, unknown>) =>
     },
   }) as unknown as ConfigObject;
 const READS = role('x_cursor_reads', {});
+const CHANNELS = objectOf('field', 'channels', LEAD).id;
 const NO_TIME = role('x_cursor_no_time', { fields: { [LAST_MESSAGE_AT]: 'hidden' } });
+const NO_TIME_NOR_CHANNELS = role('x_cursor_no_channels', {
+  fields: { [LAST_MESSAGE_AT]: 'hidden', [CHANNELS]: 'hidden' },
+});
+const NO_LEAD = role('x_cursor_no_lead', { read: { allow: false } });
 
 const actor = { userId: null, staffId: null, requestId: 'inbox-unread-cursor-test' };
 const app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
 let ws: Workspace;
 
 beforeAll(async () => {
-  ws = await crmWorkspace('standard', [READS, NO_TIME]);
+  ws = await crmWorkspace('standard', [READS, NO_TIME, NO_TIME_NOR_CHANNELS, NO_LEAD]);
   const { tenantId, db } = ws;
   await grantFeatures(tenantId, ['inbox.core']);
   const schema = await publishedSchema(tenantId);
@@ -81,13 +86,18 @@ it('pages the unread leads to who may sort by the time of the last message', asy
 it('F-TINB4-12: a member from whom that time is hidden is refused the unread leads as every lead', async () => {
   await as(READS);
   const { nextCursor } = (await page()).data;
-  await as(NO_TIME);
-  const plain = await list({ limit: 1 });
-  expect(plain.status).toBe(422);
-  const none = Buffer.from(JSON.stringify({ v: 1, u: 1, id: newId() })).toString('base64url');
-  for (const cursor of [undefined, String(nextCursor), none]) {
-    const refused = await page(cursor);
-    expect(refused.status).toBe(plain.status);
-    expect(refused.data).toEqual(plain.data);
-  }
+  for (const held of [NO_TIME, NO_TIME_NOR_CHANNELS, NO_LEAD]) await sameRefusal(held, nextCursor);
 });
+
+async function sameRefusal(held: ConfigObject, nextCursor: string | null) {
+  await as(held);
+  const none = Buffer.from(JSON.stringify({ v: 1, u: 1, id: newId() })).toString('base64url');
+  for (const filter of [{}, { channel: 'test' }]) {
+    const plain = await list({ filter, limit: 1 });
+    expect(plain.status).toBe(held === NO_LEAD ? 403 : 422);
+    for (const cursor of [undefined, String(nextCursor), none]) {
+      const refused = await list({ filter: { ...filter, unreadOnly: true }, limit: 1, cursor });
+      expect(refused).toEqual(plain);
+    }
+  }
+}

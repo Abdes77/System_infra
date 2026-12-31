@@ -1,6 +1,7 @@
 // To whom `inbox.leads.list` says when a customer last wrote (TINB4S09, F-TINB4-S08j-1). The time is
 // kept beside the lead's record, so no field rule covers it: it goes with the record's own time of the
-// last message and with the messages, and is null, "not told", for a member from whom either is hidden.
+// last message and with the messages, and is null, "not told", for a member from whom the messages are
+// hidden; one from whom the time of the last message is hidden gets no list sorted by it.
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';

@@ -17286,8 +17286,8 @@ is given, the AI's next answer is not taken for its first.
 
 **What members with few rights are told.** `unconfirmed` of `assessment.get` is null ("not told") for a caller who
 may read no message or from whom their text is hidden. `lastInboundAt` of `inbox.leads.list` is null for a caller
-from whom `last_message_at` or the message text is hidden, and the cursor of the unread leads names no time to
-them.
+from whom the message text is hidden. A caller from whom `last_message_at` is hidden gets no list of leads, the
+unread ones neither: both are sorted by it, and the store refuses that.
 
 **Files from outside and the storage limit** (TINB4S08g, `inbox/storage.ts`). An attachment of a message and a
 website visitor's upload stop at the storage limit (`storageLeft`, the limits with the billing state applied). A
