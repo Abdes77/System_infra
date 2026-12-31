@@ -472,7 +472,9 @@ function focusBack(place: EntryPlace, root: Element | null) {
   }
   const again =
     root?.querySelector<HTMLElement>(`[data-entry-key="${place.entry.key}"]`) ??
-    root?.querySelector<HTMLElement>(`[role="gridcell"][data-day="${place.day}"]`);
+    root?.querySelector<HTMLElement>(`[role="gridcell"][data-day="${place.day}"]`) ??
+    // The agenda has no days of its own to go to.
+    root?.querySelector<HTMLElement>('[data-slot="calendar-today"]');
   again?.focus();
 }
 
@@ -547,8 +549,23 @@ function Body(props: BodyProps) {
       : t('movedTime', { title, date: fmt.full(at.day), time: fmt.time(at.minutes) });
   };
 
-  /** Saves the move of an entry to a place, with the version it was loaded with. */
-  const save = (entry: CalendarEntry, target: DropTarget) => {
+  /**
+   * A refused move: the rows put the entry back, and the button that has the focus at the new place
+   * goes with it. They may have done so already, or do it in a moment.
+   */
+  const followBack = (asked: EntryPlace) => {
+    movedRef.current = null;
+    const at = document.activeElement;
+    if (at === document.body) focusBack(asked, rootRef.current);
+    else if (at instanceof HTMLElement && at.dataset.entryKey === asked.entry.key)
+      movedRef.current = { ...asked, anchor: at };
+  };
+
+  /**
+   * Saves the move of an entry to a place, with the version it was loaded with. `asked` is where
+   * "Move to…" was asked for: the focus goes along with the entry, there and back.
+   */
+  const save = (entry: CalendarEntry, target: DropTarget, asked?: EntryPlace) => {
     const source = bySource.get(entry.source);
     const from = loaded.find((l) => l.source.index === entry.source);
     if (!source || !from || !movableSources.has(entry.source)) return;
@@ -559,10 +576,12 @@ function Body(props: BodyProps) {
     setMessage('');
     setAnnouncement('');
     setBusyKey(entry.key, true);
+    movedRef.current = asked ?? null;
     updateRecord(entry.typeId, entry.id, entry.version, patch)
       .then(
         () => setAnnouncement(movedText(entry, moved.start)),
         (error: BlockDataError | undefined) => {
+          if (asked) followBack(asked);
           if (error?.code === 'CONFLICT') {
             setMessage(t('conflict', { title: titleOf(entry) }));
             from.refetch();
@@ -732,10 +751,7 @@ function Body(props: BodyProps) {
           entry={dialog.entry}
           title={titleOf(dialog.entry)}
           timeZone={fmt.timeZone}
-          onMove={(target) => {
-            movedRef.current = dialog;
-            save(dialog.entry, target);
-          }}
+          onMove={(target) => save(dialog.entry, target, dialog)}
           onClose={() => setDialog(null)}
           onClosed={() => focusBack(dialog, rootRef.current)}
         />

@@ -276,7 +276,8 @@ describe('the actions', () => {
       }
     }
     expect(Object.keys(first).length).toBeGreaterThan(15);
-    expect(Object.entries(first).filter(([, t]) => t === 'reference' || t === 'user')).toEqual([]);
+    const opens = ['reference', 'user', 'orgUnit'];
+    expect(Object.entries(first).filter(([, t]) => opens.includes(t))).toEqual([]);
   });
 });
 

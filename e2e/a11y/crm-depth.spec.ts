@@ -344,31 +344,39 @@ test('sales: a call logged from a deal; a quote with lines, total and PDF; no am
 
     /** Three acts, and the call stands in "Latest activity" of a page that was never loaded anew. */
     const logCall = async () => {
-      let acts = 0;
-      const act = async (what: Promise<void>) => {
-        acts += 1;
-        await what;
-      };
       await goTo(desk, crm.path('deal_detail', { item: deal.id }));
       const add = slot(inPage(desk), 'timeline-add').locator('button');
       await expect(add).toHaveCount(3);
+      // The page itself counts what is done on it: each press, and each field that is typed in. A page
+      // loaded anew would have lost the count.
       await desk.evaluate(() => {
-        (window as unknown as { walkMark: string }).walkMark = 'kept';
+        const acts: string[] = [];
+        (window as unknown as { acts: string[] }).acts = acts;
+        const typedIn = new Set<EventTarget | null>();
+        const note = (what: string) => () => void acts.push(what);
+        window.addEventListener('click', note('press'), true);
+        window.addEventListener('keydown', note('key'), true);
+        window.addEventListener(
+          'input',
+          (e) => {
+            if (!typedIn.has(e.target)) acts.push('type');
+            typedIn.add(e.target);
+          },
+          true,
+        );
       });
-      await act(add.first().click());
+      await add.first().click();
       await expectFilled(desk, 'interaction');
       await scanDesk(desk, 'new interaction');
-      await act(
-        crm.fieldIn(inDrawer(desk), 'interaction', 'subject').locator('input').fill(subject),
-      );
-      await act(press(submit(desk)));
+      await crm.fieldIn(inDrawer(desk), 'interaction', 'subject').locator('input').fill(subject);
+      await press(submit(desk));
       // The deal stands in the drawer now, and once that is closed on the page behind it.
       await expect(callIn(inDrawer(desk))).toBeVisible();
+      const acts = () => desk.evaluate(() => (window as unknown as { acts?: string[] }).acts);
+      expect(await acts(), 'acts to log a call').toEqual(['press', 'type', 'press']);
       await closeDrawer(desk);
       await expect(callIn(inPage(desk))).toBeVisible();
-      expect(acts, 'acts to log a call').toBe(3);
-      const mark = await desk.evaluate(() => (window as unknown as { walkMark: string }).walkMark);
-      expect(mark, 'the page was not loaded anew').toBe('kept');
+      expect(await acts(), 'the page was not loaded anew').toEqual(expect.arrayContaining(['key']));
       const [call] = await crm.where('interaction', 'subject', subject);
       expect(call?.values[crm.field('interaction', 'kind')]).toBe('call');
       return call as Row;
