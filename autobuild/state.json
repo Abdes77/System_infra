@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "d8ca748b3be68b247e96a381d4f66dbab043b3e5",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-31T15:27:13Z"
   },
   "steps": {
@@ -264,9 +264,9 @@
     "TS6BS15a",
     "TS6BS16a"
   ],
-  "watchdog": "trig_01TTAQrjWEbRjotyw3o7k2kv",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T21:49:45Z",
-  "taken_over_at": "2026-12-31T15:27:10Z",
+  "taken_over_at": "2026-12-31T16:53:19Z",
   "last_failure": {
     "id": "TS6BS15a",
     "phase": "build",
