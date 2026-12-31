@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-22T21:49:43Z",
-  "runner": "016VpDmp4CZjarB4QvfcVe9H",
-  "lean": true,
+  "runner": "016RdqYjmPKA3KdjrVDFRJyR",
+  "lean": false,
   "current": {
     "id": "TS6BS15a",
     "phase": "build",
     "attempt": 1,
     "base": "2c493a88059448bbbf72ff16a14f2c90153d21d6",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-30T17:22:14Z"
   },
   "steps": {
@@ -263,9 +263,9 @@
     "TS6BS15a",
     "TS6BS16a"
   ],
-  "watchdog": "trig_01ETatC7oaAka9Kx1CdorHN3",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T21:49:45Z",
-  "taken_over_at": "2026-12-29T12:18:06Z",
+  "taken_over_at": "2026-12-31T13:20:11Z",
   "last_failure": {
     "id": "TS6BS15",
     "phase": "build",
