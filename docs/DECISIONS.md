@@ -19446,3 +19446,6 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TUI04S16b: in the dialog of a secret only the text scrolls and "I have copied it" stays below it, because it is the one way out and lay below the fold at both widths.
 - TUI04S16b: the workflow screens say "email" and "connected system" like Settings, and "may do all of this can publish it" without "himself"; a phone card of a workflow without problems shows no "None".
 - TUI04S16b: the badge of an approval stays at the end of the title's row, where the settings pages' shared frame puts what stands beside a title; a second head for one page would be a copy.
+- TUI04S16b review: the editor's drawer has the white ground, the 18 px title, the semibold labels and the foot in line with the fields that the mock-up of a form and the app's `FormDrawer` have; the drawers of a run and of the addresses take the same title.
+- TUI04S16b review: "Whose rights it runs with" opens with the focus on the chosen radio: the sheet took the first one, "The person who starts it", where a press of Space changed the rights.
+- TUI04S16b review: the title of a page (`PageFrame`) wraps inside a word, because an approval's title is written by people and one long word pushed a phone's page sideways.

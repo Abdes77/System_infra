@@ -698,6 +698,14 @@ describe('one run', () => {
       all.map((s) => s === 'waiting'),
     );
     expect(steps()[3]?.textContent).toContain('2 sec');
+    // The head and the facts look as in the other drawers and detail pages.
+    const drawer = document.querySelector('[data-slot="run-drawer"]') as Element;
+    expect(drawer.querySelector('[data-slot="sheet-title"]')?.classList.contains('text-lg')).toBe(
+      true,
+    );
+    const values = [...drawer.querySelectorAll('dd')];
+    expect(values.length).toBeGreaterThan(1);
+    expect(values.every((dd) => dd.classList.contains('font-semibold'))).toBe(true);
   });
 
   it('says what each kind of step did, and nothing of a member it does not know', async () => {

@@ -539,10 +539,19 @@ describe('one approval', () => {
     await openOne();
     const shown = one() as HTMLElement;
     expect(shown.querySelector('h1')?.textContent).toBe('Title a1');
+    // Its title is a text somebody wrote: a long word wraps and never widens a phone's page.
+    expect(shown.querySelector('h1')?.classList.contains('wrap-anywhere')).toBe(true);
     expect(shown.querySelector('[data-status="open"]')?.textContent).toBe(text.state.open);
     expect(shown.textContent).toContain('Big deals');
     expect(link('/p/p1?id=r1')?.textContent).toBe('Big deal');
     expect(shown.querySelector('[data-slot="overdue"]')).not.toBeNull();
+    // A name is muted and its value stands out, as on every detail page; a long value wraps.
+    for (const dt of shown.querySelectorAll('dt')) {
+      expect([...dt.classList]).toContain('text-muted-foreground');
+      expect([...(dt.nextElementSibling as Element).classList]).toEqual(
+        expect.arrayContaining(['font-semibold', 'wrap-anywhere']),
+      );
+    }
     const who = (id: string) => shown.querySelector(`[data-person="${id}"]`)?.textContent;
     expect(who('u1')).toBe(`Ada (you)${text.decision.pending}`);
     expect(who('u2')).toContain('Looks right');

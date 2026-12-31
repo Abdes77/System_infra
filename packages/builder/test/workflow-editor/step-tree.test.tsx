@@ -373,6 +373,25 @@ describe('what the tree draws', () => {
   });
 });
 
+describe('a step the tree does not reach', () => {
+  it('has its problems said under the tree, as a list', async () => {
+    const lost = { ...condition(2), when: { formula: '' } } as Step;
+    const source = memorySource({
+      workflows: [{ id: ON_DEAL, key: 'w', body: onButton([condition(1), lost]) }],
+    });
+    view = (await openWorkflows({ source, features: EVERY })).view;
+    await press((await openMenu(view.host, 'w'))('Open'), 'Enter');
+    await vi.waitFor(async () => {
+      await settle();
+      const tree = document.body.querySelector('[data-slot="workflow-tree"]');
+      const said = [...(tree?.querySelectorAll('li') ?? [])].find((li) =>
+        li.textContent?.startsWith('Step 2: '),
+      );
+      expect(said?.parentElement?.classList.contains('list-disc')).toBe(true);
+    });
+  });
+});
+
 describe('adding', () => {
   // In parts: a test that runs into its 5 s is cut off inside an `act`, and React then draws nothing
   // any more for the tests after it in this file.

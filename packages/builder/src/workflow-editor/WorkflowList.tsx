@@ -1,5 +1,6 @@
 // The workflows as a table, below 640 px as cards: name, what starts each, steps, state,
 // problems and the row's menu.
+import { TABLE_HEAD_CLASS } from '@erp/blocks';
 import { text, useTranslation } from '@erp/i18n';
 import {
   Badge,
@@ -118,18 +119,17 @@ export function WorkflowList(props: WorkflowListProps) {
     );
   }
 
-  const head = 'bg-background px-3 text-xs font-bold text-muted-foreground';
   return (
     <div data-slot="workflow-table" className="rounded-xl border bg-card p-6">
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className={head}>{t('list.name')}</TableHead>
-            <TableHead className={head}>{t('list.starts')}</TableHead>
-            <TableHead className={head}>{t('list.steps')}</TableHead>
-            <TableHead className={head}>{t('list.state')}</TableHead>
-            <TableHead className={head}>{t('list.problems')}</TableHead>
-            <TableHead className={head}>
+            <TableHead className={TABLE_HEAD_CLASS}>{t('list.name')}</TableHead>
+            <TableHead className={TABLE_HEAD_CLASS}>{t('list.starts')}</TableHead>
+            <TableHead className={TABLE_HEAD_CLASS}>{t('list.steps')}</TableHead>
+            <TableHead className={TABLE_HEAD_CLASS}>{t('list.state')}</TableHead>
+            <TableHead className={TABLE_HEAD_CLASS}>{t('list.problems')}</TableHead>
+            <TableHead className={TABLE_HEAD_CLASS}>
               <span className="sr-only">{t('list.actions')}</span>
             </TableHead>
           </TableRow>

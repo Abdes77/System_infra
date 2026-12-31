@@ -205,7 +205,11 @@ export function AskStep({ type, recordTypes, onAdd, onClose }: AskStepProps) {
             {t(call ? 'tree.ask.connection' : none ? 'tree.ask.noTypes' : 'tree.ask.recordType')}
           </DialogDescription>
         </DialogHeader>
-        <form noValidate onSubmit={submit} className="flex min-w-0 flex-col gap-4">
+        <form
+          noValidate
+          onSubmit={submit}
+          className="flex min-w-0 flex-col gap-4 [&_[data-slot=label]]:font-semibold"
+        >
           {call ? (
             // Mounted with this dialog only: it asks for the connections.
             <ConnectionPicker

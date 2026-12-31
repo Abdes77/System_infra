@@ -1,5 +1,6 @@
 // The section "Workflows": the list and its facts, a new workflow from each starting point,
 // duplicate, on and off, remove, by keyboard and at phone width.
+import { TABLE_HEAD_CLASS } from '@erp/blocks';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { click, type Mounted, setValue } from '../forms/helpers.tsx';
@@ -105,6 +106,27 @@ describe('the list', () => {
     expect(count?.getAttribute('aria-label')).toBe('2 problems in Tell sales: open it');
     await click(count);
     expect(pageOf(host)).toBe('a_deal');
+  });
+
+  it('keeps the count of the problems on the card of a phone, and opens from there', async () => {
+    const issues = [{ path: `objects.${ON_DEAL}`, code: 'x' }];
+    const { host } = await open({ source: memorySource({ issues }) });
+    await act(async () => setWidth(390));
+    await settle();
+    const count = rowOf(host, 'a_deal').querySelector('[data-slot="workflow-problems"]');
+    expect(count?.textContent).toBe('1 problem');
+    expect(rowOf(host, 'd_call').querySelector('[data-slot="workflow-problems"]')).toBeNull();
+    await click(count);
+    expect(pageOf(host)).toBe('a_deal');
+  });
+
+  it('has the head cells every other table has', async () => {
+    const { host } = await open();
+    const heads = [...host.querySelectorAll('[data-slot="workflow-table"] th')];
+    expect(heads).toHaveLength(6);
+    for (const head of heads) {
+      expect([...head.classList]).toEqual(expect.arrayContaining(TABLE_HEAD_CLASS.split(' ')));
+    }
   });
 
   it('opens the page of the workflow on "Open"', async () => {

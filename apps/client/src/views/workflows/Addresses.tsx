@@ -529,7 +529,7 @@ export function Addresses({
         {/* The sheet keeps its own slot, by which others know a drawer. */}
         <div data-slot="addresses" className="flex min-h-0 min-w-0 flex-1 flex-col">
           <SheetHeader className="border-b p-6 pe-12">
-            <SheetTitle className="wrap-anywhere">
+            <SheetTitle className="text-lg font-bold wrap-anywhere">
               {workflow
                 ? t('addresses.title', { name: workflow.name || workflow.key })
                 : t('addresses.action')}
