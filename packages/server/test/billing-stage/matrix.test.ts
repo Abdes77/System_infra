@@ -163,7 +163,7 @@ describe('the classification of the contract', () => {
       signin.policyGet signin.account
       signin.devices signin.networkGet signin.ssoList signin.scimTokens signin.directoryGroups
       signin.directoryMapGet money.context money.entities.list money.currencies.list
-      money.rates.list money.rates.table access.explain audit.list ai.conversationList
+      money.rates.list money.rates.table access.explain access.viewers audit.list ai.conversationList
       ai.conversationGet money.packs.list money.numbering.list
       money.packs.status money.packs.defaults knowledge.playbook.get
       publicApi.self publicApi.schema apiKeys.list apiKeys.usage

@@ -8753,7 +8753,8 @@
         "remove": "Remove a workflow webhook"
       },
       "access": {
-        "explain": "Explain why a member can see something"
+        "explain": "Explain why a member can see something",
+        "viewers": "See who can open a record"
       },
       "dataSources": {
         "rows": "Get the rows of a data source"

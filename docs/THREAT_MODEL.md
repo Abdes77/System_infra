@@ -1130,6 +1130,9 @@ What it protects and what it does not:
   one that carries a greater role.
 - `access.explain` tells an admin how many ids a member's variable stands for, how many roles hide
   something they cannot see, and that a condition on a field they cannot see exists; never which.
+- `access.viewers` (TUI02S10) gives the same verdict for many members at once and says no more of each than
+  `access.explain`: a record the admin cannot see is not found, a cursor is refused before the record is looked
+  up, and a role is named only when the admin sees all that decides it. `null` tells that something unseen decides.
 - An attached file belongs to the record it is attached to and follows that record's rights, no
   longer those of the record it was printed from.
 

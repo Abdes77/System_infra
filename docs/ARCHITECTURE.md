@@ -2701,7 +2701,20 @@ Since this track there are also named actions, and a fourth file,
   `access.explain`, which starts off. It answers from the member's own `loadAccess` and stores, per
   role and in total. It never names what the asking admin cannot see: such a field is `field: null`,
   an unseen record's id in a condition is `null`, and `holds` and `record.visible` are `null` when
-  something the admin cannot see decides them.
+  something the admin cannot see decides them. Each role and the total also have `grants` (the rights
+  in the workspace, `customize` as its `config.*` keys too), an action has `condition` (`lines` only
+  when the comparisons and links shown are all that limits it, else `other`), and a link that counts
+  only when the member may change the linked record says `action: 'update'`.
+- **`access.viewers`** (TUI02S10; `packages/server/src/access-viewers.ts`): the same feature key and
+  grant; for one record, the members by name, 20 at most a page, each with `visible` (exactly
+  `record.visible` of `access.explain`) and the held roles whose own `read` gives the record as far as
+  the admin may know. `readersOf` of `access-explain.ts` judges, two members at once, so that a call
+  leaves half of the tenant's `db.concurrent`; the paging file reads no role and no rule. A cursor holds
+  a place (name, id) and counts for its workspace, type and record only. Who left while the page was
+  judged is not on it. Measured by `tools/perf/access-viewers.ts` (KU2g).
+- **A record that changes meanwhile.** Both answers count only when the record and the linked records
+  looked at are still as the admin saw them (`settled` of `access-explain.ts`); else all is judged anew,
+  five times at most, then the call fails with an internal error.
 - **Proof.** The three matrices `packages/permissions/test/matrix/tags.test.ts`, `actions.test.ts` and
   `delegation.test.ts` (read by K2), `packages/config/test/field-tags.test.ts`, `tag-rules.test.ts` and
   `publish-delegation.test.ts`, `packages/server/test/procedures/members-delegation.test.ts`,
@@ -3152,7 +3165,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `audit` (feature `audit.log`, grant `manageMembers`) | `list` (the workspace's own audit log, newest first by `(at, id)`, T12GS03b, docs/design/part-12.md 2.28: `id`, `at`, `actorUserId`, `actorStaffId`, `staffName` (from the tenant's own `staff_access.*` rows, else `tenant.staff_access`; never an email), `action`, `objectKind`, `objectId`, `detail`, `requestId`; `cursor?` opaque, `limit?` 1 to 100, default 50, `from?`, `to?`, `actorUserId?`, `action?`, `objectKind?`, `staffOnly?`; read by the shared reader `readAuditPage` of `@erp/db` on the client role; a record row's `detail` passes `auditDetailsFor` of `@erp/records`: hidden fields cut from `changes`, `{}` for a record or type the reader cannot read now; a `schedule.book` row, which repeats values of its booking record, follows the same rule) |
 | `org` (feature `org.units`) | `unitsList`, `groupsList` (any member; `memberIds` only for `manageMembers`) |
 | `org` (feature `org.units`, grant `manageMembers`) | `unitSave`, `membershipGet`, `membershipSet`, `groupSave`, `groupMembersSet` |
-| `access` (feature `access.explain`, grant `manageMembers`) | `explain` (why a member can or cannot see a record: per held role and in total, by the request path's own policy and store; what the caller cannot see is never named, and an answer it decided is `null`; `packages/server/src/access-explain.ts`) |
+| `access` (feature `access.explain`, grant `manageMembers`) | `explain`, `viewers` (why a member can or cannot see a record: per held role and in total, by the request path's own policy and store; what the caller cannot see is never named, and an answer it decided is `null`; `packages/server/src/access-explain.ts`; `viewers`: who can see one record: the members a page at a time, with the same verdict and the roles that give it; `packages/server/src/access-viewers.ts`) |
 | `builder` (feature `builder`; grants by procedure, design part 4, 4.5: `draftGet`, `versions` any of the five `config.*` keys, `draftApply` any of the four edit keys and then per operation, `draftDiscard`, `publish`, `rollback` `config.publish`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
 | `builder` (feature `builder.theme`, grant `config.edit.pages`; the handler also needs `builder`) | `themeUpload` (`purpose`, `contentType`, `data` in base64, at most 512 kB; `fileId`) |
 | `aiBuilder` (feature `ai.builder`; grants: any of `config.edit.pages`, `config.edit.data`, `config.edit.workflows`; effect spend) | `propose` |
