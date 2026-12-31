@@ -1640,6 +1640,86 @@
       "skip_verify": true
     },
     {
+      "id": "TWS11S09d",
+      "title": "A changed page never costs the fact it changes",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding TWS11-S09-1 (b), ordered by the chain session: changes what the model is told and what is stored of its answer; a fault loses a customer's fact or doubles it: opus at high.",
+      "depends_on": [
+        "TWS11S09",
+        "TWS11S09c"
+      ],
+      "covers": [
+        "Q45.1106"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/TWS11S09d.md || { echo 'the report has no line that starts with Verify: as TWS11-common.md says'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/knowledge packages/server/test/ai-eval packages/server/test/isolation",
+          "timeout_s": 3000
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/profile/fields.ts",
+        "packages/server/src/knowledge/profile.ts",
+        "packages/server/src/knowledge/readers.ts",
+        "packages/server/src/knowledge/read.ts",
+        "packages/server/src/knowledge/may-leave.ts",
+        "packages/server/src/knowledge/settings.ts",
+        "packages/server/src/knowledge/extract-gate.ts",
+        "packages/server/src/images",
+        "packages/server/test/knowledge/old-names.test.ts",
+        "packages/server/test/knowledge/old-names.recorded.json",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/server/src/knowledge/restore.ts",
+        "packages/server-admin/src/restore/knowledge-replay.ts",
+        "packages/server-admin/src/restore/swap.ts",
+        "packages/db/migrations",
+        "packages/server/test/knowledge/old-names-readers.test.ts",
+        "packages/server/test/knowledge/kws14.test.ts",
+        "packages/server/test/knowledge/kws15.test.ts",
+        "tools/kpi/knowledge/kws14.mjs",
+        "tools/kpi/knowledge/kws15.mjs",
+        "packages/server/src/knowledge/gone.ts"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TWS11S10b",
       "title": "KWS16 repaired by general rules, and KWS19: instructions in pages",
       "milestone": "M4",
@@ -1658,7 +1738,7 @@
         "KWS19"
       ],
       "checks": [
-        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/TWS11S10b.md || { echo 'the report has no line that starts with Verify: as TWS11-common.md says'; exit 1; }",
+        "grep -qE '^(Verify|Packages): exit 0 in [0-9]+ s' autobuild/reports/TWS11S10b.md || { echo 'the report has no line that starts with Verify: or Packages: as TWS11-common.md says'; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -1833,7 +1913,7 @@
         "Q45.1106"
       ],
       "checks": [
-        "grep -qE '^(Verify|Packages): exit 0 in [0-9]+ s' autobuild/reports/TWS11S10d.md || { echo 'the report has no line that starts with Verify: or Packages: as TWS11-common.md says'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/TWS11S10d.md || { echo 'the report has no line that starts with Verify: as TWS11-common.md says'; exit 1; }",
         "awk '/^Browser seconds: [0-9.]+/{n=$3;f=1} END{exit !(f && n<=10)}' autobuild/reports/TWS11S10d.md || { echo 'no line \"Browser seconds: <n>\" of at most 10'; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1914,7 +1994,7 @@
         "Q45.1108"
       ],
       "checks": [
-        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/TWS11S10e.md || { echo 'the report has no line that starts with Verify: as TWS11-common.md says'; exit 1; }",
+        "grep -qE '^(Verify|Packages): exit 0 in [0-9]+ s' autobuild/reports/TWS11S10e.md || { echo 'the report has no line that starts with Verify: or Packages: as TWS11-common.md says'; exit 1; }",
         "awk '/^Browser seconds: [0-9.]+/{n=$3;f=1} END{exit !(f && n<=10)}' autobuild/reports/TWS11S10e.md || { echo 'no line \"Browser seconds: <n>\" of at most 10'; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -2093,7 +2173,7 @@
         "K2"
       ],
       "checks": [
-        "grep -qE '^(Verify|Packages): exit 0 in [0-9]+ s' autobuild/reports/TWS11S11a.md || { echo 'the report has no line that starts with Verify: or Packages: as TWS11-common.md says'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/TWS11S11a.md || { echo 'the report has no line that starts with Verify: as TWS11-common.md says'; exit 1; }",
         "test $(grep -cE 'TWS11 attack [0-9]+:' packages/server/test/isolation/knowledge-ways-in.test.ts) -ge 24",
         "test $(ls -d packages/server/test/knowledge/kws16/holdout-*/ | wc -l) -ge 8",
         "test -z \"$(git status --porcelain -- 'packages/server/test/knowledge/kws16/[0-9]*')\" || { echo 'the twenty websites changed'; exit 1; }",
