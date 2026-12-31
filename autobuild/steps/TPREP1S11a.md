@@ -38,3 +38,10 @@ Every photo of a checklist gets, once, a small safe copy that a report can print
 ## Out of scope
 
 - The document, its job and its procedures (S11).
+
+## Corrections after the merge of main
+
+Read in the code on 31 December 2026, at main ac70546eec, which is merged into this branch since. Where a line here differs from the brief above, this section wins; `main:` in a path means the merged code. Nothing here changes what is required.
+
+- "its WebP written as `heldFile` (row, bytes, `clean`)": `heldFile` as built writes only the row, status `uploading`, and needs `size` and `sha256` beforehand; the bytes follow, and **`heldFileStored(tx, fileId)`** makes it `clean` in the last change and throws `unknown_file` if it was let go (branch: `packages/server/src/files/take.ts`; not named in the brief).
+- `safePicture` has no caller in main's product code; this is its first. It returns `picture_busy` (the only error worth another try) and `picture_unavailable` (this server lacks a file; says nothing about the picture): neither may be treated as "unreadable" (main:docs/HOWTO.md:3058). It waits 8 s and may then take 10 s: with 12 s of work per slice give a `waitMs` that fits into `RUN_LIMIT_MS` = 20,000 (main:packages/jobs/src/run.ts:71).

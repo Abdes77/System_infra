@@ -58,3 +58,13 @@ Its notes, as written then ("System_infra", "scratchpad" and "uncommitted" there
 ## Out of scope
 
 - Uploads that go on later (TPREP6), documents of a step (TPREP2), the picker's look (S12b).
+
+## Corrections after the merge of main
+
+Read in the code on 31 December 2026, at main ac70546eec, which is merged into this branch since. Where a line here differs from the brief above, this section wins; `main:` in a path means the merged code. Nothing here changes what is required.
+
+- The draft applies cleanly on the merged tree, although main changed `packages/runtime/src/index.ts` (line 74, `recordPageOf`). `loadAssistantFiles` still stands at line 28.
+- Draft note "`pnpm bundle:report` before (at 9f1ad92ad6)": wrong commit now. "Before" is measured at the commit S08 starts from. Main gives 342.12 kB of 350 (`docs/DECISIONS.md`, "TUI16 merge of main 44b7b2e62"; limit main:tools/bundle/report.mjs:18).
+- If `e2e/upload.spec.ts` stays, it **renames a test**: `tools/test/e2e-shards.test.ts` builds the title `refuses "1/<spec files + 1> undefined"` from the number of spec files (main: `const tooMany`; 101 files, so 1/102 becomes 1/103). `count.mjs --compare` then reports one lost test: give it with `--moves` and say so. `tools/test/e2e-shards.test.ts` itself stays green.
+- The spec needs no registration (main:docs/HOWTO.md, "The browser suite on GitHub"). `minPassed` of `test:e2e` in `tools/accept/suites.json` is 269 now (was 266); raise it only with a whole run (`node tools/accept/run.mjs --floor --raise`).
+- `packages/ui/src/components/code-reader/picture.ts` (TIP10) reads codes out of a picture; it exports no redraw, so it does not replace `smallerPicture`.

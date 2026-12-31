@@ -60,3 +60,17 @@ Its notes, as written then ("System_infra", "scratchpad" and "uncommitted" there
 ## Out of scope
 
 - Upload in the browser (S08), small pictures (S11a), photos through a link (TPREP4).
+
+## Corrections after the merge of main
+
+Read in the code on 31 December 2026, at main ac70546eec, which is merged into this branch since. Where a line here differs from the brief above, this section wins; `main:` in a path means the merged code. Nothing here changes what is required.
+
+- The draft applies cleanly on the merged tree (`git apply --cached --check`, exit 0). On origin/main alone it does not, as expected: apply it after the merge.
+- Its product code holds no word of `neutral-words`; "car" and "boat" stand in tests only, which are not read.
+- Draft note "S07's CONTRACT line still has the placeholder sha256": out of date. The line in `docs/DECISIONS.md` and `tools/contract-frozen.json` both have 4a23c939..., which is the hash of the merged `docs/contracts/records.md`.
+- **Count baseline.** S07b is the first step to compare after the merge, and main renamed tests without writing the baseline anew. `count.mjs --compare` will report these as lost although this track lost nothing (names of the baseline that main no longer has):
+  - `packages/blocks/test/chat/chat.test.tsx`: "asks and answers as before when the runner has every member and answers hold proposals" (now "asks with converse, and never with ask, when the runner has every member")
+  - `packages/server/test/ai/actions.test.ts`: "without the value of a field that is hidden, read-only or gone since" (now "an open one without any value, a decided one without that of a field ...")
+  - `packages/inbox-widget-client/test/attacks.test.ts`: four "attack-flood: an hour of failing <target> asks no more ..." (each now four cases, "..., the session alive|dead, <since>, asks no more ...")
+  - `tools/test/e2e-shards.test.ts`: `refuses "1/99 undefined"` (now `1/<number of spec files + 1>`, 1/102 on main)
+  Give them with `--moves <json>` (`tests: [{ file, from, to }]`; main:tools/test/count.mjs, `readMoves`) and name them in the report as main's; anything else that is missing is a real loss. Read from the sources, not from a run: the list of a real run decides.

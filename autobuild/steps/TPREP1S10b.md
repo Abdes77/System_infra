@@ -40,3 +40,11 @@ A job of a module that is switched off can wait up to 30 days instead of being l
 ## Out of scope
 
 - Every job of TPREP2 to TPREP7 and their lines.
+
+## Corrections after the merge of main
+
+Read in the code on 31 December 2026, at main ac70546eec, which is merged into this branch since. Where a line here differs from the brief above, this section wins; `main:` in a path means the merged code. Nothing here changes what is required.
+
+- `runJobsUntilIdle` now fetches a queue up to 20 times in one pass (`FETCHES_PER_PASS`, main:packages/jobs/src/testing.ts). A test that needs a job still waiting after one pass must not count on one fetch per pass ("three pages, killed after each": cut the run itself).
+- No other job takes `tenant.restore.applied` in main; nothing to reuse.
+- Reading or changing outbox rows only through `@erp/db` (`log-tables`, above).

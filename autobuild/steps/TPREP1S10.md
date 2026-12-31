@@ -43,3 +43,13 @@ One register knows every eraser of data that is not a record's field, for the er
 - The handler after the restore and the matchers (S10b); `privacy.eraseRecord` (T12I); places and partners (TPREP5, TPREP7).
 
 **Owed on Fable**: the review of an erased checklist that must not come back. The line names the commits of TPREP1S10b too (`--grep '^TPREP1S10'` finds both): the way back after a restore is one subject.
+
+## Corrections after the merge of main
+
+Read in the code on 31 December 2026, at main ac70546eec, which is merged into this branch since. Where a line here differs from the brief above, this section wins; `main:` in a path means the merged code. Nothing here changes what is required.
+
+- `REPLAY_REQUIRED` is a map table -> hook name (main:packages/server-admin/src/restore/replay.ts): the line is `preparation_erasures: 'preparation.erasures'`. The exact map is pinned at main:packages/server-admin/test/restore/guards.test.ts:571.
+- Hook import: beside main:packages/server-admin/src/restore/engine.ts:62-63 (`./intake.ts`, `./knowledge-replay.ts`).
+- `at`: into `const detail` of main:packages/server-admin/src/restore/swap.ts:728 **only**. The event carries the same object, so S10b gets it. Do not put it into `reportSwap`: new in main, `apps/admin/test/tenant-restore-start.test.tsx:349-370` (TUI19) pins the keys of `reportSwap`, of `emptyCount` (`restore/count.ts`) and of `ACCESS_LISTS`, and other cases there read `restore/deleted.ts`, `review.ts`, `errors.ts`, `explain.ts`. While working run also `apps/admin/test/tenant-restore-start.test.tsx`; the full verify has it anyway.
+- `replay_missing:preparation.erasures` needs no text: the staff page has words for `replay_missing` with whatever follows the colon (main:apps/admin/src/views/care/restore/run/why.ts).
+- There is a reusable-looking `forgetPersonal` / `forgetPersonalIn` (main:packages/server/src/personal/forget.ts:111, 130), kept for T12I. "One line here: `checklists`" stays; do not register it.

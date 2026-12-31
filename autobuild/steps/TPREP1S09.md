@@ -45,3 +45,11 @@ Thirty days after the last record a checklist hung on was removed, the checklist
 - The register of erasers and the restore (S10), waiting jobs (S10b), the screen's question before the yes (S13).
 
 **Owed on Fable**: the review of the way past the lock and of what is left after an erasure.
+
+## Corrections after the merge of main
+
+Read in the code on 31 December 2026, at main ac70546eec, which is merged into this branch since. Where a line here differs from the brief above, this section wins; `main:` in a path means the merged code. Nothing here changes what is required.
+
+- **Owns, "the reaction"**: old: import in `assistant/index.ts` and the line in `NEVER_REACTS`. Add: the name goes into **`REACTION_NAMES`** of `packages/server/src/assistant/reactions.ts` (main: `REACTION_NAMES` there; main:docs/HOWTO.md:2248), else `packages/server/test/assistant/reactions.test.ts` is red. Call `registerRecordReaction('<job name>', async () => false)` at module level, with the reason in a comment above it (HOWTO 2230, point 3), and add the case to `reactions.test.ts` (point 5). Pattern: main:packages/server/src/jobs/record-jobs.ts:48. `NEVER_REACTS` line: `'packages/server/src/jobs/checklists-gone.ts': ['record.deleted']` (main:tools/checks/assistant-actions.mjs:70).
+- **"find in `@erp/db` how an audit row and an event are written inside a transaction that `commitChange` did not open"**: `writeAuditEntry(tx, { actor, action, object, detail })` and `writeEvent(tx, event)`, both exported by `@erp/db` (main:packages/db/src/index.ts, block of `./write-path.ts`; main:packages/db/src/write-path.ts:99). The example inside the restore's swap is `endLinks` in main:packages/server-admin/src/restore/links.ts (`writeAuditEntry`), **not** `restore/intake.ts`, which writes no audit row. Raw SQL on the two log tables is refused by `log-tables`.
+- `packages/server/src/jobs/record-jobs.ts:361`: still right.

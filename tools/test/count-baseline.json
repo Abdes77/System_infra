@@ -1,7 +1,8 @@
 {
- "taken": "2026-12-30T20:26:52.801Z",
- "commit": "3b39a29e41",
+ "taken": "2026-12-30T10:03:02.635Z",
+ "commit": "b89aadb202",
  "sources": [
+  "the complete verify of dadedfcd1c, and in it the 28 test files that bundle 14 (main c504fa1d67) changed, run again on the joined tree",
   ".tmp/TPREP1S07-verify.json"
  ],
  "rerun": null,

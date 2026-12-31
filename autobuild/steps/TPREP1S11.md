@@ -44,3 +44,11 @@ Whoever may read and export a record gets a checklist on it as a PDF with answer
 ## Out of scope
 
 - A template the company can change (parts 10 and 60), sending the report (part 8), signatures (TSAL4).
+
+## Corrections after the merge of main
+
+Read in the code on 31 December 2026, at main ac70546eec, which is merged into this branch since. Where a line here differs from the brief above, this section wins; `main:` in a path means the merged code. Nothing here changes what is required.
+
+- **Owns**: add `packages/server/src/automations/exceptions.json`: `"checklists.reports_expire"` in the list "housekeeping: decides nothing about a customer" (main:packages/server/src/automations/exceptions.json:59-97). Without it `automations-registered` fails. Write `defineSchedule({ name: X, ... })` directly with `X` a text or an `export const`.
+- "`heldFile`, whose id stands in the row before the bytes are written": the document must be built first (size and sha256 are arguments); then `heldFile`, the bytes, `heldFileStored` in the last change (as S11a).
+- permissions.md 3.11 (main:docs/contracts/permissions.md:59), `needExport` (main:packages/server/src/procedures/print.ts:275) and `copyAllowed` (main:packages/server/src/print/outputs.ts:422) are as the brief says.
