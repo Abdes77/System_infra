@@ -70,7 +70,7 @@ for (const [mode, width] of [
       await scan('sign-in-rules-question');
     });
 
-    test(`somebody else's rules, kept rules and "Loosen" (${mode})`, async ({ page }) => {
+    test(`rules that somebody else changed meanwhile (${mode})`, async ({ page }) => {
       const scan = await asAdmin(page);
       await page.goto(RULES);
       await page.getByRole('switch', { name: 'Google' }).click();
@@ -79,8 +79,11 @@ for (const [mode, width] of [
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(page.getByRole('alert')).toContainText('Somebody else changed the rules');
       await scan('sign-in-rules-conflict');
-      // What was not saved is left on purpose.
-      page.on('dialog', (dialog) => void dialog.accept());
+    });
+
+    // A test of its own: together with the one above it took 27.0 s of its 30 s on a slow machine.
+    test(`rules kept from earlier, and "Loosen" (${mode})`, async ({ page }) => {
+      const scan = await asAdmin(page);
       await answer(page, 'policyGet', 200, {
         ...{ isDefault: false, version: 4, editable: false },
         policy: {

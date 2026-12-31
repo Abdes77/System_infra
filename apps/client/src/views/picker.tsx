@@ -18,6 +18,7 @@ import { goTo } from '../outgoing';
 import { ownerQuery } from '../session-signal';
 import { useSigninOptions } from '../signin-options';
 import { showSwitch } from './show-switch';
+import { TOUCH } from './touch';
 
 export function TenantPicker() {
   const { t } = useTranslation(['shell', 'auth']);
@@ -51,59 +52,61 @@ export function TenantPicker() {
 
   const workspaces = mine.data?.tenants ?? [];
   return (
-    <AuthLayout title={t('shell:chooseWorkspace')}>
-      <div className="flex flex-col gap-3">
-        {refused ? <Refused refusal={refused} /> : null}
-        {mine.isSuccess && workspaces.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t('shell:noWorkspaces')}</p>
-        ) : null}
-        {workspaces.map((w) => (
-          <Button
-            key={w.id}
-            variant="outline"
-            className="h-auto justify-between py-3"
-            disabled={opening !== null}
-            onClick={() => void open(w)}
-          >
-            <span className="font-medium">{w.name}</span>
-            <span className="text-xs text-muted-foreground">{w.host}</span>
-          </Button>
-        ))}
-        <div className="flex flex-wrap items-center justify-center gap-x-2">
-          {owner?.email ? (
-            <span
-              data-slot="picker-owner"
-              dir="ltr"
-              className="min-w-0 break-all text-xs text-muted-foreground"
-            >
-              {owner.email}
-            </span>
+    <main className={TOUCH}>
+      <AuthLayout title={t('shell:chooseWorkspace')}>
+        <div className="flex flex-col gap-3">
+          {refused ? <Refused refusal={refused} /> : null}
+          {mine.isSuccess && workspaces.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t('shell:noWorkspaces')}</p>
           ) : null}
-          <Button
-            variant="link"
-            onClick={async () => {
-              if (await signOut()) await router.navigate({ to: '/login' });
-            }}
-          >
-            {t('auth:signOut')}
-          </Button>
+          {workspaces.map((w) => (
+            <Button
+              key={w.id}
+              variant="outline"
+              className="h-auto justify-between py-3"
+              disabled={opening !== null}
+              onClick={() => void open(w)}
+            >
+              <span className="font-medium">{w.name}</span>
+              <span className="text-xs text-muted-foreground">{w.host}</span>
+            </Button>
+          ))}
+          <div className="flex flex-wrap items-center justify-center gap-x-2">
+            {owner?.email ? (
+              <span
+                data-slot="picker-owner"
+                dir="ltr"
+                className="min-w-0 break-all text-xs text-muted-foreground"
+              >
+                {owner.email}
+              </span>
+            ) : null}
+            <Button
+              variant="link"
+              onClick={async () => {
+                if (await signOut()) await router.navigate({ to: '/login' });
+              }}
+            >
+              {t('auth:signOut')}
+            </Button>
+          </div>
+          {hasAccount ? (
+            <a
+              href="/account"
+              className="inline-flex min-h-9 items-center justify-center text-sm text-primary underline underline-offset-4"
+              onClick={(event) => {
+                if (inAppHref(event) === null) return;
+                event.preventDefault();
+                router.history.push('/account');
+              }}
+            >
+              {t('auth:account.menu')}
+            </a>
+          ) : null}
+          <LanguageSwitch appEnv={showSwitch} />
         </div>
-        {hasAccount ? (
-          <a
-            href="/account"
-            className="inline-flex min-h-9 items-center justify-center text-sm text-primary underline underline-offset-4"
-            onClick={(event) => {
-              if (inAppHref(event) === null) return;
-              event.preventDefault();
-              router.history.push('/account');
-            }}
-          >
-            {t('auth:account.menu')}
-          </a>
-        ) : null}
-        <LanguageSwitch appEnv={showSwitch} />
-      </div>
-    </AuthLayout>
+      </AuthLayout>
+    </main>
   );
 }
 

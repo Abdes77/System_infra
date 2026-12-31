@@ -297,6 +297,8 @@ async function reload(): Promise<void> {
     mounted = null;
   }
   document.body.replaceChildren();
+  // A chunk still loading would meet the next app's `api.ts` after `vi.resetModules`.
+  await vi.dynamicImportSettled();
   vi.resetModules();
 }
 

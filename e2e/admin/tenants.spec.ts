@@ -68,6 +68,9 @@ test('support sees no create button, the API refuses it, and "Sign in as" opens 
 }) => {
   await signInStaff(page, 'support');
   await page.goto(`http://${ADMIN}/tenants`);
+  // The list has the newest first, 20 on a page: after the tests before this one acme, among the
+  // oldest, is on the second.
+  await page.getByRole('searchbox', { name: 'Search tenants' }).fill('acme');
   await expect(row(page, 'acme')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Create tenant' })).toHaveCount(0);
 

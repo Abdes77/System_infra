@@ -22,6 +22,7 @@ import { readOptions, type SigninOptions } from '../signin-options';
 import { appCode } from './login-second-factor-calls';
 import { showSwitch } from './show-switch';
 import { PasswordField } from './sign-in-form';
+import { TOUCH } from './touch';
 
 type Problem =
   | { at: 'code' }
@@ -315,19 +316,21 @@ export function PasswordPage() {
   }
 
   return (
-    <AuthLayout
-      logo={
-        <AuthBrand
-          name={branding.data?.name ?? t('common:brand')}
-          logoUrl={branding.data?.logoUrl}
-        />
-      }
-      title={<h1>{t('reset.title')}</h1>}
-    >
-      <div className="flex flex-col gap-4">
-        {body()}
-        <LanguageSwitch appEnv={showSwitch} />
-      </div>
-    </AuthLayout>
+    <main className={TOUCH}>
+      <AuthLayout
+        logo={
+          <AuthBrand
+            name={branding.data?.name ?? t('common:brand')}
+            logoUrl={branding.data?.logoUrl}
+          />
+        }
+        title={<h1>{t('reset.title')}</h1>}
+      >
+        <div className="flex flex-col gap-4">
+          {body()}
+          <LanguageSwitch appEnv={showSwitch} />
+        </div>
+      </AuthLayout>
+    </main>
   );
 }

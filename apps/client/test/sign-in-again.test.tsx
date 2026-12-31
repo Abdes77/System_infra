@@ -284,6 +284,8 @@ afterEach(async () => {
     host.remove();
   }
   mounted = null;
+  // A chunk still loading would meet the next app's `api.ts` after `vi.resetModules`.
+  await vi.dynamicImportSettled();
   vi.restoreAllMocks();
   // The toasts are the library's own, which is not loaded afresh.
   toast.dismiss();
@@ -564,6 +566,11 @@ describe('between the two factors', () => {
     await app.enter('second-factor', '000000');
     expect(app.says()).toContain(SECOND.problem.wrongCode);
     expect(app.field('second-factor')?.value).toBe('');
+    // Typed and not sent, it goes when the browser leaves the page.
+    const field = app.field('second-factor') as HTMLInputElement;
+    field.value = '123456';
+    window.dispatchEvent(new Event('pagehide'));
+    expect(field.value).toBe('');
     server.code = null;
     asked = [];
     await app.enter('second-factor', '123456');

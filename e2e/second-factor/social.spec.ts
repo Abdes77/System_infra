@@ -72,9 +72,11 @@ test('a person new to the app has an account now, and acme is explained in the p
   await expect(alert(page)).toContainText('has no access for this account');
 });
 
-test('each refusal: its code in the address, its sentence, and the way on is kept', async ({
-  page,
-}) => {
+/** Provider, address, what the provider says of it; the code of the refusal and its sentence. */
+type Refused = [Provider, string, Parameters<typeof atProvider>[3], string, string];
+
+/** Each is refused with its code and sentence; then another method leads to the page acme was asked for. */
+async function refusedThenIn(page: Page, cases: Refused[]): Promise<void> {
   /** The code as the server puts it into the address, which the page takes out again. */
   let code: string | null = null;
   page.on('response', (response) => {
@@ -83,11 +85,26 @@ test('each refusal: its code in the address, its sentence, and the way on is kep
     expect(`${to.origin}${to.pathname}`).toBe(`http://${APP}/login`);
     code = to.searchParams.get('error');
   });
+  for (const [provider, email, more, name, sentence] of cases) {
+    code = null;
+    await atProvider(page, provider, email, more);
+    await goThrough(page, provider);
+    await expect(alert(page)).toContainText(sentence);
+    await expect(page).toHaveURL(PAGE);
+    expect(code).toBe(name);
+  }
+  const email = newMember('acme');
+  await signInHere(page, email);
+  await expect(page).toHaveURL(`http://${ACME}${WANTED}`);
+  expect(await emailOf(page)).toBe(email);
+}
+
+test('refused for the address or the second step: code, sentence, and the way on is kept', async ({
+  page,
+}) => {
   const locked = newMember('acme');
   await enrolThroughApi(page, ACME, locked);
-  const unsure = newMember('acme');
-  unconfirm(unsure);
-  const cases: [Provider, string, Parameters<typeof atProvider>[3], string, string][] = [
+  await refusedThenIn(page, [
     [
       'google',
       `${unique('unverified')}@e2e.test`,
@@ -96,6 +113,16 @@ test('each refusal: its code in the address, its sentence, and the way on is kep
       'Google has not confirmed your email address.',
     ],
     ['microsoft', locked, {}, 'second_factor_required', 'your account asks for a second step'],
+  ]);
+});
+
+// The second half of the test above, which took 28.4 s of its 30 s on a slow machine.
+test('refused for the account or a false answer: code, sentence, and the way on is kept', async ({
+  page,
+}) => {
+  const unsure = newMember('acme');
+  unconfirm(unsure);
+  await refusedThenIn(page, [
     [
       'google',
       unsure,
@@ -110,20 +137,7 @@ test('each refusal: its code in the address, its sentence, and the way on is kep
       'unable_to_get_user_info',
       'Signing in with Google did not work.',
     ],
-  ];
-  for (const [provider, email, more, name, sentence] of cases) {
-    code = null;
-    await atProvider(page, provider, email, more);
-    await goThrough(page, provider);
-    await expect(alert(page)).toContainText(sentence);
-    await expect(page).toHaveURL(PAGE);
-    expect(code).toBe(name);
-  }
-  // Another method leads to the page acme was asked for.
-  const email = newMember('acme');
-  await signInHere(page, email);
-  await expect(page).toHaveURL(`http://${ACME}${WANTED}`);
-  expect(await emailOf(page)).toBe(email);
+  ]);
 });
 
 test('a refusal is read although somebody is signed in on the platform', async ({ page }) => {

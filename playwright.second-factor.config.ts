@@ -53,7 +53,8 @@ Object.assign(process.env, e2eEnv);
 
 export default defineConfig({
   testDir: 'e2e/second-factor',
-  testMatch: '**/*.spec.ts',
+  // With TUI01B_PICTURES=1 the pictures of these pages (pictures.shots.ts), which are no test.
+  testMatch: process.env.TUI01B_PICTURES === '1' ? '**/pictures.shots.ts' : '**/*.spec.ts',
   globalSetup: './tools/e2e/reset.mjs',
   outputDir: '.tmp/test-results',
   // The files run side by side, the tests of a file one after the other. Three keep the four CPUs

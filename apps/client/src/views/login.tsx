@@ -39,10 +39,7 @@ import { isBack, readLeft, socialRefusal } from '../social-calls';
 import { useFactorEnd } from '../use-factor-end';
 import { showSwitch } from './show-switch';
 import { SignInForm, type SigninNotice, UnderSignIn } from './sign-in-form';
-
-/** On a phone what is pressed or typed in is 44 px high; the box "Stay signed in" keeps its form. */
-const TOUCH =
-  'max-md:[&_:is(button:not([role=checkbox]),a[data-slot=button],input:not([type=checkbox]),select)]:min-h-11';
+import { TOUCH } from './touch';
 
 /**
  * Of `/login` and of `/signed-in`, which share this chunk. The router keeps the component when one
@@ -91,7 +88,9 @@ function SignIn() {
       if (!live) return;
       const start = back.current;
       back.current = null;
-      if (start && isBack(start, now, workspace)) return goOn();
+      if (start && isBack(start, now, search)) return goOn();
+      // Used up: the address need not keep it.
+      if (search.back) readdress(search);
       setOwner(now?.owner ?? null);
     });
     return () => {
@@ -99,11 +98,15 @@ function SignIn() {
     };
   }, [asks, workspace, round]);
 
+  /** This page led on, out of this document: whoever sees it again need not be the same person. */
+  const ledOn = useRef(false);
   useEffect(() => {
     forgetLeft();
-    // The page as it was, shown again by "Back": the provider's sign-in was given up.
+    // The page as it was, shown again by "Back": the provider's sign-in was given up, or the page
+    // still holds the address of whoever went on from here.
     const shown = (event: PageTransitionEvent) => {
-      if (!event.persisted || !readLeft()) return;
+      if (!event.persisted || !(readLeft() || ledOn.current)) return;
+      ledOn.current = false;
       forgetLeft();
       setRefused(undefined);
       setReturned(true);
@@ -146,7 +149,10 @@ function SignIn() {
   async function goOn(): Promise<void> {
     tellFactor(false);
     forgetLeft();
-    if (await goOnAfterSignIn(router, wanted())) return;
+    if (await goOnAfterSignIn(router, wanted())) {
+      ledOn.current = true;
+      return;
+    }
     setRefused(undefined);
     setRound((n) => n + 1);
   }

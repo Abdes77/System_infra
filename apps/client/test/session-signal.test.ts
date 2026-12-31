@@ -34,6 +34,8 @@ const asked = (path: string) =>
 const events: string[] = [];
 
 async function load(): Promise<void> {
+  // A chunk still loading would meet the next app's `api.ts` after `vi.resetModules`.
+  await vi.dynamicImportSettled();
   vi.resetModules();
   app = { ...(await import('../src/api.ts')), ...(await import('../src/session-signal.ts')) };
   for (const name of ['unauthenticated', 'other-person'] as const) {

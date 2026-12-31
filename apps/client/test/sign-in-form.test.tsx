@@ -102,6 +102,8 @@ afterEach(async () => {
   await act(async () => mounted?.root.unmount());
   mounted?.host.remove();
   mounted = null;
+  // A chunk still loading would meet the next app's `api.ts` after `vi.resetModules`.
+  await vi.dynamicImportSettled();
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
 });
@@ -330,6 +332,10 @@ describe('sending a code', () => {
     expect(document.activeElement).toBe(page.field('email'));
     await page.submit();
     expect(page.field('code')?.value).toBe('');
+    // A page the browser keeps in memory comes back at the same step, without the code.
+    await page.type('code', '482915');
+    await act(async () => window.dispatchEvent(new Event('pagehide')));
+    expect(page.field('code')?.value).toBe('');
   });
 });
 
@@ -471,6 +477,7 @@ describe('/login', () => {
     expect(page.host.textContent).not.toContain('secured by');
     expect(page.host.querySelector('#stay-signed-in')).toBeNull();
     await act(async () => mounted?.root.unmount());
+    await vi.dynamicImportSettled();
     vi.resetModules();
     answers[OPTIONS] = json(200, { ...ACME, methods: ['email-code', 'password'], remember: true });
     page = await login();
@@ -502,6 +509,7 @@ describe('/login', () => {
     expect(page.host.querySelector('[data-slot="auth-logo"]')?.textContent).toBe('Acme');
     expect(page.host.textContent?.match(/Acme/g)).toHaveLength(1);
     await act(async () => mounted?.root.unmount());
+    await vi.dynamicImportSettled();
     vi.resetModules();
     fake.branding = null;
     page = await login();

@@ -313,6 +313,8 @@ async function unmount(): Promise<void> {
   destroy();
   host.remove();
   mounted = null;
+  // A chunk still loading would meet the next app's `api.ts` after `vi.resetModules`.
+  await vi.dynamicImportSettled();
 }
 
 const globals = () => {
@@ -947,6 +949,21 @@ describe('leaving the codes', () => {
     expect(unload()).toBe(false);
     await app.tick();
     expect(unload()).toBe(true);
+  });
+
+  it('Back and a reload are held while the answer to the first code is on its way', async () => {
+    const app = await scanning();
+    let answer: (res: Response) => void = () => {};
+    script[TOTP] = [new Promise((resolve) => (answer = resolve))];
+    expect(unload()).toBe(false);
+    await app.fill(APP_CODE);
+    await app.submit();
+    expect(unload()).toBe(true);
+    await back();
+    expect([app.view(), window.location.pathname]).toEqual(['scan', PAGE]);
+    await act(async () => answer(good()));
+    await settle();
+    expect(app.view()).toBe('codes');
   });
 
   it('no other state holds anybody back', async () => {

@@ -183,6 +183,8 @@ async function unmount(): Promise<void> {
   destroy();
   host.remove();
   mounted = null;
+  // A chunk still loading would meet the next app's `api.ts` after `vi.resetModules`.
+  await vi.dynamicImportSettled();
 }
 
 const globals = () => {

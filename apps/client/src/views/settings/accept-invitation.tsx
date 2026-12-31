@@ -13,6 +13,7 @@ import { secondFactorTo, toChallenge } from '../../next-path';
 import { useSigninOptions } from '../../signin-options';
 import { showSwitch } from '../show-switch';
 import { SignInForm, UnderSignIn } from '../sign-in-form';
+import { TOUCH } from '../touch';
 
 type Phase = 'working' | 'sign-in' | 'failed';
 
@@ -65,34 +66,36 @@ export function AcceptInvitationPage({ invitationId }: { invitationId: string })
   }, []);
 
   return (
-    <AuthLayout
-      title={<h1>{branding.data?.name ?? t('members.accept.title')}</h1>}
-      footer={phase === 'sign-in' ? <UnderSignIn options={options} /> : null}
-    >
-      {phase === 'working' ? (
-        <p className="text-sm text-muted-foreground">{t('members.accept.working')}</p>
-      ) : null}
-      {phase === 'failed' ? (
-        <p role="alert" className="text-sm text-destructive">
-          {t('members.accept.failed')}
-        </p>
-      ) : null}
-      {phase === 'sign-in' ? (
-        <>
-          <p className="mb-5 text-sm text-muted-foreground">{t('members.accept.signInFirst')}</p>
-          <SignInForm
-            options={options}
-            search={{ next: here }}
-            onSession={() => run('failed')}
-            onChallenge={() => toChallenge(router.history, secondFactorTo(here))}
-            onOutdated={read}
-            onForgotten={(email) =>
-              router.history.push(passwordHref({ next: here }), { signinEmail: email })
-            }
-          />
-        </>
-      ) : null}
-      <LanguageSwitch appEnv={showSwitch} />
-    </AuthLayout>
+    <main className={TOUCH}>
+      <AuthLayout
+        title={<h1>{branding.data?.name ?? t('members.accept.title')}</h1>}
+        footer={phase === 'sign-in' ? <UnderSignIn options={options} /> : null}
+      >
+        {phase === 'working' ? (
+          <p className="text-sm text-muted-foreground">{t('members.accept.working')}</p>
+        ) : null}
+        {phase === 'failed' ? (
+          <p role="alert" className="text-sm text-destructive">
+            {t('members.accept.failed')}
+          </p>
+        ) : null}
+        {phase === 'sign-in' ? (
+          <>
+            <p className="mb-5 text-sm text-muted-foreground">{t('members.accept.signInFirst')}</p>
+            <SignInForm
+              options={options}
+              search={{ next: here }}
+              onSession={() => run('failed')}
+              onChallenge={() => toChallenge(router.history, secondFactorTo(here))}
+              onOutdated={read}
+              onForgotten={(email) =>
+                router.history.push(passwordHref({ next: here }), { signinEmail: email })
+              }
+            />
+          </>
+        ) : null}
+        <LanguageSwitch appEnv={showSwitch} />
+      </AuthLayout>
+    </main>
   );
 }

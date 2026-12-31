@@ -25,7 +25,13 @@ export function Section({ title, children }: { title: string; children: ReactNod
 }
 
 /** What is said under a button: a refusal, or that the person has signed in and presses again. */
-export type Said = Exclude<Refusal, 'old' | 'between'> | 'again' | 'exists' | 'closed' | null;
+export type Said =
+  | Exclude<Refusal, 'old' | 'between'>
+  | 'codesLost'
+  | 'again'
+  | 'exists'
+  | 'closed'
+  | null;
 
 export function Message({ said, id }: { said: Said; id?: string }) {
   const { t } = useTranslation('auth');

@@ -3,7 +3,7 @@
 // language and in the right-to-left test language, light in a wide window and dark at phone width.
 // The states of the second-factor page are in `a11y-authenticator.spec.ts`, the account page in
 // `a11y-account.spec.ts`, the sign-in rules in `a11y-rules.spec.ts`.
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { scanBoth } from '../a11y/scan';
 import { totpCode } from '../admin/helpers';
 import { apiSignIn, unique } from '../helpers';
@@ -68,27 +68,40 @@ for (const mode of ['light', 'dark'] as const) {
       await scanOverPage(page, `notifications, ${mode}`);
     });
 
-    test(`the password: the form, the page that sets one and where it leads (${mode})`, async ({
-      page,
-    }) => {
+    /** The form of acme with an address and "Use a password" chosen; answers the scan of a screen. */
+    async function withPassword(page: Page, email: string) {
       if (mode === 'dark') await darken(page);
-      const email = newMember('acme');
-      const scan = async (name: string) => {
+      await page.goto(`http://${ACME}/login`);
+      await page.getByLabel('Email').fill(email);
+      await page.getByRole('button', { name: 'Use a password' }).click();
+      return async (name: string) => {
         await page.mouse.move(0, 0);
         await scanBoth(page, `${name}, ${mode}`);
         await expectNoSideways(page);
       };
-      await page.goto(`http://${ACME}/login`);
-      await page.getByLabel('Email').fill(email);
-      await page.getByRole('button', { name: 'Use a password' }).click();
+    }
+
+    test(`the password: the form, and the pages where one is set (${mode})`, async ({ page }) => {
+      const scan = await withPassword(page, newMember('acme'));
       await page.getByLabel('Password', { exact: true }).fill('not the right password');
       await page.getByRole('button', { name: 'Sign in', exact: true }).click();
       await expect(page.getByRole('alert')).toBeVisible();
       await scan('sign-in with a password, refused');
-
       await page.getByRole('button', { name: 'Forgotten or no password yet?' }).click();
       await expect(page.getByRole('heading', { name: 'Set your password' })).toBeVisible();
       await scan('set a password, address');
+
+      // globex takes no passwords: its page leads to the platform's.
+      await page.goto(`http://${GLOBEX}/login/password`);
+      await page.getByRole('link', { name: /^Set your password on/ }).waitFor();
+      await scan('set a password, on the platform instead');
+    });
+
+    // The second half of the test above, which took 28.7 s of its 30 s on a slow machine.
+    test(`setting a password: too short, a wrong code, and set (${mode})`, async ({ page }) => {
+      const email = newMember('acme');
+      const scan = await withPassword(page, email);
+      await page.getByRole('button', { name: 'Forgotten or no password yet?' }).click();
       const before = messagesTo(email).length;
       await page.getByRole('button', { name: 'Send code' }).click();
       await page.getByLabel('Code').fill('000000');
@@ -104,11 +117,6 @@ for (const mode of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: 'Set password' }).click();
       await expect(page.getByRole('status')).toBeVisible();
       await scan('the password is set');
-
-      // globex takes no passwords: its page leads to the platform's.
-      await page.goto(`http://${GLOBEX}/login/password`);
-      await page.getByRole('link', { name: /^Set your password on/ }).waitFor();
-      await scan('set a password, on the platform instead');
     });
 
     test(`the password set on the platform for a workspace, and a page without passwords (${mode})`, async ({
