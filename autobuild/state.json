@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-25T18:25:42Z",
-  "runner": "016VpDmnFsUEMx5GCniGwUhX",
-  "lean": true,
+  "runner": "016RdqYhSD6LR4oup8rzJ2zT",
+  "lean": false,
   "current": {
     "id": "TUI01S21",
     "phase": "build",
     "attempt": 1,
     "base": "0e435d06fcec92416bbc558428883bf83c9388bb",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-30T17:17:59Z"
   },
   "steps": {
@@ -157,9 +157,9 @@
     "TUI01S22",
     "TUI01S23"
   ],
-  "watchdog": "trig_016UauMjikffgSsYmzWJvVLb",
+  "watchdog": null,
   "runner_started_at": "2026-12-25T19:30:23Z",
   "push_failures": 0,
-  "taken_over_at": "2026-12-30T08:40:56Z",
+  "taken_over_at": "2026-12-31T14:09:09Z",
   "reason": "order 1206: chain A stops until 5 January 16:00 UTC; the track is released"
 }

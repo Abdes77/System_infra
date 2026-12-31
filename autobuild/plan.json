@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TUI01",
-  "branch": "claude/final-build-tui01-f-a",
+  "branch": "claude/final-build-tui01-f",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -11,7 +11,7 @@
     "opus",
     "fable"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmnFsUEMx5GCniGwUhX",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYhSD6LR4oup8rzJ2zT",
   "requirements": {
     "QU01.9": "Two people, one browser: the tabs of an address follow a sign-in or sign-out at once, and nothing of the first person is painted for the second",
     "QU01.10": "The sign-in page offers what the workspace accepts, in the look of the mock-up, and leads on to the page or workspace that was wanted",
