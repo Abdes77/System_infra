@@ -10225,7 +10225,21 @@ Readings of the gate of TAB3S15 (`autobuild/kpi.json`):
 
 The latency of K4 was high on this machine (p95 11,266 ms in the record, 20,691 ms in the run of the step). A comparison
 with `main` of three runs each (`main` median p95 14,872 ms, this branch 17,812 ms) does not show that the branch is no
-worse: the tool said "above level". It is measured again with five rounds at closing.
+worse: the tool said "above level". It was measured again with five rounds at closing, below.
+
+**At closing**, with `main` 2efc83bb8f merged in (31 December 2026, the same machine):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks | 0 leaks, 5,060 cases; tables 168 of 168, procedures 369 of 369, jobs 85 of 85 | met |
+| K2 | 100 % | 26,541 of 26,541 | met |
+| K4 | 0 failed of at least 5,000 | 0 failed of 5,352; 1,606 jobs, none lost or twice | met |
+| K4 beside `main`, five rounds | median p95 at most 10 % above `main` | this branch 17,356 ms (18,095, 15,276, 17,356, 22,688, 17,283), `main` 17,342 ms (17,342, 14,052, 14,868, 24,317, 21,525); no failed request in ten runs | at level |
+
+The three rounds before said "above level" (17,812 against 14,872 ms, on the code before the merge), the five after it "at
+level". All eight together: this branch 17,584 ms, `main` 16,107 ms, 9 % more, where the tool allows 10 %. The runs of
+`main` alone lie 10 seconds apart, so a small cost can be neither shown nor ruled out here. K4's wish of 0.6 s is met by
+neither side on this machine.
 
 Deploy: migrations of this track, all additive, applied with `pnpm db:migrate`; no variable, no start-up check; the
 feature key and every kind stay off, no real kind exists yet. platform/4320: tables of mode and limits per kind, history of
@@ -10243,7 +10257,7 @@ What has to be written by the owner before the AI applies anything for prices, o
 
 - No real kind has used the limits, the apply or the watch; every test ran with stand-ins.
 - `pnpm test:e2e`, KTB 5, KTB 10, K3 and the acceptance list were not run by TAB3S15.
-- K4 "not worse than on `main`" is not shown (above).
-- `main` after `ac70546eec` is not merged; it is read at closing.
+- Whether the track costs K4 a few percent of latency: five rounds say "at level", the three before did not (above).
 
-**Open, all low** (`autobuild/FINDINGS.md`): TAB3-F1 to F9, TAB3-R1 to R3, TAB3-V1 and V2.
+**Open, all low** (`autobuild/FINDINGS.md`): TAB3-F1 to F9, TAB3-R1 to R4, TAB3-V1 and V2,
+TAB3-GATE-1 and GATE-2 (GATE-2 is a fault of `main`).
