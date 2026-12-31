@@ -129,7 +129,7 @@ function callsWith(store: OpsStore, key: unknown): (() => Promise<unknown>)[] {
     calls.push(
       () => store.resetPending(k, 0),
       () => store.writePending(k, 0, bytes),
-      () => store.promotePending(k),
+      () => store.promotePending(k, 0, 0),
     );
   }
   return calls;
