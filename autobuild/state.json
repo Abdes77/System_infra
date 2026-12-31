@@ -167,7 +167,7 @@
     "TIMPSS11",
     "TIMPSS13"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01DXKmxPHnZKPiTbr92Dh2Co",
   "runner_started_at": "2026-12-29T22:06:47Z",
   "taken_over_at": "2026-12-31T21:39:51Z",
   "reason": "The week's usage is at 94 percent (chain session, 30 December, 20:21 UTC): rest until Tuesday 5 January, 21:03 UTC. Next: S10. See autobuild/handoff/TIMPS/README.md."
