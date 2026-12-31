@@ -11,11 +11,13 @@ import { INVOICE_KIND } from '../../src/advertising/funds/invoice.ts';
 import {
   type BillingDeps,
   billingChanges,
+  createCheckout,
   onBillingEvent,
   subscriptionFields,
 } from '../../src/billing/index.ts';
 import { saveSubscription } from '../../src/billing/store.ts';
 import { unique } from '../request-path/support.ts';
+import { platformSql } from './advance-support.ts';
 import { atStripe, clockOf, daysPass, endOf, rowOf, stateOf } from './ended-support.ts';
 import {
   type BillingRig,
@@ -24,6 +26,7 @@ import {
   ensureStandardPlan,
   fixture,
   paidTenant,
+  startSignup,
 } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -116,6 +119,12 @@ async function pays(invoiceId: string): Promise<Event> {
 /** A workspace; its subscription runs in a period of `days` more days at Stripe, which our row knows. */
 async function customer(days: number) {
   const t = await paidTenant(rig);
+  // The month it was bought with is paid, and over when the period of `days` begins.
+  await platformSql(
+    `update platform.billing_end_checks set paid_until = now() - interval '1 minute'
+      where stripe_subscription_id = $1 and paid_until > now()`,
+    [t.subscriptionId],
+  );
   await runsFor(t.tenantId, t.subscriptionId, days);
   return { tenantId: t.tenantId, id: t.subscriptionId };
 }
@@ -335,6 +344,88 @@ describe('what an invoice names', () => {
     await told({ ...(await pays(month)), created: nowS() + 9 });
     expect(await clockOf(t.tenantId)).toBeNull();
     await opensFor(t.tenantId, 300);
+  });
+});
+
+describe('the first invoice of a signup', () => {
+  /** Paid at the payment page, with nothing told yet: Stripe's events, to be told by hand. */
+  async function bought() {
+    const signup = await startSignup(2);
+    const urls = { successUrl: 'https://app.erp.test/done', cancelUrl: 'https://app.erp.test/no' };
+    const checkout = await createCheckout(
+      { signupId: signup.id, seats: 2, ...urls },
+      { stripe: rig.stripe },
+    );
+    const from = rig.held.length;
+    await rig.hold(() =>
+      fetch(`${rig.mock.url}/checkout/${checkout.id}/pay`, { method: 'POST', redirect: 'manual' }),
+    );
+    const events = rig.held.slice(from).map((payload) => JSON.parse(payload) as Event);
+    const id = rig.mock.state.sessions.get(checkout.id)?.subscription as string;
+    const event = (type: string) => {
+      const found = events.find((one) => one.type === type);
+      if (!found) throw new Error(`the stand-in sent no ${type}`);
+      return found;
+    };
+    return {
+      id,
+      paid: event('invoice.paid'),
+      made: event('checkout.session.completed'),
+      tenantOf: async () => (await platformApi().signup_get(signup.id))?.tenantId as string,
+    };
+  }
+
+  it.each(['paid made', 'made paid', 'paid paid made paid'])(
+    'told in the order "%s": what he paid counts, though a small invoice failed since',
+    async (order) => {
+      const t = await bought();
+      for (const what of order.split(' ')) await told(again(what === 'paid' ? t.paid : t.made));
+      const tenantId = await t.tenantOf();
+      const small = owes(t.id, [item(t.id, 0, 0, false)]);
+      await givenUp(t.id);
+      const [paid, end] = [await pays(small), ends(t.id)];
+      await told(end);
+      await told(paid);
+      await opensFor(tenantId, 30, order);
+    },
+  );
+
+  it('its Checkout makes the workspace in the very moment the period is noted: noted all the same', async () => {
+    const t = await bought();
+    const asked: (string | null)[] = [];
+    const platform = new Proxy(platformApi(), {
+      get: (api, key) =>
+        key !== 'billing_invoice_paid'
+          ? Reflect.get(api, key)
+          : async (...args: Parameters<PlatformApi['billing_invoice_paid']>) => {
+              asked.push(args[0]);
+              if (args[0] === null) await told(t.made);
+              return api.billing_invoice_paid(...args);
+            },
+    });
+    const deps: BillingDeps = { stripe: rig.stripe, platform };
+    expect(await onBillingEvent(t.paid as never, deps)).toBe(true);
+    expect(asked).toEqual([null, await t.tenantOf()]);
+    const [row] = await platformSql(
+      `select c.paid_until = s.period_end as whole from platform.billing_end_checks c
+         join auth.subscription s using (stripe_subscription_id) where stripe_subscription_id = $1`,
+      [t.id],
+    );
+    expect(row).toEqual({ whole: true });
+  });
+
+  it('a subscription that is nobody’s of ours leaves nothing behind', async () => {
+    const t = await bought();
+    const invoice = structuredClone(t.paid.data.object) as { parent: Json };
+    const metadata = { signupId: '00000000-0000-7000-8000-000000000000' };
+    Object.assign(atStripe(rig, t.id), { metadata });
+    Object.assign(invoice.parent.subscription_details as Json, { metadata });
+    await told(buildEvent('invoice.paid', invoice));
+    const rows = await platformSql(
+      'select 1 from platform.billing_end_checks where stripe_subscription_id = $1',
+      [t.id],
+    );
+    expect(rows).toEqual([]);
   });
 });
 

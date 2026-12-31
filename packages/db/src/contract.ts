@@ -778,9 +778,14 @@ export interface PlatformApi {
   /**
    * An invoice of the subscription was paid whose period ends on `until`, as Stripe names it: that period
    * counts from now on, in whatever order this and the end are told (migration 5993). Whether it is news;
-   * false too when the tenant has no such subscription.
+   * false too when the tenant has no such subscription. `tenantId` null: the workspace that bought it is not
+   * made yet; false when a tenant has the subscription by now.
    */
-  billing_invoice_paid(tenantId: string, subscriptionId: string, until: Date): Promise<boolean>;
+  billing_invoice_paid(
+    tenantId: string | null,
+    subscriptionId: string,
+    until: Date,
+  ): Promise<boolean>;
   /**
    * Tells staff (an alert, code `billing_unprovisioned`) of a paid signup whose workspace could not
    * be made; null: it is made, the alert is resolved. True when something was written.

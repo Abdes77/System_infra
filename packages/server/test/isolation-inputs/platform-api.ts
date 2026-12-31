@@ -624,7 +624,8 @@ export const functions: PlatformInputs = {
     ],
   },
   // The last day an invoice paid (migration 5993): written only where the subscription is the tenant's, so
-  // neither B's tenant id with A's subscription nor A's with B's writes anything.
+  // neither B's tenant id with A's subscription nor A's with B's writes anything. (Without a tenant id only for
+  // a subscription no tenant has: packages/db/test/platform/ended-paid-invoice.test.ts.)
   billing_invoice_paid: {
     args: [
       {

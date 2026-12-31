@@ -1098,10 +1098,11 @@ async function firstRow(
  * whatever order this and the end of the subscription come. An invoice that does not say it gives none, takes
  * nothing away and is reported to staff, by its ids alone. The answer runs after the clock had its turn: it
  * fails the event when Stripe gave no answer, so that it is delivered again and may be made good.
+ * `tenantId` null: the workspace is not made yet, so the period is noted by the subscription alone.
  */
 async function notePaid(
   { api, deps }: Pick<Applying, 'api' | 'deps'>,
-  tenantId: string,
+  tenantId: string | null,
   invoice: Stripe.Invoice,
   subscriptionId: string,
 ): Promise<() => void> {
@@ -1127,10 +1128,21 @@ async function notePaid(
   };
 }
 
+/** Whether an invoice names one of our signups, or a workspace, as the buyer of its subscription. */
+async function namesBuyer(api: PlatformApi, invoice: Stripe.Invoice): Promise<boolean> {
+  const legacy = invoice as { subscription_details?: { metadata?: Stripe.Metadata | null } | null };
+  const metadata =
+    invoice.parent?.subscription_details?.metadata ?? legacy.subscription_details?.metadata;
+  const signupId = signupOf(metadata);
+  if (!signupId) return tenantOfMetadata(metadata) !== null;
+  return UUID.test(signupId) && (await api.signup_get(signupId)) !== null;
+}
+
 /**
  * The four `invoice.*` events are only the occasion to look (`changeClock`); one that was paid also says
- * which period (`notePaid`, before the clock: what stops it may open the workspace). An invoice without a
- * subscription, or of one that is not the workspace's, says nothing about its clock.
+ * which period (`notePaid`, before the clock: what stops it may open the workspace), also before the
+ * workspace is there, as the first invoice of a signup is told. An invoice without a subscription, or of one
+ * that is not the workspace's, says nothing about its clock.
  */
 async function invoiceEvent(
   applying: Applying,
@@ -1144,8 +1156,14 @@ async function invoiceEvent(
   if (what === 'failed' && invoice.id && state.paidInvoiceId === invoice.id) return;
   // The event can come before the one that makes the row (the Checkout's, the subscription's).
   const row = await findSubscription(subscriptionId, deps.db);
-  const tenantId = row ? row.tenantId : await firstRow(api, deps, subscriptionId);
-  if (!tenantId) return;
+  let tenantId = row ? row.tenantId : await firstRow(api, deps, subscriptionId);
+  if (!tenantId) {
+    if (what !== 'paid' || !(await namesBuyer(api, invoice))) return;
+    const settle = await notePaid(applying, null, invoice, subscriptionId);
+    // Attached meanwhile, by its Checkout say: then nothing was noted, and it is that tenant's.
+    tenantId = (await findSubscription(subscriptionId, deps.db))?.tenantId ?? null;
+    if (!tenantId) return settle();
+  }
   const settle =
     what === 'paid' ? await notePaid(applying, tenantId, invoice, subscriptionId) : null;
   await changeClock(applying, tenantId, { id: invoice.id ?? null, subscriptionId }, what);

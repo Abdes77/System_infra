@@ -22,6 +22,10 @@
 -- 6. What was paid before this release was told to nobody. So the period of each subscription that is `active`
 --    when this comes is noted as paid, as an end out of `active` counts it (D2): without that, who paid a year
 --    before the release would lose it by a small invoice that fails after it, even when he pays that one too.
+--    One that is not `active` then, or began a moment ago, is noted where its whole period stands among what
+--    was paid (`revenue_entries`): the year of who owes a small invoice on that day.
+-- 7. The first invoice of a signup is told before its workspace is there. It is noted by the subscription
+--    alone, which no workspace has yet: else each customer's first period, a year say, would count as unpaid.
 --
 -- Locks, in the order of 5990: `tenants`, `auth.subscription`, `tenant_billing`, `tenant_overrides`,
 -- `billing_end_checks`, the AI meter.
@@ -132,6 +136,8 @@ revoke all on function platform.subscription_end(pg_catalog.uuid) from public;
 -- up, and such a one has a note since 5990; no note is made for one that ended before, since without one its
 -- end counts as asked for (`workspace_end`). The last paid day may move by it: a hold that stood goes on
 -- standing. Answers whether anything new was noted; false too for a workspace without that subscription.
+-- `p_tenant_id` null: the workspace that bought it is not made yet. Only for a subscription no workspace has;
+-- false when one has it by now, and then it is told again with its name.
 create function platform_api.billing_invoice_paid(
   p_tenant_id pg_catalog.uuid,
   p_stripe_subscription_id pg_catalog.text,
@@ -147,6 +153,18 @@ declare
 begin
   if p_until is null then
     return false;
+  end if;
+  if p_tenant_id is null then
+    if coalesce(p_stripe_subscription_id, '') = ''
+       or exists (select 1 from auth.subscription s
+                   where s.stripe_subscription_id = p_stripe_subscription_id) then
+      return false;
+    end if;
+    insert into platform.billing_end_checks as c (stripe_subscription_id, paid_until)
+    values (p_stripe_subscription_id, p_until)
+    on conflict (stripe_subscription_id) do update set paid_until = excluded.paid_until
+     where c.paid_until is null or c.paid_until < excluded.paid_until;
+    return found;
   end if;
   perform 1 from platform.tenants t where t.id = p_tenant_id for no key update;
   perform 1 from platform.tenant_billing b where b.tenant_id = p_tenant_id for update;
@@ -588,14 +606,29 @@ revoke all on function platform_api.auth_subscription_save(pg_catalog.jsonb) fro
 grant execute on function platform_api.auth_subscription_save(pg_catalog.jsonb)
   to erp_client, erp_admin;
 
--- DATA: the periods that were paid before (point 6). Not one that began within these two hours: Stripe charges
--- a renewal about an hour after it began, and says `active` until then. No one's state changes by it: a
--- subscription that runs is judged by its row.
+-- DATA: the periods that were paid before (point 6). An `active` one that began within these two hours is not
+-- taken for paid by that: Stripe charges a renewal about an hour after it began, and says `active` until then.
+-- What was paid is known of any that is not over, by the line of its whole period (a proration begins later).
+-- No one's state changes by it: a subscription that runs is judged by its row.
 insert into platform.billing_end_checks as c (stripe_subscription_id, paid_until)
 select s.stripe_subscription_id, s.period_end
   from auth.subscription s
- where s.status = 'active'
+ where s.status in ('active', 'past_due')
    and s.stripe_subscription_id is not null
    and s.period_end > now()
-   and s.period_start <= now() - '2 hours'::pg_catalog.interval
+   and ((s.status = 'active' and s.period_start <= now() - '2 hours'::pg_catalog.interval)
+        or exists (select 1 from platform.revenue_entries r
+                    where r.tenant_id = s.reference_id and r.source = 'invoice' and r.amount_minor > 0
+                      and r.period_from = s.period_start and r.period_to = s.period_end))
 on conflict (stripe_subscription_id) do update set paid_until = excluded.paid_until;
+
+-- DATA: the same for one that was left behind. It may count at once, beside one that ended, so it goes by the
+-- function, which moves the hold that stands (5990 gave one to each workspace that had ended) along with it.
+select platform_api.billing_invoice_paid(s.reference_id, s.stripe_subscription_id, s.period_end)
+  from auth.subscription s
+ where s.status in ('unpaid', 'paused')
+   and s.stripe_subscription_id is not null
+   and s.period_end > now()
+   and exists (select 1 from platform.revenue_entries r
+                where r.tenant_id = s.reference_id and r.source = 'invoice' and r.amount_minor > 0
+                  and r.period_from = s.period_start and r.period_to = s.period_end);

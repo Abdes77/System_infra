@@ -463,6 +463,36 @@ describe('what an invoice paid', () => {
     });
   });
 
+  it('told before the workspace is there: noted by the subscription alone, while nobody has it', async () => {
+    await rolledBack(async (c) => {
+      const s = sub('active', { periodEnd: days(300) });
+      const say = async (id: string | null, until: Time) => {
+        const [row] = await c.query(
+          `select platform_api.billing_invoice_paid(
+             null, $1::text, now() + make_interval(secs => $2::float8)) as noted`,
+          [id, until],
+        );
+        return row?.noted;
+      };
+      expect(await say(s.id, days(300))).toBe(true);
+      expect(await say(s.id, days(300))).toBe(false);
+      expect(await say(s.id, days(25))).toBe(false);
+      expect([await say(null, days(9)), await say('', days(9)), await say(s.id, null)]).toEqual([
+        false,
+        false,
+        false,
+      ]);
+      const w = await put(c, []);
+      await save(c, [[w, s]]);
+      // It is somebody's now: without his name nothing is noted.
+      expect(await say(s.id, days(400))).toBe(false);
+      expect(await noted(c, s)).toMatchObject({ until: 300 });
+      await save(c, [[w, left(s)]]);
+      await save(c, [[w, gone(s)]]);
+      expect(await about(c, w)).toMatchObject({ stage: 'ok', openUntil: days(300) });
+    });
+  });
+
   it('never beyond the period of the row: what was changed or credited since is not paid', async () => {
     await rolledBack(async (c) => {
       const year = sub('active', { periodEnd: days(300) });
@@ -517,10 +547,29 @@ describe('what an invoice paid', () => {
 });
 
 describe('what was paid before the release', () => {
-  const [, data] = readFileSync(
+  const [, ...data] = readFileSync(
     new URL('../../migrations/platform/5993_paid_invoice.sql', import.meta.url),
     'utf8',
   ).split(/^-- DATA:.*$/m);
+  const release = async (c: SqlRunner) => {
+    for (const part of data) await c.query(part.replace(/^\s*--.*$/gm, ''));
+  };
+  const began = (c: SqlRunner, id: string | undefined, ago: string) =>
+    c.query(
+      `update auth.subscription set period_start = now() - $2::interval
+        where stripe_subscription_id = $1`,
+      [id, ago],
+    );
+  /** A line of an invoice of the workspace that was paid, from `from` ago to the end of the row's period. */
+  const revenue = (c: SqlRunner, s: Sub, from: string, source = 'invoice', amount = 9000) =>
+    c.query(
+      `insert into platform.revenue_entries
+         (source, source_id, line, tenant_id, amount_minor, currency, paid_at, period_from, period_to)
+       select $3, $1 || '_' || $3, 'il_1', x.reference_id, $4::bigint, 'EUR', now(),
+              now() - $2::interval, x.period_end
+         from auth.subscription x where x.stripe_subscription_id = $1`,
+      [s.id, from, source, amount],
+    );
 
   it('the period of each one that is active is noted; of no other, and not of one that just began', async () => {
     await rolledBack(async (c) => {
@@ -534,16 +583,10 @@ describe('what was paid before the release', () => {
       const w = await put(c, [active]);
       const worlds: World[] = [w];
       for (const s of others) worlds.push(await put(c, [s]));
-      const began = (id: string | undefined, ago: string) =>
-        c.query(
-          `update auth.subscription set period_start = now() - $2::interval
-            where stripe_subscription_id = $1`,
-          [id, ago],
-        );
-      for (const s of [active, ...others]) await began(s.id, '30 days');
-      await began(others[0]?.id, '1 hour');
+      for (const s of [active, ...others]) await began(c, s.id, '30 days');
+      await began(c, others[0]?.id, '1 hour');
       const was = await read(c, worlds);
-      await c.query((data ?? '').replace(/^\s*--.*$/gm, ''));
+      await release(c);
       expect(await read(c, worlds)).toEqual(was);
       expect(await noted(c, active)).toEqual({
         heard: false,
@@ -557,6 +600,45 @@ describe('what was paid before the release', () => {
       await paidFor(c, [[w, active]]);
       await save(c, [[w, gone(active)]]);
       expect(await about(c, w)).toMatchObject({ stage: 'ok', openUntil: days(300) });
+    });
+  });
+
+  it('one that began a moment ago or owes: noted where its whole period stands among what was paid', async () => {
+    await rolledBack(async (c) => {
+      const year = { periodEnd: days(300) };
+      const all = ['active', 'past_due', 'unpaid', 'paused'].flatMap((status) =>
+        (['paid', 'a proration', 'given back', 'nothing'] as const).map((what) => ({
+          what,
+          s: sub(status, year),
+        })),
+      );
+      for (const { s, what } of all) {
+        await put(c, [s]);
+        await began(c, s.id, '1 hour');
+        if (what === 'paid') await revenue(c, s, '1 hour');
+        if (what === 'a proration') await revenue(c, s, '10 minutes');
+        if (what === 'given back') await revenue(c, s, '1 hour', 'refund', -9000);
+      }
+      await release(c);
+      for (const { s, what } of all) {
+        const until = (await noted(c, s))?.until ?? null;
+        expect(until, `${s.status}, ${what}`).toBe(what === 'paid' ? 300 : null);
+      }
+    });
+  });
+
+  it('left behind beside one that ended, its period paid: the hold that stands goes on standing', async () => {
+    await rolledBack(async (c) => {
+      const old = sub('canceled', { ended: days(-90), periodEnd: days(-90), asked: true });
+      const s = sub('unpaid', { periodEnd: days(3) });
+      const w = await put(c, [old, s], { hold: { for: days(-90), at: 0, until: Infinity } });
+      await began(c, s.id, '27 days');
+      await revenue(c, s, '27 days');
+      const was = await about(c, w);
+      expect(was).toMatchObject({ stage: 'ok', held: true });
+      await release(c);
+      expect(await noted(c, s)).toMatchObject({ until: 3 });
+      expect(await about(c, w)).toMatchObject({ stage: 'ok', held: true });
     });
   });
 });

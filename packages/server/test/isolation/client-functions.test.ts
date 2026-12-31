@@ -190,7 +190,7 @@ const SURFACE: Record<string, Surface> = {
   // when its data is kept, dates only.
   billing_end_hold: at('CF-7'),
   // CF-7 too: the last day an invoice paid (migration 5993; pg_temp last), by the tenant id the server passes
-  // and only for a subscription of that tenant.
+  // and only for a subscription of that tenant; without a tenant id only for one that no tenant has.
   billing_invoice_paid: at('CF-7'),
   workspace_end: at('CF-8'),
   // CF-7 too: the region of an unprovisioned signup set to an open region (track TS7B, migration
