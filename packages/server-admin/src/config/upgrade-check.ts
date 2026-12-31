@@ -13,8 +13,8 @@
 // the schema is judged too (TUI04S01d, `schemaGives`): an unchanged workflow the tenant holds for
 // what the new schema gives it and the old one did not, and a workflow of staff's alone for what the
 // tenant's own part of the schema gives it; and one the write changes as well, run as the triggering
-// user, for what a computed or numbered field it goes on reading newly shows (the review of
-// TUI04S01d). `roleConditionNotices` (TUI04S01e) stands beside the refusals and refuses nothing: it
+// user, for what a computed, numbered or default-fed field it goes on reading newly shows (the
+// review of TUI04S01d). `roleConditionNotices` (TUI04S01e) stands beside the refusals and refuses nothing: it
 // says where a role's own condition starts to pick records by a value the role cannot see, for each
 // workflow that runs as the role and each API key and outgoing webhook that acts as it (TUI04S01f).
 // Built on the publish check's helpers (`@erp/server`, `publish-check.ts`). Pure: no
@@ -163,9 +163,10 @@ type FieldAt = Pick<WorkflowRead, 'typeId' | 'fieldId'>;
 /**
  * What the value of a field shows of other fields, at any depth, in `schema`: what the formula of
  * a computed field reads (its own fields, those it reaches through references, the records and
- * the condition of a rollup), and the fields a number pattern is dated by or counted per (the
- * inputs `effectivePolicy` hides such a field with; here with their record types, and system
- * names too). A formula that does not plan shows nothing: the stack's own issues refuse it.
+ * the condition of a rollup), the fields a number pattern is dated by or counted per, and what the
+ * formula of a default reads (the inputs `effectivePolicy` hides such a field with; here with
+ * their record types, and system names too). A formula that does not plan shows nothing: the
+ * stack's own issues refuse it.
  */
 function shownBy(schema: SchemaView): (field: FieldAt) => FieldAt[] {
   const plans = plansOf(schema);
@@ -180,6 +181,7 @@ function shownBy(schema: SchemaView): (field: FieldAt) => FieldAt[] {
     );
     const plan = plans.types.get(typeId)?.computed.get(fieldId)?.plan;
     inputs.push(...(plan?.deps ?? []).map(own));
+    inputs.push(...(plans.types.get(typeId)?.defaults.get(fieldId)?.deps ?? []).map(own));
     for (const need of plan?.needs ?? []) {
       if (need.k === 'rollup') {
         const ids = [need.fieldId, ...(need.measure === undefined ? [] : [need.measure])];
@@ -281,8 +283,8 @@ interface SchemaGives {
  * What the schema of `now` gives its workflow that none of `known` has (TUI04S01d), as publishing
  * judges an unchanged workflow under a changed schema:
  * - run as the triggering user, nobody is fixed, so every read counts, by record type and field,
- *   and with it what a computed or numbered field it reads shows. A known side counts only when it
- *   runs as the triggering user itself. What it writes and the names of its trigger are ids of the
+ *   and with it what a computed, numbered or default-fed field it reads shows. A known side counts
+ *   only when it runs as the triggering user itself. What it writes and the names of its trigger are ids of the
  *   body, the same in every schema;
  * - run as a role, against `holder`, the role as it was before the write: who saved the record
  *   where the workflow names them (no role covers it, as for a changed workflow); a name or a
@@ -372,8 +374,8 @@ function schemaGives(now: Side, known: readonly Side[], holder: PublishHolder): 
  *   write. Whatever else staff changed is staff's work.
  * The review of TUI04S01d: a workflow the tenant document holds that the write changes as well is
  * judged as above and, run as the triggering user, also for what the fields it goes on reading show
- * in the schema of `after` (`shownBy`: a computed field, a number pattern; the trigger fields whose
- * names stay included): `run_as_exceeds` for each field of a record type so shown that neither its
+ * in the schema of `after` (`shownBy`: a computed field, a number pattern, a default formula; the trigger
+ * fields whose names stay included): `run_as_exceeds` for each field of a record type so shown that neither its
  * body before, in the schema of `before`, nor the template's own version, in the template's schema,
  * each only where it counts above, reads or shows. A field it newly reads is refused once, as
  * above, without what it shows. Run as a role nothing is added: such a run reads as its role, which
@@ -511,8 +513,9 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
       if (role !== undefined) {
         const def = roleDefOf(role, schema);
         // The conditions as publishing judges them (`serviceRoleIssues`): on the policy as the store
-        // applies it, because a condition reads fields the role cannot see, so one on a computed or
-        // numbered field over what is hidden from the holder picks the records by the hidden value.
+        // applies it, because a condition reads fields the role cannot see, so one on a
+        // computed, numbered or default-fed field over what is hidden from the holder picks the
+        // records by the hidden value.
         exceeds.push(...coverIssues(holder, def), ...conditionIssues(seenIn(holder, schema), def));
       }
       // Who saved the record (TUI04S01): no role covers it, so it is judged as a read of a run as
@@ -614,8 +617,8 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
       const names = workflowNames(w.body, { triggerOnly: true }).filter(
         (n) => !coveredNames.has(nameKey(n)),
       );
-      // A field that stays is known by its id, not by what it shows: a computed or numbered field
-      // may read more in the schema of `after` than where it was judged (TUI04S01d review), as for
+      // A field that stays is known by its id, not by what it shows: a computed, numbered or
+      // default-fed field may read more in the schema of `after` than where it was judged (TUI04S01d review), as for
       // an unchanged workflow (`schemaGives`). So what the fields that stay show (the trigger
       // fields whose names stay with them) and no known side reads or shows is new. A field that
       // is new itself is refused above or below as such, once, without what it shows.
@@ -743,8 +746,8 @@ function refusedConditions(issues: readonly ConfigIssue[], path: string): Set<st
  * The roles of `after` whose own condition names a field hidden from that same role in the schema of
  * `after`, and did not before: the role as it was, in the schema of `before`, had no condition for
  * that action on that field, or saw the field. So whatever acts as the role starts to pick its
- * records by a value the role cannot see, because a computed or numbered field came to read it or
- * the role got the condition. By role id, only roles with some; by type, action and field.
+ * records by a value the role cannot see, because a computed, numbered or default-fed field came
+ * to read it or the role got the condition. By role id, only roles with some; by type, action and field.
  */
 export function changedRoleConditions({
   before,

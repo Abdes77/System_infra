@@ -1135,6 +1135,17 @@ describe('workflowUpgradeIssues: a schema that changes under a workflow (TUI04S0
         ],
       ],
       [
+        'a field reached through two references, the middle one included',
+        [box(CRATE), fieldOf(X.ref, 'inner', 'reference', { targetTypeId: VAULT }, CRATE)],
+        'subject',
+        'box.inner.code',
+        [
+          [TICKET, X.box],
+          [CRATE, X.ref],
+          [VAULT, F.code],
+        ],
+      ],
+      [
         'another computed field that reads one',
         [fieldOf(X.sum, 'inner', 'text', { computed: { formula: 'secret' } })],
         'subject',
@@ -1180,6 +1191,20 @@ describe('workflowUpgradeIssues: a schema that changes under a workflow (TUI04S0
           [day, numbered({ dateFieldId: X.day })],
         ),
       ).toEqual([exceeds(WF.own, reads(TICKET, X.day))]);
+    });
+
+    it('run as the triggering user, a field that now starts with a copy of another shows it, a computed field over it too', () => {
+      const note = (more: Obj = {}): Obj => fieldOf(X.note, 'note', 'text', more);
+      const copied = note({ defaultValue: { formula: 'secret' } });
+      const shows = [exceeds(WF.own, reads(TICKET, F.secret))];
+      expect(under(mailing('trigger', '{{ note }}'), [note()], [copied])).toEqual(shows);
+      expect(
+        under(mailing('trigger', '{{ total }}'), [note(), total('note')], [copied, total('note')]),
+      ).toEqual(shows);
+      // A fixed value copies nothing, and a default that goes shows less.
+      const fixed = note({ defaultValue: { formula: '"new"' } });
+      expect(under(mailing('trigger', '{{ note }}'), [note()], [fixed])).toEqual([]);
+      expect(under(mailing('trigger', '{{ note }}'), [copied], [note()])).toEqual([]);
     });
 
     it('run as a role, a computed field that now reads what is hidden from the role is hidden with it: a formula and a trigger field', () => {

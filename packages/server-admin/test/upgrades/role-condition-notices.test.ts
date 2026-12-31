@@ -1,7 +1,7 @@
 // `roleConditionNotices` (TUI04S01e, configuration.md §10.7): after a template upgrade or a rollback,
 // where does a workflow's service role pick its records by a value it cannot see itself? Its own
-// condition names a field that is hidden from it in the schema after the write (a computed or
-// numbered field that came to read a hidden one, at any depth), and did not before. Such a write goes
+// condition names a field that is hidden from it in the schema after the write (a computed,
+// numbered or default-fed field that came to read a hidden one, at any depth), and did not before. Such a write goes
 // through: `workflowUpgradeIssues` refuses nothing here, whoever wrote the workflow and the role.
 // TUI04S01f: the same for an API key and an outgoing webhook that acts as the role.
 import type { ConfigStack } from '@erp/config';
@@ -179,6 +179,21 @@ describe('roleConditionNotices: what an upgrade says and does not refuse (TUI04S
         stack([noCrates, total('box.code')], [flow()]),
       ),
     ).toEqual([notice(TOTAL, { reaches: [{ typeId: CRATE, fieldId: CODE }] })]);
+  });
+
+  it('a field that now starts with a copy of a hidden one, and a computed field over it', () => {
+    const plain = field(SUM, 'sum');
+    const copied = field(SUM, 'sum', { defaultValue: { formula: 'secret' } });
+    const bySum = role({ read: picks(SUM) });
+    expect(told(stack([bySum, plain], [flow()]), stack([bySum, copied], [flow()]))).toEqual([
+      notice(SUM),
+    ]);
+    expect(
+      told(
+        stack([byTotal, plain, total('sum')], [flow()]),
+        stack([byTotal, copied, total('sum')], [flow()]),
+      ),
+    ).toEqual([notice(TOTAL)]);
   });
 
   it('staff’s workflow and role alone: the tenant made the field read a hidden one, and the version gives the role a condition on it', () => {

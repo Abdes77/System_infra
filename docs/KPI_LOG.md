@@ -3581,3 +3581,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-31 | TUI04S18 | KU4c | rights table 100 % of its rows, procedures and screens: 537 tests passed (server 418, screens 119) | target met (100 %); rights-table.test.ts, workflow-rights.test.tsx |
 | 2026-12-31 | TUI04S18 | KU4d | the secret of an address: 0 occurrences outside its dialog | target met (0); apps/client/test/workflow-hooks.test.tsx (37 passed), e2e/workflows.spec.ts (passed) |
 | 2026-12-31 | TUI04S18 | KU4e | 0 added requests on a page of the app; one workflows.check per 400 ms pause while editing | target met (0; at most 1); workflow-rights.test.tsx (119 passed), workflow-editor/check.test.tsx (52 passed) |
+| 2026-12-31 | TUI04close | K6 | navigation p95 71.3 ms; shell 343.94 kB gzip | target met; visited p95 71.3 ms, hovered p95 62.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-31 | TUI04close | K1 | 0 leaks (4982 cases, 0 failed; tenant tables covered 167 of 167; tenant procedures covered 369 of 369; tenant jobs covered 85 of 85) | target met (0 leaks); on the merge of main 2efc83bb8f; pnpm accept:run --only kpi:k1, 235.2 s of 240 (an earlier run beside other work was stopped at 240 s) |
+| 2026-12-31 | TUI04close | K2 | 100% (26541 of 26541 matrix cases pass, 0 fail) | target met (100 %); on the merge of main 2efc83bb8f; pnpm accept:run --only kpi:k2, 69.8 s |
