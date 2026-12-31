@@ -28,6 +28,8 @@ interface Seeded {
   row: string;
   mine: string;
   theirs: string;
+  /** Why a seeded row is not there; empty when both are. */
+  missing: string[];
 }
 
 // The catalog is read before the cases are made, so every table gets its own cases.
@@ -53,27 +55,36 @@ beforeAll(async () => {
   a = newTenantId();
   b = newTenantId();
   for (const { id: db, target } of tenantDatabases()) {
-    const here = await withConn('migrator', target, (c) => c.query(KEYS));
-    for (const { name, key } of here as { name: string; key: string }[]) {
-      if (!tenantRows[name]) continue;
-      const seed = (t: string) =>
-        withConn('migrator', target, async (c) => {
+    // One connection of the migrator seeds every table; the cases open their own as erp_client.
+    await withConn('migrator', target, async (c) => {
+      const here = await c.query<{ name: string; key: string }>(KEYS);
+      for (const { name, key } of here) {
+        if (!tenantRows[name]) continue;
+        const row = sameRow(name, key.split(','));
+        const missing: string[] = [];
+        // Without its row in the table "B's row is not reached" holds for nothing: the row is read
+        // back, and a factory whose insert fails or writes nothing makes the table's cases red.
+        const seed = async (whose: 'A' | 'B', t: string) => {
           await c.query('begin');
           await c.query(SET, [t]);
-          const { json } = await insertRow(c, name, t);
+          const { json, answer } = await insertRow(c, name, t);
+          const n = await countOrCode(c, verbs(name, row).select ?? '', [json]);
+          if (n !== 1) missing.push(`${db}: ${whose}'s row: insert ${answer}, read back ${n}`);
           await c.query('commit');
           return json;
+        };
+        const list = seeded.get(name) ?? [];
+        list.push({
+          target,
+          db,
+          row,
+          mine: await seed('A', a),
+          theirs: await seed('B', b),
+          missing,
         });
-      const list = seeded.get(name) ?? [];
-      list.push({
-        target,
-        db,
-        row: sameRow(name, key.split(',')),
-        mine: await seed(a),
-        theirs: await seed(b),
-      });
-      seeded.set(name, list);
-    }
+        seeded.set(name, list);
+      }
+    });
   }
 }, 120_000);
 afterAll(async () => {
@@ -87,7 +98,7 @@ const verbs = (table: string, row: string): Record<string, string> => ({
   update: counted(`update ${tbl(table)} t set tenant_id = t.tenant_id where ${row}`),
   delete: counted(`delete from ${tbl(table)} t where ${row}`),
 });
-/** Zero rows reached, or refused outright (erp_client may not even read `audit_log`). */
+/** Zero rows reached, or refused outright (the client may read audit_log only for its tenant). */
 const none = (n: number | string) => n === 0 || n === DENIED;
 
 /**
@@ -136,6 +147,10 @@ describe('the tenant tables, as erp_client', () => {
       expect(seeded.get(name)?.length ?? 0, 'seeded in every tenant database').toBe(
         tenantDatabases().length,
       );
+      expect(
+        (seeded.get(name) ?? []).flatMap((s) => s.missing),
+        "A's and B's rows were seeded",
+      ).toEqual([]);
       expect(found).toEqual([]);
     };
 

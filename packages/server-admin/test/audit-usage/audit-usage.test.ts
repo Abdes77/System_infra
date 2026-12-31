@@ -91,7 +91,17 @@ describe('audit.list', () => {
     expect(all.nextCursor).toBeNull();
     expect(all.items.length).toBeGreaterThanOrEqual(8);
     expect(pages).toBeGreaterThan(2);
-    expect(seen.map((i) => i.id)).toEqual(all.items.map((i) => i.id));
+    // Each call logs itself in the tenant's log first (T12GS02, `staff_access.audit_read`): a
+    // page's own row is newer than the cursor, so only the first page shows one. Every call left
+    // exactly one, by the staff member and no user; the other rows are paged exactly.
+    const READ = 'staff_access.audit_read';
+    const reads = all.items.filter((i) => i.action === READ);
+    expect(reads).toHaveLength(pages + 1);
+    for (const r of reads)
+      expect(r).toMatchObject({ actorStaffId: owner.staffId, actorUserId: null });
+    expect(seen.filter((i) => i.action === READ)).toHaveLength(1);
+    const others = (items: Item[]) => items.filter((i) => i.action !== READ).map((i) => i.id);
+    expect(others(seen)).toEqual(others(all.items));
     expect(new Set(seen.map((i) => i.id)).size).toBe(seen.length);
     const times = seen.map((i) => Date.parse(i.at));
     expect(times).toEqual([...times].sort((a, b) => b - a));
@@ -109,7 +119,10 @@ describe('audit.list', () => {
     const future = new Date(Date.now() + 3_600_000).toISOString();
     expect(((await list({ filter: { from: future } })).data as Page).items).toHaveLength(0);
     const everything = ((await list({ limit: 200 })).data as Page).items.length;
-    expect(((await list({ filter: { to: future } })).data as Page).items).toHaveLength(everything);
+    // One row more: the `staff_access.audit_read` row of this second call (T12GS02).
+    expect(((await list({ filter: { to: future } })).data as Page).items).toHaveLength(
+      everything + 1,
+    );
     const past = new Date(Date.now() - 3_600_000).toISOString();
     expect(((await list({ filter: { to: past } })).data as Page).items).toHaveLength(0);
   });
@@ -144,6 +157,19 @@ describe('audit.list', () => {
     expect((await staff.call('audit.list', { tenantId: 'x' }, owner.cookie)).status).toBe(422);
     expect((await list({ cursor: 'nope' })).status).toBe(422);
     expect((await list({ filter: { from: 'yesterday-ish' } })).status).toBe(422);
+    // A character PostgreSQL refuses in a text is an answer, not a failed statement.
+    const nul = await list({ filter: { action: '\0', objectKind: 'a\0', actor: '\0a' } });
+    expect([nul.status, nul.data]).toMatchObject([
+      422,
+      {
+        data: {
+          issues: ['action', 'objectKind', 'actor'].map((key) => ({
+            path: `filter.${key}`,
+            code: 'invalid_value',
+          })),
+        },
+      },
+    ]);
     expect((await staff.call('audit.list', { tenantId: newId() }, owner.cookie)).status).toBe(404);
   });
 
@@ -211,6 +237,7 @@ describe('usage.daily', () => {
         { day: day(2), apiCalls: 7, seats: 0, records: 0, metrics: { api_calls: 7 } },
         { day: day(4), apiCalls: 0, seats: 0, records: 41, metrics: { records: 41 } },
       ],
+      meter: [],
     });
   });
 
@@ -247,7 +274,51 @@ describe('usage.daily', () => {
         },
         { day: '2026-05-03', apiCalls: 0, seats: 0, records: 0, metrics: { api_errors: 4 } },
       ],
+      meter: [],
     });
+  });
+
+  it('gives what was reported to Stripe for the months the range touches, of this tenant only', async () => {
+    const other = await seedTenant({
+      subdomain: unique('au'),
+      plan: 'standard',
+      users: [`${unique('o')}@example.test`],
+    });
+    await withConn('migrator', 'platform', async (c) => {
+      const rows: [string, string, number][] = [
+        [tenantId, '2025-06-01', 11],
+        [tenantId, '2025-07-01', 5_000_000_000],
+        [tenantId, '2025-08-01', 33],
+        // Opened, nothing reported yet.
+        [tenantId, '2025-09-01', 0],
+        [tenantId, '2025-10-01', 44],
+        [other.tenantId, '2025-07-01', 987_654],
+        [other.tenantId, '2025-09-01', 987_655],
+      ];
+      for (const [id, month, reported] of rows) {
+        await c.query(
+          `insert into platform.meter_reports (tenant_id, metric, month, reported)
+           values ($1::uuid, 'ai_tokens', $2::date, $3)`,
+          [id, month, reported],
+        );
+      }
+    });
+    const meter = async (id: string, from: string, to: string) => {
+      const res = await staff.call('usage.daily', { tenantId: id, from, to }, support.cookie);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      return (res.data as { meter: unknown }).meter;
+    };
+    const july = { metric: 'ai_tokens', month: '2025-07-01', reported: 5_000_000_000 };
+    const august = { metric: 'ai_tokens', month: '2025-08-01', reported: 33 };
+    // From the last day of July to the last of September: both months touched, June and October not.
+    expect(await meter(tenantId, '2025-07-31', '2025-09-30')).toEqual([july, august]);
+    expect(await meter(tenantId, '2025-07-10', '2025-07-20')).toEqual([july]);
+    expect(await meter(tenantId, '2025-07-10', '2025-08-01')).toEqual([july, august]);
+    expect(await meter(tenantId, '2025-09-01', '2025-09-30')).toEqual([]);
+    expect(await meter(tenantId, '2024-01-01', '2024-12-01')).toEqual([]);
+    expect(await meter(other.tenantId, '2025-07-01', '2025-08-31')).toEqual([
+      { metric: 'ai_tokens', month: '2025-07-01', reported: 987_654 },
+    ]);
   });
 
   it('refuses a bad range and an unknown tenant', async () => {

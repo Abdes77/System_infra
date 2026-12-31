@@ -9,8 +9,8 @@ what they build.
 
 | Track | Holds | Needs | Steps | Migrations (tenant) | Spec |
 | --- | --- | --- | ---: | --- | --- |
-| T21A | The queue engine: queued changes, their order and merging, sending again, conflicts, local answers, the "changes not sent" view; pure browser code with no storage of its own | none | 11 | none | `autobuild/specs/T21A/SPEC.md` |
-| T21B | Offline settings and device grants on the server: the tenant's consent, the working sets, enrolled devices, revocation, the admin settings page | none | 8 | `2100` | `autobuild/specs/T21B/SPEC.md` |
+| T21A | The queue engine: queued changes, their order and merging, sending again, conflicts, local answers, the "changes not sent" view; pure browser code with no storage of its own | none | 11 | none | `autobuild/archive/T21A/SPEC.md` |
+| T21B | Offline settings and device grants on the server: the tenant's consent, the working sets, enrolled devices, revocation, the admin settings page | none | 8 | `2100` | `autobuild/archive/T21B/SPEC.md` |
 | T21C | Offline use in the app: the offline key, the offline start, the queue on the device, working sets fed by the change feed, `offline.check`, the wipe rules, the screens | T13A, T03, T06A, T21A, T21B | 17 | none | `autobuild/specs/T21C/SPEC.md` |
 
 Requirement ids per track: T21A `Q21.1` to `Q21.14`, T21B `Q21.15` to `Q21.29`, T21C `Q21.30` to
@@ -192,7 +192,8 @@ while offline (two paths, and a race at the moment the connection drops).
 **2.11 Order, merging and the version a command is sent with.** Rules of the engine (T21A):
 - Commands of one profile carry a sequence number and are sent in that order, one at a time.
 - A new change to a record whose latest command is `pending` or `held` is merged into it: an
-  update into a create (the create's values take the patch; `null` removes the field), an update
+  update into a create (the create's values take the patch; a cleared field stays as `null`, so
+  that the store gives it no default), an update
   into an update (patches merged, the first one's base kept), a remove into an update (the
   update becomes a remove with the update's base), a remove into a create (both disappear, nothing
   is sent). A change to a record with a pending remove is refused locally (the record is gone on
@@ -252,7 +253,9 @@ while offline. **Rejected:** trusting `navigator.onLine` alone (it says "online"
 portal or a dead Wi-Fi).
 
 **2.15 The start without a connection.** `startDevice()` (T13A) skips `device.open` when the
-browser says offline; otherwise it waits for it as T13A does (2 seconds). Then, when the answer
+browser says offline and the grant opens the copy (without a usable grant it is asked all the same:
+a browser may say offline although the server answers; keeper's repairs 4, K4R1); otherwise it
+waits for it as T13A does (2 seconds). Then, when the answer
 did not come and the profile holds an active grant whose window is open: `bootOffline` opens
 `wrap`, reads the stored `me`, configuration and branding, seeds the query client (with
 `updatedAt` now, so the router's loaders do not fetch), and renders with the offline banner.
@@ -402,12 +405,12 @@ No storage, no network, no React state outside the two views. Tests in
   `type QueueKind = 'create' | 'update' | 'remove'`;
   `type QueueState = 'pending' | 'sending' | 'held' | 'conflict' | 'refused' | 'old'`;
   `interface QueueItem { seq: number; commandId: string; kind: QueueKind; typeId: string;
-  recordId: string; base: number | null; after: number | null; values: Values | ValuesPatch |
+  recordId: string; base: number | null; after: number | null; values: ValuesPatch |
   null; madeAt: string; tenantId: string; userId: string; state: QueueState; attempts: number;
   nextAttemptAt: string | null; problem: QueueProblem | null }`;
   `interface QueueProblem { code: string; message: string; fields?: string[]; reason?: string;
-  issues?: { path: string; code: string }[]; current?: RecordRow | null; waitReason?: string }`;
-  `type QueueChange = { kind: 'create'; typeId; recordId; values: Values } | { kind: 'update';
+  issues?: { path: string; code: string; ruleId?: string }[]; current?: RecordRow | null; waitReason?: string }`;
+  `type QueueChange = { kind: 'create'; typeId; recordId; values: ValuesPatch } | { kind: 'update';
   typeId; recordId; base: number; values: ValuesPatch } | { kind: 'remove'; typeId; recordId;
   base: number }`;
   `interface QueueStorage { load(): Promise<QueueItem[]>; write(put: QueueItem[], remove:

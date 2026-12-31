@@ -1,0 +1,24 @@
+{
+  "texts": [
+    {
+      "headlines": ["Evening cleaning jobs in Milwaukee, $18.50 an hour"],
+      "longHeadlines": [],
+      "descriptions": ["Paid training. Health insurance after 60 days. Apply with Corbel."],
+      "primaryTexts": [
+        "Corbel Building Services is hiring evening cleaners. The work is in offices, clinics and schools. Send us your application."
+      ],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": ["Now hiring: shift supervisor for evening cleaning"],
+      "longHeadlines": [],
+      "descriptions": ["Work in offices, clinics and schools across Milwaukee."],
+      "primaryTexts": [
+        "Plan the evening, check the rooms and support the cleaning crew. We respect good work and say so. Ask us about the role."
+      ],
+      "paths": [],
+      "businessName": ""
+    }
+  ]
+}

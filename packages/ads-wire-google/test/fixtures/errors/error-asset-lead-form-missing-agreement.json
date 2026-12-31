@@ -1,0 +1,62 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The other codes of `assetError` are `invalid`. The code and its text are in the definition. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": null,
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00012"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "assetError": "LEAD_FORM_MISSING_AGREEMENT"
+              },
+              "message": "Lead forms require that the Terms of Service have been agreed to before mutates can be executed.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 0
+                  },
+                  {
+                    "fieldName": "asset_operation"
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "lead_form_asset"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00012"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "permission",
+      "code": "assetError.LEAD_FORM_MISSING_AGREEMENT",
+      "message": "Lead forms require that the Terms of Service have been agreed to before mutates can be executed.",
+      "retryAfterMs": null,
+      "field": "mutate_operations[0].asset_operation.create.lead_form_asset",
+      "outcome": "not_applied"
+    }
+  }
+}

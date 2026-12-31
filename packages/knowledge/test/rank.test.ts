@@ -90,6 +90,18 @@ describe('byDisplayOrder', () => {
     ]);
   });
 
+  it('is own facts, then website, then public, whatever positions and ids say', () => {
+    const rows = [
+      row('a', 'faq', 'public', 0),
+      row('b', 'faq', 'website', 1),
+      row('c', 'faq', 'manual', 2),
+      row('f', 'faq', 'answer', 3),
+      row('d', 'faq', 'file', 4),
+      row('e', 'faq', 'import', 5),
+    ];
+    expect([...rows].sort(byDisplayOrder).map((f) => f.id)).toEqual(['c', 'f', 'd', 'e', 'b', 'a']);
+  });
+
   it('does not depend on the order it is given', () => {
     expect([...facts].reverse().sort(byDisplayOrder)).toEqual([...facts].sort(byDisplayOrder));
   });
@@ -199,6 +211,16 @@ describe('rankFacts', () => {
       'chimney',
       'skylights',
     ]);
+  });
+
+  it('breaks a tie by origin: website before public, and the limit leaves out public', () => {
+    const rows = [
+      { ...row('a', 'faq', 'public', 0), rank: 0.2 },
+      { ...row('b', 'faq', 'website', 1), rank: 0.2 },
+      { ...row('c', 'faq', 'manual', 2), rank: 0.2 },
+    ];
+    expect(rankFacts(rows, [], [], 8)).toEqual(['c', 'b', 'a']);
+    expect(rankFacts(rows, [], [], 2)).toEqual(['c', 'b']);
   });
 
   it('honours the limit and returns nothing for none', () => {

@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { buildId as makeBuildId } from '../../tools/build/build-id.mjs';
+import { chatScript } from '../../tools/build/chat-plugin.mjs';
 import { tailwind } from './tailwind';
 
 const localesDir = join(import.meta.dirname, '..', '..', 'packages', 'i18n', 'locales');
@@ -21,6 +22,28 @@ function chunkName(chunk: { facadeModuleId?: string | null }): string {
   const entry = (chunk.facadeModuleId ?? '').replaceAll('\\', '/');
   return entry.includes(BUILDER_ENTRY) ? 'assets/builder-[hash].js' : 'assets/[name]-[hash].js';
 }
+
+/**
+ * Two files for what the first load always needs and few releases change: the packages of
+ * `node_modules`, and `@erp/ui`. Without them the main chunk holds most of the libraries beside the
+ * build id, so every release made each browser load them again (133 of 329 kB; now 22 of 319). Not
+ * one file for the whole first load: that is smaller still, but it holds the build id, every lazy
+ * chunk names it, and each release would replace the whole client (docs/DECISIONS.md, order 185).
+ *
+ * `runtime`: the lazy `AnswerScreen` shares code with the runtime's index, so the bundler would cut
+ * the runtime in two files that compress worse. This keeps the index and what it imports
+ * statically, all of it needed at the start, in one chunk; dynamic imports stay lazy.
+ */
+const SHELL = [
+  { name: 'vendor', tags: ['$initial' as const], test: /[\\/]node_modules[\\/]/, priority: 2 },
+  {
+    name: 'ui',
+    tags: ['$initial' as const],
+    test: /[\\/]packages[\\/]ui[\\/]src[\\/]/,
+    priority: 1,
+  },
+  { name: 'runtime', test: /\/packages\/runtime\/src\/index\.ts$/ },
+];
 
 /** Serves the catalogs of `@erp/i18n` as `/locales/<lang>.json`, in development and in the build. */
 function locales(): Plugin {
@@ -70,8 +93,9 @@ function filesOf(dir: string, base = dir): string[] {
 /**
  * Writes the list of the build's files into the service worker (`FILES` in src/pwa/sw.ts), once
  * vite-plugin-pwa has built it: every file of the build, lazy chunks and locale files included,
- * except the worker itself and source maps. The worker is not built with Workbox, so the plugin
- * has no manifest to inject.
+ * except the worker itself, source maps and the website chat's script (`widget/`), which is for
+ * other people's websites: nobody who signs in downloads it. The worker is not built with Workbox,
+ * so the plugin has no manifest to inject.
  */
 function precache(): Plugin {
   let outDir = '';
@@ -89,7 +113,7 @@ function precache(): Plugin {
         const worker = join(outDir, 'sw.js');
         if (!existsSync(worker)) return; // the build of the worker itself
         const files = filesOf(outDir)
-          .filter((f) => f !== 'sw.js' && !f.endsWith('.map'))
+          .filter((f) => f !== 'sw.js' && !f.endsWith('.map') && !f.startsWith('widget/'))
           .map((f) => `/${f}`);
         const source = readFileSync(worker, 'utf8');
         if (!source.includes('__PRECACHE_FILES__')) throw new Error('sw.js has no precache list');
@@ -104,6 +128,7 @@ export default defineConfig(({ command }) => ({
     tailwind(),
     react(),
     locales(),
+    chatScript(),
     // The build of the service worker (src/pwa/sw.ts), which precaches every file of this build,
     // lazy chunks and locale files included, and never touches `/api`. There is no manifest here:
     // the server answers `/api/manifest.webmanifest` per hostname (the tenant's name and icons),
@@ -128,7 +153,7 @@ export default defineConfig(({ command }) => ({
   },
   build: {
     target: 'es2023',
-    rollupOptions: { output: { chunkFileNames: chunkName } },
+    rollupOptions: { output: { chunkFileNames: chunkName, codeSplitting: { groups: SHELL } } },
   },
   server: { port: 3000, proxy: { '/api': 'http://localhost:3001' } },
 }));

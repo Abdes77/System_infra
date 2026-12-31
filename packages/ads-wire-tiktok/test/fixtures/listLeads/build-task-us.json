@@ -1,0 +1,37 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739052936772610",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "An account in New York: the United States first."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "formId": "7400000000000000001",
+    "from": "2026-12-01T00:00:00.000Z",
+    "cursor": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/page/lead/task/",
+    "headers": {
+      "Content-Type": "application/json",
+      "x-lead-region": "us",
+      "Access-Token": "{{secret:oauthAccessToken}}"
+    },
+    "body": {
+      "advertiser_id": "7000000000000000001",
+      "page_id": "7400000000000000001"
+    },
+    "secrets": ["oauthAccessToken"]
+  },
+  "account": "7000000000000000001"
+}

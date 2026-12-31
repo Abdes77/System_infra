@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { commitChange, getTenantDb, type Json, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { openQueue } from '@erp/db/queue';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { closeJobsHarness, type RanJob, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -21,6 +21,20 @@ import { INVITATION_EMAIL_JOB, sendInvitationEmail } from '../../src/jobs/invita
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { unique } from '../request-path/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'inbox-invitation-'));
 delete process.env.RESEND_API_KEY;

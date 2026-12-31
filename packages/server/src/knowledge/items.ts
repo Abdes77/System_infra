@@ -9,8 +9,11 @@
 // parallel writes cannot pass it. Every refusal happens before a row is written.
 //
 // A person's update or archive sets `edited_by`, also on a website fact: the crawl never changes
-// such a fact again. Audit rows and events carry ids, categories and the names of changed fields,
-// never the text of a fact.
+// such a fact again. Audit rows and events carry ids, categories, audiences and the names of
+// changed fields, never the text of a fact.
+//
+// Every fact has an audience: `public` (anyone may be told, the default) or `internal` (members
+// only). The audit detail of a create or an update that named one holds the value in force.
 // Adapted from packages/knowledge/src/knowledge/items.ts and service.ts of the owner's repository
 // (THIRD_PARTY.md).
 import {
@@ -43,7 +46,11 @@ export const MAX_ITEM_POSITION = 100_000;
 /** The topic of every change of a fact; its payload is `{ id }` only. No job subscribes to it. */
 export const KNOWLEDGE_ITEM_CHANGED = 'knowledge.item.changed';
 
-export type KnowledgeOrigin = 'manual' | 'website' | 'import';
+export type KnowledgeOrigin = 'manual' | 'website' | 'import' | 'file' | 'public' | 'answer';
+
+/** Who may know a fact: anyone, or only the members of the workspace. */
+export const KNOWLEDGE_AUDIENCES = ['public', 'internal'] as const;
+export type KnowledgeAudience = (typeof KNOWLEDGE_AUDIENCES)[number];
 
 /** One row of `tenant.knowledge_items`, its columns in camelCase (without `search`). */
 export interface KnowledgeItem {
@@ -65,11 +72,14 @@ export interface KnowledgeItem {
   updatedAt: Date;
   createdBy: string | null;
   updatedBy: string | null;
+  audience: KnowledgeAudience;
+  /** When the source of the fact was read; null when nothing recorded it. */
+  takenAt: Date | null;
 }
 
 const COLUMNS = `id::text, source_id::text, origin, category, title, content, quote, page_url, key,
   pinned, archived_at, edited_by::text, position, version, created_at, updated_at,
-  created_by::text, updated_by::text`;
+  created_by::text, updated_by::text, audience, taken_at`;
 
 type ItemSqlRow = {
   id: string;
@@ -90,6 +100,8 @@ type ItemSqlRow = {
   updated_at: Date;
   created_by: string | null;
   updated_by: string | null;
+  audience: KnowledgeAudience;
+  taken_at: Date | null;
 };
 
 function toItem(r: ItemSqlRow): KnowledgeItem {
@@ -112,6 +124,8 @@ function toItem(r: ItemSqlRow): KnowledgeItem {
     updatedAt: r.updated_at,
     createdBy: r.created_by,
     updatedBy: r.updated_by,
+    audience: r.audience,
+    takenAt: r.taken_at,
   };
 }
 
@@ -190,6 +204,12 @@ function flagOf(path: string, value: unknown, issues: ValidationIssue[]): boolea
   return false;
 }
 
+function audienceOf(value: unknown, issues: ValidationIssue[]): KnowledgeAudience | undefined {
+  const audience = KNOWLEDGE_AUDIENCES.find((a) => a === value);
+  if (audience === undefined) issues.push({ path: 'audience', code: 'knowledge_invalid_audience' });
+  return audience;
+}
+
 /** The id as stored, or the not-found error for anything that is not a UUID. */
 function idOf(id: unknown): string {
   if (typeof id !== 'string' || !UUID.test(id)) throw new KnowledgeNotFoundError();
@@ -253,6 +273,8 @@ export interface CreateItemInput {
   pinned?: boolean | undefined;
   /** Default: after the last fact of the category. */
   position?: number | undefined;
+  /** Default `public`. */
+  audience?: KnowledgeAudience | undefined;
 }
 
 /**
@@ -270,6 +292,7 @@ export async function createItem(
   const content = contentOf(input.content, issues);
   const pinned = input.pinned === undefined ? false : flagOf('pinned', input.pinned, issues);
   const position = input.position === undefined ? null : positionOf(input.position, issues);
+  const audience = input.audience === undefined ? 'public' : audienceOf(input.audience, issues);
   if (issues.length > 0) refuse(issues);
 
   const id = newId();
@@ -282,16 +305,21 @@ export async function createItem(
     apply: async (tx) => {
       const [row] = await tx.query<ItemSqlRow>(
         `insert into tenant.knowledge_items (tenant_id, id, origin, category, title, content,
-           pinned, position, created_by, updated_by)
+           pinned, position, created_by, updated_by, audience)
          values ($1::uuid, $2::uuid, 'manual', $3, $4, $5, $6, coalesce($7::int,
            (select coalesce(max(position) + 1, 0) from tenant.knowledge_items
-             where tenant_id = $1::uuid and category = $3)), $8::uuid, $8::uuid)
+             where tenant_id = $1::uuid and category = $3)), $8::uuid, $8::uuid, $9)
          returning ${COLUMNS}`,
-        [tx.tenantId, id, category, title, content, pinned, position, actor.userId],
+        [tx.tenantId, id, category, title, content, pinned, position, actor.userId, audience],
       );
       return toItem(row as ItemSqlRow);
     },
-    audit: (item) => ({ category: item.category, origin: item.origin, pinned: item.pinned }),
+    audit: (item) => ({
+      category: item.category,
+      origin: item.origin,
+      pinned: item.pinned,
+      ...(input.audience === undefined ? {} : { audience: item.audience }),
+    }),
     events: () => [{ topic: KNOWLEDGE_ITEM_CHANGED, payload: { id } }],
   });
 }
@@ -305,6 +333,7 @@ export interface UpdateItemInput {
   title?: string | undefined;
   content?: string | undefined;
   position?: number | undefined;
+  audience?: KnowledgeAudience | undefined;
 }
 
 /**
@@ -323,6 +352,7 @@ export async function updateItem(
   const title = input.title === undefined ? null : titleOf(input.title, issues);
   const content = input.content === undefined ? null : contentOf(input.content, issues);
   const position = input.position === undefined ? null : positionOf(input.position, issues);
+  const audience = input.audience === undefined ? null : audienceOf(input.audience, issues);
   if (issues.length > 0) refuse(issues);
 
   let changed: string[] = [];
@@ -343,21 +373,26 @@ export async function updateItem(
         ...(title !== null && title !== before.title ? ['title'] : []),
         ...(content !== null && content !== before.content ? ['content'] : []),
         ...(position !== null && position !== Number(before.position) ? ['position'] : []),
+        ...(audience !== null && audience !== before.audience ? ['audience'] : []),
       ];
       const [row] = await tx.query<ItemSqlRow>(
         `update tenant.knowledge_items
             set category = coalesce($3, category), title = coalesce($4, title),
                 content = coalesce($5, content), position = coalesce($6::int, position),
+                audience = coalesce($8, audience),
                 edited_by = coalesce($7::uuid, edited_by), updated_by = $7::uuid,
                 version = version + 1, updated_at = now()
           where tenant_id = $1::uuid and id = $2::uuid
           returning ${COLUMNS}`,
-        [tx.tenantId, id, category, title, content, position, actor.userId],
+        [tx.tenantId, id, category, title, content, position, actor.userId, audience],
       );
       if (row === undefined) throw new KnowledgeNotFoundError();
       return toItem(row);
     },
-    audit: () => ({ changed }),
+    audit: (item) => ({
+      changed,
+      ...(input.audience === undefined ? {} : { audience: item.audience }),
+    }),
     events: () => [{ topic: KNOWLEDGE_ITEM_CHANGED, payload: { id } }],
   });
 }

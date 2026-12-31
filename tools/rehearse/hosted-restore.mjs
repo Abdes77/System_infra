@@ -13,6 +13,7 @@
 // The URL and its password are never printed.
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
+import { JSON_TYPES } from '../../packages/db/src/json-types.ts';
 import { readMigrationFiles } from '../../packages/db/src/migrate.ts';
 import { root } from '../db/lib.mjs';
 import { logRow } from '../kpi/k3.mjs';
@@ -71,7 +72,12 @@ export async function checkRestored({ url, migrationsDir } = {}) {
   if (typeof url !== 'string' || url === '') throw new CheckError('no database URL given');
   let sql;
   try {
-    sql = postgres(url, { max: 1, onnotice: () => {}, connect_timeout: 15 });
+    sql = postgres(url, {
+      max: 1,
+      onnotice: () => {},
+      connect_timeout: 15,
+      types: JSON_TYPES,
+    });
   } catch (error) {
     throw new CheckError(describeFailure(error, url));
   }

@@ -12,6 +12,7 @@ import { mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises
 import { join, resolve } from 'node:path';
 import type { Json } from '@erp/script-sdk';
 import { runtimeFiles } from '@erp/script-sdk/runtime';
+import { boundedResult, type RunClaim } from './claims.ts';
 import type { RunRequest, RunResult, ScriptSandbox } from './types.ts';
 
 /** A deployment name as `deploymentName` makes it; nothing else can name a folder under `dir`. */
@@ -82,24 +83,22 @@ function parseAnswer(stdout: string): Record<string, unknown> | undefined {
   return value;
 }
 
-/** The runtime's answer as a RunResult; `cpuMs` is not measured locally. */
-function resultOf(answer: Record<string, unknown>, wallMs: number): RunResult {
-  const result: RunResult = {
-    status: answer.status as RunResult['status'],
-    logs: Array.isArray(answer.logs)
-      ? answer.logs.filter((l): l is string => typeof l === 'string')
-      : [],
-    calls:
-      typeof answer.calls === 'number' && Number.isInteger(answer.calls) && answer.calls >= 0
-        ? answer.calls
-        : 0,
-    cpuMs: null,
-    wallMs,
+/** The answer as a RunResult within the run's limits; `cpuMs` is not measured locally. */
+function resultOf(
+  answer: Record<string, unknown>,
+  limits: RunRequest['limits'],
+  wallMs: number,
+): RunResult {
+  const { status, output, logs, calls, errorCode, errorMessage } = answer;
+  const claim: RunClaim = {
+    status: status as RunResult['status'],
+    logs: Array.isArray(logs) ? logs.filter((l): l is string => typeof l === 'string') : [],
+    calls: typeof calls === 'number' && Number.isInteger(calls) && calls >= 0 ? calls : 0,
+    errorCode: typeof errorCode === 'string' ? errorCode : undefined,
+    errorMessage: typeof errorMessage === 'string' ? errorMessage : undefined,
   };
-  if ('output' in answer && answer.output !== undefined) result.output = answer.output as Json;
-  if (typeof answer.errorCode === 'string') result.errorCode = answer.errorCode;
-  if (typeof answer.errorMessage === 'string') result.errorMessage = answer.errorMessage;
-  return result;
+  if (output !== undefined) claim.output = output as Json;
+  return boundedResult(claim, limits, { cpuMs: null, wallMs });
 }
 
 function failure(
@@ -239,7 +238,7 @@ export function createLocalSandbox(opts: LocalSandboxOptions): ScriptSandbox {
         }
         const answer = parseAnswer(Buffer.concat(out).toString('utf8'));
         if (answer) {
-          finish(resultOf(answer, wallMs));
+          finish(resultOf(answer, req.limits, wallMs));
           return;
         }
         if (signal === 'SIGABRT' && code === null) {

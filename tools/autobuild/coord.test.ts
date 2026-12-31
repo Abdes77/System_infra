@@ -2,7 +2,7 @@
 // (autobuild/COORDINATION.md). The rules are tested on a made-up view of git; the last cases run
 // the real script against a throwaway repository with two clones, as two chains would.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -11,6 +11,7 @@ import {
   AWAY_H,
   accountOf,
   board,
+  cli,
   emptyState,
   gone,
   LANE_HOLD_H,
@@ -70,6 +71,7 @@ type View = {
   branches: Record<string, string>;
   progress?: Record<string, { done: number; total: number }>;
   landed: Set<string>;
+  screens?: unknown;
 };
 const view = (h = 0, extra: Partial<View> = {}): View => ({
   now: at(h),
@@ -270,6 +272,44 @@ describe('holds', () => {
     expect(ops.claim(state, { chain: 'c', track: 'C1', early: true }, view(1))).toBe(
       "C1 is chain c's",
     );
+  });
+
+  it('keep work a chain left behind out of next, as claim refuses it', () => {
+    const state = joined();
+    ops.claim(state, { chain: 'b', track: 'B1' }, view());
+    ops.claim(state, { chain: 'a', track: 'A1' }, view());
+    ops.order(state, { chain: 'a', text: 'wait with B1' }, view());
+    ops.hold(state, { chain: 'a', targets: ['B1'], order: 1 }, view());
+    ops.away(state, { chain: 'b', targets: ['b'], until: at(40) }, view());
+    const v = view(1, { branches: { 'claude/final-build-b1': at(0) } });
+    ops.beat(state, { chain: 'c' }, v);
+    const take = { chain: 'c', track: 'B1', branch: 'claude/final-build-b1-c' };
+    expect(() => ops.claim(state, take, v)).toThrow(/held by order 1/);
+    expect(next(state, v, 'c').map((x: { id: string }) => x.id)).not.toContain('B1');
+    expect(board(state, v)).toMatch(/B1 +stranded .*held by order 1/);
+    ops.order(state, { chain: 'a', text: 'go on with B1' }, v);
+    ops.hold(state, { chain: 'a', targets: ['B1'], order: 2, lift: true }, v);
+    expect(next(state, v, 'c').map((x: { id: string }) => x.id)).toContain('B1');
+    expect(ops.claim(state, take, v)).toBe('B1 taken over from chain b by chain c');
+  });
+
+  it('next never offers what claim refuses, for every chain and state of the tracks', () => {
+    const state = joined();
+    ops.claim(state, { chain: 'b', track: 'B1' }, view());
+    ops.claim(state, { chain: 'a', track: 'A1' }, view());
+    ops.order(state, { chain: 'a', text: 'hold accounting' }, view());
+    ops.hold(state, { chain: 'a', targets: ['part:5'], order: 1 }, view());
+    const asked = { ...track('Q1', 2), owner_answer: 'which bank' };
+    const cat = [...catalog, asked];
+    for (const h of [0, 5, 30, 100]) {
+      const v = view(h, { catalog: cat, branches: { 'claude/final-build-a1': at(0) } });
+      for (const chain of ['a', 'b', 'c']) {
+        for (const x of next(state, v, chain)) {
+          const args = { chain, track: x.id, ...(x.base ? { branch: x.branch } : {}) };
+          expect(() => ops.claim(structuredClone(state), args, v)).not.toThrow();
+        }
+      }
+    }
   });
 });
 
@@ -626,6 +666,23 @@ describe('progress for the owner', () => {
     expect(text).toContain('Not counted: screens put off until the mock-ups');
   });
 
+  it('has one line with the figure of the hand-coded screens', () => {
+    const state = seed(view());
+    const screens = {
+      lines: [{ track: 'TBLK7' }, { track: 'TBLK12' }, { stays: true }],
+    };
+    const v = view(0, { catalog: sized, parts, screens });
+    expect(progress(state, v).screens).toEqual({ convert: 2, stay: 1 });
+    const lines = progressText(state, v).split('\n');
+    const main = lines.findIndex((l: string) => l.startsWith('In main: '));
+    expect(lines[main + 1]).toBe('Hand-coded screens: 2 to convert, 1 stay');
+    for (const none of [null, undefined, {}]) {
+      const without = view(0, { catalog: sized, screens: none });
+      expect(progress(state, without).screens).toBeNull();
+      expect(progressText(state, without)).not.toContain('Hand-coded');
+    }
+  });
+
   it('says so when no usage figure is known', () => {
     const state = seed(view());
     const text = progressText(state, view(0, { catalog: sized }));
@@ -751,15 +808,52 @@ const sh = (cwd: string, ...args: string[]) => {
 // The script works on the repository of the folder it is run in. The selftest runs it only in a
 // clone whose origin is the throwaway repository, and checks that first: it must never write to
 // the origin of the repository this file lies in.
-const coord = (cwd: string, ...args: string[]) => {
+const throwaway = (cwd: string) => {
   if (!sh(cwd, 'remote', 'get-url', 'origin').startsWith(tmpdir()))
     throw new Error(`selftest outside its throwaway repository: ${cwd}`);
+};
+/** The script started as a program in `cwd`, as a chain starts it. */
+const program = (cwd: string, ...args: string[]) => {
+  throwaway(cwd);
   const r = spawnSync('node', [COORD, ...args], { cwd, encoding: 'utf8', env });
   return { code: r.status, out: r.stdout.trim(), err: r.stderr.trim() };
 };
+/**
+ * The same command without a new node process: what the program does with its arguments, with
+ * real git on the clone in `cwd`. A case with many commands starts far fewer processes this way
+ * and stays far from its time limit when the whole suite runs beside it.
+ */
+const coord = (cwd: string, ...args: string[]) => {
+  throwaway(cwd);
+  const lines: string[] = [];
+  try {
+    cli(args, cwd, (line: string) => lines.push(line));
+  } catch (error) {
+    if (!(error instanceof Refused)) throw error;
+    return { code: 1, out: lines.join('\n').trim(), err: `refused: ${error.message}` };
+  }
+  return { code: 0, out: lines.join('\n').trim(), err: '' };
+};
 
-/** A bare origin whose main has the catalog and the archive of M1, and two clones of it. */
+/**
+ * A bare origin whose main has the catalog and the archive of M1, and two clones of it. It is
+ * built with git once; every case gets a copy of its own, with the clones pointed at the copied
+ * origin, so a case starts no git process before its first command.
+ */
+let template: string | undefined;
 function chains() {
+  template ??= build();
+  const base = mkdtempSync(join(tmpdir(), 'coord-selftest-'));
+  dirs.push(base);
+  cpSync(template, base, { recursive: true });
+  const [one, two] = ['one', 'two'].map((name) => join(base, name)) as [string, string];
+  for (const clone of [one, two]) {
+    const config = join(clone, '.git', 'config');
+    writeFileSync(config, readFileSync(config, 'utf8').replaceAll(template, base));
+  }
+  return { one, two };
+}
+function build() {
   const base = mkdtempSync(join(tmpdir(), 'coord-selftest-'));
   dirs.push(base);
   const origin = join(base, 'origin.git');
@@ -782,17 +876,33 @@ function chains() {
   sh(one, 'add', '.');
   sh(one, 'commit', '--quiet', '-m', 'catalog');
   sh(one, 'push', '--quiet', 'origin', 'HEAD:main');
-  const two = join(base, 'two');
-  sh(base, 'clone', '--quiet', origin, two);
-  return { one, two };
+  sh(base, 'clone', '--quiet', origin, join(base, 'two'));
+  return base;
 }
 
 describe('two chains on one repository', () => {
+  it('runs as a program in the clone it is started in', () => {
+    const { one } = chains();
+    // Before any chain has written, the board is read as it will start, and nothing is created.
+    expect(program(one, 'board')).toMatchObject({
+      code: 0,
+      out: expect.stringContaining('a  has not joined the board'),
+    });
+    expect(sh(one, 'ls-remote', 'origin', 'refs/heads/claude/coord')).toBe('');
+    expect(program(one, 'claim', 'A1')).toMatchObject({
+      code: 1,
+      err: expect.stringMatching(/^refused: name your chain with --chain/),
+    });
+    expect(program(one, 'beat', '--chain', 'a')).toMatchObject({
+      code: 0,
+      out: expect.stringMatching(/^chain a heard from at /),
+    });
+    expect(sh(one, 'rev-list', '--count', 'origin/claude/coord')).toBe('1');
+    expect(sh(one, 'status', '--porcelain')).toBe('');
+  });
+
   it('share one board through the branch, and only one of them gets a track', () => {
     const { one, two } = chains();
-    // Before any chain has written, the board is read as it will start, and nothing is created.
-    expect(coord(one, 'board').out).toContain('a  has not joined the board');
-    expect(sh(one, 'ls-remote', 'origin', 'refs/heads/claude/coord')).toBe('');
     expect(coord(one, 'claim', 'A1')).toMatchObject({
       code: 1,
       err: expect.stringMatching(/^refused: name your chain with --chain/),
@@ -807,6 +917,16 @@ describe('two chains on one repository', () => {
       err: expect.stringMatching(/^refused: A1 is claimed by chain a/),
     });
     expect(coord(two, 'claim', 'B1', '--chain', 'b').code).toBe(0);
+    expect(coord(one, 'board').out).toContain('A1     claimed  no branch yet');
+    // The working trees were never touched, and the branch shares nothing with main.
+    expect(sh(one, 'status', '--porcelain')).toBe('');
+    expect(sh(one, 'rev-list', '--count', 'origin/claude/coord')).toBe('4');
+    expect(() => sh(one, 'merge-base', 'origin/main', 'origin/claude/coord')).toThrow();
+  });
+
+  it('carry an order, a part number and the lane from one clone to the other', () => {
+    const { one, two } = chains();
+    expect(coord(two, 'claim', 'B1', '--chain', 'b').code).toBe(0);
     expect(coord(two, 'order', 'finish the launch items first', '--chain', 'b').out).toBe(
       'order 1 recorded for every chain',
     );
@@ -820,11 +940,7 @@ describe('two chains on one repository', () => {
     const text = coord(one, 'board').out;
     expect(text).toContain('1. pull request 5  B1  chain b');
     expect(text).toContain('a  heard from 0.0 h ago; orders read 1 of 1');
-    expect(text).toContain('A1     claimed  no branch yet');
-    // The working trees were never touched, and the branch shares nothing with main.
-    expect(sh(one, 'status', '--porcelain')).toBe('');
-    expect(sh(one, 'rev-list', '--count', 'origin/claude/coord')).toBe('8');
-    expect(() => sh(one, 'merge-base', 'origin/main', 'origin/claude/coord')).toThrow();
+    expect(sh(one, 'rev-list', '--count', 'origin/claude/coord')).toBe('5');
   });
 
   it('reads a later part from its own file, and reports what is left', () => {
@@ -845,6 +961,52 @@ describe('two chains on one repository', () => {
     expect(text).toContain('e  heard from 0.0 h ago; orders read 0 of 1');
     expect(text).toContain('second  chain b and e, weekly limit resets thu 21:00 UTC, next in ');
     expect(Object.keys(store(one).read().state.chains)).toEqual(['e']);
+  });
+
+  it('reads the figure of the hand-coded screens from main, and does without it', () => {
+    const { one, two } = chains();
+    const file = join(one, 'tools', 'checks', 'blocks-first-allow.json');
+    const push = (text: string) => {
+      mkdirSync(join(one, 'tools', 'checks'), { recursive: true });
+      writeFileSync(file, text);
+      sh(one, 'add', '.');
+      sh(one, 'commit', '--quiet', '-m', 'screens');
+      sh(one, 'push', '--quiet', 'origin', 'HEAD:main');
+    };
+    const report = () => {
+      const r = coord(two, 'progress');
+      expect(r.code).toBe(0);
+      return r.out;
+    };
+    expect(report()).not.toContain('Hand-coded');
+    push(JSON.stringify({ lines: [{ track: 'TBLK7' }, { stays: true }, { stays: true }] }));
+    expect(report()).toContain('Hand-coded screens: 1 to convert, 2 stay');
+    push('{');
+    expect(report()).not.toContain('Hand-coded');
+  });
+
+  it('reads and writes a board that has grown past 1 MiB', () => {
+    const { one, two } = chains();
+    expect(coord(one, 'beat', '--chain', 'a').code).toBe(0);
+    // 800 long orders in one commit, through the tool's own rule and its own push.
+    const board = store(one);
+    const { parent, state } = board.read();
+    const v = board.view(state);
+    for (let n = 1; n <= 800; n++)
+      ops.order(state, { chain: 'owner', text: `long order ${n} ${'x'.repeat(1500)}` }, v);
+    expect(board.write(parent, state, 'many orders')).toBe(true);
+    const size = () => Number(sh(two, 'cat-file', '-s', 'origin/claude/coord:state.json'));
+    sh(two, 'fetch', '--quiet', 'origin');
+    expect(size()).toBeGreaterThan(1024 * 1024);
+
+    expect(coord(two, 'board').out).toContain('Orders of the owner: 800');
+    expect(coord(two, 'beat', '--chain', 'b').code).toBe(0);
+    expect(coord(two, 'order', 'the order after the megabyte', '--chain', 'b').out).toBe(
+      'order 801 recorded for every chain',
+    );
+    const orders = coord(one, 'orders').out;
+    expect(orders).toContain('long order 1 ');
+    expect(orders).toContain('the order after the megabyte');
   });
 
   it('refuses the second of two writes made on the same state', () => {

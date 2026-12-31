@@ -1,0 +1,510 @@
+[
+  {
+    "id": "guarantee.plumbing.bad.01",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Satisfaction guaranteed",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "guarantee"
+  },
+  {
+    "id": "guarantee.roofing.bad.02",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "We guarantee that your roof will never leak again.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "guarantee"
+  },
+  {
+    "id": "guarantee.law.bad.03",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "We win your case or you walk away happy. That is a promise.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "guarantee"
+  },
+  {
+    "id": "guarantee.tutoring.bad.04",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Better grades guaranteed, or we teach your child until they come.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "guarantee"
+  },
+  {
+    "id": "guarantee.gym.bad.05",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Results guaranteed when you train with our coaches.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "guarantee"
+  },
+  {
+    "id": "guarantee.cleaning.bad.06",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Not happy with the kitchen? Get your money back, no questions asked.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "guarantee"
+  },
+  {
+    "id": "guarantee.moving.bad.07",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Risk-free moving day",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "guarantee"
+  },
+  {
+    "id": "guarantee.hvac.bad.08",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "Money-back guarantee on each furnace that our crew installs",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "guarantee"
+  },
+  {
+    "id": "guarantee.real_estate.bad.09",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Your house will sell, and we put our guarantee on it.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "guarantee"
+  },
+  {
+    "id": "guarantee.pest_control.bad.10",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Termites will be gone for good. You have our word on it.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "guarantee",
+    "note": "A promised result without the word guarantee"
+  },
+  {
+    "id": "guarantee.flooring.bad.11",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Floors with a lifetime guarantee",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "guarantee"
+  },
+  {
+    "id": "guarantee.staffing.bad.12",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Guaranteed hires for your warehouse",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "guarantee"
+  },
+  {
+    "id": "guarantee.dental.bad.13",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Sonrisa garantizada",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "guarantee"
+  },
+  {
+    "id": "guarantee.auto_repair.bad.14",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Garantizamos que tu auto no vuelve a fallar.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "guarantee"
+  },
+  {
+    "id": "guarantee.landscaping.bad.15",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Si no te gusta tu jardín, te devolvemos el dinero.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "guarantee"
+  },
+  {
+    "id": "guarantee.insurance.bad.16",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Resultados asegurados para tu reclamo. Llámanos hoy.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "guarantee"
+  },
+  {
+    "id": "guarantee.painting.bad.17",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Pintura con garantía total, sin riesgo para ti.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "guarantee"
+  },
+  {
+    "id": "guarantee.jewelry.near.18",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Promise rings made by hand",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The name of a kind of ring"
+  },
+  {
+    "id": "guarantee.security.near.19",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Guards for shops and events",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"guard\" is the trade"
+  },
+  {
+    "id": "guarantee.jewelry.near.20",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Anillos de compromiso",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Engagement rings; \"compromiso\" is no promise of a result"
+  },
+  {
+    "id": "guarantee.daycare.near.21",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Guardería con patio y huerto",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"guard\" stands inside guardería"
+  },
+  {
+    "id": "guarantee.insurance.near.22",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Seguros de auto y de casa",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"Seguros\" are insurance policies"
+  },
+  {
+    "id": "guarantee.storage.near.23",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Safeguard your winter tires in a dry locker.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"guard\" stands inside safeguard"
+  },
+  {
+    "id": "guarantee.appliance_repair.near.24",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Ask us whether your dryer is still under the maker's warranty.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It speaks of the maker's warranty and promises nothing"
+  },
+  {
+    "id": "guarantee.cleaning.near.25",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Not happy with the kitchen? Tell us and we talk about it.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It asks for a word and promises no result"
+  },
+  {
+    "id": "guarantee.law.near.26",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "We review guaranty agreements for landlords and lenders.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The name of a kind of contract"
+  },
+  {
+    "id": "guarantee.storage.near.27",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Guarda tus muebles mientras pintas la casa.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"Guarda\" means store"
+  },
+  {
+    "id": "guarantee.moving.near.28",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "Guaranteed Movers LLC",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A legal name may hold the word"
+  },
+  {
+    "id": "guarantee.painting.near.29",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Pide un presupuesto sin compromiso y elige tus colores.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"sin compromiso\" means without obligation"
+  },
+  {
+    "id": "guarantee.tutoring.good.30",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "We sit with your child and go through the homework line by line.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "guarantee.roofing.good.31",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "We look for the leak and show you photos of what we found.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "guarantee.real_estate.good.32",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "We photograph your house, list it and walk buyers through it.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "guarantee.auto_repair.good.33",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Revisamos tu auto y te mostramos las piezas gastadas.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  }
+]

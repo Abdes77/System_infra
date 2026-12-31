@@ -1,0 +1,65 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The name must be unique in the account. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": {
+    "name": "Qualified lead",
+    "kind": "qualified"
+  },
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00243"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "conversionActionError": "DUPLICATE_NAME"
+              },
+              "message": "The specified conversion action name already exists.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 0
+                  },
+                  {
+                    "fieldName": "conversion_action_operation"
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "name"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00243"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "conflict",
+      "code": "conversionActionError.DUPLICATE_NAME",
+      "message": "The specified conversion action name already exists.",
+      "retryAfterMs": null,
+      "field": "mutate_operations[0].conversion_action_operation.create.name",
+      "outcome": "not_applied"
+    }
+  }
+}

@@ -1,5 +1,5 @@
 // `renderEmailTemplate` (design part 10, 2.4 and 10.1): the subject, the HTML and the plain text of
-// one e-mail template for one record, exactly as one person may see it. The person's access is
+// one e-mail template for one record, exactly as one person may export it. The person's access is
 // built by `printAccess` (null for someone who is no longer a member: `print_member_missing`), the
 // e-mail by `buildPrint` with root `email.document` (it resolves the `{= }` segments of the subject
 // and the preheader through the loader: there is no second formula path here, and a hidden field
@@ -9,12 +9,12 @@
 import type { TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { buildEmail } from '@erp/print/email';
-import { printAccess } from './access.ts';
+import { EMAIL_LINE_MAX, plainLine } from '../share/plain-line.ts';
+import { exportAccess, printAccess } from './access.ts';
 import { type BuiltPrint, buildPrint } from './build.ts';
 import { PrintRenderError } from './load.ts';
 
-/** The longest subject or preheader, in characters. */
-export const EMAIL_LINE_MAX = 200;
+export { EMAIL_LINE_MAX, plainLine };
 
 export interface RenderEmailInput {
   /** The tenant of `db`. */
@@ -35,19 +35,6 @@ export interface RenderedEmail {
   text: string;
 }
 
-/** Control characters, line and paragraph separators, and the next-line character. */
-const BREAKS = /[\p{Cc}\p{Zl}\p{Zp}]+/gu;
-
-/**
- * `value` as one line of plain text: every run of control characters and line breaks becomes one
- * space, spaces are folded and trimmed, and at most `EMAIL_LINE_MAX` characters are kept (never
- * half of a character that takes two code units).
- */
-export function plainLine(value: string): string {
-  const line = value.replace(BREAKS, ' ').replace(/ {2,}/g, ' ').trim();
-  return [...line].slice(0, EMAIL_LINE_MAX).join('').trim();
-}
-
 /** The subject, HTML and text of a built e-mail (`buildPrint` with root `email.document`). */
 export function emailOf(built: BuiltPrint, lang: string): RenderedEmail {
   const { parts } = built;
@@ -64,7 +51,7 @@ export function emailOf(built: BuiltPrint, lang: string): RenderedEmail {
 }
 
 /**
- * Renders the e-mail template `pageId` for `recordId` as `userId` sees it. Throws
+ * Renders the e-mail template `pageId` for `recordId` as `userId` may export it. Throws
  * `PrintRenderError` (`print_member_missing`, `print_template_missing`, `print_record_missing`)
  * and `PrintLimitError` of `buildEmail` for a tree over the print limits.
  */
@@ -77,12 +64,16 @@ export async function renderEmailTemplate(
     throw new Error('renderEmailTemplate: the database is not of the tenant');
   }
   // The design's signature carries no request id: each render is a request of its own.
-  const found = await printAccess(db, tenantId, userId, newId());
+  const requestId = newId();
+  const found = await printAccess(db, tenantId, userId, requestId);
   if (!found) throw new PrintRenderError('print_member_missing');
   const lang = input.lang || found.locale || 'en';
+  // An e-mail leaves the product like a server PDF (design part 12, 2.14): built with the person's
+  // access under their `export` rules, as `renderDocumentPdf` is.
+  const exporting = exportAccess(db, found.access, { userId, staffId: null, requestId });
   const built = await buildPrint({
-    access: found.access,
-    store: found.store,
+    access: { ...found.access, policy: exporting.policy },
+    store: exporting.store,
     db,
     tenantId,
     userId,

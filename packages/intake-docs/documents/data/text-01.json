@@ -1,0 +1,131 @@
+{
+  "id": "text-01",
+  "group": "text",
+  "language": "en",
+  "format": "pdf",
+  "producer": "chromium",
+  "features": [
+    "price list with section headings that are the category",
+    "descriptions wrapped under the service",
+    "a price in the middle of a sentence"
+  ],
+  "style": {
+    "look": "plain",
+    "size": "10pt",
+    "pageNumbers": "{n} of {m}"
+  },
+  "tables": [
+    {
+      "name": "Services and prices",
+      "columns": {
+        "cat": "Category",
+        "service": "Service",
+        "about": "Description",
+        "time": "Time",
+        "price": "Price"
+      },
+      "chosen": ["Category", "Description"],
+      "rule": "The section heading is the category. The price stands as printed, with its sign and with \"from\" where the list says it. The time is a value of its own and not part of the description. The patch test in the paragraph under the heading is a service of the section \"Colour\" with a price."
+    }
+  ],
+  "content": [
+    {
+      "title": "Services and prices"
+    },
+    {
+      "text": ["Fennel & Ash Hair Studio", "2 Lantern Court, ZX6 1QD Millhaven"]
+    },
+    {
+      "text": "Every cut starts with a talk about what you want. The time given is the time in the chair, so please allow ten minutes more for coats, coffee and a chat."
+    },
+    {
+      "heading": "{cat>|Cuts}"
+    },
+    {
+      "priced": [
+        [
+          "{+service|Cut and finish}",
+          "{price|£46}",
+          "{about|Wash, cut and blow-dry with one of our stylists}, {time|60 min}"
+        ],
+        [
+          "{+service|Cut and finish with Imogen}",
+          "{price|£58}",
+          "{about|As above, with the owner of the studio; often booked three weeks ahead}, {time|60 min}"
+        ],
+        [
+          "{+service|Short cut}",
+          "{price|£29.50}",
+          "{about|Clippers and scissors, neck shave included}, {time|30 min}"
+        ],
+        ["{+service|Fringe trim between two visits}", "{price|£9}", "{time|10 min}"],
+        [
+          "{+service|Children under 11}",
+          "{price|£19.50}",
+          "{about|Tuesday to Thursday only, with a parent in the next chair}, {time|30 min}"
+        ]
+      ]
+    },
+    {
+      "heading": "{cat>|Colour}"
+    },
+    {
+      "text": "Colour is priced by the length of your hair. We mix it in the studio and tell you the final sum before we begin. New to us? You need a {+service|patch test} at least two days before, which costs {price|£5} and takes {time|five minutes}."
+    },
+    {
+      "priced": [
+        [
+          "{+service|Root touch-up}",
+          "{price|from £52}",
+          "{about|Up to 3 cm of regrowth, without a cut}, {time|75 min}"
+        ],
+        [
+          "{+service|Full colour}",
+          "{price|from £74}",
+          "{about|One shade from root to tip, with a gloss at the end that keeps it from fading in the sun}, {time|105 min}"
+        ],
+        [
+          "{+service|Half head of highlights}",
+          "{price|from £88}",
+          "{about|Foils over the crown and round the face}, {time|2 hours}"
+        ],
+        [
+          "{+service|Full head of highlights}",
+          "{price|from £115}",
+          "{about|Foils all over, toner included}, {time|2 h 45 min}"
+        ],
+        [
+          "{+service|Colour correction}",
+          "{price|on request}",
+          "{about|Only after a consultation, as no two cases are alike}"
+        ]
+      ]
+    },
+    {
+      "heading": "{cat>|Treatments and styling}"
+    },
+    {
+      "priced": [
+        [
+          "{+service|Repair mask}",
+          "{price|£18}",
+          "{about|For hair that has seen too much bleach or too much sea}, {time|20 min}"
+        ],
+        ["{+service|Scalp massage with rosemary oil}", "{price|£22}", "{time|20 min}"],
+        [
+          "{+service|Blow-dry}",
+          "{price|£27}",
+          "{about|With a wash; straight, wavy or big}, {time|40 min}"
+        ],
+        [
+          "{+service|Hair up for a party or a wedding}",
+          "{price|from £65}",
+          "{about|Bring a picture. A trial some weeks before costs the same}, {time|90 min}"
+        ]
+      ]
+    },
+    {
+      "small": "Prices include VAT. Please tell us a day ahead if you cannot come. Bookings: 020 7946 0302 or hello@fennelandash.example."
+    }
+  ]
+}

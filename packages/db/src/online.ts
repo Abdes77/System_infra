@@ -1,12 +1,16 @@
 // pnpm db:online [--target dev|test|split|e2e|perf]: runs the steps of packages/db/online in
 // order. A step saves its progress with ctx.saveState; progress lives in meta.online_steps of
 // the platform database, so a step that stops halfway continues from its saved state.
+// The advisory lock belongs to one connection: when that was cut, another run may be in the step, so
+// the holder is compared before each write of the progress and the run ends with `LockLostError`;
+// the next run continues.
 // A row of meta.online_steps whose step has no file any more (the old example 0001_example)
 // is never changed or removed; the run logs one line naming such rows and goes on.
+import { randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tsImport } from 'tsx/esm/api';
+import { register } from 'tsx/esm/api';
 import type { Json, OnlineStep, OnlineStepContext } from './contract.ts';
 import { commandEnv, type Env, loadDbEnv, targetFromArgs } from './env.ts';
 import {
@@ -14,7 +18,8 @@ import {
   databaseName,
   ensureMetaTables,
   quoteIdent,
-  withAdvisoryLock,
+  requireLock,
+  withTryLock,
 } from './migrate.ts';
 import { platformApi } from './platform-api.ts';
 import { tenantDbFor } from './tenant-db.ts';
@@ -39,18 +44,26 @@ export interface OnlineResult {
 export const defaultStepsDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'online');
 const stepFile = /^(\d{4}_[a-z0-9_]+)\.ts$/;
 
-/** Reads the step files of a folder in file order. */
-export async function loadSteps(dir: string = defaultStepsDir): Promise<OnlineStep[]> {
+/**
+ * Reads the step files of a folder in file order; with `only`, the file of that step alone.
+ * The files of one call share what they import, which is then loaded once and not once per file; the
+ * next call loads everything anew. The loader stays registered: a step may import while it runs.
+ */
+export async function loadSteps(
+  dir: string = defaultStepsDir,
+  only?: string,
+): Promise<OnlineStep[]> {
   const names = readdirSync(dir)
-    .filter((n) => n.endsWith('.ts'))
+    .filter((n) => n.endsWith('.ts') && (only === undefined || n === `${only}.ts`))
     .sort();
   const steps: OnlineStep[] = [];
+  const loader = register({ namespace: `online-steps-${randomUUID()}` });
   for (const name of names) {
     const m = stepFile.exec(name);
     if (!m?.[1])
       throw new Error(`online step ${name}: the name must look like 0001_what_it_does.ts`);
-    // The step files are code of this repository, not data; tsImport loads TypeScript.
-    const mod = (await tsImport(join(dir, name), import.meta.url)) as Partial<OnlineStep> & {
+    // The step files are code of this repository, not data; tsx loads TypeScript.
+    const mod = (await loader.import(join(dir, name), import.meta.url)) as Partial<OnlineStep> & {
       default?: Partial<OnlineStep>;
     };
     const exported = typeof mod.run === 'function' ? mod : (mod.default ?? {});
@@ -93,9 +106,10 @@ export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResu
   const sql = connect(platformUrl);
   const result: OnlineResult = { ran: [], skipped: [] };
   try {
-    await withAdvisoryLock(sql, `erp:online:${schema}`, async () => {
+    await withTryLock(sql, `erp:online:${schema}`, async (holder) => {
       await ensureMetaTables(sql, schema);
       for (const step of steps) {
+        await requireLock(sql, holder);
         await sql.unsafe(`insert into ${table} (id) values ($1) on conflict (id) do nothing`, [
           step.id,
         ]);
@@ -112,9 +126,10 @@ export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResu
           env,
           state: (row?.state ?? null) as Json | null,
           async saveState(state) {
+            await requireLock(sql, holder);
             await sql.unsafe(
               `update ${table} set state = $2::jsonb, updated_at = now() where id = $1`,
-              [step.id, sql.json(state)],
+              [step.id, state === null ? null : JSON.stringify(state)],
             );
             ctx.state = state;
           },
@@ -123,6 +138,11 @@ export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResu
             // from the state of the step; an empty cursor means the pass is complete. With
             // `{ all: true }` the walk lists `platform.tenants` itself, closed tenants too.
             const cursor = `online:${schema}:${step.id}`;
+            // It is written on another connection, so the lock is looked at before each write.
+            const setCursor = async (value: string): Promise<void> => {
+              await requireLock(sql, holder);
+              await api.job_cursor_set(cursor, value);
+            };
             let after = (await api.job_cursor_get(cursor)) || null;
             for (;;) {
               const ids = walk?.all
@@ -132,14 +152,15 @@ export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResu
               for (const id of ids) {
                 await fn(tenantDbFor(id, 'migrator', env), id);
                 after = id;
-                await api.job_cursor_set(cursor, id);
+                await setCursor(id);
               }
             }
-            await api.job_cursor_set(cursor, '');
+            await setCursor('');
           },
         };
         log(`online: running ${step.id}${ctx.state === null ? '' : ' (continuing)'}`);
         await step.run(ctx);
+        await requireLock(sql, holder);
         await sql.unsafe(`update ${table} set status = 'done', updated_at = now() where id = $1`, [
           step.id,
         ]);

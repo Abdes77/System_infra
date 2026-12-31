@@ -1,0 +1,45 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "All four forms of a token are cut out: the word before it and the name of a parameter go with it. After the cut and the removal, white space in a row is one space and the ends are trimmed. The code is in the definition, the text is not Google's own. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": null,
+  "status": 401,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00047"
+  },
+  "body": {
+    "error": {
+      "code": 401,
+      "message": "Request is missing required authentication credential.",
+      "status": "UNAUTHENTICATED",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "authenticationError": "OAUTH_TOKEN_HEADER_INVALID"
+              },
+              "message": "The header Bearer ya29.invented is malformed, access_token=ya29.invented and 1//invented were given."
+            }
+          ],
+          "requestId": "exampleRequestId00047"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "auth",
+      "code": "authenticationError.OAUTH_TOKEN_HEADER_INVALID",
+      "message": "The header is malformed, and were given.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

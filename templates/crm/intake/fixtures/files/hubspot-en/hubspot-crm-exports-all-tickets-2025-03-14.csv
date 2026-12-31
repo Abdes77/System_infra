@@ -1,0 +1,13 @@
+Record ID,Create date,Pipeline,Priority,Ticket description,Ticket name,Ticket owner,Ticket status,Associated Contact,Associated Contact IDs
+33905518240,2023-04-18 06:42,Support Pipeline,,,Door sticks,,New,,
+33905518301,2024-04-28 21:27,Support Pipeline,High,"They wrote: ""Invoice went to the old address"", and ask when we can come.",Invoice went to the old address,marcus.tell@northfold.example,Waiting on contact,Marguerite Tansley,60211734162
+33905518362,2023-08-11 09:59,Support Pipeline,Low,"They wrote: ""Tap drips, second floor"", and ask when we can come.","Tap drips, second floor",sanna.ohrn@northfold.example,Closed,Jonah Whitcroft,60211734273
+33905518423,2023-11-30 12:33,Support Pipeline,,"They wrote: ""Door sticks"", and ask when we can come.",Door sticks,ingrid.vale@northfold.example,New,Tobias Fennelly,60211734384
+33905518484,2023-12-09 02:09,Support Pipeline,Low,,Invoice went to the old address,marcus.tell@northfold.example,Waiting on contact,Hannah Pettigrove,60211734495
+33905518545,2023-12-07 20:17,Support Pipeline,High,"They wrote: ""Tap drips, second floor"", and ask when we can come.","Tap drips, second floor",,Closed,Samuel Okonwe,60211734606
+33905518606,2023-03-28 15:56,Support Pipeline,,"They wrote: ""Door sticks"", and ask when we can come.",Door sticks,ingrid.vale@northfold.example,New,,
+33905518667,2023-11-30 00:57,Support Pipeline,High,"They wrote: ""Invoice went to the old address"", and ask when we can come.",Invoice went to the old address,marcus.tell@northfold.example,Waiting on contact,Mattias Hedåker,60211734828
+33905518728,2024-02-09 20:39,Support Pipeline,Low,,"Tap drips, second floor",sanna.ohrn@northfold.example,Closed,Pär Ångqvist,60211734939
+33905518789,2023-07-19 05:23,Support Pipeline,,"They wrote: ""Door sticks"", and ask when we can come.",Door sticks,ingrid.vale@northfold.example,New,Imogen Lathbury,60211735050
+33905518850,2023-05-18 01:49,Support Pipeline,Low,"They wrote: ""Invoice went to the old address"", and ask when we can come.",Invoice went to the old address,,Waiting on contact,Kwame Adusei,60211735161
+33905518911,2024-03-30 04:07,Support Pipeline,High,"They wrote: ""Tap drips, second floor"", and ask when we can come.","Tap drips, second floor",sanna.ohrn@northfold.example,Closed,Yuki Tanemori,60211735272

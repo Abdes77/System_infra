@@ -5,8 +5,9 @@ import { type ChartSettings, chartSettings } from './settings.ts';
 
 export const chartBlock = defineBlock<ChartSettings>({
   type: 'chart',
-  version: 1,
+  version: 2,
   feature: 'core',
+  audiences: ['members', 'portal'],
   settings: chartSettings,
   migrate: (settings) => chartSettings.parse(settings),
   data: chartNeeds,

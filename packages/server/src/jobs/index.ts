@@ -3,14 +3,28 @@
 // (`../cron.ts`) becomes the job `on.<key>` on queue `interactive`, called with the argument of
 // docs/contracts/tenancy.md §5.4, so a handler written before or after the queue runs unchanged.
 import { takeTenantWorkOver } from '@erp/db';
-import { configureJobs, registerOutboxHandlers } from '@erp/jobs';
+import { configureJobs, nameJobAccounts, nameJobDropped, registerOutboxHandlers } from '@erp/jobs';
+import { registerFundsJobs } from '../advertising/funds/index.ts';
+import { registerAutomationsResultsJob } from '../automations/results-job.ts';
 import { outboxHandlers } from '../cron.ts';
+import { registerExperimentsTenantTickJob } from '../experiments/tenant-tick.ts';
 import { registerInboxJobs } from '../inbox/jobs.ts';
+import { INBOX_SEND_JOB } from '../inbox/outbound.ts';
+import { endUnsent } from '../inbox/send/unsent.ts';
+import { registerIntakeJobs } from '../intake/jobs.ts';
 import { registerKnowledgeJobs } from '../knowledge/jobs.ts';
 import { over } from '../limits/mode.ts';
 import { reportError } from '../middleware/report.ts';
 import { registerScheduleJobs } from '../schedule/jobs.ts';
+import { cutForSender } from '../share/cut.ts';
+import { defineScreensShareSend } from '../share/send.ts';
+import { registerPaymentJobs } from '../tenant-payments/jobs.ts';
+import { registerWebhookJobs } from '../webhooks/jobs.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
+import { SERVER_JOB_ACCOUNTS } from './accounts.ts';
+import { registerAiConversationsExpireJob } from './ai-conversations-expire.ts';
+import { registerApiKeysAuditJob } from './api-keys-audit.ts';
+import { registerAssistantFilesSweepJob } from './assistant-files-sweep.ts';
 import { registerBillingNoticeJob } from './billing-notice.ts';
 import { registerCommentsNotifyJob } from './comments-notify.ts';
 import { registerConnectionsOAuthRefreshJob } from './connections-oauth-refresh.ts';
@@ -18,12 +32,15 @@ import { registerFileJobs } from './file-jobs.ts';
 import { registerFormulaRecalcJob } from './formula-recalc.ts';
 import { registerFormulaRecomputeJob } from './formula-recompute.ts';
 import { registerFormulaReconcileJob } from './formula-reconcile.ts';
+import { registerImportSchedulesArmJob } from './import-schedules-arm.ts';
+import { registerImportSchedulesFireJob } from './import-schedules-fire.ts';
 import { registerInvitationEmailJob } from './invitation-email.ts';
 import { registerLifecycleSweepJob } from './lifecycle-sweep.ts';
 import { registerLimitsMeasureJob } from './limits-measure.ts';
 import { registerNotificationsCleanupJob } from './notifications-cleanup.ts';
 import { registerNotificationsDeliverJob } from './notifications-deliver.ts';
 import { registerNotificationsDigestJob } from './notifications-digest.ts';
+import { registerPersonalSweepJob } from './personal-sweep.ts';
 import { registerPrintOutputsCleanupJob } from './print-outputs-cleanup.ts';
 import { registerPrintRenderJob } from './print-render.ts';
 import { registerRecordJobs } from './record-jobs.ts';
@@ -32,6 +49,12 @@ import { registerRecordsImportJob } from './records-import.ts';
 import { registerRecordsImportSweepJob } from './records-import-sweep.ts';
 import { registerRecordIndexFillJob } from './records-index-fill.ts';
 import { registerReportsExportJobs } from './reports-export.ts';
+import { registerScreensShareExpireJob } from './screens-share-expire.ts';
+import { registerSsoDomainsRecheckJob } from './sso-domains-recheck.ts';
+import { registerTotalsCheckJob } from './totals-check.ts';
+import { registerTotalsPlanJob } from './totals-plan.ts';
+import { registerTotalsSyncJob } from './totals-sync.ts';
+import { registerVoiceRecordingsSweepJob } from './voice-recordings-sweep.ts';
 
 /** The message every job failure and every drain error keeps in place of the error's text. */
 export const JOB_MESSAGE_WITHHELD = 'error message withheld';
@@ -64,6 +87,9 @@ export async function overAfterRun(tenantId: string): Promise<void> {
  */
 export function registerServerJobs(): void {
   configureJobs({ scrub: withholdJobMessage, report: reportError, afterRun: overAfterRun });
+  nameJobAccounts(SERVER_JOB_ACCOUNTS);
+  // `inbox.send` is not changed for it (track TINB4 owns the file): its `dropped` is named here.
+  nameJobDropped({ [INBOX_SEND_JOB]: endUnsent });
   registerInvitationEmailJob();
   registerBillingNoticeJob();
   registerRecordCountsJob();
@@ -72,7 +98,10 @@ export function registerServerJobs(): void {
   registerRecordJobs();
   registerRecordsImportJob();
   registerRecordsImportSweepJob();
+  registerImportSchedulesFireJob();
+  registerImportSchedulesArmJob();
   registerFileJobs();
+  registerAssistantFilesSweepJob();
   registerNotificationsDeliverJob();
   registerNotificationsDigestJob();
   registerNotificationsCleanupJob();
@@ -89,5 +118,21 @@ export function registerServerJobs(): void {
   registerReportsExportJobs();
   registerConnectionsOAuthRefreshJob();
   registerLifecycleSweepJob();
+  registerFundsJobs();
+  registerIntakeJobs();
+  registerAutomationsResultsJob();
+  registerAiConversationsExpireJob();
+  registerPersonalSweepJob();
+  registerExperimentsTenantTickJob();
+  registerApiKeysAuditJob();
+  registerSsoDomainsRecheckJob();
+  registerWebhookJobs();
+  registerPaymentJobs();
+  registerTotalsSyncJob();
+  registerTotalsCheckJob();
+  registerTotalsPlanJob();
+  registerVoiceRecordingsSweepJob();
+  defineScreensShareSend({ cut: cutForSender });
+  registerScreensShareExpireJob();
   registerOutboxHandlers(outboxHandlers);
 }

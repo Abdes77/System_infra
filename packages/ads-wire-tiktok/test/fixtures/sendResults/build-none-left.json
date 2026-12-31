@@ -1,0 +1,61 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1771101303285761",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The page does not say what an empty list answers; the caller need not send it."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "conversionId": "offline:7500000000000000101",
+    "results": [
+      {
+        "key": "evt10000000000000000000000000000",
+        "kind": "lost",
+        "at": "2026-12-21T10:15:30.500Z",
+        "valueMinor": 1250050,
+        "currency": "USD",
+        "clickIds": {},
+        "platformLeadId": "7300000000000000001",
+        "email": " ALICE_abc@gmail.com ",
+        "phone": "(+1)2133734253",
+        "consent": "granted"
+      },
+      {
+        "key": "evt20000000000000000000000000000",
+        "kind": "won",
+        "at": "2026-12-21T10:15:30.500Z",
+        "valueMinor": 1250050,
+        "currency": "USD",
+        "clickIds": {},
+        "platformLeadId": "7300000000000000002",
+        "email": " ALICE_abc@gmail.com ",
+        "phone": "(+1)2133734253",
+        "consent": "unknown"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/event/track/",
+    "headers": {
+      "Access-Token": "{{secret:oauthAccessToken}}",
+      "Content-Type": "application/json"
+    },
+    "secrets": ["oauthAccessToken"],
+    "body": {
+      "event_source": "offline",
+      "event_source_id": "7500000000000000101",
+      "data": []
+    }
+  },
+  "account": null
+}

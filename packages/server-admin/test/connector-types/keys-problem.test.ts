@@ -11,6 +11,16 @@ describe('adminKeysProblem', () => {
       'TENANT_SECRETS_KEYS must not be set on the admin API',
     );
   });
+  it('names ADS_MANAGER_PRIVATE_KEY when it is set, and never its value', () => {
+    expect(adminKeysProblem({ ADS_MANAGER_PRIVATE_KEY: 'marked-private-key' })).toBe(
+      'ADS_MANAGER_PRIVATE_KEY must not be set on the admin API',
+    );
+    expect(adminKeysProblem({ ADS_MANAGER_PRIVATE_KEY: '' })).toBeNull();
+  });
+  it('a public key, or none, stops nothing', () => {
+    expect(adminKeysProblem({ ADS_MANAGER_PUBLIC_KEY: 'anything' })).toBeNull();
+    expect(adminKeysProblem({ ADS_MANAGER_PUBLIC_KEY: '' })).toBeNull();
+  });
   it('leaves adminSecretProblem alone', () => {
     expect(adminSecretProblem({ ADMIN_AUTH_SECRET: 'a', TENANT_SECRETS_KEYS: 'k' })).toBeNull();
   });

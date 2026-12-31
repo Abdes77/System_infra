@@ -15,7 +15,7 @@ export type {
   VarName,
 } from '../contract.ts';
 export { EXPR_MAX_DEPTH, EXPR_MAX_NODES, EXPR_VERSION, ExprError } from '../contract.ts';
-export { evaluate } from './evaluate.ts';
+export { evaluate, evaluator } from './evaluate.ts';
 export { parseExpr } from './schema.ts';
 
 // T21AS06b: added for the offline answers (packages/runtime/src/offline/local.ts).

@@ -1,0 +1,90 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1740218420781057",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The page says these flags are for the two other types; that they are then null or false is not said."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": "7100000000000000001",
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "cursor": "custom:1"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "page_info": {
+          "page": 1,
+          "page_size": 100,
+          "total_number": 2,
+          "total_page": 1
+        },
+        "identity_list": [
+          {
+            "ads_only_mode": null,
+            "profile_image": "https://example.com/a.jpg",
+            "identity_type": "CUSTOMIZED_USER",
+            "identity_id": "7300000000000000006",
+            "can_pull_video": null,
+            "display_name": "Oak Bakery",
+            "identity_authorized_bc_id": null,
+            "can_push_video": null,
+            "can_use_live_ads": null,
+            "can_manage_message": null,
+            "can_use_series": null,
+            "can_use_showcase": null,
+            "available_status": null,
+            "is_gpppa": null,
+            "username": null
+          },
+          {
+            "ads_only_mode": null,
+            "profile_image": "https://example.com/a.jpg",
+            "identity_type": "CUSTOMIZED_USER",
+            "identity_id": "7300000000000000007",
+            "can_pull_video": null,
+            "display_name": "Harbor Gym",
+            "identity_authorized_bc_id": null,
+            "can_push_video": false,
+            "can_use_live_ads": null,
+            "can_manage_message": null,
+            "can_use_series": null,
+            "can_use_showcase": null,
+            "available_status": null,
+            "is_gpppa": null,
+            "username": null
+          }
+        ]
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "id": "CUSTOMIZED_USER:7300000000000000006",
+        "name": "Oak Bakery",
+        "kind": "identity"
+      },
+      {
+        "id": "CUSTOMIZED_USER:7300000000000000007",
+        "name": "Harbor Gym",
+        "kind": "identity"
+      }
+    ],
+    "nextCursor": null
+  }
+}

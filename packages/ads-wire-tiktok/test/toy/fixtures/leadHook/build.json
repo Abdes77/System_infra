@@ -1,0 +1,15 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1700000000000000",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "Made up for the tests."
+  },
+  "headers": {
+    "content-type": "application/json",
+    "x-toy-signature": "2255a1ea927fabc3d9ea776f1d32c15bb588e1af99ae9d37d9fc5c78c8f2a7d5"
+  },
+  "bodyText": "{\"id\": 7300000000000000001, \"advertiser_id\": 7000000000000000001}",
+  "secret": "a-made-up-secret",
+  "valid": true
+}

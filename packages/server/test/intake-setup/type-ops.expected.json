@@ -1,0 +1,4509 @@
+{
+  "names": [
+    {
+      "label": "Phone",
+      "slug": "phone"
+    },
+    {
+      "label": "Deal stage",
+      "slug": "deal_stage"
+    },
+    {
+      "label": "Överenskommelse",
+      "slug": "overenskommelse"
+    },
+    {
+      "label": "Café au lait",
+      "slug": "cafe_au_lait"
+    },
+    {
+      "label": "2nd phone",
+      "slug": "k_2nd_phone"
+    },
+    {
+      "label": "",
+      "slug": ""
+    },
+    {
+      "label": "🙂",
+      "slug": ""
+    },
+    {
+      "label": "Телефон (SMS)",
+      "slug": "sms"
+    },
+    {
+      "label": "名前",
+      "slug": ""
+    },
+    {
+      "label": "  __Total__ (SEK) ",
+      "slug": "total_sek"
+    },
+    {
+      "label": "A very long label that goes on and on",
+      "slug": "a_very_long_label_that_goes_on"
+    },
+    {
+      "label": "ﬁne ½ ™",
+      "slug": "fine_1_2_tm"
+    },
+    {
+      "label": "Straße",
+      "slug": "stra_e"
+    },
+    {
+      "label": "123456789012345678901234567890",
+      "slug": "k_1234567890123456789012345678"
+    },
+    {
+      "label": "abcdefghijklmnopqrstuvwxyz abc_def",
+      "slug": "abcdefghijklmnopqrstuvwxyz_abc"
+    }
+  ],
+  "keys": [
+    {
+      "base": "x_phone",
+      "id": "0190f5b0-0000-7000-8000-0000000abcde",
+      "taken": [],
+      "key": "x_phone"
+    },
+    {
+      "base": "x_phone",
+      "id": "0190f5b0-0000-7000-8000-0000000abcdf",
+      "taken": ["x_phone"],
+      "key": "x_phone_abcdf"
+    },
+    {
+      "base": "x_phone",
+      "id": "0190f5b0-0000-7000-8000-0000000abce0",
+      "taken": ["x_phones"],
+      "key": "x_phone"
+    },
+    {
+      "base": "x_abcdefghijklmnopqrstuvwxyz01234567",
+      "id": "0190f5b0-0000-7000-8000-0000000abce1",
+      "taken": [],
+      "key": "x_abcdefghijklmnopqrstuvwxyz012345"
+    },
+    {
+      "base": "x_abcdefghijklmnopqrstuvwxyz01234567",
+      "id": "0190f5b0-0000-7000-8000-0000000abce2",
+      "taken": ["x_abcdefghijklmnopqrstuvwxyz012345"],
+      "key": "x_abcdefghijklmnopqrstuvwxyz0_abce2"
+    }
+  ],
+  "cases": [
+    {
+      "name": "a new type, no role with customize",
+      "layer": {
+        "id": "0190f5a1-0000-7000-8000-000000000001",
+        "doc": {
+          "schemaVersion": 2,
+          "objects": [
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000101",
+              "kind": "record_type",
+              "key": "thing",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Thing"
+                },
+                "pluralName": {
+                  "en": "Things"
+                },
+                "storage": "json",
+                "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000201",
+              "kind": "field",
+              "key": "name",
+              "rev": 1,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "text",
+                "name": {
+                  "en": "Name"
+                },
+                "order": 10,
+                "required": true
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000202",
+              "kind": "field",
+              "key": "state",
+              "rev": 2,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "choice",
+                "name": {
+                  "en": "State",
+                  "sv": "Status"
+                },
+                "order": 20,
+                "indexed": true,
+                "options": [
+                  {
+                    "id": "open",
+                    "label": {
+                      "en": "Open",
+                      "sv": "Öppen"
+                    }
+                  },
+                  {
+                    "id": "closed",
+                    "label": {
+                      "en": "Closed",
+                      "sv": "Stängd"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000303",
+              "kind": "role",
+              "key": "plain",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Plain"
+                },
+                "grants": {
+                  "manageMembers": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "doc": {
+        "schemaVersion": 2,
+        "objects": []
+      },
+      "wishes": {
+        "language": "en",
+        "types": [
+          {
+            "key": "boat",
+            "label": "Boat",
+            "pluralLabel": "Fleet"
+          }
+        ],
+        "fields": [],
+        "options": []
+      },
+      "items": [
+        {
+          "key": "type:boat",
+          "kind": "type",
+          "label": "Boat",
+          "detail": "Fleet",
+          "objectId": "0190f5b0-0000-7000-8000-000000000100",
+          "choice": "create",
+          "notes": ["needs_roles_grant"]
+        }
+      ],
+      "ops": [
+        {
+          "op": "add",
+          "object": {
+            "id": "0190f5b0-0000-7000-8000-000000000100",
+            "kind": "record_type",
+            "key": "x_boat",
+            "body": {
+              "name": {
+                "en": "Boat"
+              },
+              "pluralName": {
+                "en": "Fleet"
+              },
+              "storage": "json"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a new type, one role with customize",
+      "layer": {
+        "id": "0190f5a1-0000-7000-8000-000000000001",
+        "doc": {
+          "schemaVersion": 2,
+          "objects": [
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000101",
+              "kind": "record_type",
+              "key": "thing",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Thing"
+                },
+                "pluralName": {
+                  "en": "Things"
+                },
+                "storage": "json",
+                "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000201",
+              "kind": "field",
+              "key": "name",
+              "rev": 1,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "text",
+                "name": {
+                  "en": "Name"
+                },
+                "order": 10,
+                "required": true
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000202",
+              "kind": "field",
+              "key": "state",
+              "rev": 2,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "choice",
+                "name": {
+                  "en": "State",
+                  "sv": "Status"
+                },
+                "order": 20,
+                "indexed": true,
+                "options": [
+                  {
+                    "id": "open",
+                    "label": {
+                      "en": "Open",
+                      "sv": "Öppen"
+                    }
+                  },
+                  {
+                    "id": "closed",
+                    "label": {
+                      "en": "Closed",
+                      "sv": "Stängd"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000301",
+              "kind": "role",
+              "key": "admin",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Admin"
+                },
+                "grants": {
+                  "customize": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    },
+                    "create": {
+                      "allow": true
+                    },
+                    "update": {
+                      "allow": true
+                    },
+                    "delete": {
+                      "allow": true
+                    }
+                  }
+                },
+                "order": 10
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000303",
+              "kind": "role",
+              "key": "plain",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Plain"
+                },
+                "grants": {
+                  "manageMembers": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "doc": {
+        "schemaVersion": 2,
+        "objects": []
+      },
+      "wishes": {
+        "language": "en",
+        "types": [
+          {
+            "key": "boat",
+            "label": "Boat",
+            "pluralLabel": "Fleet"
+          }
+        ],
+        "fields": [],
+        "options": []
+      },
+      "items": [
+        {
+          "key": "type:boat",
+          "kind": "type",
+          "label": "Boat",
+          "detail": "Fleet",
+          "objectId": "0190f5b0-0000-7000-8000-000000000200",
+          "choice": "create",
+          "notes": ["needs_roles_grant"]
+        }
+      ],
+      "ops": [
+        {
+          "op": "add",
+          "object": {
+            "id": "0190f5b0-0000-7000-8000-000000000200",
+            "kind": "record_type",
+            "key": "x_boat",
+            "body": {
+              "name": {
+                "en": "Boat"
+              },
+              "pluralName": {
+                "en": "Fleet"
+              },
+              "storage": "json"
+            }
+          }
+        },
+        {
+          "op": "update",
+          "id": "0190f5a1-0000-7000-8000-000000000301",
+          "body": {
+            "name": {
+              "en": "Admin"
+            },
+            "grants": {
+              "customize": true
+            },
+            "rules": {
+              "0190f5a1-0000-7000-8000-000000000101": {
+                "read": {
+                  "allow": true
+                },
+                "create": {
+                  "allow": true
+                },
+                "update": {
+                  "allow": true
+                },
+                "delete": {
+                  "allow": true
+                }
+              },
+              "0190f5b0-0000-7000-8000-000000000200": {
+                "read": {
+                  "allow": true
+                },
+                "create": {
+                  "allow": true
+                },
+                "update": {
+                  "allow": true
+                },
+                "delete": {
+                  "allow": true
+                }
+              }
+            },
+            "order": 10
+          }
+        }
+      ]
+    },
+    {
+      "name": "a new type in Swedish, two roles with customize",
+      "layer": {
+        "id": "0190f5a1-0000-7000-8000-000000000001",
+        "doc": {
+          "schemaVersion": 2,
+          "objects": [
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000101",
+              "kind": "record_type",
+              "key": "thing",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Thing"
+                },
+                "pluralName": {
+                  "en": "Things"
+                },
+                "storage": "json",
+                "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000201",
+              "kind": "field",
+              "key": "name",
+              "rev": 1,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "text",
+                "name": {
+                  "en": "Name"
+                },
+                "order": 10,
+                "required": true
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000202",
+              "kind": "field",
+              "key": "state",
+              "rev": 2,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "choice",
+                "name": {
+                  "en": "State",
+                  "sv": "Status"
+                },
+                "order": 20,
+                "indexed": true,
+                "options": [
+                  {
+                    "id": "open",
+                    "label": {
+                      "en": "Open",
+                      "sv": "Öppen"
+                    }
+                  },
+                  {
+                    "id": "closed",
+                    "label": {
+                      "en": "Closed",
+                      "sv": "Stängd"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000301",
+              "kind": "role",
+              "key": "admin",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Admin"
+                },
+                "grants": {
+                  "customize": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    },
+                    "create": {
+                      "allow": true
+                    },
+                    "update": {
+                      "allow": true
+                    },
+                    "delete": {
+                      "allow": true
+                    }
+                  }
+                },
+                "order": 10
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000302",
+              "kind": "role",
+              "key": "lead",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Lead",
+                  "sv": "Ledare"
+                },
+                "grants": {
+                  "customize": true,
+                  "config.publish": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    },
+                    "update": {
+                      "allow": false
+                    },
+                    "fields": {
+                      "0190f5a1-0000-7000-8000-000000000202": "hidden"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000303",
+              "kind": "role",
+              "key": "plain",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Plain"
+                },
+                "grants": {
+                  "manageMembers": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "doc": {
+        "schemaVersion": 2,
+        "objects": []
+      },
+      "wishes": {
+        "language": "sv",
+        "types": [
+          {
+            "key": "b",
+            "label": "Fartyg",
+            "pluralLabel": "Fartygen"
+          }
+        ],
+        "fields": [],
+        "options": []
+      },
+      "items": [
+        {
+          "key": "type:b",
+          "kind": "type",
+          "label": "Fartyg",
+          "detail": "Fartygen",
+          "objectId": "0190f5b0-0000-7000-8000-000000000300",
+          "choice": "create",
+          "notes": ["needs_roles_grant"]
+        }
+      ],
+      "ops": [
+        {
+          "op": "add",
+          "object": {
+            "id": "0190f5b0-0000-7000-8000-000000000300",
+            "kind": "record_type",
+            "key": "x_fartyg",
+            "body": {
+              "name": {
+                "en": "Fartyg",
+                "sv": "Fartyg"
+              },
+              "pluralName": {
+                "en": "Fartygen",
+                "sv": "Fartygen"
+              },
+              "storage": "json"
+            }
+          }
+        },
+        {
+          "op": "update",
+          "id": "0190f5a1-0000-7000-8000-000000000301",
+          "body": {
+            "name": {
+              "en": "Admin"
+            },
+            "grants": {
+              "customize": true
+            },
+            "rules": {
+              "0190f5a1-0000-7000-8000-000000000101": {
+                "read": {
+                  "allow": true
+                },
+                "create": {
+                  "allow": true
+                },
+                "update": {
+                  "allow": true
+                },
+                "delete": {
+                  "allow": true
+                }
+              },
+              "0190f5b0-0000-7000-8000-000000000300": {
+                "read": {
+                  "allow": true
+                },
+                "create": {
+                  "allow": true
+                },
+                "update": {
+                  "allow": true
+                },
+                "delete": {
+                  "allow": true
+                }
+              }
+            },
+            "order": 10
+          }
+        },
+        {
+          "op": "update",
+          "id": "0190f5a1-0000-7000-8000-000000000302",
+          "body": {
+            "name": {
+              "en": "Lead",
+              "sv": "Ledare"
+            },
+            "grants": {
+              "customize": true,
+              "config.publish": true
+            },
+            "rules": {
+              "0190f5a1-0000-7000-8000-000000000101": {
+                "read": {
+                  "allow": true
+                },
+                "update": {
+                  "allow": false
+                },
+                "fields": {
+                  "0190f5a1-0000-7000-8000-000000000202": "hidden"
+                }
+              },
+              "0190f5b0-0000-7000-8000-000000000300": {
+                "read": {
+                  "allow": true
+                },
+                "create": {
+                  "allow": true
+                },
+                "update": {
+                  "allow": true
+                },
+                "delete": {
+                  "allow": true
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a number field on a type of the template",
+      "layer": {
+        "id": "0190f5a1-0000-7000-8000-000000000001",
+        "doc": {
+          "schemaVersion": 2,
+          "objects": [
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000101",
+              "kind": "record_type",
+              "key": "thing",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Thing"
+                },
+                "pluralName": {
+                  "en": "Things"
+                },
+                "storage": "json",
+                "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000201",
+              "kind": "field",
+              "key": "name",
+              "rev": 1,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "text",
+                "name": {
+                  "en": "Name"
+                },
+                "order": 10,
+                "required": true
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000202",
+              "kind": "field",
+              "key": "state",
+              "rev": 2,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "choice",
+                "name": {
+                  "en": "State",
+                  "sv": "Status"
+                },
+                "order": 20,
+                "indexed": true,
+                "options": [
+                  {
+                    "id": "open",
+                    "label": {
+                      "en": "Open",
+                      "sv": "Öppen"
+                    }
+                  },
+                  {
+                    "id": "closed",
+                    "label": {
+                      "en": "Closed",
+                      "sv": "Stängd"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000301",
+              "kind": "role",
+              "key": "admin",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Admin"
+                },
+                "grants": {
+                  "customize": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    },
+                    "create": {
+                      "allow": true
+                    },
+                    "update": {
+                      "allow": true
+                    },
+                    "delete": {
+                      "allow": true
+                    }
+                  }
+                },
+                "order": 10
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000303",
+              "kind": "role",
+              "key": "plain",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Plain"
+                },
+                "grants": {
+                  "manageMembers": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "doc": {
+        "schemaVersion": 2,
+        "objects": []
+      },
+      "wishes": {
+        "language": "en",
+        "types": [],
+        "fields": [
+          {
+            "key": "size",
+            "owner": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000101"
+            },
+            "label": "Size",
+            "type": "number"
+          }
+        ],
+        "options": []
+      },
+      "items": [
+        {
+          "key": "field:0190f5a1-0000-7000-8000-000000000101:size",
+          "kind": "field",
+          "label": "Size",
+          "detail": "number",
+          "objectId": "0190f5b0-0000-7000-8000-000000000400",
+          "choice": "create",
+          "notes": []
+        }
+      ],
+      "ops": [
+        {
+          "op": "add",
+          "object": {
+            "id": "0190f5b0-0000-7000-8000-000000000400",
+            "kind": "field",
+            "key": "x_size",
+            "body": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000101",
+              "type": "number",
+              "name": {
+                "en": "Size"
+              },
+              "order": 30
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a text field on a new type",
+      "layer": {
+        "id": "0190f5a1-0000-7000-8000-000000000001",
+        "doc": {
+          "schemaVersion": 2,
+          "objects": [
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000101",
+              "kind": "record_type",
+              "key": "thing",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Thing"
+                },
+                "pluralName": {
+                  "en": "Things"
+                },
+                "storage": "json",
+                "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000201",
+              "kind": "field",
+              "key": "name",
+              "rev": 1,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "text",
+                "name": {
+                  "en": "Name"
+                },
+                "order": 10,
+                "required": true
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000202",
+              "kind": "field",
+              "key": "state",
+              "rev": 2,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "choice",
+                "name": {
+                  "en": "State",
+                  "sv": "Status"
+                },
+                "order": 20,
+                "indexed": true,
+                "options": [
+                  {
+                    "id": "open",
+                    "label": {
+                      "en": "Open",
+                      "sv": "Öppen"
+                    }
+                  },
+                  {
+                    "id": "closed",
+                    "label": {
+                      "en": "Closed",
+                      "sv": "Stängd"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000301",
+              "kind": "role",
+              "key": "admin",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Admin"
+                },
+                "grants": {
+                  "customize": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    },
+                    "create": {
+                      "allow": true
+                    },
+                    "update": {
+                      "allow": true
+                    },
+                    "delete": {
+                      "allow": true
+                    }
+                  }
+                },
+                "order": 10
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000303",
+              "kind": "role",
+              "key": "plain",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Plain"
+                },
+                "grants": {
+                  "manageMembers": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "doc": {
+        "schemaVersion": 2,
+        "objects": []
+      },
+      "wishes": {
+        "language": "en",
+        "types": [
+          {
+            "key": "boat",
+            "label": "Boat",
+            "pluralLabel": "Fleet"
+          }
+        ],
+        "fields": [
+          {
+            "key": "hull",
+            "owner": {
+              "newType": "boat"
+            },
+            "label": "Hull",
+            "type": "text"
+          }
+        ],
+        "options": []
+      },
+      "items": [
+        {
+          "key": "type:boat",
+          "kind": "type",
+          "label": "Boat",
+          "detail": "Fleet",
+          "objectId": "0190f5b0-0000-7000-8000-000000000500",
+          "choice": "create",
+          "notes": ["needs_roles_grant"]
+        },
+        {
+          "key": "field:new:boat:hull",
+          "kind": "field",
+          "parent": "type:boat",
+          "label": "Hull",
+          "detail": "text",
+          "objectId": "0190f5b0-0000-7000-8000-000000000501",
+          "choice": "create",
+          "notes": []
+        }
+      ],
+      "ops": [
+        {
+          "op": "add",
+          "object": {
+            "id": "0190f5b0-0000-7000-8000-000000000500",
+            "kind": "record_type",
+            "key": "x_boat",
+            "body": {
+              "name": {
+                "en": "Boat"
+              },
+              "pluralName": {
+                "en": "Fleet"
+              },
+              "storage": "json"
+            }
+          }
+        },
+        {
+          "op": "update",
+          "id": "0190f5a1-0000-7000-8000-000000000301",
+          "body": {
+            "name": {
+              "en": "Admin"
+            },
+            "grants": {
+              "customize": true
+            },
+            "rules": {
+              "0190f5a1-0000-7000-8000-000000000101": {
+                "read": {
+                  "allow": true
+                },
+                "create": {
+                  "allow": true
+                },
+                "update": {
+                  "allow": true
+                },
+                "delete": {
+                  "allow": true
+                }
+              },
+              "0190f5b0-0000-7000-8000-000000000500": {
+                "read": {
+                  "allow": true
+                },
+                "create": {
+                  "allow": true
+                },
+                "update": {
+                  "allow": true
+                },
+                "delete": {
+                  "allow": true
+                }
+              }
+            },
+            "order": 10
+          }
+        },
+        {
+          "op": "add",
+          "object": {
+            "id": "0190f5b0-0000-7000-8000-000000000501",
+            "kind": "field",
+            "key": "x_hull",
+            "body": {
+              "typeId": "0190f5b0-0000-7000-8000-000000000500",
+              "type": "text",
+              "name": {
+                "en": "Hull"
+              },
+              "order": 10
+            }
+          }
+        },
+        {
+          "op": "update",
+          "id": "0190f5b0-0000-7000-8000-000000000500",
+          "body": {
+            "name": {
+              "en": "Boat"
+            },
+            "pluralName": {
+              "en": "Fleet"
+            },
+            "storage": "json",
+            "labelFieldId": "0190f5b0-0000-7000-8000-000000000501"
+          }
+        }
+      ]
+    },
+    {
+      "name": "an email field on an own type with a label",
+      "layer": {
+        "id": "0190f5a1-0000-7000-8000-000000000001",
+        "doc": {
+          "schemaVersion": 2,
+          "objects": [
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000101",
+              "kind": "record_type",
+              "key": "thing",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Thing"
+                },
+                "pluralName": {
+                  "en": "Things"
+                },
+                "storage": "json",
+                "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000201",
+              "kind": "field",
+              "key": "name",
+              "rev": 1,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "text",
+                "name": {
+                  "en": "Name"
+                },
+                "order": 10,
+                "required": true
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000202",
+              "kind": "field",
+              "key": "state",
+              "rev": 2,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "choice",
+                "name": {
+                  "en": "State",
+                  "sv": "Status"
+                },
+                "order": 20,
+                "indexed": true,
+                "options": [
+                  {
+                    "id": "open",
+                    "label": {
+                      "en": "Open",
+                      "sv": "Öppen"
+                    }
+                  },
+                  {
+                    "id": "closed",
+                    "label": {
+                      "en": "Closed",
+                      "sv": "Stängd"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000301",
+              "kind": "role",
+              "key": "admin",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Admin"
+                },
+                "grants": {
+                  "customize": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    },
+                    "create": {
+                      "allow": true
+                    },
+                    "update": {
+                      "allow": true
+                    },
+                    "delete": {
+                      "allow": true
+                    }
+                  }
+                },
+                "order": 10
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000303",
+              "kind": "role",
+              "key": "plain",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Plain"
+                },
+                "grants": {
+                  "manageMembers": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "doc": {
+        "schemaVersion": 2,
+        "objects": [
+          {
+            "id": "0190f5a1-0000-7000-8000-000000000102",
+            "kind": "record_type",
+            "key": "x_place",
+            "rev": 1,
+            "body": {
+              "name": {
+                "en": "Place"
+              },
+              "pluralName": {
+                "en": "Places"
+              },
+              "storage": "json",
+              "labelFieldId": "0190f5a1-0000-7000-8000-000000000401"
+            }
+          },
+          {
+            "id": "0190f5a1-0000-7000-8000-000000000401",
+            "kind": "field",
+            "key": "x_title",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Title"
+              },
+              "order": 10
+            }
+          }
+        ]
+      },
+      "wishes": {
+        "language": "en",
+        "types": [],
+        "fields": [
+          {
+            "key": "mail",
+            "owner": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000102"
+            },
+            "label": "Mail",
+            "type": "email"
+          }
+        ],
+        "options": []
+      },
+      "items": [
+        {
+          "key": "field:0190f5a1-0000-7000-8000-000000000102:mail",
+          "kind": "field",
+          "label": "Mail",
+          "detail": "email",
+          "objectId": "0190f5b0-0000-7000-8000-000000000600",
+          "choice": "create",
+          "notes": []
+        }
+      ],
+      "ops": [
+        {
+          "op": "add",
+          "object": {
+            "id": "0190f5b0-0000-7000-8000-000000000600",
+            "kind": "field",
+            "key": "x_mail",
+            "body": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000102",
+              "type": "email",
+              "name": {
+                "en": "Mail"
+              },
+              "order": 20
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a number field on an own type with a text field and no label",
+      "layer": {
+        "id": "0190f5a1-0000-7000-8000-000000000001",
+        "doc": {
+          "schemaVersion": 2,
+          "objects": [
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000101",
+              "kind": "record_type",
+              "key": "thing",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Thing"
+                },
+                "pluralName": {
+                  "en": "Things"
+                },
+                "storage": "json",
+                "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000201",
+              "kind": "field",
+              "key": "name",
+              "rev": 1,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "text",
+                "name": {
+                  "en": "Name"
+                },
+                "order": 10,
+                "required": true
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000202",
+              "kind": "field",
+              "key": "state",
+              "rev": 2,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "choice",
+                "name": {
+                  "en": "State",
+                  "sv": "Status"
+                },
+                "order": 20,
+                "indexed": true,
+                "options": [
+                  {
+                    "id": "open",
+                    "label": {
+                      "en": "Open",
+                      "sv": "Öppen"
+                    }
+                  },
+                  {
+                    "id": "closed",
+                    "label": {
+                      "en": "Closed",
+                      "sv": "Stängd"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000301",
+              "kind": "role",
+              "key": "admin",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Admin"
+                },
+                "grants": {
+                  "customize": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    },
+                    "create": {
+                      "allow": true
+                    },
+                    "update": {
+                      "allow": true
+                    },
+                    "delete": {
+                      "allow": true
+                    }
+                  }
+                },
+                "order": 10
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000303",
+              "kind": "role",
+              "key": "plain",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Plain"
+                },
+                "grants": {
+                  "manageMembers": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "doc": {
+        "schemaVersion": 2,
+        "objects": [
+          {
+            "id": "0190f5a1-0000-7000-8000-000000000102",
+            "kind": "record_type",
+            "key": "x_place",
+            "rev": 1,
+            "body": {
+              "name": {
+                "en": "Place"
+              },
+              "pluralName": {
+                "en": "Places"
+              },
+              "storage": "json"
+            }
+          },
+          {
+            "id": "0190f5a1-0000-7000-8000-000000000401",
+            "kind": "field",
+            "key": "x_title",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Title"
+              },
+              "order": 25
+            }
+          }
+        ]
+      },
+      "wishes": {
+        "language": "en",
+        "types": [],
+        "fields": [
+          {
+            "key": "area",
+            "owner": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000102"
+            },
+            "label": "Area",
+            "type": "number"
+          }
+        ],
+        "options": []
+      },
+      "items": [
+        {
+          "key": "field:0190f5a1-0000-7000-8000-000000000102:area",
+          "kind": "field",
+          "label": "Area",
+          "detail": "number",
+          "objectId": "0190f5b0-0000-7000-8000-000000000700",
+          "choice": "create",
+          "notes": []
+        }
+      ],
+      "ops": [
+        {
+          "op": "add",
+          "object": {
+            "id": "0190f5b0-0000-7000-8000-000000000700",
+            "kind": "field",
+            "key": "x_area",
+            "body": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000102",
+              "type": "number",
+              "name": {
+                "en": "Area"
+              },
+              "order": 35
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "an address of a page on an own type without a field",
+      "layer": {
+        "id": "0190f5a1-0000-7000-8000-000000000001",
+        "doc": {
+          "schemaVersion": 2,
+          "objects": [
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000101",
+              "kind": "record_type",
+              "key": "thing",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Thing"
+                },
+                "pluralName": {
+                  "en": "Things"
+                },
+                "storage": "json",
+                "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000201",
+              "kind": "field",
+              "key": "name",
+              "rev": 1,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "text",
+                "name": {
+                  "en": "Name"
+                },
+                "order": 10,
+                "required": true
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000202",
+              "kind": "field",
+              "key": "state",
+              "rev": 2,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "choice",
+                "name": {
+                  "en": "State",
+                  "sv": "Status"
+                },
+                "order": 20,
+                "indexed": true,
+                "options": [
+                  {
+                    "id": "open",
+                    "label": {
+                      "en": "Open",
+                      "sv": "Öppen"
+                    }
+                  },
+                  {
+                    "id": "closed",
+                    "label": {
+                      "en": "Closed",
+                      "sv": "Stängd"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000301",
+              "kind": "role",
+              "key": "admin",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Admin"
+                },
+                "grants": {
+                  "customize": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    },
+                    "create": {
+                      "allow": true
+                    },
+                    "update": {
+                      "allow": true
+                    },
+                    "delete": {
+                      "allow": true
+                    }
+                  }
+                },
+                "order": 10
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000303",
+              "kind": "role",
+              "key": "plain",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Plain"
+                },
+                "grants": {
+                  "manageMembers": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "doc": {
+        "schemaVersion": 2,
+        "objects": [
+          {
+            "id": "0190f5a1-0000-7000-8000-000000000102",
+            "kind": "record_type",
+            "key": "x_place",
+            "rev": 1,
+            "body": {
+              "name": {
+                "en": "Place"
+              },
+              "pluralName": {
+                "en": "Places"
+              },
+              "storage": "json"
+            }
+          }
+        ]
+      },
+      "wishes": {
+        "language": "en",
+        "types": [],
+        "fields": [
+          {
+            "key": "site",
+            "owner": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000102"
+            },
+            "label": "Site",
+            "type": "url"
+          }
+        ],
+        "options": []
+      },
+      "items": [
+        {
+          "key": "field:0190f5a1-0000-7000-8000-000000000102:site",
+          "kind": "field",
+          "label": "Site",
+          "detail": "url",
+          "objectId": "0190f5b0-0000-7000-8000-000000000800",
+          "choice": "create",
+          "notes": []
+        }
+      ],
+      "ops": [
+        {
+          "op": "add",
+          "object": {
+            "id": "0190f5b0-0000-7000-8000-000000000800",
+            "kind": "field",
+            "key": "x_site",
+            "body": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000102",
+              "type": "url",
+              "name": {
+                "en": "Site"
+              },
+              "order": 10
+            }
+          }
+        },
+        {
+          "op": "update",
+          "id": "0190f5a1-0000-7000-8000-000000000102",
+          "body": {
+            "name": {
+              "en": "Place"
+            },
+            "pluralName": {
+              "en": "Places"
+            },
+            "storage": "json",
+            "labelFieldId": "0190f5b0-0000-7000-8000-000000000800"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a choice in Swedish",
+      "layer": {
+        "id": "0190f5a1-0000-7000-8000-000000000001",
+        "doc": {
+          "schemaVersion": 2,
+          "objects": [
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000101",
+              "kind": "record_type",
+              "key": "thing",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Thing"
+                },
+                "pluralName": {
+                  "en": "Things"
+                },
+                "storage": "json",
+                "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000201",
+              "kind": "field",
+              "key": "name",
+              "rev": 1,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "text",
+                "name": {
+                  "en": "Name"
+                },
+                "order": 10,
+                "required": true
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000202",
+              "kind": "field",
+              "key": "state",
+              "rev": 2,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "choice",
+                "name": {
+                  "en": "State",
+                  "sv": "Status"
+                },
+                "order": 20,
+                "indexed": true,
+                "options": [
+                  {
+                    "id": "open",
+                    "label": {
+                      "en": "Open",
+                      "sv": "Öppen"
+                    }
+                  },
+                  {
+                    "id": "closed",
+                    "label": {
+                      "en": "Closed",
+                      "sv": "Stängd"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000301",
+              "kind": "role",
+              "key": "admin",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Admin"
+                },
+                "grants": {
+                  "customize": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    },
+                    "create": {
+                      "allow": true
+                    },
+                    "update": {
+                      "allow": true
+                    },
+                    "delete": {
+                      "allow": true
+                    }
+                  }
+                },
+                "order": 10
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000303",
+              "kind": "role",
+              "key": "plain",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Plain"
+                },
+                "grants": {
+                  "manageMembers": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "doc": {
+        "schemaVersion": 2,
+        "objects": []
+      },
+      "wishes": {
+        "language": "sv",
+        "types": [],
+        "fields": [
+          {
+            "key": "kind",
+            "owner": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000101"
+            },
+            "label": "Sort",
+            "type": "choice",
+            "options": [
+              {
+                "key": "liten",
+                "label": "Liten",
+                "order": 0
+              },
+              {
+                "key": "stor",
+                "label": "Stor",
+                "order": 1
+              }
+            ]
+          }
+        ],
+        "options": []
+      },
+      "items": [
+        {
+          "key": "field:0190f5a1-0000-7000-8000-000000000101:kind",
+          "kind": "field",
+          "label": "Sort",
+          "detail": "choice",
+          "objectId": "0190f5b0-0000-7000-8000-000000000900",
+          "optionIds": {
+            "liten": "0190f5b0-0000-7000-8000-000000000901",
+            "stor": "0190f5b0-0000-7000-8000-000000000902"
+          },
+          "choice": "create",
+          "notes": []
+        }
+      ],
+      "ops": [
+        {
+          "op": "add",
+          "object": {
+            "id": "0190f5b0-0000-7000-8000-000000000900",
+            "kind": "field",
+            "key": "x_sort",
+            "body": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000101",
+              "type": "choice",
+              "name": {
+                "en": "Sort",
+                "sv": "Sort"
+              },
+              "order": 30,
+              "options": [
+                {
+                  "id": "0190f5b0-0000-7000-8000-000000000901",
+                  "label": {
+                    "en": "Liten",
+                    "sv": "Liten"
+                  }
+                },
+                {
+                  "id": "0190f5b0-0000-7000-8000-000000000902",
+                  "label": {
+                    "en": "Stor",
+                    "sv": "Stor"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "several tags",
+      "layer": {
+        "id": "0190f5a1-0000-7000-8000-000000000001",
+        "doc": {
+          "schemaVersion": 2,
+          "objects": [
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000101",
+              "kind": "record_type",
+              "key": "thing",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Thing"
+                },
+                "pluralName": {
+                  "en": "Things"
+                },
+                "storage": "json",
+                "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000201",
+              "kind": "field",
+              "key": "name",
+              "rev": 1,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "text",
+                "name": {
+                  "en": "Name"
+                },
+                "order": 10,
+                "required": true
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000202",
+              "kind": "field",
+              "key": "state",
+              "rev": 2,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "choice",
+                "name": {
+                  "en": "State",
+                  "sv": "Status"
+                },
+                "order": 20,
+                "indexed": true,
+                "options": [
+                  {
+                    "id": "open",
+                    "label": {
+                      "en": "Open",
+                      "sv": "Öppen"
+                    }
+                  },
+                  {
+                    "id": "closed",
+                    "label": {
+                      "en": "Closed",
+                      "sv": "Stängd"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000301",
+              "kind": "role",
+              "key": "admin",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Admin"
+                },
+                "grants": {
+                  "customize": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    },
+                    "create": {
+                      "allow": true
+                    },
+                    "update": {
+                      "allow": true
+                    },
+                    "delete": {
+                      "allow": true
+                    }
+                  }
+                },
+                "order": 10
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000303",
+              "kind": "role",
+              "key": "plain",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Plain"
+                },
+                "grants": {
+                  "manageMembers": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "doc": {
+        "schemaVersion": 2,
+        "objects": []
+      },
+      "wishes": {
+        "language": "en",
+        "types": [],
+        "fields": [
+          {
+            "key": "tags",
+            "owner": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000101"
+            },
+            "label": "Tags",
+            "type": "multiChoice",
+            "options": [
+              {
+                "key": "vip",
+                "label": "VIP",
+                "order": 0
+              },
+              {
+                "key": "late",
+                "label": "Late",
+                "order": 1
+              }
+            ]
+          }
+        ],
+        "options": []
+      },
+      "items": [
+        {
+          "key": "field:0190f5a1-0000-7000-8000-000000000101:tags",
+          "kind": "field",
+          "label": "Tags",
+          "detail": "multiChoice",
+          "objectId": "0190f5b0-0000-7000-8000-000000000a00",
+          "optionIds": {
+            "vip": "0190f5b0-0000-7000-8000-000000000a01",
+            "late": "0190f5b0-0000-7000-8000-000000000a02"
+          },
+          "choice": "create",
+          "notes": []
+        }
+      ],
+      "ops": [
+        {
+          "op": "add",
+          "object": {
+            "id": "0190f5b0-0000-7000-8000-000000000a00",
+            "kind": "field",
+            "key": "x_tags",
+            "body": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000101",
+              "type": "multiChoice",
+              "name": {
+                "en": "Tags"
+              },
+              "order": 30,
+              "options": [
+                {
+                  "id": "0190f5b0-0000-7000-8000-000000000a01",
+                  "label": {
+                    "en": "VIP"
+                  }
+                },
+                {
+                  "id": "0190f5b0-0000-7000-8000-000000000a02",
+                  "label": {
+                    "en": "Late"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a reference to a type of the template",
+      "layer": {
+        "id": "0190f5a1-0000-7000-8000-000000000001",
+        "doc": {
+          "schemaVersion": 2,
+          "objects": [
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000101",
+              "kind": "record_type",
+              "key": "thing",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Thing"
+                },
+                "pluralName": {
+                  "en": "Things"
+                },
+                "storage": "json",
+                "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000201",
+              "kind": "field",
+              "key": "name",
+              "rev": 1,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "text",
+                "name": {
+                  "en": "Name"
+                },
+                "order": 10,
+                "required": true
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000202",
+              "kind": "field",
+              "key": "state",
+              "rev": 2,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "choice",
+                "name": {
+                  "en": "State",
+                  "sv": "Status"
+                },
+                "order": 20,
+                "indexed": true,
+                "options": [
+                  {
+                    "id": "open",
+                    "label": {
+                      "en": "Open",
+                      "sv": "Öppen"
+                    }
+                  },
+                  {
+                    "id": "closed",
+                    "label": {
+                      "en": "Closed",
+                      "sv": "Stängd"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000301",
+              "kind": "role",
+              "key": "admin",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Admin"
+                },
+                "grants": {
+                  "customize": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    },
+                    "create": {
+                      "allow": true
+                    },
+                    "update": {
+                      "allow": true
+                    },
+                    "delete": {
+                      "allow": true
+                    }
+                  }
+                },
+                "order": 10
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000303",
+              "kind": "role",
+              "key": "plain",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Plain"
+                },
+                "grants": {
+                  "manageMembers": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "doc": {
+        "schemaVersion": 2,
+        "objects": [
+          {
+            "id": "0190f5a1-0000-7000-8000-000000000102",
+            "kind": "record_type",
+            "key": "x_place",
+            "rev": 1,
+            "body": {
+              "name": {
+                "en": "Place"
+              },
+              "pluralName": {
+                "en": "Places"
+              },
+              "storage": "json",
+              "labelFieldId": "0190f5a1-0000-7000-8000-000000000401"
+            }
+          },
+          {
+            "id": "0190f5a1-0000-7000-8000-000000000401",
+            "kind": "field",
+            "key": "x_title",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000102",
+              "type": "text",
+              "name": {
+                "en": "Title"
+              },
+              "order": 10
+            }
+          }
+        ]
+      },
+      "wishes": {
+        "language": "en",
+        "types": [],
+        "fields": [
+          {
+            "key": "thing",
+            "owner": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000102"
+            },
+            "label": "Main thing",
+            "type": "reference",
+            "target": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000101"
+            }
+          }
+        ],
+        "options": []
+      },
+      "items": [
+        {
+          "key": "field:0190f5a1-0000-7000-8000-000000000102:thing",
+          "kind": "field",
+          "label": "Main thing",
+          "detail": "reference",
+          "objectId": "0190f5b0-0000-7000-8000-000000000b00",
+          "choice": "create",
+          "notes": []
+        }
+      ],
+      "ops": [
+        {
+          "op": "add",
+          "object": {
+            "id": "0190f5b0-0000-7000-8000-000000000b00",
+            "kind": "field",
+            "key": "x_main_thing",
+            "body": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000102",
+              "type": "reference",
+              "name": {
+                "en": "Main thing"
+              },
+              "order": 20,
+              "targetTypeId": "0190f5a1-0000-7000-8000-000000000101"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a reference to a new type",
+      "layer": {
+        "id": "0190f5a1-0000-7000-8000-000000000001",
+        "doc": {
+          "schemaVersion": 2,
+          "objects": [
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000101",
+              "kind": "record_type",
+              "key": "thing",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Thing"
+                },
+                "pluralName": {
+                  "en": "Things"
+                },
+                "storage": "json",
+                "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000201",
+              "kind": "field",
+              "key": "name",
+              "rev": 1,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "text",
+                "name": {
+                  "en": "Name"
+                },
+                "order": 10,
+                "required": true
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000202",
+              "kind": "field",
+              "key": "state",
+              "rev": 2,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "choice",
+                "name": {
+                  "en": "State",
+                  "sv": "Status"
+                },
+                "order": 20,
+                "indexed": true,
+                "options": [
+                  {
+                    "id": "open",
+                    "label": {
+                      "en": "Open",
+                      "sv": "Öppen"
+                    }
+                  },
+                  {
+                    "id": "closed",
+                    "label": {
+                      "en": "Closed",
+                      "sv": "Stängd"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000301",
+              "kind": "role",
+              "key": "admin",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Admin"
+                },
+                "grants": {
+                  "customize": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    },
+                    "create": {
+                      "allow": true
+                    },
+                    "update": {
+                      "allow": true
+                    },
+                    "delete": {
+                      "allow": true
+                    }
+                  }
+                },
+                "order": 10
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000303",
+              "kind": "role",
+              "key": "plain",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Plain"
+                },
+                "grants": {
+                  "manageMembers": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "doc": {
+        "schemaVersion": 2,
+        "objects": []
+      },
+      "wishes": {
+        "language": "en",
+        "types": [
+          {
+            "key": "boat",
+            "label": "Boat",
+            "pluralLabel": "Fleet"
+          }
+        ],
+        "fields": [
+          {
+            "key": "boat",
+            "owner": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000101"
+            },
+            "label": "Boat",
+            "type": "reference",
+            "target": {
+              "newType": "boat"
+            }
+          }
+        ],
+        "options": []
+      },
+      "items": [
+        {
+          "key": "type:boat",
+          "kind": "type",
+          "label": "Boat",
+          "detail": "Fleet",
+          "objectId": "0190f5b0-0000-7000-8000-000000000c00",
+          "choice": "create",
+          "notes": ["needs_roles_grant"]
+        },
+        {
+          "key": "field:0190f5a1-0000-7000-8000-000000000101:boat",
+          "kind": "field",
+          "label": "Boat",
+          "detail": "reference",
+          "objectId": "0190f5b0-0000-7000-8000-000000000c01",
+          "choice": "create",
+          "notes": []
+        }
+      ],
+      "ops": [
+        {
+          "op": "add",
+          "object": {
+            "id": "0190f5b0-0000-7000-8000-000000000c00",
+            "kind": "record_type",
+            "key": "x_boat",
+            "body": {
+              "name": {
+                "en": "Boat"
+              },
+              "pluralName": {
+                "en": "Fleet"
+              },
+              "storage": "json"
+            }
+          }
+        },
+        {
+          "op": "update",
+          "id": "0190f5a1-0000-7000-8000-000000000301",
+          "body": {
+            "name": {
+              "en": "Admin"
+            },
+            "grants": {
+              "customize": true
+            },
+            "rules": {
+              "0190f5a1-0000-7000-8000-000000000101": {
+                "read": {
+                  "allow": true
+                },
+                "create": {
+                  "allow": true
+                },
+                "update": {
+                  "allow": true
+                },
+                "delete": {
+                  "allow": true
+                }
+              },
+              "0190f5b0-0000-7000-8000-000000000c00": {
+                "read": {
+                  "allow": true
+                },
+                "create": {
+                  "allow": true
+                },
+                "update": {
+                  "allow": true
+                },
+                "delete": {
+                  "allow": true
+                }
+              }
+            },
+            "order": 10
+          }
+        },
+        {
+          "op": "add",
+          "object": {
+            "id": "0190f5b0-0000-7000-8000-000000000c01",
+            "kind": "field",
+            "key": "x_boat",
+            "body": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000101",
+              "type": "reference",
+              "name": {
+                "en": "Boat"
+              },
+              "order": 30,
+              "targetTypeId": "0190f5b0-0000-7000-8000-000000000c00"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "options added to a published field of the template",
+      "layer": {
+        "id": "0190f5a1-0000-7000-8000-000000000001",
+        "doc": {
+          "schemaVersion": 2,
+          "objects": [
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000101",
+              "kind": "record_type",
+              "key": "thing",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Thing"
+                },
+                "pluralName": {
+                  "en": "Things"
+                },
+                "storage": "json",
+                "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000201",
+              "kind": "field",
+              "key": "name",
+              "rev": 1,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "text",
+                "name": {
+                  "en": "Name"
+                },
+                "order": 10,
+                "required": true
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000202",
+              "kind": "field",
+              "key": "state",
+              "rev": 2,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "choice",
+                "name": {
+                  "en": "State",
+                  "sv": "Status"
+                },
+                "order": 20,
+                "indexed": true,
+                "options": [
+                  {
+                    "id": "open",
+                    "label": {
+                      "en": "Open",
+                      "sv": "Öppen"
+                    }
+                  },
+                  {
+                    "id": "closed",
+                    "label": {
+                      "en": "Closed",
+                      "sv": "Stängd"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000301",
+              "kind": "role",
+              "key": "admin",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Admin"
+                },
+                "grants": {
+                  "customize": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    },
+                    "create": {
+                      "allow": true
+                    },
+                    "update": {
+                      "allow": true
+                    },
+                    "delete": {
+                      "allow": true
+                    }
+                  }
+                },
+                "order": 10
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000303",
+              "kind": "role",
+              "key": "plain",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Plain"
+                },
+                "grants": {
+                  "manageMembers": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "doc": {
+        "schemaVersion": 2,
+        "objects": []
+      },
+      "wishes": {
+        "language": "en",
+        "types": [],
+        "fields": [],
+        "options": [
+          {
+            "key": "s",
+            "typeId": "0190f5a1-0000-7000-8000-000000000101",
+            "fieldId": "0190f5a1-0000-7000-8000-000000000202",
+            "options": [
+              {
+                "key": "open",
+                "label": "Open",
+                "order": 0
+              },
+              {
+                "key": "waiting",
+                "label": "Waiting",
+                "order": 1
+              },
+              {
+                "key": "paused",
+                "label": "Paused",
+                "order": 2
+              }
+            ]
+          }
+        ]
+      },
+      "items": [
+        {
+          "key": "options:s",
+          "kind": "options",
+          "label": "State",
+          "detail": "Waiting, Paused",
+          "objectId": "0190f5a1-0000-7000-8000-000000000202",
+          "optionIds": {
+            "open": "open",
+            "waiting": "0190f5b0-0000-7000-8000-000000000d00",
+            "paused": "0190f5b0-0000-7000-8000-000000000d01"
+          },
+          "choice": "create",
+          "order": "last",
+          "notes": []
+        }
+      ],
+      "ops": [
+        {
+          "op": "update",
+          "id": "0190f5a1-0000-7000-8000-000000000202",
+          "body": {
+            "typeId": "0190f5a1-0000-7000-8000-000000000101",
+            "type": "choice",
+            "name": {
+              "en": "State",
+              "sv": "Status"
+            },
+            "order": 20,
+            "indexed": true,
+            "options": [
+              {
+                "id": "open",
+                "label": {
+                  "en": "Open",
+                  "sv": "Öppen"
+                }
+              },
+              {
+                "id": "closed",
+                "label": {
+                  "en": "Closed",
+                  "sv": "Stängd"
+                }
+              },
+              {
+                "id": "0190f5b0-0000-7000-8000-000000000d00",
+                "label": {
+                  "en": "Waiting"
+                }
+              },
+              {
+                "id": "0190f5b0-0000-7000-8000-000000000d01",
+                "label": {
+                  "en": "Paused"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "options added by a field that is mapped, to a field the workspace changed",
+      "layer": {
+        "id": "0190f5a1-0000-7000-8000-000000000001",
+        "doc": {
+          "schemaVersion": 2,
+          "objects": [
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000101",
+              "kind": "record_type",
+              "key": "thing",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Thing"
+                },
+                "pluralName": {
+                  "en": "Things"
+                },
+                "storage": "json",
+                "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000201",
+              "kind": "field",
+              "key": "name",
+              "rev": 1,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "text",
+                "name": {
+                  "en": "Name"
+                },
+                "order": 10,
+                "required": true
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000202",
+              "kind": "field",
+              "key": "state",
+              "rev": 2,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "choice",
+                "name": {
+                  "en": "State",
+                  "sv": "Status"
+                },
+                "order": 20,
+                "indexed": true,
+                "options": [
+                  {
+                    "id": "open",
+                    "label": {
+                      "en": "Open",
+                      "sv": "Öppen"
+                    }
+                  },
+                  {
+                    "id": "closed",
+                    "label": {
+                      "en": "Closed",
+                      "sv": "Stängd"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000301",
+              "kind": "role",
+              "key": "admin",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Admin"
+                },
+                "grants": {
+                  "customize": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    },
+                    "create": {
+                      "allow": true
+                    },
+                    "update": {
+                      "allow": true
+                    },
+                    "delete": {
+                      "allow": true
+                    }
+                  }
+                },
+                "order": 10
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000303",
+              "kind": "role",
+              "key": "plain",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Plain"
+                },
+                "grants": {
+                  "manageMembers": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "doc": {
+        "schemaVersion": 2,
+        "objects": [
+          {
+            "id": "0190f5a1-0000-7000-8000-000000000202",
+            "kind": "field",
+            "key": "state",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000101",
+              "type": "choice",
+              "name": {
+                "en": "Phase"
+              },
+              "order": 15,
+              "indexed": true,
+              "options": [
+                {
+                  "id": "open",
+                  "label": {
+                    "en": "Open",
+                    "sv": "Öppen"
+                  }
+                },
+                {
+                  "id": "closed",
+                  "label": {
+                    "en": "Closed",
+                    "sv": "Stängd"
+                  }
+                }
+              ]
+            },
+            "base": {
+              "layer": "0190f5a1-0000-7000-8000-000000000001",
+              "rev": 2
+            }
+          }
+        ]
+      },
+      "wishes": {
+        "language": "sv",
+        "types": [],
+        "fields": [
+          {
+            "key": "phase",
+            "owner": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000101"
+            },
+            "label": "Phase",
+            "type": "choice",
+            "options": [
+              {
+                "key": "stängd",
+                "label": "Stängd",
+                "order": 0
+              },
+              {
+                "key": "pausad",
+                "label": "Pausad",
+                "order": 1
+              }
+            ]
+          }
+        ],
+        "options": []
+      },
+      "items": [
+        {
+          "key": "field:0190f5a1-0000-7000-8000-000000000101:phase",
+          "kind": "field",
+          "label": "Phase",
+          "detail": "Pausad",
+          "objectId": "0190f5b0-0000-7000-8000-000000000e00",
+          "optionIds": {
+            "stängd": "closed",
+            "pausad": "0190f5b0-0000-7000-8000-000000000e01"
+          },
+          "choice": "map",
+          "mapTo": "0190f5a1-0000-7000-8000-000000000202",
+          "order": "last",
+          "notes": []
+        }
+      ],
+      "ops": [
+        {
+          "op": "update",
+          "id": "0190f5a1-0000-7000-8000-000000000202",
+          "body": {
+            "typeId": "0190f5a1-0000-7000-8000-000000000101",
+            "type": "choice",
+            "name": {
+              "en": "Phase"
+            },
+            "order": 15,
+            "indexed": true,
+            "options": [
+              {
+                "id": "open",
+                "label": {
+                  "en": "Open",
+                  "sv": "Öppen"
+                }
+              },
+              {
+                "id": "closed",
+                "label": {
+                  "en": "Closed",
+                  "sv": "Stängd"
+                }
+              },
+              {
+                "id": "0190f5b0-0000-7000-8000-000000000e01",
+                "label": {
+                  "en": "Pausad",
+                  "sv": "Pausad"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "a label with accents",
+      "layer": {
+        "id": "0190f5a1-0000-7000-8000-000000000001",
+        "doc": {
+          "schemaVersion": 2,
+          "objects": [
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000101",
+              "kind": "record_type",
+              "key": "thing",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Thing"
+                },
+                "pluralName": {
+                  "en": "Things"
+                },
+                "storage": "json",
+                "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000201",
+              "kind": "field",
+              "key": "name",
+              "rev": 1,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "text",
+                "name": {
+                  "en": "Name"
+                },
+                "order": 10,
+                "required": true
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000202",
+              "kind": "field",
+              "key": "state",
+              "rev": 2,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "choice",
+                "name": {
+                  "en": "State",
+                  "sv": "Status"
+                },
+                "order": 20,
+                "indexed": true,
+                "options": [
+                  {
+                    "id": "open",
+                    "label": {
+                      "en": "Open",
+                      "sv": "Öppen"
+                    }
+                  },
+                  {
+                    "id": "closed",
+                    "label": {
+                      "en": "Closed",
+                      "sv": "Stängd"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000301",
+              "kind": "role",
+              "key": "admin",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Admin"
+                },
+                "grants": {
+                  "customize": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    },
+                    "create": {
+                      "allow": true
+                    },
+                    "update": {
+                      "allow": true
+                    },
+                    "delete": {
+                      "allow": true
+                    }
+                  }
+                },
+                "order": 10
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000303",
+              "kind": "role",
+              "key": "plain",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Plain"
+                },
+                "grants": {
+                  "manageMembers": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "doc": {
+        "schemaVersion": 2,
+        "objects": []
+      },
+      "wishes": {
+        "language": "en",
+        "types": [],
+        "fields": [
+          {
+            "key": "o",
+            "owner": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000101"
+            },
+            "label": "Överenskommet à-pris",
+            "type": "money"
+          }
+        ],
+        "options": []
+      },
+      "items": [
+        {
+          "key": "field:0190f5a1-0000-7000-8000-000000000101:o",
+          "kind": "field",
+          "label": "Överenskommet à-pris",
+          "detail": "money",
+          "objectId": "0190f5b0-0000-7000-8000-000000000f00",
+          "choice": "create",
+          "notes": []
+        }
+      ],
+      "ops": [
+        {
+          "op": "add",
+          "object": {
+            "id": "0190f5b0-0000-7000-8000-000000000f00",
+            "kind": "field",
+            "key": "x_overenskommet_a_pris",
+            "body": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000101",
+              "type": "money",
+              "name": {
+                "en": "Överenskommet à-pris"
+              },
+              "order": 30
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a label that starts with a digit",
+      "layer": {
+        "id": "0190f5a1-0000-7000-8000-000000000001",
+        "doc": {
+          "schemaVersion": 2,
+          "objects": [
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000101",
+              "kind": "record_type",
+              "key": "thing",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Thing"
+                },
+                "pluralName": {
+                  "en": "Things"
+                },
+                "storage": "json",
+                "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000201",
+              "kind": "field",
+              "key": "name",
+              "rev": 1,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "text",
+                "name": {
+                  "en": "Name"
+                },
+                "order": 10,
+                "required": true
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000202",
+              "kind": "field",
+              "key": "state",
+              "rev": 2,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "choice",
+                "name": {
+                  "en": "State",
+                  "sv": "Status"
+                },
+                "order": 20,
+                "indexed": true,
+                "options": [
+                  {
+                    "id": "open",
+                    "label": {
+                      "en": "Open",
+                      "sv": "Öppen"
+                    }
+                  },
+                  {
+                    "id": "closed",
+                    "label": {
+                      "en": "Closed",
+                      "sv": "Stängd"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000301",
+              "kind": "role",
+              "key": "admin",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Admin"
+                },
+                "grants": {
+                  "customize": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    },
+                    "create": {
+                      "allow": true
+                    },
+                    "update": {
+                      "allow": true
+                    },
+                    "delete": {
+                      "allow": true
+                    }
+                  }
+                },
+                "order": 10
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000303",
+              "kind": "role",
+              "key": "plain",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Plain"
+                },
+                "grants": {
+                  "manageMembers": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "doc": {
+        "schemaVersion": 2,
+        "objects": []
+      },
+      "wishes": {
+        "language": "en",
+        "types": [],
+        "fields": [
+          {
+            "key": "2",
+            "owner": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000101"
+            },
+            "label": "2nd date",
+            "type": "date"
+          }
+        ],
+        "options": []
+      },
+      "items": [
+        {
+          "key": "field:0190f5a1-0000-7000-8000-000000000101:2",
+          "kind": "field",
+          "label": "2nd date",
+          "detail": "date",
+          "objectId": "0190f5b0-0000-7000-8000-000000001000",
+          "choice": "create",
+          "notes": []
+        }
+      ],
+      "ops": [
+        {
+          "op": "add",
+          "object": {
+            "id": "0190f5b0-0000-7000-8000-000000001000",
+            "kind": "field",
+            "key": "x_k_2nd_date",
+            "body": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000101",
+              "type": "date",
+              "name": {
+                "en": "2nd date"
+              },
+              "order": 30
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a key that is taken",
+      "layer": {
+        "id": "0190f5a1-0000-7000-8000-000000000001",
+        "doc": {
+          "schemaVersion": 2,
+          "objects": [
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000101",
+              "kind": "record_type",
+              "key": "thing",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Thing"
+                },
+                "pluralName": {
+                  "en": "Things"
+                },
+                "storage": "json",
+                "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000201",
+              "kind": "field",
+              "key": "name",
+              "rev": 1,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "text",
+                "name": {
+                  "en": "Name"
+                },
+                "order": 10,
+                "required": true
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000202",
+              "kind": "field",
+              "key": "state",
+              "rev": 2,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "choice",
+                "name": {
+                  "en": "State",
+                  "sv": "Status"
+                },
+                "order": 20,
+                "indexed": true,
+                "options": [
+                  {
+                    "id": "open",
+                    "label": {
+                      "en": "Open",
+                      "sv": "Öppen"
+                    }
+                  },
+                  {
+                    "id": "closed",
+                    "label": {
+                      "en": "Closed",
+                      "sv": "Stängd"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000301",
+              "kind": "role",
+              "key": "admin",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Admin"
+                },
+                "grants": {
+                  "customize": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    },
+                    "create": {
+                      "allow": true
+                    },
+                    "update": {
+                      "allow": true
+                    },
+                    "delete": {
+                      "allow": true
+                    }
+                  }
+                },
+                "order": 10
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000303",
+              "kind": "role",
+              "key": "plain",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Plain"
+                },
+                "grants": {
+                  "manageMembers": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "doc": {
+        "schemaVersion": 2,
+        "objects": [
+          {
+            "id": "0190f5a1-0000-7000-8000-000000000402",
+            "kind": "field",
+            "key": "x_phone",
+            "rev": 1,
+            "body": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000101",
+              "type": "number",
+              "name": {
+                "en": "Private"
+              },
+              "order": 30
+            }
+          }
+        ]
+      },
+      "wishes": {
+        "language": "en",
+        "types": [],
+        "fields": [
+          {
+            "key": "phone",
+            "owner": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000101"
+            },
+            "label": "Phone",
+            "type": "phone"
+          }
+        ],
+        "options": []
+      },
+      "items": [
+        {
+          "key": "field:0190f5a1-0000-7000-8000-000000000101:phone",
+          "kind": "field",
+          "label": "Phone",
+          "detail": "phone",
+          "objectId": "0190f5b0-0000-7000-8000-000000001100",
+          "choice": "create",
+          "notes": []
+        }
+      ],
+      "ops": [
+        {
+          "op": "add",
+          "object": {
+            "id": "0190f5b0-0000-7000-8000-000000001100",
+            "kind": "field",
+            "key": "x_phone_01100",
+            "body": {
+              "typeId": "0190f5a1-0000-7000-8000-000000000101",
+              "type": "phone",
+              "name": {
+                "en": "Phone"
+              },
+              "order": 40
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "several": [
+    {
+      "name": "two new types, two roles with customize",
+      "layer": {
+        "id": "0190f5a1-0000-7000-8000-000000000001",
+        "doc": {
+          "schemaVersion": 2,
+          "objects": [
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000101",
+              "kind": "record_type",
+              "key": "thing",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Thing"
+                },
+                "pluralName": {
+                  "en": "Things"
+                },
+                "storage": "json",
+                "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000201",
+              "kind": "field",
+              "key": "name",
+              "rev": 1,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "text",
+                "name": {
+                  "en": "Name"
+                },
+                "order": 10,
+                "required": true
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000202",
+              "kind": "field",
+              "key": "state",
+              "rev": 2,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "choice",
+                "name": {
+                  "en": "State",
+                  "sv": "Status"
+                },
+                "order": 20,
+                "indexed": true,
+                "options": [
+                  {
+                    "id": "open",
+                    "label": {
+                      "en": "Open",
+                      "sv": "Öppen"
+                    }
+                  },
+                  {
+                    "id": "closed",
+                    "label": {
+                      "en": "Closed",
+                      "sv": "Stängd"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000301",
+              "kind": "role",
+              "key": "admin",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Admin"
+                },
+                "grants": {
+                  "customize": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    },
+                    "create": {
+                      "allow": true
+                    },
+                    "update": {
+                      "allow": true
+                    },
+                    "delete": {
+                      "allow": true
+                    }
+                  }
+                },
+                "order": 10
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000302",
+              "kind": "role",
+              "key": "lead",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Lead",
+                  "sv": "Ledare"
+                },
+                "grants": {
+                  "customize": true,
+                  "config.publish": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    },
+                    "update": {
+                      "allow": false
+                    },
+                    "fields": {
+                      "0190f5a1-0000-7000-8000-000000000202": "hidden"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000303",
+              "kind": "role",
+              "key": "plain",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Plain"
+                },
+                "grants": {
+                  "manageMembers": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "doc": {
+        "schemaVersion": 2,
+        "objects": []
+      },
+      "wishes": {
+        "language": "en",
+        "types": [
+          {
+            "key": "boat",
+            "label": "Boat",
+            "pluralLabel": "Fleet"
+          },
+          {
+            "key": "crate",
+            "label": "Crate",
+            "pluralLabel": "Crates"
+          }
+        ],
+        "fields": [],
+        "options": []
+      },
+      "items": [
+        {
+          "key": "type:boat",
+          "kind": "type",
+          "label": "Boat",
+          "detail": "Fleet",
+          "objectId": "0190f5b0-0000-7000-8000-000000002900",
+          "choice": "create",
+          "notes": ["needs_roles_grant"]
+        },
+        {
+          "key": "type:crate",
+          "kind": "type",
+          "label": "Crate",
+          "detail": "Crates",
+          "objectId": "0190f5b0-0000-7000-8000-000000002901",
+          "choice": "create",
+          "notes": ["needs_roles_grant"]
+        }
+      ],
+      "objects": [
+        {
+          "id": "0190f5a1-0000-7000-8000-000000000101",
+          "kind": "record_type",
+          "key": "thing",
+          "rev": 1,
+          "body": {
+            "name": {
+              "en": "Thing"
+            },
+            "pluralName": {
+              "en": "Things"
+            },
+            "storage": "json",
+            "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+          }
+        },
+        {
+          "id": "0190f5b0-0000-7000-8000-000000002900",
+          "kind": "record_type",
+          "key": "x_boat",
+          "rev": 1,
+          "body": {
+            "name": {
+              "en": "Boat"
+            },
+            "pluralName": {
+              "en": "Fleet"
+            },
+            "storage": "json"
+          }
+        },
+        {
+          "id": "0190f5b0-0000-7000-8000-000000002901",
+          "kind": "record_type",
+          "key": "x_crate",
+          "rev": 1,
+          "body": {
+            "name": {
+              "en": "Crate"
+            },
+            "pluralName": {
+              "en": "Crates"
+            },
+            "storage": "json"
+          }
+        },
+        {
+          "id": "0190f5a1-0000-7000-8000-000000000201",
+          "kind": "field",
+          "key": "name",
+          "rev": 1,
+          "body": {
+            "typeId": "0190f5a1-0000-7000-8000-000000000101",
+            "type": "text",
+            "name": {
+              "en": "Name"
+            },
+            "order": 10,
+            "required": true
+          }
+        },
+        {
+          "id": "0190f5a1-0000-7000-8000-000000000202",
+          "kind": "field",
+          "key": "state",
+          "rev": 2,
+          "body": {
+            "typeId": "0190f5a1-0000-7000-8000-000000000101",
+            "type": "choice",
+            "name": {
+              "en": "State",
+              "sv": "Status"
+            },
+            "order": 20,
+            "indexed": true,
+            "options": [
+              {
+                "id": "open",
+                "label": {
+                  "en": "Open",
+                  "sv": "Öppen"
+                }
+              },
+              {
+                "id": "closed",
+                "label": {
+                  "en": "Closed",
+                  "sv": "Stängd"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "0190f5a1-0000-7000-8000-000000000301",
+          "kind": "role",
+          "key": "admin",
+          "rev": 1,
+          "base": {
+            "layer": "0190f5a1-0000-7000-8000-000000000001",
+            "rev": 1
+          },
+          "body": {
+            "name": {
+              "en": "Admin"
+            },
+            "grants": {
+              "customize": true
+            },
+            "rules": {
+              "0190f5a1-0000-7000-8000-000000000101": {
+                "read": {
+                  "allow": true
+                },
+                "create": {
+                  "allow": true
+                },
+                "update": {
+                  "allow": true
+                },
+                "delete": {
+                  "allow": true
+                }
+              },
+              "0190f5b0-0000-7000-8000-000000002900": {
+                "read": {
+                  "allow": true
+                },
+                "create": {
+                  "allow": true
+                },
+                "update": {
+                  "allow": true
+                },
+                "delete": {
+                  "allow": true
+                }
+              },
+              "0190f5b0-0000-7000-8000-000000002901": {
+                "read": {
+                  "allow": true
+                },
+                "create": {
+                  "allow": true
+                },
+                "update": {
+                  "allow": true
+                },
+                "delete": {
+                  "allow": true
+                }
+              }
+            },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190f5a1-0000-7000-8000-000000000302",
+          "kind": "role",
+          "key": "lead",
+          "rev": 1,
+          "base": {
+            "layer": "0190f5a1-0000-7000-8000-000000000001",
+            "rev": 1
+          },
+          "body": {
+            "name": {
+              "en": "Lead",
+              "sv": "Ledare"
+            },
+            "grants": {
+              "customize": true,
+              "config.publish": true
+            },
+            "rules": {
+              "0190f5a1-0000-7000-8000-000000000101": {
+                "read": {
+                  "allow": true
+                },
+                "update": {
+                  "allow": false
+                },
+                "fields": {
+                  "0190f5a1-0000-7000-8000-000000000202": "hidden"
+                }
+              },
+              "0190f5b0-0000-7000-8000-000000002900": {
+                "read": {
+                  "allow": true
+                },
+                "create": {
+                  "allow": true
+                },
+                "update": {
+                  "allow": true
+                },
+                "delete": {
+                  "allow": true
+                }
+              },
+              "0190f5b0-0000-7000-8000-000000002901": {
+                "read": {
+                  "allow": true
+                },
+                "create": {
+                  "allow": true
+                },
+                "update": {
+                  "allow": true
+                },
+                "delete": {
+                  "allow": true
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "0190f5a1-0000-7000-8000-000000000303",
+          "kind": "role",
+          "key": "plain",
+          "rev": 1,
+          "body": {
+            "name": {
+              "en": "Plain"
+            },
+            "grants": {
+              "manageMembers": true
+            },
+            "rules": {
+              "0190f5a1-0000-7000-8000-000000000101": {
+                "read": {
+                  "allow": true
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "three fields on a new type",
+      "layer": {
+        "id": "0190f5a1-0000-7000-8000-000000000001",
+        "doc": {
+          "schemaVersion": 2,
+          "objects": [
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000101",
+              "kind": "record_type",
+              "key": "thing",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Thing"
+                },
+                "pluralName": {
+                  "en": "Things"
+                },
+                "storage": "json",
+                "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000201",
+              "kind": "field",
+              "key": "name",
+              "rev": 1,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "text",
+                "name": {
+                  "en": "Name"
+                },
+                "order": 10,
+                "required": true
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000202",
+              "kind": "field",
+              "key": "state",
+              "rev": 2,
+              "body": {
+                "typeId": "0190f5a1-0000-7000-8000-000000000101",
+                "type": "choice",
+                "name": {
+                  "en": "State",
+                  "sv": "Status"
+                },
+                "order": 20,
+                "indexed": true,
+                "options": [
+                  {
+                    "id": "open",
+                    "label": {
+                      "en": "Open",
+                      "sv": "Öppen"
+                    }
+                  },
+                  {
+                    "id": "closed",
+                    "label": {
+                      "en": "Closed",
+                      "sv": "Stängd"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000301",
+              "kind": "role",
+              "key": "admin",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Admin"
+                },
+                "grants": {
+                  "customize": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    },
+                    "create": {
+                      "allow": true
+                    },
+                    "update": {
+                      "allow": true
+                    },
+                    "delete": {
+                      "allow": true
+                    }
+                  }
+                },
+                "order": 10
+              }
+            },
+            {
+              "id": "0190f5a1-0000-7000-8000-000000000303",
+              "kind": "role",
+              "key": "plain",
+              "rev": 1,
+              "body": {
+                "name": {
+                  "en": "Plain"
+                },
+                "grants": {
+                  "manageMembers": true
+                },
+                "rules": {
+                  "0190f5a1-0000-7000-8000-000000000101": {
+                    "read": {
+                      "allow": true
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "doc": {
+        "schemaVersion": 2,
+        "objects": []
+      },
+      "wishes": {
+        "language": "en",
+        "types": [
+          {
+            "key": "boat",
+            "label": "Boat",
+            "pluralLabel": "Fleet"
+          }
+        ],
+        "fields": [
+          {
+            "key": "weight",
+            "owner": {
+              "newType": "boat"
+            },
+            "label": "Weight",
+            "type": "number"
+          },
+          {
+            "key": "hull",
+            "owner": {
+              "newType": "boat"
+            },
+            "label": "Hull",
+            "type": "text"
+          },
+          {
+            "key": "mail",
+            "owner": {
+              "newType": "boat"
+            },
+            "label": "Mail",
+            "type": "email"
+          }
+        ],
+        "options": []
+      },
+      "items": [
+        {
+          "key": "type:boat",
+          "kind": "type",
+          "label": "Boat",
+          "detail": "Fleet",
+          "objectId": "0190f5b0-0000-7000-8000-000000002a00",
+          "choice": "create",
+          "notes": ["needs_roles_grant"]
+        },
+        {
+          "key": "field:new:boat:weight",
+          "kind": "field",
+          "parent": "type:boat",
+          "label": "Weight",
+          "detail": "number",
+          "objectId": "0190f5b0-0000-7000-8000-000000002a01",
+          "choice": "create",
+          "notes": []
+        },
+        {
+          "key": "field:new:boat:hull",
+          "kind": "field",
+          "parent": "type:boat",
+          "label": "Hull",
+          "detail": "text",
+          "objectId": "0190f5b0-0000-7000-8000-000000002a02",
+          "choice": "create",
+          "notes": []
+        },
+        {
+          "key": "field:new:boat:mail",
+          "kind": "field",
+          "parent": "type:boat",
+          "label": "Mail",
+          "detail": "email",
+          "objectId": "0190f5b0-0000-7000-8000-000000002a03",
+          "choice": "create",
+          "notes": []
+        }
+      ],
+      "objects": [
+        {
+          "id": "0190f5a1-0000-7000-8000-000000000101",
+          "kind": "record_type",
+          "key": "thing",
+          "rev": 1,
+          "body": {
+            "name": {
+              "en": "Thing"
+            },
+            "pluralName": {
+              "en": "Things"
+            },
+            "storage": "json",
+            "labelFieldId": "0190f5a1-0000-7000-8000-000000000201"
+          }
+        },
+        {
+          "id": "0190f5b0-0000-7000-8000-000000002a00",
+          "kind": "record_type",
+          "key": "x_boat",
+          "rev": 1,
+          "body": {
+            "name": {
+              "en": "Boat"
+            },
+            "pluralName": {
+              "en": "Fleet"
+            },
+            "storage": "json",
+            "labelFieldId": "0190f5b0-0000-7000-8000-000000002a02"
+          }
+        },
+        {
+          "id": "0190f5a1-0000-7000-8000-000000000201",
+          "kind": "field",
+          "key": "name",
+          "rev": 1,
+          "body": {
+            "typeId": "0190f5a1-0000-7000-8000-000000000101",
+            "type": "text",
+            "name": {
+              "en": "Name"
+            },
+            "order": 10,
+            "required": true
+          }
+        },
+        {
+          "id": "0190f5a1-0000-7000-8000-000000000202",
+          "kind": "field",
+          "key": "state",
+          "rev": 2,
+          "body": {
+            "typeId": "0190f5a1-0000-7000-8000-000000000101",
+            "type": "choice",
+            "name": {
+              "en": "State",
+              "sv": "Status"
+            },
+            "order": 20,
+            "indexed": true,
+            "options": [
+              {
+                "id": "open",
+                "label": {
+                  "en": "Open",
+                  "sv": "Öppen"
+                }
+              },
+              {
+                "id": "closed",
+                "label": {
+                  "en": "Closed",
+                  "sv": "Stängd"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "0190f5b0-0000-7000-8000-000000002a01",
+          "kind": "field",
+          "key": "x_weight",
+          "rev": 1,
+          "body": {
+            "typeId": "0190f5b0-0000-7000-8000-000000002a00",
+            "type": "number",
+            "name": {
+              "en": "Weight"
+            },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190f5b0-0000-7000-8000-000000002a02",
+          "kind": "field",
+          "key": "x_hull",
+          "rev": 1,
+          "body": {
+            "typeId": "0190f5b0-0000-7000-8000-000000002a00",
+            "type": "text",
+            "name": {
+              "en": "Hull"
+            },
+            "order": 20
+          }
+        },
+        {
+          "id": "0190f5b0-0000-7000-8000-000000002a03",
+          "kind": "field",
+          "key": "x_mail",
+          "rev": 1,
+          "body": {
+            "typeId": "0190f5b0-0000-7000-8000-000000002a00",
+            "type": "email",
+            "name": {
+              "en": "Mail"
+            },
+            "order": 30
+          }
+        },
+        {
+          "id": "0190f5a1-0000-7000-8000-000000000301",
+          "kind": "role",
+          "key": "admin",
+          "rev": 1,
+          "base": {
+            "layer": "0190f5a1-0000-7000-8000-000000000001",
+            "rev": 1
+          },
+          "body": {
+            "name": {
+              "en": "Admin"
+            },
+            "grants": {
+              "customize": true
+            },
+            "rules": {
+              "0190f5a1-0000-7000-8000-000000000101": {
+                "read": {
+                  "allow": true
+                },
+                "create": {
+                  "allow": true
+                },
+                "update": {
+                  "allow": true
+                },
+                "delete": {
+                  "allow": true
+                }
+              },
+              "0190f5b0-0000-7000-8000-000000002a00": {
+                "read": {
+                  "allow": true
+                },
+                "create": {
+                  "allow": true
+                },
+                "update": {
+                  "allow": true
+                },
+                "delete": {
+                  "allow": true
+                }
+              }
+            },
+            "order": 10
+          }
+        },
+        {
+          "id": "0190f5a1-0000-7000-8000-000000000303",
+          "kind": "role",
+          "key": "plain",
+          "rev": 1,
+          "body": {
+            "name": {
+              "en": "Plain"
+            },
+            "grants": {
+              "manageMembers": true
+            },
+            "rules": {
+              "0190f5a1-0000-7000-8000-000000000101": {
+                "read": {
+                  "allow": true
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

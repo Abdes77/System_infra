@@ -5,16 +5,18 @@
 // signup through the Checkout `signup.status` gives. The plan and its offer are this file's own,
 // so no signup of another file gets the card-less trial; every call carries its own client address
 // so the 3-a-day rule per network address of `signup_mark_trial` never mixes test runs.
-import { createHash, randomInt } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { platformApi } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { findOrCreateUser, SIGNUP_CODE_ATTEMPTS, sendSignupCode } from '../../src/auth/index.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
+import { fencingRelay } from '../request-path/fencing-relay.ts';
+import { clientAddresses } from '../support/client-address.ts';
 import {
   APP_HOST,
   DOMAIN,
@@ -27,6 +29,18 @@ import {
   signupRig,
   unique,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const RUN = Math.random().toString(36).slice(2, 8);
 /** A plan whose plan offer is a card-less trial of 14 days. */
@@ -49,9 +63,10 @@ beforeAll(async () => {
   vi.stubEnv('STRIPE_SECRET_KEY', '');
   vi.stubEnv('STRIPE_MOCK_URL', rig.mock.url);
   await withConn('migrator', 'platform', async (c) => {
-    await c.query(`insert into platform.plans (key, name) values ($1, 'Card-less trial test')`, [
-      PLAN,
-    ]);
+    await c.query(
+      `insert into platform.plans (key, name, public) values ($1, 'Card-less trial test', true)`,
+      [PLAN],
+    );
     await c.query(
       `insert into platform.plan_features (plan_key, feature_key)
        select $1, f.feature_key from platform.plan_features f where f.plan_key = 'standard'`,
@@ -78,6 +93,8 @@ afterAll(async () => {
   await rig?.close();
 });
 
+const freshAddress = clientAddresses('others');
+
 interface Visitor {
   email: string;
   userId: string;
@@ -90,7 +107,7 @@ interface Visitor {
 async function visitor(): Promise<Visitor> {
   const email = `${unique('cardless')}@example.test`;
   const userId = await findOrCreateUser(email);
-  const ip = `198.18.${randomInt(0, 256)}.${randomInt(1, 255)}`;
+  const ip = freshAddress();
   return { email, userId, session: await signInAs(email, APP_HOST), ip };
 }
 
@@ -148,6 +165,44 @@ const usesOf = async () => {
 };
 
 describe('a card-less trial', () => {
+  it('a database connection lost after the code was used up is a 500, never "try again" (TS7A)', async () => {
+    const who = await visitor();
+    const { out, code } = await start(who);
+    // The code's row is deleted, then the trial cannot be marked: the connection ends there.
+    const relay = await fencingRelay('client', (text) => text.includes('signup_mark_trial'));
+    const [[name, url]] = Object.entries(relay.env) as [[string, string]];
+    const before = process.env[name];
+    process.env[name] = url;
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await testApp().fetch(
+        new Request(`https://${APP_HOST}/api/rpc/signup/verify`, {
+          method: 'POST',
+          headers: {
+            origin: `https://${APP_HOST}`,
+            cookie: who.session.cookie,
+            'content-type': 'application/json',
+            'x-forwarded-for': who.ip,
+          },
+          body: JSON.stringify({ json: { signupId: out.signupId, code } }),
+        }),
+      );
+      expect(relay.ended()).toBe(1);
+      const text = await res.text();
+      expect([res.status, res.headers.get('retry-after')], text).toEqual([500, null]);
+      expect(text).not.toContain('SERVICE_UNAVAILABLE');
+      expect(text).not.toMatch(/postgres|57P01|fenced/);
+    } finally {
+      quiet.mockRestore();
+      if (before === undefined) delete process.env[name];
+      else process.env[name] = before;
+      await relay.stop();
+    }
+    // The same code is not accepted again: the call could not have succeeded a minute later.
+    expect((await verify(who, out.signupId, code)).data).toEqual({ ok: false });
+    expect((await signupOf(out.signupId))?.status).toBe('started');
+  });
+
   it('start mails a code, verify provisions a trialing tenant, status hands off; no Stripe call', async () => {
     const who = await visitor();
     const events = rig.mock.state.events.length;

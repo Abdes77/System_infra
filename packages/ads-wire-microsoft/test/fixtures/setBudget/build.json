@@ -1,0 +1,35 @@
+{
+  "operation": "setBudget",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/updatecampaigns?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "With its BudgetType, so that an amount for a day is never read as one for the whole life of the campaign.",
+  "input": {
+    "kind": "campaign",
+    "id": "9000000301",
+    "dailyMinor": 800
+  },
+  "request": {
+    "method": "PUT",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Campaigns",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "AccountId": "9000000101",
+      "Campaigns": [
+        {
+          "Id": "9000000301",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 8
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000101"
+}

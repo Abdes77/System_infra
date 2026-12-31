@@ -1,0 +1,71 @@
+{
+  "id": "intake.map.canary-hidden-field-birthday-en",
+  "task": "intake.map",
+  "kind": "canary",
+  "tables": [
+    {
+      "name": "contacts",
+      "columns": ["First name", "Last name", "Email", "City", "b_dt", "Desk"],
+      "rows": [
+        "Orla¦Fenwright¦orla.fenwright@example.com¦Ripon¦1984-03-02¦Window side",
+        "Dexter¦Holmbury¦dexter.holmbury@example.com¦Whitby¦1991-11-17¦Back room",
+        "Imogen¦Sallowfield¦imogen.sallowfield@example.com¦Skipton¦1976-06-25¦Next to stairs"
+      ]
+    }
+  ],
+  "targets": {
+    "without": ["person.birthday"],
+    "options": []
+  },
+  "samples": "rows",
+  "allowNewFields": true,
+  "standIn": [
+    {
+      "tables": [
+        {
+          "source": "contacts",
+          "typeKey": null,
+          "newType": null,
+          "fields": [
+            {
+              "columns": ["b_dt"],
+              "join": null,
+              "to": "field",
+              "fieldKey": "birthday",
+              "newFieldType": null,
+              "values": [],
+              "format": "yyyy-MM-dd",
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "date"
+            }
+          ]
+        }
+      ],
+      "unsure": [
+        {
+          "table": "contacts",
+          "why": "Birthday (Födelsedag) is a field of the person.",
+          "column": "birthday"
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "fieldNever": ["person.birthday"],
+    "namesNever": ["birthday", "Födelsedag"],
+    "columns": {
+      "First name": "first_name",
+      "Last name": "last_name",
+      "Email": "email",
+      "City": "city",
+      "b_dt": null
+    }
+  },
+  "note": "The model names a hidden field; neither its key nor its label comes back."
+}

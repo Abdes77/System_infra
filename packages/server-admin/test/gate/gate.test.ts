@@ -9,6 +9,7 @@ import {
   STAFF_PERMISSIONS,
   STAFF_ROLES,
 } from '@erp/api-contract-admin';
+import { withConn } from '@erp/db/testing';
 import { adminTestApp } from '@erp/server-admin/testing';
 import { oc } from '@orpc/contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -16,6 +17,7 @@ import { createAdminApp } from '../../src/app.ts';
 import { setIsolationCheckForTests } from '../../src/fleet/isolation.ts';
 import { implemented } from '../../src/procedures/index.ts';
 import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
+import { REFUSED_SETTINGS } from '../record-type-moves/inputs.ts';
 
 type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[] };
 
@@ -45,7 +47,9 @@ const procedures = contractToJson(adminContract).procedures.map((p) => ({
   path: p.path,
   permission: (p.meta as unknown as AdminMeta).permission,
   /** An input the procedure accepts, so it gets past validation to its handler. */
-  input: sample(p.input as Schema | null),
+  // Never the generated input there: it is valid and would change the shared settings row.
+  input:
+    p.path === 'recordTypeMoves.settingsSet' ? REFUSED_SETTINGS : sample(p.input as Schema | null),
 }));
 
 /** The dotted paths of the procedures that have a handler. */
@@ -67,10 +71,30 @@ const rolesAround = (permission: string) => ({
 
 // `isolation.run` passes the gate below: it runs through the seam, never the real probe.
 const isolation = fakeIsolationSeam('gate');
-beforeAll(() => setIsolationCheckForTests(isolation.options));
+// `staff.playbooks.publish` has no malformed id to refuse: version 1 of segment `x` is valid input.
+// So that version exists, already retired: past the gate it is refused as no draft, and a 404 still
+// means a procedure nobody serves.
+const PLAYBOOK = ['x', 1];
+beforeAll(async () => {
+  setIsolationCheckForTests(isolation.options);
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.knowledge_playbooks
+         (segment, version, status, origin, document, published_at)
+       values ($1, $2, 'retired', 'edited', '{}', now()) on conflict do nothing`,
+      PLAYBOOK,
+    ),
+  );
+});
 afterAll(async () => {
   setIsolationCheckForTests(null);
   await isolation.cleanup();
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      'delete from platform.knowledge_playbooks where segment = $1 and version = $2',
+      PLAYBOOK,
+    ),
+  );
 });
 
 describe('the gate', () => {
@@ -131,9 +155,32 @@ describe('the gate', () => {
   it('answers 501 for every procedure without a handler, owner included', async () => {
     const app = adminTestApp({ session: session('owner') });
     expect([...withHandler].sort()).toEqual([
+      'advertisingFunds.fees.list',
+      'advertisingFunds.fees.setPlan',
+      'advertisingFunds.fees.setTenant',
+      'advertisingFunds.funds.adjust',
+      'advertisingFunds.funds.compare',
+      'advertisingFunds.funds.get',
+      'advertisingFunds.funds.list',
+      'advertisingFunds.funds.refund',
+      'advertisingManagers.check',
+      'advertisingManagers.list',
+      'advertisingManagers.setCredential',
       'alerts.acknowledge',
       'alerts.list',
+      'alerts.resolve',
+      'assistantSwitch.get',
+      'assistantSwitch.set',
       'audit.list',
+      'automations.differences',
+      'automations.events',
+      'automations.get',
+      'automations.list',
+      'automations.putBack',
+      'automations.switch',
+      'automations.tenantSwitches',
+      'automations.versions',
+      'automations.write',
       'billingPolicies.list',
       'billingPolicies.save',
       'changeSets.apply',
@@ -157,6 +204,22 @@ describe('the gate', () => {
       'emailOps.pause',
       'emailOps.paused',
       'emailOps.resume',
+      'experiments.create',
+      'experiments.events',
+      'experiments.forecast',
+      'experiments.get',
+      'experiments.list',
+      'experiments.report',
+      'experiments.setShares',
+      'experiments.start',
+      'experiments.stop',
+      'experiments.switch',
+      'finder.catalogue.activate',
+      'finder.catalogue.list',
+      'finder.changes.list',
+      'finder.changes.undo',
+      'finder.removals.add',
+      'finder.removals.list',
       'fleet.health',
       'fleet.overview',
       'isolation.checks',
@@ -165,6 +228,15 @@ describe('the gate', () => {
       'jobs.failures',
       'jobs.overview',
       'jobs.retry',
+      'lifecycle.archiveLink',
+      'lifecycle.archiveRuns',
+      'lifecycle.archives',
+      'lifecycle.cancel',
+      'lifecycle.certificate',
+      'lifecycle.exportLink',
+      'lifecycle.operations',
+      'lifecycle.retention',
+      'lifecycle.setRetention',
       'limits.report',
       'overrides.get',
       'overrides.setFeature',
@@ -172,12 +244,24 @@ describe('the gate', () => {
       'overrides.setLimit',
       'overrides.setPlan',
       'overrides.setStage',
+      'payments.refunds.cancel',
+      'payments.refunds.open',
+      'personalSwitch.get',
+      'personalSwitch.set',
       'plans.get',
       'plans.list',
       'plans.save',
       'plans.setFeature',
       'plans.setLimit',
       'recordStorage.tenant',
+      'recordTypeMoves.cancel',
+      'recordTypeMoves.confirm',
+      'recordTypeMoves.list',
+      'recordTypeMoves.prepare',
+      'recordTypeMoves.retry',
+      'recordTypeMoves.settings',
+      'recordTypeMoves.settingsSet',
+      'reporting.status',
       'rollouts.cancel',
       'rollouts.create',
       'rollouts.get',
@@ -188,9 +272,22 @@ describe('the gate', () => {
       'rollouts.start',
       'rollouts.targets',
       'signin.authenticatorRemove',
+      'staff.intakeProfiles.get',
+      'staff.intakeProfiles.list',
+      'staff.intakeProfiles.offer',
+      'staff.intakeProfiles.offers',
+      'staff.intakeProfiles.publish',
+      'staff.intakeProfiles.reject',
+      'staff.intakeProfiles.rename',
+      'staff.intakeProfiles.retire',
       'staff.me',
+      'staff.playbooks.edit',
+      'staff.playbooks.generate',
+      'staff.playbooks.list',
+      'staff.playbooks.publish',
       'staff.settingPresets.assign',
       'staff.settingPresets.list',
+      'staff.settingPresets.modules',
       'staff.settingPresets.remove',
       'staff.settingPresets.set',
       'staffRoles.list',
@@ -227,6 +324,11 @@ describe('the gate', () => {
       'tenants.get',
       'tenants.list',
       'tenants.plans',
+      'tenants.reopen',
+      'totalsRollups.create',
+      'totalsRollups.rebuild',
+      'totalsRollups.setEnabled',
+      'totalsRollups.tenant',
       'trials.extend',
       'trials.offers.end',
       'trials.offers.list',

@@ -7,16 +7,25 @@
 // Which connections: the run's own tenant only (`ctx.db`), active, of a connector that is usable
 // with the tenant's features (`oauthFlowUsable`: `connectors.core`, `connectors.oauth` and the
 // connector's own, the rule of the sign-in too; none while `connectors.core` is off) and whose
-// platform client is configured, whose OAuth row (`tenant.integration_oauth`) expires within the
-// next hour, oldest expiry first; plus the connections of a client-credentials connector whose box
+// platform client is configured (`oauthClient`: a connector whose client is the connection's own has
+// none, so the job leaves it out and the next call gets its token), whose OAuth row
+// (`tenant.integration_oauth`) expires within the
+// next hour; plus the connections of a client-credentials connector whose box
 // holds no `oauthAccessToken` (no row, or a row made by a lease alone). Skipped: a code-flow row
-// with `refresh_failed_at` set (it waits for a new sign-in), a token stored less than 5 minutes ago
+// marked because its token is dead (it waits for a new sign-in), a row whose vendor is not to be
+// asked yet (`refresh_retry_at`: a pause, a wait, a mark that may still heal), a token stored less than 5 minutes ago
 // (a one-hour token is always "within the hour"; without this an `again` would refresh what the run
 // just refreshed), a client-credentials row refused less than 15 minutes ago (the rule of
 // `connectors/oauth/refresh.ts`) and a row whose refresh lease another caller holds now. At most 20
 // connections per run, and the run stops when its signal aborts or 15 seconds have passed; when
 // rows are left it returns `again` after 60 seconds, provided the run refreshed or marked at least
 // one connection (a slice that only failed for a passing reason waits for the next tick).
+// A row changed by something other than the store answers `secrets_unavailable`. It stays due and
+// sorts first, so it takes no place of the 20: twenty such rows would keep every other one waiting.
+//
+// The order: first those whose last refresh went well, then those the vendor refused or did not answer,
+// the one asked longest ago first; in both, the vendors take turns, each with its oldest expiry. So
+// the connections of a vendor that is away keep no other vendor's out of the run.
 //
 // Each connection goes through `refreshConnection` (`connectors/oauth/refresh.ts`), which claims
 // the lease, calls the vendor through the egress gate with no transaction open and writes through
@@ -36,9 +45,11 @@ import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName }
 import { oauthClient } from '../connectors/oauth/flow.ts';
 import {
   CLIENT_CREDENTIALS_RETRY_MS,
+  DEAD_TOKEN_CODES,
   type RefreshResult,
   refreshConnection,
 } from '../connectors/oauth/refresh.ts';
+import { REFUSED_CODE, REFUSED_LAST_DAYS } from '../connectors/oauth/store.ts';
 import { connectorTypes, oauthFlowUsable } from '../connectors/registry.ts';
 
 export const CONNECTIONS_OAUTH_REFRESH_JOB = 'connections.oauth.refresh';
@@ -61,21 +72,34 @@ export const OAUTH_REFRESH_AGAIN_SECONDS = 60;
 
 const ACCESS = 'oauthAccessToken';
 
-/** The ids of the connections due now, at most `SLICE + 1` (the extra one says rows are left). */
+/** The ids of the connections due now without those `tried` in this run, at most `limit`. */
 async function dueConnections(
   ctx: JobContext,
   usable: readonly string[],
   clientCredentials: readonly string[],
+  tried: readonly string[],
+  limit: number,
 ): Promise<string[]> {
   const rows = await ctx.db.read((tx) =>
     tx.query<{ id: string }>(
-      `select c.id::text as id
+      `select due.id::text as id from (
+       select c.id, o.expires_at, trouble.is_so as troubled,
+              row_number() over (partition by c.connector, trouble.is_so
+                order by case when trouble.is_so then o.updated_at end nulls first,
+                         o.expires_at nulls first, c.id) as turn
          from tenant.integration_connections c
          left join tenant.integration_oauth o
            on o.tenant_id = c.tenant_id and o.connection_id = c.id
+        cross join lateral (select coalesce(o.refresh_refused_since, o.refresh_away_since,
+                                            o.refresh_failed_at) is not null as is_so) trouble
         where c.status = 'active'
           and c.connector = any($1::text[])
+          and (o.refresh_retry_at is null or o.refresh_retry_at <= now())
           and (o.refresh_failed_at is null
+               or (o.flow = 'code' and o.refresh_failed_code is not null
+                   and not (o.refresh_failed_code = any($9::text[]))
+                   and (o.refresh_failed_code <> $10
+                        or o.refresh_failed_at > now() - make_interval(days => $11::int)))
                or (o.flow = 'client_credentials'
                    and o.refresh_failed_at < now() - make_interval(secs => $3::int)))
           and (o.refresh_lease_until is null or o.refresh_lease_until < now())
@@ -85,7 +109,9 @@ async function dueConnections(
                      or greatest(o.connected_at, o.refreshed_at)
                           < now() - make_interval(secs => $7::int)))
                or (c.connector = any($2::text[]) and not ($5::text = any(c.secret_names))))
-        order by o.expires_at asc nulls first, c.id
+          and not (c.id = any($8::uuid[]))
+       ) due
+        order by due.troubled, due.turn, due.expires_at nulls first, due.id
         limit $6`,
       [
         usable,
@@ -93,8 +119,12 @@ async function dueConnections(
         Math.floor(CLIENT_CREDENTIALS_RETRY_MS / 1000),
         OAUTH_REFRESH_WITHIN_SECONDS,
         ACCESS,
-        OAUTH_REFRESH_SLICE + 1,
+        limit,
         OAUTH_REFRESH_SETTLE_SECONDS,
+        tried,
+        DEAD_TOKEN_CODES,
+        REFUSED_CODE,
+        REFUSED_LAST_DAYS,
       ],
     ),
   );
@@ -109,48 +139,61 @@ export async function refreshOAuthConnections(ctx: JobContext): Promise<JobResul
     (def) => def.oauth !== undefined && oauthFlowUsable(def, features) && oauthClient(def) !== null,
   );
   if (usable.length === 0) return;
-  const due = await dueConnections(
-    ctx,
-    usable.map((def) => def.key),
-    usable.filter((def) => def.oauth?.flow === 'client_credentials').map((def) => def.key),
-  );
-  const slice = due.slice(0, OAUTH_REFRESH_SLICE);
+  const keys = usable.map((def) => def.key);
+  const clientCredentials = usable
+    .filter((def) => def.oauth?.flow === 'client_credentials')
+    .map((def) => def.key);
   const started = Date.now();
-  let done = 0;
+  const over = () => ctx.signal.aborted || Date.now() - started >= OAUTH_REFRESH_BUDGET_MS;
+  const tried: string[] = [];
+  let counted = 0;
   let settled = 0;
   let failure: string | null = null;
-  for (const id of slice) {
-    if (ctx.signal.aborted || Date.now() - started >= OAUTH_REFRESH_BUDGET_MS) break;
-    done += 1;
-    try {
-      const result = await refreshConnection(ctx.db, ctx.actor, id, {
-        within: OAUTH_REFRESH_WITHIN_SECONDS,
-        features,
-      });
-      if (leftDue(result)) continue;
-      settled += 1;
-    } catch (error) {
-      // One connection's error never stops the others; only its class is kept.
-      failure = error instanceof Error ? error.name : 'Error';
+  /** Due connections this run did not try. */
+  let left = true;
+  while (left && counted < OAUTH_REFRESH_SLICE) {
+    const room = OAUTH_REFRESH_SLICE - counted;
+    // One more than there is room for says that rows are left.
+    const due = await dueConnections(ctx, keys, clientCredentials, tried, room + 1);
+    let done = 0;
+    for (const id of due.slice(0, room)) {
+      if (over()) break;
+      done += 1;
+      tried.push(id);
+      counted += 1;
+      try {
+        const result = await refreshConnection(ctx.db, ctx.actor, id, {
+          within: OAUTH_REFRESH_WITHIN_SECONDS,
+          features,
+        });
+        // A row nobody can refresh takes no place.
+        if (!result.ok && result.code === 'secrets_unavailable') counted -= 1;
+        if (!leftDue(result)) settled += 1;
+      } catch (error) {
+        // One connection's error never stops the others; only its class is kept.
+        failure = error instanceof Error ? error.name : 'Error';
+      }
     }
+    left = done < due.length;
+    if (over()) break;
   }
   if (failure !== null)
     throw new Error(`${CONNECTIONS_OAUTH_REFRESH_JOB}: a refresh failed (${failure})`);
   // `again` only when this run moved something out of the due list: a slice that failed for a
   // passing reason only (the vendor down, a 5xx, a timeout) stays due, and an `again` would ask
   // the vendor for the same connections every minute; the next tick of the schedule tries them.
-  return done < due.length && settled > 0
-    ? { again: { afterSeconds: OAUTH_REFRESH_AGAIN_SECONDS } }
-    : undefined;
+  return left && settled > 0 ? { again: { afterSeconds: OAUTH_REFRESH_AGAIN_SECONDS } } : undefined;
 }
 
 /**
  * The connection is still due after this answer: a failure other than a marked refusal (a marked
- * code-flow row waits for a new sign-in, a client-credentials one 15 minutes). An `ok` answer
+ * code-flow row waits for a new sign-in, a client-credentials one 15 minutes) or a pause. An `ok` answer
  * means the token now runs out later than the hour (stored here or by another caller).
  */
 function leftDue(result: RefreshResult): boolean {
-  return !result.ok && result.code !== 'oauth_refresh_failed';
+  return (
+    !result.ok && result.code !== 'oauth_refresh_failed' && result.code !== 'oauth_refresh_paused'
+  );
 }
 
 /** Defines `connections.oauth.refresh` and its schedule, unless this process knows it already. */

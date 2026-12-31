@@ -251,8 +251,10 @@ A field the language cannot use (an attachment, or `FieldInfo.unusable`) is
 - A choice compares with `=` and `<>` with an option or a choice of the same field
   (`stage = old.stage`). Joined with `&` it is its option id. `LABEL(stage)` is the `en` label
   (`labels[0]`), or the option id when the option has no label.
-- Renaming a label that a formula names makes the next publish fail with `unknown_option` at
-  that formula.
+- The check of the API and of a publish is given no option labels (`optionLabels` of
+  `formulaEnv`), so there only the option id matches, a label is `unknown_option`, and
+  `LABEL(stage)` gives the id. Renaming a label therefore changes no formula. The builder inserts
+  the id and shows the label beside it.
 
 ## Operators
 

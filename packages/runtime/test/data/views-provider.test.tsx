@@ -160,6 +160,7 @@ describe('view reads in the provider', () => {
       typeId: 'task',
       filter: JOINED,
       groupBy: { field: 'status' },
+      thenBy: { field: 'owner' },
       measures: [{ fn: 'sum', field: 'amount' }],
     });
     expect(seen.totals?.status).toBe('success');
@@ -172,6 +173,7 @@ describe('view reads in the provider', () => {
         {
           filter: JOINED,
           groupBy: { field: 'status' },
+          thenBy: { field: 'owner' },
           measures: [{ fn: 'sum', field: 'amount' }],
         },
       ],

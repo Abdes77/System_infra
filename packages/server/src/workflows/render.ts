@@ -1,7 +1,8 @@
 // Templates of a running step (docs/design/part-08.md 2.20, 2.26, 4.5): text with `{{ formula }}`
 // placeholders (`parseTemplate` of `@erp/workflow`), each placeholder evaluated as the run's
 // principal (`ctx.evaluate`'s rules: the current schema, the principal's hidden fields and store)
-// and drawn by its type: a record by its label in the principal's store, a person by name, a
+// and drawn by its type: a record by its label in the principal's store, a person by name (an id
+// that is no person but a company of the workspace, a `legalEntity` value, by its name), a
 // choice by its option's label, a yes/no by the words of locales/en.json next to this file
 // (the pattern of emails/text.ts), a number and money in plain digits, a list joined with ", ".
 // A template that no longer parses is `definition_stale` (it parsed at publish).
@@ -9,6 +10,7 @@ import type { LocalizedText } from '@erp/config';
 import type { Decimal, FType, FValue } from '@erp/formula';
 import { plain } from '@erp/formula/eval';
 import { parseTemplate } from '@erp/workflow';
+import { entityNames } from '../money/entity-names.ts';
 import { listPeople } from '../notifications/people.ts';
 import { RunFailure } from './errors.ts';
 import en from './locales/en.json' with { type: 'json' };
@@ -68,8 +70,12 @@ async function draw(d: DrawContext, value: FValue | null, type: FType): Promise<
       return plain((value as { ms: Decimal }).ms);
     case 'user': {
       if (typeof value !== 'string') return '';
-      const [person] = await listPeople(d.ctx.job.tenantId, { ids: [value] });
-      return person?.name ?? '';
+      const { tenantId, db } = d.ctx.job;
+      const [person] = await listPeople(tenantId, { ids: [value] });
+      if (person) return person.name;
+      // A `legalEntity` value has this type too; a removed member's id stays an empty text.
+      const named = await entityNames(db, tenantId, [value]);
+      return named.get(value.toLowerCase()) ?? '';
     }
     default:
       return typeof value === 'string' ? value : '';

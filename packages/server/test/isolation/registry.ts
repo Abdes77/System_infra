@@ -3,7 +3,7 @@
 // touching this folder) and the row factories of packages/db/test/tenant-rows.ts.
 import {
   contract,
-  contractToJson,
+  eachProcedure,
   type PortalProcedureMeta,
   type ProcedureMeta,
   portalContract,
@@ -47,10 +47,22 @@ export const definerInputs: DefinerInputs = Object.assign(
   ...Object.values(modules).map((m) => m.definers ?? {}),
 );
 
+/**
+ * Path and meta of every procedure of a contract, in path order: the procedures `contractToJson`
+ * names, without the JSON Schema of each input and output, which every file of the suite would
+ * build at its import.
+ */
+function proceduresOf<Meta>(router: Parameters<typeof eachProcedure>[0]) {
+  const out: { path: string; meta: Meta }[] = [];
+  eachProcedure(router, (path, procedure) => {
+    const { meta } = (procedure as unknown as { '~orpc': { meta: Meta } })['~orpc'];
+    out.push({ path: path.join('.'), meta });
+  });
+  return out;
+}
+
 /** The procedures of the tenant contract: path and meta, in path order. */
-export const tenantProcedures: { path: string; meta: ProcedureMeta }[] = contractToJson(
-  contract,
-).procedures.map((p) => ({ path: p.path, meta: p.meta as unknown as ProcedureMeta }));
+export const tenantProcedures = proceduresOf<ProcedureMeta>(contract);
 
 export const entryOf = (path: string): ProcedureEntry | undefined =>
   procedureInputs.find(([p]) => p === path)?.[1];
@@ -61,11 +73,7 @@ export const portalProcedureInputs: [string, ProcedureEntry][] = Object.keys(mod
   .flatMap((file) => Object.entries(modules[file]?.portalProcedures ?? {}));
 
 /** The procedures of the portal contract: path (`portal.me`) and meta, in path order. */
-export const portalContractProcedures: { path: string; meta: PortalProcedureMeta }[] =
-  contractToJson(portalContract).procedures.map((p) => ({
-    path: p.path,
-    meta: p.meta as unknown as PortalProcedureMeta,
-  }));
+export const portalContractProcedures = proceduresOf<PortalProcedureMeta>(portalContract);
 
 export const portalEntryOf = (path: string): ProcedureEntry | undefined =>
   portalProcedureInputs.find(([p]) => p === path)?.[1];

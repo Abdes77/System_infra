@@ -199,8 +199,10 @@ describe('recordStorage.tenant', () => {
     expect((await without.call('recordStorage.tenant', { tenantId })).status).toBe(403);
   });
 
-  it('writes nothing: no audit row and no change of the tenant', async () => {
-    const auditBefore = await asMigrator(tenantId, 'select 1 from tenant.audit_log');
+  it("writes nothing but the tenant's staff access row (T12GS02): no staff audit row", async () => {
+    const auditBefore = (await asMigrator(tenantId, 'select id from tenant.audit_log')) as {
+      id: string;
+    }[];
     await call(tenantId);
     const rows = await withConn('migrator', 'platform', (c) =>
       c.query('select 1 from platform.staff_audit where staff_id = $1 and action = $2', [
@@ -209,8 +211,15 @@ describe('recordStorage.tenant', () => {
       ]),
     );
     expect(rows).toHaveLength(0);
-    expect(await asMigrator(tenantId, 'select 1 from tenant.audit_log')).toHaveLength(
-      auditBefore.length,
-    );
+    const auditAfter = (await asMigrator(tenantId, 'select id, action from tenant.audit_log')) as {
+      id: string;
+      action: string;
+    }[];
+    // One row more, the log of this staff read; nothing else changed.
+    expect(auditAfter).toHaveLength(auditBefore.length + 1);
+    const known = new Set(auditBefore.map((r) => r.id));
+    expect(auditAfter.filter((r) => !known.has(r.id)).map((r) => r.action)).toEqual([
+      'staff_access.storage_read',
+    ]);
   });
 });

@@ -1,0 +1,45 @@
+{
+  "operation": "downloadReport",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/reports?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page says only that format 2.0 takes the commas out of Revenue, AllRevenue, Assists and ExtendedCost. That the other four columns can still have them is our reading. 1,234.56 leads are 1235.",
+  "input": {
+    "level": "campaign",
+    "from": "2027-01-02",
+    "to": "2027-01-04",
+    "downloadUrl": "https://example0001.blob.core.windows.net/reports/901.zip?sig=example"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-zip-compressed"
+    },
+    "base64": "UEsDBBQAAAAIAABgJF6bBJn5jwAAABEBAAAVAAAAMzAwMDAwMDAwMDAwMDA5MDEuY3N2hUw5DsIwEOx5hmsnWjuXKBFVOq4PRGFBK+JDNs77iY0sIppsM+cOu5HCEzoyd8bZYRxN0O8+8uOg7EBPncTVoo7YK+vQezLax8pE4ysRo2d0yT6HYaIHYWxfcEYdkO2YBNkVIAqQi72HdALET1RJCC6rumzaTP/xGy0vJcB6NRY2VjPypu0il7yqm1WYRz9QSwECFAAUAAAACAAAYCRemwSZ+Y8AAAARAQAAFQAAAAAAAAAAAAAAAAAAAAAAMzAwMDAwMDAwMDAwMDA5MDEuY3N2UEsFBgAAAAABAAEAQwAAAMIAAAAAAA=="
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "day": "2027-01-02",
+        "level": "campaign",
+        "id": "9000000301",
+        "spendMinor": 123456,
+        "impressions": 1234,
+        "clicks": 1234,
+        "leads": 1235,
+        "valueMinor": 90000
+      },
+      {
+        "day": "2027-01-04",
+        "level": "campaign",
+        "id": "9000000301",
+        "spendMinor": 123400,
+        "impressions": 1234567,
+        "clicks": 12345,
+        "leads": 1234,
+        "valueMinor": 90000
+      }
+    ]
+  }
+}

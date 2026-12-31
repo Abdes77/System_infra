@@ -8,11 +8,18 @@ import { createHash } from 'node:crypto';
 import { STAFF_ROLES } from '@erp/api-contract-admin';
 import type { SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, withConn } from '@erp/db/testing';
 import { seedTenant, testApp } from '@erp/server/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { redeemUrl } from '../../src/procedures/support.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Undone after the last case, so the file can share its worker with other files
 // (UNDOABLE_REASONS of vitest.config.ts).
@@ -86,7 +93,7 @@ describe('support.start', () => {
   });
 
   const start = (session: StaffTestSession, input: Record<string, unknown>) =>
-    app.call('support.start', input, session.cookie);
+    app.call('support.start', { staffId: session.staffId, ...input }, session.cookie);
 
   it('the support and owner roles hold support.signin; the test role does not', () => {
     expect(STAFF_ROLES.support).toContain('support.signin');
@@ -243,6 +250,38 @@ describe('support.start', () => {
     expect(rows).toEqual([]);
   });
 
+  // Order 501, point 3: two staff members in one browser share its session cookie.
+  it('a reason typed by one staff member is never kept as another one’s: refused, nothing written', async () => {
+    const typed = await signInStaff('support');
+    const now = await signInStaff('support');
+    const before = (await handoffsOf(tenant.tenantId)).length;
+    const input = {
+      tenantId: tenant.tenantId,
+      userId: tenant.users[member],
+      reason: `Typed by the first ${unique('r')}`,
+    };
+    const res = await start(now, { ...input, staffId: typed.staffId });
+    expect(res.status, JSON.stringify(res.data)).toBe(409);
+    expect(res.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'other_staff' } });
+    // Nor without saying whose it is, as a page from before this rule asks.
+    const unsaid = await start(now, { ...input, staffId: undefined });
+    expect(unsaid.status).toBe(422);
+    expect(unsaid.data).toMatchObject({
+      code: 'VALIDATION',
+      data: { issues: [{ path: 'staffId', code: 'required' }] },
+    });
+    expect(await handoffsOf(tenant.tenantId)).toHaveLength(before);
+    const kept = await withConn('migrator', 'platform', (c) =>
+      c.query('select 1 from platform.staff_audit where detail::text like $1', [
+        `%${input.reason}%`,
+      ]),
+    );
+    expect(kept).toEqual([]);
+    expect(await start(typed, input)).toMatchObject({ status: 200 });
+    expect(await auditOf(now.staffId)).toEqual([]);
+    expect(await auditOf(typed.staffId)).toHaveLength(1);
+  });
+
   it('owner may start it too', async () => {
     const ownerStaff = await signInStaff('owner');
     const res = await start(ownerStaff, {
@@ -259,7 +298,12 @@ describe('support.start', () => {
     const staff = await signInStaff('support');
     const res = await appWithoutSignin.call(
       'support.start',
-      { tenantId: tenant.tenantId, userId: tenant.users[member], reason: 'Curious' },
+      {
+        tenantId: tenant.tenantId,
+        userId: tenant.users[member],
+        reason: 'Curious',
+        staffId: staff.staffId,
+      },
       staff.cookie,
     );
     expect(res.status).toBe(403);

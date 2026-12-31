@@ -187,14 +187,14 @@ const isDatabaseUrl = (name: string): boolean => name.includes('DATABASE_URL');
  */
 export function writesEnv(
   env: Record<string, string | undefined>,
-  file: Record<string, string>,
+  file: Record<string, string | undefined>,
 ): Record<string, string | undefined> {
   const kept = Object.entries(env).filter(([name]) => !isDatabaseUrl(name));
   return { ...Object.fromEntries(kept), ...file };
 }
 
 /** Replaces the process environment with `writesEnv` of .env.test, before any connection. */
-function useTestDatabases(): void {
+export function useTestDatabases(): void {
   const envFile = join(repoRoot, '.env.test');
   if (!existsSync(envFile)) throw new Error('.env.test is missing: run on the test databases only');
   const next = writesEnv(process.env, parseEnv(readFileSync(envFile, 'utf8')));

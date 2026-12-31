@@ -16,7 +16,7 @@ import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { newTenantId } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   countOrCode,
   DENIED,
@@ -39,6 +39,9 @@ import {
   ROLE_IDS,
   type Workspace,
 } from '../procedures/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
+
+afterAll(removeSupportStaff);
 
 vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
   (await import('./faults.ts')).sessionModule(await importOriginal()),

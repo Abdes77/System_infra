@@ -1,0 +1,64 @@
+{
+  "id": "text-16",
+  "group": "text",
+  "language": "en",
+  "file": "files/text-16.eml",
+  "format": "eml",
+  "hint": "eml",
+  "tables": [
+    {
+      "table": {
+        "name": "Food for the 60th",
+        "columns": ["Item", "Price", "Unit"],
+        "rows": [
+          ["cold buffet", "£18.50", "a head"],
+          ["lamb and apricot tagine", "£23", "a head"],
+          ["vegetable tagine", "£19", "a head"],
+          ["Bread and three dips", "£4.25", "a head"],
+          ["small pizzas", "£6", "each"],
+          ["Plates, glasses and cutlery", "£95", "for the evening"],
+          ["two waiters", "£280", null],
+          ["birthday cake", null, null]
+        ]
+      },
+      "places": [
+        [
+          { "page": 1, "line": 6, "from": 37, "to": 48 },
+          { "page": 1, "line": 6, "from": 59, "to": 65 },
+          { "page": 1, "line": 6, "from": 66, "to": 72 }
+        ],
+        [
+          { "page": 1, "line": 7, "from": 55, "to": 71 },
+          { "page": 1, "line": 8, "from": 16, "to": 19 },
+          { "page": 1, "line": 8, "from": 20, "to": 26 }
+        ],
+        [
+          { "page": 1, "line": 8, "from": 35, "to": 51 },
+          { "page": 1, "line": 8, "from": 55, "to": 58 },
+          { "page": 1, "line": 8, "from": 59, "to": 65 }
+        ],
+        [
+          { "page": 1, "line": 10, "from": 0, "to": 20 },
+          { "page": 1, "line": 10, "from": 39, "to": 44 },
+          { "page": 1, "line": 10, "from": 45, "to": 51 }
+        ],
+        [
+          { "page": 1, "line": 11, "from": 9, "to": 21 },
+          { "page": 1, "line": 11, "from": 25, "to": 27 },
+          { "page": 1, "line": 11, "from": 28, "to": 32 }
+        ],
+        [
+          { "page": 1, "line": 12, "from": 25, "to": 52 },
+          { "page": 1, "line": 12, "from": 58, "to": 61 },
+          { "page": 1, "line": 12, "from": 62, "to": 77 }
+        ],
+        [
+          { "page": 1, "line": 14, "from": 5, "to": 16 },
+          { "page": 1, "line": 14, "from": 36, "to": 40 },
+          null
+        ],
+        [{ "page": 1, "line": 15, "from": 0, "to": 13 }, null, null]
+      ]
+    }
+  ]
+}

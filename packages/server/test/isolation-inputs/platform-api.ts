@@ -10,7 +10,11 @@ const FOREIGN: IdKind[] = ['memberRowId', 'invitationId', 'subscriptionId'];
 
 const HOUR = 3_600_000;
 const later = (ms: number): string => new Date(Date.now() + ms).toISOString();
+/** The start of the current UTC hour. */
+const wholeHour = (): string => new Date(Math.floor(Date.now() / HOUR) * HOUR).toISOString();
 const k1Email = (): string => `k1.${newId().slice(-12)}@example.test`;
+/** The first day of the running UTC month, as the meter's rows are keyed. */
+const thisMonth = (): string => `${new Date().toISOString().slice(0, 7)}-01`;
 /** The SHA-256 (hex) of a text, as OAuth states are stored. */
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 
@@ -25,7 +29,16 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the stored billing state of every tenant brought in line with the computed one (migration 0644): takes no id, answers tenant ids and two state names',
   billing_notices_claim:
     'the due billing notices of every tenant claimed once (migration 0644): takes no id, answers tenant id, notice key and kind',
+  billing_notices_claim_region:
+    'the due billing notices of every tenant a region serves claimed once (migration 3110): takes a region and no tenant id, answers tenant id, notice key and kind',
+  intake_profiles_by_signature:
+    'the published import profiles that share a signature (migration 4030): takes no id, answers what staff published, which names no tenant and says not how many offered it',
+  meter_due:
+    'the AI use beyond the allowance that is due, per tenant and month (migration 0670): its id only says where a page starts, answers amounts, plan key, customer and subscription id, writes nothing',
 };
+
+/** A running test of the platform, data of no tenant, which `world.ts` plants for the calls below. */
+export const PLATFORM_TEST = newId();
 
 export const functions: PlatformInputs = {
   resolve_host: {
@@ -109,6 +122,27 @@ export const functions: PlatformInputs = {
       },
     ],
   },
+  // The plan an offer opens (migration 5986): plan, code and address name no tenant; B's owner's
+  // address answers at most the key and the seat bounds of a plan staff offered to that address.
+  plan_by_offer: {
+    args: [
+      { type: 'text', value: () => 'isolation' },
+      { type: 'text', value: () => null },
+      {
+        type: 'text',
+        value: (t) => t.ownerEmail,
+        id: 'ownerEmail',
+        swap: ['ownerEmail', ...FOREIGN],
+      },
+    ],
+  },
+  // The plan of a signup that stored such an offer (migration 5986): B's signup answers at most its
+  // plan's key and seat bounds; the client app passes the signup of its own signed-in user.
+  signup_plan_by_offer: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+    ],
+  },
   // The offer stored on a started signup (migration 0642): B's own signup, or B's ids of another
   // kind, with an id that is no offer is refused (`OFFER_NOT_VALID`, `SIGNUP_NOT_FOUND`) and
   // changes nothing; the client app passes the signup it just created for its own user.
@@ -116,6 +150,15 @@ export const functions: PlatformInputs = {
     args: [
       { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
       { type: 'uuid', value: () => newId() },
+    ],
+  },
+  // The region of a signup (migration 3110): B's own signup is provisioned and refused
+  // (`SIGNUP_PROVISIONED`), B's ids of another kind name no signup (`SIGNUP_NOT_FOUND`); nothing
+  // changes. The region id names no tenant.
+  signup_set_region: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+      { type: 'text', value: () => 'eu' },
     ],
   },
   // The trial without card (migration 0643): B's signup id marks nothing (B's signup is
@@ -152,10 +195,29 @@ export const functions: PlatformInputs = {
   },
   // Takes no id (ACROSS_TENANTS): its own case in platform-api.test.ts.
   plans_public: { args: [] },
+  // B's own id answers the key, the seat bounds and the feature keys of B's plan (migration 5988): the
+  // key and more of it `tenant_runtime` answers too. B's ids of another kind name no tenant: no row.
+  tenant_own_plan: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // By user id (migration 5989): a workspace of B, open or closed, is no row of A's owner; B's ids of
+  // another kind name no user.
+  closed_tenants_of: {
+    args: [{ type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: FOREIGN }],
+  },
   // Take no id (ACROSS_TENANTS, migration 0644): each has its own case in platform-api.test.ts,
   // run in a transaction that is rolled back (they act on every tenant of the shared database).
   billing_advance: { args: [{ type: 'int', value: () => 0 }] },
   billing_notices_claim: { args: [{ type: 'int', value: () => 0 }] },
+  billing_notices_claim_region: {
+    args: [
+      { type: 'text', value: () => 'eu' },
+      { type: 'int', value: () => 0 },
+    ],
+  },
   // A notice marked sent (migration 0644): the tenant id is the one the mail job passes with the
   // key it claimed, as for `billing_set_past_due`; B's ids of another kind name no notice and
   // change nothing.
@@ -163,6 +225,49 @@ export const functions: PlatformInputs = {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
       { type: 'text', value: () => 'k1:notice' },
+    ],
+  },
+  // The meter (migration 0670). `meter_open` takes no argument: the generic case and a rolled-back
+  // one of its own in platform-api.test.ts. `meter_due` takes no tenant to act on
+  // (ACROSS_TENANTS): its own case there. `meter_subscribed` trusts the tenant id, as
+  // `auth_subscription_seats`, and answers yes or no. The other three take the tenant id the meter job read
+  // from `meter_due`, as `billing_notice_sent`; B's ids of another kind name no row, and none is
+  // created.
+  meter_open: { args: [] },
+  meter_due: {
+    args: [
+      { type: 'int', value: () => 0 },
+      { type: 'uuid', value: () => null },
+    ],
+  },
+  meter_subscribed: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  meter_item_noted: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'ai_tokens' },
+      { type: 'date', value: thisMonth },
+      { type: 'text', value: () => 'sub_k1:isolation' },
+    ],
+  },
+  meter_claim: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'ai_tokens' },
+      { type: 'date', value: thisMonth },
+      { type: 'bigint', value: () => 1 },
+      { type: 'text', value: () => 'cus_k1' },
+    ],
+  },
+  meter_reported: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'ai_tokens' },
+      { type: 'date', value: thisMonth },
+      { type: 'bigint', value: () => 1 },
     ],
   },
   handoff_create: {
@@ -183,6 +288,13 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
+  // Whether the staff member of a support hand-off may still sign in (migration 1204, T12GS01):
+  // an id of another kind, A's or B's, names no hand-off and answers false; it changes nothing.
+  handoff_staff_allowed: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
   usage_add: {
     args: [
       {
@@ -198,6 +310,30 @@ export const functions: PlatformInputs = {
   usage_now: {
     args: [{ type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN }],
   },
+  // The hourly use of the API keys (T09AS01, migration 0901): like usage_add and usage_now each
+  // function takes a tenant id and trusts the caller (tenancy.md §3); an id of another kind names
+  // no tenant: the add is refused by the foreign key, the read answers no row and the prune deletes
+  // none. The key id is free inside the tenant: with B's id as A's key id the add writes A's row only.
+  api_key_usage_add: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'uuid', value: (t) => t.recordId, id: 'recordId', swap: ['recordId'] },
+      { type: 'timestamptz', value: () => wholeHour() },
+      { type: 'int', value: () => 1 },
+      { type: 'int', value: () => 0 },
+      { type: 'text', value: () => '192.0.2.1' },
+    ],
+  },
+  api_key_usage_of: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'timestamptz', value: () => later(-24 * HOUR) },
+      { type: 'timestamptz', value: () => later(HOUR) },
+    ],
+  },
+  api_key_usage_prune: {
+    args: [{ type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN }],
+  },
   funnel_track: {
     args: [
       { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: FOREIGN },
@@ -211,6 +347,41 @@ export const functions: PlatformInputs = {
       { type: 'int', value: () => 5 },
     ],
     // It lists active tenant ids after the given one, for scheduled jobs, whatever that id is.
+    trusted: FOREIGN,
+  },
+  sweep_region_tenants: {
+    args: [
+      { type: 'text', value: () => 'eu' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'int', value: () => 5 },
+    ],
+    // As `sweep_tenants`: active tenant ids after the given one, whatever that id is.
+    trusted: FOREIGN,
+  },
+  // The tenants of one database (migration 3022): as `sweep_tenants`, for one tenant database.
+  database_tenants: {
+    args: [
+      { type: 'text', value: () => 'main' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'int', value: () => 5 },
+    ],
+    trusted: FOREIGN,
+  },
+  // Whether a tenant still takes rows, one yes or no (migration 4534): B's id answers for B, an id of
+  // B that names no tenant answers false.
+  tenant_settles: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // The closed tenants of one database (migration 4534): as `database_tenants`.
+  settling_tenants: {
+    args: [
+      { type: 'text', value: () => 'main' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'int', value: () => 5 },
+    ],
     trusted: FOREIGN,
   },
   job_cursor_get: {
@@ -233,6 +404,232 @@ export const functions: PlatformInputs = {
     args: [{ type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN }],
     // Event ids are Stripe's and global: the first call with any id answers true.
     trusted: FOREIGN,
+  },
+  // The same ids, taken for a run, finished and released (migration 0647): global too. The
+  // token is the run's own, of no tenant.
+  billing_event_begin: {
+    args: [
+      { type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN },
+      { type: 'uuid', value: () => '00000000-0000-4000-8000-0000000b1e01' },
+    ],
+    trusted: FOREIGN,
+  },
+  billing_event_finish: {
+    args: [
+      { type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN },
+      { type: 'uuid', value: () => '00000000-0000-4000-8000-0000000b1e01' },
+    ],
+    trusted: FOREIGN,
+  },
+  billing_event_release: {
+    args: [
+      { type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN },
+      { type: 'uuid', value: () => '00000000-0000-4000-8000-0000000b1e01' },
+    ],
+    trusted: FOREIGN,
+  },
+  // The stored Checkout session (migration 5980): B's own id answers B's session id, hash and
+  // version (no address, nothing that opens the session without the platform's Stripe key); B's
+  // ids of another kind name no tenant and answer an empty row. It changes nothing.
+  billing_checkout_session: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // The tenant id is the one the server passes, as for `billing_set_past_due`: an id of B that
+  // names no tenant is refused by the foreign key and changes nothing.
+  billing_checkout_store: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'int', value: () => 0 },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+    ],
+  },
+  // An id of B that names no tenant has no current subscription: no trace is written.
+  billing_duplicate_open: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'sub_k1_duplicate' },
+      { type: 'text', value: () => null },
+    ],
+  },
+  // Keyed by a Stripe subscription id: an id of B names no trace.
+  billing_duplicate_settle: {
+    args: [
+      { type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN },
+      { type: 'text', value: () => 'cancelled' },
+    ],
+  },
+  // An id of B that names no tenant writes nothing (migration 5980).
+  billing_unattached_open: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'sub_k1_unattached' },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => 'other_customer' },
+    ],
+  },
+  // The stored Checkout session of a signup (migration 5981), as `billing_checkout_session`: the
+  // client app checks the signup's user itself (`signup.status`), as for `signup_get`.
+  signup_checkout_session: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+    ],
+    trusted: ['signupId'],
+  },
+  // An id of B that names no signup is refused by the foreign key and changes nothing.
+  signup_checkout_store: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: FOREIGN },
+      { type: 'int', value: () => 0 },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+    ],
+  },
+  // What is known of an event and its Stripe subscription (migration 5981): two hashes and yes or
+  // no. The world's subscriptions have no Stripe id, so no id of B is one. It changes nothing.
+  billing_event_state: {
+    args: [
+      { type: 'text', value: () => 'evt_k1_state' },
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', ...FOREIGN],
+      },
+      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+    ],
+  },
+  // Keyed by Stripe's ids, which are global: a row of `billing_events`, nothing of B.
+  billing_event_done: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-done-${t.subscriptionId}`,
+        id: 'subscriptionId',
+        swap: FOREIGN,
+      },
+      { type: 'uuid', value: () => '00000000-0000-4000-8000-0000000b1e01' },
+      { type: 'text', value: () => null },
+      { type: 'timestamptz', value: () => null },
+      { type: 'text', value: () => null },
+    ],
+  },
+  // The order of the events of a subscription (migration 5983). The world's subscriptions have no
+  // Stripe id, so of an id of B nothing is known: the first answers no and writes nothing; the second
+  // is given a token of no state that was read, so it writes nothing either.
+  billing_event_older: {
+    args: [
+      { type: 'text', value: () => 'evt_k1_older' },
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', ...FOREIGN],
+      },
+      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+    ],
+  },
+  billing_event_applied: {
+    args: [
+      { type: 'text', value: () => 'evt_k1_applied' },
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', ...FOREIGN],
+      },
+      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+      { type: 'text', value: () => 'no-token' },
+      { type: 'text', value: () => null },
+    ],
+  },
+  // A note about an event by Stripe's ids: a row of `billing_event_failures`, nothing of B.
+  billing_event_failed: {
+    args: [
+      { type: 'text', value: () => 'evt_k1_failed' },
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', ...FOREIGN],
+      },
+    ],
+  },
+  // The clock of an unpaid invoice (migration 5981): B's own id answers one time; an id of B that
+  // names no tenant answers nothing and is refused (`TENANT_NOT_FOUND`).
+  billing_clock_at: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  billing_clock_save: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'timestamptz', value: () => null },
+      { type: 'timestamptz', value: () => null },
+      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+    ],
+  },
+  // The alert about a paid signup without a workspace (migration 5981): an id of B that names no
+  // signup writes nothing.
+  billing_unprovisioned: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: FOREIGN },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+    ],
+  },
+  // The alert about a payment that is not what a signup bought (migration 5987): it is keyed by the
+  // Stripe session and stores the signup id as it was given, of whatever kind; it changes no signup.
+  billing_unmatched_open: {
+    args: [
+      { type: 'text', value: () => 'cs_k1_unmatched' },
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: FOREIGN },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => 'other_reference' },
+    ],
+  },
+  // B's own id answers the Stripe ids of B's current subscriptions and their customers, as
+  // `auth_customer_of_tenant` does (migration 5987): nothing without the platform's Stripe key. B's ids
+  // of another kind name no tenant and answer no row.
+  billing_current_subscriptions: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // What a company paid (migration 4312): the Stripe subscription id is the one the webhook passes,
+  // trusted as the tenant id of `billing_set_past_due` is: with B's own Stripe id a row of B would
+  // be written (client-functions.test.ts, "CF-7 recommended"). It takes no tenant, user or signup
+  // id. B's ids of another kind name no subscription and no stored invoice: both rows are counted
+  // as unknown and nothing is written.
+  revenue_put: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) =>
+          (['invoice', 'refund'] as const).map((source) => ({
+            source,
+            source_id: source === 'invoice' ? t.subscriptionId : `k1-re-${newId()}`,
+            line: 'k1-line',
+            invoice: t.subscriptionId,
+            subscription: t.subscriptionId,
+            amount_minor: source === 'invoice' ? 100 : -100,
+            currency: 'EUR',
+            paid_at: '2026-01-02T00:00:00.000Z',
+            period_from: '2026-01-02T00:00:00.000Z',
+            period_to: '2026-02-02T00:00:00.000Z',
+          })),
+        id: 'subscriptionId',
+        swap: FOREIGN,
+      },
+    ],
   },
   // Both take A's own host: it is reserved or taken, so a swapped tenant id (B's) still changes
   // nothing of B; `domain_activate` answers the custom domains of the tenant named, none for B.
@@ -703,6 +1100,29 @@ export const functions: PlatformInputs = {
       },
     ],
   },
+  // The save of the payment events (migration 5981): the same row, and nothing is written, since the
+  // token names no state that was read.
+  billing_subscription_save: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({
+          id: newId(),
+          plan: 'k1',
+          reference_id: t.tenantId,
+          stripe_subscription_id: `k1-sub-${newId()}`,
+          status: 'active',
+          seats: 1,
+        }),
+        id: 'tenantId',
+        swap: FOREIGN,
+      },
+      { type: 'text', value: () => 'k1' },
+      { type: 'text', value: () => 'no-token' },
+      { type: 'timestamptz', value: () => null },
+      { type: 'boolean', value: () => false },
+    ],
+  },
   auth_subscription_seats: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
@@ -711,6 +1131,13 @@ export const functions: PlatformInputs = {
   auth_customer_of_tenant: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  // The Stripe ids of a tenant's subscriptions (migration 0648), keyed as the two above.
+  billing_subscription_ids: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'int', value: () => 20 },
     ],
   },
   // Tenant mail (T09CS01). The world plants for each tenant the verified sending domain
@@ -838,6 +1265,22 @@ export const functions: PlatformInputs = {
       },
     ],
   },
+  // The channel-checked release (TINB2S15a, migration 3610): B's tenant id with A's account, A's
+  // tenant id with B's account, or B's channel id in place of A's: no row of B's matches, so B's
+  // route is never released by A.
+  inbox_route_release_channel: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'test' },
+      {
+        type: 'text',
+        value: (t) => `k1-route-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'uuid', value: (t) => t.recordId, id: 'recordId', swap: ['recordId', ...FOREIGN] },
+    ],
+  },
   // The webhook finds the route by the provider's account id alone (design D4), read from the
   // unproven body only to find the route and the secret, like `email_send_find`: B's account
   // answers B's tenant and channel, nothing else; the routes of a tenant are listed by its id, as
@@ -855,6 +1298,28 @@ export const functions: PlatformInputs = {
     trusted: ['tenantId'],
   },
   inbox_routes_of: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // Type moves (TS10AS02, migration 3300). The world plants for each tenant a row of its own type
+  // with a staff request. The report trusts the tenant id (as `usage_add`), so only ids of B that
+  // name no tenant replace A's: nothing is written. B's type id under A's tenant id writes a row
+  // of A (no request column) and leaves B's row as it was. The settings and the requests are read
+  // by the tenant id the server passes, as `inbox_routes_of` lists the routes (tenancy.md §3).
+  record_type_move_report: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      {
+        type: 'jsonb',
+        value: (t) => [{ typeId: t.typeId, state: 'flagged', ddlPending: false, liveCount: 1 }],
+        id: 'typeId',
+        swap: ['typeId', ...FOREIGN],
+      },
+    ],
+  },
+  record_type_moves_for: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
@@ -1009,6 +1474,30 @@ export const functions: PlatformInputs = {
       { type: 'boolean', value: () => true },
     ],
   },
+  // A's tenant id with B's swapped in. It is no dry run, so the method is one no seeded session
+  // holds (`sso`): nothing of B (or of A) ends.
+  signin_sessions_end_method: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'sso' },
+    ],
+  },
+  // A dry run, as `signin_sessions_apply_policy`: it counts, and changes nothing even with B's
+  // tenant id.
+  signin_sessions_sso_required: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text[]', value: () => '{example.test}' },
+      { type: 'uuid', value: () => null },
+      { type: 'text[]', value: () => '{email-code}' },
+      { type: 'boolean', value: () => false },
+      { type: 'int', value: () => 3600 },
+      { type: 'int', value: () => null },
+      { type: 'int', value: () => 86400 },
+      { type: 'text', value: (t) => t.sessionToken },
+      { type: 'boolean', value: () => true },
+    ],
+  },
   signin_handoff_create: {
     args: [
       { type: 'uuid', value: (t) => t.ownerId },
@@ -1025,6 +1514,14 @@ export const functions: PlatformInputs = {
     ],
   },
   signin_invitation_open: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: (t) => t.ownerEmail },
+    ],
+  },
+  // The one that closes those invitations (migration 3744) trusts the server with the tenant id the
+  // same way; A's owner holds no invitation in B, so nothing of B changes.
+  signin_invitations_close: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
       { type: 'text', value: (t) => t.ownerEmail },
@@ -1108,6 +1605,32 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // The advertising fee of a plan (TADYS01) is platform data of no tenant, read by plan key: the
+  // key `k1-<tenant id>` carries A's id and names no plan, so the call answers null, and with B's
+  // id in its place it answers null too and nothing of B.
+  ads_fee_of: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  // Industry playbooks (TKNW2S02). A published playbook is platform data of no tenant, read by its
+  // segment: the segment `k1-<tenant id>` (a valid one) carries A's id, and with B's id in its
+  // place the call answers only the playbook of the segment so named, nothing of B's.
+  knowledge_playbook_published: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
   // Calendly routes (TSCHS03b). The world plants for each tenant the route `test` /
   // `k1-sroute-<tenant id>` of a connection with the id of its record. With B's tenant id and A's
   // key the claim is ROUTE_TAKEN and the release finds no row of B's; with A's tenant id and B's
@@ -1153,6 +1676,348 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // Payment accounts (TWS9S02). The world plants for each tenant the account `paymentAccountId`,
+  // `ready`. B's own id answers B's row (`payment_account_get`, tenancy.md §3), an id of B that
+  // names no tenant answers nothing.
+  payment_account_get: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // The signed event of the provider names the account alone, so B's account answers B's tenant id,
+  // the account's state and its time, like `inbox_route_find`; an id that is no account answers
+  // nothing.
+  payment_account_find: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.paymentAccountId,
+        id: 'paymentAccountId',
+        swap: ['paymentAccountId', 'tenantId', ...FOREIGN],
+      },
+    ],
+    trusted: ['paymentAccountId'],
+  },
+  // With B's tenant id and A's account, or A's tenant id and B's account, the call is
+  // ACCOUNT_TAKEN and neither row moves; an id of B that names no tenant is TENANT_NOT_FOUND, and
+  // one in place of the account is refused by the table (23514).
+  payment_account_put: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'stripe' },
+      {
+        type: 'text',
+        value: (t) => t.paymentAccountId,
+        id: 'paymentAccountId',
+        swap: ['paymentAccountId', ...FOREIGN],
+      },
+    ],
+  },
+  // `closed` is the state that wins whatever the time, so it is the one an attack would use: with
+  // one id of B and one of A the answer is false and B's row stays `ready`.
+  payment_account_set: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      {
+        type: 'text',
+        value: (t) => t.paymentAccountId,
+        id: 'paymentAccountId',
+        swap: ['paymentAccountId', ...FOREIGN],
+      },
+      { type: 'text', value: () => 'closed' },
+      { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
+  // Automations (track TSI1, migration 4401). The tenant id is the one the server passes: B's own
+  // answers the state of an automation with B's switches (two booleans), nothing else of B.
+  automation_state: {
+    args: [
+      { type: 'text', value: () => 'isolation.unknown' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // A version's content is platform data of no tenant, read by key and number: a key made of B's
+  // ids names no automation.
+  automation_content: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1.${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'int', value: () => 1 },
+    ],
+  },
+  // The totals of a tenant's day, set by the tenant id the server passes: of an unknown version
+  // nothing is written and the answer is false, with B's id too; B's ids of another kind name no
+  // tenant (false as well). The writes are proven in packages/db/test/automation-tables.test.ts.
+  automation_totals_put: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'isolation.unknown' },
+      { type: 'int', value: () => 1 },
+      { type: 'uuid', value: () => '00000000-0000-0000-0000-000000000000' },
+      { type: 'int', value: () => 0 },
+      { type: 'date', value: () => new Date().toISOString().slice(0, 10) },
+      { type: 'bigint', value: () => 1 },
+      {
+        type: 'jsonb',
+        value: () => ({
+          units: 1,
+          counted: 1,
+          runs: 1,
+          failures: 0,
+          touches: 0,
+          mosts: 0,
+          quiet: {},
+          dueAt: null,
+          pairs: 0,
+          figures: {},
+        }),
+      },
+    ],
+    trusted: ['tenantId'],
+  },
+  // The registry of tenant databases (track TS6A, migration 3000). `databases_list` takes no
+  // argument and answers database rows only (ids, kinds, hosts, regions, states), nothing of any
+  // tenant. `database_endpoint` answers the caller's own sealed credential of a database id; A's
+  // tenant id rides in that argument, which names no database, so each swap answers null.
+  databases_list: { args: [] },
+  database_endpoint: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  // The region of a database id, whatever its state (migration 3113): as above, no id of a tenant
+  // names a database, so each swap answers null.
+  database_region: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  // The touch of a dedicated database (migration 3020) sets one time on a database row and answers
+  // nothing. A's tenant id rides in that argument, which names no database: each swap changes nothing.
+  database_touch: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  // The sealed `dispatch` credential of one database (migration 3023), nothing of any tenant. A's
+  // tenant id rides in that argument, which names no database, so each swap answers null.
+  dispatch_endpoint: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  // The advertising transport (TADHS06). The stops and the app's buckets belong to no tenant, so a
+  // call carries A's id inside the bucket or account name and swaps it. `ads_pace_take` and
+  // `ads_alarm_note` trust the server with the tenant id, like `usage_add`; the ids of B that name
+  // no tenant must reach nothing. All five answer a time, a count of stops or nothing. What they
+  // write for which tenant: packages/db/test/ads-pace.test.ts.
+  ads_pace_take: {
+    args: [
+      { type: 'text', value: () => 'amazon' },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'int', value: () => 1 },
+      { type: 'int', value: () => 5 },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'int', value: () => 1 },
+      { type: 'int', value: () => 1 },
+    ],
+  },
+  ads_hold_get: {
+    args: [
+      { type: 'text', value: () => 'amazon' },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}*`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  ads_hold_put: {
+    args: [
+      { type: 'text', value: () => 'amazon' },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'int', value: () => 1000 },
+    ],
+  },
+  ads_hold_clear: {
+    args: [
+      { type: 'text', value: () => 'amazon' },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  ads_alarm_note: {
+    args: [
+      { type: 'text', value: () => 'amazon' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'wrong_account' },
+    ],
+  },
+  // That a vendor refused our own OAuth client (migration 3742): one row per connector type, of no
+  // tenant. The id rides in the connector's name, which its check then refuses: nothing is written.
+  oauth_client_refusal_note: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'text', value: () => 'oauth_invalid_client' },
+    ],
+  },
+  // What refreshes came to per connector type (migration 3743), of no tenant: as above.
+  oauth_refresh_outcome_note: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'text', value: () => 'refreshed' },
+    ],
+  },
+  oauth_refreshed_at: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  // Our manager credential at each advertising platform (TADHS07): one row per platform, of no
+  // tenant, so an id rides in the platform's name, which then names no row, and in the lease id.
+  // Every call answers nothing, null or false. A real platform's row is not touched here: it is
+  // shared by the whole test database (packages/db/test/ads-managers-lock.ts). What the functions
+  // do on a row: packages/db/test/ads-managers.test.ts.
+  ads_manager_get: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  ads_manager_lease: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'int', value: () => 1 },
+    ],
+  },
+  ads_manager_store: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'jsonb', value: () => ({}) },
+      { type: 'timestamptz', value: () => null },
+      { type: 'text', value: () => 'ready' },
+      { type: 'text', value: () => null },
+      { type: 'boolean', value: () => false },
+    ],
+  },
+  ads_manager_release: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  ads_manager_verified: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  // The door's own table (TWS18S09, migration 4578) names no tenant: its keys are hashes of
+  // counters and ids of used tickets. B's id inside a counter's key, or as a ticket's id, reaches
+  // only that counter or mark and answers a number, a time or a yes.
+  door_count: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-door-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'int', value: () => 60 },
+    ],
+  },
+  // Migration 4579: as `door_count`, for each of its keys.
+  door_count_all: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => [[`k1-doors-${t.tenantId}`, 60, 5]],
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  door_use: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'timestamptz', value: () => later(HOUR) },
+    ],
+  },
+  // Takes a number and no id: an id of B in its place is refused (22P02) and changes nothing. What
+  // a call that is let in does, for all callers alike, is the door's CF-8 case of
+  // isolation/client-functions.test.ts.
+  door_clean: {
+    args: [
+      { type: 'int', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
   // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and
@@ -1173,6 +2038,119 @@ export const functions: PlatformInputs = {
   // answers one pack key, the same for every caller. Its case is the no-argument case of
   // isolation/platform-api.test.ts.
   design_default: { args: [] },
+  // The open region ids (migration 3110): no argument, no tenant, the same for every caller.
+  regions_open: { args: [] },
+  // The assistant's mode for everyone (migration 4601): no argument, so no id of B to swap; it
+  // answers one of four words, the same for every caller. Its case is the no-argument case too.
+  assistant_mode: { args: [] },
+  // The stop of the personal layer for everyone (migration 4701): no argument, so no id of B to
+  // swap; it answers four booleans, the same for every caller. Its case is the no-argument case too.
+  personal_switch: { args: [] },
+  // Tests with real visitors (TAB1S04, migration 4303). The open tests are platform data, the same
+  // for every caller: no argument, so the no-argument case of isolation/platform-api.test.ts.
+  experiments_open: { args: [] },
+  // The world notes each tenant's owner as a unit of `PLATFORM_TEST` with version `a`. With B's
+  // owner as the unit the call answers the version, stage, share and time stored for that unit,
+  // no id and no tenant, and the drawn `b` replaces nothing; an id of B that names no unit gets a
+  // new row of its own. With B's owner as the user A's stored row is answered and stays A's.
+  experiment_unit_note: {
+    args: [
+      { type: 'uuid', value: () => PLATFORM_TEST },
+      {
+        type: 'text',
+        value: (t) => `user:${t.ownerId}`,
+        id: 'ownerId',
+        swap: ['ownerId', ...FOREIGN],
+      },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => 'b' },
+      { type: 'int', value: () => 1 },
+      { type: 'int', value: () => 5000 },
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId', ...FOREIGN] },
+    ],
+  },
+  // The world plants for each tenant the index row of a test with the id of its record, `rev` 1,
+  // and the call brings `rev` 2. B's tenant id with A's test, and A's with B's test, are
+  // TEST_TAKEN; an id of B that names no tenant is TENANT_NOT_FOUND, one that names no test is
+  // indexed as A's own.
+  experiment_index_put: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: (t) => t.recordId, id: 'recordId', swap: ['recordId', ...FOREIGN] },
+      { type: 'text', value: () => 'isolation.kind' },
+      { type: 'text', value: () => 'ended' },
+      { type: 'text', value: () => 'stopped' },
+      { type: 'int', value: () => 2 },
+    ],
+  },
+  // One yes or no by the tenant id the server passes (tenancy.md §3); the switch the world plants
+  // for each tenant carries the sentinel in its reason, which the answer never holds.
+  experiment_off: {
+    args: [
+      { type: 'text', value: () => 'isolation.kind' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // The release of the place catalogue in use (migration 3900): no argument, so no id of B to swap;
+  // it answers one release name or null, the same for every caller, as `design_default` does.
+  finder_catalogue_active: { args: [] },
+  // The same with the hashes of its index files (migration 3902).
+  finder_catalogue_in_use: { args: [] },
+  // Which of the given place ids staff took out of the catalogue (migration 3902). A place is of no
+  // tenant; an id of B, of any kind, is no place id and answers an empty list.
+  finder_removed: {
+    args: [
+      {
+        type: 'text[]',
+        value: (t) => `{${t.tenantId}}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  // The shelf of learned import profiles (TIMPL1S03, migration 4030, docs/design/part-40-changes.md
+  // section 7). The tenant id is the one the server passes, as for `billing_notice_sent`: with B's
+  // own id `_offer` and `_withdraw` act for B by contract, so only B's ids of another kind are
+  // swapped in there, which name no tenant. The offer id is swapped for that of B's open offer:
+  // offered again or withdrawn by A it does nothing and says nothing. `_offers_of` answers the
+  // tenant named its own offers.
+  intake_profile_offer: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      {
+        type: 'uuid',
+        value: (t) => t.intakeOfferId,
+        id: 'intakeOfferId',
+        swap: ['intakeOfferId'],
+      },
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId'] },
+      { type: 'text[]', value: () => `{${sha256('k1 signature')}}` },
+      { type: 'jsonb', value: () => ({ version: 1 }) },
+      { type: 'text[]', value: () => '{"k1 header"}' },
+    ],
+  },
+  intake_profile_offers_of: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  intake_profile_withdraw: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      {
+        type: 'uuid',
+        value: (t) => t.intakeOfferId,
+        id: 'intakeOfferId',
+        swap: ['intakeOfferId'],
+      },
+    ],
+  },
+  // Takes no id (ACROSS_TENANTS): its own case in platform-api.test.ts.
+  intake_profiles_by_signature: {
+    args: [{ type: 'text[]', value: () => `{${sha256('k1 signature')}}` }],
+  },
   // The campaign planner's switch and order of platforms (migration 4141): no argument, the same
   // answer for every caller.
   ads_planner_settings: { args: [] },

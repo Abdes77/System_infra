@@ -1,0 +1,25 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/query/grammar",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Under one campaign, found by its number alone.",
+  "context": {},
+  "input": {
+    "kind": "ad_group",
+    "parentId": "111~777~S",
+    "marker": "abcdefgh2345",
+    "cursor": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT campaign.id, campaign.campaign_budget, campaign.advertising_channel_type, ad_group.id, ad_group.name, ad_group.status, campaign.status FROM ad_group WHERE campaign.id = 111 AND ad_group.name LIKE '%[[]abcdefgh2345[]]%' AND ad_group.id > 0 ORDER BY ad_group.id LIMIT 500"
+    }
+  }
+}

@@ -15,6 +15,6 @@ export function overOfTenantWork(request: Request, tenantId: string | undefined)
   const count = takeTenantWorkOver(tenantId);
   if (count === 0) return;
   const usage = usageOf(request);
-  if (usage) over({ usage, tenantId }, 'db.concurrent', count);
+  if (usage) void over({ usage, tenantId }, 'db.concurrent', count);
   else void over({ tenantId }, 'db.concurrent', count);
 }

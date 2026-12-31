@@ -1,10 +1,11 @@
 // `knowledge`: the knowledge base's procedures (docs/design/part-37.md section 4; autobuild/SPEC.md
 // Q37.8). The request path has checked the procedure's feature key (`knowledge.crawl` for the
-// source, `knowledge.core` for the facts and the search) and, for every procedure but
+// source, `knowledge.playbooks` for the playbook, `knowledge.core` for the facts, the profile and
+// the search) and, for every procedure but
 // `knowledge.search`, the grant `customize` before a handler runs. The handlers are thin: the
-// source store (`../knowledge/sources.ts`), the fact store (`../knowledge/items.ts`) and the
-// retrieval (`../knowledge/retrieve.ts`) do the work in the caller's tenant only, so an id of
-// another tenant is `NOT_FOUND` and changes nothing.
+// source store (`../knowledge/sources.ts`), the fact store (`../knowledge/items.ts`), the profile
+// store (`../knowledge/profile.ts`) and the one way to read (`../knowledge/read.ts`) do the work in
+// the caller's tenant only, so an id of another tenant is `NOT_FOUND` and changes nothing.
 //
 // The daily crawl cap: at most `CRAWLS_PER_DAY` crawls of one site per UTC day, the first crawl
 // of `add` included, counted with the shared request counter (`countRequest` of
@@ -14,11 +15,23 @@
 // refuse the call anyway (an id of another tenant, a crawl under way, an address the gate
 // refuses, a second source) and before the write.
 //
+// The playbook (TKNW2S07, Q37.24): the segment is the trade of the tenant's AI settings
+// (`readAiSettings`), read here on every call and named by no input; the override store
+// (`../knowledge/playbooks.ts`) checks the section and its content.
+//
 // Answers carry no person id (`edited` is a boolean), no job payload and no page text.
-import { authDb, ValidationError } from '@erp/db';
+//
+// The assistant (part 46) runs these handlers too, and gives what they answer to a model
+// (`toModel` of the context). What may leave is then what `assistantReader` may have at the
+// setting `ai.sends`: at `off` a list and the profile are `FORBIDDEN` and the search finds
+// nothing, at `public` an internal fact is left out of the list. A change is made as for anyone
+// (the user confirmed it), and what may not leave is empty in its answer.
+import { authDb, ForbiddenError, ValidationError } from '@erp/db';
 import { siteHosts } from '@erp/knowledge';
+import { applyOverrides, placeholderPlaybook, tradeSegment } from '@erp/knowledge/playbooks';
 import { egress } from '../adapters/egress.ts';
 import { countRequest } from '../auth/rate-limit.ts';
+import { readAiSettings } from '../inbox/ai/settings.ts';
 import { KnowledgeConflictError, KnowledgeNotFoundError } from '../knowledge/errors.ts';
 import {
   archiveItem,
@@ -28,7 +41,17 @@ import {
   pinItem,
   updateItem,
 } from '../knowledge/items.ts';
-import { retrieveKnowledge } from '../knowledge/retrieve.ts';
+import { type MayLeave, mayLeave } from '../knowledge/may-leave.ts';
+import {
+  publishedPlaybook,
+  readOverrides,
+  resetOverride,
+  setOverride,
+} from '../knowledge/playbooks.ts';
+import { type ProfileInput, readProfile, saveProfile } from '../knowledge/profile.ts';
+import { readKnowledge } from '../knowledge/read.ts';
+import { assistantReader, searchReader } from '../knowledge/readers.ts';
+import type { KnowledgeFact } from '../knowledge/retrieve.ts';
 import { siteOf, sitePolicy } from '../knowledge/site.ts';
 import {
   addSource,
@@ -40,8 +63,21 @@ import {
   removeSource,
   requestCrawl,
 } from '../knowledge/sources.ts';
-import { tenantContext } from '../middleware/context.ts';
+import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
+
+// The page checks the same (`apps/client/src/views/settings/inbox-setup/routes.ts`).
+registerShellEntries({
+  key: 'knowledge',
+  place: 'settings',
+  labelKey: 'channels:menu.knowledge',
+  icon: 'book-open',
+  opens: { route: '/settings/knowledge' },
+  feature: 'knowledge.core',
+  right: 'customize',
+  order: 96,
+});
 
 /** The crawls of one site a tenant may ask for in one UTC day (the first crawl of `add` counts). */
 export const CRAWLS_PER_DAY = 3;
@@ -59,6 +95,7 @@ function mapped(errors: unknown, error: unknown): unknown {
     return raise.CONFLICT?.({ data: { reason: error.reason } }) ?? error;
   }
   if (error instanceof KnowledgeNotFoundError) return raise.NOT_FOUND?.() ?? error;
+  if (error instanceof ForbiddenError) return raise.FORBIDDEN?.() ?? error;
   return error;
 }
 
@@ -101,6 +138,8 @@ function itemOut(i: KnowledgeItem) {
     content: i.content,
     quote: i.quote,
     pageUrl: i.pageUrl,
+    audience: i.audience,
+    takenAt: iso(i.takenAt),
     pinned: i.pinned,
     archived: i.archivedAt !== null,
     edited: i.editedBy !== null,
@@ -109,6 +148,48 @@ function itemOut(i: KnowledgeItem) {
     createdAt: i.createdAt.toISOString(),
     updatedAt: i.updatedAt.toISOString(),
   };
+}
+
+/** What of the knowledge base the answer of this call may hold: all of it on a person's screen. */
+async function givenTo(t: TenantContext): Promise<MayLeave> {
+  return t.toModel ? mayLeave(t.db, assistantReader) : 'all';
+}
+
+/** `givenTo` for a read; refused with `FORBIDDEN` when nothing may be given. */
+async function readable(t: TenantContext): Promise<MayLeave> {
+  const may = await givenTo(t);
+  if (may === 'nothing') throw new ForbiddenError('the setting ai.sends lets nothing leave');
+  return may;
+}
+
+/** The source a change answers with. */
+async function changedSource(t: TenantContext, s: KnowledgeSource) {
+  const out = sourceOut(s);
+  return (await givenTo(t)) === 'nothing' ? { ...out, url: '', host: '' } : out;
+}
+
+/** The fact a change answers with. */
+async function changedItem(t: TenantContext, i: KnowledgeItem) {
+  const out = itemOut(i);
+  const may = await givenTo(t);
+  return may === 'all' || (may === 'public' && i.audience === 'public')
+    ? out
+    : { ...out, title: '', content: '', quote: null, pageUrl: null };
+}
+
+/** The given fields as a person's own: null clears one, a field left out stays as it is. */
+function byPerson(fields: Record<string, unknown>): ProfileInput {
+  return Object.fromEntries(
+    Object.entries(fields)
+      .filter(([, value]) => value !== undefined)
+      .map(([name, value]) => [name, { value, from: 'person', url: null }]),
+  ) as ProfileInput;
+}
+
+/** A refusal of the profile store with the paths of the procedure's input (`fields.<name>`). */
+function underFields(error: unknown): unknown {
+  if (!(error instanceof ValidationError)) return error;
+  return new ValidationError(error.issues.map((i) => ({ ...i, path: `fields.${i.path}` })));
 }
 
 /** A crawl queued or under way that started less than `CRAWL_STALE_MINUTES` ago. */
@@ -146,9 +227,12 @@ async function countCrawl(
 
 export const knowledge = {
   sources: {
-    list: impl.knowledge.sources.list.handler(async ({ context }) => {
+    list: impl.knowledge.sources.list.handler(async ({ context, errors }) => {
       const t = tenantContext(context);
-      return { sources: (await listSources(t.db)).map(sourceOut) };
+      return guarded(errors, async () => {
+        await readable(t);
+        return { sources: (await listSources(t.db)).map(sourceOut) };
+      });
     }),
 
     add: impl.knowledge.sources.add.handler(async ({ context, input, errors }) => {
@@ -167,7 +251,7 @@ export const knowledge = {
           }
           await countCrawl(t.db.tenantId, site.host, 'url');
         }
-        return sourceOut(await addSource(t.db, t.actor, { url: input.url }));
+        return changedSource(t, await addSource(t.db, t.actor, { url: input.url }));
       });
     }),
 
@@ -188,49 +272,125 @@ export const knowledge = {
           throw new ValidationError([{ path: 'id', code: 'knowledge_crawl_running' }]);
         }
         await countCrawl(t.db.tenantId, source.host, 'id');
-        return sourceOut(await requestCrawl(t.db, t.actor, { id: source.id }));
+        return changedSource(t, await requestCrawl(t.db, t.actor, { id: source.id }));
+      });
+    }),
+  },
+
+  profile: {
+    get: impl.knowledge.profile.get.handler(async ({ context, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        await readable(t);
+        const { version, profile } = await readProfile(t.db);
+        return { version, fields: profile };
+      });
+    }),
+
+    update: impl.knowledge.profile.update.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        const { version, profile } = await saveProfile(t.db, t.actor, byPerson(input.fields), {
+          expectedVersion: input.expectedVersion,
+        }).catch((error: unknown) => {
+          throw underFields(error);
+        });
+        return { version, fields: (await givenTo(t)) === 'nothing' ? {} : profile };
       });
     }),
   },
 
   items: {
-    list: impl.knowledge.items.list.handler(async ({ context, input }) => {
+    list: impl.knowledge.items.list.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
-      const items = await listItems(t.db, {
-        category: input.category,
-        includeArchived: input.includeArchived,
+      return guarded(errors, async () => {
+        const may = await readable(t);
+        const items = await listItems(t.db, {
+          category: input.category,
+          includeArchived: input.includeArchived,
+        });
+        const given = may === 'all' ? items : items.filter((i) => i.audience === 'public');
+        return { items: given.map(itemOut) };
       });
-      return { items: items.map(itemOut) };
     }),
 
     create: impl.knowledge.items.create.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
-      return guarded(errors, async () => itemOut(await createItem(t.db, t.actor, input)));
+      return guarded(errors, async () => changedItem(t, await createItem(t.db, t.actor, input)));
     }),
 
     update: impl.knowledge.items.update.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
-      return guarded(errors, async () => itemOut(await updateItem(t.db, t.actor, input)));
+      return guarded(errors, async () => changedItem(t, await updateItem(t.db, t.actor, input)));
     }),
 
     archive: impl.knowledge.items.archive.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
-      return guarded(errors, async () => itemOut(await archiveItem(t.db, t.actor, input)));
+      return guarded(errors, async () => changedItem(t, await archiveItem(t.db, t.actor, input)));
     }),
 
     pin: impl.knowledge.items.pin.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
-      return guarded(errors, async () => itemOut(await pinItem(t.db, t.actor, input)));
+      return guarded(errors, async () => changedItem(t, await pinItem(t.db, t.actor, input)));
+    }),
+  },
+
+  playbook: {
+    get: impl.knowledge.playbook.get.handler(async ({ context }) => {
+      const t = tenantContext(context);
+      const { trade } = (await readAiSettings(t.db)).settings.playbook;
+      const segment = tradeSegment(trade);
+      const published = await publishedPlaybook(segment);
+      const overrides = await readOverrides(t.db);
+      const base = published?.document ?? placeholderPlaybook(trade).document;
+      const applied = applyOverrides(base, overrides);
+      const valid = new Set<string>(applied.overridden);
+      return {
+        segment,
+        version: published?.version ?? null,
+        placeholder: published === null,
+        // The inbox uses the placeholder as it is, so the answer shows it without the overrides.
+        document: published === null ? base : applied.document,
+        overriddenSections: published === null ? [] : [...applied.overridden],
+        overrides: overrides.map((o) => ({
+          section: o.section,
+          version: o.version,
+          baseVersion: o.baseVersion,
+          valid: valid.has(o.section),
+          updatedAt: o.updatedAt.toISOString(),
+        })),
+      };
+    }),
+
+    override: impl.knowledge.playbook.override.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        const { trade } = (await readAiSettings(t.db)).settings.playbook;
+        const published = await publishedPlaybook(tradeSegment(trade));
+        return setOverride(t.db, t.actor, {
+          section: input.section,
+          content: input.content,
+          baseVersion: published?.version ?? null,
+        });
+      });
+    }),
+
+    reset: impl.knowledge.playbook.reset.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, () => resetOverride(t.db, t.actor, { section: input.section }));
     }),
   },
 
   search: impl.knowledge.search.handler(async ({ context, input }) => {
     const t = tenantContext(context);
-    const facts = await retrieveKnowledge(t.db.tenantId, input.query, { limit: input.limit });
+    const { facts } = await readKnowledge(t.db, t.toModel ? assistantReader : searchReader, {
+      query: input.query,
+      limit: input.limit,
+    });
     return {
       facts: facts.map((f) => ({
         id: f.id,
-        category: f.category,
+        category: f.category as KnowledgeFact['category'],
         title: f.title,
         content: f.content,
       })),

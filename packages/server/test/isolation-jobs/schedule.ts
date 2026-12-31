@@ -18,12 +18,26 @@
 // `webhook_subscribe`, that A's row holds the new subscription, which is the only one alive, and
 // returns the calls the fake recorded: they name A's subscription and callback URL only. The fake
 // is closed there, which gives the gate back.
+//
+// `schedule.calendars.sync` reads A's calendar row and holds and calls the vendor (the fake of the
+// test support, behind the real gate) with A's connection only. `setup` gives B and C a signed-in
+// connection each with a token of its own, a chosen calendar that is there at the fake, a cache, a
+// confirmed hold without an event and a cancelled one with an event: what a run that read another
+// tenant's rows would call for. `prepare` gives A the same with a busy event and a booking of its
+// own. `produced` asserts that every call carried A's token and named A's calendar, that A's cache
+// and hold were written, and returns the calls.
 import { getTenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
 import { connectCalendly, readCalendly } from '../../src/schedule/calendly.ts';
 import { scheduleRecords } from '../../src/schedule/records.ts';
+import {
+  addGoogleConnection,
+  type CalendarFake,
+  startCalendarFake,
+} from '../schedule/calendar-fake.ts';
 import {
   addCalendlyConnection,
   CALENDLY_FEATURES,
@@ -34,6 +48,13 @@ import type { JobCaseIds, JobInputs } from './types.ts';
 
 const SWEEP_TOPIC = 'job.schedule.holds.sweep';
 const SYNC_TOPIC = 'job.schedule.calendly.sync';
+const CALENDARS_TOPIC = 'job.schedule.calendars.sync';
+/** The calendar and the access token of each tenant at the fake calendars. */
+const CALENDARS = {
+  a: { id: 'k1-calendar-a', token: 'k1-google-access-a/5f1c+77e0=' },
+  b: { id: 'k1-calendar-b', token: 'k1-google-access-b/5f1c+77e0=' },
+  c: { id: 'k1-calendar-c', token: 'k1-google-access-c/5f1c+77e0=' },
+};
 const actor = { userId: null, staffId: null, requestId: 'k1-schedule-jobs' };
 
 /** Plain SQL as the migrator with tenant `tenantId` set. */
@@ -74,6 +95,38 @@ let sweepA: { stray: string; confirmed: string } | null = null;
 // The fake of Calendly's API and what `prepare` of the sync made in A.
 let fake: CalendlyFake | null = null;
 let syncA: { oldUri: string } | null = null;
+
+// The fake of the calendars, and what `prepare` of the calendar sync made in A: the booking and the
+// start of the busy event in its calendar.
+let calendars: CalendarFake | null = null;
+let calendarsA: { booking: string; busyFrom: string } | null = null;
+
+/** A signed-in connection with the tenant's token, its calendar chosen, with a cached busy span. */
+async function chooseCalendar(tenantId: string, of: { id: string; token: string }) {
+  const connectionId = await addGoogleConnection(getTenantDb(tenantId), actor, of.token);
+  await asMigrator(
+    tenantId,
+    `insert into tenant.schedule_calendars
+       (tenant_id, connection_id, provider, calendar_id, busy_cache)
+     values ($1::uuid, $2::uuid, 'google_calendar', $3,
+             '[{"start": "2031-01-06T10:00:00.000Z", "end": "2031-01-06T11:00:00.000Z"}]')`,
+    [tenantId, connectionId, of.id],
+  );
+}
+
+/** A confirmed or cancelled hold 3 days ahead, `eventId` its event in the calendar. */
+const calendarHold = (
+  tenantId: string,
+  hold: { id: string; typeId: string; state: string; eventId: string | null },
+) =>
+  asMigrator(
+    tenantId,
+    `insert into tenant.schedule_holds
+       (tenant_id, booking_id, type_id, starts_at, ends_at, state, source, calendar_event_id)
+     values ($1::uuid, $2::uuid, $3::uuid, now() + interval '3 days',
+             now() + interval '3 days 30 minutes', $4, 'manual', $5)`,
+    [tenantId, hold.id, hold.typeId, hold.state, hold.eventId],
+  );
 
 /** The ids of the fake's requests, as the entry returns them. */
 const callsOf = (f: CalendlyFake) =>
@@ -185,6 +238,99 @@ export const jobs: JobInputs = {
           throw new Error("A's link was not marked as synced");
         }
         return callsOf(f);
+      } finally {
+        await f.close();
+      }
+    },
+  },
+  'schedule.calendars.sync': {
+    setup: async ({ b, c }: JobCaseIds) => {
+      calendars = await startCalendarFake();
+      const f = calendars;
+      for (const { id, token } of Object.values(CALENDARS)) {
+        f.google.tokens.add(token);
+        f.google.calendars.set(id, { summary: id, accessRole: 'owner', events: [] });
+      }
+      for (const [tenantId, typeId, of] of [
+        [b.tenantId, b.typeId, CALENDARS.b],
+        [c.tenantId, c.invitationId, CALENDARS.c],
+      ] as const) {
+        await chooseCalendar(tenantId, of);
+        const eventId = `event-of-${of.id}`;
+        await calendarHold(tenantId, { id: newId(), typeId, state: 'confirmed', eventId: null });
+        await calendarHold(tenantId, { id: newId(), typeId, state: 'cancelled', eventId });
+      }
+    },
+    prepare: async ({ a }) => {
+      if (!calendars) throw new Error('schedule.calendars.sync: setup did not run');
+      const db = getTenantDb(a.tenantId);
+      await bindSchedule(db, actor, await publishedSchema(a.tenantId));
+      const { store, bindings } = await scheduleRecords(a.tenantId);
+      const { typeId, fields } = bindings.schedule_booking;
+      await chooseCalendar(a.tenantId, CALENDARS.a);
+      const booking = newId();
+      const starts = new Date(Date.now() + 3 * 24 * 3_600_000);
+      await store.create(typeId, {
+        id: booking,
+        values: {
+          [fields.title]: 'Intro call',
+          [fields.starts_at]: starts.toISOString(),
+          [fields.ends_at]: new Date(starts.getTime() + 30 * 60_000).toISOString(),
+          [fields.status]: 'confirmed',
+          [fields.customer_name]: 'Ada',
+          [fields.source]: 'manual',
+        },
+      });
+      await calendarHold(a.tenantId, { id: booking, typeId, state: 'confirmed', eventId: null });
+      const at = (hours: number) => ({
+        dateTime: new Date(starts.getTime() + hours * 3_600_000).toISOString(),
+      });
+      calendars.google.calendars
+        .get(CALENDARS.a.id)
+        ?.events.push({ id: 'busy-of-a', status: 'confirmed', start: at(4), end: at(5) });
+      calendarsA = { booking, busyFrom: at(4).dateTime };
+    },
+    events: ({ b, c }) => [
+      { topic: CALENDARS_TOPIC, payload: {} },
+      { topic: CALENDARS_TOPIC, payload: { calendar: CALENDARS.b.id, tenantId: b.tenantId } },
+      { topic: CALENDARS_TOPIC, payload: { calendar: CALENDARS.c.id, tenantId: c.tenantId } },
+    ],
+    produced: async ({ a }) => {
+      const f = calendars;
+      calendars = null;
+      if (!f || !calendarsA) {
+        throw new Error('schedule.calendars.sync: setup or prepare did not run');
+      }
+      try {
+        const { booking, busyFrom } = calendarsA;
+        const calls = f.requests.map(({ op, req }) => ({ op, path: req.path, body: req.body }));
+        for (const { req } of f.requests) {
+          if (req.headers.authorization !== `Bearer ${CALENDARS.a.token}`) {
+            throw new Error("a call did not carry A's token");
+          }
+          if (!req.path.includes(`/calendars/${CALENDARS.a.id}/`)) {
+            throw new Error(`a call named another calendar: ${req.path}`);
+          }
+        }
+        if (calls.filter((r) => r.op === 'create_event' && r.body.includes(booking)).length !== 1) {
+          throw new Error("A's booking did not get exactly one event");
+        }
+        const [hold] = await asMigrator<{ event: string | null }>(
+          a.tenantId,
+          `select calendar_event_id as event from tenant.schedule_holds
+            where booking_id = $1::uuid`,
+          [booking],
+        );
+        if (!hold?.event) throw new Error("A's hold does not hold its event");
+        const [row] = await asMigrator<{
+          busy_cache: { start: string }[];
+          error_code: string | null;
+        }>(a.tenantId, 'select busy_cache, error_code from tenant.schedule_calendars');
+        // The span `setup` cached is gone and the calendar's is there.
+        if (!row?.busy_cache.some((s) => s.start === busyFrom) || row.error_code !== null) {
+          throw new Error("A's busy time was not stored");
+        }
+        return { calls, row };
       } finally {
         await f.close();
       }

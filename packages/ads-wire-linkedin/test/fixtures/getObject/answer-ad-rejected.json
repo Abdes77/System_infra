@@ -1,0 +1,50 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-creatives?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "The table of `review`: a status and, when it was rejected, `rejectionReasons`. The other members are those of the sample.",
+  "ctx": {},
+  "input": {
+    "kind": "ad",
+    "id": "120000001",
+    "parentId": "140000001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "id": "urn:li:sponsoredCreative:120000001",
+      "name": "Text 1 [ef56]",
+      "campaign": "urn:li:sponsoredCampaign:140000001",
+      "intendedStatus": "ACTIVE",
+      "review": {
+        "status": "REJECTED",
+        "rejectionReasons": ["NONFUNCTIONAL_SITE"]
+      },
+      "servingHoldReasons": ["REJECTED"],
+      "metadata": {
+        "adFormat": "TEXT_AD",
+        "landingPage": "https://example.com/r?erp=ef56"
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "kind": "ad",
+      "id": "120000001",
+      "name": "Text 1 [ef56]",
+      "sharedBudgetId": null,
+      "finalUrl": "https://example.com/r?erp=ef56",
+      "parentId": "140000001",
+      "status": "active",
+      "review": "rejected",
+      "reviewReasons": ["NONFUNCTIONAL_SITE"],
+      "dailyMinor": null,
+      "lifetimeMinor": null,
+      "endDay": null
+    }
+  }
+}

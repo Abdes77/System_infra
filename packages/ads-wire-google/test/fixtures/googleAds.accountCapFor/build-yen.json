@@ -1,0 +1,40 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/billing/account-budgets",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A currency without decimals. The names are from the definition; Google shows no JSON of it.",
+  "context": {
+    "currency": "JPY",
+    "currencyDigits": 0,
+    "timeZone": "Asia/Tokyo"
+  },
+  "input": {
+    "ids": {
+      "billingSetupId": "555",
+      "accountBudgetId": "999"
+    },
+    "value": {
+      "moreMinor": 5000,
+      "spentMinor": 1234
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/accountBudgetProposals:mutate",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "operation": {
+        "updateMask": "proposedSpendingLimitMicros",
+        "create": {
+          "proposalType": "UPDATE",
+          "accountBudget": "customers/1234567890/accountBudgets/999",
+          "proposedSpendingLimitMicros": "6234000000"
+        }
+      }
+    }
+  }
+}

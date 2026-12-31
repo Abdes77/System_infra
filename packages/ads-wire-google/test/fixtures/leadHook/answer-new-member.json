@@ -1,0 +1,16 @@
+{
+  "page": "https://developers.google.com/google-ads/webhook/docs/implementation",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page asks to ignore members we do not know. The page gives the members and their types, not how whole numbers are written in the JSON (research, section 7).",
+  "body": "{\"lead_id\":\"ExampleLeadId0001\",\"user_column_data\":[{\"column_name\":\"Full Name\",\"string_value\":\"Jane Doe\",\"column_id\":\"FULL_NAME\"},{\"column_name\":\"User Email\",\"string_value\":\"jane@example.com\",\"column_id\":\"EMAIL\"},{\"string_value\":\"+12025550123\",\"column_id\":\"PHONE_NUMBER\"}],\"api_version\":\"1.0\",\"form_id\":666,\"campaign_id\":111,\"google_key\":\"example-form-key-0001\",\"is_test\":false,\"gcl_id\":\"ExampleGclid0001\",\"lead_submit_time\":\"2026-12-01T20:32:45Z\",\"lead_source\":\"LEAD_FORM\",\"example_new_member\":{\"form_id\":5,\"lead_id\":\"x\"}}",
+  "key": "example-form-key-0001",
+  "verify": true,
+  "leads": [
+    {
+      "routeKind": "form",
+      "routeId": "666",
+      "leadIds": ["ExampleLeadId0001"]
+    }
+  ]
+}

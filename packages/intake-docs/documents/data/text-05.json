@@ -1,0 +1,50 @@
+{
+  "id": "text-05",
+  "group": "text",
+  "language": "en",
+  "format": "pdf",
+  "producer": "chromium",
+  "features": ["a letter without rows"],
+  "style": {
+    "look": "plain",
+    "size": "11pt"
+  },
+  "tables": [],
+  "content": [
+    {
+      "text": ["Wren & Holloway Solicitors", "5 Assembly Yard, ZZ1 4GP Marlbridge"],
+      "align": "end"
+    },
+    {
+      "text": "17 February 2026",
+      "align": "end"
+    },
+    {
+      "text": ["Ms Clara Whitlock", "The Old Forge", "ZX5 2HB Coldbeck"]
+    },
+    {
+      "text": "Dear Ms Whitlock,"
+    },
+    {
+      "heading": "The wall between your garden and the lane"
+    },
+    {
+      "text": "Thank you for coming to see us last week, and for the photographs, which arrived safely. I have now read the deeds that came with the house, and I promised to tell you what they say in plain words."
+    },
+    {
+      "text": "The wall is yours. The plan of 1931 shows it inside your boundary for its whole length, and nothing signed since then has changed that. It follows that the parish cannot take it down without asking you, but also that you have to keep it standing. The bulge near the gate should be looked at by a builder before the winter, whatever else happens."
+    },
+    {
+      "text": "As to the lane itself, the parish may repair the surface at any time and has to give you notice only when your gate would be blocked for longer than a day. I would answer their letter kindly, say that you agree to the work, and ask them to put the date in writing."
+    },
+    {
+      "text": "If you would like me to write that answer for you, a short note is enough. There is no hurry; they have asked for a reply by the end of March."
+    },
+    {
+      "text": "Yours sincerely,"
+    },
+    {
+      "text": ["Martin Holloway", "Partner"]
+    }
+  ]
+}

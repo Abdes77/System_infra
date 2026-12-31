@@ -1,0 +1,55 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/geo_target_constant",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The id is the number, the label the canonical name, in Google's order. Ids are invented.",
+  "context": {},
+  "input": {
+    "query": "Lyon",
+    "kind": "place",
+    "country": "FR"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00022"
+  },
+  "body": {
+    "results": [
+      {
+        "geoTargetConstant": {
+          "resourceName": "geoTargetConstants/1001",
+          "id": "1001",
+          "canonicalName": "Lyon,Auvergne-Rhone-Alpes,France",
+          "countryCode": "FR",
+          "targetType": "City",
+          "status": "ENABLED"
+        }
+      },
+      {
+        "geoTargetConstant": {
+          "resourceName": "geoTargetConstants/1002",
+          "id": "1002",
+          "canonicalName": "Lyon Airport,Auvergne-Rhone-Alpes,France",
+          "countryCode": "FR",
+          "targetType": "Airport",
+          "status": "ENABLED"
+        }
+      }
+    ],
+    "fieldMask": "geoTargetConstant.id,geoTargetConstant.canonicalName,geoTargetConstant.countryCode,geoTargetConstant.targetType,geoTargetConstant.status"
+  },
+  "answer": {
+    "ok": true,
+    "value": [
+      {
+        "id": "1001",
+        "label": "Lyon,Auvergne-Rhone-Alpes,France"
+      },
+      {
+        "id": "1002",
+        "label": "Lyon Airport,Auvergne-Rhone-Alpes,France"
+      }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "texts": [
+    {
+      "headlines": ["Chiropractic in Lincoln", "Same-week appointments", "Book an adjustment"],
+      "longHeadlines": [],
+      "descriptions": ["Tallgrass Chiropractic", "Lincoln, Nebraska", "Ask about a visit"],
+      "primaryTexts": [
+        "Exam and first adjustment for $49 at Tallgrass Chiropractic. Send us a message to pick a day.",
+        "Same-week appointments in Lincoln, Nebraska. Tell us what suits the calendar and we find a spot.",
+        "A good visit starts with a conversation. We listen, look at how things move and explain each step."
+      ],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": ["Posture check in Lincoln", "Massage and adjustments", "Let's look at posture"],
+      "longHeadlines": [],
+      "descriptions": ["Desk, field or gym", "Come as you are", "Questions are welcome"],
+      "primaryTexts": [
+        "Adjustments, massage and posture checks under the same roof. Message Tallgrass to set up a visit.",
+        "Long days at a desk, hard practices, heavy yard work. Come in and talk with a chiropractor about it.",
+        "We bill most insurance plans. Ask us how it works before you book, we are glad to walk you through it."
+      ],
+      "paths": [],
+      "businessName": ""
+    }
+  ]
+}

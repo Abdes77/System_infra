@@ -1,0 +1,103 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1735735588640770",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "One ad made by hand, a creative of our own ad with its own ad_id, and our ad as the page shows it at the level of ads (no ad_id, no status)."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "kind": "ad",
+    "parentId": null,
+    "cursor": "manual:1"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "list": [
+          {
+            "video_id": "v10000000000000000000000000000000",
+            "advertiser_id": "7000000000000000001",
+            "campaign_name": "By hand",
+            "adgroup_name": "By hand",
+            "campaign_id": "7300000000000000002",
+            "adgroup_id": "7400000000000000002",
+            "identity_id": "7200000000000000001",
+            "ad_id": "7500000000000000002",
+            "secondary_status": "AD_STATUS_DELIVERY_OK",
+            "campaign_automation_type": "MANUAL",
+            "operation_status": "ENABLE",
+            "ad_name": "By hand",
+            "landing_page_url": "https://example.com/by-hand"
+          },
+          {
+            "video_id": "v10000000000000000000000000000000",
+            "advertiser_id": "7000000000000000001",
+            "campaign_name": "By hand",
+            "adgroup_name": "By hand",
+            "campaign_id": "7300000000000000001",
+            "adgroup_id": "7400000000000000001",
+            "identity_id": "7200000000000000001",
+            "ad_id": "7500000000000000009",
+            "secondary_status": "AD_STATUS_CAMPAIGN_DISABLE",
+            "campaign_automation_type": "UPGRADED_SMART_PLUS_CREATIVE",
+            "operation_status": "ENABLE",
+            "ad_name": "Offer creative",
+            "landing_page_url": "https://example.com/by-hand",
+            "smart_plus_ad_id": "7500000000000000001"
+          },
+          {
+            "campaign_id": "7300000000000000001",
+            "adgroup_id": "7400000000000000001",
+            "campaign_name": "Winter",
+            "ad_name": "Offer",
+            "ad_id_v2": "7500000000000000001",
+            "advertiser_id": "7000000000000000001",
+            "campaign_automation_type": "UPGRADED_SMART_PLUS",
+            "adgroup_name": "Everyone"
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 20,
+          "total_number": 60,
+          "total_page": 3
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "kind": "ad",
+        "id": "7500000000000000002",
+        "parentId": "7400000000000000002",
+        "name": "By hand",
+        "status": "active",
+        "review": "approved",
+        "reviewReasons": [],
+        "dailyMinor": null,
+        "lifetimeMinor": null,
+        "sharedBudgetId": null,
+        "endDay": null,
+        "finalUrl": "https://example.com/by-hand"
+      }
+    ],
+    "nextCursor": "manual:2"
+  }
+}

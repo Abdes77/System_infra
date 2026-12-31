@@ -1,8 +1,22 @@
 // Tests of `pnpm bundle:report`'s parser check (docs/design/part-07.md 2.12, part 8 2.24): a file
 // of the shell that holds the formula parser (Chevrotain's error class names) makes the report say
-// `parserInShell`, and the command exits 1 on it; a lazy chunk with the parser is fine.
+// `parserInShell`, and the command exits 1 on it; a lazy chunk with the parser is fine. The same for
+// the descriptions of the feature keys (`featureTextsInShell`) and for the code reader
+// (`readerInShell`).
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildReport, holdsParser, PARSER_MARKERS, table } from '../report.mjs';
+import { FEATURES } from '../../../packages/config/src/features.ts';
+import {
+  buildReport,
+  COMPONENT_MARKER,
+  featureTexts,
+  holdsParser,
+  holdsText,
+  PARSER_MARKERS,
+  READER_MARKERS,
+  table,
+} from '../report.mjs';
 
 const manifest = {
   'index.html': {
@@ -16,8 +30,8 @@ const manifest = {
   'builder.js': { file: 'assets/builder.js', isDynamicEntry: true },
 };
 
-const reportOf = (files: Record<string, string>) =>
-  buildReport(manifest, (f: string) => Buffer.from(files[f] as string));
+const reportOf = (files: Record<string, string>, texts: string[] = []) =>
+  buildReport(manifest, (f: string) => Buffer.from(files[f] as string), texts);
 
 const plain = {
   'assets/index.js': 'console.log("shell")',
@@ -55,5 +69,72 @@ describe('the formula parser in the client shell', () => {
   it('a stylesheet is never taken for the parser', () => {
     const report = reportOf({ ...plain, 'assets/index.css': '.MismatchedTokenException{}' });
     expect(report.parserInShell).toBe(false);
+  });
+});
+
+describe('the code reader in the client shell', () => {
+  it('knows the component by a text it asks for, whole in its code and nowhere in a catalog', () => {
+    const read = (file: string) => readFileSync(join(process.cwd(), 'packages', file), 'utf8');
+    expect(read('ui/src/components/code-reader/CodeField.tsx')).toContain(
+      `t('${COMPONENT_MARKER}')`,
+    );
+    expect(read('i18n/locales/en.json')).not.toContain(COMPONENT_MARKER);
+  });
+
+  it.each([
+    ['component', COMPONENT_MARKER],
+    ...READER_MARKERS.map((marker) => ['package', marker]),
+  ])(
+    'its %s in a lazy chunk or a stylesheet is not in the shell, in a file of the shell it is',
+    (_part, marker) => {
+      const code = `t("${marker}")`;
+      const lazy = reportOf({ ...plain, 'assets/builder.js': code, 'assets/index.css': marker });
+      expect(lazy.readerInShell).toBe(false);
+      expect(lazy.readerFiles).toEqual([]);
+      expect(table(lazy)).toContain('The reader of bar and QR codes is not in the shell.');
+      for (const file of ['assets/index.js', 'assets/vendor.js']) {
+        const report = reportOf({ ...plain, [file]: code });
+        expect(report.readerInShell).toBe(true);
+        expect(report.readerFiles).toEqual([file]);
+        expect(table(report)).toContain(`The reader of bar and QR codes is in the shell: ${file}`);
+      }
+    },
+  );
+});
+
+describe('the descriptions of the feature keys in the client shell', () => {
+  it('reads every description from the one list of them', async () => {
+    expect(await featureTexts()).toEqual(FEATURES.map((f) => f.description));
+  });
+
+  it('finds each description, however the minifier quoted it', async () => {
+    const texts = await featureTexts();
+    for (const { description } of FEATURES) {
+      const inSingle = `'${description.replaceAll("'", "\\'")}'`;
+      for (const written of [`\`${description}\``, JSON.stringify(description), inSingle]) {
+        expect(holdsText(Buffer.from(`var a=[${written}]`), texts), written).toBe(true);
+      }
+    }
+    const keys = JSON.stringify(FEATURES.map((f) => f.key));
+    expect(holdsText(Buffer.from(`var a=${keys}`), texts)).toBe(false);
+  });
+
+  it.each([
+    ['the entry', 'assets/index.js'],
+    ['a static import', 'assets/vendor.js'],
+  ])('one description in %s is in the shell', async (_what, file) => {
+    const text = JSON.stringify(FEATURES.at(-1)?.description);
+    const report = reportOf({ ...plain, [file]: `var a=${text}` }, await featureTexts());
+    expect(report.featureTextsInShell).toBe(true);
+    expect(report.featureTextFiles).toEqual([file]);
+    expect(table(report)).toContain(`Descriptions of feature keys are in the shell: ${file}`);
+  });
+
+  it('a description in a lazy chunk only is not in the shell', async () => {
+    const text = JSON.stringify(FEATURES[0].description);
+    const report = reportOf({ ...plain, 'assets/builder.js': text }, await featureTexts());
+    expect(report.featureTextsInShell).toBe(false);
+    expect(report.featureTextFiles).toEqual([]);
+    expect(table(report)).toContain('The descriptions of the feature keys are not in the shell.');
   });
 });

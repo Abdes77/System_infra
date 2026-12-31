@@ -25,7 +25,7 @@ the code. Where a spec and section 14 disagree, section 14 wins.
 - **If our system dies, the ads stop by themselves**: every campaign has an end date, moved forward
   only while there is money for it. A watchdog also reads the spending through the day.
 - **The AI writes plans and texts. It never moves money.**
-- Ten tracks can start today. No screen is built. Nothing reaches a real platform until the owner's
+- Ten tracks can start today. Screens are built by tracks of their own (section 12, changed 25 December 2026). Nothing reaches a real platform until the owner's
   company is approved there.
 
 ## 1. What this delivers, and what stays out
@@ -871,7 +871,7 @@ still cannot be confirmed is marked in `WIRE_NOTES` and gets a line. Times are e
 | **Google, managed way:** open the manager account and verify it as an agency; spend the first 1,000 dollars on accounts made by hand; attach our payments profile to each new account by hand (at most 15 a week, 50 active accounts at first); after one year and three months of 5,000 dollars apply for **monthly invoicing**, which brings the hard limit. Ask whether we count as a "media agency", which would shut us out of consolidated billing | first 1,000 dollars: weeks; invoicing: a year or more |
 | **Meta:** business app, Business Verification, Tech Provider, App Review (`ads_management`, `ads_read`, `business_management`, `leads_retrieval`, `pages_show_list`, `pages_manage_ads`, `pages_manage_metadata`), full access tier; Login for Business configuration | 2 to 8 weeks |
 | **Meta, managed way:** take every chance to get a Meta representative and ask for the **2-Tier Business Manager** solution and a **credit line**. Until then: 5 accounts by API, more by hand, our card added by hand to each | open; Meta decides |
-| **Meta's data rule (A21), before the Meta binding is switched on:** have Meta or a lawyer confirm in writing: (1) each platform's figures steer only that platform; (2) money is moved between platforms only by what we allotted and by sales in the customer's CRM; (3) spending is added up for the budget and the invoice | 1 to 4 weeks |
+| **Meta's data rule (A21), before the Meta binding is switched on:** have Meta or a lawyer confirm in writing: (1) each platform's figures steer only that platform; (2) money is moved between platforms only by what we allotted and by sales in the customer's CRM; (3) spending is added up for the budget and the invoice; (4) for part 44: our own figures of one customer (leads and customers in its CRM, money allotted) may help to choose how another customer's advertising is run | 1 to 4 weeks |
 | **Microsoft:** app registration, developer token; ask an account manager or the partner program for the **aggregator** role; apply for invoicing when we qualify (one year, 5,000 dollars a month). Until then one card for at most 20 accounts | token: days; role: weeks, may be refused |
 | **TikTok:** developer app with ads, reporting, leads, events and Business Center permissions; open a Business Center, have the company verified, get the **agency** type; a person with the finance manager right; put money in; ask for repeat protection on transfers to accounts; ask a TikTok sales representative for the approval to manage the new automatic ("Upgraded Smart+") campaigns through the interface, without which nothing can be launched there | 1 to 3 weeks |
 | **LinkedIn:** app tied to the company page; Advertising API at the **Standard** level (Development cannot create accounts), Lead Sync, Conversions; refresh tokens; a payment method added by hand in Campaign Manager to each account; a person of ours who gets the role on customers' Pages | 2 to 8 weeks per product |
@@ -1143,7 +1143,7 @@ specs read.
 
 ## 12. Screens for later
 
-No screen is built (builder rule 16). Each track copies its lines to `autobuild/UI_DEFERRED.md`.
+**Changed 25 December 2026.** This section was written under the rule that no screen is built. Since the owner's words of 22 and 23 December (`docs/REQUIREMENTS.md` section 23, builder rule 16) the screens are built now, by five tracks of their own that are the one home of every advertising screen: TADU1 (the customer's), TADU2 (the staff's), TADU3 (the customer's, second part), TADU4 (staff: rules and planner) and TADU5 (staff: leads, results, tests); their specs are `autobuild/specs/TADU1` to `TADU5`. No track writes a row to `autobuild/UI_DEFERRED.md`; the server tracks build no screen and keep the procedures below complete for one. The table is the starting list; the specs name the procedures exactly.
 
 | Screen | Must do | Procedures |
 | --- | --- | --- |
@@ -2208,9 +2208,9 @@ Length data to start from (`min`–`max` × characters; the builder confirms):
 | Google performance_max | 3–15 × 30 | 1–5 × 90 | 2–5 × 90, one ≤ 60 | – | 0–2 × 15 | 1 × 25 |
 | Google demand_gen | 1–5 × 40 | – | 1–5 × 90 | – | – | 1 × 25 |
 | Microsoft search | 3–15 × 30 | – | 2–4 × 90 | – | 0–2 × 15 | 1 × 25 |
-| Meta feed | 1–5 × 255 (advised 40) | – | 0–5 × 255 (advised 30) | 1–5 × 2,200 (advised 125) | – | 1 × 75 |
+| Meta feed | 1–5 × 255 (advised 40) | – | 0–5 × 255 (advised 30) | 1–5 × 1,024 (advised 125) | – | 1 × 75 |
 | TikTok feed | – | – | – | 1–5 × 100, no emoji | – | 1 × 40 |
-| LinkedIn feed | 1 × 200 (advised 70) | – | 0–1 × 300 (advised 100) | 1 × 3,000 (advised 150) | – | 1 × 25 |
+| LinkedIn feed | 1 × 200 (advised 70) | – | 0–1 × 300 (advised 100) | 1 × 3,000 (advised 150) | – | 1 × 100 |
 
 Google and Microsoft count a wide character (Chinese, Japanese, Korean) as two (`double_width`).
 `CAPABILITIES.texts` has the same numbers; TADS tests that both agree.

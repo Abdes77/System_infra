@@ -34,6 +34,7 @@ import {
 } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { grantsOf } from '@erp/permissions';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
@@ -43,12 +44,8 @@ import { storageOf, toRows } from '../../../config/src/server/convert.ts';
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, ROLE_PREVIEW_FEATURE } from '../../src/context.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
-import {
-  featureIssue,
-  forbiddenOp,
-  publishCheck,
-  WORKFLOWS_FEATURE,
-} from '../../src/procedures/builder.ts';
+import { featureIssue, forbiddenOp, WORKFLOWS_FEATURE } from '../../src/procedures/builder.ts';
+import { publishCheck } from '../../src/procedures/publishing.ts';
 import { testApp } from '../../src/testing.ts';
 import { principalOf } from '../../src/workflows/principal.ts';
 import { WORKFLOWS_ACTIVE_KEY } from '../../src/workflows/publish-check.ts';
@@ -74,6 +71,13 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+  setStepRuntime(null);
+});
 
 const SCHEDULE = 'workflows.schedule';
 const INCOMING = 'workflows.incoming';
@@ -759,7 +763,11 @@ describe('T08CS09: every path to a published version meets the checks', () => {
         { op: 'remove', id: roleId },
         { op: 'add', object: wider },
       ],
-      [[`objects.${workflow.object.id}`, 'run_as_exceeds']],
+      [
+        [`objects.${workflow.object.id}`, 'run_as_exceeds'],
+        // The role made live wider than the mover's rights (T12DS06, design part 12, 2.13).
+        [`objects.${roleId}`, 'exceeds_own_rights'],
+      ],
       'removed and added in one draft',
     );
     // Over two versions: a version without either, then both again, the role wider.
@@ -770,7 +778,10 @@ describe('T08CS09: every path to a published version meets the checks', () => {
     await publishRefused(
       g,
       [{ op: 'add', object: wider }, workflow],
-      [[`objects.${workflow.object.id}`, 'run_as_exceeds']],
+      [
+        [`objects.${workflow.object.id}`, 'run_as_exceeds'],
+        [`objects.${roleId}`, 'exceeds_own_rights'],
+      ],
       'added again in a later version',
     );
     // Added again as it was: covered.
@@ -845,7 +856,11 @@ describe('T08CS09: every path to a published version meets the checks', () => {
         const label = `publish ${JSON.stringify(headers)}`;
         refusedWith(
           await publishAs(g, view, headers),
-          [[`objects.${op.object.id}`, 'run_as_exceeds']],
+          [
+            [`objects.${op.object.id}`, 'run_as_exceeds'],
+            // The widened role is judged against the published rights too (T12DS06).
+            [`objects.${widen.id}`, 'exceeds_own_rights'],
+          ],
           label,
         );
         expect(await stateOf(g), `${label}: nothing written`).toEqual(before);
@@ -909,7 +924,10 @@ describe('T08CS09: every path to a published version meets the checks', () => {
     await publishRefused(
       g,
       [widen],
-      [[`objects.${workflow.object.id}`, 'run_as_exceeds']],
+      [
+        [`objects.${workflow.object.id}`, 'run_as_exceeds'],
+        [`objects.${roleId}`, 'exceeds_own_rights'],
+      ],
       'storage 2, case 3',
     );
     // Case 4: a rollback to a version with a workflow as a role the mover does not cover.
@@ -977,6 +995,7 @@ describe('cases 2 to 5: publishing and rolling back check the rights', () => {
         },
         op,
       ],
+      // The role itself is accepted: the mover creates the type (T12DS06, configuration.md §7.14).
       [[`objects.${op.object.id}`, 'run_as_exceeds']],
       'case 2: a draft-only type',
     );
@@ -1003,7 +1022,10 @@ describe('cases 2 to 5: publishing and rolling back check the rights', () => {
     await publishRefused(
       g,
       [widen],
-      [[`objects.${workflow.object.id}`, 'run_as_exceeds']],
+      [
+        [`objects.${workflow.object.id}`, 'run_as_exceeds'],
+        [`objects.${roleId}`, 'exceeds_own_rights'],
+      ],
       'case 3',
     );
     // Renaming the role leaves its grants and rules: published.
@@ -1257,7 +1279,7 @@ describe('T08ES18: open points 1 and 2 at publish and rollback', () => {
     );
     expect(await stateOf(g), 'rollback: nothing written').toEqual(before);
     // Staff: `tenantConfig.rollback` runs `builder.rollback` with a staff actor, whose check
-    // (`publishCheck`) meets only the limit (configuration.md §7.14).
+    // (`publishCheck`) judges workflows by the limit only (configuration.md §7.14).
     const staffActor = { userId: null, staffId: newId(), requestId: 'workflows-permissions-staff' };
     const staffBack = await rollback(
       g.ws.db,

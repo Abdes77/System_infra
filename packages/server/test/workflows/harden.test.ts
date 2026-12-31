@@ -2,8 +2,9 @@
 // 4.5, 5): what the engine's paths must keep, read from its source so that a later change that
 // opens another path fails here. Pure: no database.
 // - Record effects: only `createRecord` and `updateRecord` write records, through the run's
-//   principal's store with the step run's command id; no engine file names a record table, and
-//   the only store the engine builds is the principal's (`principal.ts`).
+//   principal's store with the step run's command id; no engine file names a record table and
+//   none builds a store: the role principal's is built in `role-access.ts` (`roleAccess`), the
+//   person's by `accessFor`.
 // - Starts: `startRun` has the four callers of design 4.5 (the trigger job, `workflows.start`,
 //   schedules, incoming calls), each behind `isStartable`; it alone inserts a run. `retryRun`
 //   starts no run: it sets the failed run back to `running` and queues its step through
@@ -85,12 +86,20 @@ describe('T08ES15 paths: record effects', () => {
           writes.map((m) => m[0]),
           path,
         ).toEqual([]);
-      if (path !== 'workflows/principal.ts') expect(text, path).not.toContain('createRecordStore(');
+      expect(text, path).not.toContain('createRecordStore(');
     }
-    // The role principal's store is built from the published configuration, the person's by the
-    // code a request of theirs runs (`accessFor`), each again at every step (`principalFor`).
+    // The role principal's store is built from the published configuration by `roleAccess`
+    // (`role-access.ts`, the one store built there, held to the same rules as the engine's
+    // files), the person's by the code a request of theirs runs (`accessFor`), each again at
+    // every step (`principalFor`).
+    const access = read('role-access.ts');
+    expect(access).not.toMatch(/tenant\.record(s|_[a-z_]+)\b/);
+    expect(access).not.toMatch(/\.store\.(create|update|remove|delete|restore)\(/);
+    expect(access).toContain('const policy = buildServicePolicy(roles);');
+    expect(access.match(/createRecordStore\(/g)).toHaveLength(1);
+    expect(access).toContain('createRecordStore({ db, schema, policy, actor })');
     const principal = read('workflows/principal.ts');
-    expect(principal).toContain('buildServicePolicy(roles)');
+    expect(principal).toContain('await roleAccess(db, roleId, requestId)');
     expect(principal).toContain('await accessFor({');
     expect(principal).toContain('await tenantMember(db.tenantId, userId)');
     expect(read('jobs/workflows-step.ts')).toContain(

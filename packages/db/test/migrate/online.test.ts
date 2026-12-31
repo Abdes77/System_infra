@@ -2,12 +2,17 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Json, OnlineStep, OnlineStepContext } from '../../src/contract.ts';
+import { LockLostError } from '../../src/migrate.ts';
 import { loadSteps, runOnline } from '../../src/online.ts';
+import { createTestTenant, purgeTenant } from '../../src/testing.ts';
 import { run as runExample, total } from '../fixtures/online/0001_example.ts';
-import { scratch } from './support.ts';
+import { cutHolder, scratch } from './support.ts';
 
 let current: ReturnType<typeof scratch> | undefined;
+let tenant: string | undefined;
 afterEach(async () => {
+  if (tenant) await purgeTenant(tenant);
+  tenant = undefined;
   await current?.cleanup();
   current = undefined;
 });
@@ -57,6 +62,100 @@ describe('db:online', () => {
     expect(third).toEqual({ ran: [], skipped: [step.id] });
     expect(seen).toHaveLength(2);
   });
+
+  it('saves any state as the value it is, a text too', async () => {
+    const states: Json[] = [{ n: 1 }, [1, 'b'], 'abc', '12', '{"n":1}', 12, true];
+    current = scratch();
+    const s = current;
+    const step: OnlineStep = {
+      id: '0001_states',
+      async run(ctx: OnlineStepContext) {
+        for (const state of states) {
+          await ctx.saveState(state);
+          expect((await savedState(s, step.id))?.state).toEqual(state);
+        }
+        await ctx.saveState(null as unknown as Json);
+      },
+    };
+    await runOnline(options(s, [step]));
+    // Null is no state at all, not a JSON null.
+    const [row] = await s.sql.unsafe(
+      `select state is null as none from ${s.meta}.online_steps where id = $1`,
+      [step.id],
+    );
+    expect(row?.none).toBe(true);
+  });
+
+  // The first run's connection is cut while its step works; a second run takes the step over.
+  it.each([
+    ['saveState', 'state'],
+    ['forEachTenant', 'cursor'],
+    ['the end of the step', 'done'],
+  ] as const)(
+    'a run that lost the lock stops at %s and writes nothing over the other run',
+    async (_what, kind) => {
+      current = scratch();
+      const s = current;
+      const id = '0001_long';
+      const cursor = `online:${s.meta}:${id}`;
+      const cursorNow = async () =>
+        (
+          await s.sql.unsafe('select cursor as c from platform.job_cursors where name = $1', [
+            cursor,
+          ])
+        )[0]?.c;
+      const gate = () => {
+        let open = () => {};
+        const opened = new Promise<void>((r) => {
+          open = r;
+        });
+        return { open, opened };
+      };
+      const [inFirst, freeFirst, inSecond, freeSecond] = [gate(), gate(), gate(), gate()];
+      const step = (
+        name: string,
+        entered: ReturnType<typeof gate>,
+        free: ReturnType<typeof gate>,
+      ): OnlineStep => ({
+        id,
+        async run(ctx) {
+          const wait = async () => {
+            entered.open();
+            await free.opened;
+          };
+          if (kind === 'cursor') {
+            let n = 0;
+            await ctx.forEachTenant(
+              async () => {
+                if (n++ === 0) await wait();
+              },
+              { all: true },
+            );
+            return;
+          }
+          await ctx.saveState({ by: name, n: 1 });
+          await wait();
+          if (kind === 'state') await ctx.saveState({ by: name, n: 2 });
+        },
+      });
+      if (kind === 'cursor') tenant = (await createTestTenant()).tenantId;
+      const first = runOnline(options(s, [step('first', inFirst, freeFirst)])).then(
+        () => 'ended',
+        (e: unknown) => e,
+      );
+      await inFirst.opened;
+      await cutHolder(s, `erp:online:${s.meta}`);
+      const second = runOnline(options(s, [step('second', inSecond, freeSecond)]));
+      await inSecond.opened;
+      const held = [await savedState(s, id), await cursorNow()];
+      freeFirst.open();
+      expect(await first).toBeInstanceOf(LockLostError);
+      expect([await savedState(s, id), await cursorNow()]).toEqual(held);
+      freeSecond.open();
+      expect((await second).ran).toEqual([id]);
+      expect(await savedState(s, id)).toMatchObject({ status: 'done' });
+    },
+  );
 
   it('runs steps in order and stops at the first one that fails', async () => {
     current = scratch();
@@ -110,6 +209,12 @@ describe('db:online', () => {
     expect(steps.map((x) => x.id)).toEqual([...steps.map((x) => x.id)].sort());
     expect(steps[0]?.id).toBe('0002_search_index');
     expect(steps.map((x) => x.id)).not.toContain('0001_example');
+  });
+
+  it('loads one step alone, and none under a name no file has', async () => {
+    const one = await loadSteps(undefined, '0002_search_index');
+    expect(one.map((x) => x.id)).toEqual(['0002_search_index']);
+    expect(await loadSteps(undefined, '0002_search')).toEqual([]);
   });
 
   it('loads the example from the fixture folder', async () => {

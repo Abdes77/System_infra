@@ -1,0 +1,6 @@
+begin:vcard
+version:3.0
+n:Doe;Jane;;;
+fn:Jane Doe
+tel;type=Work:1
+end:vcard

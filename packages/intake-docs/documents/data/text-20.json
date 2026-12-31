@@ -1,0 +1,56 @@
+{
+  "id": "text-20",
+  "group": "text",
+  "language": "de",
+  "format": "eml",
+  "features": ["the same text as plain text and as HTML", "customer list as items"],
+  "style": {
+    "look": "plain",
+    "size": "11pt"
+  },
+  "email": {
+    "from": "Jürgen Größlmüller <juergen@groesslmueller.example>",
+    "to": "Büro <buero@groesslmueller.example>",
+    "date": "Wed, 21 Jan 2026 08:30:00 +0100",
+    "subject": "Neue Kunden aus der Messe",
+    "bodies": ["plain", "html"],
+    "charset": "utf-8",
+    "encoding": "quoted-printable"
+  },
+  "tables": [
+    {
+      "name": "Neue Kunden aus der Messe",
+      "columns": {
+        "name": "Name",
+        "firm": "Firma",
+        "town": "Ort",
+        "email": "E-Mail",
+        "wish": "Interesse"
+      },
+      "rule": "Ein Punkt der Liste ist ein Kunde. Die Spalten heißen, wie der zweite Absatz sie nennt. Frau Yıldız im Absatz nach der Liste gehört dazu. Standnummer und Jahr sind keine Werte."
+    }
+  ],
+  "content": [
+    {
+      "text": "Guten Morgen zusammen,"
+    },
+    {
+      "text": "von der Messe 2026 (Halle 3, Stand 118) bringe ich sechs neue Kontakte mit. Ich habe zu jedem Name, Firma und Ort notiert, dazu die E-Mail und das Interesse, soweit ich es lesen kann."
+    },
+    {
+      "items": [
+        "{+name|Sabine Kerschbaum}, {firm|Schreinerei Kerschbaum} in {town|Niederau}, {email|info@kerschbaum.example}: {wish|Akkuschrauber}",
+        "{+name|Paul Oehler}, {firm|Oehler Metallbau}, {town|Hinterfeld}. {wish|Schutzbrillen}, aber erst im Frühjahr. {email|p.oehler@oehler-metall.example}",
+        "{+name|Anneliese Voß} von der {firm|Stadtgärtnerei} in {town|Niederau}, möchte {wish|Leitern} sehen. Keine E-Mail, sie kommt vorbei.",
+        "{+name|Tim Rademacher} ({firm|Rademacher & Söhne}), {town|Oberwiesen}, {email|tim@rademacher.example}",
+        "{+name|Dr. Ulrike Faßbender}, {firm|Berufsschule am Wehr}, {town|Hinterfeld}, sucht eine {wish|Werkbank} für zwölf Schüler. {email|fassbender@bs-am-wehr.example}"
+      ]
+    },
+    {
+      "text": "Und fast vergessen: {+name|Elif Yıldız} aus {town|Oberwiesen}. Sie gründet gerade die {firm|Holzwerkstatt Yıldız} und will den Katalog an {email|elif.yildiz@example.com} geschickt haben."
+    },
+    {
+      "text": ["Bitte bis Freitag anschreiben, danach vergessen sie uns.", "Viele Grüße", "Jürgen"]
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1740302848100353",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "Above 20,000 ads TikTok leaves the older ones out. The body looks whole; only this header, with the text of the page, says so."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "level": "ad",
+    "from": "2026-12-01",
+    "to": "2026-12-30",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "x-tt-ads-throttle": "Number of ad ids is equal or more than 20k, only return the top 20k id's results, sorting by create time desc order."
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "list": [
+          {
+            "dimensions": {
+              "stat_time_day": "2026-12-03 00:00:00",
+              "ad_id_v2": "7300000000000000003"
+            },
+            "metrics": {
+              "spend": "14.68",
+              "impressions": "1079",
+              "clicks": "21",
+              "onsite_form": "1",
+              "form": "0",
+              "total_complete_payment_rate": "0"
+            }
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 1,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "x_tt_ads_throttle",
+    "message": "TikTok left figures out: Number of ad ids is equal or more than 20k, only return the top 20k id's results, sorting by create time desc order.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}

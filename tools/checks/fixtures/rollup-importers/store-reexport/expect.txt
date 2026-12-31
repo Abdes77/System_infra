@@ -1,0 +1,2 @@
+rollup-importers check failed:
+  packages/records/src/store/index.ts:3: imports ./rollup/maintain.ts, which reads every record without a policy (allowed: tools/checks/rollup-importers.json)

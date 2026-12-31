@@ -27,6 +27,8 @@ Short rules for every builder. What the owner wants is docs/REQUIREMENTS.md (it 
 
 - No `eval`, `new Function` or dynamic import from data.
 - Blocks get data only through the hooks of `@erp/blocks`.
+- Blocks first (docs/REQUIREMENTS.md section 4.2): a screen is a configured page of existing blocks. Before a new block, add a setting to an existing one. A new block is general: named for what it does, never for its module, with settings, offered in the builder. A hand-coded page needs its reason in the step's report (`NOT FROM BLOCKS: <screen>: <reason>`).
+- A module's settings go in the settings registry (`@erp/settings-registry`): no new settings table and no hand-built settings form for values it can hold.
 - Every block and API procedure names a feature key; new feature keys start off.
 - Keep staff-only code in the four staff packages only: blocks-staff, api-contract-admin, server-admin and apps/admin.
 - No CRM-specific code outside `templates/crm`.
@@ -50,6 +52,7 @@ Short rules for every builder. What the owner wants is docs/REQUIREMENTS.md (it 
 
 - Accounts and keys the owner already gave (Vercel, Neon, Resend, Stripe, Render, Sentry, Better Stack): `docs/ACCOUNTS.md`. Never ask the owner for them again or list them as owner work.
 - How to add a block, record type, feature key, migration, online step or check: `docs/HOWTO.md`.
-- Several chains build at once: `autobuild/COORDINATION.md` is the rule between them (in force since 22 December 2026). Never ask the owner for permission; questions are asked once, when a part is planned.
+- Several chains build at once: `autobuild/COORDINATION.md` is the rule between them (in force since 22 December 2026). Never ask the owner for permission, nor whether to commit, push, merge, release or anything else technical: do what makes sense. What only the owner can answer goes on the board as `QUESTION FOR THE OWNER` and is asked in the one conversation for it, in plain words.
 - Asked how much is left: run `node autobuild/coord.mjs progress` and answer from it.
+- The owner tells you a rule, a change of plan or a new feature that concerns more than your own task: record it first, `node autobuild/coord.mjs order "<the owner's words>" --chain owner` (a chain session uses its own letter; `--feature` for a new feature), then act. Every chain reads it within the hour (`autobuild/COORDINATION.md`, section 5).
 

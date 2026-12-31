@@ -11,6 +11,7 @@
 // - the staff id of a write never leaves the database, only whether there was one.
 import {
   AUDIT_LOG_SOURCE,
+  type JsonObject,
   type SqlRunner,
   type TenantDb,
   type TenantReadTx,
@@ -81,6 +82,99 @@ export async function writeVersion(tx: TenantWriteTx, row: VersionRow): Promise<
       row.commandId ?? null,
     ],
   );
+}
+
+/** `writeVersion` for the rows of one write of several records, in one statement. */
+export async function writeVersions(tx: TenantWriteTx, rows: readonly VersionRow[]): Promise<void> {
+  const sent = rows.map((row) => ({
+    type_id: row.typeId,
+    record_id: row.recordId,
+    version: row.version,
+    action: row.action,
+    changes: row.changes,
+    base_version: row.baseVersion ?? null,
+    cause: row.cause ?? null,
+    actor_user_id: row.actorUserId ?? null,
+    actor_staff_id: row.actorStaffId ?? null,
+    command_id: row.commandId ?? null,
+  }));
+  await tx.query(
+    `insert into tenant.record_versions
+       (tenant_id, type_id, record_id, version, action, changes, base_version, cause,
+        actor_user_id, actor_staff_id, command_id)
+     select $1::uuid, e.type_id, e.record_id, e.version, e.action, e.changes, e.base_version,
+            e.cause, e.actor_user_id, e.actor_staff_id, e.command_id
+       from jsonb_to_recordset($2::jsonb) as e(type_id uuid, record_id uuid, version int,
+              action text, changes jsonb, base_version int, cause jsonb, actor_user_id uuid,
+              actor_staff_id uuid, command_id uuid)`,
+    [tx.tenantId, JSON.stringify(sent)],
+  );
+}
+
+/** The last delete row of a record, whole, as `carryDeletes` takes it. */
+export interface DeleteRow {
+  recordId: string;
+  row: JsonObject;
+}
+
+/** Inside a tenant transaction: the last delete row of each record (`typeIds` and `ids` in step). */
+export async function lastDeletes(
+  tx: SqlRunner & { readonly tenantId: string },
+  typeIds: readonly string[],
+  ids: readonly string[],
+): Promise<DeleteRow[]> {
+  if (ids.length === 0) return [];
+  const rows = await tx.query<{ id: string; row: JsonObject }>(
+    `select r.id::text as id, d.row
+       from unnest($2::uuid[], $3::uuid[]) as r(type_id, id)
+       join lateral (
+         select to_jsonb(v) as row from tenant.record_versions v
+          where v.tenant_id = $1::uuid and v.type_id = r.type_id and v.record_id = r.id
+            and v.action = 'delete'
+          order by v.version desc limit 1) d on true`,
+    [tx.tenantId, [...typeIds], [...ids]],
+  );
+  return rows.map((r) => ({ recordId: r.id, row: r.row }));
+}
+
+/**
+ * Writes delete rows of `lastDeletes` as they were, for a tenant restore that replaced the history
+ * and keeps the records deleted (docs/DECISIONS.md F12-23). A row that is there already stays.
+ */
+export async function carryDeletes(
+  tx: SqlRunner & { readonly tenantId: string },
+  rows: readonly JsonObject[],
+): Promise<void> {
+  if (rows.length === 0) return;
+  await tx.query(
+    `insert into tenant.record_versions
+     select v.* from jsonb_populate_recordset(null::tenant.record_versions, $2::text::jsonb) v
+      where v.tenant_id = $1::uuid and v.action = 'delete'
+     on conflict do nothing`,
+    [tx.tenantId, JSON.stringify(rows)],
+  );
+}
+
+/**
+ * Inside a tenant transaction: the ids of `typeIds` under which somebody other than `userId` ever
+ * wrote a record, deleted ones too (every write leaves its history row, records.md §6.13, and no
+ * row is ever removed); a write without a user counts as somebody else's. Each once, sorted. It
+ * reads by the primary key and answers no value and no record id.
+ */
+export async function typesWrittenByOthers(
+  tx: SqlRunner & { readonly tenantId: string },
+  typeIds: readonly string[],
+  userId: string,
+): Promise<string[]> {
+  if (typeIds.length === 0) return [];
+  const rows = await tx.query(
+    `select t.id::text as id from unnest($2::text[]::uuid[]) as t(id)
+      where exists (select 1 from tenant.record_versions v
+                     where v.tenant_id = $1::uuid and v.type_id = t.id
+                       and v.actor_user_id is distinct from $3::uuid)`,
+    [tx.tenantId, typeIds, userId],
+  );
+  return [...new Set(rows.map((r) => String(r.id)))].sort();
 }
 
 /** The history row of a write the store's caller made: the actor of the store, nothing optional. */
@@ -157,9 +251,49 @@ export async function commandIdOf(
   });
 }
 
+/** A save looked for in the history: the command it came with, its record and who sent it. */
+export interface CommandWrite {
+  commandId: string;
+  typeId: string;
+  recordId: string;
+  /** Who sent it; null: a write without a user (the system's, or one of the staff). */
+  userId: string | null;
+}
+
+/**
+ * The version each of `writes` gave its record, by command id: the first version of that record
+ * that carries the command id and has the user as its actor (docs/design/part-13.md 4.5), or no user
+ * when `userId` is null. A write that was not made, or was made by someone else, is not in it. One
+ * statement, on the primary key of `tenant.record_versions`; no value of a record. Unlike the command
+ * log, the history is not swept; a restore of the tenant takes back both the write and its version.
+ */
+export async function versionOfCommand(
+  tx: SqlRunner & { readonly tenantId: string },
+  writes: readonly CommandWrite[],
+): Promise<Map<string, number>> {
+  const asked = writes.filter(
+    (w) =>
+      [w.commandId, w.typeId, w.recordId].every((id) => UUID.test(id)) &&
+      (w.userId === null || UUID.test(w.userId)),
+  );
+  if (asked.length === 0) return new Map();
+  const rows = await tx.query<{ command_id: string; version: number }>(
+    `select v.command_id::text as command_id, min(v.version) as version
+       from jsonb_to_recordset($2::jsonb)
+              as w("commandId" uuid, "typeId" uuid, "recordId" uuid, "userId" uuid)
+       join tenant.record_versions v
+         on v.tenant_id = $1::uuid and v.type_id = w."typeId" and v.record_id = w."recordId"
+        and v.command_id = w."commandId" and v.actor_user_id is not distinct from w."userId"
+      group by v.command_id`,
+    [tx.tenantId, JSON.stringify(asked)],
+  );
+  return new Map(rows.map((r) => [r.command_id, Number(r.version)]));
+}
+
 /**
  * Who wrote version `version` of the record: the user id of the write (null for a system or a
- * staff write), or null when the tenant of `db` has no such version. One read of
+ * staff write) and the staff id of it (set for a staff write, and beside the user for a write of
+ * a support session), or null when the tenant of `db` has no such version. One read of
  * `tenant.record_versions` by its primary key, no value of the record (the person a record
  * trigger's run acts as, design part 08 2.35).
  */
@@ -168,16 +302,17 @@ export async function versionActorOf(
   typeId: string,
   recordId: string,
   version: number,
-): Promise<{ userId: string | null } | null> {
+): Promise<{ userId: string | null; staffId: string | null } | null> {
   if (!UUID.test(typeId) || !UUID.test(recordId) || !isVersion(version)) return null;
   return db.read(async (tx) => {
-    const [row] = await tx.query<{ actor_user_id: string | null }>(
-      `select actor_user_id::text as actor_user_id from tenant.record_versions
+    const [row] = await tx.query<{ actor_user_id: string | null; actor_staff_id: string | null }>(
+      `select actor_user_id::text as actor_user_id, actor_staff_id::text as actor_staff_id
+         from tenant.record_versions
        where tenant_id = $1::uuid and type_id = $2::uuid and record_id = $3::uuid
          and version = $4::int`,
       [tx.tenantId, typeId, recordId, version],
     );
-    return row ? { userId: row.actor_user_id ?? null } : null;
+    return row ? { userId: row.actor_user_id ?? null, staffId: row.actor_staff_id ?? null } : null;
   });
 }
 

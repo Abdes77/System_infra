@@ -1,0 +1,52 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1843312888885314",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The table has no code for an entry; should TikTok give one, it decides the class."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "kind": "campaign",
+    "id": "7300000000000000001",
+    "parentId": null,
+    "status": "paused"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000003",
+      "data": {
+        "campaign_list": [],
+        "error_list": [
+          {
+            "campaign_id": "7300000000000000001",
+            "error_code": 40007,
+            "error_message": "The campaign does not exist."
+          }
+        ]
+      }
+    }
+  },
+  "error": {
+    "class": "notFound",
+    "code": "40007",
+    "message": "The campaign does not exist.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

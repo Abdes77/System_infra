@@ -1,0 +1,45 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Catch-up bookkeeping",
+        "Bookkeeper in Omaha",
+        "Get the books up to date",
+        "Certified in Ledgerly",
+        "Penhallow Bookkeeping",
+        "Receipts piling up?",
+        "Ask about catch-up work"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "We sort the backlog, reconcile the accounts and hand over clear books.",
+        "Send us what you have, in whatever order. We start from there.",
+        "Catch-up work for shops, trades and restaurants. Ask us for a plan."
+      ],
+      "primaryTexts": [],
+      "paths": ["catch-up", "bookkeeping"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Small business bookkeeping",
+        "Plans from $250 a month",
+        "Payroll service",
+        "Monthly bookkeeping",
+        "Payroll and tax filings",
+        "Remote bookkeeping",
+        "Books for restaurants",
+        "Talk to a bookkeeper"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Books closed by the 10th of every month. Ask Penhallow how it works.",
+        "Bookkeeping, payroll and tax filings, handled by the same office.",
+        "Based in Omaha, working remotely with clients elsewhere. Send a message."
+      ],
+      "primaryTexts": [],
+      "paths": ["monthly", "payroll"],
+      "businessName": ""
+    }
+  ]
+}

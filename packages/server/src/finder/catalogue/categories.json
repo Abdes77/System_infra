@@ -1,0 +1,3665 @@
+[
+  {
+    "key": "construction",
+    "parent": null,
+    "names": {
+      "en": "Construction and home trades",
+      "sv": "Bygg och hantverk",
+      "fi": "Rakentaminen ja remontointi",
+      "nb": "Bygg og håndverk",
+      "fr": "Bâtiment et travaux"
+    }
+  },
+  {
+    "key": "building_contractor",
+    "parent": "construction",
+    "names": {
+      "en": "Building contractor",
+      "sv": "Byggfirma",
+      "fi": "Rakennusliike",
+      "nb": "Byggmester",
+      "fr": "Entreprise générale du bâtiment"
+    }
+  },
+  {
+    "key": "electrician",
+    "parent": "construction",
+    "names": {
+      "en": "Electrician",
+      "sv": "Elektriker",
+      "fi": "Sähköliike",
+      "nb": "Elektriker",
+      "fr": "Électricien"
+    }
+  },
+  {
+    "key": "plumber",
+    "parent": "construction",
+    "names": {
+      "en": "Plumber",
+      "sv": "Rörmokare",
+      "fi": "LVI-liike",
+      "nb": "Rørlegger",
+      "fr": "Plombier"
+    }
+  },
+  {
+    "key": "hvac",
+    "parent": "construction",
+    "names": {
+      "en": "Heating and ventilation installer",
+      "sv": "Värme- och ventilationsfirma",
+      "fi": "Lämpö- ja ilmastointiliike",
+      "nb": "Ventilasjons- og varmefirma",
+      "fr": "Chauffagiste et climaticien"
+    }
+  },
+  {
+    "key": "carpenter",
+    "parent": "construction",
+    "names": {
+      "en": "Carpenter and joiner",
+      "sv": "Snickare",
+      "fi": "Puuseppä",
+      "nb": "Snekker",
+      "fr": "Menuisier"
+    }
+  },
+  {
+    "key": "painter",
+    "parent": "construction",
+    "names": {
+      "en": "Painter and decorator",
+      "sv": "Målare",
+      "fi": "Maalausliike",
+      "nb": "Maler",
+      "fr": "Peintre en bâtiment"
+    }
+  },
+  {
+    "key": "roofer",
+    "parent": "construction",
+    "names": {
+      "en": "Roofer",
+      "sv": "Takläggare",
+      "fi": "Kattoliike",
+      "nb": "Taktekker",
+      "fr": "Couvreur"
+    }
+  },
+  {
+    "key": "mason",
+    "parent": "construction",
+    "names": {
+      "en": "Mason and concrete worker",
+      "sv": "Murare",
+      "fi": "Muurari",
+      "nb": "Murer",
+      "fr": "Maçon"
+    }
+  },
+  {
+    "key": "flooring_tiling",
+    "parent": "construction",
+    "names": {
+      "en": "Flooring and tiling",
+      "sv": "Golv och plattsättning",
+      "fi": "Lattia- ja laatoitustyöt",
+      "nb": "Gulvlegger og flislegger",
+      "fr": "Poseur de sols et carreleur"
+    }
+  },
+  {
+    "key": "plasterer_insulation",
+    "parent": "construction",
+    "names": {
+      "en": "Plastering and insulation",
+      "sv": "Puts och isolering",
+      "fi": "Rappaus ja eristys",
+      "nb": "Puss og isolasjon",
+      "fr": "Plâtrier et isolation"
+    }
+  },
+  {
+    "key": "glazier_windows",
+    "parent": "construction",
+    "names": {
+      "en": "Windows and glazing",
+      "sv": "Fönster och glasmästeri",
+      "fi": "Ikkuna- ja lasiliike",
+      "nb": "Vinduer og glassmester",
+      "fr": "Vitrier et fenêtres"
+    }
+  },
+  {
+    "key": "kitchen_bathroom",
+    "parent": "construction",
+    "names": {
+      "en": "Kitchen and bathroom renovation",
+      "sv": "Köks- och badrumsrenovering",
+      "fi": "Keittiö- ja kylpyhuoneremontit",
+      "nb": "Kjøkken- og baderomsoppussing",
+      "fr": "Rénovation de cuisines et salles de bains"
+    }
+  },
+  {
+    "key": "paving_earthworks",
+    "parent": "construction",
+    "names": {
+      "en": "Paving and earthworks",
+      "sv": "Markarbeten och asfaltering",
+      "fi": "Maanrakennus ja asfaltointi",
+      "nb": "Grunnarbeid og asfaltering",
+      "fr": "Terrassement et revêtement"
+    }
+  },
+  {
+    "key": "welder",
+    "parent": "construction",
+    "names": {
+      "en": "Welding",
+      "sv": "Svetsfirma",
+      "fi": "Hitsausliike",
+      "nb": "Sveisefirma",
+      "fr": "Soudeur"
+    }
+  },
+  {
+    "key": "chimney_sweep",
+    "parent": "construction",
+    "names": {
+      "en": "Chimney sweep",
+      "sv": "Sotare",
+      "fi": "Nuohooja",
+      "nb": "Feier",
+      "fr": "Ramoneur"
+    }
+  },
+  {
+    "key": "fence_door",
+    "parent": "construction",
+    "names": {
+      "en": "Doors, gates and fences",
+      "sv": "Portar och staket",
+      "fi": "Ovet, portit ja aidat",
+      "nb": "Porter og gjerder",
+      "fr": "Portes, portails et clôtures"
+    }
+  },
+  {
+    "key": "damage_restoration",
+    "parent": "construction",
+    "names": {
+      "en": "Damage restoration",
+      "sv": "Skadesanering",
+      "fi": "Vahinkosaneeraus",
+      "nb": "Skadesanering",
+      "fr": "Assainissement après sinistre"
+    }
+  },
+  {
+    "key": "home_inspector",
+    "parent": "construction",
+    "names": {
+      "en": "Property inspector",
+      "sv": "Besiktningsman",
+      "fi": "Kuntotarkastaja",
+      "nb": "Takstmann",
+      "fr": "Diagnostiqueur immobilier"
+    }
+  },
+  {
+    "key": "handyman",
+    "parent": "construction",
+    "names": {
+      "en": "Handyman",
+      "sv": "Hantverkare för småjobb",
+      "fi": "Kodin pienremontit",
+      "nb": "Vaktmestertjenester",
+      "fr": "Homme toutes mains"
+    }
+  },
+  {
+    "key": "engineering",
+    "parent": "construction",
+    "names": {
+      "en": "Engineering consultant",
+      "sv": "Teknisk konsult",
+      "fi": "Insinööritoimisto",
+      "nb": "Ingeniørfirma",
+      "fr": "Bureau d'études techniques"
+    }
+  },
+  {
+    "key": "architect",
+    "parent": "construction",
+    "names": {
+      "en": "Architect",
+      "sv": "Arkitekt",
+      "fi": "Arkkitehtitoimisto",
+      "nb": "Arkitekt",
+      "fr": "Architecte"
+    }
+  },
+  {
+    "key": "surveyor",
+    "parent": "construction",
+    "names": {
+      "en": "Land surveyor",
+      "sv": "Lantmätare",
+      "fi": "Maanmittaus",
+      "nb": "Landmåler",
+      "fr": "Géomètre"
+    }
+  },
+  {
+    "key": "landscaping",
+    "parent": "construction",
+    "names": {
+      "en": "Gardening and landscaping",
+      "sv": "Trädgård och anläggning",
+      "fi": "Puutarha- ja viherrakennus",
+      "nb": "Anleggsgartner",
+      "fr": "Paysagiste et jardinier"
+    }
+  },
+  {
+    "key": "tree_service",
+    "parent": "construction",
+    "names": {
+      "en": "Tree care",
+      "sv": "Trädfällning och trädvård",
+      "fi": "Puunkaato ja puunhoito",
+      "nb": "Trefelling og trepleie",
+      "fr": "Élagueur"
+    }
+  },
+  {
+    "key": "pool_service",
+    "parent": "construction",
+    "names": {
+      "en": "Pool and hot tub service",
+      "sv": "Poolservice",
+      "fi": "Uima-altaiden huolto",
+      "nb": "Bassengservice",
+      "fr": "Entretien de piscines"
+    }
+  },
+  {
+    "key": "home_services",
+    "parent": null,
+    "names": {
+      "en": "Services for homes and premises",
+      "sv": "Tjänster för hem och lokaler",
+      "fi": "Kodin ja kiinteistön palvelut",
+      "nb": "Tjenester for hjem og lokaler",
+      "fr": "Services à domicile et aux locaux"
+    }
+  },
+  {
+    "key": "cleaning",
+    "parent": "home_services",
+    "names": {
+      "en": "Cleaning firm",
+      "sv": "Städfirma",
+      "fi": "Siivousliike",
+      "nb": "Renholdsfirma",
+      "fr": "Entreprise de nettoyage"
+    }
+  },
+  {
+    "key": "window_cleaning",
+    "parent": "home_services",
+    "names": {
+      "en": "Window cleaning",
+      "sv": "Fönsterputsning",
+      "fi": "Ikkunanpesu",
+      "nb": "Vinduspuss",
+      "fr": "Lavage de vitres"
+    }
+  },
+  {
+    "key": "pest_control",
+    "parent": "home_services",
+    "names": {
+      "en": "Pest control",
+      "sv": "Skadedjursbekämpning",
+      "fi": "Tuholaistorjunta",
+      "nb": "Skadedyrkontroll",
+      "fr": "Désinsectisation et dératisation"
+    }
+  },
+  {
+    "key": "locksmith",
+    "parent": "home_services",
+    "names": {
+      "en": "Locksmith",
+      "sv": "Låssmed",
+      "fi": "Lukkoliike",
+      "nb": "Låsesmed",
+      "fr": "Serrurier"
+    }
+  },
+  {
+    "key": "mover",
+    "parent": "home_services",
+    "names": {
+      "en": "Removal firm",
+      "sv": "Flyttfirma",
+      "fi": "Muuttopalvelu",
+      "nb": "Flyttebyrå",
+      "fr": "Déménageur"
+    }
+  },
+  {
+    "key": "security_service",
+    "parent": "home_services",
+    "names": {
+      "en": "Security and alarm services",
+      "sv": "Säkerhets- och larmföretag",
+      "fi": "Vartiointi- ja hälytyspalvelut",
+      "nb": "Vakt- og alarmselskap",
+      "fr": "Sécurité et alarmes"
+    }
+  },
+  {
+    "key": "fire_protection",
+    "parent": "home_services",
+    "names": {
+      "en": "Fire protection",
+      "sv": "Brandskydd",
+      "fi": "Paloturvallisuus",
+      "nb": "Brannvern",
+      "fr": "Protection incendie"
+    }
+  },
+  {
+    "key": "appliance_repair",
+    "parent": "home_services",
+    "names": {
+      "en": "Appliance repair",
+      "sv": "Vitvaruservice",
+      "fi": "Kodinkonehuolto",
+      "nb": "Hvitevareservice",
+      "fr": "Réparation d'électroménager"
+    }
+  },
+  {
+    "key": "interior_design",
+    "parent": "home_services",
+    "names": {
+      "en": "Interior designer",
+      "sv": "Inredningsarkitekt",
+      "fi": "Sisustussuunnittelija",
+      "nb": "Interiørarkitekt",
+      "fr": "Décorateur d'intérieur"
+    }
+  },
+  {
+    "key": "upholsterer",
+    "parent": "home_services",
+    "names": {
+      "en": "Upholsterer",
+      "sv": "Tapetserare",
+      "fi": "Verhoomo",
+      "nb": "Møbeltapetserer",
+      "fr": "Tapissier d'ameublement"
+    }
+  },
+  {
+    "key": "tailor",
+    "parent": "home_services",
+    "names": {
+      "en": "Tailor and alterations",
+      "sv": "Skräddare",
+      "fi": "Ompelimo",
+      "nb": "Skredder",
+      "fr": "Tailleur et retouches"
+    }
+  },
+  {
+    "key": "laundry",
+    "parent": "home_services",
+    "names": {
+      "en": "Laundry and dry cleaning",
+      "sv": "Tvätteri och kemtvätt",
+      "fi": "Pesula",
+      "nb": "Vaskeri og renseri",
+      "fr": "Blanchisserie et pressing"
+    }
+  },
+  {
+    "key": "laundromat",
+    "parent": "home_services",
+    "names": {
+      "en": "Self-service laundry",
+      "sv": "Tvättomat",
+      "fi": "Itsepalvelupesula",
+      "nb": "Selvbetjent vaskeri",
+      "fr": "Laverie automatique"
+    }
+  },
+  {
+    "key": "shoe_repair",
+    "parent": "home_services",
+    "names": {
+      "en": "Shoe repair",
+      "sv": "Skomakare",
+      "fi": "Suutari",
+      "nb": "Skomaker",
+      "fr": "Cordonnier"
+    }
+  },
+  {
+    "key": "automotive",
+    "parent": null,
+    "names": {
+      "en": "Vehicles",
+      "sv": "Fordon",
+      "fi": "Ajoneuvot",
+      "nb": "Kjøretøy",
+      "fr": "Véhicules"
+    }
+  },
+  {
+    "key": "car_repair",
+    "parent": "automotive",
+    "names": {
+      "en": "Car repair garage",
+      "sv": "Bilverkstad",
+      "fi": "Autokorjaamo",
+      "nb": "Bilverksted",
+      "fr": "Garage automobile"
+    }
+  },
+  {
+    "key": "body_shop",
+    "parent": "automotive",
+    "names": {
+      "en": "Body and paint shop",
+      "sv": "Plåt- och lackverkstad",
+      "fi": "Kolarikorjaamo ja automaalaamo",
+      "nb": "Skade- og lakkverksted",
+      "fr": "Carrossier"
+    }
+  },
+  {
+    "key": "tyre_shop",
+    "parent": "automotive",
+    "names": {
+      "en": "Tyre dealer and fitter",
+      "sv": "Däckfirma",
+      "fi": "Rengasliike",
+      "nb": "Dekkverksted",
+      "fr": "Vente et montage de pneus"
+    }
+  },
+  {
+    "key": "auto_glass",
+    "parent": "automotive",
+    "names": {
+      "en": "Vehicle glass and tinting",
+      "sv": "Bilglas",
+      "fi": "Autolasiliike",
+      "nb": "Bilglass",
+      "fr": "Vitrage automobile"
+    }
+  },
+  {
+    "key": "car_wash",
+    "parent": "automotive",
+    "names": {
+      "en": "Car wash and detailing",
+      "sv": "Biltvätt och rekond",
+      "fi": "Autopesu ja -puhdistus",
+      "nb": "Bilvask og bilpleie",
+      "fr": "Lavage et esthétique auto"
+    }
+  },
+  {
+    "key": "towing",
+    "parent": "automotive",
+    "names": {
+      "en": "Towing and roadside help",
+      "sv": "Bärgning",
+      "fi": "Hinauspalvelu",
+      "nb": "Bilberging",
+      "fr": "Dépannage et remorquage"
+    }
+  },
+  {
+    "key": "truck_repair",
+    "parent": "automotive",
+    "names": {
+      "en": "Truck workshop",
+      "sv": "Lastbilsverkstad",
+      "fi": "Raskaan kaluston korjaamo",
+      "nb": "Lastebilverksted",
+      "fr": "Atelier poids lourds"
+    }
+  },
+  {
+    "key": "motorcycle_service",
+    "parent": "automotive",
+    "names": {
+      "en": "Motorcycle workshop",
+      "sv": "Motorcykelverkstad",
+      "fi": "Moottoripyöräkorjaamo",
+      "nb": "Motorsykkelverksted",
+      "fr": "Atelier moto"
+    }
+  },
+  {
+    "key": "boat_service",
+    "parent": "automotive",
+    "names": {
+      "en": "Boat service",
+      "sv": "Båtservice",
+      "fi": "Venehuolto",
+      "nb": "Båtservice",
+      "fr": "Entretien de bateaux"
+    }
+  },
+  {
+    "key": "car_dealer",
+    "parent": "automotive",
+    "names": {
+      "en": "Car dealer",
+      "sv": "Bilhandlare",
+      "fi": "Autoliike",
+      "nb": "Bilforhandler",
+      "fr": "Concessionnaire automobile"
+    }
+  },
+  {
+    "key": "used_car_dealer",
+    "parent": "automotive",
+    "names": {
+      "en": "Used car dealer",
+      "sv": "Begagnade bilar",
+      "fi": "Vaihtoautoliike",
+      "nb": "Bruktbilforhandler",
+      "fr": "Vendeur de voitures d'occasion"
+    }
+  },
+  {
+    "key": "motorcycle_dealer",
+    "parent": "automotive",
+    "names": {
+      "en": "Motorcycle dealer",
+      "sv": "Motorcykelhandlare",
+      "fi": "Moottoripyöräliike",
+      "nb": "Motorsykkelforhandler",
+      "fr": "Concessionnaire moto"
+    }
+  },
+  {
+    "key": "heavy_vehicle_dealer",
+    "parent": "automotive",
+    "names": {
+      "en": "Truck and trailer dealer",
+      "sv": "Lastbils- och släphandlare",
+      "fi": "Kuorma-auto- ja perävaunukauppa",
+      "nb": "Lastebil- og tilhengerforhandler",
+      "fr": "Vendeur de camions et remorques"
+    }
+  },
+  {
+    "key": "leisure_vehicle_dealer",
+    "parent": "automotive",
+    "names": {
+      "en": "Boat and motorhome dealer",
+      "sv": "Båt- och husbilshandlare",
+      "fi": "Vene- ja matkailuajoneuvokauppa",
+      "nb": "Båt- og bobilforhandler",
+      "fr": "Vendeur de bateaux et camping-cars"
+    }
+  },
+  {
+    "key": "auto_parts",
+    "parent": "automotive",
+    "names": {
+      "en": "Vehicle parts shop",
+      "sv": "Bildelar",
+      "fi": "Varaosaliike",
+      "nb": "Bildeler",
+      "fr": "Pièces automobiles"
+    }
+  },
+  {
+    "key": "fuel_station",
+    "parent": "automotive",
+    "names": {
+      "en": "Petrol station",
+      "sv": "Bensinstation",
+      "fi": "Huoltoasema",
+      "nb": "Bensinstasjon",
+      "fr": "Station-service"
+    }
+  },
+  {
+    "key": "ev_charging",
+    "parent": "automotive",
+    "names": {
+      "en": "Electric vehicle charging",
+      "sv": "Laddstation",
+      "fi": "Sähköauton latausasema",
+      "nb": "Ladestasjon",
+      "fr": "Borne de recharge"
+    }
+  },
+  {
+    "key": "parking",
+    "parent": "automotive",
+    "names": {
+      "en": "Parking",
+      "sv": "Parkering",
+      "fi": "Pysäköinti",
+      "nb": "Parkering",
+      "fr": "Stationnement"
+    }
+  },
+  {
+    "key": "vehicle_rental",
+    "parent": "automotive",
+    "names": {
+      "en": "Vehicle rental",
+      "sv": "Biluthyrning",
+      "fi": "Autovuokraamo",
+      "nb": "Bilutleie",
+      "fr": "Location de véhicules"
+    }
+  },
+  {
+    "key": "shops",
+    "parent": null,
+    "names": {
+      "en": "Shops and retail",
+      "sv": "Butiker och detaljhandel",
+      "fi": "Kaupat ja vähittäismyynti",
+      "nb": "Butikker og detaljhandel",
+      "fr": "Commerces de détail"
+    }
+  },
+  {
+    "key": "general_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Other shop",
+      "sv": "Övrig butik",
+      "fi": "Muu erikoisliike",
+      "nb": "Annen butikk",
+      "fr": "Autre magasin"
+    }
+  },
+  {
+    "key": "convenience_store",
+    "parent": "shops",
+    "names": {
+      "en": "Convenience store",
+      "sv": "Närbutik",
+      "fi": "Lähikauppa",
+      "nb": "Nærbutikk",
+      "fr": "Supérette"
+    }
+  },
+  {
+    "key": "grocery_store",
+    "parent": "shops",
+    "names": {
+      "en": "Grocery store",
+      "sv": "Livsmedelsbutik",
+      "fi": "Ruokakauppa",
+      "nb": "Dagligvarebutikk",
+      "fr": "Magasin d'alimentation"
+    }
+  },
+  {
+    "key": "discount_store",
+    "parent": "shops",
+    "names": {
+      "en": "Discount and warehouse store",
+      "sv": "Lågpris- och lagerbutik",
+      "fi": "Halpahalli",
+      "nb": "Lavprisvarehus",
+      "fr": "Magasin discount"
+    }
+  },
+  {
+    "key": "department_store",
+    "parent": "shops",
+    "names": {
+      "en": "Department store",
+      "sv": "Varuhus",
+      "fi": "Tavaratalo",
+      "nb": "Varehus",
+      "fr": "Grand magasin"
+    }
+  },
+  {
+    "key": "shopping_centre",
+    "parent": "shops",
+    "names": {
+      "en": "Shopping centre",
+      "sv": "Köpcentrum",
+      "fi": "Kauppakeskus",
+      "nb": "Kjøpesenter",
+      "fr": "Centre commercial"
+    }
+  },
+  {
+    "key": "kiosk_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Kiosk",
+      "sv": "Kiosk",
+      "fi": "Kioski",
+      "nb": "Kiosk",
+      "fr": "Kiosque"
+    }
+  },
+  {
+    "key": "market",
+    "parent": "shops",
+    "names": {
+      "en": "Market",
+      "sv": "Marknad",
+      "fi": "Tori ja markkinat",
+      "nb": "Marked",
+      "fr": "Marché"
+    }
+  },
+  {
+    "key": "butcher",
+    "parent": "shops",
+    "names": {
+      "en": "Butcher",
+      "sv": "Köttbutik och charkuteri",
+      "fi": "Lihakauppa",
+      "nb": "Slakter",
+      "fr": "Boucherie"
+    }
+  },
+  {
+    "key": "fishmonger",
+    "parent": "shops",
+    "names": {
+      "en": "Fishmonger",
+      "sv": "Fiskhandlare",
+      "fi": "Kalakauppa",
+      "nb": "Fiskehandler",
+      "fr": "Poissonnerie"
+    }
+  },
+  {
+    "key": "greengrocer",
+    "parent": "shops",
+    "names": {
+      "en": "Greengrocer",
+      "sv": "Frukt- och grönsaksaffär",
+      "fi": "Hedelmä- ja vihanneskauppa",
+      "nb": "Frukt- og grøntbutikk",
+      "fr": "Primeur"
+    }
+  },
+  {
+    "key": "cheese_deli_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Cheese and fine food shop",
+      "sv": "Ost- och delikatessbutik",
+      "fi": "Juusto- ja herkkukauppa",
+      "nb": "Oste- og delikatessebutikk",
+      "fr": "Fromagerie et épicerie fine"
+    }
+  },
+  {
+    "key": "drinks_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Wine and spirits shop",
+      "sv": "Vin- och spritbutik",
+      "fi": "Alkoholimyymälä",
+      "nb": "Vinutsalg",
+      "fr": "Caviste"
+    }
+  },
+  {
+    "key": "tobacco_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Tobacco and vape shop",
+      "sv": "Tobaks- och vejpbutik",
+      "fi": "Tupakka- ja sähkösavukekauppa",
+      "nb": "Tobakks- og dampbutikk",
+      "fr": "Tabac et cigarette électronique"
+    }
+  },
+  {
+    "key": "cannabis_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Cannabis dispensary",
+      "sv": "Cannabisbutik",
+      "fi": "Kannabiskauppa",
+      "nb": "Cannabisutsalg",
+      "fr": "Boutique de cannabis"
+    }
+  },
+  {
+    "key": "health_food_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Health food and supplement shop",
+      "sv": "Hälsokostbutik",
+      "fi": "Luontaistuotekauppa",
+      "nb": "Helsekostbutikk",
+      "fr": "Magasin de produits diététiques"
+    }
+  },
+  {
+    "key": "pharmacy",
+    "parent": "shops",
+    "names": {
+      "en": "Pharmacy",
+      "sv": "Apotek",
+      "fi": "Apteekki",
+      "nb": "Apotek",
+      "fr": "Pharmacie"
+    }
+  },
+  {
+    "key": "medical_supply_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Medical supplies and hearing aids",
+      "sv": "Hjälpmedel och hörapparater",
+      "fi": "Apuväline- ja kuulokojeliike",
+      "nb": "Hjelpemidler og høreapparater",
+      "fr": "Matériel médical et audition"
+    }
+  },
+  {
+    "key": "optician_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Eyewear shop",
+      "sv": "Glasögonbutik",
+      "fi": "Silmälasiliike",
+      "nb": "Brillebutikk",
+      "fr": "Opticien-lunetier"
+    }
+  },
+  {
+    "key": "beauty_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Beauty and cosmetics shop",
+      "sv": "Kosmetikbutik",
+      "fi": "Kosmetiikkakauppa",
+      "nb": "Kosmetikkbutikk",
+      "fr": "Parfumerie et produits de beauté"
+    }
+  },
+  {
+    "key": "clothing_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Clothing shop",
+      "sv": "Klädbutik",
+      "fi": "Vaateliike",
+      "nb": "Klesbutikk",
+      "fr": "Magasin de vêtements"
+    }
+  },
+  {
+    "key": "childrens_clothing_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Children's clothing shop",
+      "sv": "Barnklädesbutik",
+      "fi": "Lastenvaateliike",
+      "nb": "Barneklesbutikk",
+      "fr": "Vêtements pour enfants"
+    }
+  },
+  {
+    "key": "bridal_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Bridal shop",
+      "sv": "Brudbutik",
+      "fi": "Hääpukuliike",
+      "nb": "Brudebutikk",
+      "fr": "Boutique de mariage"
+    }
+  },
+  {
+    "key": "workwear_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Uniforms and workwear",
+      "sv": "Arbetskläder",
+      "fi": "Työvaateliike",
+      "nb": "Arbeidsklær",
+      "fr": "Vêtements professionnels"
+    }
+  },
+  {
+    "key": "shoe_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Shoe shop",
+      "sv": "Skobutik",
+      "fi": "Kenkäkauppa",
+      "nb": "Skobutikk",
+      "fr": "Magasin de chaussures"
+    }
+  },
+  {
+    "key": "jeweller",
+    "parent": "shops",
+    "names": {
+      "en": "Jeweller and watchmaker",
+      "sv": "Guldsmed och urmakare",
+      "fi": "Kultaseppä ja kelloliike",
+      "nb": "Gullsmed og urmaker",
+      "fr": "Bijouterie et horlogerie"
+    }
+  },
+  {
+    "key": "accessories_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Bags and accessories shop",
+      "sv": "Accessoarbutik",
+      "fi": "Asustekauppa",
+      "nb": "Veske- og tilbehørsbutikk",
+      "fr": "Maroquinerie et accessoires"
+    }
+  },
+  {
+    "key": "furniture_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Furniture and bed shop",
+      "sv": "Möbelaffär",
+      "fi": "Huonekaluliike",
+      "nb": "Møbelbutikk",
+      "fr": "Magasin de meubles"
+    }
+  },
+  {
+    "key": "home_goods_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Home furnishing shop",
+      "sv": "Heminredningsbutik",
+      "fi": "Sisustusliike",
+      "nb": "Interiørbutikk",
+      "fr": "Magasin de décoration et d'équipement de la maison"
+    }
+  },
+  {
+    "key": "floor_paint_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Flooring and paint shop",
+      "sv": "Golv- och färgbutik",
+      "fi": "Lattia- ja maalikauppa",
+      "nb": "Gulv- og fargehandel",
+      "fr": "Magasin de sols et peintures"
+    }
+  },
+  {
+    "key": "appliance_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Appliance shop",
+      "sv": "Vitvarubutik",
+      "fi": "Kodinkoneliike",
+      "nb": "Hvitevarebutikk",
+      "fr": "Magasin d'électroménager"
+    }
+  },
+  {
+    "key": "hardware_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Hardware and builders' merchant",
+      "sv": "Järnhandel och bygghandel",
+      "fi": "Rautakauppa",
+      "nb": "Byggevarehus og jernvare",
+      "fr": "Quincaillerie et matériaux"
+    }
+  },
+  {
+    "key": "garden_centre",
+    "parent": "shops",
+    "names": {
+      "en": "Garden centre",
+      "sv": "Handelsträdgård",
+      "fi": "Puutarhamyymälä",
+      "nb": "Hagesenter",
+      "fr": "Jardinerie"
+    }
+  },
+  {
+    "key": "florist",
+    "parent": "shops",
+    "names": {
+      "en": "Florist",
+      "sv": "Blomsterhandel",
+      "fi": "Kukkakauppa",
+      "nb": "Blomsterbutikk",
+      "fr": "Fleuriste"
+    }
+  },
+  {
+    "key": "gift_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Gift and party shop",
+      "sv": "Present- och festbutik",
+      "fi": "Lahja- ja juhlatarvikeliike",
+      "nb": "Gave- og festbutikk",
+      "fr": "Boutique de cadeaux et d'articles de fête"
+    }
+  },
+  {
+    "key": "electronics_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Electronics shop",
+      "sv": "Elektronikbutik",
+      "fi": "Elektroniikkaliike",
+      "nb": "Elektronikkbutikk",
+      "fr": "Magasin d'électronique"
+    }
+  },
+  {
+    "key": "computer_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Computer shop",
+      "sv": "Databutik",
+      "fi": "Tietokoneliike",
+      "nb": "Databutikk",
+      "fr": "Magasin d'informatique"
+    }
+  },
+  {
+    "key": "phone_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Mobile phone shop",
+      "sv": "Mobilbutik",
+      "fi": "Puhelinkauppa",
+      "nb": "Mobilbutikk",
+      "fr": "Boutique de téléphonie"
+    }
+  },
+  {
+    "key": "sports_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Sports and outdoor shop",
+      "sv": "Sport- och friluftsbutik",
+      "fi": "Urheilu- ja retkeilyliike",
+      "nb": "Sport- og friluftsbutikk",
+      "fr": "Magasin de sport et plein air"
+    }
+  },
+  {
+    "key": "bike_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Bicycle shop",
+      "sv": "Cykelhandel",
+      "fi": "Pyöräliike",
+      "nb": "Sykkelbutikk",
+      "fr": "Magasin de vélos"
+    }
+  },
+  {
+    "key": "hunting_fishing_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Hunting, fishing and gun shop",
+      "sv": "Jakt- och fiskebutik",
+      "fi": "Metsästys- ja kalastusliike",
+      "nb": "Jakt- og fiskebutikk",
+      "fr": "Armurerie et articles de chasse et pêche"
+    }
+  },
+  {
+    "key": "craft_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Arts, crafts and fabric shop",
+      "sv": "Hobby- och tygbutik",
+      "fi": "Askartelu- ja kangaskauppa",
+      "nb": "Hobby- og stoffbutikk",
+      "fr": "Loisirs créatifs et tissus"
+    }
+  },
+  {
+    "key": "framing_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Picture framer",
+      "sv": "Rammakare",
+      "fi": "Kehystämö",
+      "nb": "Rammeverksted",
+      "fr": "Encadreur"
+    }
+  },
+  {
+    "key": "book_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Bookshop",
+      "sv": "Bokhandel",
+      "fi": "Kirjakauppa",
+      "nb": "Bokhandel",
+      "fr": "Librairie"
+    }
+  },
+  {
+    "key": "music_media_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Music, film and game shop",
+      "sv": "Skiv- och spelbutik",
+      "fi": "Levy- ja peliliike",
+      "nb": "Musikk- og spillbutikk",
+      "fr": "Disques, films et jeux vidéo"
+    }
+  },
+  {
+    "key": "musical_instrument_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Musical instrument shop",
+      "sv": "Musikaffär",
+      "fi": "Soitinliike",
+      "nb": "Musikkinstrumentbutikk",
+      "fr": "Magasin d'instruments de musique"
+    }
+  },
+  {
+    "key": "toy_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Toy shop",
+      "sv": "Leksaksaffär",
+      "fi": "Lelukauppa",
+      "nb": "Lekebutikk",
+      "fr": "Magasin de jouets"
+    }
+  },
+  {
+    "key": "office_supply_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Office and packaging supplies",
+      "sv": "Kontorsmaterial och emballage",
+      "fi": "Toimisto- ja pakkaustarvikkeet",
+      "nb": "Kontorrekvisita og emballasje",
+      "fr": "Fournitures de bureau et emballage"
+    }
+  },
+  {
+    "key": "pet_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Pet shop",
+      "sv": "Djuraffär",
+      "fi": "Eläinkauppa",
+      "nb": "Dyrebutikk",
+      "fr": "Animalerie"
+    }
+  },
+  {
+    "key": "second_hand_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Second-hand shop",
+      "sv": "Second hand-butik",
+      "fi": "Kirpputori ja käytetyn tavaran liike",
+      "nb": "Bruktbutikk",
+      "fr": "Friperie et brocante"
+    }
+  },
+  {
+    "key": "antique_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Antiques and auctions",
+      "sv": "Antikhandel och auktioner",
+      "fi": "Antiikkiliike ja huutokauppa",
+      "nb": "Antikvitetshandel og auksjon",
+      "fr": "Antiquaire et ventes aux enchères"
+    }
+  },
+  {
+    "key": "pawn_shop",
+    "parent": "shops",
+    "names": {
+      "en": "Pawnbroker",
+      "sv": "Pantbank",
+      "fi": "Panttilainaamo",
+      "nb": "Pantelåner",
+      "fr": "Prêteur sur gages"
+    }
+  },
+  {
+    "key": "food_and_drink",
+    "parent": null,
+    "names": {
+      "en": "Food and drink",
+      "sv": "Mat och dryck",
+      "fi": "Ruoka ja juoma",
+      "nb": "Mat og drikke",
+      "fr": "Restauration et boissons"
+    }
+  },
+  {
+    "key": "restaurant",
+    "parent": "food_and_drink",
+    "names": {
+      "en": "Restaurant",
+      "sv": "Restaurang",
+      "fi": "Ravintola",
+      "nb": "Restaurant",
+      "fr": "Restaurant"
+    }
+  },
+  {
+    "key": "pizzeria",
+    "parent": "restaurant",
+    "names": {
+      "en": "Pizzeria",
+      "sv": "Pizzeria",
+      "fi": "Pizzeria",
+      "nb": "Pizzeria",
+      "fr": "Pizzeria"
+    }
+  },
+  {
+    "key": "italian_restaurant",
+    "parent": "restaurant",
+    "names": {
+      "en": "Italian restaurant",
+      "sv": "Italiensk restaurang",
+      "fi": "Italialainen ravintola",
+      "nb": "Italiensk restaurant",
+      "fr": "Restaurant italien"
+    }
+  },
+  {
+    "key": "french_restaurant",
+    "parent": "restaurant",
+    "names": {
+      "en": "French restaurant",
+      "sv": "Fransk restaurang",
+      "fi": "Ranskalainen ravintola",
+      "nb": "Fransk restaurant",
+      "fr": "Restaurant français"
+    }
+  },
+  {
+    "key": "chinese_restaurant",
+    "parent": "restaurant",
+    "names": {
+      "en": "Chinese restaurant",
+      "sv": "Kinarestaurang",
+      "fi": "Kiinalainen ravintola",
+      "nb": "Kinesisk restaurant",
+      "fr": "Restaurant chinois"
+    }
+  },
+  {
+    "key": "japanese_restaurant",
+    "parent": "restaurant",
+    "names": {
+      "en": "Japanese and sushi restaurant",
+      "sv": "Japansk restaurang och sushi",
+      "fi": "Japanilainen ravintola ja sushi",
+      "nb": "Japansk restaurant og sushi",
+      "fr": "Restaurant japonais et sushi"
+    }
+  },
+  {
+    "key": "thai_vietnamese_restaurant",
+    "parent": "restaurant",
+    "names": {
+      "en": "Thai and Vietnamese restaurant",
+      "sv": "Thai- och vietnamesisk restaurang",
+      "fi": "Thai- ja vietnamilainen ravintola",
+      "nb": "Thailandsk og vietnamesisk restaurant",
+      "fr": "Restaurant thaï et vietnamien"
+    }
+  },
+  {
+    "key": "indian_restaurant",
+    "parent": "restaurant",
+    "names": {
+      "en": "Indian restaurant",
+      "sv": "Indisk restaurang",
+      "fi": "Intialainen ravintola",
+      "nb": "Indisk restaurant",
+      "fr": "Restaurant indien"
+    }
+  },
+  {
+    "key": "asian_restaurant",
+    "parent": "restaurant",
+    "names": {
+      "en": "Other Asian restaurant",
+      "sv": "Övrig asiatisk restaurang",
+      "fi": "Muu aasialainen ravintola",
+      "nb": "Annen asiatisk restaurant",
+      "fr": "Autre restaurant asiatique"
+    }
+  },
+  {
+    "key": "mexican_restaurant",
+    "parent": "restaurant",
+    "names": {
+      "en": "Mexican and Latin American restaurant",
+      "sv": "Mexikansk och latinamerikansk restaurang",
+      "fi": "Meksikolainen ja latinalaisamerikkalainen ravintola",
+      "nb": "Meksikansk og latinamerikansk restaurant",
+      "fr": "Restaurant mexicain et latino-américain"
+    }
+  },
+  {
+    "key": "mediterranean_restaurant",
+    "parent": "restaurant",
+    "names": {
+      "en": "Mediterranean and Middle Eastern restaurant",
+      "sv": "Medelhavs- och orientalisk restaurang",
+      "fi": "Välimeren ja Lähi-idän ravintola",
+      "nb": "Middelhavs- og midtøstenrestaurant",
+      "fr": "Restaurant méditerranéen et oriental"
+    }
+  },
+  {
+    "key": "kebab_shop",
+    "parent": "restaurant",
+    "names": {
+      "en": "Kebab shop",
+      "sv": "Kebabställe",
+      "fi": "Kebabravintola",
+      "nb": "Kebabrestaurant",
+      "fr": "Kebab"
+    }
+  },
+  {
+    "key": "burger_restaurant",
+    "parent": "restaurant",
+    "names": {
+      "en": "Burger restaurant",
+      "sv": "Hamburgerrestaurang",
+      "fi": "Hampurilaisravintola",
+      "nb": "Burgerrestaurant",
+      "fr": "Restaurant de hamburgers"
+    }
+  },
+  {
+    "key": "steak_grill_restaurant",
+    "parent": "restaurant",
+    "names": {
+      "en": "Steak and grill restaurant",
+      "sv": "Stek- och grillrestaurang",
+      "fi": "Pihvi- ja grilliravintola",
+      "nb": "Grill- og biffrestaurant",
+      "fr": "Grill et steakhouse"
+    }
+  },
+  {
+    "key": "chicken_restaurant",
+    "parent": "restaurant",
+    "names": {
+      "en": "Chicken restaurant",
+      "sv": "Kycklingrestaurang",
+      "fi": "Kanaravintola",
+      "nb": "Kyllingrestaurant",
+      "fr": "Restaurant de poulet"
+    }
+  },
+  {
+    "key": "seafood_restaurant",
+    "parent": "restaurant",
+    "names": {
+      "en": "Seafood restaurant",
+      "sv": "Fisk- och skaldjursrestaurang",
+      "fi": "Kala- ja äyriäisravintola",
+      "nb": "Sjømatrestaurant",
+      "fr": "Restaurant de poisson et fruits de mer"
+    }
+  },
+  {
+    "key": "breakfast_restaurant",
+    "parent": "restaurant",
+    "names": {
+      "en": "Breakfast and brunch place",
+      "sv": "Frukost- och brunchställe",
+      "fi": "Aamiais- ja brunssipaikka",
+      "nb": "Frokost- og lunsjsted",
+      "fr": "Petit-déjeuner et brunch"
+    }
+  },
+  {
+    "key": "fast_food",
+    "parent": "food_and_drink",
+    "names": {
+      "en": "Fast food",
+      "sv": "Snabbmat",
+      "fi": "Pikaruokapaikka",
+      "nb": "Gatekjøkken",
+      "fr": "Restauration rapide"
+    }
+  },
+  {
+    "key": "sandwich_deli",
+    "parent": "food_and_drink",
+    "names": {
+      "en": "Sandwich shop and delicatessen",
+      "sv": "Smörgåsbar och deli",
+      "fi": "Voileipäbaari ja herkkutiski",
+      "nb": "Smørbrødbar og delikatesse",
+      "fr": "Sandwicherie et traiteur"
+    }
+  },
+  {
+    "key": "food_truck",
+    "parent": "food_and_drink",
+    "names": {
+      "en": "Food truck",
+      "sv": "Matvagn",
+      "fi": "Ruokakärry",
+      "nb": "Matvogn",
+      "fr": "Camion-restaurant"
+    }
+  },
+  {
+    "key": "bakery",
+    "parent": "food_and_drink",
+    "names": {
+      "en": "Bakery",
+      "sv": "Bageri",
+      "fi": "Leipomo",
+      "nb": "Bakeri",
+      "fr": "Boulangerie et pâtisserie"
+    }
+  },
+  {
+    "key": "cafe",
+    "parent": "food_and_drink",
+    "names": {
+      "en": "Café",
+      "sv": "Café",
+      "fi": "Kahvila",
+      "nb": "Kafé",
+      "fr": "Café"
+    }
+  },
+  {
+    "key": "juice_bar",
+    "parent": "food_and_drink",
+    "names": {
+      "en": "Juice and bubble tea bar",
+      "sv": "Juice- och bubbelteabar",
+      "fi": "Mehu- ja kuplateebaari",
+      "nb": "Juice- og bubbletea-bar",
+      "fr": "Bar à jus et thé aux perles"
+    }
+  },
+  {
+    "key": "ice_cream_dessert",
+    "parent": "food_and_drink",
+    "names": {
+      "en": "Ice cream and dessert shop",
+      "sv": "Glassbar och dessertcafé",
+      "fi": "Jäätelö- ja jälkiruokapaikka",
+      "nb": "Isbar og dessertsted",
+      "fr": "Glacier et desserts"
+    }
+  },
+  {
+    "key": "confectionery",
+    "parent": "food_and_drink",
+    "names": {
+      "en": "Sweet shop and chocolatier",
+      "sv": "Godis- och chokladbutik",
+      "fi": "Makeis- ja suklaakauppa",
+      "nb": "Godteri- og sjokoladebutikk",
+      "fr": "Confiserie et chocolaterie"
+    }
+  },
+  {
+    "key": "pub_bar",
+    "parent": "food_and_drink",
+    "names": {
+      "en": "Bar and pub",
+      "sv": "Bar och pub",
+      "fi": "Baari ja pubi",
+      "nb": "Bar og pub",
+      "fr": "Bar et pub"
+    }
+  },
+  {
+    "key": "brewery",
+    "parent": "food_and_drink",
+    "names": {
+      "en": "Brewery and distillery",
+      "sv": "Bryggeri och destilleri",
+      "fi": "Panimo ja tislaamo",
+      "nb": "Bryggeri og destilleri",
+      "fr": "Brasserie artisanale et distillerie"
+    }
+  },
+  {
+    "key": "winery",
+    "parent": "food_and_drink",
+    "names": {
+      "en": "Winery",
+      "sv": "Vingård",
+      "fi": "Viinitila",
+      "nb": "Vingård",
+      "fr": "Domaine viticole"
+    }
+  },
+  {
+    "key": "caterer",
+    "parent": "food_and_drink",
+    "names": {
+      "en": "Caterer",
+      "sv": "Cateringfirma",
+      "fi": "Pitopalvelu",
+      "nb": "Catering",
+      "fr": "Traiteur événementiel"
+    }
+  },
+  {
+    "key": "food_delivery",
+    "parent": "food_and_drink",
+    "names": {
+      "en": "Food delivery",
+      "sv": "Matleverans",
+      "fi": "Ruoankuljetus",
+      "nb": "Matlevering",
+      "fr": "Livraison de repas"
+    }
+  },
+  {
+    "key": "health",
+    "parent": null,
+    "names": {
+      "en": "Health and medicine",
+      "sv": "Hälso- och sjukvård",
+      "fi": "Terveys ja sairaanhoito",
+      "nb": "Helse og medisin",
+      "fr": "Santé"
+    }
+  },
+  {
+    "key": "healthcare_clinic",
+    "parent": "health",
+    "names": {
+      "en": "Healthcare provider",
+      "sv": "Vårdmottagning",
+      "fi": "Terveysasema",
+      "nb": "Helsesenter",
+      "fr": "Centre de santé"
+    }
+  },
+  {
+    "key": "doctor",
+    "parent": "health",
+    "names": {
+      "en": "Doctor's practice",
+      "sv": "Läkarmottagning",
+      "fi": "Lääkärin vastaanotto",
+      "nb": "Legekontor",
+      "fr": "Cabinet médical"
+    }
+  },
+  {
+    "key": "specialist_doctor",
+    "parent": "health",
+    "names": {
+      "en": "Medical specialist",
+      "sv": "Specialistläkare",
+      "fi": "Erikoislääkäri",
+      "nb": "Legespesialist",
+      "fr": "Médecin spécialiste"
+    }
+  },
+  {
+    "key": "dermatologist",
+    "parent": "health",
+    "names": {
+      "en": "Dermatologist",
+      "sv": "Hudläkare",
+      "fi": "Ihotautilääkäri",
+      "nb": "Hudlege",
+      "fr": "Dermatologue"
+    }
+  },
+  {
+    "key": "surgeon",
+    "parent": "health",
+    "names": {
+      "en": "Surgical clinic",
+      "sv": "Kirurgisk klinik",
+      "fi": "Kirurgian klinikka",
+      "nb": "Kirurgisk klinikk",
+      "fr": "Chirurgie"
+    }
+  },
+  {
+    "key": "paediatrician",
+    "parent": "health",
+    "names": {
+      "en": "Paediatrician",
+      "sv": "Barnläkare",
+      "fi": "Lastenlääkäri",
+      "nb": "Barnelege",
+      "fr": "Pédiatre"
+    }
+  },
+  {
+    "key": "womens_health",
+    "parent": "health",
+    "names": {
+      "en": "Gynaecology and midwifery",
+      "sv": "Gynekolog och barnmorska",
+      "fi": "Gynekologi ja kätilö",
+      "nb": "Gynekolog og jordmor",
+      "fr": "Gynécologue et sage-femme"
+    }
+  },
+  {
+    "key": "dentist",
+    "parent": "health",
+    "names": {
+      "en": "Dentist",
+      "sv": "Tandläkare",
+      "fi": "Hammaslääkäri",
+      "nb": "Tannlege",
+      "fr": "Dentiste"
+    }
+  },
+  {
+    "key": "optometrist",
+    "parent": "health",
+    "names": {
+      "en": "Optician and eye care",
+      "sv": "Optiker och ögonvård",
+      "fi": "Optikko ja silmähoito",
+      "nb": "Optiker og øyehelse",
+      "fr": "Optométriste"
+    }
+  },
+  {
+    "key": "ophthalmologist",
+    "parent": "health",
+    "names": {
+      "en": "Ophthalmologist",
+      "sv": "Ögonläkare",
+      "fi": "Silmälääkäri",
+      "nb": "Øyelege",
+      "fr": "Ophtalmologue"
+    }
+  },
+  {
+    "key": "audiologist",
+    "parent": "health",
+    "names": {
+      "en": "Hearing clinic",
+      "sv": "Hörselmottagning",
+      "fi": "Kuulokeskus",
+      "nb": "Hørselsklinikk",
+      "fr": "Audioprothésiste"
+    }
+  },
+  {
+    "key": "physiotherapist",
+    "parent": "health",
+    "names": {
+      "en": "Physiotherapist",
+      "sv": "Fysioterapeut",
+      "fi": "Fysioterapia",
+      "nb": "Fysioterapeut",
+      "fr": "Kinésithérapeute"
+    }
+  },
+  {
+    "key": "speech_therapist",
+    "parent": "health",
+    "names": {
+      "en": "Speech therapist",
+      "sv": "Logoped",
+      "fi": "Puheterapeutti",
+      "nb": "Logoped",
+      "fr": "Orthophoniste"
+    }
+  },
+  {
+    "key": "chiropractor",
+    "parent": "health",
+    "names": {
+      "en": "Chiropractor and osteopath",
+      "sv": "Kiropraktor och osteopat",
+      "fi": "Kiropraktikko ja osteopaatti",
+      "nb": "Kiropraktor og osteopat",
+      "fr": "Chiropracteur et ostéopathe"
+    }
+  },
+  {
+    "key": "podiatrist",
+    "parent": "health",
+    "names": {
+      "en": "Podiatrist",
+      "sv": "Fotterapeut",
+      "fi": "Jalkaterapeutti",
+      "nb": "Fotterapeut",
+      "fr": "Podologue"
+    }
+  },
+  {
+    "key": "alternative_medicine",
+    "parent": "health",
+    "names": {
+      "en": "Alternative medicine",
+      "sv": "Alternativmedicin",
+      "fi": "Vaihtoehtohoidot",
+      "nb": "Alternativ behandling",
+      "fr": "Médecines douces"
+    }
+  },
+  {
+    "key": "psychologist",
+    "parent": "health",
+    "names": {
+      "en": "Psychologist and therapist",
+      "sv": "Psykolog och terapeut",
+      "fi": "Psykologi ja psykoterapia",
+      "nb": "Psykolog og terapeut",
+      "fr": "Psychologue et thérapeute"
+    }
+  },
+  {
+    "key": "psychiatrist",
+    "parent": "health",
+    "names": {
+      "en": "Psychiatrist",
+      "sv": "Psykiater",
+      "fi": "Psykiatri",
+      "nb": "Psykiater",
+      "fr": "Psychiatre"
+    }
+  },
+  {
+    "key": "addiction_care",
+    "parent": "health",
+    "names": {
+      "en": "Addiction treatment",
+      "sv": "Beroendevård",
+      "fi": "Päihdehoito",
+      "nb": "Rusbehandling",
+      "fr": "Addictologie"
+    }
+  },
+  {
+    "key": "nursing_home_care",
+    "parent": "health",
+    "names": {
+      "en": "Nursing and home care",
+      "sv": "Hemsjukvård och omvårdnad",
+      "fi": "Kotisairaanhoito ja hoiva",
+      "nb": "Hjemmesykepleie og omsorg",
+      "fr": "Soins infirmiers et à domicile"
+    }
+  },
+  {
+    "key": "hospital",
+    "parent": "health",
+    "names": {
+      "en": "Hospital",
+      "sv": "Sjukhus",
+      "fi": "Sairaala",
+      "nb": "Sykehus",
+      "fr": "Hôpital"
+    }
+  },
+  {
+    "key": "urgent_care",
+    "parent": "health",
+    "names": {
+      "en": "Emergency and ambulance care",
+      "sv": "Akutmottagning och ambulans",
+      "fi": "Päivystys ja ensihoito",
+      "nb": "Legevakt og ambulanse",
+      "fr": "Urgences et ambulances"
+    }
+  },
+  {
+    "key": "dialysis_clinic",
+    "parent": "health",
+    "names": {
+      "en": "Dialysis clinic",
+      "sv": "Dialysmottagning",
+      "fi": "Dialyysiklinikka",
+      "nb": "Dialyseklinikk",
+      "fr": "Centre de dialyse"
+    }
+  },
+  {
+    "key": "medical_laboratory",
+    "parent": "health",
+    "names": {
+      "en": "Medical laboratory and imaging",
+      "sv": "Medicinskt laboratorium och röntgen",
+      "fi": "Lääketieteellinen laboratorio ja kuvantaminen",
+      "nb": "Medisinsk laboratorium og røntgen",
+      "fr": "Laboratoire d'analyses et imagerie"
+    }
+  },
+  {
+    "key": "cannabis_clinic",
+    "parent": "health",
+    "names": {
+      "en": "Medical cannabis clinic",
+      "sv": "Klinik för medicinsk cannabis",
+      "fi": "Lääkekannabisklinikka",
+      "nb": "Klinikk for medisinsk cannabis",
+      "fr": "Cannabis thérapeutique"
+    }
+  },
+  {
+    "key": "beauty_wellness",
+    "parent": null,
+    "names": {
+      "en": "Beauty and wellness",
+      "sv": "Skönhet och välmående",
+      "fi": "Kauneus ja hyvinvointi",
+      "nb": "Skjønnhet og velvære",
+      "fr": "Beauté et bien-être"
+    }
+  },
+  {
+    "key": "hairdresser",
+    "parent": "beauty_wellness",
+    "names": {
+      "en": "Hairdresser",
+      "sv": "Frisör",
+      "fi": "Kampaamo",
+      "nb": "Frisør",
+      "fr": "Coiffeur"
+    }
+  },
+  {
+    "key": "barber",
+    "parent": "beauty_wellness",
+    "names": {
+      "en": "Barber",
+      "sv": "Barberare",
+      "fi": "Parturi",
+      "nb": "Barberer",
+      "fr": "Barbier"
+    }
+  },
+  {
+    "key": "beauty_salon",
+    "parent": "beauty_wellness",
+    "names": {
+      "en": "Beauty salon",
+      "sv": "Skönhetssalong",
+      "fi": "Kauneushoitola",
+      "nb": "Skjønnhetssalong",
+      "fr": "Institut de beauté"
+    }
+  },
+  {
+    "key": "nail_salon",
+    "parent": "beauty_wellness",
+    "names": {
+      "en": "Nail salon",
+      "sv": "Nagelsalong",
+      "fi": "Kynsistudio",
+      "nb": "Neglesalong",
+      "fr": "Onglerie"
+    }
+  },
+  {
+    "key": "makeup_artist",
+    "parent": "beauty_wellness",
+    "names": {
+      "en": "Make-up artist",
+      "sv": "Makeupartist",
+      "fi": "Maskeeraaja",
+      "nb": "Makeupartist",
+      "fr": "Maquilleur"
+    }
+  },
+  {
+    "key": "tanning_salon",
+    "parent": "beauty_wellness",
+    "names": {
+      "en": "Tanning salon",
+      "sv": "Solarium",
+      "fi": "Solarium",
+      "nb": "Solstudio",
+      "fr": "Salon de bronzage"
+    }
+  },
+  {
+    "key": "tattoo_studio",
+    "parent": "beauty_wellness",
+    "names": {
+      "en": "Tattoo and piercing studio",
+      "sv": "Tatueringsstudio",
+      "fi": "Tatuointistudio",
+      "nb": "Tatoveringsstudio",
+      "fr": "Salon de tatouage et piercing"
+    }
+  },
+  {
+    "key": "spa",
+    "parent": "beauty_wellness",
+    "names": {
+      "en": "Spa",
+      "sv": "Spa",
+      "fi": "Kylpylä ja spa",
+      "nb": "Spa",
+      "fr": "Spa"
+    }
+  },
+  {
+    "key": "massage",
+    "parent": "beauty_wellness",
+    "names": {
+      "en": "Massage therapist",
+      "sv": "Massör",
+      "fi": "Hieroja",
+      "nb": "Massør",
+      "fr": "Massage"
+    }
+  },
+  {
+    "key": "wellness_coach",
+    "parent": "beauty_wellness",
+    "names": {
+      "en": "Health and life coaching",
+      "sv": "Hälso- och livscoach",
+      "fi": "Hyvinvointi- ja elämänvalmennus",
+      "nb": "Helse- og livscoach",
+      "fr": "Coaching santé et de vie"
+    }
+  },
+  {
+    "key": "nutritionist",
+    "parent": "beauty_wellness",
+    "names": {
+      "en": "Nutrition and weight loss",
+      "sv": "Kost- och viktrådgivning",
+      "fi": "Ravitsemus ja painonhallinta",
+      "nb": "Kostveiledning og vektreduksjon",
+      "fr": "Diététique et perte de poids"
+    }
+  },
+  {
+    "key": "animals",
+    "parent": null,
+    "names": {
+      "en": "Animals",
+      "sv": "Djur",
+      "fi": "Eläimet",
+      "nb": "Dyr",
+      "fr": "Animaux"
+    }
+  },
+  {
+    "key": "veterinarian",
+    "parent": "animals",
+    "names": {
+      "en": "Veterinarian",
+      "sv": "Veterinär",
+      "fi": "Eläinlääkäri",
+      "nb": "Veterinær",
+      "fr": "Vétérinaire"
+    }
+  },
+  {
+    "key": "pet_groomer",
+    "parent": "animals",
+    "names": {
+      "en": "Pet groomer",
+      "sv": "Hundfrisör",
+      "fi": "Trimmaamo",
+      "nb": "Hundefrisør",
+      "fr": "Toiletteur"
+    }
+  },
+  {
+    "key": "pet_boarding",
+    "parent": "animals",
+    "names": {
+      "en": "Pet boarding and walking",
+      "sv": "Hunddagis och djurpensionat",
+      "fi": "Lemmikkihoitola",
+      "nb": "Hundepensjonat og lufting",
+      "fr": "Pension et garde d'animaux"
+    }
+  },
+  {
+    "key": "dog_trainer",
+    "parent": "animals",
+    "names": {
+      "en": "Animal training",
+      "sv": "Hundtränare",
+      "fi": "Koirakoulu",
+      "nb": "Hundetrener",
+      "fr": "Éducateur canin"
+    }
+  },
+  {
+    "key": "animal_breeder",
+    "parent": "animals",
+    "names": {
+      "en": "Animal breeder",
+      "sv": "Uppfödare av sällskapsdjur",
+      "fi": "Lemmikkieläinten kasvattaja",
+      "nb": "Oppdretter av kjæledyr",
+      "fr": "Éleveur d'animaux de compagnie"
+    }
+  },
+  {
+    "key": "animal_shelter",
+    "parent": "animals",
+    "names": {
+      "en": "Animal shelter",
+      "sv": "Djurhem",
+      "fi": "Eläinsuojelukoti",
+      "nb": "Dyrehjem",
+      "fr": "Refuge pour animaux"
+    }
+  },
+  {
+    "key": "horse_services",
+    "parent": "animals",
+    "names": {
+      "en": "Horse stables and riding",
+      "sv": "Stall och ridskola",
+      "fi": "Talli ja ratsastuskoulu",
+      "nb": "Stall og rideskole",
+      "fr": "Centre équestre"
+    }
+  },
+  {
+    "key": "business_services",
+    "parent": null,
+    "names": {
+      "en": "Business services",
+      "sv": "Företagstjänster",
+      "fi": "Yrityspalvelut",
+      "nb": "Bedriftstjenester",
+      "fr": "Services aux professionnels"
+    }
+  },
+  {
+    "key": "professional_office",
+    "parent": "business_services",
+    "names": {
+      "en": "Professional services",
+      "sv": "Konsult- och byråtjänster",
+      "fi": "Asiantuntijapalvelut",
+      "nb": "Profesjonelle tjenester",
+      "fr": "Services de conseil"
+    }
+  },
+  {
+    "key": "business_office",
+    "parent": "business_services",
+    "names": {
+      "en": "Business office",
+      "sv": "Företagskontor",
+      "fi": "Yrityksen toimisto",
+      "nb": "Bedriftskontor",
+      "fr": "Siège et bureaux d'entreprise"
+    }
+  },
+  {
+    "key": "management_consultant",
+    "parent": "business_services",
+    "names": {
+      "en": "Management consultant",
+      "sv": "Managementkonsult",
+      "fi": "Liikkeenjohdon konsultti",
+      "nb": "Bedriftsrådgiver",
+      "fr": "Conseil en gestion"
+    }
+  },
+  {
+    "key": "advertising_marketing",
+    "parent": "business_services",
+    "names": {
+      "en": "Advertising and marketing agency",
+      "sv": "Reklam- och marknadsbyrå",
+      "fi": "Mainos- ja markkinointitoimisto",
+      "nb": "Reklame- og markedsføringsbyrå",
+      "fr": "Agence de publicité et marketing"
+    }
+  },
+  {
+    "key": "graphic_design",
+    "parent": "business_services",
+    "names": {
+      "en": "Design studio",
+      "sv": "Designbyrå",
+      "fi": "Suunnittelutoimisto",
+      "nb": "Designbyrå",
+      "fr": "Studio de design"
+    }
+  },
+  {
+    "key": "sign_maker",
+    "parent": "business_services",
+    "names": {
+      "en": "Sign maker",
+      "sv": "Skyltfirma",
+      "fi": "Mainoskylttiliike",
+      "nb": "Skiltfirma",
+      "fr": "Enseigniste"
+    }
+  },
+  {
+    "key": "printer",
+    "parent": "business_services",
+    "names": {
+      "en": "Printing service",
+      "sv": "Tryckeri",
+      "fi": "Painotalo",
+      "nb": "Trykkeri",
+      "fr": "Imprimerie"
+    }
+  },
+  {
+    "key": "staffing_agency",
+    "parent": "business_services",
+    "names": {
+      "en": "Recruitment and staffing agency",
+      "sv": "Bemannings- och rekryteringsföretag",
+      "fi": "Henkilöstö- ja rekrytointipalvelu",
+      "nb": "Bemannings- og rekrutteringsbyrå",
+      "fr": "Agence d'intérim et de recrutement"
+    }
+  },
+  {
+    "key": "translator",
+    "parent": "business_services",
+    "names": {
+      "en": "Translation service",
+      "sv": "Översättningsbyrå",
+      "fi": "Käännöstoimisto",
+      "nb": "Oversettelsesbyrå",
+      "fr": "Agence de traduction"
+    }
+  },
+  {
+    "key": "coworking",
+    "parent": "business_services",
+    "names": {
+      "en": "Coworking space",
+      "sv": "Kontorshotell",
+      "fi": "Yhteistyötila",
+      "nb": "Kontorfellesskap",
+      "fr": "Espace de coworking"
+    }
+  },
+  {
+    "key": "ecommerce",
+    "parent": "business_services",
+    "names": {
+      "en": "Online retail service",
+      "sv": "E-handelsföretag",
+      "fi": "Verkkokauppapalvelu",
+      "nb": "Netthandel",
+      "fr": "Commerce en ligne"
+    }
+  },
+  {
+    "key": "post_office",
+    "parent": "business_services",
+    "names": {
+      "en": "Post office",
+      "sv": "Postkontor",
+      "fi": "Postitoimipaikka",
+      "nb": "Postkontor",
+      "fr": "Bureau de poste"
+    }
+  },
+  {
+    "key": "courier",
+    "parent": "business_services",
+    "names": {
+      "en": "Courier and parcel service",
+      "sv": "Bud- och paketfirma",
+      "fi": "Lähetti- ja pakettipalvelu",
+      "nb": "Bud- og pakketjeneste",
+      "fr": "Messagerie et colis"
+    }
+  },
+  {
+    "key": "parcel_locker",
+    "parent": "business_services",
+    "names": {
+      "en": "Parcel locker",
+      "sv": "Paketskåp",
+      "fi": "Pakettiautomaatti",
+      "nb": "Pakkeboks",
+      "fr": "Consigne à colis"
+    }
+  },
+  {
+    "key": "self_storage",
+    "parent": "business_services",
+    "names": {
+      "en": "Self storage",
+      "sv": "Förrådsuthyrning",
+      "fi": "Pienvarasto",
+      "nb": "Minilager",
+      "fr": "Garde-meubles"
+    }
+  },
+  {
+    "key": "equipment_rental",
+    "parent": "business_services",
+    "names": {
+      "en": "Equipment rental",
+      "sv": "Maskinuthyrning",
+      "fi": "Konevuokraamo",
+      "nb": "Maskinutleie",
+      "fr": "Location de matériel"
+    }
+  },
+  {
+    "key": "vending_kiosk",
+    "parent": "business_services",
+    "names": {
+      "en": "Rental and vending machine",
+      "sv": "Uthyrningsautomat",
+      "fi": "Vuokraus- ja myyntiautomaatti",
+      "nb": "Utleieautomat",
+      "fr": "Borne de location automatique"
+    }
+  },
+  {
+    "key": "finance",
+    "parent": null,
+    "names": {
+      "en": "Finance and insurance",
+      "sv": "Finans och försäkring",
+      "fi": "Rahoitus ja vakuutus",
+      "nb": "Finans og forsikring",
+      "fr": "Finance et assurance"
+    }
+  },
+  {
+    "key": "bank",
+    "parent": "finance",
+    "names": {
+      "en": "Bank",
+      "sv": "Bank",
+      "fi": "Pankki",
+      "nb": "Bank",
+      "fr": "Banque"
+    }
+  },
+  {
+    "key": "atm_machine",
+    "parent": "finance",
+    "names": {
+      "en": "Cash machine",
+      "sv": "Bankomat",
+      "fi": "Pankkiautomaatti",
+      "nb": "Minibank",
+      "fr": "Distributeur de billets"
+    }
+  },
+  {
+    "key": "accountant",
+    "parent": "finance",
+    "names": {
+      "en": "Accountant and bookkeeper",
+      "sv": "Redovisningsbyrå",
+      "fi": "Tilitoimisto",
+      "nb": "Regnskapsfører",
+      "fr": "Expert-comptable"
+    }
+  },
+  {
+    "key": "insurance",
+    "parent": "finance",
+    "names": {
+      "en": "Insurance agency",
+      "sv": "Försäkringsförmedlare",
+      "fi": "Vakuutustoimisto",
+      "nb": "Forsikringsagent",
+      "fr": "Agence d'assurance"
+    }
+  },
+  {
+    "key": "lender",
+    "parent": "finance",
+    "names": {
+      "en": "Loans and mortgages",
+      "sv": "Lån och bolån",
+      "fi": "Lainat ja asuntoluotot",
+      "nb": "Lån og boliglån",
+      "fr": "Crédit et prêts immobiliers"
+    }
+  },
+  {
+    "key": "financial_adviser",
+    "parent": "finance",
+    "names": {
+      "en": "Financial adviser and investment",
+      "sv": "Finansiell rådgivare",
+      "fi": "Sijoitus- ja talousneuvonta",
+      "nb": "Finansrådgiver",
+      "fr": "Conseiller financier et placements"
+    }
+  },
+  {
+    "key": "money_exchange",
+    "parent": "finance",
+    "names": {
+      "en": "Money transfer and exchange",
+      "sv": "Penningöverföring och växling",
+      "fi": "Rahansiirto ja valuutanvaihto",
+      "nb": "Pengeoverføring og veksling",
+      "fr": "Transfert d'argent et change"
+    }
+  },
+  {
+    "key": "legal",
+    "parent": null,
+    "names": {
+      "en": "Legal services",
+      "sv": "Juridiska tjänster",
+      "fi": "Lakipalvelut",
+      "nb": "Juridiske tjenester",
+      "fr": "Services juridiques"
+    }
+  },
+  {
+    "key": "lawyer",
+    "parent": "legal",
+    "names": {
+      "en": "Lawyer",
+      "sv": "Advokatbyrå",
+      "fi": "Asianajotoimisto",
+      "nb": "Advokat",
+      "fr": "Avocat"
+    }
+  },
+  {
+    "key": "notary",
+    "parent": "legal",
+    "names": {
+      "en": "Notary",
+      "sv": "Notarius publicus",
+      "fi": "Julkinen notaari",
+      "nb": "Notarius publicus",
+      "fr": "Notaire"
+    }
+  },
+  {
+    "key": "investigator",
+    "parent": "legal",
+    "names": {
+      "en": "Private investigator and bail services",
+      "sv": "Privatdetektiv och borgenstjänster",
+      "fi": "Yksityisetsivä ja takauspalvelut",
+      "nb": "Privatetterforsker og kausjonstjenester",
+      "fr": "Détective privé et cautionnement"
+    }
+  },
+  {
+    "key": "property",
+    "parent": null,
+    "names": {
+      "en": "Property and housing",
+      "sv": "Fastigheter och boende",
+      "fi": "Kiinteistöt ja asuminen",
+      "nb": "Eiendom og bolig",
+      "fr": "Immobilier et logement"
+    }
+  },
+  {
+    "key": "estate_agent",
+    "parent": "property",
+    "names": {
+      "en": "Estate agent",
+      "sv": "Fastighetsmäklare",
+      "fi": "Kiinteistönvälittäjä",
+      "nb": "Eiendomsmegler",
+      "fr": "Agence immobilière"
+    }
+  },
+  {
+    "key": "property_manager",
+    "parent": "property",
+    "names": {
+      "en": "Property management",
+      "sv": "Fastighetsförvaltning",
+      "fi": "Isännöinti ja kiinteistöhuolto",
+      "nb": "Eiendomsforvaltning",
+      "fr": "Gestion immobilière et syndic"
+    }
+  },
+  {
+    "key": "housing_provider",
+    "parent": "property",
+    "names": {
+      "en": "Rented and owned housing",
+      "sv": "Bostäder och bostadsrättsföreningar",
+      "fi": "Asuintalot ja asunto-osakeyhtiöt",
+      "nb": "Boliger og borettslag",
+      "fr": "Résidences et copropriétés"
+    }
+  },
+  {
+    "key": "technology",
+    "parent": null,
+    "names": {
+      "en": "IT and telecom",
+      "sv": "IT och telekom",
+      "fi": "IT ja tietoliikenne",
+      "nb": "IT og telekom",
+      "fr": "Informatique et télécoms"
+    }
+  },
+  {
+    "key": "software_developer",
+    "parent": "technology",
+    "names": {
+      "en": "Software developer",
+      "sv": "Programvaruutvecklare",
+      "fi": "Ohjelmistoyritys",
+      "nb": "Programvareutvikler",
+      "fr": "Éditeur de logiciels"
+    }
+  },
+  {
+    "key": "web_agency",
+    "parent": "technology",
+    "names": {
+      "en": "Web designer",
+      "sv": "Webbyrå",
+      "fi": "Verkkosivusuunnittelu",
+      "nb": "Webbyrå",
+      "fr": "Agence web"
+    }
+  },
+  {
+    "key": "it_services",
+    "parent": "technology",
+    "names": {
+      "en": "IT services and computer repair",
+      "sv": "IT-tjänster och datorservice",
+      "fi": "IT-palvelut ja tietokonehuolto",
+      "nb": "IT-tjenester og datareparasjon",
+      "fr": "Services et dépannage informatiques"
+    }
+  },
+  {
+    "key": "phone_repair",
+    "parent": "technology",
+    "names": {
+      "en": "Phone repair",
+      "sv": "Mobilreparation",
+      "fi": "Puhelinhuolto",
+      "nb": "Mobilreparasjon",
+      "fr": "Réparation de téléphones"
+    }
+  },
+  {
+    "key": "telecom_operator",
+    "parent": "technology",
+    "names": {
+      "en": "Telecom and internet provider",
+      "sv": "Teleoperatör och internetleverantör",
+      "fi": "Teleoperaattori ja nettiyhteydet",
+      "nb": "Tele- og internettleverandør",
+      "fr": "Opérateur télécom et internet"
+    }
+  },
+  {
+    "key": "technical_services",
+    "parent": "technology",
+    "names": {
+      "en": "Technical services and testing",
+      "sv": "Tekniska tjänster och provning",
+      "fi": "Tekniset palvelut ja testaus",
+      "nb": "Tekniske tjenester og testing",
+      "fr": "Services techniques et essais"
+    }
+  },
+  {
+    "key": "media_events",
+    "parent": null,
+    "names": {
+      "en": "Media and events",
+      "sv": "Media och evenemang",
+      "fi": "Media ja tapahtumat",
+      "nb": "Medier og arrangementer",
+      "fr": "Médias et événementiel"
+    }
+  },
+  {
+    "key": "media_production",
+    "parent": "media_events",
+    "names": {
+      "en": "Film, music and media production",
+      "sv": "Film-, musik- och medieproduktion",
+      "fi": "Elokuva-, musiikki- ja mediatuotanto",
+      "nb": "Film-, musikk- og medieproduksjon",
+      "fr": "Production audiovisuelle et musicale"
+    }
+  },
+  {
+    "key": "publisher",
+    "parent": "media_events",
+    "names": {
+      "en": "Publisher and news media",
+      "sv": "Förlag och nyhetsmedier",
+      "fi": "Kustantamo ja uutismedia",
+      "nb": "Forlag og nyhetsmedier",
+      "fr": "Édition et presse"
+    }
+  },
+  {
+    "key": "broadcaster",
+    "parent": "media_events",
+    "names": {
+      "en": "Radio and television",
+      "sv": "Radio och tv",
+      "fi": "Radio ja televisio",
+      "nb": "Radio og TV",
+      "fr": "Radio et télévision"
+    }
+  },
+  {
+    "key": "photographer",
+    "parent": "media_events",
+    "names": {
+      "en": "Photographer",
+      "sv": "Fotograf",
+      "fi": "Valokuvaamo",
+      "nb": "Fotograf",
+      "fr": "Photographe"
+    }
+  },
+  {
+    "key": "event_planner",
+    "parent": "media_events",
+    "names": {
+      "en": "Event and wedding planner",
+      "sv": "Event- och bröllopsplanerare",
+      "fi": "Tapahtuma- ja hääsuunnittelu",
+      "nb": "Arrangements- og bryllupsplanlegger",
+      "fr": "Organisation d'événements et de mariages"
+    }
+  },
+  {
+    "key": "event_rental",
+    "parent": "media_events",
+    "names": {
+      "en": "Event equipment and technology",
+      "sv": "Eventuthyrning och eventteknik",
+      "fi": "Tapahtumavuokraus ja -tekniikka",
+      "nb": "Utleie og teknikk til arrangementer",
+      "fr": "Location et technique événementielle"
+    }
+  },
+  {
+    "key": "event_venue",
+    "parent": "media_events",
+    "names": {
+      "en": "Event venue",
+      "sv": "Festlokal och eventlokal",
+      "fi": "Juhla- ja tapahtumatila",
+      "nb": "Selskapslokale og arrangementssted",
+      "fr": "Salle de réception"
+    }
+  },
+  {
+    "key": "industry",
+    "parent": null,
+    "names": {
+      "en": "Industry and wholesale",
+      "sv": "Industri och partihandel",
+      "fi": "Teollisuus ja tukkukauppa",
+      "nb": "Industri og engroshandel",
+      "fr": "Industrie et commerce de gros"
+    }
+  },
+  {
+    "key": "manufacturer",
+    "parent": "industry",
+    "names": {
+      "en": "Manufacturer",
+      "sv": "Tillverkare",
+      "fi": "Valmistaja",
+      "nb": "Produsent",
+      "fr": "Fabricant"
+    }
+  },
+  {
+    "key": "machinery_maker",
+    "parent": "industry",
+    "names": {
+      "en": "Machinery maker",
+      "sv": "Maskintillverkare",
+      "fi": "Koneiden valmistaja",
+      "nb": "Maskinprodusent",
+      "fr": "Fabricant de machines"
+    }
+  },
+  {
+    "key": "metal_workshop",
+    "parent": "industry",
+    "names": {
+      "en": "Metalworking and machine shop",
+      "sv": "Mekanisk verkstad",
+      "fi": "Metallipaja ja konepaja",
+      "nb": "Mekanisk verksted",
+      "fr": "Métallurgie et usinage"
+    }
+  },
+  {
+    "key": "furniture_maker",
+    "parent": "industry",
+    "names": {
+      "en": "Furniture maker",
+      "sv": "Möbeltillverkare",
+      "fi": "Huonekaluvalmistaja",
+      "nb": "Møbelprodusent",
+      "fr": "Fabricant de meubles"
+    }
+  },
+  {
+    "key": "vehicle_maker",
+    "parent": "industry",
+    "names": {
+      "en": "Vehicle maker",
+      "sv": "Fordonstillverkare",
+      "fi": "Ajoneuvovalmistaja",
+      "nb": "Kjøretøyprodusent",
+      "fr": "Constructeur de véhicules"
+    }
+  },
+  {
+    "key": "chemical_plastics",
+    "parent": "industry",
+    "names": {
+      "en": "Chemicals and plastics",
+      "sv": "Kemi och plast",
+      "fi": "Kemian- ja muoviteollisuus",
+      "nb": "Kjemi og plast",
+      "fr": "Chimie et plasturgie"
+    }
+  },
+  {
+    "key": "pharma_biotech",
+    "parent": "industry",
+    "names": {
+      "en": "Pharmaceuticals and biotechnology",
+      "sv": "Läkemedel och bioteknik",
+      "fi": "Lääke- ja bioteknologia",
+      "nb": "Legemidler og bioteknologi",
+      "fr": "Pharmacie industrielle et biotechnologies"
+    }
+  },
+  {
+    "key": "industrial_services",
+    "parent": "industry",
+    "names": {
+      "en": "Industrial automation and maintenance",
+      "sv": "Industriservice och automation",
+      "fi": "Teollisuuden huolto ja automaatio",
+      "nb": "Industriservice og automasjon",
+      "fr": "Maintenance et automatisation industrielles"
+    }
+  },
+  {
+    "key": "wholesaler",
+    "parent": "industry",
+    "names": {
+      "en": "Wholesaler and distributor",
+      "sv": "Grossist",
+      "fi": "Tukkuliike",
+      "nb": "Grossist",
+      "fr": "Grossiste"
+    }
+  },
+  {
+    "key": "gas_fuel_supplier",
+    "parent": "industry",
+    "names": {
+      "en": "Gas and fuel supplier",
+      "sv": "Gas- och bränsleleverantör",
+      "fi": "Kaasu- ja polttoainetoimittaja",
+      "nb": "Gass- og drivstoffleverandør",
+      "fr": "Fournisseur de gaz et de combustibles"
+    }
+  },
+  {
+    "key": "importer_exporter",
+    "parent": "industry",
+    "names": {
+      "en": "Importer and exporter",
+      "sv": "Import- och exportfirma",
+      "fi": "Tuonti- ja vientiliike",
+      "nb": "Import- og eksportfirma",
+      "fr": "Import-export"
+    }
+  },
+  {
+    "key": "energy_utility",
+    "parent": "industry",
+    "names": {
+      "en": "Energy and water utility",
+      "sv": "Energi- och vattenbolag",
+      "fi": "Energia- ja vesilaitos",
+      "nb": "Energi- og vannverk",
+      "fr": "Énergie et eau"
+    }
+  },
+  {
+    "key": "waste_recycling",
+    "parent": "industry",
+    "names": {
+      "en": "Waste and recycling",
+      "sv": "Avfall och återvinning",
+      "fi": "Jätehuolto ja kierrätys",
+      "nb": "Avfall og gjenvinning",
+      "fr": "Déchets et recyclage"
+    }
+  },
+  {
+    "key": "environmental_services",
+    "parent": "industry",
+    "names": {
+      "en": "Environmental services",
+      "sv": "Miljötjänster",
+      "fi": "Ympäristöpalvelut",
+      "nb": "Miljøtjenester",
+      "fr": "Services environnementaux"
+    }
+  },
+  {
+    "key": "agriculture",
+    "parent": null,
+    "names": {
+      "en": "Farming and forestry",
+      "sv": "Jordbruk och skogsbruk",
+      "fi": "Maa- ja metsätalous",
+      "nb": "Jordbruk og skogbruk",
+      "fr": "Agriculture et sylviculture"
+    }
+  },
+  {
+    "key": "farm",
+    "parent": "agriculture",
+    "names": {
+      "en": "Farm",
+      "sv": "Lantbruk",
+      "fi": "Maatila",
+      "nb": "Gårdsbruk",
+      "fr": "Exploitation agricole"
+    }
+  },
+  {
+    "key": "livestock_breeder",
+    "parent": "agriculture",
+    "names": {
+      "en": "Livestock breeder",
+      "sv": "Djuruppfödning",
+      "fi": "Karjankasvatus",
+      "nb": "Husdyrhold",
+      "fr": "Élevage"
+    }
+  },
+  {
+    "key": "farm_supplier",
+    "parent": "agriculture",
+    "names": {
+      "en": "Farm supplies and machinery",
+      "sv": "Lantbrukshandel",
+      "fi": "Maatalouskauppa",
+      "nb": "Landbrukshandel",
+      "fr": "Fournitures agricoles"
+    }
+  },
+  {
+    "key": "farm_cooperative",
+    "parent": "agriculture",
+    "names": {
+      "en": "Agricultural cooperative",
+      "sv": "Lantbrukskooperativ",
+      "fi": "Maatalousosuuskunta",
+      "nb": "Landbrukssamvirke",
+      "fr": "Coopérative agricole"
+    }
+  },
+  {
+    "key": "forestry",
+    "parent": "agriculture",
+    "names": {
+      "en": "Forestry",
+      "sv": "Skogsbruk",
+      "fi": "Metsätalous",
+      "nb": "Skogbruk",
+      "fr": "Exploitation forestière"
+    }
+  },
+  {
+    "key": "transport",
+    "parent": null,
+    "names": {
+      "en": "Transport and travel",
+      "sv": "Transport och resor",
+      "fi": "Liikenne ja matkailu",
+      "nb": "Transport og reise",
+      "fr": "Transport et voyages"
+    }
+  },
+  {
+    "key": "haulage",
+    "parent": "transport",
+    "names": {
+      "en": "Haulage and freight",
+      "sv": "Åkeri och frakt",
+      "fi": "Kuljetusliike ja rahti",
+      "nb": "Transport og spedisjon",
+      "fr": "Transporteur et fret"
+    }
+  },
+  {
+    "key": "warehousing",
+    "parent": "transport",
+    "names": {
+      "en": "Warehousing",
+      "sv": "Lagerhållning",
+      "fi": "Varastointi",
+      "nb": "Lagerdrift",
+      "fr": "Entreposage"
+    }
+  },
+  {
+    "key": "taxi",
+    "parent": "transport",
+    "names": {
+      "en": "Taxi and limousine",
+      "sv": "Taxi och limousine",
+      "fi": "Taksi ja limusiini",
+      "nb": "Drosje og limousin",
+      "fr": "Taxi et VTC"
+    }
+  },
+  {
+    "key": "travel_agency",
+    "parent": "transport",
+    "names": {
+      "en": "Travel agency",
+      "sv": "Resebyrå",
+      "fi": "Matkatoimisto",
+      "nb": "Reisebyrå",
+      "fr": "Agence de voyages"
+    }
+  },
+  {
+    "key": "tour_operator",
+    "parent": "transport",
+    "names": {
+      "en": "Tours and guides",
+      "sv": "Researrangör och guider",
+      "fi": "Retkijärjestäjä ja oppaat",
+      "nb": "Turoperatør og guide",
+      "fr": "Voyagiste et guides"
+    }
+  },
+  {
+    "key": "public_transport",
+    "parent": "transport",
+    "names": {
+      "en": "Public transport",
+      "sv": "Kollektivtrafik",
+      "fi": "Joukkoliikenne",
+      "nb": "Kollektivtransport",
+      "fr": "Transports en commun"
+    }
+  },
+  {
+    "key": "airport_airline",
+    "parent": "transport",
+    "names": {
+      "en": "Airport and airline",
+      "sv": "Flygplats och flygbolag",
+      "fi": "Lentoasema ja lentoyhtiö",
+      "nb": "Lufthavn og flyselskap",
+      "fr": "Aéroport et compagnie aérienne"
+    }
+  },
+  {
+    "key": "marina",
+    "parent": "transport",
+    "names": {
+      "en": "Marina",
+      "sv": "Småbåtshamn",
+      "fi": "Venesatama",
+      "nb": "Småbåthavn",
+      "fr": "Port de plaisance"
+    }
+  },
+  {
+    "key": "lodging",
+    "parent": null,
+    "names": {
+      "en": "Lodging",
+      "sv": "Logi och övernattning",
+      "fi": "Majoitus",
+      "nb": "Overnatting",
+      "fr": "Hébergement"
+    }
+  },
+  {
+    "key": "hotel",
+    "parent": "lodging",
+    "names": {
+      "en": "Hotel",
+      "sv": "Hotell",
+      "fi": "Hotelli",
+      "nb": "Hotell",
+      "fr": "Hôtel"
+    }
+  },
+  {
+    "key": "guest_house",
+    "parent": "lodging",
+    "names": {
+      "en": "Bed and breakfast",
+      "sv": "Vandrarhem och pensionat",
+      "fi": "Aamiaismajoitus",
+      "nb": "Gjestehus og pensjonat",
+      "fr": "Chambres d'hôtes"
+    }
+  },
+  {
+    "key": "holiday_rental",
+    "parent": "lodging",
+    "names": {
+      "en": "Holiday home rental",
+      "sv": "Stuguthyrning",
+      "fi": "Mökkivuokraus",
+      "nb": "Hytteutleie",
+      "fr": "Location de vacances"
+    }
+  },
+  {
+    "key": "campsite",
+    "parent": "lodging",
+    "names": {
+      "en": "Campsite",
+      "sv": "Camping",
+      "fi": "Leirintäalue",
+      "nb": "Campingplass",
+      "fr": "Camping"
+    }
+  },
+  {
+    "key": "care_social",
+    "parent": null,
+    "names": {
+      "en": "Care and social services",
+      "sv": "Omsorg och sociala tjänster",
+      "fi": "Hoiva ja sosiaalipalvelut",
+      "nb": "Omsorg og sosiale tjenester",
+      "fr": "Action sociale"
+    }
+  },
+  {
+    "key": "senior_living",
+    "parent": "care_social",
+    "names": {
+      "en": "Care home for older people",
+      "sv": "Äldreboende",
+      "fi": "Palvelutalo",
+      "nb": "Sykehjem og omsorgsbolig",
+      "fr": "Résidence pour personnes âgées"
+    }
+  },
+  {
+    "key": "childcare",
+    "parent": "care_social",
+    "names": {
+      "en": "Child care and preschool",
+      "sv": "Förskola och barnomsorg",
+      "fi": "Päiväkoti ja lastenhoito",
+      "nb": "Barnehage og barnepass",
+      "fr": "Crèche et garde d'enfants"
+    }
+  },
+  {
+    "key": "social_services",
+    "parent": "care_social",
+    "names": {
+      "en": "Social and community services",
+      "sv": "Sociala stödtjänster",
+      "fi": "Sosiaali- ja yhteisöpalvelut",
+      "nb": "Sosiale tjenester og fellesskapstiltak",
+      "fr": "Services sociaux et solidaires"
+    }
+  },
+  {
+    "key": "funeral_services",
+    "parent": "care_social",
+    "names": {
+      "en": "Funeral director",
+      "sv": "Begravningsbyrå",
+      "fi": "Hautaustoimisto",
+      "nb": "Begravelsesbyrå",
+      "fr": "Pompes funèbres"
+    }
+  },
+  {
+    "key": "education",
+    "parent": null,
+    "names": {
+      "en": "Education",
+      "sv": "Utbildning",
+      "fi": "Koulutus",
+      "nb": "Utdanning",
+      "fr": "Enseignement et formation"
+    }
+  },
+  {
+    "key": "school",
+    "parent": "education",
+    "names": {
+      "en": "School",
+      "sv": "Skola",
+      "fi": "Koulu",
+      "nb": "Skole",
+      "fr": "École"
+    }
+  },
+  {
+    "key": "upper_secondary_school",
+    "parent": "education",
+    "names": {
+      "en": "Upper secondary school",
+      "sv": "Gymnasium",
+      "fi": "Lukio",
+      "nb": "Videregående skole",
+      "fr": "Lycée"
+    }
+  },
+  {
+    "key": "higher_education",
+    "parent": "education",
+    "names": {
+      "en": "College and university",
+      "sv": "Högskola och universitet",
+      "fi": "Korkeakoulu ja yliopisto",
+      "nb": "Høyskole og universitet",
+      "fr": "Enseignement supérieur"
+    }
+  },
+  {
+    "key": "vocational_training",
+    "parent": "education",
+    "names": {
+      "en": "Vocational and adult education",
+      "sv": "Yrkes- och vuxenutbildning",
+      "fi": "Ammatti- ja aikuiskoulutus",
+      "nb": "Yrkes- og voksenopplæring",
+      "fr": "Formation professionnelle et pour adultes"
+    }
+  },
+  {
+    "key": "driving_school",
+    "parent": "education",
+    "names": {
+      "en": "Driving school",
+      "sv": "Trafikskola",
+      "fi": "Autokoulu",
+      "nb": "Trafikkskole",
+      "fr": "Auto-école"
+    }
+  },
+  {
+    "key": "music_art_school",
+    "parent": "education",
+    "names": {
+      "en": "Music and art school",
+      "sv": "Musik- och konstskola",
+      "fi": "Musiikki- ja taidekoulu",
+      "nb": "Musikk- og kulturskole",
+      "fr": "École de musique et d'art"
+    }
+  },
+  {
+    "key": "dance_school",
+    "parent": "education",
+    "names": {
+      "en": "Dance school",
+      "sv": "Dansskola",
+      "fi": "Tanssikoulu",
+      "nb": "Danseskole",
+      "fr": "École de danse"
+    }
+  },
+  {
+    "key": "language_school",
+    "parent": "education",
+    "names": {
+      "en": "Language school",
+      "sv": "Språkskola",
+      "fi": "Kielikoulu",
+      "nb": "Språkskole",
+      "fr": "École de langues"
+    }
+  },
+  {
+    "key": "tutoring",
+    "parent": "education",
+    "names": {
+      "en": "Tutoring",
+      "sv": "Läxhjälp och privatundervisning",
+      "fi": "Yksityisopetus ja tukiopetus",
+      "nb": "Privatundervisning og leksehjelp",
+      "fr": "Soutien scolaire"
+    }
+  },
+  {
+    "key": "library",
+    "parent": "education",
+    "names": {
+      "en": "Library",
+      "sv": "Bibliotek",
+      "fi": "Kirjasto",
+      "nb": "Bibliotek",
+      "fr": "Bibliothèque"
+    }
+  },
+  {
+    "key": "research_institute",
+    "parent": "education",
+    "names": {
+      "en": "Research institute",
+      "sv": "Forskningsinstitut",
+      "fi": "Tutkimuslaitos",
+      "nb": "Forskningsinstitutt",
+      "fr": "Institut de recherche"
+    }
+  },
+  {
+    "key": "sports_leisure",
+    "parent": null,
+    "names": {
+      "en": "Sport and leisure",
+      "sv": "Idrott och fritid",
+      "fi": "Liikunta ja vapaa-aika",
+      "nb": "Idrett og fritid",
+      "fr": "Sports et loisirs"
+    }
+  },
+  {
+    "key": "gym",
+    "parent": "sports_leisure",
+    "names": {
+      "en": "Gym and fitness studio",
+      "sv": "Gym och träningsstudio",
+      "fi": "Kuntosali",
+      "nb": "Treningssenter",
+      "fr": "Salle de sport"
+    }
+  },
+  {
+    "key": "yoga_pilates",
+    "parent": "sports_leisure",
+    "names": {
+      "en": "Yoga and pilates studio",
+      "sv": "Yoga- och pilatesstudio",
+      "fi": "Jooga- ja pilatesstudio",
+      "nb": "Yoga- og pilatesstudio",
+      "fr": "Studio de yoga et pilates"
+    }
+  },
+  {
+    "key": "personal_trainer",
+    "parent": "sports_leisure",
+    "names": {
+      "en": "Personal trainer",
+      "sv": "Personlig tränare",
+      "fi": "Personal trainer",
+      "nb": "Personlig trener",
+      "fr": "Coach sportif"
+    }
+  },
+  {
+    "key": "martial_arts",
+    "parent": "sports_leisure",
+    "names": {
+      "en": "Martial arts club",
+      "sv": "Kampsportklubb",
+      "fi": "Kamppailulajiseura",
+      "nb": "Kampsportklubb",
+      "fr": "Club d'arts martiaux"
+    }
+  },
+  {
+    "key": "sports_club",
+    "parent": "sports_leisure",
+    "names": {
+      "en": "Sports club and team",
+      "sv": "Idrottsförening",
+      "fi": "Urheiluseura",
+      "nb": "Idrettslag",
+      "fr": "Club et association sportive"
+    }
+  },
+  {
+    "key": "sports_facility",
+    "parent": "sports_leisure",
+    "names": {
+      "en": "Sports facility",
+      "sv": "Idrottsanläggning",
+      "fi": "Liikuntapaikka",
+      "nb": "Idrettsanlegg",
+      "fr": "Équipement sportif"
+    }
+  },
+  {
+    "key": "swimming_pool",
+    "parent": "sports_leisure",
+    "names": {
+      "en": "Swimming pool",
+      "sv": "Simhall",
+      "fi": "Uimahalli",
+      "nb": "Svømmehall",
+      "fr": "Piscine"
+    }
+  },
+  {
+    "key": "golf_course",
+    "parent": "sports_leisure",
+    "names": {
+      "en": "Golf course",
+      "sv": "Golfbana",
+      "fi": "Golfkenttä",
+      "nb": "Golfbane",
+      "fr": "Golf"
+    }
+  },
+  {
+    "key": "bowling",
+    "parent": "sports_leisure",
+    "names": {
+      "en": "Bowling alley",
+      "sv": "Bowlinghall",
+      "fi": "Keilahalli",
+      "nb": "Bowlinghall",
+      "fr": "Bowling"
+    }
+  },
+  {
+    "key": "shooting_range",
+    "parent": "sports_leisure",
+    "names": {
+      "en": "Shooting range",
+      "sv": "Skyttebana",
+      "fi": "Ampumarata",
+      "nb": "Skytebane",
+      "fr": "Stand de tir"
+    }
+  },
+  {
+    "key": "outdoor_activities",
+    "parent": "sports_leisure",
+    "names": {
+      "en": "Outdoor and water activities",
+      "sv": "Friluftsliv och vattenaktiviteter",
+      "fi": "Ulkoilu- ja vesiaktiviteetit",
+      "nb": "Frilufts- og vannaktiviteter",
+      "fr": "Activités de plein air et nautiques"
+    }
+  },
+  {
+    "key": "park_trail",
+    "parent": "sports_leisure",
+    "names": {
+      "en": "Park, playground and trail",
+      "sv": "Park, lekplats och vandringsled",
+      "fi": "Puisto, leikkipaikka ja reitti",
+      "nb": "Park, lekeplass og tursti",
+      "fr": "Parc, aire de jeux et sentier"
+    }
+  },
+  {
+    "key": "culture",
+    "parent": null,
+    "names": {
+      "en": "Culture, entertainment and faith",
+      "sv": "Kultur, nöje och tro",
+      "fi": "Kulttuuri, viihde ja uskonto",
+      "nb": "Kultur, underholdning og tro",
+      "fr": "Culture, divertissement et culte"
+    }
+  },
+  {
+    "key": "museum",
+    "parent": "culture",
+    "names": {
+      "en": "Museum",
+      "sv": "Museum",
+      "fi": "Museo",
+      "nb": "Museum",
+      "fr": "Musée"
+    }
+  },
+  {
+    "key": "art_gallery",
+    "parent": "culture",
+    "names": {
+      "en": "Art gallery and studio",
+      "sv": "Konstgalleri och ateljé",
+      "fi": "Taidegalleria ja ateljee",
+      "nb": "Kunstgalleri og atelier",
+      "fr": "Galerie et atelier d'art"
+    }
+  },
+  {
+    "key": "performing_arts",
+    "parent": "culture",
+    "names": {
+      "en": "Theatre and music venue",
+      "sv": "Teater och konsertlokal",
+      "fi": "Teatteri ja konserttisali",
+      "nb": "Teater og konsertscene",
+      "fr": "Théâtre et salle de concert"
+    }
+  },
+  {
+    "key": "cinema",
+    "parent": "culture",
+    "names": {
+      "en": "Cinema",
+      "sv": "Biograf",
+      "fi": "Elokuvateatteri",
+      "nb": "Kino",
+      "fr": "Cinéma"
+    }
+  },
+  {
+    "key": "nightclub",
+    "parent": "culture",
+    "names": {
+      "en": "Nightclub",
+      "sv": "Nattklubb",
+      "fi": "Yökerho",
+      "nb": "Nattklubb",
+      "fr": "Discothèque"
+    }
+  },
+  {
+    "key": "amusement",
+    "parent": "culture",
+    "names": {
+      "en": "Amusement park and attractions",
+      "sv": "Nöjespark och sevärdheter",
+      "fi": "Huvipuisto ja nähtävyydet",
+      "nb": "Fornøyelsespark og attraksjoner",
+      "fr": "Parc d'attractions et de loisirs"
+    }
+  },
+  {
+    "key": "gaming_venue",
+    "parent": "culture",
+    "names": {
+      "en": "Casino, betting and arcade",
+      "sv": "Kasino, spel och spelhall",
+      "fi": "Kasino, vedonlyönti ja pelihalli",
+      "nb": "Kasino, spill og spillehall",
+      "fr": "Casino, paris et salle de jeux"
+    }
+  },
+  {
+    "key": "social_club",
+    "parent": "culture",
+    "names": {
+      "en": "Social club",
+      "sv": "Sällskapsklubb",
+      "fi": "Kerho ja klubi",
+      "nb": "Selskapsklubb",
+      "fr": "Cercle et club social"
+    }
+  },
+  {
+    "key": "psychic",
+    "parent": "culture",
+    "names": {
+      "en": "Spiritual adviser",
+      "sv": "Andlig rådgivare",
+      "fi": "Henkinen neuvonantaja",
+      "nb": "Åndelig rådgiver",
+      "fr": "Voyant et conseil spirituel"
+    }
+  },
+  {
+    "key": "cultural_centre",
+    "parent": "culture",
+    "names": {
+      "en": "Cultural centre",
+      "sv": "Kulturhus",
+      "fi": "Kulttuurikeskus",
+      "nb": "Kulturhus",
+      "fr": "Centre culturel"
+    }
+  },
+  {
+    "key": "historic_site",
+    "parent": "culture",
+    "names": {
+      "en": "Historic site and monument",
+      "sv": "Historisk plats och minnesmärke",
+      "fi": "Historiallinen kohde ja muistomerkki",
+      "nb": "Historisk sted og minnesmerke",
+      "fr": "Site historique et monument"
+    }
+  },
+  {
+    "key": "church",
+    "parent": "culture",
+    "names": {
+      "en": "Church",
+      "sv": "Kyrka",
+      "fi": "Kirkko",
+      "nb": "Kirke",
+      "fr": "Église"
+    }
+  },
+  {
+    "key": "place_of_worship",
+    "parent": "culture",
+    "names": {
+      "en": "Other place of worship",
+      "sv": "Annan gudstjänstlokal",
+      "fi": "Muu pyhäkkö",
+      "nb": "Annet gudshus",
+      "fr": "Autre lieu de culte"
+    }
+  },
+  {
+    "key": "religious_organisation",
+    "parent": "culture",
+    "names": {
+      "en": "Religious organisation",
+      "sv": "Trossamfund",
+      "fi": "Uskonnollinen yhdyskunta",
+      "nb": "Trossamfunn",
+      "fr": "Organisation religieuse"
+    }
+  },
+  {
+    "key": "public_sector",
+    "parent": null,
+    "names": {
+      "en": "Public bodies and associations",
+      "sv": "Offentlig verksamhet och föreningar",
+      "fi": "Julkishallinto ja järjestöt",
+      "nb": "Offentlig sektor og foreninger",
+      "fr": "Administrations et associations"
+    }
+  },
+  {
+    "key": "government_office",
+    "parent": "public_sector",
+    "names": {
+      "en": "Government office",
+      "sv": "Myndighet",
+      "fi": "Virasto",
+      "nb": "Offentlig kontor",
+      "fr": "Administration publique"
+    }
+  },
+  {
+    "key": "town_hall",
+    "parent": "public_sector",
+    "names": {
+      "en": "Town hall and municipality",
+      "sv": "Kommunhus",
+      "fi": "Kaupungin- tai kunnantalo",
+      "nb": "Rådhus og kommune",
+      "fr": "Mairie"
+    }
+  },
+  {
+    "key": "courthouse",
+    "parent": "public_sector",
+    "names": {
+      "en": "Court",
+      "sv": "Domstol",
+      "fi": "Tuomioistuin",
+      "nb": "Domstol",
+      "fr": "Tribunal"
+    }
+  },
+  {
+    "key": "police",
+    "parent": "public_sector",
+    "names": {
+      "en": "Police",
+      "sv": "Polis",
+      "fi": "Poliisi",
+      "nb": "Politi",
+      "fr": "Police et gendarmerie"
+    }
+  },
+  {
+    "key": "fire_station",
+    "parent": "public_sector",
+    "names": {
+      "en": "Fire and rescue station",
+      "sv": "Räddningstjänst",
+      "fi": "Paloasema",
+      "nb": "Brannstasjon",
+      "fr": "Caserne de pompiers"
+    }
+  },
+  {
+    "key": "military",
+    "parent": "public_sector",
+    "names": {
+      "en": "Military site",
+      "sv": "Militär anläggning",
+      "fi": "Sotilasalue",
+      "nb": "Militæranlegg",
+      "fr": "Site militaire"
+    }
+  },
+  {
+    "key": "public_facility",
+    "parent": "public_sector",
+    "names": {
+      "en": "Public facility",
+      "sv": "Allmän anläggning",
+      "fi": "Julkinen tila",
+      "nb": "Offentlig anlegg",
+      "fr": "Lieu public"
+    }
+  },
+  {
+    "key": "community_centre",
+    "parent": "public_sector",
+    "names": {
+      "en": "Community centre",
+      "sv": "Föreningsgård och samlingslokal",
+      "fi": "Asukas- ja seurantalo",
+      "nb": "Samfunnshus og grendehus",
+      "fr": "Maison de quartier"
+    }
+  },
+  {
+    "key": "charity",
+    "parent": "public_sector",
+    "names": {
+      "en": "Charity",
+      "sv": "Välgörenhetsorganisation",
+      "fi": "Hyväntekeväisyysjärjestö",
+      "nb": "Veldedig organisasjon",
+      "fr": "Association caritative"
+    }
+  },
+  {
+    "key": "association",
+    "parent": "public_sector",
+    "names": {
+      "en": "Association and organisation",
+      "sv": "Förening och organisation",
+      "fi": "Yhdistys ja järjestö",
+      "nb": "Forening og organisasjon",
+      "fr": "Association et organisation"
+    }
+  },
+  {
+    "key": "trade_union",
+    "parent": "public_sector",
+    "names": {
+      "en": "Trade union",
+      "sv": "Fackförening",
+      "fi": "Ammattiliitto",
+      "nb": "Fagforening",
+      "fr": "Syndicat"
+    }
+  },
+  {
+    "key": "other",
+    "parent": null,
+    "names": {
+      "en": "Other",
+      "sv": "Övrigt",
+      "fi": "Muu",
+      "nb": "Annet",
+      "fr": "Autre"
+    }
+  }
+]

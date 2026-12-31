@@ -11,7 +11,7 @@ down in the spec.
 2. `autobuild/kit/design-brief.md`: part B ("For each track of your part…") and "Quality bar".
 3. One example spec of the same kind, for the shape and the level of detail:
    `git show origin/claude/youthful-faraday-hk8jed:autobuild/specs/TIMPK/SPEC.md` (a pure
-   package that starts on `main` as it is), and `autobuild/specs/T02A/SPEC.md`.
+   package that starts on `main` as it is), and `autobuild/archive/T02A/SPEC.md`.
 4. `autobuild/CHAIN.md`: "What never happens", "Rules that keep parallel tracks from colliding",
    "A track session, step by step", "A track is finished when", "No new UI until the owner's
    mockups", "Fable reviews wait for the owner". `autobuild/CHAIN_E.md` in full (the chain that

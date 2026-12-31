@@ -166,6 +166,12 @@ describe('the inbox types of the CRM template', () => {
       ['000000036207', 'sent_at', 'dateTime'],
       ['000000036208', 'kind', 'choice'],
       ['000000036209', 'email_subject', 'text'],
+      // The customer's pictures and files (TINB2S08b), an optional key of the inbox's binding.
+      ['000000036215', 'attachments', 'attachment'],
+      // The WhatsApp template fields (TINB2S07), optional keys of the inbox's binding.
+      ['000000036216', 'template_name', 'text'],
+      ['000000036217', 'template_language', 'text'],
+      ['000000036218', 'template_params', 'longText'],
     ]);
     expect(fieldsOf(`${P}000000036003`)).toEqual([
       ['000000036301', 'name', 'text'],
@@ -176,6 +182,18 @@ describe('the inbox types of the CRM template', () => {
       ['000000036306', 'last_message_preview', 'text'],
       ['000000036307', 'last_channel', 'choice'],
       ['000000036308', 'assignee', 'user'],
+      // TINB4S01: the qualification fields (crm-leads-upgrade.test.ts proves their upgrade).
+      ['000000036309', 'address', 'text'],
+      ['000000036310', 'service', 'text'],
+      ['000000036311', 'urgency', 'choice'],
+      ['000000036312', 'budget', 'money'],
+      ['000000036313', 'score', 'number'],
+      ['000000036314', 'qualified', 'boolean'],
+      ['000000036315', 'status', 'choice'],
+      ['000000036316', 'reasons', 'longText'],
+      ['000000036317', 'missing', 'longText'],
+      ['000000036318', 'assessed_at', 'dateTime'],
+      ['000000036319', 'merged_into', 'reference'],
     ]);
     const byId = (id: string) => full.objects.find((o) => o.id === `${P}${id}`)?.body;
     expect(byId('000000036201')).toMatchObject({

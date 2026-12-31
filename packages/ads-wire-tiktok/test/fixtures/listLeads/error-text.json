@@ -1,0 +1,37 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739053563877378",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The page: an error may be \"an error message in the returned CSV file\". Its text is not given."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "formId": "7400000000000000001",
+    "from": "2026-12-01T00:00:00.000Z",
+    "cursor": "file:us:7700000000000000001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/csv"
+    },
+    "bodyText": "file not exist\n"
+  },
+  "error": {
+    "class": "unknown",
+    "code": "answer_incomplete",
+    "message": "The answer of TikTok lacks lead id",
+    "retryAfterMs": null,
+    "field": "lead id",
+    "outcome": "unknown"
+  }
+}

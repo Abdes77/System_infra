@@ -6,6 +6,7 @@ import { expect } from 'vitest';
 import type { TestApp } from '../../src/testing.ts';
 import { cookieOf } from '../contract/support.ts';
 import type { Workspace } from '../procedures/support.ts';
+import { supportStaffMember } from '../support/staff-member.ts';
 
 /** A support hand-off as `support.start` writes it; redeemed into a support session's cookie. */
 export async function supportSession(
@@ -14,6 +15,7 @@ export async function supportSession(
   workspace: Workspace,
 ): Promise<{ cookie: string }> {
   const token = randomBytes(32).toString('hex');
+  const staffId = await supportStaffMember();
   await withConn('admin', 'platform', (c) =>
     c.query(
       `insert into platform.handoffs
@@ -24,7 +26,7 @@ export async function supportSession(
         createHash('sha256').update(token).digest('hex'),
         userId,
         workspace.tenantId,
-        newId(),
+        staffId,
       ],
     ),
   );

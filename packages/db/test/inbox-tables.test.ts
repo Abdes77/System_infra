@@ -24,7 +24,14 @@ const TABLES = [
   'inbox_lead_state',
   // TINB3's table of AI turns (migration 3621): also keyed by tenant, without a foreign key.
   'inbox_ai_turns',
+  // TINB4's assessments and merge suggestions (migration 3630): the same.
+  'inbox_lead_assessments',
+  'inbox_merge_suggestions',
+  // TINB4's record of whom a member confirmed as one person (migration 3632): the same.
+  'inbox_identity_confirmations',
 ];
+/** The inbox tables of later tracks (TINB2S01, migrations 3610 and 3611), held to the same keys. */
+const LATER_TABLES = ['inbox_widget_sessions', 'inbox_wa_templates'];
 
 /** The factory's valid row of `table` for `tenant`, with `over` set on it. */
 const rowOf = (table: string, tenant: string, over: JsonObject = {}): JsonObject => {
@@ -364,6 +371,7 @@ describe('the unique indexes of the inbox tables', () => {
         inbox_messages_state_idx: 'btree (tenant_id, state, updated_at)',
         inbox_messages_conversation_idx: 'btree (tenant_id, conversation_id, created_at)',
         inbox_identity_keys_value_idx: 'btree (tenant_id, kind, value)',
+        inbox_identity_keys_lead_idx: 'btree (tenant_id, lead_id) WHERE (lead_id IS NOT NULL)',
         inbox_lead_state_recent_idx: 'btree (tenant_id, last_message_at DESC)',
       });
       // Every primary key starts with tenant_id; no table has a foreign key.
@@ -383,7 +391,7 @@ describe('the unique indexes of the inbox tables', () => {
       expect(
         keys.map((k) => k.table),
         id,
-      ).toEqual([...TABLES].sort());
+      ).toEqual([...TABLES, ...LATER_TABLES].sort());
       for (const k of keys) {
         expect({ key: k.key, fks: k.fks }, `${id}: ${k.table}`).toEqual({
           key: 'tenant_id',
@@ -445,7 +453,14 @@ describe('isolation of the inbox tables', () => {
 // ---------- platform.inbox_routes and platform_api.inbox_route_* ----------
 
 const RUN = newId().replaceAll('-', '').slice(-10);
-const NAMES = ['inbox_route_claim', 'inbox_route_find', 'inbox_route_release', 'inbox_routes_of'];
+/** The four of 3600 and `inbox_route_release_channel` of 3610 (TINB2S15a), held to the same rules. */
+const NAMES = [
+  'inbox_route_claim',
+  'inbox_route_find',
+  'inbox_route_release',
+  'inbox_route_release_channel',
+  'inbox_routes_of',
+];
 const pa = (role: DbRole = 'client') => platformApi(role);
 const sql = (text: string, params: unknown[] = [], role: DbRole = 'migrator') =>
   withConn(role, 'platform', (c) => c.query(text, params));

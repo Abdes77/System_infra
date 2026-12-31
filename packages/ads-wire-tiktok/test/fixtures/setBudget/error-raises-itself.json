@@ -1,0 +1,59 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1843312876001282",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "With AUTO_BUDGET_INCREASE budget is only \"your initial campaign budget\": TikTok raises it by itself."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "kind": "campaign",
+    "id": "7300000000000000001",
+    "dailyMinor": 2550
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000003",
+      "data": {
+        "advertiser_id": "7000000000000000001",
+        "budget": 25.5,
+        "budget_mode": "BUDGET_MODE_DYNAMIC_DAILY_BUDGET",
+        "budget_optimize_on": true,
+        "campaign_id": "7300000000000000001",
+        "campaign_name": "Winter [mk1234567890]",
+        "campaign_type": "REGULAR_CAMPAIGN",
+        "create_time": "2026-12-20 09:00:00",
+        "modify_time": "2026-12-22 15:00:01",
+        "objective_type": "WEB_CONVERSIONS",
+        "sales_destination": "WEBSITE",
+        "operation_status": "ENABLE",
+        "secondary_status": "CAMPAIGN_STATUS_ENABLE",
+        "smart_plus_adgroup_mode": "MULTIPLE",
+        "budget_auto_adjust_strategy": "AUTO_BUDGET_INCREASE",
+        "current_budget": 30.6
+      }
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "answer_differs",
+    "message": "TikTok answers for campaign_id 7300000000000000001 with another budget_auto_adjust_strategy than asked",
+    "retryAfterMs": null,
+    "field": "budget_auto_adjust_strategy",
+    "outcome": "unknown"
+  }
+}

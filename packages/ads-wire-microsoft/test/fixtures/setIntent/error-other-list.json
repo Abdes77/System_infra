@@ -1,0 +1,31 @@
+{
+  "operation": "setIntent",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/updatecampaigncriterions?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "This operation answers with NestedPartialErrors: another list proves nothing. A rule of this package, no shape of Microsoft's.",
+  "input": {
+    "campaignId": "9000000301",
+    "criterionId": "9000001050"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "PartialErrors": []
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "unknown",
+      "code": "unreadable",
+      "retryAfterMs": null,
+      "field": "NestedPartialErrors",
+      "outcome": "unknown"
+    }
+  }
+}

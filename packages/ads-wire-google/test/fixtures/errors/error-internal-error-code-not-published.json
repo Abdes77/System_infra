@@ -1,0 +1,48 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The group wins over the status 400, so the outcome is `unknown`, the careful reading. The code and its text are in the definition. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": null,
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00042"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "internalError": "ERROR_CODE_NOT_PUBLISHED"
+              },
+              "message": "The intended error code doesn't exist in specified API version. It will be released in a future API version.",
+              "details": {
+                "unpublishedErrorCode": "EXAMPLE_NEW_CODE"
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00042"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "transient",
+      "code": "internalError.ERROR_CODE_NOT_PUBLISHED",
+      "message": "The intended error code doesn't exist in specified API version. It will be released in a future API version.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

@@ -1,0 +1,1939 @@
+[
+  {
+    "name": "auth: 105, one name and one number",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adapifaultdetail?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "AdApiFaultDetail",
+        "Errors": [
+          {
+            "Code": 105,
+            "Detail": null,
+            "ErrorCode": "InvalidCredentials",
+            "Message": "Authentication failed."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "auth",
+      "code": "105",
+      "message": "Authentication failed.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "auth: 122",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adapifaultdetail?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "AdApiFaultDetail",
+        "Errors": [
+          {
+            "Code": 122,
+            "Detail": null,
+            "ErrorCode": "PersonalIdentityNotAvailable",
+            "Message": "Sign in with a work account."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "auth",
+      "code": "122",
+      "message": "Sign in with a work account.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "permission: 106",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adapifaultdetail?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "AdApiFaultDetail",
+        "Errors": [
+          {
+            "Code": 106,
+            "Detail": null,
+            "ErrorCode": "UserIsNotAuthorized",
+            "Message": "The user is not authorized to perform this action."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "permission",
+      "code": "106",
+      "message": "The user is not authorized to perform this action.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "permission: 1001 of Customer Management, no name",
+    "page": "https://learn.microsoft.com/en-us/advertising/customer-management-service/apifault?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFault",
+        "OperationErrors": [
+          {
+            "Code": 1001,
+            "Details": null,
+            "Message": "The user is not authorized to perform this action."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "permission",
+      "code": "1001",
+      "message": "The user is not authorized to perform this action.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "permission: any name that ends in NotEnabledForCustomer",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [],
+        "OperationErrors": [
+          {
+            "Code": 2947,
+            "Details": null,
+            "ErrorCode": "CampaignServiceDayTimePilotNotEnabledForCustomer",
+            "Message": "The customer is not in Pilot to use DayTime Targets."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "permission",
+      "code": "2947",
+      "message": "The customer is not in Pilot to use DayTime Targets.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "permission: 5613, although it lies in 5600 to 5627",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [
+          {
+            "Index": 0,
+            "Code": 5613,
+            "ErrorCode": "OfflineConversionPilotNotEnabledForCustomer",
+            "Message": "The customer is not enabled for the offline conversion feature.",
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "BatchError"
+          }
+        ],
+        "OperationErrors": []
+      }
+    },
+    "error": {
+      "class": "permission",
+      "code": "5613",
+      "message": "The customer is not enabled for the offline conversion feature.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "rate: 117 waits 60 seconds",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/services-protocol?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "AdApiFaultDetail",
+        "Errors": [
+          {
+            "Code": 117,
+            "Detail": null,
+            "ErrorCode": "CallRateExceeded",
+            "Message": "You have exceeded the number of calls that you are allowed to make in a minute."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "rate",
+      "code": "117",
+      "message": "You have exceeded the number of calls that you are allowed to make in a minute.",
+      "retryAfterMs": 60000,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "rate: 117 with retry-after 30",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/services-protocol?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "No page names a header with a waiting time; one that comes is used. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001",
+        "retry-after": "30"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "AdApiFaultDetail",
+        "Errors": [
+          {
+            "Code": 117,
+            "Detail": null,
+            "ErrorCode": "CallRateExceeded",
+            "Message": "You have exceeded the number of calls that you are allowed to make in a minute."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "rate",
+      "code": "117",
+      "message": "You have exceeded the number of calls that you are allowed to make in a minute.",
+      "retryAfterMs": 30000,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "rate: retry-after over an hour counts as none",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/services-protocol?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "No page names a header with a waiting time. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001",
+        "retry-after": "3601"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "AdApiFaultDetail",
+        "Errors": [
+          {
+            "Code": 117,
+            "Detail": null,
+            "ErrorCode": "CallRateExceeded",
+            "Message": "You have exceeded the number of calls that you are allowed to make in a minute."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "rate",
+      "code": "117",
+      "message": "You have exceeded the number of calls that you are allowed to make in a minute.",
+      "retryAfterMs": 60000,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "rate: retry-after as a date counts as none",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/services-protocol?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "No page names a header with a waiting time. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001",
+        "retry-after": "Mon, 04 Jan 2027 15:01:00 GMT"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "AdApiFaultDetail",
+        "Errors": [
+          {
+            "Code": 117,
+            "Detail": null,
+            "ErrorCode": "CallRateExceeded",
+            "Message": "You have exceeded the number of calls that you are allowed to make in a minute."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "rate",
+      "code": "117",
+      "message": "You have exceeded the number of calls that you are allowed to make in a minute.",
+      "retryAfterMs": 60000,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "rate: 207 with its name",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [],
+        "OperationErrors": [
+          {
+            "Code": 207,
+            "Details": null,
+            "ErrorCode": "ConcurrentRequestOverLimit",
+            "Message": "You have already reached the maximum number of concurrent report requests."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "rate",
+      "code": "207",
+      "message": "You have already reached the maximum number of concurrent report requests.",
+      "retryAfterMs": 60000,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "invalid: 207 without a name is an address line",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFault",
+        "OperationErrors": [
+          {
+            "Code": 207,
+            "Details": null,
+            "Message": "The Address Line3 property is invalid."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "invalid",
+      "code": "207",
+      "message": "The Address Line3 property is invalid.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "invalid: 205 without a name is an address line",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFault",
+        "OperationErrors": [
+          {
+            "Code": 205,
+            "Details": null,
+            "Message": "The Address Line1 property is invalid."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "invalid",
+      "code": "205",
+      "message": "The Address Line1 property is invalid.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "policy: 1042",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [],
+        "OperationErrors": [
+          {
+            "Code": 1042,
+            "Details": null,
+            "ErrorCode": "CampaignServiceEditorialValidationError",
+            "Message": "The specified entity did not pass editorial validation."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "policy",
+      "code": "1042",
+      "message": "The specified entity did not pass editorial validation.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "policy: the name without a number",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/campaign?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The campaign page names it, the error page has no number for it. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [],
+        "OperationErrors": [
+          {
+            "Code": null,
+            "Details": null,
+            "ErrorCode": "PoliticalCampaignsAreNotSupported",
+            "Message": "Political campaigns are not supported."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "policy",
+      "code": "PoliticalCampaignsAreNotSupported",
+      "message": "Political campaigns are not supported.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "billing: 1143",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFault",
+        "OperationErrors": [
+          {
+            "Code": 1143,
+            "Details": null,
+            "Message": "The payment option should be set for this account."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "billing",
+      "code": "1143",
+      "message": "The payment option should be set for this account.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "billing: 2204",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFault",
+        "OperationErrors": [
+          {
+            "Code": 2204,
+            "Details": null,
+            "Message": "Billing of the balance amount in the account failed."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "billing",
+      "code": "2204",
+      "message": "Billing of the balance amount in the account failed.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "notFound: 1100",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [
+          {
+            "Index": 0,
+            "Code": 1100,
+            "ErrorCode": "CampaignServiceInvalidCampaignId",
+            "Message": "The campaign identifier is not valid.",
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "BatchError"
+          }
+        ],
+        "OperationErrors": null
+      }
+    },
+    "error": {
+      "class": "notFound",
+      "code": "1100",
+      "message": "The campaign identifier is not valid.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "conflict: 1115",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [
+          {
+            "Index": 0,
+            "Code": 1115,
+            "ErrorCode": "CampaignServiceCannotCreateDuplicateCampaign",
+            "Message": "An attempt was made to create a duplicate of a campaign that already exists.",
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "BatchError"
+          }
+        ],
+        "OperationErrors": []
+      }
+    },
+    "error": {
+      "class": "conflict",
+      "code": "1115",
+      "message": "An attempt was made to create a duplicate of a campaign that already exists.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "conflict: 1410 without its name",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFault",
+        "OperationErrors": [
+          {
+            "Code": 1410,
+            "Details": null,
+            "Message": "An invitation to manage the specified client account has already been sent."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "conflict",
+      "code": "1410",
+      "message": "An invitation to manage the specified client account has already been sent.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "invalid: 1410 with its name",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [
+          {
+            "Index": 0,
+            "Code": 1410,
+            "ErrorCode": "CampaignServiceDuplicateMetroAreaLocationTarget",
+            "Message": "The metro area target is a duplicate.",
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "BatchError"
+          }
+        ],
+        "OperationErrors": []
+      }
+    },
+    "error": {
+      "class": "invalid",
+      "code": "1410",
+      "message": "The metro area target is a duplicate.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "invalid: 1102",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [],
+        "OperationErrors": [
+          {
+            "Code": 1102,
+            "Details": null,
+            "ErrorCode": "CampaignServiceInvalidAccountId",
+            "Message": "The account identifier is not valid."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "invalid",
+      "code": "1102",
+      "message": "The account identifier is not valid.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "invalid: 1117, a limit on the number of objects",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [
+          {
+            "Index": 0,
+            "Code": 1117,
+            "ErrorCode": "CampaignServiceMaximumCampaignsReached",
+            "Message": "No more campaigns can be added to the specified account.",
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "BatchError"
+          }
+        ],
+        "OperationErrors": []
+      }
+    },
+    "error": {
+      "class": "invalid",
+      "code": "1117",
+      "message": "No more campaigns can be added to the specified account.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "transient: code 0",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "AdApiFaultDetail",
+        "Errors": [
+          {
+            "Code": 0,
+            "Detail": null,
+            "ErrorCode": "InternalError",
+            "Message": "An unidentified error has occurred."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "transient",
+      "code": "0",
+      "message": "An unidentified error has occurred.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  },
+  {
+    "name": "transient: code 0 with status 400",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [],
+        "OperationErrors": [
+          {
+            "Code": 0,
+            "Details": null,
+            "ErrorCode": "InternalError",
+            "Message": "An unidentified error has occurred."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "transient",
+      "code": "0",
+      "message": "An unidentified error has occurred.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  },
+  {
+    "name": "transient: 5612, although it lies in 5600 to 5627",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [
+          {
+            "Index": 0,
+            "Code": 5612,
+            "ErrorCode": "OfflineConversionsApplyFailed",
+            "Message": "Failed to send offline conversions to internal server.",
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "BatchError"
+          }
+        ],
+        "OperationErrors": []
+      }
+    },
+    "error": {
+      "class": "transient",
+      "code": "5612",
+      "message": "Failed to send offline conversions to internal server.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  },
+  {
+    "name": "a name without a number",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adapifaultdetail?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The template has both members; where the number is missing the name is the code. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "AdApiFaultDetail",
+        "Errors": [
+          {
+            "Detail": null,
+            "ErrorCode": "CallRateExceeded",
+            "Message": "You have exceeded the number of calls that you are allowed to make in a minute."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "rate",
+      "code": "CallRateExceeded",
+      "message": "You have exceeded the number of calls that you are allowed to make in a minute.",
+      "retryAfterMs": 60000,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "500 with a known code takes its class",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/handle-service-errors-exceptions?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [],
+        "OperationErrors": [
+          {
+            "Code": 1201,
+            "Details": null,
+            "ErrorCode": "CampaignServiceInvalidAdGroupId",
+            "Message": "The ad group ID is not valid."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "notFound",
+      "code": "1201",
+      "message": "The ad group ID is not valid.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "500 with an unknown code is transient",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/handle-service-errors-exceptions?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The code is invented. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [],
+        "OperationErrors": [
+          {
+            "Code": 999999,
+            "Details": null,
+            "ErrorCode": "CampaignServiceSomethingNew",
+            "Message": "Something new."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "transient",
+      "code": "999999",
+      "message": "Something new.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  },
+  {
+    "name": "400 with an unlisted code is invalid",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/handle-service-errors-exceptions?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The code is invented. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [],
+        "OperationErrors": [
+          {
+            "Code": 999999,
+            "Details": null,
+            "ErrorCode": "CampaignServiceSomethingNew",
+            "Message": "Something new."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "invalid",
+      "code": "999999",
+      "message": "Something new.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "the fault inside ApplicationFault",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/php-sdk-migration-soap-to-rest?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "Only the example of this guide has the wrapper; the pages of the faults and msads 13.0.31 have the bare object. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "ApplicationFault": {
+          "TrackingId": "00000000-0000-4000-8000-000000000001",
+          "Type": "AdApiFaultDetail",
+          "Errors": [
+            {
+              "Code": 109,
+              "Detail": null,
+              "ErrorCode": "AuthenticationTokenExpired",
+              "Message": "Authentication token expired. Please renew it or obtain a new token."
+            }
+          ]
+        }
+      }
+    },
+    "error": {
+      "class": "auth",
+      "code": "109",
+      "message": "Authentication token expired. Please renew it or obtain a new token.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "AdCenterAuthenticationFault has no list",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adapifaultdetail?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "Known from msads 13.0.31 only (openapi_client/models/campaign/application_fault.py). The class is our reading of the kind's name.",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "AdCenterAuthenticationFault",
+        "ErrorCode": "InvalidSecurityTicket",
+        "ErrorMessage": "The security ticket is not valid."
+      }
+    },
+    "error": {
+      "class": "auth",
+      "code": "InvalidSecurityTicket",
+      "message": "The security ticket is not valid.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "AdCenterAuthorizationFault has no list and no code",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adapifaultdetail?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "Known from msads 13.0.31 only (openapi_client/models/campaign/application_fault.py). The class is our reading of the kind's name.",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "AdCenterAuthorizationFault",
+        "ErrorMessage": "You have no right to this account."
+      }
+    },
+    "error": {
+      "class": "permission",
+      "code": "AdCenterAuthorizationFault",
+      "message": "You have no right to this account.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "AdCenterSystemFault is transient",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adapifaultdetail?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "Known from msads 13.0.31 only (openapi_client/models/campaign/application_fault.py). The class is our reading of the kind's name.",
+    "response": {
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "AdCenterSystemFault",
+        "ErrorMessage": "The system failed."
+      }
+    },
+    "error": {
+      "class": "transient",
+      "code": "AdCenterSystemFault",
+      "message": "The system failed.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  },
+  {
+    "name": "401 decides over the code in the body",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/handle-service-errors-exceptions?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 401,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [],
+        "OperationErrors": [
+          {
+            "Code": 1102,
+            "Details": null,
+            "ErrorCode": "CampaignServiceInvalidAccountId",
+            "Message": "The account identifier is not valid."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "auth",
+      "code": "1102",
+      "message": "The account identifier is not valid.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "403 decides over the code in the body",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/handle-service-errors-exceptions?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "No waiting time: that belongs to the class rate alone. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 403,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "AdApiFaultDetail",
+        "Errors": [
+          {
+            "Code": 117,
+            "Detail": null,
+            "ErrorCode": "CallRateExceeded",
+            "Message": "You have exceeded the number of calls that you are allowed to make in a minute."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "permission",
+      "code": "117",
+      "message": "You have exceeded the number of calls that you are allowed to make in a minute.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "429 decides over the code in the body",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/handle-service-errors-exceptions?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 429,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [],
+        "OperationErrors": [
+          {
+            "Code": 1102,
+            "Details": null,
+            "ErrorCode": "CampaignServiceInvalidAccountId",
+            "Message": "The account identifier is not valid."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "rate",
+      "code": "1102",
+      "message": "The account identifier is not valid.",
+      "retryAfterMs": 60000,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "401 without a body",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/handle-service-errors-exceptions?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "No page shows the body of an answer that never reached the service: the status alone decides.",
+    "response": {
+      "status": 401,
+      "headers": {},
+      "text": ""
+    },
+    "error": {
+      "class": "auth",
+      "code": "http_401",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "429 without a body, with retry-after 5",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/handle-service-errors-exceptions?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "No page shows the body of an answer that never reached the service: the status alone decides.",
+    "response": {
+      "status": 429,
+      "headers": {
+        "retry-after": "5"
+      },
+      "text": ""
+    },
+    "error": {
+      "class": "rate",
+      "code": "http_429",
+      "retryAfterMs": 5000,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "404 that cannot be read",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/handle-service-errors-exceptions?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "No page shows the body of an answer that never reached the service: the status alone decides. A page that is not there says nothing about the object.",
+    "response": {
+      "status": 404,
+      "headers": {
+        "content-type": "text/html"
+      },
+      "text": "<html><body>Not Found</body></html>"
+    },
+    "error": {
+      "class": "unknown",
+      "code": "http_404",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  },
+  {
+    "name": "408 that cannot be read",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/handle-service-errors-exceptions?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "No page shows the body of an answer that never reached the service: the status alone decides.",
+    "response": {
+      "status": 408,
+      "headers": {},
+      "text": ""
+    },
+    "error": {
+      "class": "transient",
+      "code": "http_408",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  },
+  {
+    "name": "503 that cannot be read",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/handle-service-errors-exceptions?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "No page shows the body of an answer that never reached the service: the status alone decides.",
+    "response": {
+      "status": 503,
+      "headers": {
+        "content-type": "text/html"
+      },
+      "text": "<html><body>Service Unavailable</body></html>"
+    },
+    "error": {
+      "class": "transient",
+      "code": "http_503",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  },
+  {
+    "name": "500 with a cut body",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/handle-service-errors-exceptions?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "No page shows the body of an answer that never reached the service: the status alone decides.",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "text": "{\"TrackingId\":\"00000000-0000-4000-8000-000000000001\",\"Type\":\"AdApiFaultDetail\",\"Errors\":[{\"Code\":109"
+    },
+    "error": {
+      "class": "transient",
+      "code": "http_500",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  },
+  {
+    "name": "EditorialError names the text and the path",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/editorialerror?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [
+          {
+            "Index": 0,
+            "Code": 1042,
+            "ErrorCode": "CampaignServiceEditorialValidationError",
+            "Message": "The specified entity did not pass editorial validation.",
+            "Details": null,
+            "FieldPath": "FinalUrls[0]",
+            "ForwardCompatibilityMap": null,
+            "Type": "EditorialError",
+            "Appealable": null,
+            "PublisherCountry": "US",
+            "ReasonCode": 1,
+            "DisapprovedText": "BEST!!! REPAIRS",
+            "Location": "AdTitle"
+          }
+        ],
+        "OperationErrors": []
+      }
+    },
+    "error": {
+      "class": "policy",
+      "code": "1042",
+      "message": "The specified entity did not pass editorial validation.: BEST!!! REPAIRS",
+      "retryAfterMs": null,
+      "field": "FinalUrls[0]",
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "EditorialError without a path names the location",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/editorialerror?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [
+          {
+            "Index": 0,
+            "Code": 1042,
+            "ErrorCode": "CampaignServiceEditorialValidationError",
+            "Message": "The specified entity did not pass editorial validation.",
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "EditorialError",
+            "Appealable": null,
+            "PublisherCountry": "US",
+            "ReasonCode": 1,
+            "DisapprovedText": "BEST!!! REPAIRS",
+            "Location": "AdTitle"
+          }
+        ],
+        "OperationErrors": []
+      }
+    },
+    "error": {
+      "class": "policy",
+      "code": "1042",
+      "message": "The specified entity did not pass editorial validation.: BEST!!! REPAIRS",
+      "retryAfterMs": null,
+      "field": "AdTitle",
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "EditorialError is policy whatever its code",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/editorialerror?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The pairing with this code is invented. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 400,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [
+          {
+            "Index": 0,
+            "Code": 1102,
+            "ErrorCode": "CampaignServiceInvalidAccountId",
+            "Message": "Refused.",
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "EditorialError",
+            "Appealable": null,
+            "PublisherCountry": "US",
+            "ReasonCode": 1,
+            "DisapprovedText": null,
+            "Location": "AdDescription"
+          }
+        ],
+        "OperationErrors": []
+      }
+    },
+    "error": {
+      "class": "policy",
+      "code": "1102",
+      "message": "Refused.",
+      "retryAfterMs": null,
+      "field": "AdDescription",
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "EditorialErrors without a code",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/editorialapifaultdetail?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The template of this list has neither a code nor a message, so the message is ours. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "EditorialApiFaultDetail",
+        "BatchErrors": null,
+        "EditorialErrors": [
+          {
+            "Appealable": null,
+            "DisapprovedText": "BEST!!! REPAIRS",
+            "Location": "AdTitle",
+            "PublisherCountry": "US",
+            "ReasonCode": 1
+          }
+        ],
+        "OperationErrors": null
+      }
+    },
+    "error": {
+      "class": "policy",
+      "code": "1042",
+      "retryAfterMs": null,
+      "field": "AdTitle",
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "the first known code decides, not the first entry",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/apifaultdetail?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "999999 is invented. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [
+          {
+            "Index": 0,
+            "Code": 1115,
+            "ErrorCode": "CampaignServiceCannotCreateDuplicateCampaign",
+            "Message": "A duplicate.",
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "BatchError"
+          }
+        ],
+        "OperationErrors": [
+          {
+            "Code": 999999,
+            "Details": null,
+            "ErrorCode": "CampaignServiceSomethingNew",
+            "Message": "Something new."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "conflict",
+      "code": "1115",
+      "message": "A duplicate.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "of two known codes OperationErrors goes before BatchErrors",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/apifaultdetail?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The order is ours. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFaultDetail",
+        "BatchErrors": [
+          {
+            "Index": 0,
+            "Code": 1115,
+            "ErrorCode": "CampaignServiceCannotCreateDuplicateCampaign",
+            "Message": "A duplicate.",
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "BatchError"
+          }
+        ],
+        "OperationErrors": [
+          {
+            "Code": 106,
+            "Details": null,
+            "ErrorCode": "UserIsNotAuthorized",
+            "Message": "The user is not authorized to perform this action."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "permission",
+      "code": "106",
+      "message": "The user is not authorized to perform this action.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "a message over 1,000 characters is cut",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adapifaultdetail?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "AdApiFaultDetail",
+        "Errors": [
+          {
+            "Code": 1102,
+            "Detail": null,
+            "ErrorCode": "CampaignServiceInvalidAccountId",
+            "Message": "Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. "
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "invalid",
+      "code": "1102",
+      "message": "Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many words. Too many",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "a quoted token is cut out of the message",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adapifaultdetail?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The token is invented. Nothing takes its place. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 401,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "AdApiFaultDetail",
+        "Errors": [
+          {
+            "Code": 109,
+            "Detail": null,
+            "ErrorCode": "AuthenticationTokenExpired",
+            "Message": "The token \"Bearer EwInventedTokenPart0001AAAA.InventedTokenPart0002BBBBCCCCDDDDEEEE.InventedTokenPart0003FFFF\" has expired."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "auth",
+      "code": "109",
+      "message": "The token \"\" has expired.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "a token without the word Bearer is cut out too",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adapifaultdetail?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The token is invented. Nothing takes its place. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "AdApiFaultDetail",
+        "Errors": [
+          {
+            "Code": 105,
+            "Detail": null,
+            "ErrorCode": "InvalidCredentials",
+            "Message": "The token (EwInventedTokenPart0001AAAA.InventedTokenPart0002BBBBCCCCDDDDEEEE.InventedTokenPart0003FFFF) is not valid."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "auth",
+      "code": "105",
+      "message": "The token () is not valid.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "control characters are removed",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adapifaultdetail?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+    "response": {
+      "status": 500,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "AdApiFaultDetail",
+        "Errors": [
+          {
+            "Code": 1102,
+            "Detail": null,
+            "ErrorCode": "CampaignServiceInvalidAccountId",
+            "Message": "The account \u0000is\u0007 not valid.\r\n"
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "invalid",
+      "code": "1102",
+      "message": "The account is not valid.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "a fault behind status 200: ApplicationFault",
+    "page": "https://learn.microsoft.com/en-us/advertising/guides/php-sdk-migration-soap-to-rest?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "No page has a fault with a successful status. Should one come, it is one.",
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "ApplicationFault": {
+          "TrackingId": "00000000-0000-4000-8000-000000000001",
+          "Type": "ApiFault",
+          "OperationErrors": [
+            {
+              "Code": 1001,
+              "Details": null,
+              "Message": "The user is not authorized to perform this action."
+            }
+          ]
+        }
+      }
+    },
+    "error": {
+      "class": "permission",
+      "code": "1001",
+      "message": "The user is not authorized to perform this action.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "a fault behind status 200: OperationErrors",
+    "page": "https://learn.microsoft.com/en-us/advertising/customer-management-service/apifault?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "No page has a fault with a successful status. Should one come, it is one.",
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "ApiFault",
+        "OperationErrors": [
+          {
+            "Code": 1001,
+            "Details": null,
+            "Message": "The user is not authorized to perform this action."
+          }
+        ]
+      }
+    },
+    "error": {
+      "class": "permission",
+      "code": "1001",
+      "message": "The user is not authorized to perform this action.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "a fault behind status 200: the Type alone",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adapifaultdetail?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "No page has a fault with a successful status. Known from msads 13.0.31 only (openapi_client/models/campaign/application_fault.py). The class is our reading of the kind's name.",
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "TrackingId": "00000000-0000-4000-8000-000000000001",
+        "Type": "AdCenterAuthorizationFault",
+        "ErrorMessage": "You have no right to this account."
+      }
+    },
+    "error": {
+      "class": "permission",
+      "code": "AdCenterAuthorizationFault",
+      "message": "You have no right to this account.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  },
+  {
+    "name": "no fault: a readable answer",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getcampaignsbyaccountid?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "Campaigns": []
+      }
+    },
+    "error": null
+  },
+  {
+    "name": "no fault: partial errors are not read here",
+    "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getcampaignsbyids?view=bingads-13",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "response": {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "trackingid": "00000000-0000-4000-8000-000000000001"
+      },
+      "json": {
+        "Campaigns": [null],
+        "PartialErrors": [
+          {
+            "Index": 0,
+            "Code": 1100,
+            "ErrorCode": "CampaignServiceInvalidCampaignId",
+            "Message": "The campaign identifier is not valid.",
+            "Details": null,
+            "FieldPath": null,
+            "ForwardCompatibilityMap": null,
+            "Type": "BatchError"
+          }
+        ]
+      }
+    },
+    "error": null
+  }
+]

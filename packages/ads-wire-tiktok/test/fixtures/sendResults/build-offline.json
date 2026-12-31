@@ -1,0 +1,107 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1771101303285761",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": ""
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "conversionId": "offline:7500000000000000101",
+    "results": [
+      {
+        "key": "evt10000000000000000000000000000",
+        "kind": "won",
+        "at": "2026-12-21T10:15:30.500Z",
+        "valueMinor": 1250050,
+        "currency": "USD",
+        "clickIds": {},
+        "platformLeadId": "7300000000000000001",
+        "email": " ALICE_abc@gmail.com ",
+        "phone": "(+1)2133734253",
+        "consent": "granted"
+      },
+      {
+        "key": "evt20000000000000000000000000000",
+        "kind": "won",
+        "at": "2026-12-21T10:15:30.500Z",
+        "valueMinor": 1250050,
+        "currency": "USD",
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": null,
+        "phone": "(+1)2133734253",
+        "consent": "granted"
+      },
+      {
+        "key": "evt30000000000000000000000000000",
+        "kind": "won",
+        "at": "2026-12-21T10:15:30.500Z",
+        "valueMinor": null,
+        "currency": "USD",
+        "clickIds": {},
+        "platformLeadId": "7300000000000000003",
+        "email": " ALICE_abc@gmail.com ",
+        "phone": "070-123 45 67",
+        "consent": "granted"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/event/track/",
+    "headers": {
+      "Access-Token": "{{secret:oauthAccessToken}}",
+      "Content-Type": "application/json"
+    },
+    "secrets": ["oauthAccessToken"],
+    "body": {
+      "event_source": "offline",
+      "event_source_id": "7500000000000000101",
+      "data": [
+        {
+          "event": "Purchase",
+          "event_time": 1797848130,
+          "event_id": "evt10000000000000000000000000000",
+          "user": {
+            "email": "848a771458438fc2ec420560d769fb9b9b86851ee338ec56517baabd79d3bb4f",
+            "phone": "9f7ec22d72092cd3c0b58726ed9c2d91b92e51a3f29837508fb2948bb22dd2fd"
+          },
+          "properties": {
+            "currency": "USD",
+            "value": 12500.5
+          }
+        },
+        {
+          "event": "Purchase",
+          "event_time": 1797848130,
+          "event_id": "evt20000000000000000000000000000",
+          "user": {
+            "phone": "9f7ec22d72092cd3c0b58726ed9c2d91b92e51a3f29837508fb2948bb22dd2fd"
+          },
+          "properties": {
+            "currency": "USD",
+            "value": 12500.5
+          }
+        },
+        {
+          "event": "Purchase",
+          "event_time": 1797848130,
+          "event_id": "evt30000000000000000000000000000",
+          "user": {
+            "email": "848a771458438fc2ec420560d769fb9b9b86851ee338ec56517baabd79d3bb4f"
+          }
+        }
+      ]
+    }
+  },
+  "account": null
+}

@@ -1,0 +1,75 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739939106470913",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "A page whose rows are all dropped still leads to the next one."
+  },
+  "ctx": {
+    "accountId": "7100000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "marker": "mk12345678",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "page_info": {
+          "page": 1,
+          "page_size": 50,
+          "total_number": 51,
+          "total_page": 2
+        },
+        "advertiser_account_list": [
+          {
+            "advertiser_type": "AUCTION",
+            "frozen_balance": 0,
+            "grant_balance": 0,
+            "account_open_days": 3,
+            "valid_cash_balance": 0,
+            "company": "MARKED-FIRM",
+            "advertiser_id": "7000000000000000009",
+            "latest_recharge_time": null,
+            "cash_balance": 0,
+            "timezone": "America/New_York",
+            "balance_reminder": false,
+            "create_time": "2026-12-19 02:15:32",
+            "first_recharge_amount": 0,
+            "contact_name": "MARKED-PERSON",
+            "account_balance": 0,
+            "valid_grant_balance": 0,
+            "recharge_amount": 0,
+            "valid_account_balance": 0,
+            "contact_email": "MARKED-MAIL",
+            "recharge_count": 0,
+            "currency": "USD",
+            "advertiser_status": "SHOW_ACCOUNT_STATUS_APPROVED",
+            "tax": 0,
+            "advertiser_name": "Harbor Gym [mk123456789]",
+            "budget_mode": "UNLIMITED",
+            "budget": 0,
+            "budget_cost": 0
+          }
+        ]
+      }
+    }
+  },
+  "value": {
+    "items": [],
+    "nextCursor": "accounts:2"
+  }
+}

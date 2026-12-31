@@ -33,6 +33,14 @@ export interface ScheduleSlot {
 
 /** The booking statuses that hold time. */
 export const BUSY_STATUSES = ['held', 'confirmed'] as const;
+/**
+ * How the events of the outside calendar block time (`busyIntervals`): a tentative event is busy,
+ * an all-day one is what it is marked as.
+ */
+export const CALENDAR_EVENT_RULES = {
+  'scheduling.tentative_events': 'busy',
+  'scheduling.all_day_events': 'as_marked',
+} as const satisfies Partial<SchedulingValues>;
 /** The page size of the busy read (the store's `LIST_LIMIT_MAX`). */
 const PAGE = 200;
 
@@ -58,8 +66,7 @@ export function scheduleRulesOf(settings: Pick<ScheduleSettings, 'rules'>): Slot
     'scheduling.max_meetings_per_day': rules.maxPerDay,
     'scheduling.arrival_window_minutes': null,
     'scheduling.travel_rules': [],
-    'scheduling.tentative_events': 'busy',
-    'scheduling.all_day_events': 'as_marked',
+    ...CALENDAR_EVENT_RULES,
   };
   return slotRules(values, { zip: null });
 }
@@ -104,7 +111,7 @@ export async function busyBookings(
 
 /** A booking's span, or null when its times are missing or not times. */
 export function bookingSpan(
-  row: RecordRow,
+  row: Pick<RecordRow, 'values'>,
   bindings: ScheduleBindings,
 ): { start: Date; end: Date } | null {
   const f = bindings.schedule_booking.fields;
@@ -114,18 +121,23 @@ export function bookingSpan(
   return { start, end };
 }
 
-/** What `freeSlots` and `findSlot` of `@erp/scheduling` need: the rules and the busy spans. */
+/**
+ * What `freeSlots` and `findSlot` of `@erp/scheduling` need: the rules and the busy spans, the
+ * bookings' and those of the outside calendar (`readCalendarBusy` of calendars/busy.ts). The
+ * calendar's are required, so no caller can leave them out unnoticed.
+ */
 export async function scheduleSearch(input: {
   store: RecordStore;
   bindings: ScheduleBindings;
   settings: Pick<ScheduleSettings, 'rules'>;
   now: Date;
+  calendarBusy: readonly Interval[];
 }): Promise<SlotSearch> {
   const { settings, now } = input;
   const rules = scheduleRulesOf(settings);
   const timeZone = settings.rules.timeZone;
   const rows = await busyBookings(input.store, input.bindings, searchWindow(rules, timeZone, now));
-  const busy: Interval[] = [];
+  const busy: Interval[] = [...input.calendarBusy];
   const bookingsPerDay = new Map<string, number>();
   for (const row of rows) {
     const span = bookingSpan(row, input.bindings);
@@ -146,6 +158,7 @@ export async function scheduleSlots(input: {
   bindings: ScheduleBindings;
   settings: Pick<ScheduleSettings, 'rules'>;
   now: Date;
+  calendarBusy: readonly Interval[];
   from?: Date;
   days?: number;
 }): Promise<ScheduleSlot[]> {

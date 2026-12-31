@@ -5,19 +5,19 @@
 // test file's open transaction holds it back: a case that asserts what a poll returns after a
 // commit waits with `waitForHorizonPast` or `pollUntil` and names its own limit. `feed.ticks` and
 // the change-log parts are shared by every tenant and file of the run: a case reads only its own
-// tenants' rows, and asserts on the slots `feed.expire()` empties only right after its own call.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+// tenants' rows. The case of the expiry has a database of its own (feed-copy.ts).
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Row, SqlRunner, TestTenant } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
 import {
   bumpFeedEpoch,
+  configuredDatabaseIds,
   expireFeed,
   FEED_ROW_LIMIT,
   type FeedRead,
   getTenantDb,
   readChanges,
   readFeedHeads,
-  tenantDatabaseIds,
 } from '../src/index.ts';
 import { AUDIT_LOG_SOURCE, OUTBOX_SOURCE } from '../src/logs.ts';
 import {
@@ -28,9 +28,12 @@ import {
   waitForHorizonPast,
   withConn,
 } from '../src/testing.ts';
+import { SCRATCH_TIMEOUT_MS } from './dated/scratch.ts';
+import { type FeedCopy, feedCopies } from './feed-copy.ts';
 import { type HeldConn, heldConn } from './held-conn.ts';
 
 const TYPE = newId();
+const copies = feedCopies('erp_feedread_');
 const tenants: string[] = [];
 let a: TestTenant;
 let b: TestTenant;
@@ -45,6 +48,10 @@ beforeAll(async () => {
 afterAll(async () => {
   reader.close();
   for (const id of tenants) await purgeTenant(id);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 async function freshTenant(): Promise<TestTenant> {
@@ -113,6 +120,28 @@ describe('readChanges', () => {
     expect(second.rows).toEqual([]);
     expect(second.overflow).toBe(false);
     expect(second.horizon >= first.horizon).toBe(true);
+  });
+
+  it('orders the rows by the number of their transaction, not by its text', async () => {
+    const t = await freshTenant();
+    const numbers = [9n, 10n, 99n, 100n];
+    const ids = numbers.map(() => newId());
+    await withConn('client', t.target, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
+      // Written in another order than read, under numbers that sort otherwise as text.
+      for (const at of [3, 0, 2, 1]) {
+        await c.query(
+          `insert into tenant.change_log (tenant_id, id, txid, type_id, record_id, kind, version)
+           values ($1::uuid, $2::uuid, $3::bigint, $4::uuid, $5::uuid, 'created', 1)`,
+          [t.tenantId, newId(), String(numbers[at]), TYPE, ids[at]],
+        );
+      }
+      await c.query('commit');
+    });
+    const read = await poll(t.tenantId, 0n);
+    expect(read.rows.map((row) => row.txid)).toEqual(numbers);
+    expect(recordIds(read)).toEqual(ids);
   });
 
   it('leaves out the rows of a transaction still open and returns them once it committed', async () => {
@@ -308,8 +337,14 @@ describe('readFeedHeads', () => {
 });
 
 describe('expireFeed', () => {
+  let copy: FeedCopy;
+  beforeAll(async () => {
+    copy = await copies.make();
+  }, SCRATCH_TIMEOUT_MS);
+
   it("keeps today's and the last 13 days' rows and empties the two days ahead", async () => {
-    const tenant = await freshTenant();
+    copy.stubTenant();
+    const tenant = { tenantId: newId(), databaseId: copy.id, target: copy.target };
     // One row per day back: k = 0 (today) to 15; the slot of k = 14 and 15 is one of the two
     // days ahead, which `feed.expire()` empties.
     const back = Array.from({ length: 16 }, (_, k) => ({ k, id: newId(), record_id: newId() }));
@@ -344,7 +379,7 @@ describe('expireFeed', () => {
   });
 });
 
-describe('tenantDatabaseIds', () => {
+describe('configuredDatabaseIds', () => {
   it('lists the configured database ids without DISPATCH_TENANT_DATABASE_URL', () => {
     const url = (db: string) => `postgres://someone:secret@localhost:5432/${db}`;
     const env = {
@@ -353,16 +388,14 @@ describe('tenantDatabaseIds', () => {
       TENANT_DATABASE_URL_B: url('b'),
       CLIENT_TENANT_DATABASE_URL_C: url('c'),
     };
-    expect(tenantDatabaseIds(env).sort()).toEqual(['b', 'c', 'main']);
-    expect(tenantDatabaseIds({ ...env, ADMIN_TENANT_DATABASE_URL_D: url('d') }).sort()).toEqual([
-      'b',
-      'c',
-      'main',
-    ]);
+    expect(configuredDatabaseIds(env).sort()).toEqual(['b', 'c', 'main']);
+    expect(configuredDatabaseIds({ ...env, ADMIN_TENANT_DATABASE_URL_D: url('d') }).sort()).toEqual(
+      ['b', 'c', 'main'],
+    );
   });
 
   it("lists this run's tenant databases from the process environment", () => {
-    expect(tenantDatabaseIds().sort()).toEqual(
+    expect(configuredDatabaseIds().sort()).toEqual(
       tenantDatabases()
         .map((d) => d.id)
         .sort(),

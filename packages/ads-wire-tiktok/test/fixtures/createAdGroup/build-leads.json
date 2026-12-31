@@ -1,0 +1,84 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1843314887930946",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "No age, gender or target is asked: the automatic mode, without suggestions. OVER_EIGHTEEN is its default and is sent all the same."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "campaignId": "7300000000000000001",
+    "name": "Winter leads [mk1234567890]",
+    "marker": "mk1234567890",
+    "status": "active",
+    "campaignKind": "feed",
+    "goal": "leads",
+    "dailyMinor": null,
+    "startDay": "2027-01-10",
+    "endDay": "2027-02-10",
+    "bid": {
+      "strategy": "max_conversions",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "6252001",
+          "label": "United States"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": ["en"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "44444444444444444444444444444444"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/adgroup/create/",
+    "headers": {
+      "Content-Type": "application/json",
+      "Access-Token": "{{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken"],
+    "body": {
+      "advertiser_id": "7000000000000000001",
+      "campaign_id": "7300000000000000001",
+      "request_id": "5333009333994697933",
+      "adgroup_name": "Winter leads [mk1234567890]",
+      "operation_status": "ENABLE",
+      "promotion_type": "LEAD_GENERATION",
+      "promotion_target_type": "INSTANT_PAGE",
+      "optimization_goal": "LEAD_GENERATION",
+      "billing_event": "OCPM",
+      "bid_type": "BID_TYPE_NO_BID",
+      "schedule_type": "SCHEDULE_START_END",
+      "schedule_start_time": "2027-01-10 05:00:00",
+      "schedule_end_time": "2027-02-11 04:59:59",
+      "placement_type": "PLACEMENT_TYPE_NORMAL",
+      "placements": ["PLACEMENT_TIKTOK"],
+      "targeting_optimization_mode": "AUTOMATIC",
+      "suggestion_audience_enabled": false,
+      "targeting_spec": {
+        "location_ids": ["6252001"],
+        "languages": ["en"],
+        "spc_audience_age": "OVER_EIGHTEEN"
+      }
+    }
+  },
+  "account": "7000000000000000001"
+}

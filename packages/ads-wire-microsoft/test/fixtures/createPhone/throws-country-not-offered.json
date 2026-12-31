@@ -1,0 +1,13 @@
+{
+  "operation": "createPhone",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/calladextension?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Puerto Rico has the calling code of the number but is not among the 33 countries.",
+  "input": {
+    "country": "PR",
+    "phone": "+12025550155"
+  },
+  "code": "unknown_country",
+  "field": "country"
+}

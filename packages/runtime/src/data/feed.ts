@@ -11,6 +11,7 @@ import type { TenantContract } from '@erp/api-contract';
 import type { ContractRouterClient } from '@orpc/contract';
 import { focusManager, onlineManager, type Query, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
+import { DATA_SOURCES_KEY } from './keys.ts';
 
 /** The part of the API client the feed uses. */
 export type FeedApi = {
@@ -83,8 +84,10 @@ function emit(answer: FeedAnswer, tenantId: string): void {
 }
 
 /** True when `answer` says `subject` changed: it is listed, or the answer re-reads everything. */
-export const answerNamesSubject = (answer: FeedAnswer, subject: string): boolean =>
-  answer.all || answer.reset || answer.subjects.includes(subject);
+export const answerNamesSubject = (
+  answer: Pick<FeedAnswer, 'all' | 'reset' | 'subjects'>,
+  subject: string,
+): boolean => answer.all || answer.reset || answer.subjects.includes(subject);
 
 /**
  * Calls `onChange` when a feed answer lists `subject` (or tells to re-read everything). Null
@@ -237,7 +240,10 @@ export function createFeedAnswers(options: FeedAnswersOptions): FeedAnswers {
     reread(hashes);
   };
 
-  const ofTenant = (q: Query): boolean => q.queryKey.length > 1 && q.queryKey[1] === tenantId;
+  // Everything of the tenant, but not a data source's rows: they are not the tenant's records,
+  // and reading them again may cost an outside call.
+  const ofTenant = (q: Query): boolean =>
+    q.queryKey.length > 1 && q.queryKey[1] === tenantId && q.queryKey[0] !== DATA_SOURCES_KEY;
 
   const matcher = (answer: FeedAnswer): ((q: Query) => boolean) => {
     if (answer.all || answer.reset) return ofTenant;
@@ -508,13 +514,13 @@ export function readFeedAnswer(value: unknown): FeedAnswer | null {
 }
 
 /** The page's lock manager, when the browser has one. */
-function pageLocks(): FeedLocks | undefined {
+export function pageLocks(): FeedLocks | undefined {
   const locks = (globalThis.navigator as { locks?: Partial<FeedLocks> } | undefined)?.locks;
   return typeof locks?.request === 'function' ? (locks as FeedLocks) : undefined;
 }
 
 /** A channel of `name`, when the browser has `BroadcastChannel`. */
-function pageChannel(name: string): FeedChannel | undefined {
+export function pageChannel(name: string): FeedChannel | undefined {
   const Channel = (globalThis as { BroadcastChannel?: new (name: string) => FeedChannel })
     .BroadcastChannel;
   if (typeof Channel !== 'function') return undefined;

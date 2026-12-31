@@ -3,6 +3,7 @@
     "includes": [
       "**",
       "!**/node_modules",
+      "!!**/node_modules/.vitest-cache",
       "!**/dist",
       "!**/.turbo",
       "!**/.vercel",
@@ -15,6 +16,8 @@
       "!**/*.md",
       "!tools/checks/fixtures",
       "!packages/server/src/ai/block-catalogue.json",
+      "!packages/module-registry/src/catalogue.json",
+      "!packages/api-contract-admin/src/modules/catalogue.json",
       "!pnpm-lock.yaml"
     ]
   },
@@ -26,7 +29,10 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "preset": "recommended"
+      "preset": "recommended",
+      "nursery": {
+        "noFloatingPromises": "error"
+      }
     }
   },
   "css": {

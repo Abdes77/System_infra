@@ -5,6 +5,9 @@
 import {
   ACTION_KINDS,
   type BlockNode,
+  DATA_SOURCE_COLUMN_TYPES,
+  DATA_SOURCE_PARAM_TYPES,
+  dataSourceObjectBodySchema,
   type Json,
   OBJECT_KINDS,
   PARAM_TYPES,
@@ -16,6 +19,7 @@ import {
 } from '@erp/config';
 import { GRANT_KEYS, ROLE_VARIABLES, VIA_BRANCHES_MAX } from '@erp/permissions';
 import type { Expr } from '@erp/records/expr';
+import { BRANCH_ACTIONS } from '@erp/records/model';
 import { z } from 'zod';
 import {
   COMPARE_OPS,
@@ -80,13 +84,15 @@ export const roleConditionSchema = z.object({
 }) as unknown as z.ZodType<Expr, Expr>;
 /**
  * A role's rule for one action (permissions.md §1.3): `via` lists 1 to 20 link fields, each
- * exactly `{ field }` (strict, so nothing of a link rule is dropped on the way to the store).
+ * `{ field }` or `{ field, action }` (strict, so nothing of a link rule is dropped on the way to
+ * the store). `action` is what the holder must be allowed to do with the linked record: `read`
+ * (the same as leaving it out) or `update`.
  */
 export const roleAccessRuleSchema = z.object({
   allow: z.boolean(),
   when: roleConditionSchema.optional(),
   via: z
-    .array(z.strictObject({ field: z.string() }))
+    .array(z.strictObject({ field: z.string(), action: z.enum(BRANCH_ACTIONS).optional() }))
     .min(1)
     .max(VIA_BRANCHES_MAX)
     .optional(),
@@ -97,6 +103,10 @@ export const typeRuleSchema = z.object({
   update: roleAccessRuleSchema.optional(),
   delete: roleAccessRuleSchema.optional(),
   fields: z.record(z.string(), z.enum(['hidden', 'readonly'])).optional(),
+  // Part 12 (configuration.md §2.8): the tag rules of the type, judged by `@erp/config`.
+  tags: z.record(z.string(), z.enum(['hidden', 'readonly'])).optional(),
+  // Part 12 (configuration.md §2.8): the named actions of the type, judged by `@erp/config`.
+  actions: z.record(z.string(), roleAccessRuleSchema).optional(),
 });
 export const roleRulesSchema = z.record(z.string(), typeRuleSchema);
 
@@ -129,6 +139,8 @@ export const autoNumberSchema = z.object({
   pattern: z.string().optional(),
   dateFieldId: z.string().optional(),
   perFieldId: z.string().optional(),
+  // Part 15 (configuration.md §2.3): when the number is taken.
+  at: z.enum(['create', 'post']).optional(),
 });
 /**
  * Every member of configuration.md §2.3, so that a body read with `builder.draftGet` comes back
@@ -153,6 +165,8 @@ export const fieldBodySchema = z.object({
   computed: z.object({ formula: z.string(), stored: z.boolean().optional() }).optional(),
   defaultValue: z.object({ formula: z.string() }).optional(),
   showWhen: z.object({ formula: z.string() }).optional(),
+  // Part 12 (configuration.md §2.3): the classification tags of a field.
+  tags: z.array(z.string()).optional(),
 });
 export const navItemBodySchema = z.object({
   label: localizedTextSchema,
@@ -222,6 +236,10 @@ export const roleBodySchema = z.object({
   rules: roleRulesSchema,
   homePageId: z.string().optional(),
   order: z.number().optional(),
+  // Part 12 (configuration.md §2.8): the role's tag rules, judged by `@erp/config`.
+  tagRules: z.record(z.string(), z.enum(['hidden', 'readonly'])).optional(),
+  // Part 20 (configuration.md §2.8): absent means members.
+  audience: z.enum(['members', 'portal']).optional(),
 });
 /** Format 2 (configuration.md §2.9). */
 export const themeBodySchema = z.object({
@@ -243,8 +261,13 @@ export const workflowBodySchema = workflowObjectBodySchema;
  */
 export const viewBodySchema = viewObjectBodySchema;
 /**
- * The first form that accepts a body gives it. The strict forms of the workflow and the view come
- * before the theme's, whose members are all optional and would strip such a body to `{}`.
+ * Part 9 (configuration.md §2.12): the body of a data source, the strict schema of `@erp/config`.
+ */
+export const dataSourceBodySchema = dataSourceObjectBodySchema;
+/**
+ * The first form that accepts a body gives it. The strict forms of the workflow, the view and the
+ * data source come before the theme's, whose members are all optional and would strip such a body
+ * to `{}`.
  */
 export const objectBodySchema = z.union([
   recordTypeBodySchema,
@@ -254,6 +277,7 @@ export const objectBodySchema = z.union([
   roleBodySchema,
   workflowBodySchema,
   viewBodySchema,
+  dataSourceBodySchema,
   themeBodySchema,
 ]);
 
@@ -271,6 +295,7 @@ const kinds = {
   theme: themeBodySchema,
   workflow: workflowBodySchema,
   view: viewBodySchema,
+  data_source: dataSourceBodySchema,
 } as const;
 const live = <K extends keyof typeof kinds>(kind: K) =>
   z.object({
@@ -293,6 +318,7 @@ export const liveObjectSchema = z.discriminatedUnion('kind', [
   live('theme'),
   live('workflow'),
   live('view'),
+  live('data_source'),
 ]);
 export const tombstoneSchema = z.object({
   id: z.string(),
@@ -320,6 +346,7 @@ export const newObjectSchema = z.discriminatedUnion('kind', [
   fresh('theme'),
   fresh('workflow'),
   fresh('view'),
+  fresh('data_source'),
 ]);
 export const draftOpSchema = z.union([
   z.object({ op: z.literal('add'), object: newObjectSchema }),
@@ -337,6 +364,8 @@ export const issueSchema = z.object({
   message: z.string().optional(),
   /** The record type rule that refused a save (`rule_failed`, `rule_error`). */
   ruleId: z.string().optional(),
+  /** The current `peopleKey` of the two leads (`inbox_leads_strangers`, `inbox_leads_changed`). */
+  peopleKey: z.string().optional(),
 });
 
 // ---------- resolveConfig (configuration.md §5) ----------
@@ -367,6 +396,8 @@ export const resolvedRecordTypeSchema = recordTypeBodySchema.extend({
     create: resolvedAccessSchema,
     update: resolvedAccessSchema,
     delete: resolvedAccessSchema,
+    /** Only when a held role has named actions for the type; absent: as `read` (§5.8). */
+    export: resolvedAccessSchema.optional(),
   }),
 });
 export const resolvedNavItemSchema: z.ZodType<ResolvedNavItem, ResolvedNavItem> = z.lazy(() =>
@@ -391,6 +422,8 @@ export const resolvedRoleSchema = z.object({
   id: z.string(),
   key: z.string(),
   name: localizedTextSchema,
+  // On a portal role only (configuration.md §5.9).
+  audience: z.literal('portal').optional(),
 });
 /** Part 9: a grouping of a view, `RecordGroupBy` of `@erp/blocks`. */
 const resolvedViewGroupSchema = z.object({
@@ -420,6 +453,30 @@ export const resolvedViewSchema = z.object({
     )
     .optional(),
 });
+/**
+ * Part 9 (configuration.md §5.12): a data source kept for the user: what a block asks for rows with
+ * and shows them by. No connection, operation, input or `from`: `resolveConfig` gives none, and
+ * this form would strip them.
+ */
+export const resolvedDataSourceSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  name: localizedTextSchema,
+  params: z.array(
+    z.object({
+      name: z.string(),
+      type: z.enum(DATA_SOURCE_PARAM_TYPES),
+      required: z.boolean().optional(),
+    }),
+  ),
+  columns: z.array(
+    z.object({
+      key: z.string(),
+      name: localizedTextSchema,
+      type: z.enum(DATA_SOURCE_COLUMN_TYPES),
+    }),
+  ),
+});
 export const resolvedConfigSchema = z.object({
   recordTypes: z.array(resolvedRecordTypeSchema),
   navigation: z.array(resolvedNavItemSchema),
@@ -429,6 +486,7 @@ export const resolvedConfigSchema = z.object({
   grants: grantsSchema,
   homePageId: z.string().optional(),
   views: z.array(resolvedViewSchema).optional(),
+  dataSources: z.array(resolvedDataSourceSchema).optional(),
 });
 
 // ---------- versions and the draft (configuration.md §7) ----------

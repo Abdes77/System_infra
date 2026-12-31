@@ -8,6 +8,7 @@
 // only; the fake inbox only through the helpers (`readFakeInboxSince`).
 import { createHash } from 'node:crypto';
 import { contract, contractToJson } from '@erp/api-contract';
+import { commitVersion } from '@erp/config/server';
 import { AUDIT_LOG_SOURCE, type DbTarget, getTenantDb, OUTBOX_SOURCE, platformApi } from '@erp/db';
 import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
 import { call, ORPCError } from '@orpc/server';
@@ -73,6 +74,17 @@ beforeAll(async () => {
     createTestTenant(),
     createTestTenant(),
   ]);
+  // A has a published configuration; the portals of B and R stay without one.
+  await commitVersion(
+    getTenantDb(a.tenantId),
+    { userId: null, staffId: null, requestId: `seed-${tag}` },
+    {
+      source: 'provision',
+      expectedVersion: null,
+      pins: [],
+      doc: { schemaVersion: 2, objects: [] },
+    },
+  );
   aPortalHost = portalHostFor(a.subdomain);
   bPortalHost = portalHostFor(b.subdomain);
   rPortalHost = portalHostFor(restricted.subdomain);
@@ -239,6 +251,13 @@ describe('portal.me and portal.profileSet', () => {
       'select version from tenant.portal_users where tenant_id = $1::uuid and id = $2::uuid',
       [a.tenantId, portalA.portalUserId],
     );
+    const [state] = await tsql<{ published_version: number }>(
+      a.tenantId,
+      aTarget,
+      'select published_version from tenant.config_state where tenant_id = $1::uuid',
+      [a.tenantId],
+    );
+    expect(state?.published_version).toBe(1);
     const rowHash = createHash('sha256')
       .update(JSON.stringify([null, row?.version]))
       .digest('hex');
@@ -248,8 +267,8 @@ describe('portal.me and portal.profileSet', () => {
       tenant: { id: a.tenantId, name: `Test ${a.subdomain}` },
       record: null,
       features: ['core', 'portal'],
-      permissionsVersion: permissionsVersion([], 0, rowHash),
-      configVersion: 0,
+      permissionsVersion: permissionsVersion([], 1, rowHash),
+      configVersion: 1,
       locked: false,
     });
   });

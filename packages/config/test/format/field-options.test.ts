@@ -245,12 +245,21 @@ describe('existing documents', () => {
       '0190f200-0000-7000-8000-000000036201': 'cascade',
       // A quote line goes with its quote (step T10DS01, design part 10, 4.5).
       '0190f200-0000-7000-8000-000000011701': 'cascade',
+      // A merged lead's reference is emptied when the kept lead is deleted (step TINB4S01).
+      '0190f200-0000-7000-8000-000000036319': 'clear',
     },
   };
   // The number patterns a document sets on purpose: the CRM quote's number (step T10DS01).
   // Every other field of every document has none.
   const AUTO_NUMBERS: Record<string, Record<string, unknown>> = {
     'template crm': { '0190f200-0000-7000-8000-000000011601': { pattern: 'Q-{YYYY}-{seq:4}' } },
+  };
+
+  // The fields of a newer type a document has on purpose: the CRM template's message
+  // attachments (step TINB2S08b, autobuild/SPEC.md QINB.29). Every other field of every document
+  // has none.
+  const NEWER_TYPES: Record<string, Record<string, string>> = {
+    'template crm': { '0190f200-0000-7000-8000-000000036215': 'attachment' },
   };
 
   it.each(stacks)(
@@ -260,8 +269,13 @@ describe('existing documents', () => {
       const fields = toSchemaView(effectiveConfig(stack)).types.flatMap((t) => t.fields);
       for (const f of fields) {
         expect(f).not.toHaveProperty('unique');
-        expect(['multiReference', 'attachment']).not.toContain(f.type);
       }
+      const newer = Object.fromEntries(
+        fields
+          .filter((f) => ['multiReference', 'attachment'].includes(f.type))
+          .map((f) => [f.id, f.type]),
+      );
+      expect(newer).toEqual(NEWER_TYPES[n] ?? {});
       const numbers = Object.fromEntries(
         fields.filter((f) => f.autoNumber !== undefined).map((f) => [f.id, f.autoNumber]),
       );

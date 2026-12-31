@@ -1,0 +1,33 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1740050161973250",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "video_ids is a list, at most 60; as in every GET of TikTok it is sent as JSON text."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "id": "v0a0000g0000made0up0video0001"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/file/video/ad/info/",
+    "query": {
+      "advertiser_id": "7000000000000000001",
+      "video_ids": ["v0a0000g0000made0up0video0001"]
+    },
+    "headers": {
+      "Access-Token": "{{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken"]
+  },
+  "account": "7000000000000000001"
+}

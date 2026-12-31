@@ -4,7 +4,7 @@
 // users come from `./auth/` (the sign-in library's store); roles and grants from the tenant's
 // configuration and `@erp/permissions`, as the request path reads them.
 import { ConfigConflictError, effectiveConfig } from '@erp/config';
-import { loadConfigInput, rolesOf } from '@erp/config/server';
+import { loadConfigInput, rolesOf, toSchemaView } from '@erp/config/server';
 import { getTenantDb, platformApi } from '@erp/db';
 import { grantsOf } from '@erp/permissions';
 import { getUserRoleIds } from '@erp/permissions/server';
@@ -30,8 +30,14 @@ async function grantHolders(tenantId: string, userIds: readonly string[]): Promi
   const effective = effectiveConfig({ layers: loaded.layers, doc: loaded.doc });
   const db = getTenantDb(tenantId);
   const holders = new Set<string>();
+  // The schema the tag rules are expanded with, built once for every member, not once each.
+  let schema: ReturnType<typeof toSchemaView> | undefined;
+  const schemaOf = () => {
+    schema ??= toSchemaView(effective);
+    return schema;
+  };
   for (const userId of userIds) {
-    const roles = rolesOf(effective, await getUserRoleIds(db, userId));
+    const roles = rolesOf(effective, await getUserRoleIds(db, userId), schemaOf);
     if (grantsOf(roles).manageMembers) holders.add(userId);
   }
   return holders;

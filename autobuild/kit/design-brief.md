@@ -2,7 +2,7 @@
 
 You are the designer of one part of an unattended build in this repository (a pnpm monorepo:
 Node 22, TypeScript, PostgreSQL 16; the MVP of an ERP platform is built and merged). The rest
-of the platform is built in parallel tracks (`autobuild/CHAIN.md`, `autobuild/tracks.json`).
+of the platform is built in parallel tracks (`autobuild/CHAIN.md`; the catalog is `autobuild/tracks.json` and `autobuild/tracks/part-<NN>.json`).
 Your output is what the tracks of your part are planned and built from. Nobody can be asked
 anything: decide every open design point yourself and write the decision down with its reason.
 
@@ -21,8 +21,9 @@ In full unless a section is named:
 5. `docs/plan/ROADMAP.md`: the sections of your work groups, and the rules near its end.
 6. Every decision record under `docs/plan/decisions/` that those sections cite.
 7. The sections of `docs/plan/ARCHITECTURE.md` and `docs/plan/DATA_MODEL.md` about your groups.
-8. `autobuild/audit/code-facts-and-contracts.md`: search it for your groups (what is true in
-   the code today, and which frozen clauses your groups change).
+8. `autobuild/audit/code-facts-and-contracts.md`: search it for your groups (what was
+   true in the code on 7 December 2026, and which frozen clauses your groups change); check it
+   against the code.
 9. The parts of `docs/ARCHITECTURE.md` (the built platform), `docs/contracts/*.md` and
    `docs/HOWTO.md` that your design touches.
 10. The code you will change. Read it before you write about it.
@@ -47,6 +48,11 @@ technical term is explained where it first appears.
    configuration, with nothing lost.
 4. Server and API: procedures (names, inputs, outputs), feature keys (new keys start off),
    jobs, events. Client: blocks, hooks, pages. Staff-only code stays in the four staff packages.
+   Blocks first (`docs/REQUIREMENTS.md` section 4.2): for every screen say what it is made of,
+   in this order: existing blocks with their settings on a configured page; one more setting on
+   an existing block; a new general block with its settings; a hand-coded page with its reason.
+   A module's settings are declared in the settings registry; its own data and operations reach
+   the blocks as registered views and operations (`docs/design/part-60.md`, section 10).
 5. Isolation, sign-in and permissions: what changes, the attack cases to add to the isolation
    suite (K1) and the permission matrix (K2), and what the independent reviewer must examine.
 6. Frozen contract clauses changed: file, clause, the new wording, why.
@@ -60,7 +66,7 @@ technical term is explained where it first appears.
     `needs` of your tracks, the split into tracks, the sizes) that your reading shows is wrong.
 
 **B. For each track of your part, `autobuild/specs/<TRACK ID>/SPEC.md`**: the spec the track's
-planner works from. It stands on its own. Shape: as `autobuild/specs/T00/SPEC.md`, with these
+planner works from. It stands on its own. Shape: as `autobuild/archive/T00/SPEC.md`, with these
 sections: "Where the track starts"; "Requirements" (ids `Q<part>.<n>`, each one testable);
 "KPIs of this track" (a table: KPI, target, the command that measures it); "What changes for
 people using the app"; "Frozen clauses changed"; "Out of scope"; "Decisions taken by default";

@@ -6,9 +6,10 @@
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { jobByName, jobEvent, registeredSchedules } from '@erp/jobs';
+import { configureJobs, jobByName, jobEvent, registeredSchedules } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import {
   calendlyCallbackUrl,
@@ -30,6 +31,12 @@ import {
   startCalendlyFake,
 } from './calendly-support.ts';
 import { actor, asMigrator, type ScheduleTenant } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+  setEgressForTests(null);
+});
 
 let fake: CalendlyFake;
 const tenants: string[] = [];
@@ -187,8 +194,9 @@ describe('schedule.calendly.sync', () => {
     expect((await rowOf(t))?.error_code).toBeNull();
   });
 
-  it('a 409 and a 401 of the lookup are stored as refusals and not retried or subscribed again', async () => {
-    for (const status of [409, 401, 403]) {
+  it.each([409, 401, 403])(
+    'a %i of the lookup is stored as a refusal and not retried or subscribed again',
+    async (status) => {
       const { t, link } = await connected();
       fake.requests.length = 0;
       fake.fail.webhook_get = status;
@@ -201,8 +209,8 @@ describe('schedule.calendly.sync', () => {
       expect(row?.subscription_uri).toBe(link.subscriptionUri);
       expect([...fake.subscriptions.keys()]).toEqual([link.subscriptionUri]);
       fake.fail = {};
-    }
-  });
+    },
+  );
 
   it('a refused subscribe is stored; the old subscription was deleted first and nothing is subscribed again', async () => {
     const { t, link } = await connected();

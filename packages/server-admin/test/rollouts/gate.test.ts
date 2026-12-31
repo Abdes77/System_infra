@@ -9,6 +9,7 @@ import type { SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Queue } from '@erp/db/queue';
 import {
+  closeConnections,
   createTestTenant,
   purgeTenant,
   type ScratchQueue,
@@ -27,6 +28,13 @@ import {
   type GateRollout,
   gateOf,
 } from '../../src/fleet/rollouts/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // `dispatchConfigured` answers false: the gate's default opens no real queue.
 const dispatch = vi.hoisted(() => ({ on: false as boolean }));

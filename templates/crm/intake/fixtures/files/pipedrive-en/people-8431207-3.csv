@@ -1,0 +1,51 @@
+Person - ID,Person - Name,Person - Label,Person - Organization,Person - Email,Person - Phone,Person - Phone - Mobile,Person - Owner,Person - Key box code
+11,Åsa Nordahl,Customer,Brindlefax Joinery,asa.nordahl@brindlefaxjoinery.example,+1 212 555 0100,,ingrid.vale@northfold.example,
+14,Colm O'Dell,Hot lead,Quillmoor Analytics,colm.odell@quillmooranalytics.example,(212) 555-0105,(212) 555-0106,marcus.tell@northfold.example,
+17,Anna-Karin Björk-Hale,,"Tavrik & Daughters, Bakers",annakarin.bjorkhale@tavrikdaughtersbakers.example,+46 8 465 004 52,+46 70 174 06 07,sanna.ohrn@northfold.example,Box 16
+20,Marguerite Tansley,"Customer, VIP",Ösmo Kakelverk,marguerite.tansley@osmokakelverk.example,+1 212 555 0115,(212) 555-0116,ingrid.vale@northfold.example,
+23,Örjan Sävblad,Cold lead,Pellworth Dental,,(212) 555-0120,(212) 555-0121,marcus.tell@northfold.example,
+26,Priya Vellanoor,,Hazelgrip Tools,priya.vellanoor@hazelgriptools.example,(212) 555-0125,,sanna.ohrn@northfold.example,
+29,Jonah Whitcroft,Partner,Nordvinge Måleri,jonah.whitcroft@nordvingemaleri.example,+46 8 465 004 56,+46 70 174 06 11,ingrid.vale@northfold.example,
+32,Håkan Lindströmer,"Warm lead, Newsletter",Cobblewick Schoolhouse,hakan.lindstromer@cobblewickschoolhouse.example,(212) 555-0135,(212) 555-0136,marcus.tell@northfold.example,
+35,Delphine Arquette-Moss,Customer,Larkenby Accounts,delphine.arquettemoss@larkenbyaccounts.example,,+1 212 555 0141,sanna.ohrn@northfold.example,Box 22
+38,Tobias Fennelly,Hot lead,Fennimore's Lock Shop,tobias.fennelly@fennimoreslockshop.example,+1 212 555 0145,(212) 555-0146,ingrid.vale@northfold.example,
+41,Märta Ekenstig,,Svaltinge Åkeri,marta.ekenstig@svaltingeakeri.example,+46 8 465 004 60,+46 70 174 06 15,,
+44,Luis Carrabeza,"Customer, VIP",Mirrowfield Gardens,luis.carrabeza@mirrowfieldgardens.example,(212) 555-0155,+1 212 555 0156,sanna.ohrn@northfold.example,
+47,Hannah Pettigrove,Cold lead,Dunstrake Roofing,hannah.pettigrove@dunstrakeroofing.example,+1 212 555 0160,(212) 555-0161,ingrid.vale@northfold.example,
+50,Göran Askelid,,Ottermoss Software,goran.askelid@ottermosssoftware.example,(212) 555-0165,,marcus.tell@northfold.example,
+53,Niamh D'Arbley,Partner,Klövertorp Bageri,niamh.darbley@klovertorpbageri.example,+46 8 465 004 64,+46 70 174 06 19,sanna.ohrn@northfold.example,Box 28
+56,Samuel Okonwe,"Warm lead, Newsletter",Wexcombe Vets,samuel.okonwe@wexcombevets.example.com,+1 212 555 0175,(212) 555-0176,ingrid.vale@northfold.example,
+59,Britt-Marie Tallåsen,Customer,Tamblyn-Roe Interiors,"brittmarie.tallasen@tamblynroeinteriors.example, britt-marie@example.org",(212) 555-0180,(212) 555-0181,marcus.tell@northfold.example,
+62,Wendell Harkaway,Hot lead,Garnetholm Plumbing,,(212) 555-0185,+1 212 555 0186,sanna.ohrn@northfold.example,
+65,Zofia Mirkowska,,Issvale Fisheries,zofia.mirkowska@issvalefisheries.example,+46 8 465 004 68,+46 70 174 06 23,ingrid.vale@northfold.example,
+68,Elof Rönnerdal,"Customer, VIP",Pimlott Print Works,elof.ronnerdal@pimlottprintworks.example,(212) 555-0195,(212) 555-0196,marcus.tell@northfold.example,
+71,Grace Umberley,Cold lead,,grace.umberley@example.org,(303) 555-0100,+1 303 555 0101,sanna.ohrn@northfold.example,Box 34
+74,Mattias Hedåker,,Yarrowgate Cycles,mattias.hedaker@yarrowgatecycles.example,555-01,(303) 555-0106,ingrid.vale@northfold.example,
+77,Rosalind Quint,Partner,"Hollin ""Holly"" Events",rosalind.quint@hollinhollyevents.example,,+46 70 174 06 27,marcus.tell@northfold.example,
+80,Ibrahim Saleem,"Warm lead, Newsletter",Merrowcote Loans,ibrahim.saleem@merrowcoteloans.example,(303) 555-0115,+1 303 555 0116,sanna.ohrn@northfold.example,
+83,Pär Ångqvist,Customer,Skålvinge Elteknik,par.angqvist@skalvingeelteknik.example,+1 303 555 0120,(303) 555-0121,ingrid.vale@northfold.example,
+86,Celeste Dunmarrow,Hot lead,Thistlemere Hotel,celeste.dunmarrow@thistlemerehotel.example,(303) 555-0125,(303) 555-0126,marcus.tell@northfold.example,
+89,Viktor Stråle-Berg,,Copsewick Timber,viktor.straleberg@copsewicktimber.example.com,+46 8 465 004 76,+46 70 174 06 31,sanna.ohrn@northfold.example,Box 40
+92,Imogen Lathbury,"Customer, VIP",Bexhollow Media,imogen.lathbury@bexhollowmedia.example,+1 303 555 0135,(303) 555-0136,,
+95,Ove Källström,Cold lead,Vintermosa Trädgård,ove.kallstrom@vintermosatradgard.example,(303) 555-0140,(303) 555-0141,marcus.tell@northfold.example,
+98,Theodora Pappasidis,,Drumlin Physio,theodora.pappasidis@drumlinphysio.example,(303) 555-0145,,sanna.ohrn@northfold.example,
+101,Kwame Adusei,Partner,Elverstone Glass,kwame.adusei@elverstoneglass.example,+46 8 465 004 80,+46 70 174 06 35,ingrid.vale@northfold.example,
+104,Linnéa Hjortås,"Warm lead, Newsletter",Jackdaw Lane Books,linnea.hjortas@jackdawlanebooks.example,(303) 555-0155,(303) 555-0156,marcus.tell@northfold.example,
+107,Barnaby Croftwell,Customer,Käringmossen Bygg,barnaby.croftwell@karingmossenbygg.example,(303) 555-0160,+1 303 555 0161,sanna.ohrn@northfold.example,Box 46
+110,Yuki Tanemori,Hot lead,Marlpit Cleaning,yuki.tanemori@marlpitcleaning.example,+1 303 555 0165,(303) 555-0166,ingrid.vale@northfold.example,
+113,Sölve Brännare,,Norrwick Freight,solve.brannare@norrwickfreight.example,+46 8 465 004 84,+46 70 174 06 39,marcus.tell@northfold.example,
+116,Agnes Whitlowe,"Customer, VIP",Pepperstow Kitchens,agnes.whitlowe@pepperstowkitchens.example,(303) 555-0175,+1 303 555 0176,sanna.ohrn@northfold.example,
+119,Mikael Östergårdh,Cold lead,Silvertarn Security,mikael.ostergardh@silvertarnsecurity.example,+1 303 555 0180,(303) 555-0181,ingrid.vale@northfold.example,
+122,Joanna O'Farran,,Tuvholmen Konsult,joanna.ofarran@tuvholmenkonsult.example.com,(303) 555-0185,(303) 555-0186,marcus.tell@northfold.example,
+125,Rutger Vandersloot,Partner,Upperfell Farm,,+46 8 465 004 88,+46 70 174 06 43,sanna.ohrn@northfold.example,Box 52
+128,Ylva Gränsjö,"Warm lead, Newsletter",Wrenbury Tutors,ylva.gransjo@wrenburytutors.example,+1 303 555 0195,(303) 555-0196,ingrid.vale@northfold.example,
+131,Desmond Applethwaite,Customer,Ågrenlunda Loftet,desmond.applethwaite@agrenlundaloftet.example,(312) 555-0100,,marcus.tell@northfold.example,
+134,Freja Månsbo,Hot lead,Zellerby Optics,freja.mansbo@zellerbyoptics.example,(312) 555-0105,+1 312 555 0106,sanna.ohrn@northfold.example,
+137,Carter Ellingsworth,,Crickmere Motors,carter.ellingsworth@crickmeremotors.example,+46 8 465 004 92,+46 70 174 06 47,ingrid.vale@northfold.example,
+140,,"Customer, VIP",,kerstin.ahlund@example.org,(312) 555-0115,(312) 555-0116,marcus.tell@northfold.example,
+143,Oliver Stanmoor,Cold lead,Brindlefax Joinery,oliver.stanmoor@brindlefaxjoinery.example,(312) 555-0120,+1 312 555 0121,sanna.ohrn@northfold.example,Box 58
+146,,,Quillmoor Analytics,beatrix.nyqvarn@quillmooranalytics.example,+1 312 555 0125,(312) 555-0126,ingrid.vale@northfold.example,
+149,Elsa von Tannhult,Partner,,elsa.vontannhult@example.net,(206) 555-0160,(206) 555-0161,marcus.tell@northfold.example,
+152,Pieter van der Quistmeer,"Warm lead, Newsletter",,pieter.vanderquistmeer@example.net,(206) 555-0162,+1 206 555 0163,sanna.ohrn@northfold.example,
+155,Mary Ellen Prowse,Customer,,maryellen.prowse@example.org,+1 206 555 0164,(206) 555-0165,ingrid.vale@northfold.example,
+158,Nils Olof Tegelström,Hot lead,Marlpit Cleaning,nilsolof.tegelstrom@marlpitcleaning-west.example,(206) 555-0166,(206) 555-0167,marcus.tell@northfold.example,

@@ -1,0 +1,27 @@
+{
+  "name": "@erp/intake",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@date-fns/tz": "catalog:",
+    "@date-fns/utc": "catalog:",
+    "@erp/money": "workspace:*",
+    "@noble/hashes": "catalog:",
+    "date-fns": "catalog:",
+    "leven": "catalog:",
+    "libphonenumber-js": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

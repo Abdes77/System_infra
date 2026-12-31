@@ -1,0 +1,67 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1820826387779586",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": ""
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "cursor": "forms:2"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "list": [
+          {
+            "create_time": "2026-11-02 08:15:00",
+            "destination_urls": [],
+            "page_id": "7400000000000000101",
+            "preview_url": "https://example.com/preview/7400000000000000101",
+            "publish_time": "2026-11-02 09:00:00",
+            "status": "PUBLISHED",
+            "supported_objectives": ["LEAD_GENERATION"],
+            "template_id": "7500000000000000001",
+            "template_name": "Classic",
+            "thumbnail": "",
+            "title": "Roof check",
+            "transfer_status": "UNSET",
+            "update_time": "2026-11-02 09:00:00",
+            "user_id": "7600000000000000001"
+          }
+        ],
+        "page_info": {
+          "page": 2,
+          "page_size": 100,
+          "total_number": 203,
+          "total_page": 3
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "id": "7400000000000000101",
+        "name": "Roof check",
+        "active": true
+      }
+    ],
+    "nextCursor": "forms:3"
+  }
+}

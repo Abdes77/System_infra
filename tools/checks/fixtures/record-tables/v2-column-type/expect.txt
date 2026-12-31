@@ -1,0 +1,1 @@
+packages/db/migrations/tenant/9001_score.sql:3: adds score to tenant.records_v2 with the type "numeric(12, 2)", which the renderer of generated tables does not hold (packages/db/src/generated/render.ts)

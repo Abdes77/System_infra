@@ -1,0 +1,10 @@
+BEGIN:VCARD
+VERSION:3.0
+FN:Two Homes
+ADR;TYPE=HOME:;;First 1;Rome;;001;Italy
+ADR;TYPE=WORK:;;Second 2;Milan;;002;Italy
+URL:https://one.example.com
+URL:https://two.example.com
+NOTE:first note
+NOTE:second note
+END:VCARD

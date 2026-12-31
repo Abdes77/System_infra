@@ -1,0 +1,1308 @@
+{
+  "about": "What shouldReturn answers (Q44.109, design 5.4, plan P1, P15, P17 and P31). Now is 20 December 12:00.",
+  "cases": [
+    {
+      "id": "return-001",
+      "clause": "5.4 table",
+      "say": "Nothing happened in stage 1: the version stays.",
+      "in": { "from": "stage1" },
+      "out": null
+    },
+    {
+      "id": "return-002",
+      "clause": "5.4 table",
+      "say": "Nothing happened in stage 2: the version stays.",
+      "in": { "from": "stage2" },
+      "out": null
+    },
+    {
+      "id": "return-003",
+      "clause": "5.4 table",
+      "say": "Nothing happened in stage 3: the version stays.",
+      "in": { "from": "stage3" },
+      "out": null
+    },
+    {
+      "id": "return-004",
+      "clause": "5.4 table",
+      "say": "Nothing happened in stage 4: the version stays.",
+      "in": { "from": "stage4" },
+      "out": null
+    },
+    {
+      "id": "return-005",
+      "clause": "5.4 table",
+      "say": "Nothing happened to a version in use without a trial.",
+      "in": { "from": "later" },
+      "out": null
+    },
+    {
+      "id": "return-006",
+      "clause": "5.4 table",
+      "say": "Tenants as units, equal changes: the version stays.",
+      "in": { "from": "tenants2" },
+      "out": null
+    },
+    {
+      "id": "return-007",
+      "clause": "5.4 table row 1, on trial",
+      "say": "One unit touched a never limit in stage 1: once is enough on trial.",
+      "in": {
+        "from": "stage1",
+        "set": { "touches": { "units": 1, "tenants": 1, "code": "raise_too_high" } }
+      },
+      "out": { "cause": "limit", "code": "raise_too_high" }
+    },
+    {
+      "id": "return-008",
+      "clause": "5.4 table row 1, on trial",
+      "say": "One touch in stage 2.",
+      "in": {
+        "from": "stage2",
+        "set": { "touches": { "units": 1, "tenants": 1, "code": "raise_too_high" } }
+      },
+      "out": { "cause": "limit", "code": "raise_too_high" }
+    },
+    {
+      "id": "return-009",
+      "clause": "5.4 table row 1, on trial",
+      "say": "One touch in stage 3.",
+      "in": {
+        "from": "stage3",
+        "set": { "touches": { "units": 1, "tenants": 1, "code": "raise_too_high" } }
+      },
+      "out": { "cause": "limit", "code": "raise_too_high" }
+    },
+    {
+      "id": "return-010",
+      "clause": "5.4 table row 1, stage 4",
+      "say": "One touch in stage 4, where the version is in use already.",
+      "in": {
+        "from": "stage4",
+        "set": { "touches": { "units": 1, "tenants": 1, "code": "raise_too_high" } }
+      },
+      "out": { "cause": "limit", "code": "raise_too_high" }
+    },
+    {
+      "id": "return-011",
+      "clause": "5.4 table row 1, on trial",
+      "say": "One touch with tenants as units.",
+      "in": {
+        "from": "tenants2",
+        "set": { "touches": { "units": 1, "tenants": 1, "code": "raise_too_high" } }
+      },
+      "out": { "cause": "limit", "code": "raise_too_high" }
+    },
+    {
+      "id": "return-012",
+      "clause": "Plan P17",
+      "say": "The version in use is the base, but the question is about a candidate: one touch sends it back.",
+      "in": {
+        "from": "stage1",
+        "set": { "isBase": true, "touches": { "units": 1, "tenants": 1, "code": "raise_too_high" } }
+      },
+      "out": { "cause": "limit", "code": "raise_too_high" }
+    },
+    {
+      "id": "return-013",
+      "clause": "Plan P17",
+      "say": "A base in stage 4 is a new version with an older one to go back to: one touch sends it back.",
+      "in": {
+        "from": "stage4",
+        "set": { "isBase": true, "touches": { "units": 1, "tenants": 1, "code": "raise_too_high" } }
+      },
+      "out": { "cause": "limit", "code": "raise_too_high" }
+    },
+    {
+      "id": "return-014",
+      "clause": "5.4 table row 1, later",
+      "say": "Three units from two tenants in 24 hours: exactly the threshold.",
+      "in": {
+        "from": "later",
+        "set": { "touches": { "units": 3, "tenants": 2, "code": "raise_too_high" } }
+      },
+      "out": { "cause": "limit", "code": "raise_too_high" }
+    },
+    {
+      "id": "return-015",
+      "clause": "5.4 table row 1, later",
+      "say": "Two units, one below the threshold.",
+      "in": {
+        "from": "later",
+        "set": { "touches": { "units": 2, "tenants": 2, "code": "raise_too_high" } }
+      },
+      "out": null
+    },
+    {
+      "id": "return-016",
+      "clause": "5.4 table row 1, later",
+      "say": "One unit is not enough later.",
+      "in": {
+        "from": "later",
+        "set": { "touches": { "units": 1, "tenants": 1, "code": "raise_too_high" } }
+      },
+      "out": null
+    },
+    {
+      "id": "return-017",
+      "clause": "5.4 table row 1, later",
+      "say": "Many units, all of one tenant: one tenant is not everybody.",
+      "in": {
+        "from": "later",
+        "set": { "touches": { "units": 50, "tenants": 1, "code": "raise_too_high" } }
+      },
+      "out": null
+    },
+    {
+      "id": "return-018",
+      "clause": "5.4 table row 1, later",
+      "say": "Four units from three tenants, above the threshold.",
+      "in": {
+        "from": "later",
+        "set": { "touches": { "units": 4, "tenants": 3, "code": "raise_too_high" } }
+      },
+      "out": { "cause": "limit", "code": "raise_too_high" }
+    },
+    {
+      "id": "return-019",
+      "clause": "Q44.109 the base never goes back",
+      "say": "The base touched the limit in three tenants: there is nothing better to go back to.",
+      "in": {
+        "from": "later",
+        "set": { "isBase": true, "touches": { "units": 5, "tenants": 3, "code": "raise_too_high" } }
+      },
+      "out": null
+    },
+    {
+      "id": "return-020",
+      "clause": "5.4 table row 2, failures",
+      "say": "5 %: three against none, 0.05 to the third is 0.000125.",
+      "in": { "from": "stage1", "set": { "failures": { "new": 3, "old": 0 } } },
+      "out": { "cause": "failures", "code": "failures" }
+    },
+    {
+      "id": "return-021",
+      "clause": "5.4 table row 2, failures",
+      "say": "5 %: two units are below the least of three.",
+      "in": { "from": "stage1", "set": { "failures": { "new": 2, "old": 0 } } },
+      "out": null
+    },
+    {
+      "id": "return-022",
+      "clause": "5.4 table row 2, failures",
+      "say": "5 %: three against one, the table of the design says 3.",
+      "in": { "from": "stage1", "set": { "failures": { "new": 3, "old": 1 } } },
+      "out": { "cause": "failures", "code": "failures" }
+    },
+    {
+      "id": "return-023",
+      "clause": "5.4 table row 2, failures",
+      "say": "5 %: four against five, the table says 4.",
+      "in": { "from": "stage1", "set": { "failures": { "new": 4, "old": 5 } } },
+      "out": { "cause": "failures", "code": "failures" }
+    },
+    {
+      "id": "return-024",
+      "clause": "5.4 table row 2, failures",
+      "say": "5 %: three against five, one below the table.",
+      "in": { "from": "stage1", "set": { "failures": { "new": 3, "old": 5 } } },
+      "out": null
+    },
+    {
+      "id": "return-025",
+      "clause": "5.4 table row 2, failures",
+      "say": "15 %: four against none, 0.15 to the fourth is 0.0005.",
+      "in": { "from": "stage2", "set": { "failures": { "new": 4, "old": 0 } } },
+      "out": { "cause": "failures", "code": "failures" }
+    },
+    {
+      "id": "return-026",
+      "clause": "5.4 table row 2, failures",
+      "say": "15 %: three against none, 0.15 to the third is 0.0034, above one in a thousand.",
+      "in": { "from": "stage2", "set": { "failures": { "new": 3, "old": 0 } } },
+      "out": null
+    },
+    {
+      "id": "return-027",
+      "clause": "5.4 table row 2, failures",
+      "say": "15 %: five against one, the table says 5.",
+      "in": { "from": "stage2", "set": { "failures": { "new": 5, "old": 1 } } },
+      "out": { "cause": "failures", "code": "failures" }
+    },
+    {
+      "id": "return-028",
+      "clause": "5.4 table row 2, failures",
+      "say": "15 %: four against one, one below the table.",
+      "in": { "from": "stage2", "set": { "failures": { "new": 4, "old": 1 } } },
+      "out": null
+    },
+    {
+      "id": "return-029",
+      "clause": "5.4 table row 2, failures",
+      "say": "15 %: thirteen against twenty, the table says 13.",
+      "in": { "from": "stage2", "set": { "failures": { "new": 13, "old": 20 } } },
+      "out": { "cause": "failures", "code": "failures" }
+    },
+    {
+      "id": "return-030",
+      "clause": "5.4 table row 2, failures",
+      "say": "15 %: twelve against twenty, one below the table.",
+      "in": { "from": "stage2", "set": { "failures": { "new": 12, "old": 20 } } },
+      "out": null
+    },
+    {
+      "id": "return-031",
+      "clause": "5.4 table row 2, failures",
+      "say": "50 %: ten against none, one in 1,024.",
+      "in": { "from": "stage3", "set": { "failures": { "new": 10, "old": 0 } } },
+      "out": { "cause": "failures", "code": "failures" }
+    },
+    {
+      "id": "return-032",
+      "clause": "5.4 table row 2, failures",
+      "say": "50 %: nine against none, one in 512.",
+      "in": { "from": "stage3", "set": { "failures": { "new": 9, "old": 0 } } },
+      "out": null
+    },
+    {
+      "id": "return-033",
+      "clause": "5.4 table row 2, failures",
+      "say": "50 %: 22 against five, the table says 22.",
+      "in": { "from": "stage3", "set": { "failures": { "new": 22, "old": 5 } } },
+      "out": { "cause": "failures", "code": "failures" }
+    },
+    {
+      "id": "return-034",
+      "clause": "5.4 table row 2, failures",
+      "say": "50 %: 21 against five, one below the table.",
+      "in": { "from": "stage3", "set": { "failures": { "new": 21, "old": 5 } } },
+      "out": null
+    },
+    {
+      "id": "return-035",
+      "clause": "5.4 table row 2, failures",
+      "say": "90 %: 66 against none, 0.9 to the 66th is 0.00095.",
+      "in": { "from": "stage4", "set": { "failures": { "new": 66, "old": 0 } } },
+      "out": { "cause": "failures", "code": "failures" }
+    },
+    {
+      "id": "return-036",
+      "clause": "5.4 table row 2, failures",
+      "say": "90 %: 65 against none, 0.9 to the 65th is 0.00106.",
+      "in": { "from": "stage4", "set": { "failures": { "new": 65, "old": 0 } } },
+      "out": null
+    },
+    {
+      "id": "return-037",
+      "clause": "Plan P15",
+      "say": "More than 200 old failures, 50 %: of 510 the mean is 255 and the deviation 11.3, so 300 is four deviations above: far below one in a thousand.",
+      "in": { "from": "stage3", "set": { "failures": { "new": 300, "old": 210 } } },
+      "out": { "cause": "failures", "code": "failures" }
+    },
+    {
+      "id": "return-038",
+      "clause": "Plan P15",
+      "say": "More than 200 old failures, 50 %: of 470 the mean is 235 and the deviation 10.8, so 260 is 2.3 deviations above: about one in a hundred.",
+      "in": { "from": "stage3", "set": { "failures": { "new": 260, "old": 210 } } },
+      "out": null
+    },
+    {
+      "id": "return-039",
+      "clause": "Plan P15",
+      "say": "More than 200 old failures, 5 %: of 240 the mean is 12 and the deviation 3.4, so 30 is more than five deviations above.",
+      "in": { "from": "stage1", "set": { "failures": { "new": 30, "old": 210 } } },
+      "out": { "cause": "failures", "code": "failures" }
+    },
+    {
+      "id": "return-040",
+      "clause": "Plan P15",
+      "say": "More than 200 old failures, 5 %: 12 of 242 is what the share of the draw gives.",
+      "in": { "from": "stage1", "set": { "failures": { "new": 12, "old": 230 } } },
+      "out": null
+    },
+    {
+      "id": "return-041",
+      "clause": "5.4 table row 2, failures",
+      "say": "The new version fails far less often than the old one.",
+      "in": { "from": "stage2", "set": { "failures": { "new": 3, "old": 300 } } },
+      "out": null
+    },
+    {
+      "id": "return-042",
+      "clause": "5.4 table row 2, failures",
+      "say": "Failures count with tenants as units as well.",
+      "in": { "from": "tenants2", "set": { "failures": { "new": 4, "old": 0 } } },
+      "out": { "cause": "failures", "code": "failures" }
+    },
+    {
+      "id": "return-043",
+      "clause": "5.4 table row 2, later",
+      "say": "Without a trial there is nothing to compare failures with.",
+      "in": { "from": "later", "set": { "failures": { "new": 500, "old": 0 } } },
+      "out": null
+    },
+    {
+      "id": "return-044",
+      "clause": "5.4 table row 2, most",
+      "say": "Units over a most limit are compared like failures: four against none at 15 %.",
+      "in": { "from": "stage2", "set": { "most": { "new": 4, "old": 0 } } },
+      "out": { "cause": "failures", "code": "most" }
+    },
+    {
+      "id": "return-045",
+      "clause": "5.4 table row 2, most",
+      "say": "Three against none at 15 % is one below.",
+      "in": { "from": "stage2", "set": { "most": { "new": 3, "old": 0 } } },
+      "out": null
+    },
+    {
+      "id": "return-046",
+      "clause": "5.4 table row 2, most",
+      "say": "Failures and most are compared each by itself, never added: three and three.",
+      "in": {
+        "from": "stage2",
+        "set": { "failures": { "new": 3, "old": 0 }, "most": { "new": 3, "old": 0 } }
+      },
+      "out": null
+    },
+    {
+      "id": "return-047",
+      "clause": "5.4 table row 2, quiet endings",
+      "say": "Four customers of the new version said stop, none of the old one.",
+      "in": { "from": "stage2", "set": { "quietEnds.0": { "code": "stop", "new": 4, "old": 0 } } },
+      "out": { "cause": "failures", "code": "stop" }
+    },
+    {
+      "id": "return-048",
+      "clause": "5.4 table row 2, quiet endings",
+      "say": "Three stops are one below the table.",
+      "in": { "from": "stage2", "set": { "quietEnds.0": { "code": "stop", "new": 3, "old": 0 } } },
+      "out": null
+    },
+    {
+      "id": "return-049",
+      "clause": "5.4 table row 2, quiet endings",
+      "say": "The second reason is compared as well.",
+      "in": {
+        "from": "stage3",
+        "set": { "quietEnds.1": { "code": "taken_over", "new": 10, "old": 0 } }
+      },
+      "out": { "cause": "failures", "code": "taken_over" }
+    },
+    {
+      "id": "return-050",
+      "clause": "5.4 table row 2, quiet endings",
+      "say": "Each reason by itself: three stops and three take-overs are not six.",
+      "in": {
+        "from": "stage2",
+        "set": {
+          "quietEnds": [
+            { "code": "stop", "new": 3, "old": 0 },
+            { "code": "taken_over", "new": 3, "old": 0 }
+          ]
+        }
+      },
+      "out": null
+    },
+    {
+      "id": "return-051",
+      "clause": "Q44.109 order within failures",
+      "say": "Failures, most and a quiet ending at once: failures are named.",
+      "in": {
+        "from": "stage2",
+        "set": {
+          "failures": { "new": 4, "old": 0 },
+          "most": { "new": 9, "old": 0 },
+          "quietEnds.0": { "code": "stop", "new": 9, "old": 0 }
+        }
+      },
+      "out": { "cause": "failures", "code": "failures" }
+    },
+    {
+      "id": "return-052",
+      "clause": "Q44.109 order within failures",
+      "say": "most and a quiet ending at once: most is named.",
+      "in": {
+        "from": "stage2",
+        "set": {
+          "most": { "new": 4, "old": 0 },
+          "quietEnds.0": { "code": "stop", "new": 9, "old": 0 }
+        }
+      },
+      "out": { "cause": "failures", "code": "most" }
+    },
+    {
+      "id": "return-053",
+      "clause": "Q44.109 order within failures",
+      "say": "Two quiet endings at once: the first as handed in, here taken_over.",
+      "in": {
+        "from": "stage2",
+        "set": {
+          "quietEnds": [
+            { "code": "taken_over", "new": 4, "old": 0 },
+            { "code": "stop", "new": 9, "old": 0 }
+          ]
+        }
+      },
+      "out": { "cause": "failures", "code": "taken_over" }
+    },
+    {
+      "id": "return-054",
+      "clause": "5.4 table row 3, later",
+      "say": "Twelve failing units in 10 minutes, the least is twelve.",
+      "in": { "from": "later", "set": { "burst": { "units": 12, "least": 12 } } },
+      "out": { "cause": "burst", "code": "burst" }
+    },
+    {
+      "id": "return-055",
+      "clause": "5.4 table row 3, later",
+      "say": "Eleven are one below the least.",
+      "in": { "from": "later", "set": { "burst": { "units": 11, "least": 12 } } },
+      "out": null
+    },
+    {
+      "id": "return-056",
+      "clause": "5.4 table row 3, stage 4",
+      "say": "In stage 4 the burst counts from the first day.",
+      "in": { "from": "stage4", "set": { "burst": { "units": 12, "least": 12 } } },
+      "out": { "cause": "burst", "code": "burst" }
+    },
+    {
+      "id": "return-057",
+      "clause": "5.4 table row 3, stage 4",
+      "say": "Eleven are one below the least in stage 4 too.",
+      "in": { "from": "stage4", "set": { "burst": { "units": 11, "least": 12 } } },
+      "out": null
+    },
+    {
+      "id": "return-058",
+      "clause": "5.4 worst 10 minutes",
+      "say": "Less than 7 days of history: there is no least, so the burst does not count yet.",
+      "in": { "from": "later", "set": { "burst": { "units": 500, "least": null } } },
+      "out": null
+    },
+    {
+      "id": "return-059",
+      "clause": "5.4 worst 10 minutes",
+      "say": "No least in stage 4 either.",
+      "in": { "from": "stage4", "set": { "burst": { "units": 500, "least": null } } },
+      "out": null
+    },
+    {
+      "id": "return-060",
+      "clause": "5.4 table row 3, on trial",
+      "say": "The question is about a candidate in stage 1; the burst is one of the version in use and is judged in the other question.",
+      "in": { "from": "stage1", "set": { "burst": { "units": 500, "least": 12 } } },
+      "out": null
+    },
+    {
+      "id": "return-061",
+      "clause": "5.4 table row 3, on trial",
+      "say": "The same in stage 3.",
+      "in": { "from": "stage3", "set": { "burst": { "units": 500, "least": 12 } } },
+      "out": null
+    },
+    {
+      "id": "return-062",
+      "clause": "Q44.109 the base never goes back",
+      "say": "The base bursts: it stays, and nothing says that the cause is elsewhere.",
+      "in": { "from": "later", "set": { "isBase": true, "burst": { "units": 500, "least": 12 } } },
+      "out": null
+    },
+    {
+      "id": "return-063",
+      "clause": "Plan P17",
+      "say": "A base in stage 4 bursts: the old version of the trial is there to go back to.",
+      "in": { "from": "stage4", "set": { "isBase": true, "burst": { "units": 12, "least": 12 } } },
+      "out": { "cause": "burst", "code": "burst" }
+    },
+    {
+      "id": "return-064",
+      "clause": "5.4 two bursts",
+      "say": "The version a burst put in use bursts a day later: the cause is elsewhere, it stays.",
+      "in": {
+        "from": "later",
+        "set": {
+          "burst": { "units": 12, "least": 12 },
+          "burstPutInUse": { "lastBurstAt": "2026-12-19T12:00:00.000Z" }
+        }
+      },
+      "out": { "stay": "elsewhere" }
+    },
+    {
+      "id": "return-065",
+      "clause": "5.4 two bursts",
+      "say": "Exactly 96 hours after the last burst is still within 96 hours.",
+      "in": {
+        "from": "later",
+        "set": {
+          "burst": { "units": 12, "least": 12 },
+          "burstPutInUse": { "lastBurstAt": "2026-12-16T12:00:00.000Z" }
+        }
+      },
+      "out": { "stay": "elsewhere" }
+    },
+    {
+      "id": "return-066",
+      "clause": "5.4 two bursts",
+      "say": "One second more than 96 hours: judged as usual.",
+      "in": {
+        "from": "later",
+        "set": {
+          "burst": { "units": 12, "least": 12 },
+          "burstPutInUse": { "lastBurstAt": "2026-12-16T11:59:59.000Z" }
+        }
+      },
+      "out": { "cause": "burst", "code": "burst" }
+    },
+    {
+      "id": "return-067",
+      "clause": "5.4 two bursts",
+      "say": "Put in use by a burst, but nothing bursts now.",
+      "in": {
+        "from": "later",
+        "set": {
+          "burst": { "units": 11, "least": 12 },
+          "burstPutInUse": { "lastBurstAt": "2026-12-19T12:00:00.000Z" }
+        }
+      },
+      "out": null
+    },
+    {
+      "id": "return-068",
+      "clause": "Q44.109 elsewhere before the base",
+      "say": "The base that a burst put in use bursts too: elsewhere, so that staff learn of it.",
+      "in": {
+        "from": "later",
+        "set": {
+          "isBase": true,
+          "burst": { "units": 12, "least": 12 },
+          "burstPutInUse": { "lastBurstAt": "2026-12-19T12:00:00.000Z" }
+        }
+      },
+      "out": { "stay": "elsewhere" }
+    },
+    {
+      "id": "return-069",
+      "clause": "Q44.109 elsewhere before the base",
+      "say": "The base, one second after the 96 hours: it never goes back, and the cause is not said to be elsewhere.",
+      "in": {
+        "from": "later",
+        "set": {
+          "isBase": true,
+          "burst": { "units": 12, "least": 12 },
+          "burstPutInUse": { "lastBurstAt": "2026-12-16T11:59:59.000Z" }
+        }
+      },
+      "out": null
+    },
+    {
+      "id": "return-070",
+      "clause": "5.4 two bursts",
+      "say": "In stage 4 a burst within the 96 hours is elsewhere too.",
+      "in": {
+        "from": "stage4",
+        "set": {
+          "burst": { "units": 12, "least": 12 },
+          "burstPutInUse": { "lastBurstAt": "2026-12-18T12:00:00.000Z" }
+        }
+      },
+      "out": { "stay": "elsewhere" }
+    },
+    {
+      "id": "return-071",
+      "clause": "5.4 two bursts, plan P1",
+      "say": "The rule for more than one tenant is a burst like any other: within 96 hours it is elsewhere.",
+      "in": {
+        "from": "later",
+        "set": {
+          "switched": { "tenants": 3, "active": 40 },
+          "burstPutInUse": { "lastBurstAt": "2026-12-19T12:00:00.000Z" }
+        }
+      },
+      "out": { "stay": "elsewhere" }
+    },
+    {
+      "id": "return-072",
+      "clause": "5.4 two bursts",
+      "say": "No least and so no burst: nothing is elsewhere.",
+      "in": {
+        "from": "later",
+        "set": {
+          "burst": { "units": 500, "least": null },
+          "burstPutInUse": { "lastBurstAt": "2026-12-19T12:00:00.000Z" }
+        }
+      },
+      "out": null
+    },
+    {
+      "id": "return-073",
+      "clause": "5.4 not one tenant alone, plan P1",
+      "say": "Two of nine tenants: while fewer than ten use it, two are enough.",
+      "in": { "from": "later", "set": { "switched": { "tenants": 2, "active": 9 } } },
+      "out": { "cause": "burst", "code": "tenants" }
+    },
+    {
+      "id": "return-074",
+      "clause": "5.4 not one tenant alone, plan P1",
+      "say": "One of nine is one tenant alone.",
+      "in": { "from": "later", "set": { "switched": { "tenants": 1, "active": 9 } } },
+      "out": null
+    },
+    {
+      "id": "return-075",
+      "clause": "5.4 not one tenant alone, plan P1",
+      "say": "Two of ten: from ten on it takes three.",
+      "in": { "from": "later", "set": { "switched": { "tenants": 2, "active": 10 } } },
+      "out": null
+    },
+    {
+      "id": "return-076",
+      "clause": "5.4 not one tenant alone, plan P1",
+      "say": "Three of ten.",
+      "in": { "from": "later", "set": { "switched": { "tenants": 3, "active": 10 } } },
+      "out": { "cause": "burst", "code": "tenants" }
+    },
+    {
+      "id": "return-077",
+      "clause": "5.4 not one tenant alone, plan P1",
+      "say": "Three of sixty are exactly 5 %.",
+      "in": { "from": "later", "set": { "switched": { "tenants": 3, "active": 60 } } },
+      "out": { "cause": "burst", "code": "tenants" }
+    },
+    {
+      "id": "return-078",
+      "clause": "5.4 not one tenant alone, plan P1",
+      "say": "Three of 61 are less than 5 %.",
+      "in": { "from": "later", "set": { "switched": { "tenants": 3, "active": 61 } } },
+      "out": null
+    },
+    {
+      "id": "return-079",
+      "clause": "5.4 not one tenant alone, plan P1",
+      "say": "Four of eighty are exactly 5 %.",
+      "in": { "from": "later", "set": { "switched": { "tenants": 4, "active": 80 } } },
+      "out": { "cause": "burst", "code": "tenants" }
+    },
+    {
+      "id": "return-080",
+      "clause": "5.4 not one tenant alone, plan P1",
+      "say": "Four of 81 are less than 5 %.",
+      "in": { "from": "later", "set": { "switched": { "tenants": 4, "active": 81 } } },
+      "out": null
+    },
+    {
+      "id": "return-081",
+      "clause": "5.4 not one tenant alone, plan P1",
+      "say": "In stage 4 the rule holds as well.",
+      "in": { "from": "stage4", "set": { "switched": { "tenants": 3, "active": 60 } } },
+      "out": { "cause": "burst", "code": "tenants" }
+    },
+    {
+      "id": "return-082",
+      "clause": "5.4 not one tenant alone, plan P1",
+      "say": "It does not wait for 7 days of history: there is no least, but three tenants got the switch.",
+      "in": {
+        "from": "later",
+        "set": {
+          "burst": { "units": 5, "least": null },
+          "switched": { "tenants": 3, "active": 40 }
+        }
+      },
+      "out": { "cause": "burst", "code": "tenants" }
+    },
+    {
+      "id": "return-083",
+      "clause": "5.4 not one tenant alone, plan P1",
+      "say": "A burst of all and three tenants at once: the burst is named.",
+      "in": {
+        "from": "later",
+        "set": { "burst": { "units": 12, "least": 12 }, "switched": { "tenants": 3, "active": 40 } }
+      },
+      "out": { "cause": "burst", "code": "burst" }
+    },
+    {
+      "id": "return-084",
+      "clause": "5.4 not one tenant alone, plan P1",
+      "say": "The base never goes back by this rule either.",
+      "in": {
+        "from": "later",
+        "set": { "isBase": true, "switched": { "tenants": 9, "active": 40 } }
+      },
+      "out": null
+    },
+    {
+      "id": "return-085",
+      "clause": "5.4 table row 4",
+      "say": "Stage 2: every new grade is 3, every old one 4, as before the trial: the harm is 1 and its lower bound 0.76.",
+      "in": {
+        "from": "stage2",
+        "set": {
+          "figures.0.stages.0": {
+            "stage": 2,
+            "share": 0.5,
+            "new": { "n": 100, "sum": 300, "squares": 900 },
+            "old": { "n": 100, "sum": 400, "squares": 1600 }
+          }
+        }
+      },
+      "out": { "cause": "figure", "code": "grade" }
+    },
+    {
+      "id": "return-086",
+      "clause": "5.4 table row 4",
+      "say": "Stage 4: every new grade is 3, every old one 4, as before the trial: the harm is 1 and its lower bound 0.76.",
+      "in": {
+        "from": "stage4",
+        "set": {
+          "figures.0.stages.0": {
+            "stage": 4,
+            "share": 0.5,
+            "new": { "n": 100, "sum": 300, "squares": 900 },
+            "old": { "n": 100, "sum": 400, "squares": 1600 }
+          }
+        }
+      },
+      "out": { "cause": "figure", "code": "grade" }
+    },
+    {
+      "id": "return-087",
+      "clause": "5.4 table row 4",
+      "say": "The same grades turned round: the new version is better.",
+      "in": {
+        "from": "stage2",
+        "set": {
+          "figures.0.stages.0": {
+            "stage": 2,
+            "share": 0.5,
+            "new": { "n": 100, "sum": 400, "squares": 1600 },
+            "old": { "n": 100, "sum": 300, "squares": 900 }
+          }
+        }
+      },
+      "out": null
+    },
+    {
+      "id": "return-088",
+      "clause": "5.4 table row 4",
+      "say": "The new grades are 3, the old ones 4, but there are only 49 of each: not enough to judge.",
+      "in": {
+        "from": "stage2",
+        "set": {
+          "figures.0.stages.0": {
+            "stage": 2,
+            "share": 0.5,
+            "new": { "n": 49, "sum": 147, "squares": 441 },
+            "old": { "n": 49, "sum": 196, "squares": 784 }
+          }
+        }
+      },
+      "out": null
+    },
+    {
+      "id": "return-089",
+      "clause": "5.4 worse over all stages",
+      "say": "40 pairs in stage 1 and 40 in stage 2, new 3 and old 4: together 80 on each side, harm 1, deviation 1, and the bound for 160 units is above the 0.64 of 100.",
+      "in": {
+        "from": "stage2",
+        "set": {
+          "figures.0.stages": [
+            {
+              "stage": 1,
+              "share": 0.5,
+              "new": { "n": 40, "sum": 120, "squares": 360 },
+              "old": { "n": 40, "sum": 160, "squares": 640 }
+            },
+            {
+              "stage": 2,
+              "share": 0.5,
+              "new": { "n": 40, "sum": 120, "squares": 360 },
+              "old": { "n": 40, "sum": 160, "squares": 640 }
+            }
+          ]
+        }
+      },
+      "out": { "cause": "figure", "code": "grade" }
+    },
+    {
+      "id": "return-090",
+      "clause": "5.4 table row 4",
+      "say": "The second figure is worse: of 300 new units 30 were booked, of 1,700 old ones 340, with a share of 15 % and a mean of 20 %; the bound is 0.0157.",
+      "in": {
+        "from": "stage2",
+        "set": {
+          "figures.1.stages.0": {
+            "stage": 2,
+            "share": 0.15,
+            "new": { "n": 300, "sum": 30, "squares": 30 },
+            "old": { "n": 1700, "sum": 340, "squares": 340 }
+          }
+        }
+      },
+      "out": { "cause": "figure", "code": "booked" }
+    },
+    {
+      "id": "return-091",
+      "clause": "5.4 table row 4",
+      "say": "Both figures are worse: the first as handed in is named.",
+      "in": {
+        "from": "stage2",
+        "set": {
+          "figures.0.stages.0": {
+            "stage": 2,
+            "share": 0.5,
+            "new": { "n": 100, "sum": 300, "squares": 900 },
+            "old": { "n": 100, "sum": 400, "squares": 1600 }
+          },
+          "figures.1.stages.0": {
+            "stage": 2,
+            "share": 0.15,
+            "new": { "n": 300, "sum": 30, "squares": 30 },
+            "old": { "n": 1700, "sum": 340, "squares": 340 }
+          }
+        }
+      },
+      "out": { "cause": "figure", "code": "grade" }
+    },
+    {
+      "id": "return-092",
+      "clause": "5.4 worse over all stages",
+      "say": "A ratio with 15 and 15 new results that are not zero: together 30 are enough, the harm is 0.7 and its bound 0.39.",
+      "in": {
+        "from": "stage2",
+        "set": {
+          "figures.1": {
+            "key": "income",
+            "type": "ratio",
+            "better": "more",
+            "after": 240,
+            "names": "winner",
+            "mean": 1,
+            "stages": [
+              {
+                "stage": 1,
+                "share": 0.5,
+                "new": { "n": 50, "sum": 15, "squares": 15 },
+                "old": { "n": 50, "sum": 50, "squares": 70 },
+                "nonZero": { "new": 15, "old": 40 }
+              },
+              {
+                "stage": 2,
+                "share": 0.5,
+                "new": { "n": 50, "sum": 15, "squares": 15 },
+                "old": { "n": 50, "sum": 50, "squares": 70 },
+                "nonZero": { "new": 15, "old": 40 }
+              }
+            ]
+          }
+        }
+      },
+      "out": { "cause": "figure", "code": "income" }
+    },
+    {
+      "id": "return-093",
+      "clause": "5.4 worse over all stages",
+      "say": "With 15 and 14 there are 29, one too few to judge.",
+      "in": {
+        "from": "stage2",
+        "set": {
+          "figures.1": {
+            "key": "income",
+            "type": "ratio",
+            "better": "more",
+            "after": 240,
+            "names": "winner",
+            "mean": 1,
+            "stages": [
+              {
+                "stage": 1,
+                "share": 0.5,
+                "new": { "n": 50, "sum": 15, "squares": 15 },
+                "old": { "n": 50, "sum": 50, "squares": 70 },
+                "nonZero": { "new": 15, "old": 40 }
+              },
+              {
+                "stage": 2,
+                "share": 0.5,
+                "new": { "n": 50, "sum": 14, "squares": 14 },
+                "old": { "n": 50, "sum": 50, "squares": 70 },
+                "nonZero": { "new": 14, "old": 40 }
+              }
+            ]
+          }
+        }
+      },
+      "out": null
+    },
+    {
+      "id": "return-094",
+      "clause": "5.4 tenants as units",
+      "say": "Leads fell by 0.1 on the new version and rose by 0.1 on the old one, 15 tenants each: t is 6.5, far over the 2.47 needed.",
+      "in": {
+        "from": "tenants2",
+        "set": {
+          "tenantFigures.1.new": [
+            -0.2, -0.2, -0.2, -0.2, -0.2, -0.1, -0.1, -0.1, -0.1, -0.1, 0, 0, 0, 0, 0
+          ]
+        }
+      },
+      "out": { "cause": "figure", "code": "leads" }
+    },
+    {
+      "id": "return-095",
+      "clause": "5.4 tenants as units",
+      "say": "The cost of a lead rose by 0.3 instead of 0.1: for this figure more is worse.",
+      "in": {
+        "from": "tenants2",
+        "set": {
+          "tenantFigures.0.new": [
+            0.2, 0.2, 0.2, 0.2, 0.2, 0.3, 0.3, 0.3, 0.3, 0.3, 0.4, 0.4, 0.4, 0.4, 0.4
+          ]
+        }
+      },
+      "out": { "cause": "figure", "code": "lead_cost" }
+    },
+    {
+      "id": "return-096",
+      "clause": "5.4 tenants as units",
+      "say": "The cost of a lead fell on the new version: that is better.",
+      "in": {
+        "from": "tenants2",
+        "set": {
+          "tenantFigures.0.new": [
+            -0.2, -0.2, -0.2, -0.2, -0.2, -0.1, -0.1, -0.1, -0.1, -0.1, 0, 0, 0, 0, 0
+          ]
+        }
+      },
+      "out": null
+    },
+    {
+      "id": "return-097",
+      "clause": "5.4 tenants as units",
+      "say": "The same fall of the leads with 14 tenants on the new version: not enough to judge.",
+      "in": {
+        "from": "tenants2",
+        "set": {
+          "tenantFigures.1.new": [
+            -0.2, -0.2, -0.2, -0.2, -0.2, -0.1, -0.1, -0.1, -0.1, -0.1, 0, 0, 0, 0
+          ]
+        }
+      },
+      "out": null
+    },
+    {
+      "id": "return-098",
+      "clause": "Q44.109 order",
+      "say": "Stage 4, a touch, failures, a burst and a worse figure at once: the limit comes first.",
+      "in": {
+        "from": "stage4",
+        "set": {
+          "touches": { "units": 1, "tenants": 1, "code": "raise_too_high" },
+          "failures": { "new": 66, "old": 0 },
+          "burst": { "units": 12, "least": 12 },
+          "figures.0.stages.0": {
+            "stage": 4,
+            "share": 0.5,
+            "new": { "n": 100, "sum": 300, "squares": 900 },
+            "old": { "n": 100, "sum": 400, "squares": 1600 }
+          }
+        }
+      },
+      "out": { "cause": "limit", "code": "raise_too_high" }
+    },
+    {
+      "id": "return-099",
+      "clause": "Q44.109 order",
+      "say": "Failures, a burst and a worse figure: failures come next.",
+      "in": {
+        "from": "stage4",
+        "set": {
+          "touches": null,
+          "failures": { "new": 66, "old": 0 },
+          "burst": { "units": 12, "least": 12 },
+          "figures.0.stages.0": {
+            "stage": 4,
+            "share": 0.5,
+            "new": { "n": 100, "sum": 300, "squares": 900 },
+            "old": { "n": 100, "sum": 400, "squares": 1600 }
+          }
+        }
+      },
+      "out": { "cause": "failures", "code": "failures" }
+    },
+    {
+      "id": "return-100",
+      "clause": "Q44.109 order",
+      "say": "A burst and a worse figure: the burst comes before the figure.",
+      "in": {
+        "from": "stage4",
+        "set": {
+          "burst": { "units": 12, "least": 12 },
+          "figures.0.stages.0": {
+            "stage": 4,
+            "share": 0.5,
+            "new": { "n": 100, "sum": 300, "squares": 900 },
+            "old": { "n": 100, "sum": 400, "squares": 1600 }
+          }
+        }
+      },
+      "out": { "cause": "burst", "code": "burst" }
+    },
+    {
+      "id": "return-101",
+      "clause": "Q44.109 order",
+      "say": "Three tenants with the switch and a worse figure: this is a burst too and comes first.",
+      "in": {
+        "from": "stage4",
+        "set": {
+          "switched": { "tenants": 3, "active": 40 },
+          "figures.0.stages.0": {
+            "stage": 4,
+            "share": 0.5,
+            "new": { "n": 100, "sum": 300, "squares": 900 },
+            "old": { "n": 100, "sum": 400, "squares": 1600 }
+          }
+        }
+      },
+      "out": { "cause": "burst", "code": "tenants" }
+    },
+    {
+      "id": "return-102",
+      "clause": "Q44.109 order",
+      "say": "Later: a touched limit in three units and a burst: the limit comes first.",
+      "in": {
+        "from": "later",
+        "set": {
+          "touches": { "units": 3, "tenants": 2, "code": "raise_too_high" },
+          "burst": { "units": 12, "least": 12 }
+        }
+      },
+      "out": { "cause": "limit", "code": "raise_too_high" }
+    },
+    {
+      "id": "return-103",
+      "clause": "Plan P17",
+      "say": "A burst with its cause elsewhere and a worse figure: elsewhere holds back the burst only, the figure sends it back.",
+      "in": {
+        "from": "stage4",
+        "set": {
+          "burst": { "units": 12, "least": 12 },
+          "burstPutInUse": { "lastBurstAt": "2026-12-19T12:00:00.000Z" },
+          "figures.0.stages.0": {
+            "stage": 4,
+            "share": 0.5,
+            "new": { "n": 100, "sum": 300, "squares": 900 },
+            "old": { "n": 100, "sum": 400, "squares": 1600 }
+          }
+        }
+      },
+      "out": { "cause": "figure", "code": "grade" }
+    },
+    {
+      "id": "return-104",
+      "clause": "Plan P17",
+      "say": "Elsewhere and one touch in stage 4: the touch sends it back.",
+      "in": {
+        "from": "stage4",
+        "set": {
+          "burst": { "units": 12, "least": 12 },
+          "burstPutInUse": { "lastBurstAt": "2026-12-19T12:00:00.000Z" },
+          "touches": { "units": 1, "tenants": 1, "code": "raise_too_high" }
+        }
+      },
+      "out": { "cause": "limit", "code": "raise_too_high" }
+    },
+    {
+      "id": "return-105",
+      "clause": "Plan P17",
+      "say": "Elsewhere and more failures than the old version in stage 4: the split sends it back.",
+      "in": {
+        "from": "stage4",
+        "set": {
+          "burst": { "units": 12, "least": 12 },
+          "burstPutInUse": { "lastBurstAt": "2026-12-19T12:00:00.000Z" },
+          "failures": { "new": 66, "old": 0 }
+        }
+      },
+      "out": { "cause": "failures", "code": "failures" }
+    },
+    {
+      "id": "return-106",
+      "clause": "Plan P17",
+      "say": "Later, elsewhere and three touches from two tenants: the limit sends it back.",
+      "in": {
+        "from": "later",
+        "set": {
+          "burst": { "units": 12, "least": 12 },
+          "burstPutInUse": { "lastBurstAt": "2026-12-19T12:00:00.000Z" },
+          "touches": { "units": 3, "tenants": 2, "code": "raise_too_high" }
+        }
+      },
+      "out": { "cause": "limit", "code": "raise_too_high" }
+    },
+    {
+      "id": "return-107",
+      "clause": "Plan P17",
+      "say": "The base with touches and a burst that is elsewhere: the touches cannot send a base back, elsewhere is left.",
+      "in": {
+        "from": "later",
+        "set": {
+          "isBase": true,
+          "touches": { "units": 5, "tenants": 3, "code": "raise_too_high" },
+          "burst": { "units": 12, "least": 12 },
+          "burstPutInUse": { "lastBurstAt": "2026-12-19T12:00:00.000Z" }
+        }
+      },
+      "out": { "stay": "elsewhere" }
+    },
+    {
+      "id": "return-108",
+      "clause": "Plan P31",
+      "say": "The version in use while another one is on trial: one touch is not enough, it is under the rules of later.",
+      "in": {
+        "from": "later",
+        "set": {
+          "touches": { "units": 1, "tenants": 1, "code": "raise_too_high" },
+          "switched.active": 60
+        }
+      },
+      "out": null
+    },
+    {
+      "id": "return-109",
+      "clause": "Plan P31",
+      "say": "The same touch of a candidate in stage 3: once is enough.",
+      "in": {
+        "from": "stage3",
+        "set": {
+          "touches": { "units": 1, "tenants": 1, "code": "raise_too_high" },
+          "switched": { "tenants": 0, "active": 60 }
+        }
+      },
+      "out": { "cause": "limit", "code": "raise_too_high" }
+    },
+    {
+      "id": "return-110",
+      "clause": "Plan P31",
+      "say": "The version in use while another one is on trial: three touches from three tenants send it back.",
+      "in": {
+        "from": "later",
+        "set": {
+          "touches": { "units": 3, "tenants": 3, "code": "raise_too_high" },
+          "switched.active": 60
+        }
+      },
+      "out": { "cause": "limit", "code": "raise_too_high" }
+    },
+    {
+      "id": "return-111",
+      "clause": "Plan P31",
+      "say": "The version in use while another one is on trial: a burst of 30 sends it back.",
+      "in": { "from": "later", "set": { "burst": { "units": 30, "least": 30 } } },
+      "out": { "cause": "burst", "code": "burst" }
+    },
+    {
+      "id": "return-112",
+      "clause": "Plan P31",
+      "say": "The same burst handed in with the question about the candidate of stage 2 does nothing.",
+      "in": { "from": "stage2", "set": { "burst": { "units": 30, "least": 30 } } },
+      "out": null
+    },
+    {
+      "id": "return-113",
+      "clause": "Plan P31",
+      "say": "The version in use while another one is on trial: five of 90 tenants with the switch send it back.",
+      "in": { "from": "later", "set": { "switched": { "tenants": 5, "active": 90 } } },
+      "out": { "cause": "burst", "code": "tenants" }
+    },
+    {
+      "id": "return-114",
+      "clause": "Plan P31",
+      "say": "The same five tenants with the question about the candidate of stage 2 do nothing.",
+      "in": { "from": "stage2", "set": { "switched": { "tenants": 5, "active": 90 } } },
+      "out": null
+    },
+    {
+      "id": "return-115",
+      "clause": "Plan P31",
+      "say": "The version in use while another one is on trial: it was put there by a burst and bursts again after two days: elsewhere.",
+      "in": {
+        "from": "later",
+        "set": {
+          "burst": { "units": 30, "least": 30 },
+          "burstPutInUse": { "lastBurstAt": "2026-12-18T12:00:00.000Z" }
+        }
+      },
+      "out": { "stay": "elsewhere" }
+    },
+    {
+      "id": "return-116",
+      "clause": "Plan P31",
+      "say": "The same with the question about the candidate of stage 1: the burst is not looked at, so nothing is elsewhere.",
+      "in": {
+        "from": "stage1",
+        "set": {
+          "burst": { "units": 30, "least": 30 },
+          "burstPutInUse": { "lastBurstAt": "2026-12-18T12:00:00.000Z" }
+        }
+      },
+      "out": null
+    },
+    {
+      "id": "return-117",
+      "clause": "Q44.109 empty figures",
+      "say": "Stage 1 without any figure yet: nothing is judged there, and nothing throws.",
+      "in": { "from": "stage1", "set": { "figures": [], "tenantFigures": [] } },
+      "out": null
+    },
+    {
+      "id": "return-118",
+      "clause": "Q44.109 empty figures",
+      "say": "Stage 2 without any figure: the failures are judged all the same.",
+      "in": {
+        "from": "stage2",
+        "set": { "figures": [], "tenantFigures": [], "failures": { "new": 4, "old": 0 } }
+      },
+      "out": { "cause": "failures", "code": "failures" }
+    },
+    {
+      "id": "return-119",
+      "clause": "Q44.109 empty figures",
+      "say": "Stage 4 without any figure: the touch is judged all the same.",
+      "in": {
+        "from": "stage4",
+        "set": {
+          "figures": [],
+          "tenantFigures": [],
+          "touches": { "units": 1, "tenants": 1, "code": "raise_too_high" }
+        }
+      },
+      "out": { "cause": "limit", "code": "raise_too_high" }
+    },
+    {
+      "id": "return-120",
+      "clause": "Q44.109 empty figures",
+      "say": "Stage 4 without any figure: the burst is judged all the same.",
+      "in": {
+        "from": "stage4",
+        "set": { "figures": [], "tenantFigures": [], "burst": { "units": 12, "least": 12 } }
+      },
+      "out": { "cause": "burst", "code": "burst" }
+    },
+    {
+      "id": "return-121",
+      "clause": "Q44.109 empty figures",
+      "say": "A trial over tenants whose stage has not ended: the lists of changes are empty, nothing is worse.",
+      "in": {
+        "from": "tenants2",
+        "set": {
+          "tenantFigures.0.new": [],
+          "tenantFigures.0.old": [],
+          "tenantFigures.1.new": [],
+          "tenantFigures.1.old": []
+        }
+      },
+      "out": null
+    }
+  ]
+}

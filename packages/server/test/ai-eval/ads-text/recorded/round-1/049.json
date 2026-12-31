@@ -1,0 +1,64 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Did Hail Hit the Roof?",
+        "Hail Damage, Looked Over",
+        "Plain Talk About Roofs",
+        "Roof Photos You Can See",
+        "Get the Roof Checked",
+        "Roof Leak in Fort Worth?",
+        "Ask Bexley Ridge"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Free roof inspection after hail or wind. Send us a message.",
+        "We climb up, take pictures and give you a straight answer.",
+        "Repair or replacement? We show you what we found and talk it over."
+      ],
+      "primaryTexts": [],
+      "paths": ["inspection", "fort-worth"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Over 1,200 roofs replaced",
+        "New Roof in Fort Worth",
+        "Metal Roof Installers",
+        "Asphalt Shingle Roofs",
+        "New Gutters Too",
+        "Roof Replacement Quote",
+        "Bexley Ridge Roofing"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Workmanship warranty of 10 years. Ask us about a new roof.",
+        "Metal or asphalt shingles? We lay out the choices in plain words.",
+        "Over 1,200 roofs replaced. Tell us about yours."
+      ],
+      "primaryTexts": [],
+      "paths": ["new-roof", "metal"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Roof Insurance Claim Help",
+        "Roof Claim Paperwork",
+        "Storm Damage Roof Repair",
+        "Roofing Contractor Nearby",
+        "Wind Took Some Shingles?",
+        "Talk to a Roofer",
+        "Fort Worth Area Roofing"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Roof claim open? We walk the roof with the adjuster and do the forms.",
+        "Tell us what the storm did and we will set up a visit.",
+        "Roofing and gutter work in Fort Worth and the counties around it."
+      ],
+      "primaryTexts": [],
+      "paths": ["claims", "storm"],
+      "businessName": ""
+    }
+  ]
+}

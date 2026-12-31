@@ -1,5 +1,11 @@
-// pnpm db:setup: creates the local roles and databases; safe to run again.
+// pnpm db:setup: creates the local roles and databases and sets the server up as a throw-away one
+// (throwaway.mjs); safe to run again.
 import { databases, literal, psql, roles, superuser } from './lib.mjs';
+import { applySettings } from './throwaway.mjs';
+
+// First: what follows then no longer waits for the disk either.
+const said = applySettings();
+if (said !== null) console.log(`db:setup: ${said}`);
 
 for (const [name, password] of Object.entries(roles)) {
   psql(`

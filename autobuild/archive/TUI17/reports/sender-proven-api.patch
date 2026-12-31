@@ -1,0 +1,406 @@
+diff --git a/packages/api-contract/src/contract/inbox.ts b/packages/api-contract/src/contract/inbox.ts
+index 4a8ebde49..39d85686a 100644
+--- a/packages/api-contract/src/contract/inbox.ts
++++ b/packages/api-contract/src/contract/inbox.ts
+@@ -208,12 +208,18 @@ export const inboxDeliveryStateSchema = z.object({
+   failedAt: z.string().nullable(),
+ });
+ 
+-/** A message record with its conversation, the channel kind and its delivery state. */
++/**
++ * A message record with its conversation, the channel kind and its delivery state. `senderProven`:
++ * whether the sender of an incoming email is proven to be the person of the conversation; false:
++ * it could not be confirmed, which does not say that the mail is forged; null: never judged (an
++ * outbound message, another channel, or a message stored before this was kept).
++ */
+ export const inboxMessageItemSchema = z.object({
+   row: recordRowSchema,
+   conversationId: z.string(),
+   channel: inboxChannelKindSchema.nullable(),
+   deliveryState: inboxDeliveryStateSchema.nullable(),
++  senderProven: z.boolean().nullable(),
+ });
+ 
+ /**
+diff --git a/packages/blocks/src/inbox.ts b/packages/blocks/src/inbox.ts
+index 4bff93bc3..f6c3e9396 100644
+--- a/packages/blocks/src/inbox.ts
++++ b/packages/blocks/src/inbox.ts
+@@ -52,10 +52,10 @@ export interface InboxMessageItem {
+   channel: InboxChannelKind | null;
+   deliveryState: InboxDeliveryState | null;
+   /**
+-   * An incoming e-mail: whether the sender's address was confirmed; false: it could not be. Null or
+-   * absent where nothing is known.
++   * An incoming e-mail: whether the sender's address was confirmed; false: it could not be. Null
++   * where nothing is known.
+    */
+-  senderProven?: boolean | null;
++  senderProven: boolean | null;
+ }
+ 
+ /** A conversation of a lead (`inbox.conversations.list`). */
+diff --git a/packages/runtime/test/inbox/stand-in.ts b/packages/runtime/test/inbox/stand-in.ts
+index da3e522e5..32f24a02e 100644
+--- a/packages/runtime/test/inbox/stand-in.ts
++++ b/packages/runtime/test/inbox/stand-in.ts
+@@ -83,7 +83,7 @@ interface Message {
+   conversationId: string;
+   delivery: NonNullable<InboxMessageItem['deliveryState']>;
+   files: InboxFile[];
+-  /** Undefined: the answer does not have the member, as before the column exists. */
++  /** Undefined: the answer does not have the member, as a server before it. */
+   senderProven: boolean | null | undefined;
+ }
+ interface Lead {
+@@ -209,13 +209,16 @@ export function createStandIn(options: StandInOptions = {}) {
+     const { row, thread } = conversationOf(conversationId);
+     return { row, channelKind: thread?.kind ?? null, state: thread?.state ?? null };
+   };
+-  const messageItem = (m: Message): InboxMessageItem => ({
+-    row: m.row,
+-    conversationId: m.conversationId,
+-    channel: conversations.get(m.conversationId)?.thread?.kind ?? null,
+-    deliveryState: { ...m.delivery },
+-    ...(m.senderProven === undefined ? {} : { senderProven: m.senderProven }),
+-  });
++  const messageItem = (m: Message): InboxMessageItem => {
++    const { senderProven, ...before } = {
++      row: m.row,
++      conversationId: m.conversationId,
++      channel: conversations.get(m.conversationId)?.thread?.kind ?? null,
++      deliveryState: { ...m.delivery },
++      senderProven: m.senderProven,
++    };
++    return senderProven === undefined ? (before as InboxMessageItem) : { ...before, senderProven };
++  };
+ 
+   // ---------- the state's own changes ----------
+ 
+diff --git a/packages/server/src/inbox/leads.ts b/packages/server/src/inbox/leads.ts
+index f0f56cf96..86893c418 100644
+--- a/packages/server/src/inbox/leads.ts
++++ b/packages/server/src/inbox/leads.ts
+@@ -5,8 +5,9 @@
+ //
+ // The rule every function here keeps: a record is read only through the caller's own record
+ // store (`store`, the request's `ctx.store`), and operational state (a thread's channel kind and
+-// state, a message's delivery state, a lead's unread count) is read only for ids that store
+-// returned in the same call. Every filter given to the store is built from ids the store gave
++// state, a message's delivery state and its sender's proof, a lead's unread count) is read only
++// for ids that store returned in the same call.
++// Every filter given to the store is built from ids the store gave
+ // (the lead, its conversations), never from input alone, so a timeline cannot show a
+ // conversation of another lead nor one the caller cannot read. `inbox_lead_state` is a copy keyed
+ // by tenant, type and lead id: the `unreadOnly` page takes only ids from it and the rows from
+@@ -86,6 +87,13 @@ export interface DeliveryState {
+   failedAt: string | null;
+ }
+ 
++/** What is known of a message beside its record. */
++export interface MessageState {
++  delivery: DeliveryState;
++  /** `inbox_messages.sender_proven`; null: never judged. */
++  senderProven: boolean | null;
++}
++
+ export interface LeadState {
+   unreadCount: number;
+   lastInboundAt: string | null;
+@@ -136,14 +144,14 @@ export async function threadStates(
+   return out;
+ }
+ 
+-/** The delivery state of each message id (ids the store returned). */
++/** The delivery state and the sender's proof of each message id (ids the store returned). */
+ export async function deliveryStates(
+   db: TenantDb,
+   typeId: string,
+   messageIds: readonly string[],
+-): Promise<Map<string, DeliveryState>> {
++): Promise<Map<string, MessageState>> {
+   const ids = [...new Set(messageIds)].filter((id) => UUID.test(id));
+-  const out = new Map<string, DeliveryState>();
++  const out = new Map<string, MessageState>();
+   if (ids.length === 0) return out;
+   const rows = await db.read((tx) =>
+     tx.query<{
+@@ -155,8 +163,10 @@ export async function deliveryStates(
+       delivered_at: Date | null;
+       read_at: Date | null;
+       failed_at: Date | null;
++      sender_proven: boolean | null;
+     }>(
+-      `select message_id, direction, state, error_code, sent_at, delivered_at, read_at, failed_at
++      `select message_id, direction, state, error_code, sent_at, delivered_at, read_at, failed_at,
++              sender_proven
+          from tenant.inbox_messages
+         where tenant_id = $1::uuid and type_id = $2::uuid and message_id = any($3::uuid[])`,
+       [tx.tenantId, typeId, ids],
+@@ -164,13 +174,16 @@ export async function deliveryStates(
+   );
+   for (const r of rows) {
+     out.set(r.message_id, {
+-      direction: r.direction,
+-      state: r.state,
+-      errorCode: r.error_code,
+-      sentAt: iso(r.sent_at),
+-      deliveredAt: iso(r.delivered_at),
+-      readAt: iso(r.read_at),
+-      failedAt: iso(r.failed_at),
++      delivery: {
++        direction: r.direction,
++        state: r.state,
++        errorCode: r.error_code,
++        sentAt: iso(r.sent_at),
++        deliveredAt: iso(r.delivered_at),
++        readAt: iso(r.read_at),
++        failedAt: iso(r.failed_at),
++      },
++      senderProven: r.sender_proven,
+     });
+   }
+   return out;
+@@ -214,6 +227,7 @@ export interface MessageItem {
+   conversationId: string;
+   channel: ChannelKind | null;
+   deliveryState: DeliveryState | null;
++  senderProven: boolean | null;
+ }
+ 
+ export interface LeadItem {
+@@ -246,7 +260,8 @@ export async function conversationItems(
+ 
+ /**
+  * Message rows the store returned, each with its conversation, that conversation's channel kind
+- * (from `channels`, the threads of conversations the store returned) and its delivery state.
++ * (from `channels`, the threads of conversations the store returned), its delivery state and
++ * whether its sender is proven.
+  */
+ async function messageItems(
+   db: TenantDb,
+@@ -258,11 +273,13 @@ async function messageItems(
+   const field = b.inbox_message.fields.conversation;
+   return rows.map((row) => {
+     const conversationId = String(row.values[field] ?? '');
++    const state = states.get(row.id);
+     return {
+       row,
+       conversationId,
+       channel: channels.get(conversationId)?.channelKind ?? null,
+-      deliveryState: states.get(row.id) ?? null,
++      deliveryState: state?.delivery ?? null,
++      senderProven: state?.senderProven ?? null,
+     };
+   });
+ }
+diff --git a/packages/server/test/isolation/inbox.test.ts b/packages/server/test/isolation/inbox.test.ts
+index efac35a87..d5f66e398 100644
+--- a/packages/server/test/isolation/inbox.test.ts
++++ b/packages/server/test/isolation/inbox.test.ts
+@@ -56,7 +56,8 @@
+ //      session's own conversation.
+ //
+ // TUI17S01 adds the cases of `inbox.conversations.replyOptions`, titled `TUI17 attack <n>: …`, at
+-// the end of this file.
++// the end of this file. TUI17S07 adds attack 3, the sender's proof beside a message
++// (`inbox.leads.timeline`, `inbox.messages.list`).
+ //
+ // The member of A holds `x_inbox_partial`, a role this file publishes in A: it reads leads whose
+ // latest message came on the test channel, conversations that are `open` and inbound messages,
+@@ -3206,3 +3207,96 @@ describe('what a member can answer with, across tenants (TUI17, QU17.1)', () =>
+     }
+   });
+ });
++
++describe('whether the sender of a message is proven, across tenants (TUI17S07)', () => {
++  it("TUI17 attack 3: senderProven is told only of messages the caller's store returned, and never from a row of another tenant", async () => {
++    const { a, b } = w;
++    interface Item {
++      row: RecordRow;
++      senderProven: boolean | null;
++    }
++    const mine = a.ids.inboxMessageId;
++    const judge = (db: TenantDb, messageId: string, proven: boolean | null) =>
++      inChange(db, async (tx) => {
++        const rows = await tx.query(
++          `update tenant.inbox_messages set sender_proven = $3
++            where tenant_id = $1::uuid and message_id = $2::uuid returning message_id`,
++          [tx.tenantId, messageId, proven],
++        );
++        expect(rows).toHaveLength(1);
++      });
++    /** An operational row of its own for a message id, whose sender is not proven. */
++    const unproven = (db: TenantDb, messageId: string, conversationId: string, channelId: string) =>
++      inChange(db, (tx) =>
++        tx.query(
++          `insert into tenant.inbox_messages
++             (tenant_id, message_id, type_id, conversation_id, channel_id, direction, state,
++              command_id, sender_proven)
++           values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, 'in', 'stored', $6::uuid,
++                   false)`,
++          [
++            tx.tenantId,
++            messageId,
++            bindings.inbox_message.typeId,
++            conversationId,
++            channelId,
++            newId(),
++          ],
++        ),
++      );
++    // What the member may not read: a message of the closed conversation, and an outbound one.
++    await unproven(a.db, made.closedMessageId, made.closedConversationId, a.ids.inboxChannelId);
++    await judge(a.db, a.ids.inboxFailedMessageId, false);
++    // B's own message, and a row of B that names A's very message, of the type of the same id.
++    await judge(b.db, b.ids.inboxMessageId, false);
++    await unproven(b.db, mine, b.ids.inboxConversationId, b.ids.inboxChannelId);
++    const beforeB = await fingerprint(b);
++
++    const reads = [
++      ['inbox.leads.timeline', { leadId: a.ids.inboxLeadId }],
++      ['inbox.messages.list', { conversationId: a.ids.inboxConversationId }],
++    ] as const;
++    for (const proven of [true, null, false]) {
++      await judge(a.db, mine, proven);
++      for (const [procedure, input] of reads) {
++        const res = await asMember(procedure, input);
++        expect(res.status, res.raw).toBe(200);
++        const items = itemsOf<Item>(res);
++        expect(items.find((i) => i.row.id === mine)?.senderProven, procedure).toBe(proven);
++        // Nothing is said of what the member may not read, not even that there is something.
++        const others = items.filter((i) => i.row.id !== mine);
++        expect(
++          others.filter((i) => i.senderProven !== null),
++          procedure,
++        ).toEqual([]);
++        for (const id of [made.closedMessageId, a.ids.inboxFailedMessageId]) {
++          expect(res.raw, id).not.toContain(id);
++        }
++        expect(leaksOf(res.data, b)).toEqual([]);
++      }
++    }
++
++    // B's lead and conversation, and the closed one of A: refused, without a word of a proof.
++    for (const [who, procedure, input] of [
++      [member, 'inbox.leads.timeline', { leadId: b.ids.inboxLeadId }],
++      [a.owner, 'inbox.leads.timeline', { leadId: b.ids.inboxLeadId }],
++      [member, 'inbox.messages.list', { conversationId: b.ids.inboxConversationId }],
++      [a.owner, 'inbox.messages.list', { conversationId: b.ids.inboxConversationId }],
++      [member, 'inbox.messages.list', { conversationId: made.closedConversationId }],
++    ] as const) {
++      const res = await call(who, a.ids.host, procedure, input);
++      expect(res.status, `${procedure} ${JSON.stringify(input)}`).toBe(404);
++      expect(res.raw).not.toContain('senderProven');
++    }
++    expect(changed(beforeB, await fingerprint(b)), 'what of tenant B changed').toEqual([]);
++
++    // Control: who may read them is told, A's owner of A's and B's owner of B's.
++    const told = async (t: Tenant, messageId: string) =>
++      itemsOf<Item>(await asOwner(t, 'inbox.leads.timeline', { leadId: t.ids.inboxLeadId })).find(
++        (i) => i.row.id === messageId,
++      )?.senderProven;
++    expect(await told(a, made.closedMessageId)).toBe(false);
++    expect(await told(a, a.ids.inboxFailedMessageId)).toBe(false);
++    expect(await told(b, b.ids.inboxMessageId)).toBe(false);
++  });
++});
+diff --git a/packages/server/test/procedures/inbox.test.ts b/packages/server/test/procedures/inbox.test.ts
+index 930d07b19..8315d87fd 100644
+--- a/packages/server/test/procedures/inbox.test.ts
++++ b/packages/server/test/procedures/inbox.test.ts
+@@ -78,6 +78,7 @@ interface MessageItem {
+   conversationId: string;
+   channel: string | null;
+   deliveryState: { direction: string; state: string; errorCode: string | null } | null;
++  senderProven: boolean | null;
+ }
+ interface LeadItem {
+   row: Row;
+@@ -598,6 +599,65 @@ describe('inbox.leads.timeline', () => {
+       expect(all.has(id)).toBe(false);
+   });
+ 
++  it('says whether the sender of each message is proven, as `inbox.messages.list` does: true, false, or null where nobody judged', async () => {
++    const from = 'proof@example.test';
++    const mail = (text: string, minutesAgo: number, senderProven?: boolean) => {
++      const message = emailMessage({
++        from,
++        name: 'Pia',
++        thread: null,
++        sentAt: at(minutesAgo),
++        text,
++      });
++      return senderProven === undefined
++        ? message
++        : { ...message, metadata: { ...message.metadata, senderProven } };
++    };
++    const chat = await receive(
++      testChannel,
++      testMessage({ from: 'pia-visitor', email: from, name: 'Pia', sentAt: at(10), text: 'Pia' }),
++    );
++    const proven = await receive(emailChannel, mail('Pia proven', 9, true));
++    const refuted = await receive(emailChannel, mail('Pia not proven', 8, false));
++    // The adapter says nothing: an email is not proven then.
++    const silent = await receive(emailChannel, mail('Pia unjudged', 7));
++    const old = await receive(emailChannel, mail('Pia before the column', 6, true));
++    await inChange(t.db, (tx) =>
++      tx.query(
++        `update tenant.inbox_messages set sender_proven = null
++          where tenant_id = $1::uuid and message_id = $2::uuid`,
++        [tx.tenantId, old.messageId],
++      ),
++    );
++    const { leadId, conversationId } = proven;
++    expect(chat.leadId).toBe(leadId);
++    const reply = await ok<MessageItem>('inbox.messages.send', {
++      leadId,
++      conversationId,
++      text: 'Our answer',
++      commandId: newId(),
++    });
++    expect(reply.senderProven).toBeNull();
++
++    const byMail: [string, boolean | null][] = [
++      [reply.row.id, null],
++      [old.messageId, null],
++      [silent.messageId, false],
++      [refuted.messageId, false],
++      [proven.messageId, true],
++    ];
++    const answered = (page: Page<MessageItem>) =>
++      page.items.map((i) => [i.row.id, i.senderProven] as [string, boolean | null]);
++    const timeline = await ok<Page<MessageItem>>('inbox.leads.timeline', { leadId });
++    expect(answered(timeline)).toEqual([...byMail, [chat.messageId, null]]);
++    expect(answered(await ok('inbox.messages.list', { conversationId }))).toEqual(byMail);
++    // It stands beside the delivery state, not in it.
++    for (const item of timeline.items)
++      expect(item.deliveryState).not.toHaveProperty('senderProven');
++    // The member of the email desk is told the same of what they read, and nothing of the chat.
++    expect(answered(await ok('inbox.leads.timeline', { leadId }, desk))).toEqual(byMail);
++  });
++
+   it('leaves out a conversation the member cannot read, without a sign', async () => {
+     const page = await ok<Page<MessageItem>>(
+       'inbox.leads.timeline',
+--- a/packages/blocks/test/inboxConversation/timeline-model.test.ts
++++ b/packages/blocks/test/inboxConversation/timeline-model.test.ts
+@@ -61,6 +61,7 @@
+   conversationId: 'c1',
+   channel: 'email',
+   deliveryState: state(),
++  senderProven: null,
+   ...over,
+ });
+ const view = (i: InboxMessageItem, channel: string | null = i.channel) =>
+@@ -139,7 +140,9 @@
+     expect(marked({ senderProven: false })).toBe(true);
+     expect(marked({ senderProven: null })).toBe(false);
+     expect(marked({ senderProven: true })).toBe(false);
+-    expect(marked({})).toBe(false);
++    // A server before the field does not send it.
++    const { senderProven: _, ...before } = item();
++    expect(view(before as InboxMessageItem).senderNotConfirmed).toBe(false);
+     expect(marked({ senderProven: false, channel: 'whatsapp' })).toBe(false);
+     const out = state({ direction: 'out', state: 'sent' });
+     expect(marked({ senderProven: false, deliveryState: out })).toBe(false);

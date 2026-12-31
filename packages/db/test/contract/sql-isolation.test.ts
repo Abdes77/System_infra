@@ -2,6 +2,7 @@
 // the catalog lists in schema `tenant`: no rows without a tenant, and no read, insert, update
 // or delete of another tenant's rows although their ids are known. Rows come from the registry
 // packages/db/test/tenant-rows.ts; a table without an entry fails the suite.
+// Each context runs in cases of SLICE tables, so a new table makes a new case, never a longer one.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DbRole, DbTarget, SqlRunner } from '../../src/contract.ts';
 import { newTenantId, purgeTenant, tenantDatabases, withConn } from '../../src/testing.ts';
@@ -29,6 +30,13 @@ type Seeded = {
   mine: string;
   theirs: string;
 };
+// The owner may do everything, so it gets exact answers; erp_client may also be refused.
+const roles: DbRole[] = ['client', 'migrator'];
+// Seeded tables per case: about 0.4 s where a table and role take 9 ms, 1 s where they take 24.
+const SLICE = 20;
+// The slices are made before the catalog is read. Only a table with a factory is seeded, once per
+// database, so this many slices always hold them all; the case after the slices proves it.
+const SLICES = Math.ceil((Object.keys(tenantRows).length * tenantDatabases().length) / SLICE);
 // Statements that answer `n`, the number of rows they reached; $1 picks one row by its key.
 const counted = (dml: string) => `with x as (${dml} returning 1) select count(*)::int as n from x`;
 const reach = (s: Seeded): Record<string, string> => ({
@@ -94,14 +102,30 @@ describe('plain SQL on schema tenant', () => {
     ['tenant A set', () => a, false],
     ['a tenant without rows set', () => newTenantId(), false],
   ];
-  it.each(contexts)(
-    'with %s, only rows of that tenant are reached (§2.4, R29)',
-    async (_c, id, served) => {
+  // What one case runs: the seeded tables of its slice, each as both roles.
+  const work = (slice: number) =>
+    seeded
+      .slice(slice * SLICE, (slice + 1) * SLICE)
+      .flatMap((s) => roles.map((role) => ({ ...s, role })));
+  // [the context, the places of the slice in the seeded list, the slice, the context's own two]
+  type Case = [string, string, number, () => string | null, boolean];
+  const cases = contexts.flatMap(([context, id, served]) =>
+    Array.from({ length: SLICES }, (_, slice): Case => {
+      const places = `${slice * SLICE + 1} to ${(slice + 1) * SLICE}`;
+      return [context, places, slice, id, served];
+    }),
+  );
+  it.each(cases)(
+    'with %s, only rows of that tenant are reached (§2.4, R29), tables %s',
+    async (_c, _places, slice, id, served) => {
       const tenant = id();
       const found: string[] = [];
-      // The owner may do everything, so it gets exact answers; erp_client may also be refused.
-      const roles: DbRole[] = ['client', 'migrator'];
-      for (const s of seeded.flatMap((s) => roles.map((role) => ({ ...s, role })))) {
+      const todo = work(slice);
+      // Only a slice that starts beyond the last seeded table may be empty.
+      expect(todo.length > 0, `slice ${slice} of ${seeded.length} seeded tables has work`).toBe(
+        slice * SLICE < seeded.length,
+      );
+      for (const s of todo) {
         const is = (n: unknown, want: number) =>
           n === want || (s.role === 'client' && n === DENIED);
         const say = (what: string) =>
@@ -132,4 +156,22 @@ describe('plain SQL on schema tenant', () => {
       expect(found).toEqual([]);
     },
   );
+
+  it('the slices of every context are every seeded table as both roles, each once (§2.4, R29)', () => {
+    expect(seeded.length, 'seeded tables').toBeGreaterThan(0);
+    expect(
+      seeded.length,
+      `${seeded.length} seeded tables, room for ${SLICES * SLICE} in ${SLICES} slices`,
+    ).toBeLessThanOrEqual(SLICES * SLICE);
+    const name = (s: Seeded, role: DbRole) => `${s.db}: tenant.${s.table} as ${role}`;
+    const all = seeded.flatMap((s) => [name(s, 'client'), name(s, 'migrator')]).sort();
+    expect(new Set(all).size, 'a table seeded twice in one database').toBe(all.length);
+    expect(contexts.length).toBe(4);
+    for (const [context] of contexts) {
+      const reached = cases
+        .filter(([of]) => of === context)
+        .flatMap(([, , slice]) => work(slice).map((s) => name(s, s.role)));
+      expect(reached.sort(), `with ${context}`).toEqual(all);
+    }
+  });
 });

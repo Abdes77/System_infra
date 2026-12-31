@@ -1,0 +1,90 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739053563877378",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "The third region, so the list ends. The last row is older than from; 0 and an empty cell are no id."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "formId": "7400000000000000001",
+    "from": "2026-12-01T00:00:00.000Z",
+    "cursor": "file:us-eu-other:7700000000000000001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/csv"
+    },
+    "bodyText": "lead id,created_time,ad_id,ad_name,adgroup_id,adgroup_name,campaign_id,campaign_name,form_id,form_name,Name,Phone number,Email,Which day suits you?\n7580000000000000011,2026-12-03 12:18:11(UTC+00:00),1790000000000001,Kite ad,1790000000000002,Kite group,1790000000000003,Kite campaign,7400000000000000001,Free quote,Eva Berg,+15550100001,eva@example.com,\"Monday, or Tuesday\"\n7580000000000000012,2026-12-04 00:00:00(UTC+00:00),1790000000000001,,0,,,,7400000000000000001,Free quote,Omar Diaz,+15550100002,omar@example.com,\n7580000000000000010,2026-11-30 23:59:59(UTC+00:00),1790000000000001,Kite ad,1790000000000002,Kite group,1790000000000003,Kite campaign,7400000000000000001,Free quote,Old Lead,+15550100003,old@example.com,Friday\n"
+  },
+  "value": {
+    "items": [
+      {
+        "id": "7580000000000000011",
+        "formId": "7400000000000000001",
+        "at": "2026-12-03T12:18:11.000Z",
+        "campaignId": "1790000000000003",
+        "adGroupId": "1790000000000002",
+        "adId": "1790000000000001",
+        "fields": [
+          {
+            "name": "Name",
+            "value": "Eva Berg"
+          },
+          {
+            "name": "Phone number",
+            "value": "+15550100001"
+          },
+          {
+            "name": "Email",
+            "value": "eva@example.com"
+          },
+          {
+            "name": "Which day suits you?",
+            "value": "Monday, or Tuesday"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      {
+        "id": "7580000000000000012",
+        "formId": "7400000000000000001",
+        "at": "2026-12-04T00:00:00.000Z",
+        "campaignId": null,
+        "adGroupId": null,
+        "adId": "1790000000000001",
+        "fields": [
+          {
+            "name": "Name",
+            "value": "Omar Diaz"
+          },
+          {
+            "name": "Phone number",
+            "value": "+15550100002"
+          },
+          {
+            "name": "Email",
+            "value": "omar@example.com"
+          },
+          {
+            "name": "Which day suits you?",
+            "value": ""
+          }
+        ],
+        "clickId": null,
+        "test": false
+      }
+    ],
+    "nextCursor": null
+  }
+}

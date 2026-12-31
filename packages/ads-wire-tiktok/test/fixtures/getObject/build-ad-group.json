@@ -1,0 +1,38 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1843314879617026",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "The page says that removed objects are left out by default, so STATUS_ALL is sent."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "kind": "ad_group",
+    "id": "7400000000000000001",
+    "parentId": "7300000000000000001"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/adgroup/get/",
+    "query": {
+      "advertiser_id": "7000000000000000001",
+      "filtering": {
+        "primary_status": "STATUS_ALL",
+        "adgroup_ids": ["7400000000000000001"]
+      }
+    },
+    "headers": {
+      "Access-Token": "{{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken"]
+  },
+  "account": "7000000000000000001"
+}

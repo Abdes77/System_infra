@@ -1,5 +1,6 @@
 // K1, the client role's function surface and the chain attack (T01AS23; docs/THREAT_MODEL.md, the
-// rows CF-1 to CF-10; finding F-01; CF-10 is the sign-in methods of T05S02). The attacker runs arbitrary SQL as `erp_client` and knows
+// rows CF-1 to CF-10 and CF-TS6A-1; finding F-01; CF-10 is the sign-in methods of T05S02, CF-TS6A-1
+// the registry of databases of TS6AS01). The attacker runs arbitrary SQL as `erp_client` and knows
 // nothing but the list of functions it may execute. This file pins that list (every function with
 // the threat-model row that admits or narrows it), proves that no function runs a temporary
 // object of the caller with its owner's rights (migration 0121), runs the chain from no id at all
@@ -22,7 +23,20 @@ import { changed, createWorld, fingerprint, type World } from './world.ts';
 type Row = Record<string, unknown>;
 
 /** The threat-model rows of docs/THREAT_MODEL.md this file proves (marked T01AS23 there). */
-type ThreatRow = 'CF-2' | 'CF-3' | 'CF-4' | 'CF-5' | 'CF-6' | 'CF-7' | 'CF-8' | 'CF-10';
+type ThreatRow =
+  | 'CF-2'
+  | 'CF-3'
+  | 'CF-4'
+  | 'CF-5'
+  | 'CF-6'
+  | 'CF-7'
+  | 'CF-8'
+  | 'CF-10'
+  | 'CF-TS6A-1'
+  | 'CF-TS6C-1'
+  | 'CF-TWS9F1-1'
+  | 'CF-TS6C-2'
+  | 'CF-TS6C-3';
 /**
  * `admitted`: reachable as the row says and accepted; `recommended`: reachable and accepted for
  * now, the row recommends narrowing it later; `narrowed`: a repair of T01AS23 limits it.
@@ -42,10 +56,25 @@ const at = (row: ThreatRow, verdict: Verdict = 'admitted'): Surface => ({ row, v
 const SURFACE: Record<string, Surface> = {
   // CF-2: every tenant id, its plan, stage and billing user, from nothing or a public hostname.
   sweep_tenants: at('CF-2'),
+  // ... and the same ids, of the tenants one region serves (track TS7B, migration 3110).
+  sweep_region_tenants: at('CF-2'),
   resolve_host: at('CF-2'),
   tenant_runtime: at('CF-2'),
   // ... and from a public portal name (track T20E, migration 2002), as `resolve_host` does.
   portal_domain_resolve: at('CF-2'),
+  // CF-TS6C-1: the active tenant ids of one database (track TS6C, migration 3022; pg_temp last), a
+  // part of what `sweep_tenants` answers.
+  database_tenants: at('CF-TS6C-1'),
+  // The closed tenants of one database whose payments are settled still, and one of them (track
+  // TWS9, migration 4534): ids, and yes or no.
+  tenant_settles: at('CF-TWS9F1-1'),
+  settling_tenants: at('CF-TWS9F1-1'),
+  // CF-TS6C-2: the note that a dedicated database was written to (track TS6C, migration 3020;
+  // pg_temp last): sets one time, reads nothing.
+  database_touch: at('CF-TS6C-2'),
+  // CF-TS6C-3: the sealed `dispatch` credential of one database (track TS6C, migration 3023; pg_temp
+  // last): of no other role, and of no restored copy.
+  dispatch_endpoint: at('CF-TS6C-3'),
   // CF-3: the sign-in data of any tenant, read by keys the chain gives (F-01 residual).
   auth_member_list: at('CF-3', 'recommended'),
   auth_member_by_user: at('CF-3', 'recommended'),
@@ -66,6 +95,7 @@ const SURFACE: Record<string, Surface> = {
   auth_subscription_by_stripe_id: at('CF-3', 'recommended'),
   auth_subscription_seats: at('CF-3', 'recommended'),
   auth_customer_of_tenant: at('CF-3', 'recommended'),
+  billing_subscription_ids: at('CF-3', 'recommended'),
   auth_verification_by_identifier: at('CF-3', 'recommended'),
   auth_verification_get: at('CF-3', 'recommended'),
   // CF-4: the rows those keys reach, changed in any tenant.
@@ -82,6 +112,9 @@ const SURFACE: Record<string, Surface> = {
   // CF-4 too: the attach of a paid Checkout session of track T06B (migration 0645; pg_temp last):
   // the row of `auth_subscription_save`, saved only while the tenant has no other current one.
   billing_subscription_attach: at('CF-4', 'recommended'),
+  // CF-4 too: the same save for the payment events of step TUI08S12c (migration 5981; pg_temp last),
+  // only over the state the caller read, with the plan of the price.
+  billing_subscription_save: at('CF-4'),
   auth_session_update: at('CF-4'),
   auth_session_delete: at('CF-4'),
   auth_session_delete_by_user: at('CF-4', 'recommended'),
@@ -98,6 +131,12 @@ const SURFACE: Record<string, Surface> = {
   // CF-7: billing, signup and provisioning state of any tenant.
   billing_set_past_due: at('CF-7', 'recommended'),
   billing_event_once: at('CF-7', 'recommended'),
+  billing_event_begin: at('CF-7', 'recommended'),
+  billing_event_finish: at('CF-7', 'recommended'),
+  billing_event_release: at('CF-7', 'recommended'),
+  // CF-7 too: what a company paid (track TAB2, migration 4312; pg_temp last): rows written once,
+  // for the company the database finds by the Stripe subscription id the webhook passes.
+  revenue_put: at('CF-7', 'recommended'),
   signup_create: at('CF-7'),
   signup_get: at('CF-7'),
   signup_mark_paid: at('CF-7', 'recommended'),
@@ -106,9 +145,49 @@ const SURFACE: Record<string, Surface> = {
   // code and address get; an offer stored on a started signup after it is checked again.
   trial_offer_resolve: at('CF-7'),
   signup_set_offer: at('CF-7', 'recommended'),
+  // CF-7 too: the plan an offer opens, of step TUI08S14 (migration 5986; pg_temp last): by plan, code
+  // and address, and by the signup that stored the offer; a plan's key and seat bounds only.
+  plan_by_offer: at('CF-7'),
+  signup_plan_by_offer: at('CF-7'),
+  // CF-7 too: the workspace's present plan, of the second reading of that step (migration 5988; pg_temp
+  // last): by tenant id, its key, whether it is active, its seat bounds and feature keys.
+  tenant_own_plan: at('CF-7'),
+  // CF-3 too: the closed workspaces of a user (track TUI08, migration 5989; pg_temp last): by user id,
+  // those the user is a member of, with id, name, closing time and one of two reasons.
+  closed_tenants_of: at('CF-3'),
   // CF-7 too: the trial without card of track T06B (migration 0643; pg_temp last): a started
   // signup with a card-less offer marked `trial` under the abuse rules, then provisioned unpaid.
   signup_mark_trial: at('CF-7', 'recommended'),
+  // CF-7 too: one subscription per workspace of step TUI08S12a (migration 5980; pg_temp last): the
+  // stored Checkout session of a tenant and the trace of a second paid subscription, by tenant id.
+  billing_checkout_session: at('CF-7'),
+  billing_checkout_store: at('CF-7'),
+  billing_duplicate_open: at('CF-7'),
+  billing_duplicate_settle: at('CF-7'),
+  // The same step's alert about a paid subscription that is attached to nobody (migration 5980).
+  billing_unattached_open: at('CF-7'),
+  // CF-7 too: a signup is never charged twice, and a failed payment event is applied again, of step
+  // TUI08S12c (migration 5981; pg_temp last): the stored Checkout session of a signup, what is known
+  // of an event, its record, the clock of an unpaid invoice, and the alert about a paid signup that
+  // has no workspace.
+  signup_checkout_session: at('CF-7'),
+  signup_checkout_store: at('CF-7'),
+  billing_event_state: at('CF-7'),
+  billing_event_done: at('CF-7'),
+  // The same record, by the order of Stripe's events, of step TUI08S13b (migration 5983).
+  billing_event_older: at('CF-7'),
+  billing_event_applied: at('CF-7'),
+  billing_event_failed: at('CF-7'),
+  billing_clock_at: at('CF-7'),
+  billing_clock_save: at('CF-7'),
+  billing_unprovisioned: at('CF-7'),
+  // CF-7 too: the second reading of that step (migration 5987; pg_temp last): the alert about a
+  // payment that is not what a signup bought, and the Stripe ids of a tenant's current subscriptions.
+  billing_unmatched_open: at('CF-7'),
+  billing_current_subscriptions: at('CF-7'),
+  // CF-7 too: the region of an unprovisioned signup set to an open region (track TS7B, migration
+  // 3110; pg_temp last; row CF-TS7B-1).
+  signup_set_region: at('CF-7'),
   // CF-8: domains, usage, funnel, job cursors, templates, the staff name of a hand-off, the stage,
   // and the reference rates (public data of no tenant, track T14P; migration 1499 puts pg_temp last).
   billing_stage: at('CF-8'),
@@ -125,6 +204,21 @@ const SURFACE: Record<string, Surface> = {
   billing_advance: at('CF-8'),
   billing_notices_claim: at('CF-8', 'recommended'),
   billing_notice_sent: at('CF-8', 'recommended'),
+  // CF-8 too: the open region ids (no argument, no tenant) and the notices of the tenants one
+  // region serves, claimed as `billing_notices_claim` does (track TS7B, migration 3110).
+  regions_open: at('CF-8'),
+  billing_notices_claim_region: at('CF-8', 'recommended'),
+  // CF-8 too: the meter of the AI use beyond the allowance of track T06D (migration 0670; pg_temp
+  // last): the rows of the month kept in line with the limits, and what is due per tenant with its
+  // customer and subscription id (no id taken); an item noted, a total claimed or marked reported by
+  // the tenant id the job passes, which the row recommends narrowing (a caller can make the job
+  // send too little or too much); `meter_subscribed` answers yes or no for the id the quota passes.
+  meter_open: at('CF-8'),
+  meter_due: at('CF-8', 'recommended'),
+  meter_subscribed: at('CF-8', 'recommended'),
+  meter_item_noted: at('CF-8', 'recommended'),
+  meter_claim: at('CF-8', 'recommended'),
+  meter_reported: at('CF-8', 'recommended'),
   domain_request: at('CF-8'),
   domain_activate: at('CF-8'),
   domain_check_record: at('CF-8'),
@@ -133,12 +227,18 @@ const SURFACE: Record<string, Surface> = {
   domain_list: at('CF-8'),
   usage_add: at('CF-8'),
   usage_now: at('CF-8'),
+  // CF-8 too: the hourly use of the API keys of track T09A (migration 0901; pg_temp last), added,
+  // read and pruned by the tenant id the server passes, as usage_add and usage_now.
+  api_key_usage_add: at('CF-8'),
+  api_key_usage_of: at('CF-8'),
+  api_key_usage_prune: at('CF-8'),
   funnel_track: at('CF-8'),
   job_cursor_get: at('CF-8'),
   job_cursor_set: at('CF-8'),
   template_version: at('CF-8'),
   latest_template: at('CF-8'),
   handoff_staff: at('CF-8'),
+  handoff_staff_allowed: at('CF-8'),
   fx_rates_put: at('CF-8'),
   fx_rates_on: at('CF-8'),
   // CF-8 too: the tenant mail of track T09C (migrations 0910 to 0915; pg_temp last since 0914),
@@ -155,6 +255,19 @@ const SURFACE: Record<string, Surface> = {
   // CF-8 too: the platform's default design pack (track TDSNS, migration 0060): no argument, one
   // pack key, the same for every caller.
   design_default: at('CF-8'),
+  // CF-8 too: the assistant's mode for everyone (track TAS8, migration 4601): no argument, one
+  // word, the same for every caller.
+  assistant_mode: at('CF-8'),
+  // CF-8 too: the place catalogue in use (track TLFC, migration 3900; pg_temp last): no argument,
+  // one release name or null, the same for every caller. Its three writers are not on this list.
+  finder_catalogue_active: at('CF-8'),
+  // CF-8 too: the same with the hashes of its index files, and which of the given place ids staff took
+  // out of the catalogue (track TLFC, migration 3902; pg_temp last): public data of no tenant.
+  finder_catalogue_in_use: at('CF-8'),
+  finder_removed: at('CF-8'),
+  // CF-8 too: the stop of the personal layer for everyone (track TUP5, migration 4701): no
+  // argument, four booleans, the same for every caller; never the reason or the staff id.
+  personal_switch: at('CF-8'),
   // CF-8 too: the campaign planner's switch for all tenants and its order of platforms (track
   // TADA, migration 4141; pg_temp last): no argument, the same for every caller.
   ads_planner_settings: at('CF-8'),
@@ -162,8 +275,14 @@ const SURFACE: Record<string, Surface> = {
   // and listed by the tenant id the server passes; found by the provider's account id alone.
   inbox_route_claim: at('CF-8'),
   inbox_route_release: at('CF-8'),
+  // TINB2S15a (migration 3610): the release that holds only while the route names the channel.
+  inbox_route_release_channel: at('CF-8'),
   inbox_route_find: at('CF-8'),
   inbox_routes_of: at('CF-8'),
+  // CF-8 too: the type moves of track TS10A (migration 3300; pg_temp last), reported and read by
+  // the tenant id the server passes; the report never writes a staff request or confirmation.
+  record_type_move_report: at('CF-8'),
+  record_type_moves_for: at('CF-8'),
   // CF-10: the sign-in methods (T05S02, migration 0501), keyed like CF-3 and CF-4: with a user id
   // the chain gave, its devices are read (never a token) and its sessions ended; with a tenant id,
   // that tenant's sessions ended or shortened by a policy; a passkey, an authenticator or a
@@ -190,9 +309,13 @@ const SURFACE: Record<string, Surface> = {
   signin_sessions_end_weak: at('CF-10'),
   signin_sessions_end_in_tenant: at('CF-10'),
   signin_sessions_apply_policy: at('CF-10'),
+  signin_sessions_end_method: at('CF-10'),
+  signin_sessions_sso_required: at('CF-10'),
   signin_handoff_create: at('CF-10'),
   signin_handoff_proof: at('CF-10'),
   signin_invitation_open: at('CF-10'),
+  // Closes the open invitations of one address in the named tenant (migration 3744; pg_temp last).
+  signin_invitations_close: at('CF-10'),
   // CF-8 too: the scripts of track T19A (migration 1901; pg_temp last), keyed by the tenant id the
   // server passes; they return no code, only a script's key, name, role key, hosts and flags.
   script_run_target: at('CF-8'),
@@ -206,11 +329,37 @@ const SURFACE: Record<string, Surface> = {
   // platform data of no tenant read by name, and the tenant's assigned preset name by tenant id.
   module_setting_presets_of: at('CF-8'),
   module_setting_preset_name: at('CF-8'),
+  // CF-8 too: the industry playbooks of track TKNW2 (migration 3711; pg_temp last): the published
+  // version and document of a segment, platform data of no tenant.
+  knowledge_playbook_published: at('CF-8'),
   // CF-8 too: the Calendly routes of track TSCH (migration 3722; pg_temp last), claimed and
   // released by the tenant id the server passes; found by the route key alone.
   schedule_route_claim: at('CF-8'),
   schedule_route_release: at('CF-8'),
   schedule_route_find: at('CF-8'),
+  // CF-8 too: the advertising fee of a plan, track TADY (migration 4106; pg_temp last): platform
+  // data of no tenant, read by plan key; no tenant id, no write.
+  ads_fee_of: at('CF-8'),
+  // CF-8 too: the payment accounts of track TWS9 (migration 4530; pg_temp last), read, bound and
+  // set by the tenant id the server passes; found by the provider's account id alone.
+  payment_account_get: at('CF-8'),
+  payment_account_find: at('CF-8'),
+  payment_account_put: at('CF-8'),
+  payment_account_set: at('CF-8'),
+  // CF-8 too: the tests with real visitors of track TAB1 (migration 4303; pg_temp last): the open
+  // tests of the platform, data of no tenant; which version a unit of one got, by the unit and user
+  // the server passes; the staff index row of a tenant's test by tenant and test id; whether testing
+  // is off, one yes or no.
+  experiments_open: at('CF-8'),
+  experiment_unit_note: at('CF-8'),
+  experiment_index_put: at('CF-8'),
+  experiment_off: at('CF-8'),
+  // CF-8 too: the automations of track TSI1 (migration 4401; pg_temp last): the state for the tenant
+  // whose id the server passes, a version's content (platform data of no tenant), and the counts of
+  // that tenant's day; no text of a tenant is taken or answered.
+  automation_state: at('CF-8'),
+  automation_content: at('CF-8'),
+  automation_totals_put: at('CF-8'),
   // CF-8 too: the portal names of track T20E (migration 2002; pg_temp last), keyed by the tenant
   // id the server passes like the custom domains; a hostname is a workspace or a portal name.
   portal_domain_request: at('CF-8'),
@@ -218,6 +367,48 @@ const SURFACE: Record<string, Surface> = {
   portal_domain_check_record: at('CF-8'),
   portal_domain_deactivate: at('CF-8'),
   portal_domain_due: at('CF-8'),
+  // CF-TS6A-1: the registry of tenant databases (track TS6A, migration 3000; pg_temp last): every
+  // database that is not retired, and the caller's own sealed credential of any database.
+  databases_list: at('CF-TS6A-1'),
+  database_endpoint: at('CF-TS6A-1'),
+  // ... and the region of a database by its id, a retired one included (TS7BS17, migration 3113;
+  // pg_temp last): nothing else of the row, and no tenant.
+  database_region: at('CF-TS6A-1'),
+  // CF-8 too: pacing, stops and the alarm count of the advertising transport, track TADH (migration
+  // 4100; pg_temp last): buckets and stops of no tenant by platform and name; a tenant's share and
+  // its alarm count by the tenant id the server passes. They answer a time, a count or nothing.
+  ads_pace_take: at('CF-8'),
+  ads_hold_get: at('CF-8'),
+  ads_hold_put: at('CF-8'),
+  ads_hold_clear: at('CF-8'),
+  ads_alarm_note: at('CF-8'),
+  // CF-8 too: that a vendor refused our own OAuth client (migration 3742; pg_temp last), one row per
+  // connector type, of no tenant; it answers nothing.
+  oauth_client_refusal_note: at('CF-8'),
+  // And what refreshes came to per connector type (migration 3743; pg_temp last), of no tenant: a
+  // note that answers nothing, and a time.
+  oauth_refresh_outcome_note: at('CF-8'),
+  oauth_refreshed_at: at('CF-8'),
+  // CF-8 too: our manager credential at each advertising platform (migration 4101; pg_temp last), a
+  // row of no tenant: read sealed, leased, stored under the lease's id.
+  ads_manager_get: at('CF-8'),
+  ads_manager_lease: at('CF-8'),
+  ads_manager_store: at('CF-8'),
+  ads_manager_release: at('CF-8'),
+  ads_manager_verified: at('CF-8'),
+  // CF-8 too: the shelf of learned import profiles of track TIMPL1 (migration 4030; pg_temp last):
+  // offers made, listed and withdrawn by the tenant id the server passes; published profiles read
+  // by signature, which name no tenant. None of them publishes.
+  intake_profile_offer: at('CF-8'),
+  intake_profile_offers_of: at('CF-8'),
+  intake_profile_withdraw: at('CF-8'),
+  intake_profiles_by_signature: at('CF-8'),
+  // CF-8 too: the door's own table (track TWS18, migrations 4578 and 4579; pg_temp last): counters by a
+  // hashed key, used tickets by their id, and what is past its end deleted; no tenant, no person.
+  door_count: at('CF-8'),
+  door_count_all: at('CF-8'),
+  door_use: at('CF-8'),
+  door_clean: at('CF-8'),
 };
 
 /**
@@ -391,11 +582,26 @@ async function handoffRow(opts: {
 describe('the client role’s function surface (CF-1)', () => {
   it('CF-1: erp_client may execute exactly the pinned functions, each with its threat-model row', () => {
     expect(clientFunctions.slice().sort()).toEqual(Object.keys(SURFACE).sort());
-    // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3).
+    // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3), the
+    // writers of the place catalogue (track TLFC, migrations 3900 and 3902), the two readers of
+    // what companies paid (migration 4312), and the function the triggers of 0670 run, which
+    // nobody may call.
     const notClient = catalog
       .filter((f) => f.schema === 'platform_api' && !f.client)
       .map((f) => f.name);
-    expect(notClient.sort()).toEqual(['branding_set', 'signup_create_staff']);
+    expect(notClient.sort()).toEqual([
+      'branding_set',
+      'finder_catalogue_activate',
+      'finder_catalogue_clean',
+      'finder_catalogue_put',
+      'finder_database_id',
+      'finder_removal_add',
+      'finder_removal_take_back',
+      'meter_limits_changed',
+      'revenue_of',
+      'revenue_workspaces_of',
+      'signup_create_staff',
+    ]);
   });
 
   it('CF-1: every function of platform_api and platform is owned by erp_migrator with pg_temp last in its search_path, never overloaded, and builds no SQL', () => {
@@ -474,6 +680,7 @@ describe('the client role’s function surface (CF-1)', () => {
       'text[]': 'text[]',
       text: 'text',
       int: 'int4',
+      bigint: 'int8',
       jsonb: 'jsonb',
       timestamptz: 'timestamptz',
       boolean: 'bool',
@@ -1064,12 +1271,61 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(
         (await q(callText('signup_set_offer', ['uuid', 'uuid']), [signupId, newId()])).code,
       ).toBe('P0001');
+      // The plan an offer opens (migration 5986): asked for any plan, address and signup; without an
+      // offer bound to them there is no row.
+      const none = ['isolation', null, w.b.ids.ownerEmail];
+      expect(await rowsOf(q, 'plan_by_offer', ['text', 'text', 'text'], none)).toEqual([]);
+      expect(await rowsOf(q, 'signup_plan_by_offer', ['uuid'], [signupId])).toEqual([]);
+      // The plan a tenant is on (migration 5988): B's by B's id, its key, status, bounds and features.
+      const [ownPlan] = await rowsOf(q, 'tenant_own_plan', ['uuid'], [w.b.ids.tenantId]);
+      expect(Object.keys(ownPlan ?? {}).sort()).toEqual([
+        'active',
+        'features',
+        'key',
+        'seat_max',
+        'seat_min',
+      ]);
       // The trial without card (migration 0643): reachable for any signup id; a signup without a
       // card-less offer is not marked, and stays started.
       const [marked] = await rowsOf(q, 'signup_mark_trial', ['uuid', 'text'], [signupId, 'cf-ip']);
       expect(Object.values(marked ?? {})).toEqual([false]);
       const [paid] = await rowsOf(q, 'signup_mark_paid', ['uuid'], [signupId]);
       expect(paid?.status).toBe('paid');
+      // What a company paid (migration 4312): a row is stored for B by B's Stripe subscription id;
+      // the answer is two counts, and the stored rows cannot be read.
+      const sub = `cf-sub-${newId()}`;
+      await rowsOf(
+        q,
+        'auth_subscription_save',
+        ['jsonb'],
+        [
+          JSON.stringify({
+            id: newId(),
+            plan: 'k1',
+            reference_id: w.b.ids.tenantId,
+            stripe_subscription_id: sub,
+            status: 'active',
+            seats: 1,
+          }),
+        ],
+      );
+      const invoice = `cf-in-${newId()}`;
+      const entry = {
+        source: 'invoice',
+        source_id: invoice,
+        line: 'cf-line',
+        invoice,
+        subscription: sub,
+        amount_minor: 100,
+        currency: 'EUR',
+        paid_at: '2026-01-02T00:00:00Z',
+        period_from: '2026-01-02T00:00:00Z',
+        period_to: '2026-02-02T00:00:00Z',
+      };
+      expect(await rowsOf(q, 'revenue_put', ['jsonb'], [JSON.stringify([entry])])).toEqual([
+        { added: 1, unknown: 0 },
+      ]);
+      expect((await q('select 1 from platform.revenue_entries')).code).toBe('42501');
     });
   });
 
@@ -1104,6 +1360,79 @@ describe('the chain, as erp_client, from no id at all', () => {
       ]);
       const planner = await rowsOf(q, 'ads_planner_settings', [], []);
       expect(planner.map((r) => Object.keys(r).sort())).toEqual([['enabled', 'platform_order']]);
+      const [assistant] = await rowsOf(q, 'assistant_mode', [], []);
+      expect(Object.values(assistant ?? {})).toEqual([
+        expect.stringMatching(/^(on|ask_always|read_only|off)$/),
+      ]);
+      const [catalogue] = await rowsOf(q, 'finder_catalogue_active', [], []);
+      expect(Object.keys(catalogue ?? {})).toEqual(['finder_catalogue_active']);
+      expect(String(catalogue?.finder_catalogue_active)).toMatch(
+        /^(null|20\d{2}-\d{2}-\d{2}\.\d{1,3})$/,
+      );
+      const [inUse] = await rowsOf(q, 'finder_catalogue_in_use', [], []);
+      const { release, index, ...more } = (
+        inUse && 'finder_catalogue_in_use' in inUse ? { release: 'none', index: {} } : inUse
+      ) as { release: string; index: Record<string, string> };
+      expect(more).toEqual({});
+      expect(release).toMatch(/^(none|20\d{2}-\d{2}-\d{2}\.\d{1,3})$/);
+      for (const [country, hash] of Object.entries(index)) {
+        expect(`${country} ${hash}`).toMatch(/^[A-Z]{2} [0-9a-f]{64}$/);
+      }
+      // With every id of B: none of them is a place, and nothing of the list comes back.
+      const [removed] = await rowsOf(
+        q,
+        'finder_removed',
+        ['text[]'],
+        [array(Object.values(w.b.ids).filter((id) => typeof id === 'string'))],
+      );
+      expect(removed).toEqual([]);
+    });
+  });
+
+  it('CF-8 admitted: the door’s functions answer a number, a time or a yes, never a key, and write platform.door_marks alone; what still counts cannot be cleaned (rolled back)', async () => {
+    await rolledBack(async (q) => {
+      const key = `cf-door-${newId()}`;
+      const count = async (seconds: number) =>
+        rowsOf(q, 'door_count', ['text', 'int4'], [key, seconds]);
+      const [once] = await count(60);
+      expect(Object.keys(once ?? {}).sort()).toEqual(['count', 'expires_at']);
+      expect(once?.count).toBe(1);
+      // Several at once: the same, with each one's place in the list and never its key.
+      const pair = [0, 5].map((max) => [`cf-door-${newId()}`, 60, max]);
+      const several = await rowsOf(q, 'door_count_all', ['jsonb'], [JSON.stringify(pair)]);
+      expect(several).toEqual([{ place: 1, count: 1, expires_at: expect.anything() }]);
+      const ticket = newId();
+      const use = () => rowsOf(q, 'door_use', ['uuid', 'timestamptz'], [ticket, later(HOUR)]);
+      expect(await use()).toEqual([{ door_use: true }]);
+      // Whatever a caller cleans, a live counter keeps its count and a used ticket stays used.
+      const [cleaned] = await rowsOf(q, 'door_clean', ['int4'], [10_000]);
+      expect(Object.keys(cleaned ?? {})).toEqual(['door_clean']);
+      expect(typeof cleaned?.door_clean).toBe('number');
+      expect((await count(1))[0]).toEqual({ count: 2, expires_at: once?.expires_at });
+      expect(await use()).toEqual([{ door_use: false }]);
+      const wrote = await q(
+        `select schemaname::text || '.' || relname::text as t from pg_stat_xact_user_tables
+          where n_tup_ins + n_tup_upd + n_tup_del > 0`,
+      );
+      expect(wrote.rows).toEqual([{ t: 'platform.door_marks' }]);
+      for (const text of [
+        'select 1 from platform.door_marks',
+        'select count(*) from platform.door_marks',
+        `insert into platform.door_marks values ('${key}', 0, now())`,
+        `update platform.door_marks set count = 0 where key = '${key}'`,
+        'delete from platform.door_marks',
+        'truncate platform.door_marks',
+      ]) {
+        expect((await q(text)).code, text).toBe('42501');
+      }
+    });
+  });
+
+  it('CF-8 admitted: personal_switch answers one row of four booleans, and neither the reason nor the staff id', async () => {
+    await rolledBack(async (q) => {
+      const rows = await rowsOf(q, 'personal_switch', [], []);
+      const yesOrNo = expect.any(Boolean);
+      expect(rows).toEqual([{ layout: yesOrNo, fields: yesOrNo, pages: yesOrNo, share: yesOrNo }]);
     });
   });
 
@@ -1180,6 +1509,54 @@ describe('the chain, as erp_client, from no id at all', () => {
     });
   });
 
+  it('CF-TS6A-1 admitted: the registry lists the databases and no credential; database_endpoint answers erp_client its own sealed row only', async () => {
+    // A retired database of this run with a sealed row of the client and of the admin, written
+    // as erp_migrator and removed at the end (a retired row takes no tenant and is not listed).
+    const db = `cf${newId().replaceAll('-', '').slice(-16)}`;
+    const seal = (role: string) => `v1.cf.${role}.${randomBytes(6).toString('hex')}`;
+    const sealed = { client: seal('client'), admin: seal('admin') };
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query(
+        "insert into platform.databases (id, region, state, accepts_new) values ($1, 'eu', 'retired', false)",
+        [db],
+      );
+      await c.query(
+        `insert into platform.database_credentials (database_id, role, sealed, key_id)
+         values ($1, 'client', $2, 'cf'), ($1, 'admin', $3, 'cf')`,
+        [db, sealed.client, sealed.admin],
+      );
+    });
+    try {
+      await rolledBack(async (q) => {
+        const listed = await rowsOf(q, 'databases_list', [], []);
+        expect(listed.map((r) => r.id)).toContain('main');
+        expect(listed.map((r) => r.id)).not.toContain(db);
+        for (const r of listed) {
+          expect(Object.keys(r).sort()).toEqual(
+            ['accepts_new', 'host', 'id', 'kind', 'region', 'state', 'touched_at'].sort(),
+          );
+        }
+        const [own] = await rowsOf(q, 'database_endpoint', ['text'], [db]);
+        expect(Object.values(own ?? {})).toEqual([sealed.client]);
+        const [none] = await rowsOf(q, 'database_endpoint', ['text'], [`${db}x`]);
+        expect(Object.values(none ?? {})).toEqual([null]);
+        // The region is all that is told of a retired database; nothing of an unknown one.
+        expect(await rowsOf(q, 'database_region', ['text'], [db])).toEqual([
+          { database_region: 'eu' },
+        ]);
+        expect(await rowsOf(q, 'database_region', ['text'], [`${db}x`])).toEqual([
+          { database_region: null },
+        ]);
+        expect((await q('select * from platform.database_credentials')).code).toBe('42501');
+      });
+    } finally {
+      await withConn('migrator', 'platform', async (c) => {
+        await c.query('delete from platform.database_credentials where database_id = $1', [db]);
+        await c.query('delete from platform.databases where id = $1', [db]);
+      });
+    }
+  });
+
   it('CF-9 closed: no table of auth, platform or staff, no staff-only function, no other role, no session token', async () => {
     await rolledBack(async (q) => {
       for (const text of [
@@ -1190,6 +1567,8 @@ describe('the chain, as erp_client, from no id at all', () => {
         'select * from platform.handoffs',
         'select * from platform.signups',
         'select * from platform.design_settings',
+        'select * from platform.assistant_switch',
+        'select * from platform.personal_switch',
         'select * from staff."user"',
         `update auth.session set expires_at = now() where tenant_id = '${w.b.ids.tenantId}'`,
         `select platform_api.branding_set('${w.b.ids.tenantId}'::uuid, '{}'::jsonb)`,

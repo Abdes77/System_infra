@@ -1,0 +1,57 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739939020318721",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "\"If the linkage to the Payment Portfolio fails, the ad account creation will still succeed.\""
+  },
+  "ctx": {
+    "accountId": "7100000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "name": "Fjord Dental [mk12345678]",
+    "marker": "mk12345678",
+    "currency": "USD",
+    "timeZone": "America/Chicago",
+    "country": "US",
+    "advertiser": {
+      "legalName": "Fjord Dental LLC",
+      "websiteUrl": "https://fjord-dental.example/",
+      "trade": "29030301",
+      "street": "1 Oak Street",
+      "city": "Austin",
+      "region": "TX",
+      "postalCode": "73301",
+      "phone": "+15125550100"
+    },
+    "identityId": "TT_USER:7200000000000000001",
+    "billingId": "7500000000000000001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "advertiser_id": "7000000000000000001",
+        "payment_portfolio_binding_result": {
+          "status": "FAILED",
+          "error_msg": "The Payment Portfolio is not available."
+        }
+      }
+    }
+  },
+  "value": {
+    "accountId": "7000000000000000001"
+  }
+}

@@ -8,7 +8,7 @@ Branch `claude/final-build-t15n`. Needs: T15U (posted US invoices with the buyer
 T15I, T15J and T14U) and T15K (registrations with a region).
 
 Words: *nexus*, *economic nexus*, *threshold* and *measurement period* as in
-`autobuild/specs/T14U/SPEC.md`. A *nexus alert* records that an entity's sales into a state reached the
+`autobuild/archive/T14U/SPEC.md`. A *nexus alert* records that an entity's sales into a state reached the
 state's threshold while the entity holds no registration there. Sales are measured from posted invoices
 less credit notes, by the buyer's state (`buyer_region`), in the entity's base currency (USD).
 

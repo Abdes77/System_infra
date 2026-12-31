@@ -1,0 +1,25 @@
+{
+  "page": "https://docs.cloud.google.com/tasks/docs/reference/rpc/google.rpc",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": 401,
+        "message": "Invented words.",
+        "status": "UNAUTHENTICATED",
+        "details": []
+      }
+    }
+  },
+  "error": {
+    "class": "sign_in",
+    "code": "signed_out",
+    "retryAfterMs": null
+  }
+}

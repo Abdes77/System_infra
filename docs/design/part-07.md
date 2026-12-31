@@ -6,10 +6,10 @@ Requirement ids are `Q7.<n>`; they are listed in the four specs. Migration block
 
 | Track | Holds | Needs | Steps | Migrations (tenant) | Spec |
 | --- | --- | --- | --- | --- | --- |
-| T07A | Notifications, inbox, email and push channels, preferences, people lookup | T02A | 17 | `0700` to `0702` | `autobuild/specs/T07A/SPEC.md` |
-| T07B | The formula language as a package, and its adapter to records | none | 14 | none | `autobuild/specs/T07B/SPEC.md` |
-| T07C | Comments, mentions, the timeline block | T07A, T03 | 11 | `0720`, `0721` | `autobuild/specs/T07C/SPEC.md` |
-| T07D | Computed fields, defaults, show-when, validation rules, number patterns, formula editor, recalculation | T07B, T02A, T02B, T03, T04 | 22 | `0740` to `0742` | `autobuild/specs/T07D/SPEC.md` |
+| T07A | Notifications, inbox, email and push channels, preferences, people lookup | T02A | 17 | `0700` to `0702` | `autobuild/archive/T07A/SPEC.md` |
+| T07B | The formula language as a package, and its adapter to records | none | 14 | none | `autobuild/archive/T07B/SPEC.md` |
+| T07C | Comments, mentions, the timeline block | T07A, T03 | 11 | `0720`, `0721` | `autobuild/archive/T07C/SPEC.md` |
+| T07D | Computed fields, defaults, show-when, validation rules, number patterns, formula editor, recalculation | T07B, T02A, T02B, T03, T04 | 22 | `0740` to `0742` | `autobuild/archive/T07D/SPEC.md` |
 
 No platform migration and no online step in this part. Numbers `0703` to `0719`, `0722` to
 `0739` and `0743` to `0799` stay free for repairs inside the same track.
@@ -269,6 +269,10 @@ it is given, so every read, filter, export, search and history sees the same res
 value is computed as the system; the author confirms in the builder that everyone who sees the
 field may see the result; row conditions on the source records are not inherited (decision 017).
 Every computed field is read-only for everyone: a sent value is dropped, like `autoNumber`.
+A field whose default reads a hidden field is hidden with it (review of 24 December 2026, F2a): a
+new record starts with a copy. A default, a show-when condition or a rule over a field hidden from
+the person who publishes it is refused at publish and rollback, as `formulas.check` refuses it in
+the editor (F2a, F2b); so is a write that takes away the formula that keeps a field hidden from them.
 
 **2.26 `currency_mix` refuses the save; other value errors give an empty value.** Decision 017:
 mixing currencies is an error at save. Division by zero and a bad date give an empty value and

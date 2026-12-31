@@ -1,0 +1,15 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1806817494948930",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The page names the header X-Open-Signature; another page (doc 1759978341579777) names Tiktok-Signature with a time, over \"<t>.<body>\", and shows an event of a TikTok account only. Whether the lead body arrives already escaped is not said."
+  },
+  "headers": {
+    "content-type": "application/json",
+    "x-open-signature": "9721848a6b560f92fd869b605239de397e44ed5674270cc45e6299301531e417"
+  },
+  "bodyText": "{\"request_id\":7500000000000000001,\"object\":1,\"entry\":[{\"id\":7300000000000000001,\"page_id\":7200000000000000001,\"page_name\":\"hello_world\",\"campaign_id\":7100000000000000001,\"campaign_name\":\"made-up campaign\",\"adgroup_id\":7100000000000000002,\"adgroup_name\":\"made-up ad group\",\"ad_id\":7100000000000000003,\"ad_name\":\"made-up ad\",\"create_time\":1614239152,\"changes\":[{\"field\":\"phone_number\",\"value\":\"15088888888\"},{\"field\":\"email\",\"value\":\"test_email_address@mail.com\"},{\"field\":\"name\",\"value\":\"Jane Doe\"}]}],\"time\":1614334356}",
+  "secret": "made-up-app-secret-0001",
+  "valid": true
+}

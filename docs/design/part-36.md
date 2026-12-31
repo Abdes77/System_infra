@@ -546,3 +546,53 @@ attaches an identity to a lead of another tenant. Section 9 (screens): the inbox
 with platform icons; opening one shows its cross-channel timeline (rows in each spec).
 Tables of TINB: `3606_inbox_leads.sql` (the two columns on identities, `inbox_identity_keys`,
 `inbox_lead_state`).
+
+## Proposal: the inbox checks an email's signature itself (31 December 2026; not built, not planned)
+
+Written for the tracks of this part. Nobody builds it before the go-live lists are done.
+
+**Why.** Whether an email's sender is proven (`packages/server/src/inbox/email/sender-proof.ts`) is
+taken from what the mailbox's provider says about the message. So it hangs on each provider's own
+habits: Microsoft's are not believed at all, a mailbox at any other host proves nobody, and what is
+believed has to be watched for changes. A signature that we check ourselves means the same in every
+mailbox, however the message came into it.
+
+**What is checked.** The DKIM signatures (RFC 6376, RFC 8463) over the raw bytes the poll already
+reads: the body hash, the signed headers, and the signature against the public key in the DNS of the
+signing domain. The sender is proven when one valid signature
+- names the domain of the From, exactly or, where the domain's DMARC record allows it (its default),
+  the same registrable domain (without a DMARC record only exactly);
+- covers `From`, `To`, `Subject`, `Date` and `Message-ID`, and of `Reply-To`, `Cc`, `MIME-Version`,
+  `Content-Type` and `Content-Transfer-Encoding` those the message has, each occurring only once;
+- covers the whole body (a signature with `l=` counts as none);
+- was made for this mailbox: its own address, or an alias known to us, stands in `To` or `Cc`;
+- has not expired (`x=`), uses RSA of at least 1,024 bits or Ed25519, and no SHA-1; and its key
+  is not marked as a test (`t=y`), and asks for no exact domain that `i=` does not keep (`t=s`).
+
+The rules on From and Reply-To of today stay. SPF is left out: it speaks of the sending server, which
+the inbox does not see.
+
+**With what.** `mailauth` (MIT; 8.2.5 on 31 December 2026) checks DKIM, DMARC and more, and takes the
+DNS resolver as an option; its ten dependencies come along and need the licence check. The other way
+is code of our own with `node:crypto`: about 300 lines for the two canonical forms, the tag lists and
+the key record, plus the public test messages of the RFCs. Recommended: `mailauth`, only its DKIM and
+DMARC parts, behind one function of ours, unless its dependencies fail the check. `mailparser` stays
+the reader of the message.
+
+**DNS.** At most 5 signatures a message and 8 lookups, 2 s each and 5 s together. Names come only from
+the signature's `d=` and `s=`, and `_dmarc.` under the From's domain and its registrable one, each
+checked as a host name first. Answers are kept in memory for their own lifetime, at most an hour. A
+lookup that fails leaves the message not proven and never holds up the poll; it is not asked again
+later, because a key may have been changed since. A message that lies in the mailbox for weeks before
+it is read can lose its proof that way.
+
+**What stays unproven.** Mail of a domain that does not sign, or signs too few headers; mail that a
+list or a forwarder changed; a blind copy; a message signed only by the mail service in its own name.
+A signature proves the domain, not the person in it, and not the day: a signed message can be sent
+again, so a tool that acts on one still needs the message to be new (the signed `Message-ID` seen
+once, the signed `Date` within some days). A person at the same company who may write under a
+colleague's address passes, as today.
+
+**Size and proof.** One step for the check and one for the switch from the provider's word to ours,
+behind a feature key that starts off, with both answers compared on real mail first. Tests: the RFCs'
+messages, each rule above broken one at a time, and a resolver that is slow, wrong or silent.

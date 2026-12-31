@@ -1,6 +1,14 @@
-// Object storage of uploaded files (design part 3, D12, D13, D16, section 4.5). Callers never
-// pass a key: the adapter builds `t/<tenant id>/<file id>` from two ids it checks are lower-case
-// UUIDs, so no caller can reach another tenant's prefix or a path outside it.
+// Object storage of uploaded files (design part 3, D12, D13, D16, section 4.5). For a tenant's
+// file callers never pass a key: the adapter builds `t/<tenant id>/<file id>` from two ids it
+// checks are lower-case UUIDs, so no caller can reach another tenant's prefix or a path outside it.
+//
+// One method takes a key: `readShared` (design part 39, section 9.2) reads the platform's own
+// files under `p/finder/`, which belong to no tenant (the catalogue of places). It cannot reach a
+// tenant's file: `sharedKey` lets through only `p/finder/` and plain parts after it, every
+// tenant's key starts with `t/`, and the key is used exactly as it was checked; the stand-in also
+// refuses a link that leads out of `p/finder/`. Shared files are only read here: nothing in this
+// file writes, lists, links to or deletes one (the import program writes them, with credentials
+// of its own), and no route answers one.
 //
 // - With FILES_S3_BUCKET set: Amazon S3. Uploads are presigned `PUT` links that sign the exact
 //   `Content-Length`, `Content-Type`, `x-amz-checksum-sha256` and `If-None-Match: *` (S3 refuses
@@ -13,8 +21,19 @@
 // A presigned S3 link cannot carry `X-Content-Type-Options`; so every type that is not shown
 // inline is sent as a download of `application/octet-stream` (docs/DECISIONS.md, T03S14).
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { mkdir, open, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { constants } from 'node:fs';
+import {
+  mkdir,
+  open,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
+import { dirname, join, sep } from 'node:path';
 import {
   DeleteObjectCommand,
   DeleteObjectsCommand,
@@ -28,6 +47,8 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 /** The largest attachment (25 MB); the stand-in upload route's body limit. */
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+/** The largest shared file, as stored (4 MiB). */
+export const MAX_SHARED_BYTES = 4 * 1024 * 1024;
 /** The longest a link may last: 7 days, the limit of an S3 presigned link. */
 export const MAX_LINK_SECONDS = 7 * 24 * 60 * 60;
 /** The types a download link may show in the browser; every other type is a download. */
@@ -91,17 +112,28 @@ export interface ReadRangeInput extends ObjectRef {
 export interface WriteInput extends ObjectRef {
   contentType: string;
   bytes: Uint8Array;
+  /** Ends a write under way, and the store client's further tries (S3; the stand-in writes at once). */
+  signal?: AbortSignal;
 }
 
 export interface ObjectStore {
   readonly kind: 's3' | 'local';
   signUpload(input: SignUploadInput): Promise<SignedUpload>;
-  /** Size and type of the object; null when it does not exist. */
+  /**
+   * Size and type of the object; null when it does not exist. S3 answers this without a reason: null too when the
+   * bucket is not there or something else answered 404. Only the null of a read proves that an object is gone.
+   */
   stat(ref: ObjectRef): Promise<ObjectStat | null>;
   /** Bytes `from` to `to` (exclusive); null when the object does not exist. */
   readRange(input: ReadRangeInput): Promise<Uint8Array | null>;
   /** Every byte of the object; null when it does not exist. */
   read(ref: ObjectRef): Promise<Uint8Array | null>;
+  /**
+   * Every byte of a shared file of the platform, under `p/finder/` alone; null when it does not
+   * exist. Never a tenant's file: a key of another form is refused before anything is asked of
+   * the store. At most MAX_SHARED_BYTES; a larger file is `store_failed`.
+   */
+  readShared(key: string): Promise<Uint8Array | null>;
   /** Writes (or replaces) the object from the server (logos). */
   write(input: WriteInput): Promise<void>;
   signDownload(input: SignDownloadInput): Promise<SignedDownload>;
@@ -140,6 +172,26 @@ function checkId(name: string, id: unknown): string {
 export function objectKey(ref: ObjectRef): string {
   return `t/${checkId('tenantId', ref.tenantId)}/${checkId('fileId', ref.fileId)}`;
 }
+
+const SHARED_KEY = /^p\/finder(?:\/[A-Za-z0-9][A-Za-z0-9._-]{0,79}){1,6}$/;
+const MAX_SHARED_KEY = 300;
+
+/**
+ * The key of one shared file, exactly as given: `p/finder/` and 1 to 6 plain parts. An allow
+ * list; everything else is refused, with a message that does not repeat it.
+ */
+export function sharedKey(key: unknown): string {
+  if (
+    typeof key !== 'string' ||
+    key.length > MAX_SHARED_KEY ||
+    !SHARED_KEY.test(key) ||
+    key.includes('..')
+  ) {
+    throw bad('a shared key must be p/finder/ and 1 to 6 plain parts');
+  }
+  return key;
+}
+
 const tenantPrefix = (tenantId: string): string => `t/${checkId('tenantId', tenantId)}/`;
 
 function checkType(contentType: unknown): string {
@@ -172,6 +224,15 @@ function checkRange(input: ReadRangeInput): void {
   if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to <= from) {
     throw bad('readRange needs whole numbers 0 <= from < to');
   }
+}
+
+const sharedTooLarge = (): ObjectStoreError =>
+  new ObjectStoreError('store_failed', `a shared file is larger than ${MAX_SHARED_BYTES} bytes`);
+
+/** The bytes of a shared file, within the limit. */
+function checkShared(bytes: Uint8Array | null): Uint8Array | null {
+  if (bytes && bytes.byteLength > MAX_SHARED_BYTES) throw sharedTooLarge();
+  return bytes;
 }
 
 /** The download facts of a link: inline only when asked and only for INLINE_TYPES. */
@@ -228,15 +289,7 @@ export function objectStore(): ObjectStore | null {
       .update(JSON.stringify([bucket, region, accessKeyId, secretAccessKey]))
       .digest('hex');
     if (cachedS3?.config !== config) {
-      const client = new S3Client({
-        region,
-        ...(accessKeyId && secretAccessKey
-          ? { credentials: { accessKeyId, secretAccessKey } }
-          : {}),
-        // Only the checksums S3 requires; the upload's SHA-256 is signed by hand.
-        requestChecksumCalculation: 'WHEN_REQUIRED',
-        responseChecksumValidation: 'WHEN_REQUIRED',
-      });
+      const client = createS3Client({ region, accessKeyId, secretAccessKey });
       cachedS3 = { config, client, store: createS3ObjectStore({ bucket, client }) };
     }
     return cachedS3.store;
@@ -247,6 +300,28 @@ export function objectStore(): ObjectStore | null {
 /** The S3 client of the active store (the scan reads object tags with it); null without a bucket. */
 export function s3Client(): S3Like | null {
   return objectStore()?.kind === 's3' && cachedS3 ? cachedS3.client : null;
+}
+
+export interface S3ClientSettings {
+  region: string;
+  /** The access key; empty (either part) uses the host's own AWS credentials. */
+  accessKeyId?: string;
+  secretAccessKey?: string;
+}
+
+/**
+ * An S3 client as the stores use it (the files store and the staff ops store): the given key or
+ * the host's credentials, and only the checksums S3 requires (an upload's SHA-256 is signed by
+ * hand where one is wanted).
+ */
+export function createS3Client(settings: S3ClientSettings): S3Client {
+  const { region, accessKeyId, secretAccessKey } = settings;
+  return new S3Client({
+    region,
+    ...(accessKeyId && secretAccessKey ? { credentials: { accessKeyId, secretAccessKey } } : {}),
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
+  });
 }
 
 /** Whether the process runs in production (the host's NODE_ENV, or APP_ENV). */
@@ -267,7 +342,7 @@ export function localObjectStore(): LocalObjectStore | null {
 
 /** The part of an S3 client the store uses (a fake in tests). */
 export interface S3Like {
-  send(command: unknown): Promise<unknown>;
+  send(command: unknown, options?: { abortSignal?: AbortSignal }): Promise<unknown>;
 }
 export interface S3StoreOptions {
   bucket: string;
@@ -282,7 +357,16 @@ export interface S3StoreOptions {
 const statusOf = (e: unknown): number | undefined =>
   (e as { $metadata?: { httpStatusCode?: number } } | null)?.$metadata?.httpStatusCode;
 const nameOf = (e: unknown): string => String((e as { name?: unknown } | null)?.name ?? 'Error');
-const isMissing = (e: unknown): boolean =>
+/**
+ * A read whose object is not there: S3 says so by name. Any other 404 (no such bucket, a proxy's page, an
+ * answer without a body) says nothing of the object: a failure.
+ */
+const notThere = (e: unknown): boolean => nameOf(e) === 'NoSuchKey';
+/**
+ * A HEAD that answered 404. It has no body and so no name: a missing object, a missing bucket and a wrong
+ * address look alike. Its null is no proof that an object is lost; `read` has to say that.
+ */
+const headMissing = (e: unknown): boolean =>
   statusOf(e) === 404 || ['NotFound', 'NoSuchKey'].includes(nameOf(e));
 
 /** An S3 failure as a store error: the error's name and status only, never its message. */
@@ -300,21 +384,24 @@ export function createS3ObjectStore(options: S3StoreOptions): ObjectStore {
   const presign =
     options.presign ??
     ((command, presignOptions) => getSignedUrl(client as S3Client, command, presignOptions));
-  const send = async <T>(action: string, command: unknown): Promise<T> => {
+  const send = async <T>(action: string, command: unknown, signal?: AbortSignal): Promise<T> => {
     try {
-      return (await client.send(command)) as T;
+      return (await (signal
+        ? client.send(command, { abortSignal: signal })
+        : client.send(command))) as T;
     } catch (e) {
       throw s3Failure(action, e);
     }
   };
-  const getBytes = async (ref: ObjectRef, range?: string): Promise<Uint8Array | null> => {
+  /** `key` is an answer of `objectKey` or `sharedKey`, never a caller's text. */
+  const getBytes = async (key: string, range?: string): Promise<Uint8Array | null> => {
     try {
       const out = (await client.send(
-        new GetObjectCommand({ Bucket: bucket, Key: objectKey(ref), Range: range }),
+        new GetObjectCommand({ Bucket: bucket, Key: key, Range: range }),
       )) as { Body?: { transformToByteArray(): Promise<Uint8Array> } };
       return out.Body ? await out.Body.transformToByteArray() : new Uint8Array(0);
     } catch (e) {
-      if (isMissing(e)) return null;
+      if (notThere(e)) return null;
       // A range that starts at or after the end of the object.
       if (range && (statusOf(e) === 416 || nameOf(e) === 'InvalidRange')) {
         return new Uint8Array(0);
@@ -372,17 +459,20 @@ export function createS3ObjectStore(options: S3StoreOptions): ObjectStore {
           ...(sha && HEX_SHA256.test(sha) ? { sha256: sha } : {}),
         };
       } catch (e) {
-        if (isMissing(e)) return null;
+        if (headMissing(e)) return null;
         throw s3Failure('stat', e);
       }
     },
     async readRange(input) {
       checkRange(input);
-      return getBytes(input, `bytes=${input.from}-${input.to - 1}`);
+      return getBytes(objectKey(input), `bytes=${input.from}-${input.to - 1}`);
     },
     read(ref) {
-      objectKey(ref);
-      return getBytes(ref);
+      return getBytes(objectKey(ref));
+    },
+    async readShared(key) {
+      // One byte more than allowed, so a file that is too large shows without being read whole.
+      return checkShared(await getBytes(sharedKey(key), `bytes=0-${MAX_SHARED_BYTES}`));
     },
     async write(input) {
       const key = objectKey(input);
@@ -398,6 +488,7 @@ export function createS3ObjectStore(options: S3StoreOptions): ObjectStore {
           ContentLength: bytes.byteLength,
           ChecksumSHA256: createHash('sha256').update(bytes).digest('base64'),
         }),
+        input.signal,
       );
     },
     async signDownload(input) {
@@ -472,25 +563,67 @@ export interface LocalLinkFacts {
 }
 
 const signingKey = (): string => process.env.FILES_SIGNING_SECRET || DEV_SIGNING_SECRET;
+/** The domain of the files store's link tokens (part of what its HMAC covers). */
+const FILES_TOKEN_DOMAIN = 'erp-files-local.v1';
 const b64url = (data: Buffer | string): string => Buffer.from(data).toString('base64url');
-const macOf = (payload: string): string =>
-  b64url(createHmac('sha256', signingKey()).update(`erp-files-local.v1.${payload}`).digest());
+const macOf = (secret: string, domain: string, payload: string): string =>
+  b64url(createHmac('sha256', secret).update(`${domain}.${payload}`).digest());
+
+/**
+ * A link token of a local stand-in: `<facts as base64url JSON>.<HMAC-SHA-256 with `secret` of
+ * the text `<domain>.<facts part>`, base64url>`. The domain keeps the tokens of one store from
+ * opening another (`erp-files-local.v1` for the files store, `erp-ops-local.v1` for the staff
+ * ops store), even under the same secret.
+ */
+export function signLinkToken(
+  secret: string,
+  domain: string,
+  facts: Record<string, unknown>,
+): string {
+  const payload = b64url(JSON.stringify(facts));
+  return `${payload}.${macOf(secret, domain, payload)}`;
+}
+
+/**
+ * The facts of a token whose signature holds for `secret` and `domain`; null for anything else
+ * (no string, longer than 4,096 characters, not two parts, another signature, no JSON object).
+ * The signature is compared as text in constant time, so no other spelling of it is accepted.
+ * Expiry and the meaning of the facts are the caller's to check.
+ */
+export function openLinkToken(
+  secret: string,
+  domain: string,
+  token: unknown,
+): Record<string, unknown> | null {
+  if (typeof token !== 'string' || token.length > 4096) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payload = '', mac = ''] = parts;
+  const expected = Buffer.from(macOf(secret, domain, payload));
+  const given = Buffer.from(mac);
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+  if (!raw || typeof raw !== 'object') return null;
+  return raw as Record<string, unknown>;
+}
 
 /** `<facts as base64url JSON>.<HMAC-SHA-256 of that text, base64url>`. */
 export function signLocalToken(facts: LocalLinkFacts): string {
-  const payload = b64url(
-    JSON.stringify({
-      p: facts.purpose,
-      t: facts.tenantId,
-      f: facts.fileId,
-      c: facts.contentType,
-      s: facts.size,
-      h: facts.sha256,
-      d: facts.disposition,
-      e: facts.expires,
-    }),
-  );
-  return `${payload}.${macOf(payload)}`;
+  return signLinkToken(signingKey(), FILES_TOKEN_DOMAIN, {
+    p: facts.purpose,
+    t: facts.tenantId,
+    f: facts.fileId,
+    c: facts.contentType,
+    s: facts.size,
+    h: facts.sha256,
+    d: facts.disposition,
+    e: facts.expires,
+  });
 }
 
 /**
@@ -501,20 +634,8 @@ export function readLocalToken(
   token: string,
   purpose: LocalLinkFacts['purpose'],
 ): LocalLinkFacts | null {
-  if (typeof token !== 'string' || token.length > 4096) return null;
-  const parts = token.split('.');
-  if (parts.length !== 2) return null;
-  const [payload = '', mac = ''] = parts;
-  const expected = Buffer.from(macOf(payload));
-  const given = Buffer.from(mac);
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
-  let raw: Record<string, unknown>;
-  try {
-    raw = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-  } catch {
-    return null;
-  }
-  if (!raw || typeof raw !== 'object') return null;
+  const raw = openLinkToken(signingKey(), FILES_TOKEN_DOMAIN, token);
+  if (!raw) return null;
   const facts: LocalLinkFacts = {
     purpose: raw.p as LocalLinkFacts['purpose'],
     tenantId: raw.t as string,
@@ -583,6 +704,33 @@ export function createLocalObjectStore(dir: string): LocalObjectStore {
       throw e;
     }
   };
+  /**
+   * The file at `path` (of a checked key); null for a folder. Refused: a link that leads out of
+   * `<dir>/p/finder/`, and a file with a second name, which may be a tenant's (a hard link does
+   * not show when links are resolved).
+   */
+  const readSharedFile = async (path: string): Promise<Uint8Array | null> => {
+    const real = await realpath(path);
+    if (!real.startsWith(join(await realpath(dir), 'p', 'finder') + sep)) {
+      throw new ObjectStoreError('store_failed', 'a shared file leads out of its folder');
+    }
+    // The resolved name, and no link in its place since; a pipe must not wait for a writer.
+    const handle = await open(
+      real,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
+    try {
+      const facts = await handle.stat();
+      if (facts.isDirectory()) return null;
+      if (!facts.isFile() || facts.nlink > 1) {
+        throw new ObjectStoreError('store_failed', 'a shared file is not a plain file');
+      }
+      if (facts.size > MAX_SHARED_BYTES) throw sharedTooLarge();
+      return new Uint8Array(await handle.readFile());
+    } finally {
+      await handle.close();
+    }
+  };
   const metaOf = (input: WriteInput): string =>
     JSON.stringify({
       contentType: checkType(input.contentType),
@@ -640,6 +788,18 @@ export function createLocalObjectStore(dir: string): LocalObjectStore {
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
         throw e;
+      }
+    },
+    async readShared(key) {
+      const path = join(dir, sharedKey(key));
+      try {
+        return checkShared(await readSharedFile(path));
+      } catch (e) {
+        if (e instanceof ObjectStoreError) throw e;
+        const code = (e as NodeJS.ErrnoException).code ?? 'Error';
+        // ENOTDIR: a part of the key is a file; S3 has no object there either.
+        if (code === 'ENOENT' || code === 'ENOTDIR') return null;
+        throw new ObjectStoreError('store_failed', `read failed: ${code}`);
       }
     },
     async write(input) {

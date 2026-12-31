@@ -1,0 +1,33 @@
+{
+  "page": "https://developers.google.com/google-ads/api/reference/rpc/v26/AccountBudgetProposalService/MutateAccountBudgetProposal",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Proposed, not in force: Google reviews it, and until then the old limit holds.",
+  "context": {},
+  "input": {
+    "ids": {
+      "billingSetupId": "555",
+      "accountBudgetId": "999"
+    },
+    "value": {
+      "moreMinor": 5000,
+      "spentMinor": 9000
+    }
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00283"
+  },
+  "body": {
+    "result": {
+      "resourceName": "customers/1234567890/accountBudgetProposals/123"
+    }
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "ok": true
+    }
+  }
+}

@@ -30,6 +30,26 @@ test('tenants list and tenant detail', async ({ page }) => {
   await scanBoth(page, 'tenant detail, members');
 });
 
+test('a closed tenant and the dialog that opens it again', async ({ page }) => {
+  await signInStaff(page, 'owner');
+  const subdomain = unique('a11yc');
+  const made = await call(page, ADMIN, 'tenants.create', {
+    name: `Company ${subdomain}`,
+    subdomain,
+    ownerEmail: `${unique('owner')}@example.test`,
+    planKey: 'standard',
+  });
+  expect(made.status, JSON.stringify(made.data)).toBe(200);
+  const tenantId = made.data.id as string;
+  expect((await call(page, ADMIN, 'tenants.close', { tenantId })).status).toBe(200);
+  await page.goto(`http://${ADMIN}/tenants/${tenantId}`);
+  await expect(page.locator('[data-slot="tenant-reopen"]')).toBeVisible();
+  await scanBoth(page, 'closed tenant');
+  await page.locator('[data-slot="tenant-reopen"]').getByRole('button').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await scanBoth(page, 'dialog that opens a closed tenant');
+});
+
 test('template versions and the upgrade change list', async ({ page }) => {
   test.setTimeout(120_000);
   await signInStaff(page, 'owner');
@@ -132,4 +152,46 @@ test('operations', async ({ page }) => {
   await expect(page.locator('[data-worker-kind="worker"]').first()).toBeVisible();
   await expect(page.locator(`[data-failure="${failure}"]`)).toBeVisible();
   await scanBoth(page, 'operations');
+});
+
+test('advertising money', async ({ page }) => {
+  await signInStaff(page, 'owner');
+  const subdomain = unique('money');
+  const made = await call(page, ADMIN, 'tenants.create', {
+    name: `Company ${subdomain}`,
+    subdomain,
+    ownerEmail: `${unique('owner')}@example.test`,
+    planKey: 'standard',
+  });
+  expect(made.status, JSON.stringify(made.data)).toBe(200);
+  const tenantId: string = made.data.tenantId ?? made.data.id;
+  // A first correction, so that the page has totals and a row of the ledger.
+  const put = await call(page, ADMIN, 'advertisingFunds.funds.adjust', {
+    tenantId,
+    mediaMinor: 1500,
+    reason: 'Accessibility scan',
+    currency: 'EUR',
+  });
+  expect(put.status, JSON.stringify(put.data)).toBe(200);
+
+  await page.goto(`http://${ADMIN}/money`);
+  await expect(page.locator('[data-plan="standard"]')).toBeVisible();
+  await scanBoth(page, 'advertising money');
+
+  await page.goto(`http://${ADMIN}/money/${tenantId}`);
+  await expect(page.locator('[data-slot="money-ledger"] tr[data-row]').first()).toBeVisible();
+  await scanBoth(page, 'advertising money of a workspace');
+  await page.getByRole('button', { name: 'Correct', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await scanBoth(page, 'advertising money, correction dialog');
+
+  // At the width of a phone the tables scroll inside themselves: the page does not.
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 375, height: 800 });
+  for (const path of ['/money', `/money/${tenantId}`]) {
+    await page.goto(`http://${ADMIN}${path}`);
+    await expect(page.locator('[data-slot="table"]').first()).toBeVisible();
+    const width = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(width, `${path} at 375 px`).toBeLessThanOrEqual(375);
+  }
 });

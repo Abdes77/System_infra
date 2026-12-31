@@ -1,0 +1,23 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/billing/account-budgets",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "An account has no field for a cap, and the contract carries neither budget nor billing setup: the harmless read of Q41.606.",
+  "context": {},
+  "input": {
+    "moreMinor": 5000,
+    "spentMinor": 9000
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT customer.id FROM customer LIMIT 1"
+    }
+  }
+}

@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T07:40:20Z",
+  "runner": "016VpDmmETNeYNEyQYLY3Z2r",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T13BS01": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k4 --gate"
+      ],
+      "done_at": "2026-12-23T08:43:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13BS02A": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T10:06:06Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13BS02B": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T11:14:41Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T13BS02C": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T11:55:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13BS03A": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T13:09:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13BS03B": {
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-23T18:17:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13BS04A": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T19:00:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13BS04B": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "l=$(mktemp); (node tools/verify.mjs --only check) >\"$l\" 2>&1 & k=$!; ( pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai/ packages/server/test/workflows/harden.test.ts packages/server/test/workflows/button-start.test.ts ); a=$?; wait $k; b=$?; cat \"$l\"; rm -f \"$l\"; echo \"tests exit $a, check exit $b\"; [ $a -eq 0 ] && [ $b -eq 0 ]"
+      ],
+      "done_at": "2026-12-23T19:58:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13BS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T20:39:21Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13BS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T21:55:33Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T13BS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T23:59:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13BS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T00:04:52Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T13BS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T01:42:04Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T13BS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T01:55:41Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "T13BS01",
+    "T13BS02A",
+    "T13BS02B",
+    "T13BS02C",
+    "T13BS03A",
+    "T13BS03B",
+    "T13BS04A",
+    "T13BS04B",
+    "T13BS05",
+    "T13BS06",
+    "T13BS07",
+    "T13BS08",
+    "T13BS09",
+    "T13BS10"
+  ],
+  "watchdog": "trig_01FEQnPWp1zfFfwJsAAE4stM",
+  "runner_started_at": "2026-12-23T07:40:23Z",
+  "finished_at": "2026-12-24T01:55:43Z"
+}

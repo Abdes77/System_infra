@@ -4,7 +4,8 @@
 // computed field or through a relation (a `via` path or a rollup) whose target field is hidden
 // or whose target type the policy may not read. Every computed field is read-only for everyone.
 // A field whose number pattern is dated by, or counted per, a hidden field (`autoNumber.dateFieldId`,
-// `perFieldId`) is hidden in the same way, since the number shows parts of that value.
+// `perFieldId`) is hidden in the same way, since the number shows parts of that value. So is a field
+// whose default (`defaultValue`) reads a hidden field: a new record starts with a copy of it.
 // `createRecordStore` applies it to the policy it is given, so every read, filter, sort, total,
 // export, search and history call sees the same result. Row conditions (`read.when`) of the
 // records a formula reads are never inherited (decision 017): only type-level and field-level
@@ -174,6 +175,18 @@ function visibilityOf(policy: AccessPolicy, types: SchemaView['types']): Visibil
   return { ownerOf, targetOf, entryOf, hiddenOf, readsHidden };
 }
 
+/** The checked formula at a place of a record type (`FormulaPlace`); undefined for one that does not plan. */
+function planAt(
+  plans: ReturnType<typeof plansOf>,
+  typeId: string,
+  place: FormulaPlace,
+  id: string,
+): Plan | undefined {
+  const typePlans = plans.types.get(typeId);
+  if (place === 'rule') return typePlans?.rules.find((r) => r.id === id)?.plan;
+  return (place === 'default' ? typePlans?.defaults : typePlans?.showWhen)?.get(id);
+}
+
 /** The formula texts of a record type besides its computed fields (`formulaReadsHidden`). */
 export type FormulaPlace = 'default' | 'showWhen' | 'rule';
 
@@ -196,33 +209,32 @@ export function formulaReadsHidden(
   let plans: ReturnType<typeof plansOf> | undefined;
   return (typeId, place, id) => {
     plans ??= plansOf(schema);
-    const typePlans = plans.types.get(typeId);
-    const plan =
-      place === 'rule'
-        ? typePlans?.rules.find((r) => r.id === id)?.plan
-        : (place === 'default' ? typePlans?.defaults : typePlans?.showWhen)?.get(id);
+    const plan = planAt(plans, typeId, place, id);
     return seen.readsHidden(plan === undefined ? UNPLANNED : readsOf(plan, seen.targetOf));
   };
 }
 
 /**
  * The policy as the record store applies it (permissions.md §3.10): for every type policy (the
- * entries of `types` and `all`) every computed field that reads a hidden field, and every field
- * whose `autoNumber` names a hidden field as `dateFieldId` or `perFieldId`, joins `hidden`,
- * and every computed field joins `readonly`. A new object; `policy` is not changed; applying it
+ * entries of `types` and `all`) every computed field that reads a hidden field, every field whose
+ * default reads one, and every field whose `autoNumber` names a hidden field as `dateFieldId` or
+ * `perFieldId`, joins `hidden`, and every computed field joins `readonly`. A new object; `policy` is not changed; applying it
  * twice gives the same result. It only ever adds to `hidden` and `readonly`, so it never widens a
- * policy. A computed field whose formula does not plan is hidden from every policy that hides
- * some field of the schema (or may not read some type of it).
+ * policy. A computed field or a default whose formula does not plan is hidden from every policy that hides
+ * some field of the schema (or may not read some type of it). The other members of a type policy,
+ * its named actions (`actions`, design part 12, 2.14) included, are kept as they are.
  */
 export function effectivePolicy(policy: AccessPolicy, schema: SchemaView): AccessPolicy {
   const types = schema.types;
   const hasComputed = types.some((t) => t.fields.some((f) => f.computed !== undefined));
   const hasNumberReads = types.some((t) => t.fields.some((f) => numberReads(f).length > 0));
-  if (!hasComputed && !hasNumberReads) return { ...policy, types: { ...policy.types } };
+  const hasDefaults = types.some((t) => t.fields.some((f) => f.defaultValue !== undefined));
+  if (!hasComputed && !hasNumberReads && !hasDefaults)
+    return { ...policy, types: { ...policy.types } };
 
   const { ownerOf, hiddenOf, entryOf, readsHidden, targetOf } = visibilityOf(policy, types);
   // A schema whose only reads are number patterns needs no plan.
-  const plans = hasComputed ? plansOf(schema) : undefined;
+  const plans = hasComputed || hasDefaults ? plansOf(schema) : undefined;
 
   // A fixpoint: a computed field over a hidden computed field (on any type) is hidden in turn.
   const added = new Map<TypePolicy, string[]>();
@@ -236,10 +248,13 @@ export function effectivePolicy(policy: AccessPolicy, schema: SchemaView): Acces
       const typePlans = plans?.types.get(type.id);
       for (const field of type.fields) {
         if (set.has(field.id) || ownerOf.get(field.id) !== type.id) continue;
+        const reading = (plan: Plan | undefined): boolean =>
+          readsHidden(plan === undefined ? UNPLANNED : readsOf(plan, targetOf));
         let hide: boolean;
         if (field.computed !== undefined) {
-          const planned = typePlans?.computed.get(field.id);
-          hide = readsHidden(planned === undefined ? UNPLANNED : readsOf(planned.plan, targetOf));
+          hide = reading(typePlans?.computed.get(field.id)?.plan);
+        } else if (field.defaultValue !== undefined && reading(typePlans?.defaults.get(field.id))) {
+          hide = true;
         } else {
           // A number pattern dated by, or counted per, a hidden field of its own type (T07D
           // close): the store reads both on the record's own values, so an id of another type,
@@ -286,4 +301,214 @@ export function effectivePolicy(policy: AccessPolicy, schema: SchemaView): Acces
     out.all = extend(policy.all, computedOf(types.map((t) => t.id)));
   }
   return out;
+}
+
+/** The computed tags of a schema, per plans object: the plans are cached per schema content. */
+const tagsCache = new WeakMap<object, ReadonlyMap<string, string[]>>();
+
+/**
+ * configuration.md §3.6 (docs/design/part-12.md 2.12): the schema with every computed field
+ * carrying its effective tags: its own plus the effective tags of every field its formula reads,
+ * on its own record, through a `via` path (each reference walked and the field reached), in a
+ * rollup (the reference walked back, the measure and the fields of its condition) and through
+ * other computed fields at any depth (a fixpoint). A computed field whose formula does not plan
+ * (or reads something this walk does not know) carries every tag used in the schema: fail
+ * closed, as `effectivePolicy` treats it. Tags are sorted ascending, each once; a field without
+ * any has no `tags`. Plain fields keep their own tags. A schema in which no field has a tag, or
+ * without a computed field, is returned as it is, without planning. Pure; safe for the browser.
+ */
+export function withComputedTags(schema: SchemaView): SchemaView {
+  const every = new Set<string>();
+  let hasComputed = false;
+  for (const type of schema.types) {
+    for (const field of type.fields) {
+      for (const tag of field.tags ?? []) every.add(tag);
+      if (field.computed !== undefined) hasComputed = true;
+    }
+  }
+  if (every.size === 0 || !hasComputed) return schema;
+
+  const plans = plansOf(schema);
+  let computedTags = tagsCache.get(plans);
+  if (computedTags === undefined) {
+    computedTags = computeTags(schema, plans, [...every].sort());
+    tagsCache.set(plans, computedTags);
+  }
+  const known = computedTags;
+  return {
+    ...schema,
+    types: schema.types.map((type) => ({
+      ...type,
+      fields: type.fields.map((field) => {
+        if (field.computed === undefined) return field;
+        const { tags: _own, ...rest } = field;
+        const tags = known.get(field.id);
+        return tags === undefined || tags.length === 0 ? rest : { ...rest, tags: [...tags] };
+      }),
+    })),
+  };
+}
+
+/** The effective tags of every computed field (by id), sorted; `every` is all tags, sorted. */
+function computeTags(
+  schema: SchemaView,
+  plans: ReturnType<typeof plansOf>,
+  every: readonly string[],
+): ReadonlyMap<string, string[]> {
+  const targetOf = new Map<string, string | undefined>();
+  const tagsOf = new Map<string, Set<string>>();
+  for (const type of schema.types) {
+    for (const field of type.fields) {
+      if (targetOf.has(field.id)) continue;
+      targetOf.set(field.id, field.targetTypeId);
+      tagsOf.set(field.id, new Set(field.tags ?? []));
+    }
+  }
+  // What each computed field reads: the field ids, or every tag when the formula cannot be read.
+  const inputs: { id: string; own: Set<string>; reads: string[] }[] = [];
+  for (const type of schema.types) {
+    const typePlans = plans.types.get(type.id);
+    for (const field of type.fields) {
+      if (field.computed === undefined) continue;
+      const own = tagsOf.get(field.id) as Set<string>;
+      const planned = typePlans?.computed.get(field.id);
+      const reads = planned === undefined ? UNPLANNED : readsOf(planned.plan, targetOf);
+      if (reads.opaque) for (const tag of every) own.add(tag);
+      else inputs.push({ id: field.id, own, reads: [...reads.fields] });
+    }
+  }
+  // A fixpoint: a computed field over a computed field takes the tags that one gained.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const input of inputs) {
+      const before = input.own.size;
+      for (const id of input.reads) {
+        if (id === input.id) continue;
+        for (const tag of tagsOf.get(id) ?? []) input.own.add(tag);
+      }
+      if (input.own.size !== before) changed = true;
+    }
+  }
+  const out = new Map<string, string[]>();
+  for (const type of schema.types) {
+    for (const field of type.fields) {
+      if (field.computed === undefined) continue;
+      out.set(field.id, [...(tagsOf.get(field.id) ?? [])].sort());
+    }
+  }
+  return out;
+}
+
+/** A field as far as its values depend on the configuration, and what its formula reads. */
+interface FieldValueOf {
+  text: string;
+  reads: Reads;
+}
+
+const NOTHING_READ: Reads = { fields: new Set(), types: new Set(), opaque: false };
+
+function fieldValuesOf(schema: SchemaView): Map<string, FieldValueOf> {
+  const hasComputed = schema.types.some((t) => t.fields.some((f) => f.computed !== undefined));
+  const plans = hasComputed ? plansOf(schema) : undefined;
+  const targetOf = new Map<string, string | undefined>();
+  for (const type of schema.types) {
+    for (const field of type.fields) {
+      if (!targetOf.has(field.id)) targetOf.set(field.id, field.targetTypeId);
+    }
+  }
+  const out = new Map<string, FieldValueOf>();
+  for (const type of schema.types) {
+    for (const field of type.fields) {
+      if (out.has(field.id)) continue;
+      const { computed, autoNumber, targetTypeId } = field;
+      // The formula as checked names fields by id: another field under the same key shows there.
+      const plan = computed ? plans?.types.get(type.id)?.computed.get(field.id)?.plan : undefined;
+      out.set(field.id, {
+        text: JSON.stringify([
+          type.id,
+          field.type,
+          computed?.formula ?? null,
+          plan?.ast ?? null,
+          autoNumber ?? null,
+          targetTypeId ?? null,
+        ]),
+        reads: plan === undefined ? NOTHING_READ : readsOf(plan, targetOf),
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * The fields whose value on a record may differ between two schemas although nobody writes the
+ * record (design part 12, 2.13): the field is in one of them only, its formula differs (or the
+ * fields it names do, also by another field taking a key), the store numbers it in another way, its
+ * link leads to another type, or, at any depth, that is so of a field its formula reads. A
+ * formula that does not plan on either side counts by its text; one that reads what this walk
+ * does not know counts as changed once anything has. Pure; safe for the browser (cached plans).
+ */
+export function changedFieldValues(before: SchemaView, after: SchemaView): Set<string> {
+  const was = fieldValuesOf(before);
+  const now = fieldValuesOf(after);
+  const changed = new Set<string>();
+  for (const id of new Set([...was.keys(), ...now.keys()])) {
+    if (was.get(id)?.text !== now.get(id)?.text) changed.add(id);
+  }
+  let grew = changed.size > 0;
+  while (grew) {
+    grew = false;
+    for (const [id, { reads }] of now) {
+      if (changed.has(id)) continue;
+      if (!reads.opaque && ![...reads.fields].some((read) => changed.has(read))) continue;
+      changed.add(id);
+      grew = true;
+    }
+  }
+  return changed;
+}
+
+/** The text of the formula at a place of a record type; undefined when the schema has none there. */
+function formulaAt(
+  schema: SchemaView,
+  typeId: string,
+  place: FormulaPlace,
+  id: string,
+): string | undefined {
+  const type = schema.types.find((t) => t.id === typeId);
+  if (place === 'rule') return type?.rules?.find((r) => r.id === id)?.check;
+  const field = type?.fields.find((f) => f.id === id);
+  return (place === 'default' ? field?.defaultValue : field?.showWhen)?.formula;
+}
+
+/**
+ * Whether the formula at a place of `after` (a default, a show-when condition or a rule) says
+ * something else than the one at the same place of `before`: there was none, its text differs, it
+ * names other fields (compared as checked, so by field id: another field under a key it names
+ * counts), or a field it reads, at any depth, has another
+ * formula, numbering or link target (`changedFieldValues`). One that does not plan on either side
+ * is compared by its text alone. Pure; safe for the browser (cached plans).
+ */
+export function changedFormulas(
+  before: SchemaView,
+  after: SchemaView,
+): (typeId: string, place: FormulaPlace, id: string) => boolean {
+  const targetOf = new Map(
+    after.types.flatMap((t) => t.fields.map((f) => [f.id, f.targetTypeId] as const)),
+  );
+  let values: Set<string> | undefined;
+  return (typeId, place, id) => {
+    const was = formulaAt(before, typeId, place, id);
+    const now = formulaAt(after, typeId, place, id);
+    if (was !== now) return true;
+    if (now === undefined) return false;
+    const old = planAt(plansOf(before), typeId, place, id);
+    const plan = planAt(plansOf(after), typeId, place, id);
+    if (old === undefined || plan === undefined) return old !== plan;
+    if (JSON.stringify(old.ast) !== JSON.stringify(plan.ast)) return true;
+    values ??= changedFieldValues(before, after);
+    const changed = values;
+    const { fields, opaque } = readsOf(plan, targetOf);
+    return opaque ? changed.size > 0 : [...fields].some((f) => changed.has(f));
+  };
 }

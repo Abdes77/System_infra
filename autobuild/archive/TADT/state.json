@@ -1,0 +1,169 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-22T00:27:14Z",
+  "runner": "01LiNex1EhHMYJobptab1jmU",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TADTS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T00:47:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADTS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T01:26:31Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADTS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T02:02:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADTS03b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T02:46:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADTS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T03:19:42Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TADTS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T07:06:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADTS06": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T08:20:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADTS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T08:53:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADTS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T09:26:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADTS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T10:20:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADTS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T10:53:37Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TADTS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T12:01:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADTS11b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T12:30:38Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADTS12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T13:05:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADTS13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T13:40:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADTS14": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T14:33:17Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADTS15": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T15:52:10Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TADTS01",
+    "TADTS02",
+    "TADTS03",
+    "TADTS03b",
+    "TADTS04",
+    "TADTS05",
+    "TADTS06",
+    "TADTS07",
+    "TADTS08",
+    "TADTS09",
+    "TADTS10",
+    "TADTS11",
+    "TADTS11b",
+    "TADTS12",
+    "TADTS13",
+    "TADTS14",
+    "TADTS15"
+  ],
+  "watchdog": "trig_01SUQ3GSQj21gNstP6qX9JMK",
+  "runner_started_at": "2026-12-22T00:27:17Z",
+  "taken_over_at": "2026-12-22T06:39:28Z",
+  "finished_at": "2026-12-22T15:52:16Z"
+}

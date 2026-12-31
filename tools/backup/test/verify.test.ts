@@ -28,16 +28,16 @@ let source = '';
 const cleanups: (() => unknown)[] = [];
 const NOW = () => new Date('2026-12-07T02:00:00.000Z');
 
-beforeAll(() => {
+beforeAll(async () => {
   assertPgDumpMatchesServer();
-  dbs.dropLeftovers();
-  source = dbs.create('source');
+  await dbs.dropLeftovers();
+  source = await dbs.create('source');
 }, 60_000);
 afterEach(async () => {
   for (const c of cleanups.splice(0).reverse()) await c();
 });
-afterAll(() => {
-  dbs.dropLeftovers();
+afterAll(async () => {
+  await dbs.dropLeftovers();
 }, 60_000);
 
 function folder(label = 'store'): string {
@@ -83,7 +83,7 @@ const tablesOf = (db: string) => Object.keys(liveCounts(db));
 describe('verifyCopies', () => {
   it('restores each database in turn, empties the scratch database and requests the heartbeat once', async () => {
     const { dir } = await storeWith('one', 'two');
-    const target = dbs.create('scratch', { empty: true });
+    const target = await dbs.create('scratch', { empty: true });
     const hb = await receiver();
     const out = collector();
     const env = {
@@ -108,7 +108,7 @@ describe('verifyCopies', () => {
 
   it('empties a scratch database that has its marker, and uses it again', async () => {
     const { dir } = await storeWith('main');
-    const target = dbs.create('marked', { empty: true });
+    const target = await dbs.create('marked', { empty: true });
     psql(
       `create table public.leftover (n int);
        create schema backup_scratch;
@@ -128,7 +128,7 @@ describe('verifyCopies', () => {
 
   it('refuses a scratch database with tables and no marker, and leaves it untouched', async () => {
     const { dir } = await storeWith('main');
-    const target = dbs.create('foreign');
+    const target = await dbs.create('foreign');
     const before = liveCounts(target);
     const hb = await receiver();
     const out = collector();
@@ -148,7 +148,7 @@ describe('verifyCopies', () => {
 
   it('refuses a scratch role without BYPASSRLS before it empties anything', async () => {
     const { dir } = await storeWith('main');
-    const target = dbs.create('role', { empty: true });
+    const target = await dbs.create('role', { empty: true });
     // A database the role owns, with a schema and no table: it could empty it, but must not.
     psql(`alter database "${target}" owner to erp_migrator`);
     psql("create schema keep authorization erp_migrator; create type keep.mood as enum ('ok')", {
@@ -196,7 +196,7 @@ describe('verifyCopies', () => {
     const bytes = readFileSync(dump);
     bytes[Math.floor(bytes.length / 2)] ^= 0x55;
     writeFileSync(dump, bytes);
-    const target = dbs.create('damaged', { empty: true });
+    const target = await dbs.create('damaged', { empty: true });
     const hb = await receiver();
     const out = collector();
     const env = {
@@ -217,7 +217,7 @@ describe('verifyCopies', () => {
 
   it('a heartbeat that answers an error exits 1', async () => {
     const { dir } = await storeWith('main');
-    const target = dbs.create('hb500', { empty: true });
+    const target = await dbs.create('hb500', { empty: true });
     const hb = await receiver(500);
     const out = collector();
     const env = {
@@ -234,7 +234,7 @@ describe('verifyCopies', () => {
 
   it('--log appends a row, only after success', async () => {
     const { dir } = await storeWith('main');
-    const target = dbs.create('log', { empty: true });
+    const target = await dbs.create('log', { empty: true });
     const root = folder('root');
     mkdirSync(join(root, 'docs'));
     const env = {

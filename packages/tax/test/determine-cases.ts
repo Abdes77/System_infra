@@ -22,11 +22,16 @@
 //    `buyer.country` decides the rule); `vatValid === null` → `vat_number_unchecked`; `false` →
 //    `vat_number_invalid`; then `find(seller.country, { category: 'K' })` for goods (reason
 //    `intra_eu_goods`) or `{ category: 'AE' }` for services (reason `reverse_charge`).
-// 4. Seller EU, buyer EU for this line, no VAT number (a consumer): with an entry
-//    `scheme: 'oss'` in `seller.registrations` (any country),
-//    `find(buyer.country, { rateClass: chosen.rateClass })`, reason `oss`, `null` →
-//    `no_code_for_country`; without, `chosen`, reason `domestic`. A `scheme: 'vat'`
-//    registration changes nothing in this version.
+// 4. Seller EU, buyer EU for this line, no VAT number (a consumer): goods, and a service with
+//    `servicePlace: 'customer'`, with an entry `scheme: 'oss'` in `seller.registrations` (any
+//    country): `find(buyer.country, { rateClass: chosen.rateClass })`, reason `oss`, `null` →
+//    `no_code_for_country`. Without that entry, and for any other service (the default,
+//    `'supplier'`): `chosen`, reason `domestic`. An answer of reason `oss` carries the warning
+//    `rate_class_from_other_country`; every answer of this rule where the seller has a
+//    `scheme: 'vat'` entry in the buyer's country carries `local_registration_not_used`, which
+//    changes nothing else (`warningsOf` below); a service with `servicePlace: 'customer'` and no
+//    `oss` entry carries `no_oss_registration`. A `domestic` answer carries neither when the
+//    chosen code is one of the buyer's country and the seller has a `vat` entry there.
 // 5. Buyer not EU for this line: goods → `find(seller.country, { category: 'G' })`, reason
 //    `export`; services with a VAT number (a business; `vatValid` is not consulted) →
 //    `find(seller.country, { category: 'O' })`, reason `outside_scope`; services without →
@@ -96,6 +101,7 @@ export type DetermineCase = {
   seller: CaseSeller;
   buyer: CaseBuyer;
   supply: 'goods' | 'services';
+  servicePlace?: 'supplier' | 'customer';
   chosen: string;
   expected: CaseExpected;
 };
@@ -173,6 +179,32 @@ export function findIn(
     ) ?? null;
 }
 
+/**
+ * The warnings an answer must carry, from the facts of its sale and its reason; `{}` for none, so
+ * that spreading it into the expected answer also pins that the member is absent. It reads a
+ * `domestic` answer to a buyer abroad as one of rule 4: no row has a `vat` entry in a buyer's
+ * country outside the EU, none is a service taxed at the customer without `oss`, and none has a
+ * chosen code of the buyer's country (`service-place.test.ts` has rows for all three).
+ */
+export function warningsOf(
+  sale: {
+    seller: { country: string; registrations: readonly { country: string; scheme: string }[] };
+    buyer: { country: string | null };
+  },
+  reason: string,
+): { warnings?: string[] } {
+  const warnings: string[] = [];
+  if (reason === 'oss') warnings.push('rate_class_from_other_country');
+  const { seller, buyer } = sale;
+  const local = seller.registrations.some(
+    (r) => r.scheme === 'vat' && r.country === buyer.country && r.country !== seller.country,
+  );
+  if (local && (reason === 'oss' || reason === 'domestic')) {
+    warnings.push('local_registration_not_used');
+  }
+  return warnings.length > 0 ? { warnings } : {};
+}
+
 type Reg = { country: string; scheme: 'vat' | 'oss' };
 
 function seller(country: string, ...registrations: Reg[]): CaseSeller {
@@ -210,8 +242,10 @@ function c(
   supply: 'goods' | 'services',
   chosen: string,
   expected: CaseExpected,
+  servicePlace?: 'supplier' | 'customer',
 ): DetermineCase {
-  return { why, seller: s, buyer, supply, chosen, expected };
+  const place = servicePlace === undefined ? {} : { servicePlace };
+  return { why, seller: s, buyer, supply, ...place, chosen, expected };
 }
 
 const SE_NO = 'SE556677889901';
@@ -673,7 +707,7 @@ export const DETERMINE_CASES: readonly DetermineCase[] = [
     consumer('FR'),
     'services',
     'SE-S6',
-    ok('FR-S5_5', 'oss'),
+    ok('SE-S6', 'domestic'),
   ),
   c(
     '4: oss, services to a German consumer',
@@ -681,7 +715,7 @@ export const DETERMINE_CASES: readonly DetermineCase[] = [
     consumer('DE'),
     'services',
     'SE-S25',
-    ok('DE-S19', 'oss'),
+    ok('SE-S25', 'domestic'),
   ),
   c(
     '4: oss registered in another country still counts',
@@ -697,7 +731,7 @@ export const DETERMINE_CASES: readonly DetermineCase[] = [
     consumer('GR'),
     'services',
     'SE-S12',
-    ok('GR-S13', 'oss'),
+    ok('SE-S12', 'domestic'),
   ),
   c(
     '4: oss with a whitespace-only number is a consumer',
@@ -737,7 +771,7 @@ export const DETERMINE_CASES: readonly DetermineCase[] = [
     consumer('AT'),
     'services',
     'SE-S25',
-    no('no_code_for_country'),
+    ok('SE-S25', 'domestic'),
   ),
   c(
     '4: oss, a Northern Ireland consumer of goods, no XI codes',
@@ -746,6 +780,59 @@ export const DETERMINE_CASES: readonly DetermineCase[] = [
     'goods',
     'SE-S25',
     no('no_code_for_country'),
+  ),
+  // The same four sales as electronic services, which are taxed at the customer.
+  c(
+    '4: oss, an electronic service, reduced2 class in France',
+    seller('SE', oss('SE')),
+    consumer('FR'),
+    'services',
+    'SE-S6',
+    ok('FR-S5_5', 'oss'),
+    'customer',
+  ),
+  c(
+    '4: oss, an electronic service to a German consumer',
+    seller('SE', oss('SE')),
+    consumer('DE'),
+    'services',
+    'SE-S25',
+    ok('DE-S19', 'oss'),
+    'customer',
+  ),
+  c(
+    '4: oss, an electronic service to a Greek consumer',
+    seller('SE', oss('SE')),
+    consumer('GR'),
+    'services',
+    'SE-S12',
+    ok('GR-S13', 'oss'),
+    'customer',
+  ),
+  c(
+    '4: oss, an electronic service, no codes at all for Austria',
+    seller('SE', oss('SE')),
+    consumer('AT'),
+    'services',
+    'SE-S25',
+    no('no_code_for_country'),
+    'customer',
+  ),
+  c(
+    '4: oss, goods, no codes at all for Austria',
+    seller('SE', oss('SE')),
+    consumer('AT'),
+    'goods',
+    'SE-S25',
+    no('no_code_for_country'),
+  ),
+  c(
+    '4: oss, goods, reduced2 class in France',
+    seller('SE', oss('SE')),
+    consumer('FR'),
+    'goods',
+    'SE-S6',
+    ok('FR-S5_5', 'oss'),
   ),
   c(
     '4: no registration, goods to a German consumer',

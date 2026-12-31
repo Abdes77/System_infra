@@ -1,14 +1,14 @@
 // The playbook section of the reply prompt (TINB3S04, QINB.43). Ported from the owner's
 // Customer-Support repository (https://github.com/Abdes77/customer-support, branch
 // claude/autobuild, commit 5e75fe36b576617e6b0c1c77781239d5c18196c1,
-// `packages/ai/src/prompt/playbook-block.ts`, and the playbook schema and `formatPriceNorm` of
+// `packages/ai/src/prompt/playbook-block.ts`, and `formatPriceNorm` of
 // `packages/core/src/contracts/knowledge.ts`; owner's own code). Changes: a price norm is two
 // amounts in minor units with an ISO 4217 code (`lowMinor`, `highMinor`, `currency`) instead of
 // US dollars, stated with `amountText`; a snapshot names its trade instead of a segment id and
 // slug; whether the norms may reach the customer is `InboxAiSettings.playbook.usePriceNorms` (the
 // source's `pricing.disclosure` and `pricing.use_playbook_ranges`, which this inbox has not); the
-// trade is `InboxAiSettings.playbook.trade`. No playbook is stored yet: the turn uses the
-// built-in placeholder of the trade (`effectivePlaybook(null, trade)`).
+// trade is `InboxAiSettings.playbook.trade`. The turn passes the published playbook of that trade
+// (`playbookFor`, TKNW2S07), or null for the built-in placeholder (`effectivePlaybook(null, trade)`).
 //
 // The playbook section is the second part of the system prompt, shared by every business of the
 // trade with the same pricing choice. A playbook is written from web research and edited by
@@ -20,79 +20,19 @@
 // lets the AI use them (`playbookPricesAllowed`). The output guard (TINB3S05) allows a playbook
 // figure under the same condition and from the same list (`playbookPriceAmounts`), so what the
 // model is shown and what it may say cannot drift apart.
-import { currencyDigits, isCurrency } from '@erp/money';
-import { z } from 'zod';
+import type {
+  PlaybookDocument,
+  PlaybookPriceNorm,
+  PlaybookSnapshot,
+} from '@erp/knowledge/playbooks';
+import { currencyDigits } from '@erp/money';
 import { moneyAmounts } from '../guard/money.ts';
 import type { InboxAiSettings } from '../settings.ts';
 import { placeholderPlaybook } from './placeholder-playbooks.ts';
 import { amountText, dataLine, dataText, lines } from './text.ts';
 
-// ---------- the playbook document ----------
-
-/** One line: a name, a phrase, a term. */
-const short = z.string().trim().min(1).max(200);
-/** A sentence or two. */
-const medium = z.string().trim().min(1).max(600);
-/** A short paragraph. */
-const long = z.string().trim().min(1).max(1200);
-
-const list = <T extends z.ZodType>(item: T) => z.array(item).max(40);
-
-const MAX_NORM_MINOR = 1_000_000_000_000;
-const minor = z.number().int().min(0).max(MAX_NORM_MINOR);
-
-/**
- * A typical price range for one kind of job, as numbers, so that what the model is shown and what
- * the output guard allows are the same figures by construction.
- */
-export const PlaybookPriceNorm = z
-  .object({
-    job: short,
-    /** Low end of the typical range, in minor units of `currency`. */
-    lowMinor: minor,
-    /** High end of the typical range, in minor units of `currency`. Never below the low end. */
-    highMinor: minor,
-    currency: z.string().refine((c) => isCurrency(c), 'currency'),
-    /** What the range is for: "per job", "per square (100 sq ft)", "per visit". */
-    unit: short,
-    /** Where the range applies: "US national", "Mountain West", "Minnesota". */
-    region: short,
-    notes: medium.nullable(),
-  })
-  .refine((norm) => norm.lowMinor <= norm.highMinor, {
-    message: 'The low end of a price range cannot be above its high end.',
-    path: ['highMinor'],
-  });
-export type PlaybookPriceNorm = z.infer<typeof PlaybookPriceNorm>;
-
-/** The structured trade playbook. */
-export const PlaybookDocument = z.object({
-  commonJobs: list(z.object({ name: short, scope: long })),
-  customerLanguage: list(z.object({ phrase: short, meaning: medium })),
-  urgencySignals: list(
-    z.object({ signal: medium, level: z.enum(['emergency', 'urgent', 'routine']) }),
-  ),
-  /** In the order they should usually be asked. */
-  qualificationQuestions: list(z.object({ question: medium, why: medium })),
-  objections: list(z.object({ objection: medium, response: long })),
-  seasonalPatterns: list(medium),
-  /** Kept always; shown to the model and quoted to customers only as the settings allow. */
-  priceNorms: list(PlaybookPriceNorm),
-  permitsAndRegulations: list(medium),
-  vocabulary: list(z.object({ term: short, definition: medium })),
-  sources: list(z.object({ title: short, url: z.url({ protocol: /^https?$/ }).max(2000) })),
-});
-export type PlaybookDocument = z.infer<typeof PlaybookDocument>;
-
-/** The playbook version in force for a business. */
-export const PlaybookSnapshot = z.object({
-  trade: short,
-  version: z.number().int().positive(),
-  document: PlaybookDocument,
-  /** Sections the business replaced with its own. Absent or empty: the trade's playbook as it is. */
-  overriddenSections: z.array(z.string()).optional(),
-});
-export type PlaybookSnapshot = z.infer<typeof PlaybookSnapshot>;
+// The document schema is the knowledge package's (TKNW2S03); its importers here keep this path.
+export { PlaybookDocument, PlaybookPriceNorm, PlaybookSnapshot } from '@erp/knowledge/playbooks';
 
 /** An amount in minor units as the number a text states, in major units ("$1,500" is 1500). */
 function majorAmount(amountMinor: number, currency: string): number {

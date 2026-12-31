@@ -11,14 +11,18 @@
 // The pages and answers are adapted from packages/knowledge/src/crawl/crawl.db.test.ts of the
 // owner's repository (THIRD_PARTY.md).
 import { createHash } from 'node:crypto';
-import { commitChange, type Json, type UsageItem } from '@erp/db';
+import { commitChange, type Json, platformApi, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { JobContext, JobResult } from '@erp/jobs';
 import { extractPage, moneyAmounts, quoteIsOnPage } from '@erp/knowledge';
 import { generateText } from 'ai';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AskModelInput, ModelTurn } from '../../src/adapters/model.ts';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  type AskModelInput,
+  type ModelTurn,
+  ModelUnavailableError,
+} from '../../src/adapters/model.ts';
 import {
   type ChangedPage,
   extractHooks,
@@ -27,7 +31,9 @@ import {
   websiteKey,
 } from '../../src/knowledge/extract.ts';
 import { archiveItem, createItem, updateItem } from '../../src/knowledge/items.ts';
+import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
+import { billedBeyond, subscribe } from '../billing/subscribed.ts';
 import { grantFeatures } from '../inbox/support.ts';
 import {
   asMigrator,
@@ -37,6 +43,13 @@ import {
   knowledgeTenant,
   rows,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // `generateText` is a spy (no network): a turn that reached a provider would show here.
 vi.mock('ai', async (importOriginal) => {
@@ -197,6 +210,7 @@ function scripted(answers: Record<string, Proposed[]>, tokens = 120) {
 function runtimeWith(change: {
   stage?: 'restricted' | 'shut';
   aiRequests?: number;
+  limits?: Record<string, number>;
   features?: readonly string[];
 }) {
   const real = runtimeReader();
@@ -208,10 +222,11 @@ function runtimeWith(change: {
         ...state,
         features: change.features ? [...state.features, ...change.features] : state.features,
         billing: change.stage ? { ...state.billing, stage: change.stage } : state.billing,
-        limits:
-          change.aiRequests === undefined
-            ? state.limits
-            : { ...state.limits, aiRequests: change.aiRequests },
+        limits: {
+          ...state.limits,
+          ...change.limits,
+          ...(change.aiRequests === undefined ? {} : { aiRequests: change.aiRequests }),
+        },
       };
     },
   };
@@ -438,6 +453,10 @@ describe('knowledge.extract on the source fixture pages (KK2)', () => {
     expect(audits.map((a) => a.detail.created)).toEqual([2, 2, 1]);
     expect(audits[1]?.detail.dropped).toBe(5);
     expect(audits[2]?.detail.dropped).toBe(1);
+    // The version that proposed the facts: 0 or 1, as the shared platform knows the automation.
+    for (const { detail } of audits) {
+      expect(String(detail.automation)).toMatch(/^knowledge\.extract@[01]$/);
+    }
     expect(JSON.stringify(audits)).not.toContain('warranty');
     const changed = await asMigrator<{ n: number }>(
       t,
@@ -582,6 +601,110 @@ describe('knowledge.extract on the source fixture pages (KK2)', () => {
     expect(source?.last_error_code).toBeNull();
   });
 
+  it('stops at the AI tokens of the month before the call; the next crawl reads the page again', async () => {
+    const t = await knowledgeTenant('kx');
+    const site = await seedSite(t);
+    const was = setQuotaUsage(quotaUsageCache());
+    try {
+      const day = new Date().toISOString().slice(0, 10);
+      await platformApi().usage_add([
+        { tenantId: t.tenantId, day, metric: 'ai_tokens', value: 500 },
+      ]);
+      extractHooks.runtime = runtimeWith({
+        limits: { 'ai.tokens_month': 500, 'limits.enforce': 1 },
+      });
+      const model = scripted(ANSWERS);
+      useModel(model);
+      // Answered, not thrown: the queue does not try again; the last attempt leaves the same mark.
+      await extractAll(t, site);
+      const about = pageOf(site, '/about');
+      const waiting = { content_hash: null, error_code: 'knowledge_ai_month_limit' };
+      for (const page of site.pages.values()) expect(await pageRow(t, page)).toEqual(waiting);
+      const again = await seedSite(t, PAGES, site.sourceId);
+      await extract(t, pageOf(again, '/about'), { lastAttempt: true });
+      expect(await pageRow(t, about)).toEqual(waiting);
+      expect(model.asked).toHaveLength(0);
+      expect(usage).toHaveLength(0);
+      expect(await factsOf(t)).toEqual([]);
+
+      // Room for one page: its own tokens (120) stop the next one at once.
+      const third = await seedSite(t, PAGES, site.sourceId);
+      extractHooks.runtime = runtimeWith({
+        limits: { 'ai.tokens_month': 501, 'limits.enforce': 1 },
+      });
+      await extractAll(t, third);
+      expect(model.asked).toHaveLength(1);
+      expect(await pageRow(t, pageOf(third, '/'))).toMatchObject({ error_code: null });
+      expect(await pageRow(t, about)).toEqual(waiting);
+
+      // The plan is raised: the next crawl's pages are read.
+      const fourth = await seedSite(t, PAGES, site.sourceId);
+      extractHooks.runtime = runtimeWith({
+        limits: { 'ai.tokens_month': 100_000, 'limits.enforce': 1 },
+      });
+      await extractAll(t, fourth);
+      expect(model.asked).toHaveLength(4);
+      expect(await pageRow(t, about)).toMatchObject({ error_code: null });
+    } finally {
+      setQuotaUsage(was);
+    }
+  });
+
+  // T06D: use beyond the allowance is billed, so every caller of a model lets it through alike.
+  it('reads the pages of a tenant billed beyond its allowance; without a subscription they wait', async () => {
+    const t = await knowledgeTenant('kx');
+    const site = await seedSite(t);
+    const was = setQuotaUsage(quotaUsageCache());
+    try {
+      const day = new Date().toISOString().slice(0, 10);
+      await platformApi().usage_add([
+        { tenantId: t.tenantId, day, metric: 'ai_tokens', value: 500 },
+      ]);
+      extractHooks.runtime = runtimeWith({ limits: billedBeyond(500) });
+      const model = scripted(ANSWERS);
+      useModel(model);
+      const about = pageOf(site, '/about');
+      await extract(t, about);
+      expect(await pageRow(t, about)).toMatchObject({ error_code: 'knowledge_ai_month_limit' });
+      expect(model.asked).toHaveLength(0);
+      await subscribe(t.tenantId);
+      await extract(t, pageOf(await seedSite(t, PAGES, site.sourceId), '/about'));
+      expect(await pageRow(t, about)).toMatchObject({ error_code: null });
+      expect(model.asked).toHaveLength(1);
+    } finally {
+      setQuotaUsage(was);
+    }
+  });
+
+  it('a quota that cannot be read is thrown for the queue; the last attempt leaves the page to the next crawl', async () => {
+    const t = await knowledgeTenant('kx');
+    const site = await seedSite(t);
+    const page = pageOf(site, '/services');
+    const was = setQuotaUsage(
+      quotaUsageCache({
+        read: async () => {
+          throw new Error('the platform is away');
+        },
+      }),
+    );
+    try {
+      extractHooks.runtime = runtimeWith({ limits: { 'ai.tokens_month': 5, 'limits.enforce': 1 } });
+      const model = scripted(ANSWERS);
+      useModel(model);
+      await expect(extract(t, page)).rejects.toThrow('the platform is away');
+      expect(await pageRow(t, page)).toEqual({ content_hash: page.contentHash, error_code: null });
+      await expect(extract(t, page, { lastAttempt: true })).rejects.toThrow('the platform is away');
+      expect(await pageRow(t, page)).toEqual({
+        content_hash: null,
+        error_code: 'knowledge_extract_failed',
+      });
+      expect(model.asked).toHaveLength(0);
+      expect(usage).toHaveLength(0);
+    } finally {
+      setQuotaUsage(was);
+    }
+  });
+
   it("reads a tenant's pages on its own route: eu with ai.route_eu, never the default one", async () => {
     const eu = await knowledgeTenant('kx');
     const euSite = await seedSite(eu);
@@ -719,7 +842,11 @@ describe('knowledge.extract on the source fixture pages (KK2)', () => {
     expect(ms).toBeLessThan(limitMs + 500);
     expect(asked).toHaveLength(1);
     expect(asked[0]?.abortSignal).toBe(controller.signal);
-    expect(usage.flat().map((u) => [u.metric, u.value])).toEqual([['ai_requests', 1]]);
+    // The cut-off call told no tokens: it is counted as such (chain F, repairs 13).
+    expect(usage.flat().map((u) => [u.metric, u.value])).toEqual([
+      ['ai_requests', 1],
+      ['ai_turns_unmetered', 1],
+    ]);
     expect(await pageRow(t, page)).toEqual({
       content_hash: null,
       error_code: 'knowledge_extract_failed',
@@ -746,6 +873,22 @@ describe('knowledge.extract on the source fixture pages (KK2)', () => {
     await expect(extract(t, page)).rejects.toThrow('overloaded');
     expect(usage.flat().map((u) => [u.metric, u.value])).toEqual([['ai_requests', 1]]);
     expect(await pageRow(t, page)).toEqual({ content_hash: page.contentHash, error_code: null });
+  });
+
+  it('writes the tokens of a declined ask whose fallback failed', async () => {
+    const t = await knowledgeTenant('kx');
+    const site = await seedSite(t);
+    const spent = { input: 30, output: 2, cacheRead: 0, cacheWrite: 0 };
+    useModel({
+      ask: async () => {
+        throw new ModelUnavailableError('provider', 'busy', spent);
+      },
+    });
+    await expect(extract(t, pageOf(site, '/'))).rejects.toThrow('busy');
+    expect(usage.flat().map((u) => [u.metric, u.value])).toEqual([
+      ['ai_requests', 1],
+      ['ai_tokens', 32],
+    ]);
   });
 
   it('ends without a call or a write for a superseded page, a missing page or source, a bad payload', async () => {

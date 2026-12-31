@@ -1,0 +1,70 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1737172488964097",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "The code and its text."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": "TT_USER:7200000000000000001",
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "campaignId": "7300000000000000001",
+    "adGroupId": "7300000000000000005",
+    "name": "Winter ad [mk1234567890]",
+    "marker": "mk1234567890",
+    "status": "active",
+    "campaignKind": "feed",
+    "finalUrl": "https://www.example.com/winter?utm_id=mk1234567890",
+    "businessName": "Example Plumbing",
+    "headlines": [],
+    "longHeadlines": [],
+    "descriptions": [],
+    "primaryTexts": ["Book your winter service today."],
+    "paths": [],
+    "callToAction": "learn_more",
+    "images": [
+      {
+        "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0001",
+        "ratio": "9:16"
+      }
+    ],
+    "logos": [],
+    "videos": [
+      {
+        "platformId": "v0a0000g0000made0up0video0001",
+        "ratio": "9:16"
+      }
+    ],
+    "leadFormId": null,
+    "phone": null,
+    "productIds": [],
+    "requestId": "88888888888888888888888888888888"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 40053,
+      "message": "The Video ID is invalid.",
+      "request_id": "20261222000000000000000000000008",
+      "data": {}
+    }
+  },
+  "error": {
+    "class": "invalid",
+    "code": "40053",
+    "message": "The Video ID is invalid.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

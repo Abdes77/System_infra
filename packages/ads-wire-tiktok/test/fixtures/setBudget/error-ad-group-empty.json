@@ -1,0 +1,42 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1843314914438466",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "The whole answer of the page for a successful update. It names no ad group, so it does not prove a change: read the value back."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "kind": "ad_group",
+    "id": "7300000000000000005",
+    "dailyMinor": 2550
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000003",
+      "data": {}
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "answer_incomplete",
+    "message": "The answer of TikTok lacks adgroup_id",
+    "retryAfterMs": null,
+    "field": "adgroup_id",
+    "outcome": "unknown"
+  }
+}

@@ -188,6 +188,9 @@ describe('allowedKindsOf', () => {
     expect(allowedKindsOf(grantsWith('config.edit.data'), [])).toEqual(['record_type', 'field']);
     expect(allowedKindsOf(grantsWith('config.edit.workflows'), ['core'])).toEqual([]);
     expect(allowedKindsOf(grantsWith('config.edit.workflows'), FEATURES)).toEqual(['workflow']);
+    expect(
+      allowedKindsOf(grantsWith('config.edit.workflows'), ['core', 'datasources.core']),
+    ).toEqual(['data_source']);
     expect(allowedKindsOf(grantsWith('config.edit.roles', 'customize'), FEATURES)).toEqual([]);
   });
 });
@@ -338,7 +341,7 @@ describe('proposeDraftOps', () => {
 
   it('T13E case 2: for each allowed-kind set that can occur, with role passed in, no returned operation touches a role', async () => {
     // Every set `allowedKindsOf` can give: each subset of the four edit grants, each gate on or off.
-    const gates = ['builder.theme', 'views.core', 'workflows.core'];
+    const gates = ['builder.theme', 'views.core', 'workflows.core', 'datasources.core'];
     const sets = new Map<string, ObjectKind[]>();
     for (let g = 0; g < 1 << CONFIG_EDIT_GRANT_KEYS.length; g++) {
       const keys = CONFIG_EDIT_GRANT_KEYS.filter((_, i) => g & (1 << i));
@@ -429,6 +432,112 @@ describe('proposeDraftOps', () => {
     expect(result.issues).toHaveLength(1);
     expect(result.issues[0]).toMatchObject({ code: 'block_settings' });
     expect(result.ops).toHaveLength(1);
+  });
+
+  it('tags (design part 12, 2.12): an update that drops a tag of a field goes back; dropped again, the person is told', async () => {
+    const tagged = structuredClone(LAYER) as ConfigLayer;
+    const objects = (tagged.doc as { objects: { id: string; body: object }[] }).objects;
+    const body = {
+      typeId: TYPE,
+      type: 'text',
+      name: { en: 'Wombatcolour' },
+      order: 1,
+      tags: ['financial', 'secret'],
+    };
+    for (const o of objects) if (o.id === FIELD) o.body = body;
+    const { tags: _tags, ...untagged } = body;
+    const update = (more: object) => ({
+      op: 'update',
+      id: FIELD,
+      body: { ...untagged, name: { en: 'Colour' }, ...more },
+    });
+    setMockFixtures([
+      { match: 'tags-kept', steps: [propose([update({ tags: ['secret', 'financial'] })])] },
+      {
+        match: 'tags-repair',
+        steps: [propose([update({})]), propose([update({ tags: body.tags })])],
+      },
+      {
+        match: 'tags-dropped',
+        steps: [
+          propose([addPage('a'), update({ tags: ['secret'] })]),
+          propose([addPage('a'), update({ tags: ['secret'] })]),
+        ],
+      },
+    ]);
+    // Every tag kept, in another order: no issue, no round spent.
+    const kept = await proposeDraftOps(input('tags-kept', { layers: [tagged] }));
+    expect(kept.issues).toEqual([]);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.prompt.system).toContain('keeps every tag the field has');
+
+    seen = [];
+    const repaired = await proposeDraftOps(input('tags-repair', { layers: [tagged] }));
+    const answer = toolResults(seen[1]?.prompt as StepPrompt).find((r) => r.name === 'propose_ops');
+    expect(answerOf(answer)).toMatchObject({
+      accepted: false,
+      issues: [{ path: 'ops.0', code: 'tags_removed' }],
+    });
+    expect(repaired.issues).toEqual([]);
+    expect(repaired.ops).toEqual([update({ tags: body.tags })]);
+
+    const dropped = await proposeDraftOps(input('tags-dropped', { layers: [tagged] }));
+    expect(dropped.issues).toEqual([
+      { path: 'ops.1', code: 'tags_removed', message: expect.stringContaining('financial') },
+    ]);
+    expect(dropped.ops).toHaveLength(2);
+  });
+
+  it('TUI02-F1: a field is compared with the last body known under its id, as in builder.draftApply', async () => {
+    const body = { typeId: TYPE, type: 'orgUnit', name: { en: 'Wombatcolour' }, order: 1 };
+    const unit = structuredClone(LAYER) as ConfigLayer;
+    const objects = (unit.doc as { objects: { id: string; body: object }[] }).objects;
+    for (const o of objects) if (o.id === FIELD) o.body = body;
+    const layers = [unit];
+    const entry = (more: object) =>
+      ({
+        id: FIELD,
+        kind: 'field',
+        key: 'zq_hidden_field',
+        rev: 2,
+        base: { layer: LAYER_ID, rev: 1 },
+        ...more,
+      }) as unknown as ConfigDoc['objects'][number];
+    // Published with a default of the tenant.
+    const mine = { orgUnitDefault: 'creator' };
+    const base: ConfigDoc = { ...EMPTY, objects: [entry({ body: { ...body, ...mine } })] };
+    const off = (at: number) => ({ path: `ops.${at}`, code: 'feature_off' });
+    const update = (more: object) => ({
+      op: 'update',
+      id: FIELD,
+      body: { ...body, name: { en: 'Colour' }, ...more },
+    });
+    // The draft without a body of the field: what a restore shows again is compared too.
+    const removed: ConfigDoc = { ...EMPTY, objects: [entry({ removed: true })] };
+    const back = [{ op: 'restore', id: FIELD }, update(mine)];
+    setMockFixtures([{ match: 'published-unit-restored', steps: [propose(back), propose(back)] }]);
+    const restored = await proposeDraftOps(
+      input('published-unit-restored', { layers, base, doc: removed }),
+    );
+    expect(restored.issues).toContainEqual(off(0));
+    // The draft without an entry of the field: an update keeps the published default.
+    setMockFixtures([
+      { match: 'published-unit-dropped', steps: [propose([update({})]), propose([update({})])] },
+      { match: 'published-unit-kept', steps: [propose([update(mine)])] },
+    ]);
+    const dropped = await proposeDraftOps(
+      input('published-unit-dropped', { layers, base, doc: EMPTY }),
+    );
+    expect(dropped.issues).toContainEqual(off(0));
+    const kept = await proposeDraftOps(input('published-unit-kept', { layers, base, doc: EMPTY }));
+    expect(kept.issues).toEqual([]);
+    // With the key nothing is compared.
+    setMockFixtures([{ match: 'published-unit-free', steps: [propose(back.slice(0, 1))] }]);
+    const features = [...FEATURES, 'access.rules'];
+    const free = await proposeDraftOps(
+      input('published-unit-free', { layers, base, doc: removed, features }),
+    );
+    expect(free.issues).not.toContainEqual(off(0));
   });
 
   it('a template draft is judged as a template: its own keys are no issue, an x_ key is repaired', async () => {

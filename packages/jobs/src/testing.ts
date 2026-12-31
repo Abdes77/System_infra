@@ -3,7 +3,9 @@
 // same code path as the worker, failures included. It claims and deletes the real pointers of
 // the tenants it is given and writes final failures into the real `jobs.failures`. Like a worker
 // it has one queue per tenant database (under `pnpm test:split`, `main` and `b`): the pointers of
-// a database become jobs of that database's queue only.
+// a database become jobs of that database's queue only. The scratch queues are shared by the test
+// files of a process, so every fetch (work queues and `dead`) claims only the jobs of the tenants
+// it is given (TS10AS16): a run never runs or returns another test's job.
 import {
   assertDispatchConfigured,
   dispatchDatabaseIds,
@@ -47,6 +49,14 @@ export interface RunJobsUntilIdleOptions {
 }
 
 const BATCH = 50;
+/**
+ * How often one pass fetches a queue again. A fetch gives a tenant's jobs one or a few at a time, so
+ * with one fetch a pass `maxPasses` would count the jobs of one tenant instead of the rounds of work.
+ * A job that queues itself for ever still ends the run, after `maxPasses` times as many. A test that
+ * needs a job left waiting at the end of a pass gives its tenant more jobs than one pass takes
+ * (delivery.test.ts, "settles the events").
+ */
+const FETCHES_PER_PASS = 20;
 const DEFAULT_MAX_PASSES = 200;
 
 // tenant database id -> its scratch queue, opened on first use
@@ -87,27 +97,36 @@ function ranOf(data: unknown, outcome: RunOutcome): RanJob {
   }
 }
 
-/** One pass of every work queue: fetches what is ready and runs it. */
-async function runReady(queue: Queue, timeLimitMs: number | undefined, ran: RanJob[]) {
+/** One pass of every work queue: fetches what of `tenantIds` is ready, again and again, and runs it. */
+async function runReady(
+  queue: Queue,
+  tenantIds: readonly string[],
+  timeLimitMs: number | undefined,
+  ran: RanJob[],
+) {
   let fetched = 0;
   for (const name of WORK_QUEUES) {
-    const jobs = await queue.fetch(name, { batchSize: BATCH });
-    for (const job of jobs) {
-      fetched++;
-      const outcome = await runJob(job, {
-        queue,
-        ...(timeLimitMs === undefined ? {} : { timeLimitMs }),
-      });
-      ran.push(ranOf(job.data, outcome));
+    for (let round = 0; round < FETCHES_PER_PASS; round++) {
+      const jobs = await queue.fetch(name, { batchSize: BATCH, tenantIds });
+      if (jobs.length === 0) break;
+      for (const job of jobs) {
+        fetched++;
+        const outcome = await runJob(job, {
+          queue,
+          ...(timeLimitMs === undefined ? {} : { timeLimitMs }),
+        });
+        ran.push(ranOf(job.data, outcome));
+      }
     }
   }
   return fetched;
 }
 
 /**
- * Dispatches the due pointers of `tenantIds`, runs the queue jobs until none is ready and takes
- * the final failures, in every tenant database, again and again until no pointer of those
- * tenants is due and nothing in the scratch queues is ready; resolves to what ran, in order. A job queued with a delay (`runAt`,
+ * Dispatches the due pointers of `tenantIds`, runs their queue jobs until none is ready and takes
+ * their final failures, in every tenant database, again and again until no pointer of those
+ * tenants is due and no job of theirs in the scratch queues is ready; resolves to what ran, in
+ * order. A job of any other tenant is neither run nor returned. A job queued with a delay (`runAt`,
  * `again` with `afterSeconds`) is not waited for. Pass only tenants the test created.
  */
 export async function runJobsUntilIdle(options: RunJobsUntilIdleOptions): Promise<RanJob[]> {
@@ -129,8 +148,10 @@ export async function runJobsUntilIdle(options: RunJobsUntilIdleOptions): Promis
     for (const queue of queues) {
       if (drained) claimed += (await dispatchOnce(queue, { tenantIds, workerIds: [] })).claimed;
     }
-    for (const queue of queues) fetched += await runReady(queue, options.timeLimitMs, ran);
-    for (const queue of queues) dead += await consumeDead(queue);
+    for (const queue of queues) {
+      fetched += await runReady(queue, tenantIds, options.timeLimitMs, ran);
+    }
+    for (const queue of queues) dead += await consumeDead(queue, { tenantIds });
     if (drained && claimed === 0 && fetched === 0 && dead === 0) return ran;
     drained = fetched === 0 && dead === 0;
   }

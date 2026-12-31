@@ -18,7 +18,8 @@ import {
   type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query';
-import { RuntimeDataError, toDataError } from './errors.ts';
+import type { OwnCache } from './cache.ts';
+import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
 import { timelineKey, timelinePrefix, timelineRecordKey } from './keys.ts';
 import type { RuntimeApi } from './RuntimeDataProvider.tsx';
 
@@ -54,6 +55,27 @@ export function timelineLimit(limit: number | undefined): number {
   return Math.min(TIMELINE_PAGE_MAX, Math.max(TIMELINE_PAGE_MIN, Math.round(limit)));
 }
 
+/** Answers that say the user may not read the record now, or that it is gone (as `history.ts`). */
+const UNREADABLE = new Set(['NOT_FOUND', 'FORBIDDEN']);
+const isRefusal = (error: unknown) => UNREADABLE.has(errorCodeOf(error) ?? '');
+
+/**
+ * Reads a page of a query that keeps its loaded pages. A refusal stands until a read succeeds: a
+ * read that fails otherwise afterwards (the server is away for a moment) does not say that the
+ * user may read the record again, so it fails with the refusal, and the pages stay hidden.
+ */
+export async function readAfterRefusal<T>(
+  { client, queryKey }: { client: QueryClient; queryKey: QueryKey },
+  read: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    const before = client.getQueryState(queryKey)?.error;
+    throw isRefusal(before) && !isRefusal(error) ? before : error;
+  }
+}
+
 export const timelineOptions = (
   comments: CommentsApi,
   tenantId: string,
@@ -64,19 +86,25 @@ export const timelineOptions = (
   infiniteQueryOptions({
     queryKey: timelineKey(tenantId, typeId, recordId, limit),
     initialPageParam: undefined as string | undefined,
-    queryFn: async ({ pageParam }): Promise<TimelinePage> => {
-      const page = await comments.list({
-        typeId,
-        recordId: recordId ?? '',
-        limit,
-        ...(pageParam ? { cursor: pageParam } : {}),
-      });
+    queryFn: async ({ pageParam, client, queryKey }): Promise<TimelinePage> => {
+      const page = await readAfterRefusal({ client, queryKey }, () =>
+        comments.list({
+          typeId,
+          recordId: recordId ?? '',
+          limit,
+          ...(pageParam ? { cursor: pageParam } : {}),
+        }),
+      );
       return { entries: page.entries, nextCursor: page.nextCursor };
     },
     getNextPageParam: (last: TimelinePage) => last.nextCursor ?? undefined,
   });
 
-/** The state a block sees from the infinite query's result. */
+/**
+ * The state a block sees from the infinite query's result. The query keeps its pages when a later
+ * read is refused: once the record is not the user's to read, its comments are not shown either.
+ * After any other failure they stay.
+ */
 export function timelineState(
   q: {
     status: 'pending' | 'success' | 'error';
@@ -84,20 +112,22 @@ export function timelineState(
     error: unknown;
     hasNextPage: boolean;
     isFetchingNextPage: boolean;
-    fetchNextPage(): Promise<unknown>;
+    fetchNextPage(): void;
     refetch(): Promise<unknown>;
   },
   entries: TimelineEntry[],
   reading: boolean,
 ): TimelineState {
-  const { hasNextPage, isFetchingNextPage, fetchNextPage, refetch } = q;
+  const { isFetchingNextPage, fetchNextPage, refetch } = q;
+  const unreadable = reading && isRefusal(q.error);
+  const hasNextPage = q.hasNextPage && !unreadable;
   return {
     status: reading ? q.status : 'success',
-    entries,
+    entries: unreadable ? [] : entries,
     error: reading && q.error ? toDataError(q.error) : null,
     hasMore: reading && hasNextPage,
     loadMore: () => {
-      if (reading && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+      if (reading && hasNextPage && !isFetchingNextPage) fetchNextPage();
     },
     refetch: () => {
       if (reading) void refetch();
@@ -123,35 +153,48 @@ export function toTimelineError(error: unknown): RuntimeDataError {
 export interface WriteRetry {
   shouldRetry(failureCount: number, error: unknown): boolean;
   delay(failureCount: number): number;
+  /** Asked right before each send: false once somebody else is signed in. */
+  maySend(): boolean;
 }
 
-async function withRetry<T>(retry: WriteRetry, call: () => Promise<T>): Promise<T> {
+/** Repeats `call` by `retry`; one that may not be sent any more ends in its last error. */
+export async function withRetry<T>(retry: WriteRetry, call: () => Promise<T>): Promise<T> {
+  let last: unknown = new RuntimeDataError('UNAUTHENTICATED', 'Somebody else is signed in');
   for (let failures = 0; ; failures += 1) {
+    if (!retry.maySend()) throw last;
     try {
       return await call();
     } catch (error) {
       if (!retry.shouldRetry(failures, error)) throw error;
+      last = error;
       await new Promise<void>((resolve) => setTimeout(resolve, retry.delay(failures)));
     }
   }
 }
 
+/** Sends `call` once, unless somebody else is signed in by now. */
+export const sendOnce = <T>(retry: WriteRetry, call: () => Promise<T>): Promise<T> =>
+  withRetry({ ...retry, shouldRetry: () => false }, call);
+
 type Saved = [QueryKey, TimelineData | undefined][];
 
 /** The cached timelines under `prefix` that hold an entry `id`, as they are now. */
-function holding(client: QueryClient, prefix: QueryKey, id: string): Saved {
+function holding(client: OwnCache, prefix: QueryKey, id: string): Saved {
   return client
     .getQueriesData<TimelineData>({ queryKey: prefix })
     .filter(([, data]) => data?.pages.some((p) => p.entries.some((e) => e.id === id)));
 }
 
-function restore(client: QueryClient, saved: Saved): void {
-  for (const [key, data] of saved) client.setQueryData(key, data);
+/** Puts what was saved back, but nothing that left the cache meanwhile (a refusal, a new role). */
+function restore(client: OwnCache, saved: Saved): void {
+  for (const [key, data] of saved) {
+    if (client.getQueryData(key) !== undefined) client.setQueryData(key, data);
+  }
 }
 
 /** Changes every cached page under `prefix` (or only the timelines `keys`). */
 function mapPages(
-  client: QueryClient,
+  client: OwnCache,
   prefix: QueryKey,
   fn: (entries: TimelineEntry[], index: number, all: TimelineEntry[]) => TimelineEntry[],
   keys?: readonly QueryKey[],
@@ -165,15 +208,11 @@ function mapPages(
   else client.setQueriesData<TimelineData>({ queryKey: prefix }, change);
 }
 
-const replaceEntry = (
-  client: QueryClient,
-  prefix: QueryKey,
-  id: string,
-  entry: TimelineEntry,
-): void => mapPages(client, prefix, (entries) => entries.map((e) => (e.id === id ? entry : e)));
+const replaceEntry = (client: OwnCache, prefix: QueryKey, id: string, entry: TimelineEntry): void =>
+  mapPages(client, prefix, (entries) => entries.map((e) => (e.id === id ? entry : e)));
 
 /** Invalidates the timelines `saved` names, or every timeline under `prefix` when none. */
-function settle(client: QueryClient, prefix: QueryKey, saved: Saved): void {
+function settle(client: OwnCache, prefix: QueryKey, saved: Saved): void {
   if (saved.length === 0) {
     void client.invalidateQueries({ queryKey: prefix });
     return;
@@ -183,7 +222,8 @@ function settle(client: QueryClient, prefix: QueryKey, saved: Saved): void {
 
 export interface TimelineAccessInput {
   comments: CommentsApi;
-  client: QueryClient;
+  /** The cache of the user the writes are of. */
+  client: OwnCache;
   tenantId: string;
   /** The signed-in member: the author of a pending comment. */
   me: TimelinePerson;
@@ -258,7 +298,7 @@ export function createTimelineAccess({
         before.map(([key]) => key),
       );
       try {
-        const { entry } = await comments.edit({ id, body });
+        const { entry } = await sendOnce(retry, () => comments.edit({ id, body }));
         replaceEntry(client, prefix, id, entry);
         return entry;
       } catch (error) {
@@ -290,7 +330,7 @@ export function createTimelineAccess({
         before.map(([key]) => key),
       );
       try {
-        await comments.remove({ id });
+        await sendOnce(retry, () => comments.remove({ id }));
       } catch (error) {
         restore(client, before);
         throw toTimelineError(error);

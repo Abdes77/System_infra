@@ -5,7 +5,7 @@
 // other tenant is paused.
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFakeInbox, sendEmail } from '../../src/adapters/index.ts';
 import { rateVerdict } from '../../src/email/reputation.ts';
@@ -19,6 +19,16 @@ import {
   restoreEnv,
   tenant,
 } from './tenant-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Every answer of `email_tenant_pause`, so a test sees that the second call answered false.
 const pauses = vi.hoisted(() => [] as { tenantId: string; reason: string; paused: boolean }[]);

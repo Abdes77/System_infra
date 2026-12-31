@@ -95,11 +95,16 @@ function roleRefs(body: RoleBody, refs: Ref[], conditions: string[]): void {
     for (const id of Object.keys(rule.fields ?? {})) {
       refs.push({ id, kind: 'field', inType: typeId });
     }
-    for (const action of RULE_ACTIONS) {
-      const when = rule[action]?.when;
+    // The four actions and the named actions (design part 12, 2.14) are rules alike.
+    const rules = [
+      ...RULE_ACTIONS.map((action) => rule[action]),
+      ...Object.values(rule.actions ?? {}),
+    ];
+    for (const r of rules) {
+      const when = r?.when;
       if (when) conditions.push(...conditionFields(when));
       // A link rule's field (design part 12, 2.9) is a field of the rule's record type.
-      for (const { field } of rule[action]?.via ?? []) {
+      for (const { field } of r?.via ?? []) {
         refs.push({ id: field, kind: 'field', inType: typeId });
       }
     }
@@ -215,6 +220,10 @@ export function refsOf(object: LiveObject): { refs: Ref[]; conditions: string[] 
       break;
     case 'view':
       viewRefs(object.body, refs, conditions);
+      break;
+    // Part 9 (§4.3): the connection is named by its key, which is tenant data and no reference.
+    case 'data_source':
+      for (const id of object.body.roles ?? []) refs.push({ id, kind: 'role' });
       break;
     case 'record_type':
     case 'theme':

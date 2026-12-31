@@ -1,0 +1,62 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1796638342793218",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "A list where the page has a map: which row belongs to which keyword is not known."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "query": "child",
+    "kind": "interest",
+    "country": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000002",
+      "data": {
+        "general_interest": {
+          "list_result": null,
+          "search_result": [
+            {
+              "sub_targeting_type": "GENERAL_INTEREST",
+              "id": "10100",
+              "name": "Early Childhood & Preschool Education",
+              "supported_special_industries": [],
+              "children_ids": null,
+              "level": null,
+              "hashtag_type": null
+            }
+          ]
+        },
+        "additional_interest": null,
+        "purchase_intention": null,
+        "video_interaction": null,
+        "creator_interaction": null,
+        "hashtag_interaction": null
+      }
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "answer_incomplete",
+    "message": "The answer of TikTok lacks search_result",
+    "retryAfterMs": null,
+    "field": "search_result",
+    "outcome": "unknown"
+  }
+}

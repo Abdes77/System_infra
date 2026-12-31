@@ -5,12 +5,14 @@
 // no session there; a session issued there is no session anywhere else; no hand-off is redeemed
 // there.
 import { newId } from '@erp/db/id';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type AppDeps, createApp } from '../../src/app.ts';
 import { AUTH_BASE_PATH, authRouter, createAuth } from '../../src/auth/index.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { cookieOf } from '../auth/support.ts';
+import { overrideFeatures } from '../permissions/support.ts';
 import { APP_HOST, unique } from '../request-path/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import {
   handoffTicket,
   handoffUsed,
@@ -18,6 +20,8 @@ import {
   sessionRows,
   workspaceHostname,
 } from './support.ts';
+
+afterAll(removeSupportStaff);
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -81,6 +85,21 @@ async function acceptOnWork(session: TestSession): Promise<number> {
   );
   return res.status;
 }
+
+describe('a workspace that may no longer be used', () => {
+  it('still ends the session of a person who signs out, and serves nothing else', async () => {
+    const c = await seedWorkspaceTenant(true, [member]);
+    const host = workspaceHostname();
+    const workspace = { host, tenantHost: c.host };
+    const session = await signInAs(member, host, testApp({ workspace }));
+    expect((await sessionRows(session.userId)).filter((s) => s.host === host)).toHaveLength(1);
+    await overrideFeatures(c.tenantId, { staff: false });
+    const later = testApp({ workspace });
+    expect((await later.as(session, host).get('/api/auth/get-session')).status).toBe(404);
+    expect((await later.fetch(authPost(host, '/sign-out', {}, session.cookie))).status).toBe(200);
+    expect((await sessionRows(session.userId)).filter((s) => s.host === host)).toEqual([]);
+  });
+});
 
 describe('signing in on the workspace host', () => {
   it("stores A's tenant and the normalised workspace host, and me.get answers A there", async () => {

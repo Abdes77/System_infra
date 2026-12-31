@@ -1,0 +1,71 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1737172488964097",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "Code and meaning from the page of return codes; the message is made up. An ad account that TikTok has not approved for these campaigns."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "name": "Winter leads [mk1234567890]",
+    "marker": "mk1234567890",
+    "kind": "feed",
+    "goal": "leads",
+    "status": "paused",
+    "dailyMinor": 5000,
+    "startDay": "2027-01-10",
+    "endDay": "2027-02-10",
+    "bid": {
+      "strategy": "max_conversions",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "6252001",
+          "label": "United States"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": ["en"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": [],
+    "localServices": false,
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 40118,
+      "message": "The advertiser is not on the allowlist",
+      "request_id": "20261222000000000000000000000001",
+      "data": {}
+    }
+  },
+  "error": {
+    "class": "permission",
+    "code": "40118",
+    "message": "The advertiser is not on the allowlist",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

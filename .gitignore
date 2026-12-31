@@ -9,3 +9,5 @@ dist/
 .tmp/
 test-results/
 playwright-report/
+# the state file of pnpm standby:switch (tools/standby/switch.mjs)
+standby-switch.json

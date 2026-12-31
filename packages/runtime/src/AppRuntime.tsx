@@ -3,7 +3,7 @@
 // and the actions. Navigation and pages are drawn from the configuration alone, so a new block
 // type needs no change here, and the builder's preview passes another configuration to the same
 // component.
-import type { BlockRegistry } from '@erp/blocks';
+import type { BlockRegistry, RecordOpener } from '@erp/blocks';
 import type { ResolvedConfig } from '@erp/config';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import {
@@ -24,12 +24,14 @@ import {
 import { withoutUnpublished } from './data/unpublished.ts';
 import type { DeviceBoot } from './device/boot.ts';
 import { warmApp } from './nav/warm.ts';
-import { PageCtx, RuntimeCtx, type RuntimeShared } from './render/context.tsx';
+import type { OfflineRuntime } from './offline-app/runtime.ts';
+import { PageCtx, RuntimeCtx, type RuntimeShared, useRuntime } from './render/context.tsx';
 import { DrawerHost } from './render/DrawerHost.tsx';
-import { parseHref } from './render/location.ts';
+import { drawerHref, modalHref, pageHref, parseHref } from './render/location.ts';
 import { ModalHost } from './render/ModalHost.tsx';
 import { PageView } from './render/PageView.tsx';
 import { openablePages } from './render/reach.ts';
+import { type RecordPage, recordPageOf } from './render/record-page.ts';
 
 export interface AppRuntimeProps {
   config: ResolvedConfig;
@@ -50,6 +52,8 @@ export interface AppRuntimeProps {
   queryClient?: QueryClient;
   /** A start from the device copy (`bootDevice`); passed to `RuntimeDataProvider`. */
   device?: DeviceBoot;
+  /** Offline use of this device (`startOffline`); passed to `RuntimeDataProvider`. */
+  offline?: OfflineRuntime;
 }
 
 const currentHref = () =>
@@ -68,6 +72,43 @@ function useBrowserLocation(): [string, (href: string) => void] {
     setHref(currentHref());
   }, []);
   return [href, navigate];
+}
+
+/**
+ * Opens records at their page, from a block on an open page or outside one (`/chat`). It opens in
+ * the drawer, over the page that stays; a block that stands in the drawer itself opens it in the
+ * modal window, because another page in the drawer would take the block away.
+ */
+function useRecordOpener(): RecordOpener {
+  const { config, openable, location, navigate } = useRuntime('useRecordOpener');
+  const inDrawer = useContext(PageCtx)?.drawer === true;
+  const pageOf = useMemo(() => {
+    const pages = config.pages.filter((p) => openable.has(p.id));
+    const found = new Map<string, RecordPage | null>();
+    return (typeId: string) => {
+      let page = found.get(typeId);
+      if (page === undefined) {
+        page = recordPageOf(pages, typeId);
+        found.set(typeId, page);
+      }
+      return page;
+    };
+  }, [config.pages, openable]);
+  return useMemo(
+    () => ({
+      hrefOf(typeId, id) {
+        const page = pageOf(typeId);
+        return page && pageHref(page.pageId, { [page.param]: id });
+      },
+      open(typeId, id) {
+        const page = pageOf(typeId);
+        if (!page) return;
+        const over = inDrawer ? modalHref : drawerHref;
+        navigate(over(location, page.pageId, { [page.param]: id }));
+      },
+    }),
+    [pageOf, inDrawer, location, navigate],
+  );
 }
 
 /**
@@ -97,6 +138,7 @@ const extension: RuntimeExtension = {
     // Outside a page (a block of the builder's tray, the runtime's own parts) there is no scope.
     return useContext(PageCtx)?.pageScope.scope ?? null;
   },
+  useRecordOpener,
 };
 
 /**
@@ -122,6 +164,7 @@ export function AppRuntime({
   fallback = null,
   queryClient,
   device,
+  offline,
 }: AppRuntimeProps) {
   const [browserHref, browserNavigate] = useBrowserLocation();
   const href = location ?? browserHref;
@@ -144,9 +187,12 @@ export function AppRuntime({
         fallback={fallback}
         extension={extension}
         dependentsOf={dependentsOf}
+        recordTypes={recordTypes}
         {...(config.views ? { views: config.views } : {})}
+        {...(config.dataSources ? { dataSources: config.dataSources } : {})}
         {...(queryClient ? { queryClient } : {})}
         {...(device ? { device } : {})}
+        {...(offline ? { offline } : {})}
       >
         {device ? <Warm /> : null}
         {children ?? <PageView />}

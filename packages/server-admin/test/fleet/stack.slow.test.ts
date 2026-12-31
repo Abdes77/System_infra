@@ -255,6 +255,8 @@ async function cron(run: Run): Promise<{ drain: { ran: boolean }; fleet: FleetTi
   const app = createAdminApp({
     getStaffSession: async () => null,
     fleetTick: (budgetMs) => tick({ budgetMs }),
+    // T11FS05: the real lifecycle tick would claim deletions of other test files.
+    lifecycleTick: false,
     rolloutTick: false,
     cronDrainSeams: {
       now: run.now,

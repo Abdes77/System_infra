@@ -3,6 +3,7 @@
 // tick of the change feed, all in one transaction.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Change, OutboxEvent, TestTenant } from '../../src/contract.ts';
+import { newId } from '../../src/id.ts';
 import * as erp from '../../src/index.ts';
 import { createTestTenant, newTenantId, purgeTenant } from '../../src/testing.ts';
 import { tenantRows } from '../tenant-rows.ts';
@@ -213,7 +214,7 @@ describe('commitChange', () => {
     from (select id from tenant.audit_log_v2 union all select id from tenant.audit_log) a`;
   const WRITES = [`update tenant.audit_log set action = 'x'`, 'delete from tenant.audit_log'];
   it.each([
-    ['client', READ, DENIED],
+    ['client', READ, 'rows'],
     ['admin', READ, 'rows'],
     ...[...WRITES, 'truncate tenant.audit_log'].flatMap((text) => [
       ['client', text, DENIED] as const,
@@ -224,4 +225,41 @@ describe('commitChange', () => {
     const got = await inTenant(role, tenant.target, tenant.tenantId, (c) => countOrCode(c, text));
     expect(typeof got === 'number' && got > 0 ? 'rows' : got).toBe(expected);
   });
+
+  it.each(['audit_log_v2', 'audit_log'])(
+    'the client with another tenant set reads none of the audit rows of this tenant in %s (§5.3, §2.4)',
+    async (table) => {
+      await commit();
+      // One row of this tenant in each table, so the count of the other tenant has rows to miss.
+      const id = newId();
+      await inTenant(
+        'migrator',
+        tenant.target,
+        tenant.tenantId,
+        (c) =>
+          c.query(
+            `insert into tenant.${table} (tenant_id, id, action, object_kind, object_id)
+             values ($1::uuid, $2::uuid, $3, 'contract', 'planted')`,
+            [tenant.tenantId, id, ACTION],
+          ),
+        true,
+      );
+      const other = await createTestTenant({ database: tenant.databaseId });
+      try {
+        const planted = `select count(*)::int as n from tenant.${table} where id = $1::uuid`;
+        const all = `select count(*)::int as n from tenant.${table}`;
+        const own = await inTenant('client', tenant.target, tenant.tenantId, (c) =>
+          countOrCode(c, planted, [id]),
+        );
+        const foreign = await inTenant('client', other.target, other.tenantId, async (c) => [
+          await countOrCode(c, planted, [id]),
+          await countOrCode(c, all),
+        ]);
+        expect(own).toBe(1);
+        expect(foreign).toEqual([0, 0]);
+      } finally {
+        await purgeTenant(other.tenantId);
+      }
+    },
+  );
 });

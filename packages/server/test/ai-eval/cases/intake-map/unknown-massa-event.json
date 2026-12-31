@@ -1,0 +1,197 @@
+{
+  "id": "intake.map.unknown-massa-event",
+  "task": "intake.map",
+  "kind": "quality",
+  "tables": [
+    {
+      "name": "Deltag",
+      "type": "person",
+      "columns": [
+        "Badge #",
+        "Tilltal / given",
+        "Eftern. / surname",
+        "Org./from",
+        "Titel/role",
+        "Mejl/mail to",
+        "Cell/mob.",
+        "Allergi",
+        "NL ok?"
+      ],
+      "expect": [
+        {
+          "kind": "identifier",
+          "field": null,
+          "note": "the source's own id"
+        },
+        {
+          "kind": "text",
+          "field": "first_name"
+        },
+        {
+          "kind": "text",
+          "field": "last_name"
+        },
+        {
+          "kind": "text",
+          "field": null,
+          "note": "fills a reference, and no table of the file holds the record"
+        },
+        {
+          "kind": "text",
+          "field": "job_title"
+        },
+        {
+          "kind": "email",
+          "field": "email"
+        },
+        {
+          "kind": "phone",
+          "field": "mobile"
+        },
+        {
+          "kind": "text",
+          "field": null,
+          "note": "what the person cannot eat"
+        },
+        {
+          "kind": "boolean",
+          "field": "newsletter"
+        }
+      ],
+      "rows": [
+        "B101¦Vera¦Tornhed¦Lysmasken Media¦Redaktör¦vera.tornhed@example.com¦070-174 06 05¦Nötter¦ja",
+        "B102¦Callum¦Strathearn¦Peatmoor Labs¦Research lead¦callum.strathearn@example.com¦+44 7700 900301¦¦nej",
+        "B103¦Idun¦Solhaug¦Nattugla Studio¦Formgivare¦idun.solhaug@example.com¦070-174 06 31¦¦ja",
+        "B104¦Priya¦Fernleigh¦Greycoat Schools¦Head teacher¦priya.fernleigh@example.com¦+44 7700 900318¦Gluten¦ja",
+        "B105¦Loke¦Mossberga¦Kommunhuset¦Utvecklare¦loke.mossberga@example.com¦070-174 06 62¦Laktos¦nej",
+        "B106¦Greta¦Vintersol¦Lysmasken Media¦Fotograf¦greta.vintersol@example.com¦070-174 06 77¦¦ja",
+        "B107¦Tomos¦Glyndwr¦Cwmbach Radio¦Producer¦tomos.glyndwr@example.com¦+44 7700 900333¦Skaldjur¦nej"
+      ]
+    },
+    {
+      "name": "Utst",
+      "type": "organisation",
+      "columns": [
+        "Monter",
+        "Bolag / co.",
+        "Reg.nr/org.",
+        "Nivå/tier",
+        "Avgift/fee",
+        "Växel/switchb.",
+        "Info-mejl",
+        "Webb/url"
+      ],
+      "expect": [
+        {
+          "kind": "identifier",
+          "field": null,
+          "note": "the stand"
+        },
+        {
+          "kind": "text",
+          "field": "name"
+        },
+        {
+          "kind": "identifier",
+          "field": "number"
+        },
+        {
+          "kind": "choice",
+          "field": null,
+          "note": "the level of the sponsor"
+        },
+        {
+          "kind": "number",
+          "field": null,
+          "note": "what the stand costs"
+        },
+        {
+          "kind": "phone",
+          "field": "phone"
+        },
+        {
+          "kind": "email",
+          "field": "email"
+        },
+        {
+          "kind": "url",
+          "field": "website"
+        }
+      ],
+      "rows": [
+        "H01¦Lyktbäraren AB¦559210-4471¦Guld¦45000¦08-465 004 06¦info@lyktbararen.example¦https://www.lyktbararen.example",
+        "H02¦Tundra Audio AB¦559077-1829¦Silver¦25000¦08-465 004 19¦info@tundraaudio.example¦https://www.tundraaudio.example",
+        "H05¦Kopparorren Förlag AB¦556812-3306¦Brons¦12000¦031-390 06 24¦hej@kopparorren.example¦https://www.kopparorren.example",
+        "H07¦Skolverkstan i Norr AB¦559143-9060¦Silver¦25000¦040-628 04 08¦info@skolverkstan.example¦https://www.skolverkstan.example",
+        "H11¦Blåklinten Scenteknik AB¦556733-5518¦Guld¦45000¦040-628 04 43¦info@blaklinten.example¦https://www.blaklinten.example",
+        "H12¦Papperssvalan AB¦559166-2087¦Brons¦12000¦031-390 06 70¦hej@papperssvalan.example¦https://www.papperssvalan.example"
+      ]
+    },
+    {
+      "name": "Pass",
+      "type": null,
+      "columns": [
+        "Slot",
+        "Sal/room",
+        "Rubrik/headline",
+        "På scen",
+        "Kl. start",
+        "Längd min",
+        "Kapac.",
+        "Spår/track",
+        "Inspelas"
+      ],
+      "expect": [
+        {
+          "kind": "identifier",
+          "field": null
+        },
+        {
+          "kind": "choice",
+          "field": null
+        },
+        {
+          "kind": "text",
+          "field": null
+        },
+        {
+          "kind": "text",
+          "field": null
+        },
+        {
+          "kind": "text",
+          "field": null
+        },
+        {
+          "kind": "number",
+          "field": null
+        },
+        {
+          "kind": "number",
+          "field": null
+        },
+        {
+          "kind": "choice",
+          "field": null
+        },
+        {
+          "kind": "boolean",
+          "field": null
+        }
+      ],
+      "rows": [
+        "S1¦Stora¦Ljud som hörs¦V. Tornhed¦09:00¦45¦300¦Ljud¦ja",
+        "S2¦Lilla¦Print is not dead¦C. Strathearn¦09:00¦30¦80¦Tryck¦nej",
+        "S3¦Stora¦Skolan som scen¦P. Fernleigh¦10:00¦45¦300¦Skola¦ja",
+        "S4¦Lilla¦Bygg en monter¦I. Solhaug¦10:00¦60¦80¦Form¦nej",
+        "S5¦Stora¦Radio by the sea¦T. Glyndwr¦11:15¦45¦300¦Ljud¦ja",
+        "S6¦Verkstad¦Bind en bok¦G. Vintersol¦11:15¦90¦20¦Tryck¦nej"
+      ]
+    }
+  ],
+  "samples": "examples",
+  "allowNewFields": true,
+  "standIn": "expected",
+  "expect": {},
+  "note": "A fair's own workbook with headers in two languages: visitors, exhibitors and the programme."
+}

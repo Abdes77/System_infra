@@ -1,0 +1,178 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-17T20:41:11Z",
+  "runner": "016VpDmmYUaty63GoAJrArpd",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TS6AS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T21:48:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6AS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T23:07:43Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6AS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T00:17:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6AS04a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T01:15:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6AS04b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T02:56:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6AS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T03:49:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6AS05a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T05:02:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6AS06": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split"
+      ],
+      "done_at": "2026-12-18T08:14:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6AS07": {
+      "status": "todo",
+      "attempts": 2,
+      "rescued": true
+    },
+    "TS6AS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T10:20:57Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6AS09": {
+      "status": "done",
+      "attempts": 2,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split packages/db/test packages/server/test/isolation"
+      ],
+      "done_at": "2026-12-18T12:14:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6AS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T13:36:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6AS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T14:49:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6AS12": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T02:49:18Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    },
+    "TS6AS13": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "TS6AS07a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-18T09:24:10Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS6AS13a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "corrected": 1,
+      "done_at": "2026-12-23T05:19:40Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TS6AS01",
+    "TS6AS02",
+    "TS6AS03",
+    "TS6AS04a",
+    "TS6AS04b",
+    "TS6AS05",
+    "TS6AS05a",
+    "TS6AS06",
+    "TS6AS07a",
+    "TS6AS08",
+    "TS6AS09",
+    "TS6AS10",
+    "TS6AS11",
+    "TS6AS12",
+    "TS6AS13a"
+  ],
+  "watchdog": "trig_01GEmooSeNtKv1ofAj7M6RpH",
+  "runner_started_at": "2026-12-17T20:41:17Z",
+  "taken_over_at": "2026-12-23T05:05:39Z",
+  "last_failure": {
+    "id": "TS6AS13",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS6AS13.md) says:\n# TS6AS13 · Documents of track TS6A\n\nAll the documents are written. One \"Done when\" probe cannot pass: it flags a line in a test file this step may not change.\n\n## The blocker\n\n`node autobuild/steps/ts6a-checks.mjs nosecret` exits 1:\n\n```\nts6a-checks nosecret: a database URL with a password: throw new Error('no answer from postgres://erp_client:made-up-word@db.example.test/p');\n```\n\nThe line is `packages/server/test/feed/expire-job.test.ts:257`, added by the merge commit 6ce81225 (not on main 6befe96f). It is a made-up fixture that proves the log line scrubs a password, not a real secret. The probe allows only the local passwords and words such as `marker...`. The brief forbids changing any test, so I left it.\n\nFix (two words, same meaning of the test): in that file, replace `made-up-word` with `marker-word` on lines 257 and 268 (the probe allows `marker[\\w-]*`). Then `nosecret` and `pnpm test packages/server/test/feed/expire-job.test.ts` should be run. Neither was run with the change.\n\n## Done when\n\n| Item | Command | Result |\n| --- | --- | --- |\n| typecheck, lint, check | `node tools/verify.mjs --only typecheck` / `lint` / `check` | exit 0 each (`verify: pnpm check ok in 80.5 s`)",
+    "log": null,
+    "at": "2026-12-23T05:05:16Z"
+  },
+  "finished_at": "2026-12-23T05:19:48Z"
+}

@@ -1,0 +1,546 @@
+{
+  "version": 1,
+  "project": "erp-final-timpfb",
+  "branch": "claude/final-build-timpfb",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro98gRrivHsx61FBEdZR",
+  "requirements": {
+    "Q40.547": "Keep: keepBytes takes the type from the bytes, cleans the name, stores size and hash, writes row and bytes under the caller's id with kind intake_file; the same call twice leaves one file; bytes that were scanned, or of any other file, are never replaced (taken)",
+    "Q40.548": "Scan: scanKept compares size and hash of the stored object first and asks the scanner outside a transaction; infected, a difference, or 24 hours without a verdict: bytes removed, deleted_at set, never usable again",
+    "Q40.549": "Attach: releaseForAttach turns clean, unattached files of that person into kind attachment with created_at = now(); takeBack undoes it unless a record claimed the file",
+    "Q40.550": "Never by hand: an intake_file cannot be listed, downloaded or used as a value",
+    "Q40.551": "Room: storageLeft asks quotaRefusal with the real sum of file_objects, own unscanned files included",
+    "Q40.552": "Fetch: fetchLink with the seven steps of design 4.2 and attack cases 62, 78 and 79, through the existing egress gate only, with the refusals of LinkRefusal",
+    "Q40.553": "No secret leaves: no header of the caller; the address is in no log line, error or audit entry; an EgressError is never passed on (case 80)",
+    "Q40.554": "Drop: dropKept marks the row, then removes the bytes; repeating it is harmless",
+    "Q40.555": "Isolation: attack cases 59 to 63 and 75 to 80; a test pins the importers of fetchLink, keepBytes and releaseForAttach; a kept file of each workspace in the K1 world, with a control in cases 60, 75, 77a and 77b (files.pending never lists the kind, so a swapped K1 input would prove nothing)",
+    "Q40.556": "A cut between any two steps leaves nothing that dropKept cannot remove, and no file with bytes but without a row"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Tenant isolation",
+      "target": "0 leaks; whole coverage; cases 59 to 63 and 75 to 80 refused",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TIMPFBS08"
+    },
+    {
+      "id": "KTIMPFB1",
+      "name": "Fetch",
+      "target": "0 requests to a host not allowed over 500 generated addresses",
+      "how": "pnpm test packages/server/test/kept-files/fetch-link.test.ts",
+      "step": "TIMPFBS08"
+    },
+    {
+      "id": "KTIMPFB2",
+      "name": "Cuts",
+      "target": "stopped at every step, Q40.556 holds each time",
+      "how": "pnpm test packages/server/test/kept-files",
+      "step": "TIMPFBS08"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "A file can be kept, scanned, attached, dropped and fetched for a person from a job",
+      "steps": [
+        "TIMPFBS01",
+        "TIMPFBS02",
+        "TIMPFBS03",
+        "TIMPFBS05",
+        "TIMPFBS04",
+        "TIMPFBS06",
+        "TIMPFBS07",
+        "TIMPFBS08"
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "TIMPFBS01",
+      "title": "What exists: the parts this track uses, with file and line",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Reading and naming existing code against a given list (builder rules 14 and 15), no design left: sonnet at medium, the spec's setting. skip_verify by CHAIN_C difference 8: pnpm verify takes 1,150 to 1,370 s here, over its 1,000 s limit",
+      "depends_on": [],
+      "covers": [
+        "Q40.547"
+      ],
+      "checks": [
+        "node autobuild/steps/timpfb-checks.mjs report TIMPFBS01 'Parts:' 'File kinds:' 'Differences:' 'Shared lists:'",
+        "node autobuild/steps/timpfb-checks.mjs verified TIMPFBS01",
+        "node autobuild/steps/timpfb-checks.mjs scope",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && node autobuild/steps/timpfb-checks.mjs together",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages",
+        "apps",
+        "tools",
+        "docs/design",
+        "docs/contracts",
+        "CLAUDE.md",
+        "autobuild/steps/timpfb-checks.mjs",
+        "autobuild/verify-split.mjs"
+      ]
+    },
+    {
+      "id": "TIMPFBS02",
+      "title": "Attack cases first: isolation tests, contract modules, a kept file in the world",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The attack cases define a security boundary and are frozen for the build steps, so a wrong case is costly: opus at high. Writes the four modules with exact types and bodies that throw, so the cases type-check, are collected and fail only because the part is not built. The gate also runs the whole isolation folder and two folders on the same worlds, because the world gains a file. No Verify line is asked: the suite cannot be green before TIMPFBS04, the last part.",
+      "depends_on": [
+        "TIMPFBS01"
+      ],
+      "covers": [
+        "Q40.550",
+        "Q40.555"
+      ],
+      "checks": [
+        "node autobuild/steps/timpfb-checks.mjs report TIMPFBS02 'Rule 14:' 'Red cases:' 'World:'",
+        "node autobuild/steps/timpfb-checks.mjs scope",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && node autobuild/steps/timpfb-checks.mjs together \"node autobuild/steps/timpfb-checks.mjs cases red 60 61a 61b 62 63 75 76 77a 77b 78 79 80\" \"node autobuild/steps/timpfb-checks.mjs neighbours\"",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/src/procedures",
+        "packages/server/src/files",
+        "packages/server/src/jobs",
+        "packages/server/src/print",
+        "packages/server/src/limits",
+        "packages/server/src/adapters",
+        "packages/server/src/connectors",
+        "packages/server/src/knowledge",
+        "packages/server/src/usage-sweep.ts",
+        "packages/server/test/files",
+        "packages/server/test/limits",
+        "packages/server/test/connectors",
+        "packages/egress",
+        "packages/records",
+        "packages/db",
+        "packages/config",
+        "packages/api-contract",
+        "tools/contract-frozen.json",
+        "docs/contracts",
+        "docs/design",
+        "CLAUDE.md",
+        "e2e",
+        "autobuild/steps/timpfb-checks.mjs",
+        "autobuild/verify-split.mjs",
+        "packages/server/test/isolation-inputs/files.ts"
+      ]
+    },
+    {
+      "id": "TIMPFBS03",
+      "title": "Keep, scan, drop",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The order of row, bytes and verdict decides whether unscanned bytes can ever stand under a clean file: opus at high. No Verify line is asked: the frozen cases of TIMPFBS05 and TIMPFBS04 are still red.",
+      "depends_on": [
+        "TIMPFBS02"
+      ],
+      "covers": [
+        "Q40.547",
+        "Q40.548",
+        "Q40.554"
+      ],
+      "checks": [
+        "node autobuild/steps/timpfb-checks.mjs report TIMPFBS03 'Rule 14:' 'Tests:'",
+        "node autobuild/steps/timpfb-checks.mjs scope",
+        "node autobuild/steps/timpfb-checks.mjs frozen",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && node autobuild/steps/timpfb-checks.mjs together \"node autobuild/steps/timpfb-checks.mjs cases green 59 61a 75 76 77b\" \"node autobuild/steps/timpfb-checks.mjs tests packages/server/test/kept-files/keep.test.ts\"",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/src/procedures",
+        "packages/server/src/files",
+        "packages/server/src/jobs",
+        "packages/server/src/print",
+        "packages/server/src/limits",
+        "packages/server/src/adapters",
+        "packages/server/src/connectors",
+        "packages/server/src/knowledge",
+        "packages/server/src/usage-sweep.ts",
+        "packages/server/test/files",
+        "packages/server/test/limits",
+        "packages/server/test/connectors",
+        "packages/egress",
+        "packages/records",
+        "packages/db",
+        "packages/config",
+        "packages/api-contract",
+        "tools/contract-frozen.json",
+        "docs/contracts",
+        "docs/design",
+        "CLAUDE.md",
+        "e2e",
+        "autobuild/steps/timpfb-checks.mjs",
+        "autobuild/verify-split.mjs",
+        "packages/server/test/isolation/kept-files.test.ts",
+        "packages/server/test/isolation/world.ts",
+        "packages/server/test/isolation-inputs"
+      ]
+    },
+    {
+      "id": "TIMPFBS05",
+      "title": "Fetch from a fixed host",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "The brief fixes every step, every result word and the mapping of every gate code, and the frozen cases and 500 generated addresses judge the work, so sonnet at high builds it; it is a new way out for requests, so the review is opus at high. After TIMPFBS03 and not only TIMPFBS02, because case 79 (an error page with status 200) is caught by keepBytes. Built before TIMPFBS04 so that TIMPFBS04 is the one step from which the whole suite can be green. No Verify line is asked: the cases of TIMPFBS04 are still red.",
+      "depends_on": [
+        "TIMPFBS02",
+        "TIMPFBS03"
+      ],
+      "covers": [
+        "Q40.552",
+        "Q40.553"
+      ],
+      "checks": [
+        "node autobuild/steps/timpfb-checks.mjs report TIMPFBS05 'Rule 14:' 'Tests:' 'Generated addresses:'",
+        "node autobuild/steps/timpfb-checks.mjs scope",
+        "node autobuild/steps/timpfb-checks.mjs frozen",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && node autobuild/steps/timpfb-checks.mjs together \"node autobuild/steps/timpfb-checks.mjs cases green 62 63 78 79 80\" \"node autobuild/steps/timpfb-checks.mjs tests packages/server/test/kept-files/fetch-link.test.ts title=KTIMPFB1:\"",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/src/procedures",
+        "packages/server/src/files",
+        "packages/server/src/jobs",
+        "packages/server/src/print",
+        "packages/server/src/limits",
+        "packages/server/src/adapters",
+        "packages/server/src/connectors",
+        "packages/server/src/knowledge",
+        "packages/server/src/usage-sweep.ts",
+        "packages/server/test/files",
+        "packages/server/test/limits",
+        "packages/server/test/connectors",
+        "packages/egress",
+        "packages/records",
+        "packages/db",
+        "packages/config",
+        "packages/api-contract",
+        "tools/contract-frozen.json",
+        "docs/contracts",
+        "docs/design",
+        "CLAUDE.md",
+        "e2e",
+        "autobuild/steps/timpfb-checks.mjs",
+        "autobuild/verify-split.mjs",
+        "packages/server/test/isolation/kept-files.test.ts",
+        "packages/server/test/isolation/world.ts",
+        "packages/server/test/isolation-inputs",
+        "packages/server/src/kept-files/keep.ts",
+        "packages/server/test/kept-files/keep.test.ts"
+      ]
+    },
+    {
+      "id": "TIMPFBS04",
+      "title": "Attach and room",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Turns a kept file into one a record may hold, across the person and record boundary: opus at high. Depends on TIMPFBS05 only for the gate: it is the last part, so here every frozen case, K1 and a full pnpm verify can be green for the first time and are asked. skip_verify by CHAIN_C difference 8: pnpm verify takes 1,150 to 1,370 s here, over its 1,000 s limit",
+      "depends_on": [
+        "TIMPFBS03",
+        "TIMPFBS05"
+      ],
+      "covers": [
+        "Q40.549",
+        "Q40.550",
+        "Q40.551"
+      ],
+      "checks": [
+        "node autobuild/steps/timpfb-checks.mjs report TIMPFBS04 'Rule 14:' 'Tests:' 'K1:'",
+        "node autobuild/steps/timpfb-checks.mjs verified TIMPFBS04",
+        "node autobuild/steps/timpfb-checks.mjs built",
+        "node autobuild/steps/timpfb-checks.mjs scope",
+        "node autobuild/steps/timpfb-checks.mjs frozen",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && node autobuild/steps/timpfb-checks.mjs together \"node autobuild/steps/timpfb-checks.mjs cases green all\" \"node autobuild/steps/timpfb-checks.mjs tests packages/server/test/kept-files/attach.test.ts packages/server/test/kept-files/storage.test.ts\" \"pnpm kpi:k1 --gate\"",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/src/procedures",
+        "packages/server/src/files",
+        "packages/server/src/jobs",
+        "packages/server/src/print",
+        "packages/server/src/limits",
+        "packages/server/src/adapters",
+        "packages/server/src/connectors",
+        "packages/server/src/knowledge",
+        "packages/server/src/usage-sweep.ts",
+        "packages/server/test/files",
+        "packages/server/test/limits",
+        "packages/server/test/connectors",
+        "packages/egress",
+        "packages/records",
+        "packages/db",
+        "packages/config",
+        "packages/api-contract",
+        "tools/contract-frozen.json",
+        "docs/contracts",
+        "docs/design",
+        "CLAUDE.md",
+        "e2e",
+        "autobuild/steps/timpfb-checks.mjs",
+        "autobuild/verify-split.mjs",
+        "packages/server/test/isolation/kept-files.test.ts",
+        "packages/server/test/isolation/world.ts",
+        "packages/server/test/isolation-inputs",
+        "packages/server/src/kept-files/keep.ts",
+        "packages/server/src/kept-files/fetch-link.ts",
+        "packages/server/test/kept-files/keep.test.ts",
+        "packages/server/test/kept-files/fetch-link.test.ts"
+      ]
+    },
+    {
+      "id": "TIMPFBS06",
+      "title": "Cuts: every step stopped and repeated",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding every point between two writes and proving what is left there needs judgment, and a repair may touch the order of keep.ts: opus at high. skip_verify by CHAIN_C difference 8: pnpm verify takes 1,150 to 1,370 s here, over its 1,000 s limit",
+      "depends_on": [
+        "TIMPFBS04"
+      ],
+      "covers": [
+        "Q40.556"
+      ],
+      "checks": [
+        "node autobuild/steps/timpfb-checks.mjs report TIMPFBS06 'Cuts:' 'Rule 14:'",
+        "node autobuild/steps/timpfb-checks.mjs verified TIMPFBS06",
+        "node autobuild/steps/timpfb-checks.mjs built",
+        "node autobuild/steps/timpfb-checks.mjs scope",
+        "node autobuild/steps/timpfb-checks.mjs frozen",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && node autobuild/steps/timpfb-checks.mjs together \"node autobuild/steps/timpfb-checks.mjs tests packages/server/test/kept-files/cuts.test.ts packages/server/test/kept-files/keep.test.ts packages/server/test/kept-files/attach.test.ts 'title=cut keepBytes:' 'title=cut scanKept:' 'title=cut dropKept:' 'title=cut releaseForAttach:' 'title=cut takeBack:'\" \"node autobuild/steps/timpfb-checks.mjs cases green all\"",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/src/procedures",
+        "packages/server/src/files",
+        "packages/server/src/jobs",
+        "packages/server/src/print",
+        "packages/server/src/limits",
+        "packages/server/src/adapters",
+        "packages/server/src/connectors",
+        "packages/server/src/knowledge",
+        "packages/server/src/usage-sweep.ts",
+        "packages/server/test/files",
+        "packages/server/test/limits",
+        "packages/server/test/connectors",
+        "packages/egress",
+        "packages/records",
+        "packages/db",
+        "packages/config",
+        "packages/api-contract",
+        "tools/contract-frozen.json",
+        "docs/contracts",
+        "docs/design",
+        "CLAUDE.md",
+        "e2e",
+        "autobuild/steps/timpfb-checks.mjs",
+        "autobuild/verify-split.mjs",
+        "packages/server/test/isolation/kept-files.test.ts",
+        "packages/server/test/isolation/world.ts",
+        "packages/server/test/isolation-inputs"
+      ]
+    },
+    {
+      "id": "TIMPFBS07",
+      "title": "Harden: independent security review and repairs",
+      "milestone": "M1",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "CLAUDE.md and requirements section 12: tenant isolation ships only after a review by an agent that did not see the work. A fresh builder reads the whole track against section 6 and repairs with a test each; Fable work runs on opus at high (CHAIN_C difference 4). skip_verify by CHAIN_C difference 8: pnpm verify takes 1,150 to 1,370 s here, over its 1,000 s limit",
+      "depends_on": [
+        "TIMPFBS06"
+      ],
+      "covers": [
+        "Q40.547",
+        "Q40.548",
+        "Q40.549",
+        "Q40.550",
+        "Q40.551",
+        "Q40.552",
+        "Q40.553",
+        "Q40.554",
+        "Q40.555",
+        "Q40.556"
+      ],
+      "checks": [
+        "node autobuild/steps/timpfb-checks.mjs report TIMPFBS07 'Reviewed:' 'Findings:' 'Verdict:' 'FABLE_OWED:' 'Rule 14:'",
+        "node autobuild/steps/timpfb-checks.mjs verified TIMPFBS07",
+        "node autobuild/steps/timpfb-checks.mjs built",
+        "node autobuild/steps/timpfb-checks.mjs scope",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && node autobuild/steps/timpfb-checks.mjs together \"node autobuild/steps/timpfb-checks.mjs cases green all\" \"node autobuild/steps/timpfb-checks.mjs tests packages/server/test/kept-files/keep.test.ts packages/server/test/kept-files/attach.test.ts packages/server/test/kept-files/storage.test.ts packages/server/test/kept-files/fetch-link.test.ts packages/server/test/kept-files/cuts.test.ts\" \"pnpm kpi:k1 --gate\"",
+          "timeout_s": 2400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/src/procedures",
+        "packages/server/src/files",
+        "packages/server/src/jobs",
+        "packages/server/src/print",
+        "packages/server/src/limits",
+        "packages/server/src/adapters",
+        "packages/server/src/connectors",
+        "packages/server/src/knowledge",
+        "packages/server/src/usage-sweep.ts",
+        "packages/server/test/files",
+        "packages/server/test/limits",
+        "packages/server/test/connectors",
+        "packages/egress",
+        "packages/records",
+        "packages/db",
+        "packages/config",
+        "packages/api-contract",
+        "tools/contract-frozen.json",
+        "docs/contracts",
+        "docs/design",
+        "CLAUDE.md",
+        "e2e",
+        "autobuild/steps/timpfb-checks.mjs",
+        "autobuild/verify-split.mjs",
+        "packages/server/test/isolation-inputs/files.ts"
+      ]
+    },
+    {
+      "id": "TIMPFBS08",
+      "title": "Acceptance and documents",
+      "milestone": "M1",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs fixed commands and writes added sections whose facts are in the code and the reports: sonnet at medium, the spec's setting. skip_verify because the checks themselves run every phase and every test file of pnpm verify, the test phase in two halves (autobuild/verify-split.mjs, used by T20E): `accept:run --only verify` stops at 1,000 s on this machine, and no limit is raised. The track's own tests run inside the halves, so they are not run a second time. The unsplit pnpm verify runs in the step (its report line is checked) and at closing.",
+      "depends_on": [
+        "TIMPFBS07"
+      ],
+      "covers": [
+        "Q40.547",
+        "Q40.548",
+        "Q40.549",
+        "Q40.550",
+        "Q40.551",
+        "Q40.552",
+        "Q40.553",
+        "Q40.554",
+        "Q40.555",
+        "Q40.556"
+      ],
+      "checks": [
+        "node autobuild/steps/timpfb-checks.mjs report TIMPFBS08 'K1:' 'KTIMPFB1:' 'KTIMPFB2:' 'Deploy: nothing' 'Deleted files:' 'Not verified:'",
+        "node autobuild/steps/timpfb-checks.mjs verified TIMPFBS08",
+        "node autobuild/steps/timpfb-checks.mjs built",
+        "node autobuild/steps/timpfb-checks.mjs docs",
+        "node autobuild/steps/timpfb-checks.mjs kpi-log",
+        "node autobuild/steps/timpfb-checks.mjs scope",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && node autobuild/verify-split.mjs phases",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && node autobuild/verify-split.mjs test 1",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && node autobuild/verify-split.mjs test 2",
+          "timeout_s": 1000
+        },
+        "node autobuild/verify-split.mjs merge",
+        "node autobuild/steps/timpfb-checks.mjs kpi",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm accept:run --only check:selftest --strict",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm kpi:k1 --gate",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages",
+        "apps",
+        "tools",
+        "e2e",
+        "docs/design",
+        "docs/contracts",
+        "CLAUDE.md",
+        "autobuild/steps/timpfb-checks.mjs",
+        "autobuild/verify-split.mjs"
+      ]
+    }
+  ]
+}

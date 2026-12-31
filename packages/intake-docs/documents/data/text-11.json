@@ -1,0 +1,112 @@
+{
+  "id": "text-11",
+  "group": "text",
+  "language": "en",
+  "format": "docx",
+  "features": [
+    "price list with section headings that are the category",
+    "wrapped lines",
+    "dots before the price",
+    "prices in two forms"
+  ],
+  "style": {
+    "look": "plain",
+    "size": "11pt",
+    "font": "Calibri",
+    "dots": true
+  },
+  "tables": [
+    {
+      "name": "Spring price list",
+      "columns": {
+        "cat": "Category",
+        "plant": "Plant",
+        "about": "Description",
+        "price": "Price"
+      },
+      "chosen": ["Category", "Description"],
+      "rule": "The section heading is the category. The words before the dots are the plant with its pot size; the line below is the description, without the full stop. The price is what stands after the dots. Delivery is no plant."
+    }
+  ],
+  "content": [
+    {
+      "title": "Greenacre Nursery"
+    },
+    {
+      "text": "Spring price list. Come early in the day, the best plants are gone by noon."
+    },
+    {
+      "heading": "{cat>|Herbs}"
+    },
+    {
+      "priced": [
+        ["{+plant|Basil, 9 cm pot}", "{price|£2.40}"],
+        [
+          "{+plant|Rosemary, 1 litre}",
+          "{price|£4.75}",
+          "{about|Hardy to minus eight if its feet stay dry}"
+        ],
+        [
+          "{+plant|Mint, 9 cm pot}",
+          "{price|£2.40}",
+          "{about|Keep it in a pot unless you want a garden of nothing but mint}"
+        ],
+        ["{+plant|Thyme, three kinds, 9 cm pot}", "{price|3 for £6}"]
+      ]
+    },
+    {
+      "heading": "{cat>|Perennials}"
+    },
+    {
+      "priced": [
+        [
+          "{+plant|Geranium “Blue Tide”, 2 litres}",
+          "{price|£8.95}",
+          "{about|Flowers from June until the first frost, and slugs leave it alone, which cannot be said of much else on this list}"
+        ],
+        ["{+plant|Astrantia, white, 2 litres}", "{price|£9.50}"],
+        [
+          "{+plant|Hosta, large leaves, 3 litres}",
+          "{price|£11.95}",
+          "{about|For shade. See the note about slugs}"
+        ],
+        [
+          "{+plant|Lavender hedge pack, ten plants}",
+          "{price|£32.00}",
+          "{about|Enough for about three metres}"
+        ]
+      ]
+    },
+    {
+      "heading": "{cat>|Fruit}"
+    },
+    {
+      "priced": [
+        [
+          "{+plant|Apple “Marlbridge Russet”, bare root}",
+          "{price|£24.00}",
+          "{about|Needs a second apple tree nearby}"
+        ],
+        ["{+plant|Raspberry canes, bundle of six}", "{price|£14.50}"],
+        ["{+plant|Blackcurrant, 3 litres}", "{price|£9.50}"],
+        [
+          "{+plant|Fig, 5 litres}",
+          "{price|£27.50}",
+          "{about|Against a south wall it fruits in most years}"
+        ]
+      ]
+    },
+    {
+      "heading": "{cat>|Compost and mulch}"
+    },
+    {
+      "priced": [
+        ["{+plant|Peat-free compost, 40 litre bag}", "{price|£7.80}"],
+        ["{+plant|Bark mulch, 60 litre bag}", "{price|£6.90}"]
+      ]
+    },
+    {
+      "text": "We deliver within ten miles on Wednesdays. Ring 020 7946 0351 or write to plants@greenacre.example."
+    }
+  ]
+}

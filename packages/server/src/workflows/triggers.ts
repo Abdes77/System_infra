@@ -15,13 +15,17 @@
 //   no person: the workflow is not started, as `startRun` would answer `no_user`) or the service
 //   role (`runAs: role`), built by `principalOf`; a principal that cannot be built, a record it
 //   cannot read and a condition that cannot be evaluated start nothing. For `deleted` the record
-//   cannot be read: `fields` and `when` are not applied.
+//   cannot be read: `fields` and `when` are not applied. A person who is no member now, as a user
+//   of the customer portal never is, starts no workflow that runs as them, filtered or not: each
+//   such run could only fail (`principal_gone`), would count against the tenant's runs of the month
+//   and would fill its list of runs with failures an outsider caused (T20BS09).
 // - An event whose version is not in the tenant's history (an event naming another tenant's
 //   record, by construction or by mistake) matches nothing.
 import type { EffectiveConfig } from '@erp/config';
 import type { TenantDb } from '@erp/db';
 import { type HistoryEntry, NotFoundError, type RecordStore, versionActorOf } from '@erp/records';
 import type { Trigger, WorkflowBody } from '@erp/workflow';
+import { tenantMember } from '../auth/members.ts';
 import { RunFailure } from './errors.ts';
 import { stepEvaluator } from './plans.ts';
 import { principalOf, publishedConfig, type RunPrincipal } from './principal.ts';
@@ -110,10 +114,14 @@ export interface RecordEvent {
   event: RecordEventKind;
 }
 
-/** A workflow the event starts, and the person who caused it (the run's `startedBy`). */
+/**
+ * A workflow the event starts, the person who caused it (the run's `startedBy`), and the staff
+ * member of the support session they acted in, if it was one (the run's `startedByStaff`).
+ */
 export interface TriggerMatch {
   workflowId: string;
   startedBy: string | null;
+  startedByStaff: string | null;
 }
 
 export interface MatchOptions {
@@ -147,7 +155,12 @@ async function historyEntry(store: RecordStore, ev: RecordEvent): Promise<Histor
 }
 
 /** The row of a run that has not started: what `stepEvaluator` reads of the trigger. */
-function pendingRun(entry: RecordTriggerEntry, ev: RecordEvent, startedBy: string | null): RunRow {
+function pendingRun(
+  entry: RecordTriggerEntry,
+  ev: RecordEvent,
+  startedBy: string | null,
+  startedByStaff: string | null,
+): RunRow {
   const now = new Date();
   const byRole = entry.body.runAs.kind === 'role';
   return {
@@ -162,6 +175,7 @@ function pendingRun(entry: RecordTriggerEntry, ev: RecordEvent, startedBy: strin
     recordVersion: ev.version,
     event: ev.event,
     startedBy,
+    startedByStaff,
     principalKind: byRole ? 'role' : 'user',
     principalUserId: byRole ? null : startedBy,
     principalRoleId: entry.body.runAs.kind === 'role' ? entry.body.runAs.roleId : null,
@@ -190,13 +204,14 @@ async function conditionHolds(
   entry: RecordTriggerEntry,
   ev: RecordEvent,
   startedBy: string | null,
+  startedByStaff: string | null,
   principal: RunPrincipal,
 ): Promise<boolean> {
   const when = entry.trigger.when;
   if (!when) return true;
   const evaluator = stepEvaluator({
     db,
-    run: pendingRun(entry, ev, startedBy),
+    run: pendingRun(entry, ev, startedBy, startedByStaff),
     body: entry.body,
     stepId: TRIGGER_PLACE,
     principal,
@@ -226,6 +241,9 @@ export async function matchRecordEvent(
   const actor = await versionActorOf(db, ev.typeId, ev.recordId, ev.version);
   if (!actor) return [];
   const startedBy = actor.userId;
+  // A write of a support session has the person and the staff member; a staff write alone has no
+  // person, and then the staff member starts nothing as anybody.
+  const startedByStaff = startedBy === null ? null : actor.staffId;
 
   // One principal per person or role for the whole event; null when it cannot be built now.
   const principals = new Map<string, Promise<RunPrincipal | null>>();
@@ -238,7 +256,7 @@ export async function matchRecordEvent(
         db,
         runAs.kind === 'role'
           ? { kind: 'role', userId: null, roleId: runAs.roleId }
-          : { kind: 'user', userId: startedBy, roleId: null },
+          : { kind: 'user', userId: startedBy, roleId: null, staffId: startedByStaff },
         options.requestId,
       ).catch((error: unknown) => {
         if (error instanceof RunFailure) return null;
@@ -259,6 +277,13 @@ export async function matchRecordEvent(
     return found;
   };
 
+  // Whether the person who wrote is a member now, asked once and only when a workflow runs as them.
+  let member: Promise<boolean> | undefined;
+  const byMember = (userId: string): Promise<boolean> => {
+    member ??= tenantMember(db.tenantId, userId).then((found) => found !== null);
+    return member;
+  };
+
   const matches: TriggerMatch[] = [];
   for (const entry of candidates) {
     if (entry.body.runAs.kind === 'trigger' && startedBy === null) continue;
@@ -271,9 +296,11 @@ export async function matchRecordEvent(
         const found = await entryFor(principal);
         if (!found || !fields.some((field) => Object.hasOwn(found.changes, field))) continue;
       }
-      if (!(await conditionHolds(db, entry, ev, startedBy, principal))) continue;
+      if (!(await conditionHolds(db, entry, ev, startedBy, startedByStaff, principal))) continue;
+    } else if (entry.body.runAs.kind === 'trigger') {
+      if (startedBy === null || !(await byMember(startedBy))) continue;
     }
-    matches.push({ workflowId: entry.workflowId, startedBy });
+    matches.push({ workflowId: entry.workflowId, startedBy, startedByStaff });
   }
   return matches;
 }

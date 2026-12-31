@@ -47,3 +47,18 @@ export function rawKey(): { raw: string; bytes: Uint8Array } {
   const raw = btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   return { raw, bytes };
 }
+
+/** Every raw value of every store of `erp-device`, by store name, read with plain IndexedDB calls. */
+export async function rawStores(): Promise<Record<string, unknown[]>> {
+  const db = await openRaw();
+  try {
+    const names = [...db.objectStoreNames];
+    if (names.length === 0) return {};
+    const tx = db.transaction(names, 'readonly');
+    const all: Record<string, unknown[]> = {};
+    for (const name of names) all[name] = await done(tx.objectStore(name).getAll());
+    return all;
+  } finally {
+    db.close();
+  }
+}

@@ -1,9 +1,17 @@
 // The stand-in's invoice list, planting, customer balance and idempotency, as the credit logic
 // (T11CS03) uses them, through the product's own Stripe client.
 import type Stripe from 'stripe';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import { createStripeClient } from '../../../packages/server/src/billing/index.ts';
 import { startStripeMock } from '../server.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Mock = Awaited<ReturnType<typeof startStripeMock>>;
 

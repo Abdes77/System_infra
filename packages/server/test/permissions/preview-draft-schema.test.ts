@@ -85,6 +85,14 @@ async function reads(headers: Headers) {
   const out: { call: string; status: number; data: unknown }[] = [];
   for (const [procedure, input] of calls) {
     const { status, data } = await g.call(mover(), procedure, input, headers);
+    if (procedure === 'records.exportCsv' && status === 200) {
+      // An export says up to when its data reaches (`asOf`, track TS9A), a moment of its own call:
+      // checked here, and left out of what two calls must share.
+      const { asOf, ...rest } = data as { asOf?: unknown };
+      expect(asOf).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+      out.push({ call: `${procedure} ${JSON.stringify(input)}`, status, data: rest });
+      continue;
+    }
     out.push({ call: `${procedure} ${JSON.stringify(input)}`, status, data });
   }
   return out;

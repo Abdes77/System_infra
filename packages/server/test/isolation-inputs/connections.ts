@@ -6,7 +6,8 @@
 import { newId } from '@erp/db/id';
 import type { ProcedureEntry, ProcedureInputs, TenantIds } from './types.ts';
 
-const ensureConnection: ProcedureEntry['prepare'] = async (call, t) => {
+/** Makes A's own connection when it is gone; `data-sources.ts` prepares with it too. */
+export const ensureConnection: ProcedureEntry['prepare'] = async (call, t) => {
   await call('connections.create', {
     id: t.connectionId,
     key: `x_${t.subdomain}`,

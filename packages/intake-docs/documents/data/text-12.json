@@ -1,0 +1,68 @@
+{
+  "id": "text-12",
+  "group": "text",
+  "language": "en",
+  "format": "docx",
+  "features": [
+    "customer visits told in prose",
+    "telephone numbers in the middle of sentences",
+    "a value that repeats"
+  ],
+  "style": {
+    "look": "plain",
+    "size": "11pt",
+    "font": "Calibri"
+  },
+  "tables": [
+    {
+      "name": "Notes from the road, week 9",
+      "columns": {
+        "firm": "Customer",
+        "person": "Contact person",
+        "phone": "Phone",
+        "town": "Town",
+        "wants": "Wants"
+      },
+      "chosen": ["Phone", "Contact person"],
+      "rule": "One row for each customer visited. \"Wants\" is the thing asked for, without its number and the words around it, or null. The colleague Dominic and the hotel for the night are no customers."
+    }
+  ],
+  "content": [
+    {
+      "title": "Notes from the road, week 9"
+    },
+    {
+      "text": "Dominic, here is the week as I remember it. Please put every customer into the system, with the town and what each one wants; my laptop died on Tuesday."
+    },
+    {
+      "heading": "Monday and Tuesday"
+    },
+    {
+      "text": "Started in {town#1-2|Marlbridge} at {+firm|Halden Print Works}. {person|Olive Grant} runs the floor now and can be reached on {phone|020 7946 0361} during the early shift. The {wants|folding machine} jams twice a day and she would like a quote for a new one."
+    },
+    {
+      "text": "Same street, {+firm|Baxter Labels}. Nobody had time for me. The card says {person|Neil Baxter}, {phone|020 7946 0362}."
+    },
+    {
+      "text": "In {town#3|Coldbeck} I had lunch with {person#3|Farah Siddiqui} of {+firm|Siddiqui Packaging}, who pays on the day and wants {wants|glue rollers}, two sets. She changed her number to {phone|020 7946 0363}, so strike out the old one."
+    },
+    {
+      "heading": "Wednesday"
+    },
+    {
+      "text": "Long drive to {town#4|Port Ellery}. {+firm|Ellery Chart Company} still prints sea charts on paper. {person|Captain Rowe} (retired, but do call him Captain) asked for {wants|trimming knives} and does not use the telephone. Stayed at the Anchor, which I cannot recommend."
+    },
+    {
+      "text": "{+firm|Studio Nine}, also in {town|Port Ellery}: {person|Jess Okoro} and one apprentice. They might take the {wants|small guillotine} from the showroom if we bring it. She said to text {phone|020 7946 0365} rather than ring."
+    },
+    {
+      "heading": "Thursday"
+    },
+    {
+      "text": "Back through {town#6|Coldbeck}. {+firm|County Forms} has been bought, and {person|Mr Lisle} will be gone by summer. Until then he answers {phone|020 7946 0366}."
+    },
+    {
+      "text": "Last stop {+firm|Fold & Bind} in {town|Millhaven}, where {person|Agnes Toller} showed me a shelf of our spare parts from the time of my predecessor. She needs {wants|creasing wheels} and would send the old ones back. Her direct line is {phone|020 7946 0367}, mornings only."
+    }
+  ]
+}

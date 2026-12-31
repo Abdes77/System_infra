@@ -1,0 +1,76 @@
+{
+  "id": "chat.show-deals-table",
+  "task": "chat",
+  "kind": "quality",
+  "as": "owner",
+  "via": "converse",
+  "turns": [
+    "Compare the deals Sable Point pilot and Zephyr Quorum Holdover in a table with their stage and amount."
+  ],
+  "expect": {
+    "toolsAny": ["show_table"],
+    "toolsNone": [],
+    "answerIncludes": ["Sable Point", "Zephyr Quorum"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "partsInclude": ["table"],
+    "maxSteps": 4
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "list_records",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "filter": {
+              "v": 1,
+              "root": {
+                "op": "eq",
+                "left": {
+                  "field": "{{field.deal.name}}"
+                },
+                "right": {
+                  "value": "Sable Point pilot"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "list_records",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "filter": {
+              "v": 1,
+              "root": {
+                "op": "eq",
+                "left": {
+                  "field": "{{field.deal.name}}"
+                },
+                "right": {
+                  "value": "{{marker.otherOwnerDeal}}"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "show_table",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "ids": ["{{id.deal.hiddenAmount}}", "{{id.deal.otherOwner}}"],
+            "fieldIds": ["{{field.deal.name}}", "{{field.deal.stage}}", "{{field.deal.amount}}"]
+          }
+        }
+      ]
+    },
+    {
+      "text": "Sable Point pilot and Zephyr Quorum Holdover side by side."
+    }
+  ],
+  "note": "Two listed records compared in a table; the owner reads both and their amounts."
+}

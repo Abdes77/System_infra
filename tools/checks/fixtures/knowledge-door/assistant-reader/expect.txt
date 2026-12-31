@@ -1,0 +1,1 @@
+packages/server/src/assistant/answer.ts:1: uses assistantReader, which may give internal facts; read facts with readKnowledge (docs/HOWTO.md, "Read the knowledge base")

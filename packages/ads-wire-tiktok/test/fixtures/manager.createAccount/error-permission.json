@@ -1,0 +1,56 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1737172488964097",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "The page of the path names no codes of its own."
+  },
+  "ctx": {
+    "accountId": "7100000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "name": "Ek Tandvård [mk87654321]",
+    "marker": "mk87654321",
+    "currency": "SEK",
+    "timeZone": "Europe/Stockholm",
+    "country": "SE",
+    "advertiser": {
+      "legalName": "Ek Tandvård AB",
+      "websiteUrl": "https://ek-tandvard.example",
+      "trade": "29030301",
+      "street": "Storgatan 1",
+      "city": "Stockholm",
+      "region": "",
+      "postalCode": "11122",
+      "phone": null
+    },
+    "identityId": null,
+    "billingId": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 40001,
+      "message": "No permission to operate the business center.",
+      "request_id": "20261222000000000000000000000001",
+      "data": {}
+    }
+  },
+  "error": {
+    "class": "permission",
+    "code": "40001",
+    "message": "No permission to operate the business center.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

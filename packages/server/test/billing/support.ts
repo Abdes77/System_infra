@@ -1,8 +1,9 @@
 // Helpers of the billing tests: the Stripe stand-in of tools/stripe-mock, wired to a client
 // instance whose webhooks it delivers through the whole app (host stage, allow-list, library).
 import { createHash, randomBytes } from 'node:crypto';
-import { FEATURE_KEYS } from '@erp/config';
-import { platformApi, type Signup } from '@erp/db';
+import { CONFIG_SCHEMA_VERSION, FEATURE_KEYS } from '@erp/config';
+import { commitVersion } from '@erp/config/server';
+import { getTenantDb, platformApi, type Signup } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { newTenantId, withConn } from '@erp/db/testing';
 import type Stripe from 'stripe';
@@ -29,63 +30,100 @@ export const WEBHOOK_URL = `https://${APP_HOST}/api/auth/stripe/webhook`;
 
 export type StripeMock = Awaited<ReturnType<typeof startStripeMock>>;
 
+/** The keys of the helper plan `standard`. */
+// A helper plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), this one does not; nor does it have `org.units`, which no plan has.
+// A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `access.explain`, `views.core`, `settings.module`, the two `reports.*` keys, `api.keys`, `portal`, `portal.links`, `portal.domains` and `billing.self_service` are granted by override; `changes.feed` of part 6, `datasources.core` and `imports.scheduled` of part 9 too; `ai.route_eu` and `ai.history` are switched on per tenant; `money.entities`, `money.currencies`, `money.packs`, `money.numbering`, `finance.tax` and `webhooks.core` of part 9 are granted by override; `audit.log` too; `intake.*` of part 40, granted by override; the `advertising.*` keys of part 41 are granted by override; `automations.*` of part 44 and the four `personal.*` keys of part 47 too).
+// `ai.builder` (builder help) and `ai.actions` (proposed actions), both part 13, are granted by override.
+// `experiments.core` of part 43 and `payments.tenant` of part 45 too.
+// `assistant.*` (the assistant of part 46, its files, its voice, the screens it makes and shares) is granted by override too.
+// `totals.rollups` (stored totals, part 32) is granted by override.
+// `advertising.text` (ad texts, part 41) is granted by override.
+// `finance.periods` (period locks, part 15) likewise.
+// `intake.documents` (tables out of documents, TIMPU2) is granted by override.
+// `blocks.general` (the general blocks, part 60) likewise.
+export const PLAN_FEATURES = FEATURE_KEYS.filter(
+  (k) =>
+    k !== 'admin.core' &&
+    k !== 'editor.visual' &&
+    k !== 'records.csv' &&
+    k !== 'records.pdf' &&
+    k !== 'ai.chat' &&
+    k !== 'domains.custom' &&
+    k !== 'records.search' &&
+    k !== 'email.domains' &&
+    k !== 'builder.role_preview' &&
+    k !== 'builder.role_apps' &&
+    k !== 'builder.theme' &&
+    k !== 'design.packs' &&
+    k !== 'calendar.view' &&
+    k !== 'records.history' &&
+    k !== 'files.attachments' &&
+    k !== 'device.copy' &&
+    k !== 'offline.use' &&
+    k !== 'staff' &&
+    // Staff give it to one tenant at a time: it deletes a closed one by itself.
+    k !== 'lifecycle.auto_delete' &&
+    !k.startsWith('connectors.') &&
+    !k.startsWith('workflows.') &&
+    k !== 'org.units' &&
+    k !== 'access.rules' &&
+    k !== 'access.explain' &&
+    k !== 'notifications.inbox' &&
+    k !== 'notifications.email' &&
+    k !== 'notifications.push' &&
+    k !== 'records.comments' &&
+    k !== 'records.formulas' &&
+    !k.startsWith('print.') &&
+    !k.startsWith('inbox.') &&
+    k !== 'api.keys' &&
+    k !== 'tenant_restore' &&
+    k !== 'views.core' &&
+    k !== 'settings.module' &&
+    !k.startsWith('schedule.') &&
+    !k.startsWith('reports.') &&
+    !k.startsWith('knowledge.') &&
+    k !== 'billing.self_service' &&
+    !k.startsWith('signin.') &&
+    k !== 'changes.feed' &&
+    k !== 'portal' &&
+    k !== 'portal.links' &&
+    k !== 'portal.domains' &&
+    k !== 'ai.route_eu' &&
+    k !== 'money.entities' &&
+    k !== 'money.currencies' &&
+    k !== 'advertising.text' &&
+    k !== 'money.numbering' &&
+    k !== 'ai.builder' &&
+    k !== 'audit.log' &&
+    k !== 'ai.history' &&
+    k !== 'ai.actions' &&
+    k !== 'datasources.core' &&
+    k !== 'imports.scheduled' &&
+    k !== 'money.packs' &&
+    k !== 'experiments.core' &&
+    !k.startsWith('assistant.') &&
+    k !== 'payments.tenant' &&
+    k !== 'webhooks.core' &&
+    k !== 'totals.rollups' &&
+    !k.startsWith('intake.') &&
+    !k.startsWith('advertising.') &&
+    k !== 'finance.tax' &&
+    k !== 'finance.periods' &&
+    !k.startsWith('automations.') &&
+    !k.startsWith('personal.') &&
+    k !== 'blocks.general',
+);
+
 /** Plan `standard` with the tenant feature keys it has (never `admin.core` or `staff`), as provisioning expects it. */
 export async function ensureStandardPlan(): Promise<void> {
   await withConn('migrator', 'platform', async (c) => {
     await c.query(
-      `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
+      // Public and active as `pnpm seed:platform` makes it: only such a plan is sold (`judgeSale`).
+      `insert into platform.plans as p (key, name, public) values ('standard', 'Standard', true)
+       on conflict (key) do update set public = true, status = 'active'
+        where not p.public or p.status <> 'active'`,
     );
-    // A helper plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), this one does not; nor does it have `org.units`, which no plan has.
-    // A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `views.core`, `settings.module`, the two `reports.*` keys, `api.keys`, `portal`, `portal.domains` and `billing.self_service` are granted by override; `changes.feed` of part 6 too; `ai.route_eu` is switched on per tenant; `money.entities` and `money.currencies` are granted by override).
-    // `ai.builder` (builder help, part 13) is granted by override.
-    for (const key of FEATURE_KEYS.filter(
-      (k) =>
-        k !== 'admin.core' &&
-        k !== 'editor.visual' &&
-        k !== 'records.csv' &&
-        k !== 'records.pdf' &&
-        k !== 'ai.chat' &&
-        k !== 'domains.custom' &&
-        k !== 'records.search' &&
-        k !== 'email.domains' &&
-        k !== 'builder.role_preview' &&
-        k !== 'builder.role_apps' &&
-        k !== 'builder.theme' &&
-        k !== 'design.packs' &&
-        k !== 'calendar.view' &&
-        k !== 'records.history' &&
-        k !== 'files.attachments' &&
-        k !== 'device.copy' &&
-        k !== 'offline.use' &&
-        k !== 'staff' &&
-        !k.startsWith('connectors.') &&
-        !k.startsWith('workflows.') &&
-        k !== 'org.units' &&
-        k !== 'access.rules' &&
-        k !== 'notifications.inbox' &&
-        k !== 'notifications.email' &&
-        k !== 'notifications.push' &&
-        k !== 'records.comments' &&
-        k !== 'records.formulas' &&
-        !k.startsWith('print.') &&
-        !k.startsWith('inbox.') &&
-        k !== 'api.keys' &&
-        k !== 'tenant_restore' &&
-        k !== 'views.core' &&
-        k !== 'settings.module' &&
-        !k.startsWith('schedule.') &&
-        !k.startsWith('reports.') &&
-        !k.startsWith('knowledge.') &&
-        k !== 'billing.self_service' &&
-        !k.startsWith('signin.') &&
-        k !== 'changes.feed' &&
-        k !== 'portal' &&
-        k !== 'portal.domains' &&
-        k !== 'ai.route_eu' &&
-        k !== 'money.entities' &&
-        k !== 'money.currencies' &&
-        k !== 'ai.builder',
-    )) {
+    for (const key of PLAN_FEATURES) {
       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
         key,
       ]);
@@ -112,7 +150,10 @@ export async function startSignup(seats = 3): Promise<Signup> {
   });
 }
 
-/** What provisioning (S065) does in its essentials: the tenant and its organization. */
+/**
+ * What provisioning (S065) does in its essentials: the tenant, its organization and, last, a first
+ * (empty) configuration version, the mark of a finished workspace (`provisionState`).
+ */
 export async function provisionForTest(signupId: string, auth?: ClientAuth): Promise<string> {
   const signup = await platformApi().signup_get(signupId);
   if (!signup?.userId) throw new Error('provisionForTest: unknown signup');
@@ -125,6 +166,16 @@ export async function provisionForTest(signupId: string, auth?: ClientAuth): Pro
     host,
   );
   await provisionOrganization(tenantId, signup.companyName, signup.userId, auth, host);
+  await commitVersion(
+    getTenantDb(tenantId),
+    { userId: signup.userId, staffId: null, requestId: 'provision-for-test' },
+    {
+      source: 'provision',
+      expectedVersion: null,
+      pins: [],
+      doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
+    },
+  );
   return tenantId;
 }
 
@@ -275,8 +326,10 @@ export interface TestPlanOptions {
   status?: 'active' | 'retired';
   seatMin?: number;
   seatMax?: number | null;
-  /** A per-seat monthly price at the stand-in (minor units, EUR), lookup key = the plan key. */
+  /** A per-seat price at the stand-in (minor units, EUR), lookup key = the plan key. */
   unitAmount?: number;
+  /** What that price is billed for; default a month. */
+  interval?: 'month' | 'year';
 }
 
 /** A plan of a test (key `prefix` + a random part) with its features and, optionally, a price at the stand-in. */
@@ -315,7 +368,11 @@ export async function testPlan(
     const res = await fetch(`${rig.mock.url}/mock/prices`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ lookup_key: key, unit_amount: options.unitAmount }),
+      body: JSON.stringify({
+        lookup_key: key,
+        unit_amount: options.unitAmount,
+        interval: options.interval,
+      }),
     });
     if (!res.ok) throw new Error(`testPlan: the stand-in refused the price (${res.status})`);
   }

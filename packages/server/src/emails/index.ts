@@ -33,6 +33,12 @@ import {
   passwordCodeSubject,
 } from './password-code.tsx';
 import {
+  PaymentNoticeEmail,
+  type PaymentNoticeEmailProps,
+  type PaymentNoticeMailKind,
+  paymentNoticeSubject,
+} from './payment-notice.tsx';
+import {
   PlatformNoticeEmail,
   type PlatformNoticeEmailProps,
   platformNoticeSubject,
@@ -43,6 +49,11 @@ import {
   type PortalInvitationEmailProps,
   portalInvitationSubject,
 } from './portal-invitation.tsx';
+import {
+  ScreenShareEmail,
+  type ScreenShareEmailProps,
+  screenShareSubject,
+} from './screen-share.tsx';
 import {
   SecurityNoticeEmail,
   type SecurityNoticeEmailProps,
@@ -56,11 +67,26 @@ import {
 } from './sending-paused.tsx';
 import { SignInCodeEmail, type SignInCodeEmailProps, signInCodeSubject } from './sign-in-code.tsx';
 import {
+  SsoDomainUnverifiedEmail,
+  type SsoDomainUnverifiedEmailProps,
+  ssoDomainUnverifiedSubject,
+} from './sso-domain-unverified.tsx';
+import {
+  SsoLinkCodeEmail,
+  type SsoLinkCodeEmailProps,
+  ssoLinkCodeSubject,
+} from './sso-link-code.tsx';
+import {
   StaffAccessEmail,
   type StaffAccessEmailProps,
   staffAccessSubject,
 } from './staff-access.tsx';
 import { TestEmail, type TestEmailProps, testSubject } from './test-message.tsx';
+import {
+  WebhookPausedEmail,
+  type WebhookPausedEmailProps,
+  webhookPausedSubject,
+} from './webhook-paused.tsx';
 
 /** The address check of the sending code (tenant mail, workflow emails), for other senders. */
 export { plausibleAddress } from '../email/sender.ts';
@@ -78,15 +104,21 @@ export type {
   InvitationEmailProps,
   NotificationEmailProps,
   PasswordCodeEmailProps,
+  PaymentNoticeEmailProps,
+  PaymentNoticeMailKind,
   PlatformNoticeEmailProps,
   PortalCodeEmailProps,
   PortalInvitationEmailProps,
+  ScreenShareEmailProps,
   SecurityNoticeEmailProps,
   SecurityNoticeKind,
   SendingPausedEmailProps,
   SignInCodeEmailProps,
+  SsoDomainUnverifiedEmailProps,
+  SsoLinkCodeEmailProps,
   StaffAccessEmailProps,
   TestEmailProps,
+  WebhookPausedEmailProps,
 };
 
 async function message(to: string, subject: string, element: ReactElement): Promise<EmailContent> {
@@ -103,16 +135,59 @@ export function signInCodeMessage(to: string, props: SignInCodeEmailProps): Prom
   );
 }
 
+/** What the password-code email says beside its code: all its text depends on. */
+type PasswordCodeLook = Omit<PasswordCodeEmailProps, 'code'>;
+
+/**
+ * Stands for the code in the kept email. As long as a code (the preview is padded by its length),
+ * and of private-use characters, which no text of ours and no code holds.
+ */
+export const CODE_PLACEHOLDER = '\uE000\uE001\uE002\uE003\uE004\uE005';
+/** How many looks are kept (one today: English, ten minutes); the oldest goes first. */
+export const PASSWORD_CODE_LOOKS = 20;
+const passwordCodeLooks = new Map<string, Promise<{ html: string; text: string }>>();
+
+/**
+ * The password-code email with the placeholder for its code, rendered once per process and look.
+ * Rendering is synchronous work that would slow the requests beside it, and only a known address
+ * gets this email (THREAT_MODEL.md, SM-1). No code ever reaches what is kept.
+ */
+export function passwordCodeLook(look: PasswordCodeLook): Promise<{ html: string; text: string }> {
+  const { minutes, lang = 'en' } = look;
+  const key = `${minutes}:${lang}`;
+  const kept = passwordCodeLooks.get(key);
+  if (kept) return kept;
+  const made = message(
+    '',
+    '',
+    createElement(PasswordCodeEmail, { code: CODE_PLACEHOLDER, minutes, lang }),
+  ).then(({ html, text }) => ({ html, text }));
+  passwordCodeLooks.set(key, made);
+  for (const oldest of passwordCodeLooks.keys()) {
+    if (passwordCodeLooks.size <= PASSWORD_CODE_LOOKS) break;
+    passwordCodeLooks.delete(oldest);
+  }
+  made.catch(() => passwordCodeLooks.delete(key));
+  return made;
+}
+
 /** The email with the code that sets a password (design 2.12), ready for `sendEmail`. */
-export function passwordCodeMessage(
+export async function passwordCodeMessage(
   to: string,
-  props: PasswordCodeEmailProps,
+  { code, ...look }: PasswordCodeEmailProps,
 ): Promise<EmailContent> {
-  return message(
+  if (!/^\d{6}$/.test(code)) throw new Error('password code email: not a six-digit code');
+  const kept = await passwordCodeLook(look);
+  const filled = (part: string): string => {
+    if (!part.includes(CODE_PLACEHOLDER)) throw new Error('password code email: no place for it');
+    return part.replaceAll(CODE_PLACEHOLDER, code);
+  };
+  return {
     to,
-    passwordCodeSubject(props.code, props.lang),
-    createElement(PasswordCodeEmail, props),
-  );
+    subject: passwordCodeSubject(code, look.lang),
+    html: filled(kept.html),
+    text: filled(kept.text),
+  };
 }
 
 /** A security notice about the person's own sign-in (design 4.3), ready for `sendEmail`. */
@@ -169,6 +244,42 @@ export function domainFailedMessage(
   );
 }
 
+/** The notice that a company sign-on domain lost its verification, ready for `sendEmail`. */
+export function ssoDomainUnverifiedMessage(
+  to: string,
+  props: SsoDomainUnverifiedEmailProps,
+): Promise<EmailContent> {
+  return message(
+    to,
+    ssoDomainUnverifiedSubject(props.domain, props.lang),
+    createElement(SsoDomainUnverifiedEmail, props),
+  );
+}
+
+/** The email with the code that links single sign-on to a known person, ready for `sendEmail`. */
+export function ssoLinkCodeMessage(
+  to: string,
+  props: SsoLinkCodeEmailProps,
+): Promise<EmailContent> {
+  return message(
+    to,
+    ssoLinkCodeSubject(props.code, props.lang),
+    createElement(SsoLinkCodeEmail, props),
+  );
+}
+
+/** The alert that the platform paused a webhook, ready for `sendEmail`. */
+export function webhookPausedMessage(
+  to: string,
+  props: WebhookPausedEmailProps,
+): Promise<EmailContent> {
+  return message(
+    to,
+    webhookPausedSubject(props.tenant, props.lang),
+    createElement(WebhookPausedEmail, props),
+  );
+}
+
 /** The test message of the email settings, ready for `sendEmail`. */
 export function testMessage(to: string, props: TestEmailProps): Promise<EmailContent> {
   return message(to, testSubject(props.tenant, props.lang), createElement(TestEmail, props));
@@ -201,6 +312,14 @@ export function billingNoticeMessage(
   return message(to, billingNoticeSubject(props), createElement(BillingNoticeEmail, props));
 }
 
+/** What an admin has to know of a payment of the tenant's customer, ready for `sendEmail`. */
+export function paymentNoticeMessage(
+  to: string,
+  props: PaymentNoticeEmailProps,
+): Promise<EmailContent> {
+  return message(to, paymentNoticeSubject(props), createElement(PaymentNoticeEmail, props));
+}
+
 /**
  * A notice to platform staff (an alert), ready for `sendEmail` as platform mail; every word but
  * the "or open this link" line is the caller's.
@@ -231,4 +350,12 @@ export function portalInvitationMessage(
     portalInvitationSubject(props.inviter, props.portalName, props.lang),
     createElement(PortalInvitationEmail, props),
   );
+}
+
+/** The mail of a shared screen, a link or a copy; the caller attaches the PDF of a copy. */
+export function screenShareMessage(
+  to: string,
+  props: ScreenShareEmailProps,
+): Promise<EmailContent> {
+  return message(to, screenShareSubject(props), createElement(ScreenShareEmail, props));
 }

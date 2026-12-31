@@ -1,9 +1,0 @@
-diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
-index 4e93d26..d053001 100644
---- a/autobuild/FABLE_OWED.md
-+++ b/autobuild/FABLE_OWED.md
-@@ -119,3 +119,4 @@ pass over this list runs only when the owner says so. Each track adds its lines
- | TVSP | TVSPS05a | second look at the review of the changed isolation and permission test helpers (`packages/server/test/isolation/world.ts`, `packages/server/test/permissions/support.ts`, `packages/permissions/test/matrix/part-03.test.ts`, `packages/server/test/email/tenant-support.ts`; no product code; reviewed on Opus at high, K1 and K2 pass) | 8288033f, f95aecb4 |
- | T11A | T11AS01 attempt 3 | build retry the ladder gave to Fable, run on Opus at high | `autobuild/archive/T11A/reports/T11AS01.md` |
- | T11A | T11AS01 attempt 4 | build retry the ladder gave to Fable, run on Opus at high | `autobuild/archive/T11A/reports/T11AS01.md` |
-+| T11A | T11AS09 review attempt 3 | review the ladder gave to Fable, run on Opus at high | `autobuild/archive/T11A/reports/T11AS09.review.md` |

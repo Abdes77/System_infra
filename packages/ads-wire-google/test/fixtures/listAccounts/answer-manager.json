@@ -1,0 +1,48 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/account-management/get-account-hierarchy",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Second turn, a manager: no item, its clients come next and the ids left stay in the token.",
+  "context": {},
+  "input": {
+    "cursor": {
+      "$cursor": {
+        "stage": "account",
+        "token": "9876543210,1234567890"
+      }
+    }
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00013"
+  },
+  "body": {
+    "results": [
+      {
+        "customer": {
+          "resourceName": "customers/9876543210",
+          "id": "9876543210",
+          "descriptiveName": "Example manager",
+          "currencyCode": "USD",
+          "timeZone": "America/New_York",
+          "status": "ENABLED",
+          "manager": true
+        }
+      }
+    ],
+    "fieldMask": "customer.id,customer.descriptiveName,customer.currencyCode,customer.timeZone,customer.status,customer.manager"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [],
+      "nextCursor": {
+        "$cursor": {
+          "stage": "clients",
+          "token": "9876543210:0:1234567890"
+        }
+      }
+    }
+  }
+}

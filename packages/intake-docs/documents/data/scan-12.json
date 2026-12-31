@@ -1,0 +1,72 @@
+{
+  "id": "scan-12",
+  "group": "scan",
+  "language": "sv",
+  "format": "pdf",
+  "features": ["customers told in prose", "a dark page with little contrast"],
+  "style": {
+    "look": "plain",
+    "size": "11pt"
+  },
+  "picture": {
+    "pages": [
+      {
+        "turn": -2.8
+      }
+    ],
+    "ground": {
+      "colour": [120, 120, 118],
+      "grain": 0
+    },
+    "light": {
+      "from": [0, 0.2],
+      "to": [1, 0.8],
+      "dark": 0.22
+    },
+    "ink": 48,
+    "paper": 192,
+    "noise": 5,
+    "grey": true,
+    "blur": 0.4,
+    "quality": 62
+  },
+  "tables": [
+    {
+      "name": "Hundarna i pensionatet",
+      "columns": {
+        "dog": "Hund",
+        "breed": "Ras",
+        "owner": "Ägare",
+        "phone": "Telefon"
+      },
+      "chosen": ["Ras", "Ägare"],
+      "rule": "En rad för varje hund som texten berättar om. Viktors telefon står inte, så den cellen är tom. Vikt, ålder och Moa är inga värden i listan."
+    }
+  ],
+  "content": [
+    {
+      "heading": "Hundarna i pensionatet"
+    },
+    {
+      "text": "Anteckningar till Moa, som tar över i sommar. Ring ägarna om något är oklart, de blir bara glada."
+    },
+    {
+      "text": "{+dog|Bamse} är en {breed|leonberger} på sjutti kilo och tror att han får plats i knät. Matte heter {owner|Solveig Åhman} och svarar på {phone|070-174 06 41}."
+    },
+    {
+      "text": "{+dog|Tussan} skäller på brevbäraren men inte på någon annan. Hon är en {breed|tax}, elva år, och ska ha sin tablett i leverpastej. Husse är {owner|Göran Pålsson}, telefon {phone|070-174 06 42}."
+    },
+    {
+      "text": "{owner#3|Familjen Demir} lämnar {+dog|Zorro} varannan helg. Han är {breed|pudel} och simmar gärna, så torka öronen efteråt. Numret är {phone|070-174 06 43}."
+    },
+    {
+      "text": "{+dog|Fröken Ur} är en {breed|whippet} som fryser. Täcket ligger i den blå påsen. {owner|Lisbet Örn} hämtar alltid före fem och har numret {phone|070-174 06 44}."
+    },
+    {
+      "text": "Till sist {+dog|Sotarn}, {breed|labrador}, som äter allt. Lås skafferiet. {owner|Viktor Hjälm} är på sjön och går inte att ringa, så fråga grannen."
+    },
+    {
+      "text": "Grinden mot vägen ska alltid vara stängd, även när du bara ska hämta posten."
+    }
+  ]
+}

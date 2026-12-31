@@ -27,7 +27,7 @@ import type { ConfigObject } from '@erp/config';
 import { resetLoaderCaches } from '@erp/config/server';
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { enqueueJob } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
@@ -73,6 +73,13 @@ import {
   ROLE_IDS,
   STAGE,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** A seam of the object store: `missing` makes the server see none. */
 const files = vi.hoisted(() => ({ missing: false }));
@@ -240,7 +247,7 @@ let pdfDir: string;
 
 const stubEnv = () => {
   vi.stubEnv('FILES_S3_BUCKET', '');
-  vi.stubEnv('FILES_SCAN', '');
+  vi.stubEnv('FILES_SCAN', 'eicar');
   vi.stubEnv('NODE_ENV', 'test');
   vi.stubEnv('APP_ENV', 'test');
   vi.stubEnv('FILES_DIR', objects);
@@ -1549,5 +1556,66 @@ describe('print.outputAttach', () => {
     await sweepAndCleanup();
     expect((await readOutput(ws.db, out.outputId))?.state).toBe('done');
     expect((await filesOf(admin, rec.id)).data.files.map((f) => f.id)).toEqual([out.fileId]);
+  });
+});
+
+// TS10AS18: `config.resolved` drops a page whose title names a hidden field (configuration.md
+// §5.9), so no print answer gives that title to the same caller. Last: it publishes a version.
+describe('a template whose title names a field hidden from the caller', () => {
+  const SLIP = newId();
+  // The key of `SECRET_IMAGE`, hidden from `HIDING_ROLE`.
+  const TITLE = 'Slip {= x_print_secret }';
+
+  it('is named to the admin and to nobody it is hidden from, in every print answer', async () => {
+    await republish(ws, [...extras(), pageWithRoot(SLIP, 'x_print_slip', sheet, TITLE)]);
+    resetLoaderCaches();
+    await setUserRoles(ws.db, seedActor, ws.mover.userId, [HIDING_ROLE]);
+    const name = deal.values[NAME] as string;
+    const fileNameOf = (url: string) =>
+      decodeURIComponent(
+        readLocalToken(url.slice(LOCAL_DOWNLOAD_PATH.length), 'download')?.disposition ?? '',
+      );
+    const answersOf = async (m: Member) => {
+      const config = await call<{ config: { pages: { id: string }[] } }>(m, 'config.resolved');
+      const list = await call<{ templates: { pageId: string; title: string }[] }>(
+        m,
+        'print.templates',
+        { typeId: DEAL },
+      );
+      const preview = await call<Preview>(m, 'print.preview', { pageId: SLIP, recordId: deal.id });
+      expect(preview.status, JSON.stringify(preview.data)).toBe(200);
+      const id = await render(m, deal.id, SLIP);
+      await run();
+      const got = await call<Output & { title: string }>(m, 'print.outputGet', { outputId: id });
+      expect(got.data.state).toBe('done');
+      const all = await call<{ items: (Output & { title: string })[] }>(m, 'print.outputList', {});
+      const link = await download(m, id);
+      expect(link.status, JSON.stringify(link.data)).toBe(200);
+      return {
+        resolved: config.data.config.pages.some((p) => p.id === SLIP),
+        titles: [
+          list.data.templates.find((t) => t.pageId === SLIP)?.title,
+          preview.data.title,
+          got.data.title,
+          all.data.items.find((o) => o.id === id)?.title,
+        ],
+        html: preview.data.html,
+        fileName: fileNameOf(link.data.url),
+      };
+    };
+
+    const theirs = await answersOf(ws.members.admin);
+    expect(theirs.resolved).toBe(true);
+    expect(theirs.titles).toEqual([TITLE, TITLE, TITLE, TITLE]);
+    expect(theirs.html).toContain(TITLE);
+    expect(theirs.fileName).toContain('Slip');
+
+    const ours = await answersOf(ws.mover);
+    expect(ours.resolved).toBe(false);
+    expect(ours.titles).toEqual(['', '', '', '']);
+    expect(ours.html).toContain(name);
+    expect(ours.html).not.toContain('Slip');
+    expect(ours.fileName).not.toContain('Slip');
+    expect(ours.fileName).toContain(`${name}.pdf`);
   });
 });

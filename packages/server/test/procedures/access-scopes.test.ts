@@ -2,13 +2,15 @@
 // publishes record types with a unit field and a reference, roles with a scope variable and a
 // link rule, builds a unit tree and memberships, assigns roles (one member more than 20), and the
 // members read and write through `records.*`, `me.get` and `config.resolved`, the way a browser
-// would. Everything goes through `testApp` and the procedures; the only direct write is the change
-// of an account's owner, for which no procedure exists (records.md: the owner is the creator).
+// would. Everything goes through `testApp` and the procedures; the only direct writes are the change
+// of an account's owner, for which no procedure exists (records.md: the owner is the creator), and
+// the admin's own role on the new types, which the delegation rule (T12DS05, design 2.13) lets
+// nobody hand out who does not hold it already.
 // The attribute cache runs on a clock the test moves (`AppDeps.attributes`, T12CS07).
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { createAttributeCache, createRoleCache } from '@erp/permissions/server';
+import { createAttributeCache, createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { recordTablesOf } from '@erp/records/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { testApp } from '../../src/testing.ts';
@@ -248,7 +250,22 @@ describe('from a published configuration to a scoped list, through the API', () 
 
     const setRoles = (m: Member, roleIds: string[]) =>
       ok<{ roleIds: string[] }>(admin(), 'members.setRoles', { userId: m.userId, roleIds });
-    await setRoles(admin(), [ROLE_IDS.admin, ROLE_ALL]);
+    // The admin's template role reads none of the new types: handing themselves a role on them
+    // exceeds their own rights (T12DS05) and is refused; the workspace gives it to them instead.
+    const wider = await send<{ data?: { issues?: unknown } }>(admin(), 'members.setRoles', {
+      userId: admin().userId,
+      roleIds: [ROLE_IDS.admin, ROLE_ALL],
+    });
+    expect([wider.status, wider.data.data?.issues]).toEqual([
+      422,
+      [{ path: `roleIds.${ROLE_ALL}`, code: 'exceeds_own_rights' }],
+    ]);
+    await setUserRoles(
+      ws.db,
+      { userId: null, staffId: null, requestId: 'access-scopes' },
+      admin().userId,
+      [ROLE_IDS.admin, ROLE_ALL],
+    );
     for (const m of [north(), south(), region()]) await setRoles(m, [ROLE_UNITS]);
     const many = [ROLE_OWN_ACCOUNTS, ROLE_VIA, ROLE_ACCOUNT_MAKER, ...FILLERS];
     expect(many.length).toBeGreaterThan(20);

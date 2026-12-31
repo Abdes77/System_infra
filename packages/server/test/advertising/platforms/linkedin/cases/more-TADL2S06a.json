@@ -1,0 +1,611 @@
+{
+  "about": "End days, as in end-days.json, where every member is explained (Q41.1591 as corrected on 23 December 2026). given.ask `run` is a question of its own: may this new end day be sent at all (runRefusal), asked right after the word was read; given.endDay is the new last day and given.endAt LinkedIn's present end. `starts_again` adds the word COMPLETED with an end that is not over. `change` is a whole set_end_day that is refused after its first read. The cases with given.start are as in start.json: a daily budget of 0.",
+  "cases": [
+    {
+      "id": "more-TADL2S06a-1",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "one that runs gets a later end",
+      "given": {
+        "ask": "run",
+        "word": "ACTIVE",
+        "endAt": 1801440000000,
+        "pausedBy": null,
+        "endDay": "2027-02-28",
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "refused": null
+      }
+    },
+    {
+      "id": "more-TADL2S06a-2",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "one that runs gets today as its last day: the last day runs in full",
+      "given": {
+        "ask": "run",
+        "word": "ACTIVE",
+        "endAt": 1801440000000,
+        "pausedBy": null,
+        "endDay": "2026-12-21",
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "refused": null
+      }
+    },
+    {
+      "id": "more-TADL2S06a-3",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "one that runs, the new end was yesterday",
+      "given": {
+        "ask": "run",
+        "word": "ACTIVE",
+        "endAt": 1801440000000,
+        "pausedBy": null,
+        "endDay": "2026-12-20",
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "refused": "end_day_over"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-4",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "the last millisecond of the new last day",
+      "given": {
+        "ask": "run",
+        "word": "ACTIVE",
+        "endAt": 1801440000000,
+        "pausedBy": null,
+        "endDay": "2026-12-21",
+        "now": "2026-12-21T23:59:59.999Z"
+      },
+      "expect": {
+        "refused": null
+      }
+    },
+    {
+      "id": "more-TADL2S06a-5",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "the first instant after the new last day",
+      "given": {
+        "ask": "run",
+        "word": "ACTIVE",
+        "endAt": 1801440000000,
+        "pausedBy": null,
+        "endDay": "2026-12-21",
+        "now": "2026-12-22T00:00:00.000Z"
+      },
+      "expect": {
+        "refused": "end_day_over"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-6",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "one that ran out, the new end is over too",
+      "given": {
+        "ask": "run",
+        "word": "COMPLETED",
+        "endAt": 1797811200000,
+        "pausedBy": null,
+        "endDay": "2026-12-20",
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "refused": "end_day_over"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-7",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "a draft, the new end is over",
+      "given": {
+        "ask": "run",
+        "word": "DRAFT",
+        "endAt": 1801440000000,
+        "pausedBy": null,
+        "endDay": "2026-12-20",
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "refused": "end_day_over"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-8",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "ACTIVE, end over, paused by person: the later end alone could start it",
+      "given": {
+        "ask": "run",
+        "word": "ACTIVE",
+        "endAt": 1797811200000,
+        "pausedBy": "person",
+        "endDay": "2027-02-28",
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-9",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "ACTIVE, end over, paused by safety: the later end alone could start it",
+      "given": {
+        "ask": "run",
+        "word": "ACTIVE",
+        "endAt": 1797811200000,
+        "pausedBy": "safety",
+        "endDay": "2027-02-28",
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-10",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "ACTIVE, end over, paused by nobody: it starts again",
+      "given": {
+        "ask": "run",
+        "word": "ACTIVE",
+        "endAt": 1797811200000,
+        "pausedBy": null,
+        "endDay": "2027-02-28",
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "refused": null
+      }
+    },
+    {
+      "id": "more-TADL2S06a-11",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "ACTIVE, the end is this very instant, paused by person",
+      "given": {
+        "ask": "run",
+        "word": "ACTIVE",
+        "endAt": 1797847200000,
+        "pausedBy": "person",
+        "endDay": "2027-02-28",
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-12",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "ACTIVE, the end is one millisecond ahead, paused by person",
+      "given": {
+        "ask": "run",
+        "word": "ACTIVE",
+        "endAt": 1797847200001,
+        "pausedBy": "person",
+        "endDay": "2027-02-28",
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "refused": null
+      }
+    },
+    {
+      "id": "more-TADL2S06a-13",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "ACTIVE without an end, paused by person",
+      "given": {
+        "ask": "run",
+        "word": "ACTIVE",
+        "endAt": null,
+        "pausedBy": "person",
+        "endDay": "2027-02-28",
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "refused": null
+      }
+    },
+    {
+      "id": "more-TADL2S06a-14",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "ACTIVE, both ends over, paused by person: nothing is sent either way",
+      "given": {
+        "ask": "run",
+        "word": "ACTIVE",
+        "endAt": 1797811200000,
+        "pausedBy": "person",
+        "endDay": "2026-12-20",
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "refused": "end_day_over"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-15",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "COMPLETED, paused by person: it gets the end and stays off",
+      "given": {
+        "ask": "run",
+        "word": "COMPLETED",
+        "endAt": 1797811200000,
+        "pausedBy": "person",
+        "endDay": "2027-02-28",
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "refused": null
+      }
+    },
+    {
+      "id": "more-TADL2S06a-16",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "PAUSED, end over, paused by person: it gets the end and stays off",
+      "given": {
+        "ask": "run",
+        "word": "PAUSED",
+        "endAt": 1797811200000,
+        "pausedBy": "person",
+        "endDay": "2027-02-28",
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "refused": null
+      }
+    },
+    {
+      "id": "more-TADL2S06a-17",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "DRAFT, end over, paused by person: it gets the end and stays off",
+      "given": {
+        "ask": "run",
+        "word": "DRAFT",
+        "endAt": 1797811200000,
+        "pausedBy": "person",
+        "endDay": "2027-02-28",
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "refused": null
+      }
+    },
+    {
+      "id": "more-TADL2S06a-18",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "COMPLETED counts by its word: the end is ahead, paused by nobody",
+      "given": {
+        "ask": "starts_again",
+        "word": "COMPLETED",
+        "endAt": 1801440000000,
+        "pausedBy": null,
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "startAgain": true
+      }
+    },
+    {
+      "id": "more-TADL2S06a-19",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "COMPLETED counts by its word: the end is ahead, paused by person",
+      "given": {
+        "ask": "starts_again",
+        "word": "COMPLETED",
+        "endAt": 1801440000000,
+        "pausedBy": "person",
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "startAgain": false
+      }
+    },
+    {
+      "id": "more-TADL2S06a-20",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "COMPLETED counts by its word: no end, paused by nobody",
+      "given": {
+        "ask": "starts_again",
+        "word": "COMPLETED",
+        "endAt": null,
+        "pausedBy": null,
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "startAgain": true
+      }
+    },
+    {
+      "id": "more-TADL2S06a-21",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "COMPLETED counts by its word: no end, paused by person",
+      "given": {
+        "ask": "starts_again",
+        "word": "COMPLETED",
+        "endAt": null,
+        "pausedBy": "person",
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "startAgain": false
+      }
+    },
+    {
+      "id": "more-TADL2S06a-22",
+      "step": "TADL2S11",
+      "from": "Q41.1591",
+      "title": "a whole change: one that runs, the new end is over",
+      "given": {
+        "ask": "change",
+        "endDay": "2026-12-20",
+        "group": {
+          "row": "active",
+          "word": "ACTIVE"
+        },
+        "adGroup": {
+          "word": "ACTIVE",
+          "startAt": 1796083200000,
+          "endAt": 1801440000000,
+          "pausedBy": null
+        }
+      },
+      "expect": {
+        "steps": ["state_run"],
+        "setRun": null,
+        "refused": "end_day_over"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-23",
+      "step": "TADL2S11",
+      "from": "Q41.1591",
+      "title": "a whole change: one that ran out, the new end is over too",
+      "given": {
+        "ask": "change",
+        "endDay": "2026-12-20",
+        "group": {
+          "row": "active",
+          "word": "ACTIVE"
+        },
+        "adGroup": {
+          "word": "COMPLETED",
+          "startAt": 1796083200000,
+          "endAt": 1797811200000,
+          "pausedBy": null
+        }
+      },
+      "expect": {
+        "steps": ["state_run"],
+        "setRun": null,
+        "refused": "end_day_over"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-24",
+      "step": "TADL2S11",
+      "from": "Q41.1591",
+      "title": "a whole change: ACTIVE, end over, paused by person",
+      "given": {
+        "ask": "change",
+        "endDay": "2027-02-28",
+        "group": {
+          "row": "active",
+          "word": "ACTIVE"
+        },
+        "adGroup": {
+          "word": "ACTIVE",
+          "startAt": 1796083200000,
+          "endAt": 1797811200000,
+          "pausedBy": "person"
+        }
+      },
+      "expect": {
+        "steps": ["state_run"],
+        "setRun": null,
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-25",
+      "step": "TADL2S11",
+      "from": "Q41.1591",
+      "title": "a whole change: ACTIVE, end over, paused by safety",
+      "given": {
+        "ask": "change",
+        "endDay": "2027-02-28",
+        "group": {
+          "row": "active",
+          "word": "ACTIVE"
+        },
+        "adGroup": {
+          "word": "ACTIVE",
+          "startAt": 1796083200000,
+          "endAt": 1797811200000,
+          "pausedBy": "safety"
+        }
+      },
+      "expect": {
+        "steps": ["state_run"],
+        "setRun": null,
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-26",
+      "step": "TADL2S06a",
+      "from": "Q41.1508",
+      "title": "the first start: a daily budget of 0 on both sides",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 0,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 0,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-27",
+      "step": "TADL2S06a",
+      "from": "Q41.1508",
+      "title": "going on after a pause: a daily budget of 0 on both sides",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 0,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 0,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-28",
+      "step": "TADL2S06a",
+      "from": "Q41.1508",
+      "title": "a LinkedIn campaign alone: a daily budget of 0 on both sides",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 0,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 0,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-29",
+      "step": "TADL2S06a",
+      "from": "Q41.1508",
+      "title": "an end day that starts again: a daily budget of 0 on both sides",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 0,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 0,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "more-TADL2S06a-30",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "a day that is not in the calendar",
+      "given": {
+        "ask": "run",
+        "word": "ACTIVE",
+        "endAt": 1801440000000,
+        "pausedBy": null,
+        "endDay": "2027-02-30",
+        "now": "2026-12-21T10:00:00.000Z"
+      },
+      "expect": {
+        "refused": "end_day_over"
+      }
+    }
+  ]
+}

@@ -12,12 +12,15 @@ export async function loadBillingPage(): Promise<void> {
   await loadFresh(query.queryKey, () => queryClient.prefetchQuery(query));
 }
 
-/** The page's own loading text (`billing.tsx`), as the route's pending view. */
+/** The page's title and loading text (`billing-page.tsx`), as the route's pending view. */
 export function BillingPending() {
   const { t } = useTranslation('billing');
   return (
-    <p role="status" className="text-muted-foreground">
-      {t('page.loading')}
-    </p>
+    <div className="flex flex-col gap-6">
+      <h1 className="m-0 text-2xl font-bold">{t('links.billing')}</h1>
+      <p role="status" className="text-muted-foreground">
+        {t('page.loading')}
+      </p>
+    </div>
   );
 }

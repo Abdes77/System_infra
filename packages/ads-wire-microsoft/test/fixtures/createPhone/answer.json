@@ -1,0 +1,32 @@
+{
+  "operation": "createPhone",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addadextensions?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "country": "US",
+    "phone": "+12025550155"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "AdExtensionIdentities": [
+        {
+          "Id": "9000001101",
+          "Version": 1
+        }
+      ],
+      "NestedPartialErrors": []
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "id": "9000001101"
+    }
+  }
+}

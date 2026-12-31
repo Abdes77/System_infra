@@ -10,7 +10,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EmailPage } from '../src/views/settings/email';
-import { problemOf } from '../src/views/settings/email/common';
+import { emailProblem } from '../src/views/settings/email/common';
 import { DmarcAdvice, DomainsTab, RecordsTable } from '../src/views/settings/email/domains';
 import { LogTab } from '../src/views/settings/email/log';
 import { SettingsTab } from '../src/views/settings/email/settings';
@@ -28,6 +28,7 @@ const stub = vi.hoisted(() => ({
   suppRemove: vi.fn(),
   domainsList: vi.fn(),
   domainsAdd: vi.fn(),
+  domainsRemove: vi.fn(),
 }));
 
 vi.mock('../src/api', async () => {
@@ -45,7 +46,7 @@ vi.mock('../src/api', async () => {
         list: stub.domainsList,
         add: stub.domainsAdd,
         check: vi.fn(),
-        remove: vi.fn(),
+        remove: stub.domainsRemove,
       },
       emailSenders: { list: vi.fn(async () => ({ items: [] })) },
       emailLog: { list: stub.logList },
@@ -224,13 +225,13 @@ describe('paused banner', () => {
 describe('errors', () => {
   it('maps a code of the API to its catalog key', () => {
     const refusal = (code: string, data: unknown) => ({ code, data });
-    expect(problemOf(refusal('VALIDATION', { issues: [{ code: 'reserved_domain' }] }))).toBe(
+    expect(emailProblem(refusal('VALIDATION', { issues: [{ code: 'reserved_domain' }] }))).toBe(
       'reserved_domain',
     );
-    expect(problemOf(refusal('CONFLICT', { reason: 'stale_version' }))).toBe('stale_version');
-    expect(problemOf(refusal('NOT_FOUND', {}))).toBe('not_found');
-    expect(problemOf(refusal('VALIDATION', { issues: [{ code: 'surprise' }] }))).toBe('generic');
-    expect(problemOf(new Error('x'))).toBe('generic');
+    expect(emailProblem(refusal('CONFLICT', { reason: 'stale_version' }))).toBe('stale_version');
+    expect(emailProblem(refusal('NOT_FOUND', {}))).toBe('not_found');
+    expect(emailProblem(refusal('VALIDATION', { issues: [{ code: 'surprise' }] }))).toBe('generic');
+    expect(emailProblem(new Error('x'))).toBe('generic');
   });
 
   it('shows the text of a refused domain', async () => {
@@ -253,6 +254,30 @@ describe('errors', () => {
     expect(host.querySelector('[data-slot="email-error"]')?.textContent).toBe(
       'That domain belongs to the platform. Use your own domain.',
     );
+  });
+});
+
+describe('removing a domain', () => {
+  const button = (name: string, among: ParentNode = document) =>
+    [...among.querySelectorAll('button')].find((b) => b.textContent === name);
+
+  it('keeps the buttons off until the list was read again', async () => {
+    stub.domainsList.mockResolvedValueOnce({ items: [domain()], limit: 3 });
+    stub.domainsRemove.mockResolvedValue({});
+    let answer: (list: object) => void = () => {};
+    stub.domainsList.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await render(<DomainsTab />);
+    await act(async () => button('Remove', host)?.click());
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+    await act(async () => button('Remove', dialog)?.click());
+    await settle();
+    expect(stub.domainsRemove).toHaveBeenCalledWith({ domain: 'acme.com' });
+    // Removed, and the old list is still shown: a second removal must wait.
+    expect(button('Check now', host)?.disabled).toBe(true);
+    await act(async () => answer({ items: [domain({ domain: 'other.com' })], limit: 3 }));
+    await settle();
+    expect(host.querySelector('[data-domain="acme.com"]')).toBeNull();
+    expect(button('Check now', host)?.disabled).toBe(false);
   });
 });
 

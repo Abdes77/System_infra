@@ -11,6 +11,7 @@
 //   2. `billing_subscription_attach` keeps one current subscription per tenant: the first is
 //      saved, another refused, the same one again updated, and of two concurrent attaches the
 //      second waits for the first and is refused.
+// And the reading of one tenant's subscriptions, migration platform/0648.
 // The slow file (`billing-races.slow.test.ts`) runs both races many times with real concurrency.
 import { describe, expect, it } from 'vitest';
 import type { SqlRunner } from '../../src/contract.ts';
@@ -261,5 +262,37 @@ describe('platform_api.billing_subscription_attach (0645)', () => {
         await c.query('delete from auth.organization where id = $1::uuid', [tenant]);
       });
     }
+  });
+});
+
+describe('platform_api.billing_subscription_ids (0648)', () => {
+  it("answers the Stripe ids of one tenant's rows, whatever their status, up to the limit", async () => {
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        const [t1, t2] = [await organization(c), await organization(c)];
+        const made: string[] = [];
+        for (const status of ['canceled', 'unpaid', 'active']) {
+          const sub = `sub_br_${uuid()}`;
+          await c.query(ATTACH, [subRow(t1, sub, status)]);
+          made.push(sub);
+        }
+        await c.query(ATTACH, [subRow(t2, `sub_br_${uuid()}`)]);
+        const ids = async (tenant: string | null, limit: number | null) =>
+          (
+            (await c.query(
+              'select platform_api.billing_subscription_ids($1::uuid, $2::int) as id',
+              [tenant, limit],
+            )) as { id: string }[]
+          ).map((r) => r.id);
+        expect((await ids(t1, 20)).sort()).toEqual(made.sort());
+        expect(await ids(t1, 2)).toEqual((await ids(t1, 20)).slice(0, 2));
+        for (const none of [0, -1, null]) expect(await ids(t1, none)).toEqual([]);
+        expect(await ids(null, 20)).toEqual([]);
+        expect(await ids(uuid(), 20)).toEqual([]);
+      } finally {
+        await c.query('rollback');
+      }
+    });
   });
 });

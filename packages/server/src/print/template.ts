@@ -3,8 +3,13 @@
 // are looked up only in the caller's resolved configuration (`access.config`), so a page the
 // caller's roles do not reach is absent; the root must be of the asked type with settings that
 // migrate through the definition of `@erp/print/blocks` and are valid. Anything else is null,
-// which callers answer `NOT_FOUND`.
+// which callers answer `NOT_FOUND`. The pages are those of `pagesAsStored` (step TS10AS15): the
+// caller's pages before configuration.md §5.9 took out what names a field hidden from the caller,
+// so such a field in a template is still blanked, or refused in strict mode (2.15); the template
+// itself is never sent to the browser from here. Its title is: `titleOfPage` reads it from the
+// pages of `config.resolved`, so no print answer names a page that answer does not (TS10AS18).
 import type { BlockNode, ResolvedConfig, ResolvedPage } from '@erp/config';
+import { pagesAsStored } from '@erp/config/server';
 import { emailDocument, pickText, printDocument } from '@erp/print/blocks';
 import type { DocumentSettings, EmailSettings } from '@erp/print/blocks/settings';
 import type { PrintDef } from '@erp/print/walk';
@@ -50,10 +55,19 @@ export function findTemplate<R extends TemplateRoot>(
   pageId: string,
   root: R,
 ): FoundTemplate<R> | null {
-  const page = config.pages.find((p) => p.id === pageId);
+  const page = pagesAsStored(config).find((p) => p.id === pageId);
   if (!page || page.root.type !== root) return null;
   const settings = settingsOf(DEFS[root], page.root);
   return settings === null ? null : { page, settings };
+}
+
+/**
+ * The title of page `pageId` in `lang`, as `config.resolved` gives it to the caller; empty for a
+ * page it does not give them (not theirs, or dropped because it names a hidden field in its title
+ * or elsewhere, configuration.md §5.9). Every title print answers or writes into a file is this one.
+ */
+export function titleOfPage(config: ResolvedConfig, pageId: string, lang: string): string {
+  return pickText(config.pages.find((p) => p.id === pageId)?.title, lang);
 }
 
 export interface TemplateItem {
@@ -63,7 +77,8 @@ export interface TemplateItem {
 
 /**
  * The print templates of the caller's configuration for records of `typeId`: pages whose root is
- * `print.document` with valid settings naming `typeId`, with the title in `lang`, by title.
+ * `print.document` with valid settings naming `typeId`, with the title in `lang` (`titleOfPage`),
+ * by title.
  */
 export function listTemplates(
   config: ResolvedConfig,
@@ -71,10 +86,10 @@ export function listTemplates(
   lang: string,
 ): TemplateItem[] {
   const items: TemplateItem[] = [];
-  for (const page of config.pages) {
+  for (const page of pagesAsStored(config)) {
     const found = findTemplate(config, page.id, 'print.document');
     if (!found || found.settings.typeId !== typeId) continue;
-    items.push({ pageId: page.id, title: pickText(page.title, lang) });
+    items.push({ pageId: page.id, title: titleOfPage(config, page.id, lang) });
   }
   const collator = collatorOf(lang);
   return items.sort((a, b) => collator.compare(a.title, b.title) || (a.pageId < b.pageId ? -1 : 1));

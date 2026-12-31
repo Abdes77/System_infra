@@ -14,6 +14,7 @@ import { commitVersion } from '@erp/config/server';
 import { type Actor, getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import type { RecordStore } from '@erp/records';
@@ -48,6 +49,12 @@ import {
   rows,
   unique,
 } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+});
 
 const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
 const roleId = (key: string): string => {
@@ -347,6 +354,44 @@ describe('a call that is not proven', () => {
     const beforeD = await snapshot(d);
     await expectUnauthorized(await post(d, messageEvent(d)));
     expect(await snapshot(d)).toEqual(beforeD);
+  }, 60_000);
+});
+
+describe('a refused tenant (TINB2S15a)', () => {
+  it("a shut tenant's account answers 401 like an unknown one and stages nothing; once paid, 204", async () => {
+    const e = await fresh();
+    const bad = await expectUnauthorized(
+      await post(e, messageEvent(e), { secret: `x-${e.secret}` }),
+    );
+    // Past due beyond the default 30 shut days: billing stage `shut`.
+    await platformApi('migrator').billing_set_past_due(
+      e.tenantId,
+      new Date(Date.now() - 60 * 24 * 60 * 60 * 1000),
+    );
+    const before = await snapshot(e);
+    const body = messageEvent(e);
+    const id = body.events[0]?.type === 'message' ? body.events[0].id : '';
+    expect(await expectUnauthorized(await post(e, body))).toEqual(bad);
+    expect(await snapshot(e)).toEqual(before);
+    expect(await stagedRows(e, id)).toEqual([]);
+
+    // The payment cleared: the same body is taken.
+    await platformApi('migrator').billing_set_past_due(e.tenantId, null);
+    expect((await post(e, body)).status).toBe(204);
+    expect(await stagedRows(e, id)).toHaveLength(1);
+  }, 60_000);
+
+  it("a closed tenant's account answers 401 and stages nothing", async () => {
+    const f = await fresh();
+    await withConn('migrator', 'platform', (c) =>
+      c.query("update platform.tenants set status = 'closed' where id = $1::uuid", [f.tenantId]),
+    );
+    const before = await snapshot(f);
+    const body = messageEvent(f);
+    const id = body.events[0]?.type === 'message' ? body.events[0].id : '';
+    await expectUnauthorized(await post(f, body));
+    expect(await snapshot(f)).toEqual(before);
+    expect(await stagedRows(f, id)).toEqual([]);
   }, 60_000);
 });
 

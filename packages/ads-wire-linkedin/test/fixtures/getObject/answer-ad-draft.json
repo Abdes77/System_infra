@@ -1,0 +1,45 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-creatives?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "The page: \"the review is absent (null) when the creative is in DRAFT state\", and \"fields that don't apply to the creative's ad format are omitted from the `metadata` object\".",
+  "ctx": {},
+  "input": {
+    "kind": "ad",
+    "id": "120000002",
+    "parentId": "140000001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "id": "urn:li:sponsoredCreative:120000002",
+      "name": "Text 2 [gh78]",
+      "campaign": "urn:li:sponsoredCampaign:140000001",
+      "intendedStatus": "DRAFT",
+      "servingHoldReasons": ["STOPPED", "CAMPAIGN_STOPPED"],
+      "metadata": {
+        "adFormat": "TEXT_AD"
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "kind": "ad",
+      "id": "120000002",
+      "name": "Text 2 [gh78]",
+      "sharedBudgetId": null,
+      "finalUrl": null,
+      "parentId": "140000001",
+      "status": "paused",
+      "review": "unknown",
+      "reviewReasons": [],
+      "dailyMinor": null,
+      "lifetimeMinor": null,
+      "endDay": null
+    }
+  }
+}

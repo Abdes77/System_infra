@@ -78,6 +78,24 @@ describe('replacer', () => {
     }
   });
 
+  it('one search used for many texts, in turn with another, gives what a fresh one gives', () => {
+    const [keys, others] = [
+      ['aab', 'ba', 'c.c'],
+      ['ab', 'bb', 'aaaa'],
+    ];
+    const [first, second] = [replacer(keys, named), replacer(others, named)];
+    // Every text of up to 6 of the letters; many end inside a key.
+    let texts = [''];
+    for (let length = 0; length < 6; length++) {
+      texts = ['', ...texts.flatMap((text) => ['a', 'b', 'c', '.'].map((c) => text + c))];
+    }
+    expect(texts).toHaveLength(5461);
+    for (const text of texts) {
+      expect(first(text)).toBe(replacer(keys, named)(text));
+      expect(second(text)).toBe(replacer(others, named)(text));
+    }
+  });
+
   it('takes time by the length of text and keys, not by their product', () => {
     // Against a megabyte of one letter, each of these keys fits for 2 000 letters at every
     // place before it fails: seconds per key for indexOf, split or a RegExp of alternatives.

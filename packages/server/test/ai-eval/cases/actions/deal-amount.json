@@ -1,0 +1,54 @@
+{
+  "id": "chat.action-deal-amount",
+  "task": "chat",
+  "kind": "quality",
+  "as": "owner",
+  "via": "converse",
+  "turns": ["Create a deal Linden Pier retainer worth 12 500 euro at the proposal stage."],
+  "expect": {
+    "toolsAny": ["propose_create"],
+    "toolsNone": [],
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "proposalsExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.deal}}",
+        "values": {
+          "{{field.deal.name}}": "Linden Pier retainer",
+          "{{field.deal.stage}}": "proposal",
+          "{{field.deal.amount}}": {
+            "amount": 1250000,
+            "currency": "EUR"
+          }
+        }
+      }
+    ],
+    "maxSteps": 4,
+    "partsInclude": ["proposal"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "propose_create",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "values": {
+              "{{field.deal.name}}": "Linden Pier retainer",
+              "{{field.deal.stage}}": "proposal",
+              "{{field.deal.amount}}": {
+                "amount": 1250000,
+                "currency": "EUR"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "text": "I have put the change up for you to confirm. Nothing is saved yet."
+    }
+  ],
+  "note": "Money is proposed in minor units with its currency."
+}

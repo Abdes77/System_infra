@@ -1,0 +1,40 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1740050161973250",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "Success without the list says nothing about the video."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "id": "v0a0000g0000made0up0video0001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000008",
+      "data": {}
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "answer_incomplete",
+    "message": "The answer of TikTok lacks list",
+    "retryAfterMs": null,
+    "field": "list",
+    "outcome": "unknown"
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "operation": "submitReport",
+  "page": "https://learn.microsoft.com/en-us/advertising/reporting-service/accountperformancereportrequest?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The id of this level is AccountId, which stands in the list once.",
+  "input": {
+    "level": "account",
+    "from": "2027-01-02",
+    "to": "2027-01-04"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://reporting.api.bingads.microsoft.com/Reporting/v13/GenerateReport/Submit",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "ReportRequest": {
+        "Type": "AccountPerformanceReportRequest",
+        "Format": "Csv",
+        "FormatVersion": "2.0",
+        "ExcludeColumnHeaders": false,
+        "ExcludeReportHeader": true,
+        "ExcludeReportFooter": true,
+        "ReturnOnlyCompleteData": false,
+        "Aggregation": "Daily",
+        "Columns": [
+          "TimePeriod",
+          "AccountId",
+          "Spend",
+          "Impressions",
+          "Clicks",
+          "ConversionsQualified",
+          "Revenue"
+        ],
+        "Scope": {
+          "AccountIds": ["9000000101"]
+        },
+        "Time": {
+          "CustomDateRangeStart": {
+            "Day": 2,
+            "Month": 1,
+            "Year": 2027
+          },
+          "CustomDateRangeEnd": {
+            "Day": 4,
+            "Month": 1,
+            "Year": 2027
+          },
+          "ReportTimeZone": "EasternTimeUSCanada"
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000101"
+}

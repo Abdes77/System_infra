@@ -8,11 +8,11 @@ parts 2, 3, 4 and 7.
 
 | Track | Holds | Needs | Steps | Migrations | Spec |
 | --- | --- | --- | ---: | --- | --- |
-| T10P | The print engine: package `@erp/print` (document model, HTML and e-mail builders, charts, barcodes, value formatting, spreadsheet writer, the print walk), the PDF renderer adapter, the renderer stand-in and its lock-down test | none | 11 | none | `autobuild/specs/T10P/SPEC.md` |
-| T10A | Print templates and PDFs made on the server: print blocks, preview, render job, stored outputs, e-mail templates, builder starters | T10P, T02A, T03, T04, T07A, T07B | 19 | tenant `1000` | `autobuild/specs/T10A/SPEC.md` |
-| T10B | Report pages: parameters, tables, pivot tables, charts, period comparison, lists; exports to PDF and spreadsheet as jobs; two-level totals in the store | T10A, T02B | 15 | none | `autobuild/specs/T10B/SPEC.md` |
-| T10C | Block `calendar` and default values in block `form` | none | 8 | none | `autobuild/specs/T10C/SPEC.md` |
-| T10D | CRM depth in `templates/crm`: quotes with lines and a print template, logged calls, meetings and e-mails, a calendar page, related records in the timeline | T10A, T10C, T07C, T07D | 12 | none | `autobuild/specs/T10D/SPEC.md` |
+| T10P | The print engine: package `@erp/print` (document model, HTML and e-mail builders, charts, barcodes, value formatting, spreadsheet writer, the print walk), the PDF renderer adapter, the renderer stand-in and its lock-down test | none | 11 | none | `autobuild/archive/T10P/SPEC.md` |
+| T10A | Print templates and PDFs made on the server: print blocks, preview, render job, stored outputs, e-mail templates, builder starters | T10P, T02A, T03, T04, T07A, T07B | 19 | tenant `1000` | `autobuild/archive/T10A/SPEC.md` |
+| T10B | Report pages: parameters, tables, pivot tables, charts, period comparison, lists; exports to PDF and spreadsheet as jobs; two-level totals in the store | T10A, T02B | 15 | none | `autobuild/archive/T10B/SPEC.md` |
+| T10C | Block `calendar` and default values in block `form` | none | 8 | none | `autobuild/archive/T10C/SPEC.md` |
+| T10D | CRM depth in `templates/crm`: quotes with lines and a print template, logged calls, meetings and e-mails, a calendar page, related records in the timeline | T10A, T10C, T07C, T07D | 12 | none | `autobuild/archive/T10D/SPEC.md` |
 
 No platform migration, no online step. Numbers `1001` to `1099` stay free for repairs.
 

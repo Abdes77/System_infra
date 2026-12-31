@@ -1,0 +1,225 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/asset_group",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The second stage, the same rows as ads; the asset group is the parent. Every review value: from `primaryStatus` and its reasons, which are all given. The address is the first one with the suffix put back on.",
+  "context": {},
+  "input": {
+    "kind": "ad",
+    "parentId": null,
+    "cursor": {
+      "$cursor": {
+        "stage": "asset_group",
+        "token": "0"
+      }
+    }
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00041"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/112",
+          "id": "112",
+          "campaignBudget": "customers/1234567890/campaignBudgets/778",
+          "advertisingChannelType": "PERFORMANCE_MAX"
+        },
+        "assetGroup": {
+          "resourceName": "customers/1234567890/assetGroups/333",
+          "id": "333",
+          "name": "Roofs",
+          "status": "ENABLED",
+          "primaryStatus": "ELIGIBLE",
+          "finalUrls": ["https://example.com/offer"],
+          "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/112",
+          "id": "112",
+          "campaignBudget": "customers/1234567890/campaignBudgets/778",
+          "advertisingChannelType": "PERFORMANCE_MAX"
+        },
+        "assetGroup": {
+          "resourceName": "customers/1234567890/assetGroups/334",
+          "id": "334",
+          "name": "Gutters",
+          "status": "ENABLED",
+          "primaryStatus": "NOT_ELIGIBLE",
+          "primaryStatusReasons": ["CAMPAIGN_PAUSED", "ASSET_GROUP_DISAPPROVED"],
+          "finalUrls": ["https://example.com/offer"],
+          "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/112",
+          "id": "112",
+          "campaignBudget": "customers/1234567890/campaignBudgets/778",
+          "advertisingChannelType": "PERFORMANCE_MAX"
+        },
+        "assetGroup": {
+          "resourceName": "customers/1234567890/assetGroups/335",
+          "id": "335",
+          "name": "Windows",
+          "status": "ENABLED",
+          "primaryStatus": "LIMITED",
+          "primaryStatusReasons": ["ASSET_GROUP_LIMITED"],
+          "finalUrls": ["https://example.com/offer"],
+          "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/112",
+          "id": "112",
+          "campaignBudget": "customers/1234567890/campaignBudgets/778",
+          "advertisingChannelType": "PERFORMANCE_MAX"
+        },
+        "assetGroup": {
+          "resourceName": "customers/1234567890/assetGroups/336",
+          "id": "336",
+          "name": "Doors",
+          "status": "ENABLED",
+          "primaryStatus": "PENDING",
+          "primaryStatusReasons": ["ASSET_GROUP_UNDER_REVIEW"],
+          "finalUrls": ["https://example.com/offer"],
+          "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/112",
+          "id": "112",
+          "campaignBudget": "customers/1234567890/campaignBudgets/778",
+          "advertisingChannelType": "PERFORMANCE_MAX"
+        },
+        "assetGroup": {
+          "resourceName": "customers/1234567890/assetGroups/337",
+          "id": "337",
+          "name": "Floors",
+          "status": "PAUSED",
+          "primaryStatus": "PAUSED",
+          "primaryStatusReasons": ["ASSET_GROUP_PAUSED"],
+          "finalUrls": ["https://example.com/offer"],
+          "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/112",
+          "id": "112",
+          "campaignBudget": "customers/1234567890/campaignBudgets/778",
+          "advertisingChannelType": "PERFORMANCE_MAX"
+        },
+        "assetGroup": {
+          "resourceName": "customers/1234567890/assetGroups/338",
+          "id": "338",
+          "name": "Walls",
+          "status": "UNKNOWN",
+          "primaryStatus": "UNKNOWN",
+          "finalUrls": ["https://example.com/offer"],
+          "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        }
+      }
+    ],
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,assetGroup.id,assetGroup.name,assetGroup.status,assetGroup.primaryStatus,assetGroup.primaryStatusReasons,assetGroup.finalUrls,assetGroup.finalUrlSuffix"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad",
+          "id": "g333~ad",
+          "parentId": "g333",
+          "name": "Roofs",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://example.com/offer?utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        },
+        {
+          "kind": "ad",
+          "id": "g334~ad",
+          "parentId": "g334",
+          "name": "Gutters",
+          "status": "active",
+          "review": "rejected",
+          "reviewReasons": ["CAMPAIGN_PAUSED", "ASSET_GROUP_DISAPPROVED"],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://example.com/offer?utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        },
+        {
+          "kind": "ad",
+          "id": "g335~ad",
+          "parentId": "g335",
+          "name": "Windows",
+          "status": "active",
+          "review": "limited",
+          "reviewReasons": ["ASSET_GROUP_LIMITED"],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://example.com/offer?utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        },
+        {
+          "kind": "ad",
+          "id": "g336~ad",
+          "parentId": "g336",
+          "name": "Doors",
+          "status": "active",
+          "review": "pending",
+          "reviewReasons": ["ASSET_GROUP_UNDER_REVIEW"],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://example.com/offer?utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        },
+        {
+          "kind": "ad",
+          "id": "g337~ad",
+          "parentId": "g337",
+          "name": "Floors",
+          "status": "paused",
+          "review": "unknown",
+          "reviewReasons": ["ASSET_GROUP_PAUSED"],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://example.com/offer?utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        },
+        {
+          "kind": "ad",
+          "id": "g338~ad",
+          "parentId": "g338",
+          "name": "Walls",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://example.com/offer?utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

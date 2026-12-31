@@ -1,5 +1,5 @@
 // The sidebar of the admin app against a fake staff session: Tenants, Templates, Upgrades, Email
-// (track T09C) and Connectors (track T08A) are always there; Operations needs `jobs.read`, Service credits `credits.read` and Staff
+// (track T09C) and Connectors (track T08A) are always there; Personal changes (track TUP5) needs `jobs.manage`, Operations `jobs.read`, Service credits `credits.read` and Staff
 // `staff.manage`. Staff roles are rows that staff edit (track T12A), so a role can hold any mix of
 // these, also none: an entry whose page would only answer "not allowed" is not offered.
 import { readFileSync } from 'node:fs';
@@ -82,6 +82,17 @@ afterEach(() => {
 });
 
 const ALWAYS = ['/tenants', '/templates', '/upgrades', '/email', '/connectors'];
+/** The entries that `tenants.read` adds. */
+const READER = ['/plans', '/billing-policies', '/trials', '/setting-presets', '/design'];
+/** The same with `usage.read`: Limits stands before Design. */
+const READER_WITH_LIMITS = [
+  '/plans',
+  '/billing-policies',
+  '/trials',
+  '/limits',
+  '/setting-presets',
+  '/design',
+];
 
 /** The permission a procedure of the staff contract names. */
 const permissionOf = (path: string): string | undefined =>
@@ -93,27 +104,70 @@ const permissionOf = (path: string): string | undefined =>
 
 describe('the sidebar of the admin app', () => {
   it('offers neither Operations, Service credits nor Staff to a role that holds none of the three', async () => {
-    expect(await entries(['tenants.read', 'usage.read'])).toEqual([...ALWAYS, '/plans', '/design']);
+    expect(await entries(['tenants.read', 'usage.read'])).toEqual([
+      ...ALWAYS,
+      ...READER_WITH_LIMITS,
+    ]);
   });
 
-  it('offers Plans and Design to a role that holds tenants.read (the permission of plans.list and design.platformGet)', async () => {
-    expect(await entries(['tenants.read'])).toEqual([...ALWAYS, '/plans', '/design']);
+  it('offers Plans, Billing policies, Trials and Design to a role that holds tenants.read (the permission of plans.list, billingPolicies.list and design.platformGet)', async () => {
+    expect(await entries(['tenants.read'])).toEqual([...ALWAYS, ...READER]);
+    expect(permissionOf('billingPolicies.list')).toBe('tenants.read');
   });
 
-  it('does not offer Plans or Design to a role without tenants.read', async () => {
-    expect(await entries(['usage.read'])).toEqual(ALWAYS);
+  it('does not offer Plans, Billing policies, Trials or Design to a role without tenants.read', async () => {
+    expect(await entries(['usage.read'])).toEqual([...ALWAYS, '/limits']);
   });
 
   it.each([
+    ['usage.read', '/limits'],
     ['jobs.read', '/operations'],
     ['credits.read', '/credits'],
+    ['automations.read', '/automations'],
     ['staff.manage', '/staff'],
   ])('offers the entry of %s, and only that one, to a role that holds it', async (name, href) => {
     expect(await entries([name])).toEqual([...ALWAYS, href]);
   });
 
+  it('offers our catalogue of businesses, then Money, both and nothing else, to a role that holds advertising.read', async () => {
+    expect(await entries(['advertising.read'])).toEqual([...ALWAYS, '/catalogue', '/money']);
+  });
+
   it('does not take the manage names for the read names', async () => {
-    expect(await entries(['jobs.manage', 'credits.manage'])).toEqual(ALWAYS);
+    // `jobs.manage` is the permission of an entry of its own (track TUP5), and of no other.
+    expect(await entries(['jobs.manage', 'credits.manage'])).toEqual([
+      ...ALWAYS,
+      '/personal-switch',
+    ]);
+  });
+
+  it('offers Personal changes to a role that holds jobs.manage, after Design and before Operations', async () => {
+    expect(await entries(['tenants.read', 'jobs.read', 'jobs.manage'])).toEqual([
+      ...ALWAYS,
+      '/plans',
+      '/billing-policies',
+      '/trials',
+      '/setting-presets',
+      '/design',
+      '/personal-switch',
+      '/operations',
+    ]);
+    const link = host.querySelector('[data-slot="sidebar"] a[href="/personal-switch"]');
+    expect(link?.textContent).toBe('Personal changes');
+    // Both procedures of its page name that permission.
+    expect(permissionOf('personalSwitch.get')).toBe('jobs.manage');
+    expect(permissionOf('personalSwitch.set')).toBe('jobs.manage');
+  });
+
+  it('does not offer Personal changes to a role that holds every permission but jobs.manage', async () => {
+    const all = contractToJson(adminContract).procedures.flatMap(
+      (p) => (p.meta as { permission?: string } | undefined)?.permission ?? [],
+    );
+    expect(all).toContain('jobs.manage');
+    const others = [...new Set(all)].filter((name) => name !== 'jobs.manage');
+    const offered = await entries(others, 'owner');
+    expect(offered).toContain('/operations');
+    expect(offered).not.toContain('/personal-switch');
   });
 
   it('offers all eight, in order, to a role that holds the three', async () => {
@@ -140,6 +194,19 @@ describe('the sidebar of the admin app', () => {
   it('offers Email without a condition because its page needs the permission of staff.me', () => {
     expect(permissionOf('emailOps.domains')).toBe(permissionOf('staff.me'));
     expect(permissionOf('emailOps.paused')).toBe(permissionOf('staff.me'));
+  });
+
+  it('labels Billing policies from the catalog', async () => {
+    await entries(['tenants.read']);
+    const link = host.querySelector('[data-slot="sidebar"] a[href="/billing-policies"]');
+    expect(link?.textContent).toBe('Billing policies');
+  });
+
+  it('labels Limits from the catalog; its permission is that of limits.report', async () => {
+    await entries(['usage.read']);
+    const link = host.querySelector('[data-slot="sidebar"] a[href="/limits"]');
+    expect(link?.textContent).toBe('Limits');
+    expect(permissionOf('limits.report')).toBe('usage.read');
   });
 
   it('labels the three entries from the catalog', async () => {

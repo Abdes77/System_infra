@@ -22,12 +22,18 @@ export const SEND_ERROR_CODES = [
   'channel_disabled',
   /** The channel stayed `paused` longer than a message waits (`PAUSED_GIVE_UP_HOURS`). */
   'channel_paused',
+  /** The channel stayed `unverified` that long: its mailbox was not proven (TINB2S16). */
+  'channel_unverified',
   /** The channel's secrets do not open (a box sealed for other settings, keys missing). */
   'secrets_unavailable',
   /** The message record or its conversation is gone (a member deleted it). */
   'message_gone',
   /** The message has no text to send. */
   'empty',
+  /** The messaging window does not allow the part now (TINB2S07, `window.ts`). */
+  'inbox_window_closed',
+  /** The record's template fields cannot be read back (TINB2S07). */
+  'template_invalid',
   /** A thrown error of a channel, or a failure without a usable code. */
   'send_failed',
 ] as const;

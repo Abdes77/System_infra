@@ -1,0 +1,104 @@
+{
+  "page": "https://support.google.com/google-ads/answer/6386790",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Still allowed: exactly 90 days ago, exactly now, a key of 100 characters, a click id of 200. That Google takes such a long key is on no page (research, section 7).",
+  "context": {},
+  "input": {
+    "conversionId": "888",
+    "results": [
+      {
+        "key": "result-0001",
+        "kind": "qualified",
+        "at": "2026-09-22T15:00:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "gclid": "ExampleGclid-result-0001"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "unknown"
+      },
+      {
+        "key": "result-0002",
+        "kind": "qualified",
+        "at": "2026-12-21T15:00:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "gclid": "ExampleGclid-result-0002"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "unknown"
+      },
+      {
+        "key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+        "kind": "qualified",
+        "at": "2026-12-20T09:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "gclid": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "unknown"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://datamanager.googleapis.com/v1/events:ingest",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "destinations": [
+        {
+          "operatingAccount": {
+            "accountType": "GOOGLE_ADS",
+            "accountId": "1234567890"
+          },
+          "loginAccount": {
+            "accountType": "GOOGLE_ADS",
+            "accountId": "9876543210"
+          },
+          "productDestinationId": "888"
+        }
+      ],
+      "encoding": "HEX",
+      "events": [
+        {
+          "transactionId": "result-0001",
+          "eventTimestamp": "2026-09-22T15:00:00.000Z",
+          "eventSource": "WEB",
+          "adIdentifiers": {
+            "gclid": "ExampleGclid-result-0001"
+          }
+        },
+        {
+          "transactionId": "result-0002",
+          "eventTimestamp": "2026-12-21T15:00:00.000Z",
+          "eventSource": "WEB",
+          "adIdentifiers": {
+            "gclid": "ExampleGclid-result-0002"
+          }
+        },
+        {
+          "transactionId": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+          "eventTimestamp": "2026-12-20T09:30:00.000Z",
+          "eventSource": "WEB",
+          "adIdentifiers": {
+            "gclid": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -2,9 +2,14 @@
 // what boot.ts confirmed into a `DeviceBoot` (`hydrate`, `drawn`, writing with persist.ts,
 // `attach`, `follow`, `wipe`). It is loaded only once a profile exists, while `device.open` is on
 // its way (boot.ts `loadLive`), so that it stays out of the shell's first load (K6; T13AS10).
+// A start without a connection (`parts.offline`, docs/design/part-21.md 2.15) is the same boot, whose
+// last screen nothing re-checked: its rows count as answers of this device, so a closed window
+// hides them and the next boot the server confirmed replaces them all.
 import type { RecordRow } from '@erp/records/model';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import { isWithheld, noteLocalAnswer } from '../data/cache.ts';
 import { ME_KEY } from '../data/keys.ts';
+import type { OfflineRuntime } from '../offline-app/runtime.ts';
 import {
   BOOT_DEADLINE_MS,
   BOOT_HYDRATE_MS,
@@ -59,8 +64,29 @@ const featuresOf = (me: DeviceMe): string =>
 const currentPath = (): string | null =>
   typeof location === 'undefined' ? null : location.pathname + location.search;
 
+/** Offline use whose window is closed: `isWithheld` by it names every query this device answered. */
+const CLOSED = { source: { open: () => false } } as OfflineRuntime;
+
+/**
+ * Takes every query out of `client` whose data this device answered, or that the server refused.
+ * The components that read one keep nothing of it (no placeholder either). Returns the function
+ * that gives them the query `client` holds then, which is read from the server at once.
+ */
+function takeDeviceAnswers(client: QueryClient): () => void {
+  const cache = client.getQueryCache();
+  const taken = cache.getAll().filter((query) => isWithheld(query, CLOSED));
+  const observers = taken.flatMap((query) => query.observers);
+  for (const query of taken) {
+    query.reset();
+    cache.remove(query);
+  }
+  return () => {
+    for (const observer of observers) observer.setOptions(observer.options);
+  };
+}
+
 export function makeBoot(parts: BootParts): DeviceBoot {
-  const { answer, store, sent } = parts;
+  const { answer, store, sent, offline } = parts;
   const me = answer.me;
   const types = new Map(answer.types.map((t) => [t.typeId, t]));
   const same = new Set<string>();
@@ -92,6 +118,19 @@ export function makeBoot(parts: BootParts): DeviceBoot {
     return held;
   };
 
+  /**
+   * Whether an offline start may put anything into `client` now: only inside the window, only while
+   * no `me` followed since says otherwise, and never over a `me` of somebody else or of other
+   * versions, which can only be the server's newer word.
+   */
+  const mayShow = (client: QueryClient): boolean => {
+    if (!offline?.open()) return false;
+    if (!sameVersions(versionsOf(me), followed) || featuresOf(me) !== features) return false;
+    if (client.getQueryData(ME_KEY) === undefined) return true;
+    const held = currentMe(client);
+    return held !== null && sameVersions(versionsOf(held), versionsOf(me));
+  };
+
   /** True for a key of a list, record or labels of this tenant and the entry's type. */
   const isRecordsKey = (key: QueryKey, typeId: string | null) =>
     key.length === 5 &&
@@ -103,23 +142,27 @@ export function makeBoot(parts: BootParts): DeviceBoot {
   /**
    * What `entry` shows once checked, or undefined when it shows nothing: a row is kept only when
    * its id came back `same` and its own entry holds it at the version the index carried; an id
-   * that came back `changed` takes the returned row; every other row goes.
+   * that came back `changed` takes the returned row; every other row goes. An offline start has no
+   * answer to check by: a row is shown as it was stored.
    */
   const checked = (entry: LoadedEntry): unknown | undefined => {
     const typeId = entry.typeId;
     if (typeId === null || !underVersions(entry, me)) return undefined;
     if (!isRecordsKey(entry.queryKey, typeId) || entry.queryKey[3] !== entry.kind) return undefined;
-    const type = types.get(typeId);
-    if (!type || type.digest !== entry.digest) return undefined;
+    if (!offline) {
+      const type = types.get(typeId);
+      if (!type || type.digest !== entry.digest) return undefined;
+    }
     const held = new Map<string, number>();
     for (const item of entry.items) if (item.t === typeId) held.set(item.i, item.v);
     // An id that came back changed is shown only as the returned row (a label of it is not).
     const kept = (id: string, version: number | undefined) =>
       version !== undefined &&
       held.get(id) === version &&
-      same.has(idOf(typeId, id)) &&
-      !changed.has(idOf(typeId, id)) &&
-      sent.get(idOf(typeId, id)) === version;
+      (offline !== undefined ||
+        (same.has(idOf(typeId, id)) &&
+          !changed.has(idOf(typeId, id)) &&
+          sent.get(idOf(typeId, id)) === version));
     const take = (row: unknown): unknown | undefined => {
       if (!isRow(row)) return undefined;
       const fresh = changed.get(idOf(typeId, row.id));
@@ -182,17 +225,19 @@ export function makeBoot(parts: BootParts): DeviceBoot {
         continue;
       }
       // Marked with the time it was stored, so a visible query is read again at once; a time
-      // ahead of this clock (it was set back since) counts as now.
-      const storedAt = Date.parse(entry.storedAt);
+      // ahead of this clock (it was set back since) counts as now. Without a connection there is
+      // nothing to read it again from: it counts as read now.
+      const storedAt = offline ? Date.now() : Date.parse(entry.storedAt);
       const updatedAt = Number.isFinite(storedAt) ? Math.min(storedAt, Date.now()) : 0;
       client.setQueryData(entry.queryKey, data, { updatedAt });
-      const hash = client
-        .getQueryCache()
-        .find({ queryKey: entry.queryKey, exact: true })?.queryHash;
-      if (hash) set.add(hash);
+      const query = client.getQueryCache().find({ queryKey: entry.queryKey, exact: true });
+      if (!query) continue;
+      set.add(query.queryHash);
+      if (offline) noteLocalAnswer(query, undefined, true);
     }
-    // An entry that shows nothing would only be sent and dropped again at the next start.
-    if (gone.length > 0) void store.drop(gone).catch(() => undefined);
+    // An entry that shows nothing would only be sent and dropped again at the next start. An
+    // offline start deletes nothing: the server has not spoken.
+    if (!offline && gone.length > 0) void store.drop(gone).catch(() => undefined);
     return set;
   };
 
@@ -218,6 +263,13 @@ export function makeBoot(parts: BootParts): DeviceBoot {
       drawnDone();
     });
     void drawnOnce.then(unsubscribe);
+  };
+
+  /** Sets `me`; an offline start leaves one the client already holds (`mayShow`) as it is. */
+  const setMe = (client: QueryClient, updatedAt: number) => {
+    if (offline && client.getQueryData(ME_KEY) !== undefined) return;
+    client.setQueryData(ME_KEY, me, { updatedAt });
+    client.setQueryDefaults(ME_KEY, { staleTime: ME_FRESH_MS });
   };
 
   const rules = (client: QueryClient): PersistRules => ({
@@ -350,19 +402,28 @@ export function makeBoot(parts: BootParts): DeviceBoot {
     hydrate(client) {
       if (wiped || hydrated.has(client)) return;
       hydrated.add(client);
+      if (offline && !mayShow(client)) {
+        drawnDone();
+        return;
+      }
       // Confirmed for the start only: a client made later would be shown rows (and a `me`) that
       // nothing has checked since, perhaps to another user of this tenant.
       if (expired()) {
         screen = [];
+        // Without a connection a later client has nobody else to ask who the user is; its reads ask
+        // this device themselves.
+        if (offline) setMe(client, Date.now());
         drawnDone();
         return;
       }
+      // What an offline start showed goes first: only what this answer confirmed comes back.
+      const reread = offline ? null : takeDeviceAnswers(client);
       // The `me` of the answer counts as fresh for `ME_FRESH_MS` from the moment it was confirmed
       // (a client made later does not get that time again): it is read again at the client's
       // next poll, not by each component that mounts before the first screen is drawn.
-      client.setQueryData(ME_KEY, me, { updatedAt: confirmedAt });
-      client.setQueryDefaults(ME_KEY, { staleTime: ME_FRESH_MS });
+      setMe(client, offline ? Date.now() : confirmedAt);
       watchDrawn(client, apply(client, screen));
+      reread?.();
       if (!parts.rest) return;
       whenIdle(() => {
         if (wiped || expired()) return;

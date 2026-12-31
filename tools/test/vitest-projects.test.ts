@@ -1,26 +1,34 @@
 // Every package's tests run in exactly one Vitest project: the listed server-side packages on the
 // node side, every other package (also one added later) and the apps in `browser`. The node side
-// is two projects with the same environment and setup: `node-isolated` for the files that need a
+// is three projects with the same environment and setup: `node-isolated` for the files that need a
 // fresh module context (they mock modules, stub env or globals, write process.env, change the
 // working directory, fake timers, spy, change module state, add process listeners, read module
-// state another file changes, or belong to the isolation and permission suites), `node` for the
-// rest, which share their worker's modules.
+// state another file changes, or belong to the isolation, permission and security suites), `node` for the
+// rest, which share their worker's modules; `node-fresh` for those of the rest that share only the
+// worker and start and end with fresh modules. The browser side is two projects the same way:
+// `browser-isolated` for the files that need a page or modules of their own, `browser` for the rest.
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join, matchesGlob } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import config, {
   ALONE_FILES,
+  browserIsolationReasons,
+  browserTestFiles,
+  FRESH_MODULE_REASONS,
+  factsKept,
   globMatches,
   ISOLATION_PATTERNS,
   KEEP_ISOLATED_FILES,
   literalGlob,
   MODULE_STATE_FILES,
+  MODULE_STATE_SEAMS,
   nodeIsolationReasons,
   nodeTestFiles,
   nodeUndoneReasons,
   SlowFirstSequencer,
   scanTopLevel,
+  startsFresh,
   UNDOABLE_REASONS,
   workersFor,
 } from '../../vitest.config.ts';
@@ -41,7 +49,14 @@ const projects = (config as { test: { projects: Project[] } }).test.projects;
 const maxWorkers = (config as { test: { maxWorkers?: number } }).test.maxWorkers;
 const project = (name: string) => projects.find((p) => p.test.name === name)?.test;
 
+const known = new Map<string, string[]>();
+/** The projects that collect `file`; asked again for the same file by several cases. */
 function projectsOf(file: string): string[] {
+  const names = known.get(file) ?? matchingProjects(file);
+  known.set(file, names);
+  return [...names];
+}
+function matchingProjects(file: string): string[] {
   return projects
     .filter(
       ({ test }) =>
@@ -74,19 +89,29 @@ describe('vitest projects', () => {
     });
   }
 
-  it('runs one worker per CPU but one, under `pnpm test:split` too', () => {
+  it('runs the workers of `workersFor`, under `pnpm test:split` too', () => {
     // This file runs in `pnpm test` (ERP_TEST_ENV unset) and in `pnpm test:split`
     // (ERP_TEST_ENV=split), so the case pins the worker count of both runs (TVSP close).
     expect(maxWorkers).toBe(workersFor(availableParallelism()));
     expect(project('node-alone')?.maxWorkers).toBe(1);
   });
 
-  it('leaves one CPU to PostgreSQL: one worker on one or two CPUs, three on four', () => {
-    expect(workersFor(1)).toBe(1);
-    expect(workersFor(2)).toBe(1);
-    expect(workersFor(3)).toBe(2);
-    expect(workersFor(4)).toBe(3);
-    expect(workersFor(8)).toBe(7);
+  it('leaves half of the CPUs to PostgreSQL on GitHub: one worker on up to three CPUs, two on four', () => {
+    expect([1, 2, 3, 4, 8].map((cpus) => workersFor(cpus, true))).toEqual([1, 1, 1, 2, 4]);
+  });
+
+  it("leaves one CPU to PostgreSQL on a session's machine: three workers on four CPUs", () => {
+    expect([1, 2, 3, 4, 8].map((cpus) => workersFor(cpus, false))).toEqual([1, 1, 2, 3, 7]);
+    // `CI` alone is not GitHub: the gates of autobuild/ab.mjs set it.
+    try {
+      vi.stubEnv('CI', 'true');
+      vi.stubEnv('GITHUB_ACTIONS', '');
+      expect(workersFor(4)).toBe(3);
+      vi.stubEnv('GITHUB_ACTIONS', 'true');
+      expect(workersFor(4)).toBe(2);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('runs tools tests in node and app tests in browser', () => {
@@ -98,10 +123,11 @@ describe('vitest projects', () => {
 describe('the node side: shared and isolated files', () => {
   const files = nodeTestFiles();
 
-  it('finds the node test files, without the slow ones', () => {
+  it('finds the node test files, without the slow ones and the standby ones', () => {
     expect(files.length).toBeGreaterThan(500);
     expect(files).toContain('tools/test/vitest-projects.test.ts');
     expect(files.some((f) => f.endsWith('.slow.test.ts'))).toBe(false);
+    expect(files.some((f) => f.endsWith('.replica.test.ts'))).toBe(false);
   });
 
   it('runs every node test file in exactly one node project: isolated exactly when it needs it', () => {
@@ -109,7 +135,13 @@ describe('the node side: shared and isolated files', () => {
     for (const file of files) {
       const reasons = nodeIsolationReasons(file);
       const want = [
-        file in ALONE_FILES ? 'node-alone' : reasons.length > 0 ? 'node-isolated' : 'node',
+        file in ALONE_FILES
+          ? 'node-alone'
+          : reasons.length > 0
+            ? 'node-isolated'
+            : startsFresh(file)
+              ? 'node-fresh'
+              : 'node',
       ];
       const got = projectsOf(file);
       if (JSON.stringify(got) !== JSON.stringify(want))
@@ -145,13 +177,14 @@ describe('the node side: shared and isolated files', () => {
     ]) {
       expect(reasons, why).toContain(why);
     }
-    const shared = files.filter((f) => projectsOf(f)[0] === 'node');
+    const shared = files.filter((f) => ['node', 'node-fresh'].includes(projectsOf(f)[0] as string));
     expect(shared.length).toBeGreaterThan(100);
     for (const file of shared) {
       const text = readFileSync(file, 'utf8');
-      const hooks = scanTopLevel(text)?.afterHooks.join('\n') ?? '';
-      for (const [why, re] of Object.entries(ISOLATION_PATTERNS)) {
-        if (!re.test(text)) continue;
+      const shown = Object.entries(ISOLATION_PATTERNS).filter(([, re]) => re.test(text));
+      // Reading the hooks takes the longest; most files show no pattern and need none.
+      const hooks = shown.length > 0 ? (scanTopLevel(text)?.afterHooks.join('\n') ?? '') : '';
+      for (const [why] of shown) {
         // only a reason the file undoes itself (TVSPS05a), with each of its causes undone in a
         // top-level after hook of the file; every other reason never in a shared file
         expect(nodeUndoneReasons(file), `${file}: ${why}`).toContain(why);
@@ -187,6 +220,7 @@ describe('the node side: shared and isolated files', () => {
       'setStepRuntime(null);',
       "setDbRole('client');",
       'setEgressForTests(fake);',
+      'setFakeWire(fake);',
       "defineConnector({ key: 'x' });",
       'configureJobs({});',
     ]) {
@@ -244,9 +278,10 @@ describe('the node side: shared and isolated files', () => {
     const alone = project('node-alone');
     const shared = project('node');
     expect(Object.keys(ALONE_FILES)).toContain('packages/db/test/contract/sql-isolation.test.ts');
-    expect(Object.keys(ALONE_FILES)).toContain(
-      'packages/records/test/scope-index-review/implies.test.ts',
-    );
+    // TVSP2S03 removed the cost that brought it near its 5 s limit: it runs beside the others again
+    expect(projectsOf('packages/records/test/scope-index-review/implies.test.ts')).toEqual([
+      'node-fresh',
+    ]);
     expect(Object.keys(ALONE_FILES)).toContain('packages/jobs/test/tenant-drain.test.ts');
     for (const file of Object.keys(ALONE_FILES)) {
       expect(files, file).toContain(file);
@@ -262,7 +297,13 @@ describe('the node side: shared and isolated files', () => {
   });
 
   it('gives both node projects the same environment and setup; only `node` shares modules', () => {
+    // `node-fresh` shares the worker too, but every file of it has modules of its own
     const shared = project('node');
+    const fresh = project('node-fresh');
+    expect(fresh?.environment).toBe(shared?.environment);
+    expect(fresh?.env).toEqual(shared?.env);
+    expect(fresh?.globalSetup).toEqual(shared?.globalSetup);
+    expect(fresh?.isolate).toBe(false);
     const isolated = project('node-isolated');
     expect(shared && isolated).toBeTruthy();
     expect(isolated?.environment).toBe(shared?.environment);
@@ -287,8 +328,69 @@ describe('the node side: shared and isolated files', () => {
       ['packages/db/test/a.test.ts', 'packages/*/test/a.test.ts'],
       ['tools/a.test.ts', 'packages/**'],
       ['a/b[1].test.ts', 'a/b[[]1[]].test.ts'],
+      // the plain beginning of a pattern, compared before the pattern is compiled
+      ['packages/db-x/test/a.test.ts', 'packages/db/**'],
+      ['packages/db', 'packages/db/**'],
+      ['packages/server-admin/test/a.test.ts', 'packages/server*/**/*.test.{ts,tsx}'],
+      ['packages/server/a.test.ts', 'packages/server*/**/*.test.{ts,tsx}'],
+      ['tools/a.test.ts', '{packages,tools}/**'],
+      ['tools/a.test.ts', 'packages/../tools/*.test.ts'],
+      ['tools/a.test.ts', '**/*.test.ts'],
     ] as const) {
       expect(globMatches(file, glob), `${file} ${glob}`).toBe(matchesGlob(file, glob));
+    }
+  });
+});
+
+describe('the browser side: shared and isolated files', () => {
+  const files = browserTestFiles();
+
+  it('runs every browser test file in exactly one browser project: isolated exactly when it needs it', () => {
+    expect(files.length).toBeGreaterThan(300);
+    expect(files).toContain('packages/tax/test/calc.test.ts');
+    const node = new Set(nodeTestFiles());
+    expect(files.some((f) => node.has(f))).toBe(false);
+    const wrong: { file: string; projects: string[]; reasons: string[] }[] = [];
+    for (const file of files) {
+      const reasons = browserIsolationReasons(file);
+      const got = projectsOf(file);
+      const want = [reasons.length > 0 ? 'browser-isolated' : 'browser'];
+      if (JSON.stringify(got) !== JSON.stringify(want))
+        wrong.push({ file, projects: got, reasons });
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('collects every test file of the repository on one side, but for the slow and the pending ones', () => {
+    const sides = [...nodeTestFiles(), ...files];
+    expect(new Set(sides).size).toBe(sides.length);
+    for (const file of sides) expect(projectsOf(file), file).toHaveLength(1);
+  });
+
+  it('gives both browser projects the same environment, and no database setup; only `browser` shares', () => {
+    const shared = project('browser');
+    const isolated = project('browser-isolated');
+    expect(shared?.environment).toBe('happy-dom');
+    expect(isolated?.environment).toBe('happy-dom');
+    expect(isolated?.env).toEqual(shared?.env);
+    expect(shared?.globalSetup).toBeUndefined();
+    expect(isolated?.globalSetup).toBeUndefined();
+    expect(shared?.isolate).toBe(false);
+    expect(isolated?.isolate).not.toBe(false);
+  });
+
+  it('gives a file that renders, uses the page, mocks or writes a global a page of its own', () => {
+    const reasons = new Set(files.flatMap((f) => browserIsolationReasons(f)));
+    for (const why of ['uses the page', 'mocks modules', 'writes a global']) {
+      expect(reasons, why).toContain(why);
+    }
+    for (const file of files.filter((f) => projectsOf(f)[0] === 'browser')) {
+      const text = readFileSync(file, 'utf8');
+      expect(/\bvi\s*\.\s*mock\b/.test(text), file).toBe(false);
+      // A file that asks for the environment `node` has no page: there the names of the page's
+      // libraries can only be text it checks (packages/site/test/imports.test.ts).
+      if (/@vitest-environment\s+node\b/.test(text)) continue;
+      expect(/@testing-library|react-dom\/client/.test(text), file).toBe(false);
     }
   });
 });
@@ -427,15 +529,267 @@ describe('a file that undoes what it changes', () => {
     expect(user('uses-top.ts', 'helper-top.ts', true)).toEqual(['stubs env or globals']);
     // a helper's own hook runs only for the first file of a shared worker that imports it
     expect(user('uses-helper-hook.ts', 'helper-undoes.ts', false)).toEqual([
+      'a helper registers cases or hooks when it loads',
       'stubs env or globals',
     ]);
   });
 
-  it('moves no file of the isolation and permission suites, whatever it undoes', () => {
-    for (const f of nodeTestFiles().filter((x) =>
-      /^(packages\/server\/test\/(isolation|permissions)\/|packages\/permissions\/test\/)/.test(x),
-    )) {
+  it('keeps nothing for the next load of a file whose helper is not written yet', () => {
+    const user = (name: string, helper: string) =>
+      file(name, `${head}import { use } from './${helper}';\nit('y', () => { use(); });\n`);
+    const early = user('early.ts', 'written-later.ts');
+    expect(nodeIsolationReasons(early)).toEqual([]);
+    expect(factsKept(early)).toBe(false);
+    file(
+      'written-later.ts',
+      "import { vi } from 'vitest';\nexport function use(): void {\n  vi.stubEnv('A', '1');\n}\n",
+    );
+    // The helper is there: found through it, and kept.
+    const late = user('late.ts', 'written-later.ts');
+    expect(nodeIsolationReasons(late)).toEqual(['stubs env or globals']);
+    expect(factsKept(late)).toBe(true);
+    // the text of an import in a string or a comment waits for no file
+    const told = "// import './never.ts';\nconst text = \"import './never.ts'\";\n";
+    expect(factsKept(file('told.ts', `${head}${told}it(text, () => {});\n`))).toBe(true);
+  });
+
+  it('takes each seam of module state by what it does: a reset, no state, or the calls that undo it', () => {
+    const reasonsOf = (name: string, text: string) => nodeIsolationReasons(file(name, text));
+    const why = ['changes module state'];
+    // a reset leaves nothing, and a name that only looks like a seam changes nothing
+    expect(reasonsOf('seam-reset.ts', `${head}it('y', () => { resetLoaderCaches(); });\n`)).toEqual(
+      [],
+    );
+    expect(
+      reasonsOf('seam-none.ts', `${head}it('y', async () => { await provisionForTest('x'); });\n`),
+    ).toEqual([]);
+    // undone by its own undo at the top level, by nothing else
+    const egress = "it('y', () => { setEgressForTests(fake); });\n";
+    expect(reasonsOf('seam-kept.ts', `${head}${egress}`)).toEqual(why);
+    expect(
+      reasonsOf('seam-undone.ts', `${head}afterAll(() => setEgressForTests(null));\n${egress}`),
+    ).toEqual([]);
+    expect(
+      reasonsOf('seam-other.ts', `${head}afterAll(() => setEgressForTests(other));\n${egress}`),
+    ).toEqual(why);
+    // registerServerJobs also sets options that resetJobs leaves: both calls are needed
+    const jobs = "it('y', () => { registerServerJobs(); });\n";
+    expect(reasonsOf('jobs-half.ts', `${head}afterAll(() => resetJobs());\n${jobs}`)).toEqual(why);
+    expect(
+      reasonsOf(
+        'jobs-undone.ts',
+        `${head}afterAll(() => {\n  resetJobs();\n  configureJobs({});\n});\n${jobs}`,
+      ),
+    ).toEqual([]);
+    // one seam undone does not cover another, nor a seam that is not listed
+    expect(
+      reasonsOf(
+        'seam-unlisted.ts',
+        `${head}afterAll(() => setEgressForTests(null));\n${egress}it('z', () => { registerUnheardOf(); });\n`,
+      ),
+    ).toEqual(why);
+    // a helper's top level counts, the text of its comments does not
+    file('seam-helper-top.ts', 'setEgressForTests(fake);\nexport const x = 1;\n');
+    file('seam-helper-note.ts', '// calls setEgressForTests(fake)\nexport const x = 1;\n');
+    for (const [helper, want] of [
+      ['seam-helper-top.ts', why],
+      ['seam-helper-note.ts', []],
+    ] as const) {
+      expect(
+        reasonsOf(
+          `uses-${helper}`,
+          `${head}import { x } from './${helper}';\nafterAll(() => setEgressForTests(null));\nit('y', () => { void x; });\n`,
+        ),
+        helper,
+      ).toEqual(want);
+    }
+    for (const [name, seam] of Object.entries(MODULE_STATE_SEAMS)) {
+      expect(ISOLATION_PATTERNS['changes module state']?.test(`${name}(`), name).toBe(true);
+      if (typeof seam !== 'string') expect(seam.length, name).toBeGreaterThan(0);
+    }
+  });
+
+  it('finds the job options put back in the shared files that call the cron route of the staff API', () => {
+    // the route registers the staff jobs in product code, which the detector does not search; with
+    // them comes a replay hook of the restore that nothing takes back but fresh modules
+    const callers = nodeTestFiles().filter((f) => {
+      const text = readFileSync(f, 'utf8');
+      return (
+        ['node', 'node-fresh'].includes(projectsOf(f)[0] ?? '') &&
+        /createAdminApp|adminTestApp|staffApp/.test(text) &&
+        text.includes('/api/internal/cron')
+      );
+    });
+    const cronFiles = ['cron', 'parts'].map((n) => `packages/server-admin/test/cron/${n}.test.ts`);
+    expect(callers).toEqual(expect.arrayContaining(cronFiles));
+    for (const f of callers) {
+      const text = readFileSync(f, 'utf8');
+      // One that only names the route's app (a check of the code) may share its modules.
+      if (/^import[^;]*\b(createAdminApp|adminTestApp|staffApp)\b[^;]*;/m.test(text))
+        expect(projectsOf(f), f).toEqual(['node-fresh']);
+      if (projectsOf(f)[0] === 'node' || cronFiles.includes(f)) {
+        const hooks = scanTopLevel(text)?.afterHooks.join('\n') ?? '';
+        expect(hooks, f).toMatch(/resetJobs\(\)[\s\S]*configureJobs\(\{\}\)/);
+      }
+    }
+  });
+
+  it('shares a file that starts and ends with fresh modules, and only then', () => {
+    const reasonsOf = (name: string, text: string) => nodeIsolationReasons(file(name, text));
+    const start = 'vi.hoisted(() => vi.resetModules());\n';
+    const end = 'afterAll(() => {\n  vi.resetModules();\n});\n';
+    const mock = "vi.mock('./x.ts');\nit('y', () => { registerUnheardOf(); });\n";
+    const both = ['changes module state', 'mocks modules'];
+    const fresh = file('fresh.ts', `${head}${start}${end}${mock}`);
+    expect(nodeIsolationReasons(fresh)).toEqual([]);
+    expect(nodeUndoneReasons(fresh)).toEqual(both);
+    // not without the start, not without the end, not with either inside a case or a comment
+    expect(reasonsOf('fresh-no-start.ts', `${head}${end}${mock}`)).toEqual(both);
+    expect(reasonsOf('fresh-no-end.ts', `${head}${start}${mock}`)).toEqual(both);
+    expect(reasonsOf('fresh-note.ts', `${head}// ${start}${end}${mock}`)).toEqual(both);
+    expect(
+      reasonsOf('fresh-nested.ts', `${head}${start}describe('x', () => {\n${end}});\n${mock}`),
+    ).toEqual(both);
+    // the environment also needs its copy from before the imports, put back in the hook
+    const env = "process.env.A = '1';\n";
+    const copy =
+      'const envBefore = vi.hoisted(() => {\n  vi.resetModules();\n  return { ...process.env };\n});\n';
+    const back = 'afterAll(() => {\n  restoreProcessEnv(envBefore);\n  vi.resetModules();\n});\n';
+    expect(reasonsOf('fresh-env.ts', `${head}${copy}${back}${env}`)).toEqual([]);
+    expect(reasonsOf('fresh-env-no-copy.ts', `${head}${start}${back}${env}`)).toEqual([
+      'writes process.env',
+    ]);
+    expect(reasonsOf('fresh-env-no-back.ts', `${head}${copy}${end}${env}`)).toEqual([
+      'writes process.env',
+    ]);
+    // a variable a module keeps after its first use: putting it back is not enough
+    const kept = "it('y', () => { vi.stubEnv('STRIPE_MOCK_URL', 'http://x'); });\n";
+    const unstub = 'afterAll(() => {\n  vi.unstubAllEnvs();\n  vi.resetModules();\n});\n';
+    expect(reasonsOf('kept-env.ts', `${head}afterAll(() => vi.unstubAllEnvs());\n${kept}`)).toEqual(
+      ['stubs what a module keeps'],
+    );
+    expect(reasonsOf('kept-env-fresh.ts', `${head}${start}${unstub}${kept}`)).toEqual([]);
+    // the same by a computed name: the variable is a key or an item of what the file stubs
+    const loop = 'for (const [name, value] of Object.entries(values)) vi.stubEnv(name, value);\n';
+    for (const [name, values, why] of [
+      ['key', "{ APP_DOMAIN: 'x' }", ['stubs what a module keeps']],
+      ['shorthand', '{ APP_ENV: 1, AUTH_SECRET, X: 2 }', ['stubs what a module keeps']],
+      ['item', "[['STRIPE_SECRET_KEY', 'x']]", ['stubs what a module keeps']],
+      ['other', "{ FILES_DIR: 'x', from: process.env.APP_DOMAIN }", []],
+    ] as const) {
+      const stubs = `const values = ${values};\n${loop}`;
+      const undone = `${head}afterAll(() => vi.unstubAllEnvs());\n${stubs}`;
+      expect(reasonsOf(`kept-loop-${name}.ts`, undone), name).toEqual(why);
+      expect(reasonsOf(`kept-loop-fresh-${name}.ts`, `${head}${start}${unstub}${stubs}`)).toEqual(
+        [],
+      );
+    }
+    // the files whose client instance would keep the test hosting's addresses for later files
+    for (const f of ['auth/deploy-mode-session', 'tenant-domain/deploy-mode', 'portal/host']) {
+      expect(projectsOf(`packages/server/test/${f}.test.ts`), f).toEqual(['node-fresh']);
+    }
+    // a clock set ahead: `newId()` never goes back, so putting the clock back is not enough
+    for (const [name, moves] of [
+      ['clock-spy.ts', "vi.spyOn(Date, 'now').mockReturnValue(ahead);"],
+      ['clock-set.ts', 'vi.setSystemTime(ahead);'],
+      ['clock-advance.ts', 'vi.advanceTimersByTime(60_000);'],
+    ] as const) {
+      const undo = '  vi.restoreAllMocks();\n  vi.useRealTimers();\n';
+      const back = `afterAll(() => {\n${undo}});\n`;
+      const freshBack = `afterAll(() => {\n${undo}  vi.resetModules();\n});\n`;
+      const moved = `it('y', () => { ${moves} });\n`;
+      expect(reasonsOf(name, `${head}${back}${moved}`), name).toEqual(['moves the clock']);
+      expect(reasonsOf(`fresh-${name}`, `${head}${start}${freshBack}${moved}`), name).toEqual([]);
+    }
+    // what lives outside modules is not undone by them
+    for (const [name, text, why] of [
+      ['fresh-global.ts', 'globalThis.fetch = f;\n', 'writes a global'],
+      ['fresh-define.ts', "Object.defineProperty(process, 'x', {});\n", 'writes a global'],
+      ['fresh-prototype.ts', "Object.defineProperty(proto, 'x', {});\n", 'writes a global'],
+      [
+        'fresh-prototype-of.ts',
+        "Object.defineProperty(URL.prototype, 'x', {});\n",
+        'writes a global',
+      ],
+      ['fresh-listener.ts', "process.on('exit', f);\n", 'adds process listeners'],
+      ['fresh-chdir.ts', 'process.chdir(dir);\n', 'changes the working directory'],
+    ] as const) {
+      expect(reasonsOf(name, `${head}${start}${end}${text}`), name).toContain(why);
+    }
+    expect(FRESH_MODULE_REASONS).not.toContain('writes a global');
+  });
+
+  it('never shares a file whose helper registers cases or hooks when it loads: they would be lost', () => {
+    const why = ['a helper registers cases or hooks when it loads'];
+    for (const [name, text] of [
+      ['cases', "describe('a', () => { it('b', () => {}); });\nexport const x = 1;\n"],
+      ['each', "it.each([1, 2])('b %d', () => {});\nexport const x = 1;\n"],
+      ['hook', 'beforeEach(() => reset());\nexport const x = 1;\n'],
+      ['chained', "it.concurrent('b', () => {});\nexport const x = 1;\n"],
+    ] as const) {
+      const helper = `loads-${name}.ts`;
+      const at = file(helper, `${head}${text}`);
+      const user = `${head}import { x } from './${helper}';\nit('y', () => { void x; });\n`;
+      expect(nodeIsolationReasons(file(`uses-${helper}`, user)), name).toEqual(why);
+      expect(browserIsolationReasons(file(`page-uses-${helper}`, user)), name).toEqual(why);
+      // the file itself, as a test file, registers its cases once
+      expect(nodeIsolationReasons(at), name).toEqual([]);
+      const fresh = `${head}vi.hoisted(() => vi.resetModules());\nafterAll(() => vi.resetModules());\nimport { x } from './${helper}';\n`;
+      expect(nodeIsolationReasons(file(`fresh-uses-${helper}`, fresh)), name).toEqual([]);
+    }
+    // inside a function the user calls them itself, once per file
+    file('gives.ts', `${head}export function cases(): void {\n  it('b', () => {});\n}\n`);
+    expect(
+      nodeIsolationReasons(
+        file('uses-gives.ts', `${head}import { cases } from './gives.ts';\ncases();\n`),
+      ),
+    ).toEqual([]);
+    // the one file of the repository that imports a test file
+    expect(projectsOf('apps/client/test/design-swaps.test.ts')).toEqual(['browser-isolated']);
+  });
+
+  it('takes a browser file that uses the page, itself or through a helper, as one that needs its own', () => {
+    const reasonsOf = (name: string, text: string) => browserIsolationReasons(file(name, text));
+    file('page-helper.ts', "export const at = () => document.querySelector('x');\n");
+    for (const [name, text] of [
+      ['page-library.ts', "import { render } from '@testing-library/react';\n"],
+      ['page-client.ts', "import { createRoot } from 'react-dom/client';\n"],
+      ['page-body.ts', "document.body.innerHTML = '';\n"],
+      ['page-storage.ts', 'localStorage.clear();\n'],
+      ['page-listener.ts', "window.addEventListener('x', f);\n"],
+      ['page-through-helper.ts', "import { at } from './page-helper.ts';\n"],
+    ] as const) {
+      expect(reasonsOf(name, text), name).toEqual(['uses the page']);
+      // without a page there is none to share
+      expect(reasonsOf(`node-${name}`, `// @vitest-environment node\n${text}`), name).toEqual([]);
+    }
+    // only code uses it, not a comment or a text that names it
+    expect(
+      reasonsOf(
+        'no-page-note.ts',
+        "// runs in happy-dom, reads document.body\nit('document.body', () => {});\n",
+      ),
+    ).toEqual([]);
+    expect(reasonsOf('no-page.ts', "expect(typeof window).toBe('object');\n")).toEqual([]);
+    expect(reasonsOf('no-page-word.ts', 'const { window, document } = totals;\n')).toEqual([]);
+  });
+
+  it('moves no file of the isolation, permission and security suites, whatever it undoes', () => {
+    const suites = nodeTestFiles().filter((x) =>
+      /^(packages\/server\/test\/(isolation|permissions|security)\/|packages\/permissions\/test\/)/.test(
+        x,
+      ),
+    );
+    // the security suite (review SHOULD of track TVSP) is among them, every file of its folder
+    const security = suites.filter((f) => f.startsWith('packages/server/test/security/'));
+    const onDisk = readdirSync('packages/server/test/security', { recursive: true })
+      .map(String)
+      .filter((f) => f.endsWith('.test.ts'));
+    expect(security.length).toBeGreaterThan(0);
+    expect(security).toHaveLength(onDisk.length);
+    for (const f of suites) {
       expect(nodeIsolationReasons(f), f).toContain('isolation or permission suite');
+      expect(projectsOf(f), f).toEqual(['node-isolated']);
     }
   });
 });
@@ -457,21 +811,23 @@ describe('the order of the files', () => {
   };
   const shared = project('node', false);
   const isolated = project('node-isolated', true);
-  const browser = project('browser', true);
+  const browser = project('browser-isolated', true);
+  const sharedBrowser = project('browser', false);
+  const fresh = project('node-fresh', false);
   const later = project('later', true, 1);
   const results = new Map<string, { failed: boolean; duration: number }>([
     ['node-isolated:a', { failed: false, duration: 10 }],
-    ['browser:b', { failed: false, duration: 30 }],
+    ['browser-isolated:b', { failed: false, duration: 30 }],
     ['node-isolated:c', { failed: true, duration: 1 }],
     ['node:d', { failed: false, duration: 50 }],
     ['node:e', { failed: false, duration: 5 }],
     // f moved from node-isolated to node: its earlier duration still counts
     ['node-isolated:f', { failed: false, duration: 40 }],
-    ['browser:g', { failed: false, duration: 2 }],
+    ['browser-isolated:g', { failed: false, duration: 2 }],
     ['later:h', { failed: false, duration: 99 }],
   ]);
   const sequencer = new SlowFirstSequencer({
-    projects: [shared, isolated, browser, later],
+    projects: [shared, fresh, isolated, sharedBrowser, browser, later],
     cache: {
       getTestSpecificationResult: (spec: Spec) =>
         results.get(`${spec.project.name}:${spec.moduleId}`),
@@ -496,11 +852,26 @@ describe('the order of the files', () => {
       'node:f',
       'node:e',
       'node-isolated:c',
-      'browser:b',
+      'browser-isolated:b',
       'node-isolated:a',
-      'browser:g',
+      'browser-isolated:g',
       'later:h',
     ]);
+  });
+
+  it('keeps the shared files of one project and environment together, so their workers stay', async () => {
+    // two files of one package: the first asks for the environment `node`, the second has a page
+    const without = 'packages/tax/test/calc.node.test.ts';
+    const page = 'packages/tax/test/calc.test.ts';
+    const order = (await sequencer.sort([
+      spec(isolated, 'c'),
+      spec(sharedBrowser, page),
+      spec(fresh, 'x'),
+      spec(shared, 'e'),
+      spec(sharedBrowser, without),
+      spec(shared, 'd'),
+    ] as never)) as unknown as Spec[];
+    expect(order.map((f) => f.moduleId)).toEqual(['d', 'e', 'x', without, page, 'c']);
   });
 
   it('puts a file without an earlier duration before the known ones, larger files first', async () => {

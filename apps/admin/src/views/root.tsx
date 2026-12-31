@@ -5,21 +5,15 @@ import { useTranslation } from '@erp/i18n';
 import { ThemeProvider } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter } from '@tanstack/react-router';
-import { useEffect, useMemo } from 'react';
-import { onUnauthenticated, queryClient } from '../api';
-import { isPlatformDesignKey, platformDesignQuery } from '../design';
-
-/**
- * Everything fetched for a staff member is dropped when the session ends; the platform default
- * design, which needs no session and the sign-in page shows, stays.
- */
-export function forgetSession(): void {
-  queryClient.removeQueries({ predicate: (q) => !isPlatformDesignKey(q.queryKey) });
-}
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { forgetSession, onUnauthenticated } from '../api';
+import { platformDesignQuery } from '../design';
+import { staffChanges } from '../staff-session';
 
 export function Root() {
   const { i18n } = useTranslation('admin');
   const router = useRouter();
+  const changesOfStaff = useSyncExternalStore(staffChanges.subscribe, staffChanges.get);
   // The platform default, read once at start and without a session (the sign-in page shows it).
   // The page is drawn at once with `default`; the answer applies its pack in place, without a
   // remount, and so does a new default the Design page sets. A failed read keeps `default` and
@@ -40,7 +34,8 @@ export function Root() {
   );
   return (
     <ThemeProvider lang={i18n.language} design={design}>
-      <Outlet />
+      {/* Another staff member: no page, form or half-written text of the one before is left. */}
+      <Outlet key={changesOfStaff} />
     </ThemeProvider>
   );
 }

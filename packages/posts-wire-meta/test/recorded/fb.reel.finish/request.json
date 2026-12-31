@@ -1,0 +1,20 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/page/video_reels",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "request": {
+    "method": "POST",
+    "path": "/3001/video_reels",
+    "query": {},
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "upload_phase": "finish",
+      "video_id": "8001",
+      "video_state": "PUBLISHED",
+      "description": "Open on Saturday."
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1740302848100353",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "An account in a currency without decimals. \"currency metrics are based on the currency set by the advertiser's account\"; the page shows no example without decimals."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "JPY",
+    "currencyDigits": 0,
+    "timeZone": "Asia/Tokyo",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "level": "campaign",
+    "from": "2026-12-01",
+    "to": "2026-12-30",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "list": [
+          {
+            "dimensions": {
+              "stat_time_day": "2026-12-01 00:00:00",
+              "campaign_id": "7300000000000000001"
+            },
+            "metrics": {
+              "spend": "14680",
+              "impressions": "1079",
+              "clicks": "21",
+              "onsite_form": "0",
+              "form": "2",
+              "total_complete_payment_rate": "98000"
+            }
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 1000,
+          "total_number": 1,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "day": "2026-12-01",
+        "level": "campaign",
+        "id": "7300000000000000001",
+        "spendMinor": 14680,
+        "impressions": 1079,
+        "clicks": 21,
+        "leads": 2,
+        "valueMinor": 98000
+      }
+    ],
+    "nextCursor": null
+  }
+}

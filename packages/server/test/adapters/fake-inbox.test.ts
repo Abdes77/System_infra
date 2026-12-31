@@ -3,7 +3,19 @@
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const phantom = vi.hoisted(() => ({ names: [] as string[], written: [] as string[] }));
 
@@ -50,6 +62,47 @@ describe('readFakeInbox', () => {
     const { mkdir } = await import('node:fs/promises');
     await mkdir(join(process.env.FAKE_INBOX_DIR, '0000000000001-dir.json'));
     await expect(readFakeInbox('x@example.test')).rejects.toMatchObject({ code: 'EISDIR' });
+  });
+});
+
+describe('readFakeInbox, again', () => {
+  it("opens another address's message once, and finds what each address got since", async () => {
+    delete process.env.RESEND_API_KEY;
+    const dir = await mkdtemp(join(tmpdir(), 'inbox-again-'));
+    process.env.FAKE_INBOX_DIR = dir;
+    const send = (to: string, subject: string) =>
+      sendEmail({ to, subject, html: '', text: '', platform: true });
+    const subjects = async (to: string) => (await readFakeInbox(to)).map((m) => m.subject);
+    await send('Mine@example.test', 'First');
+    const theirs = { to: 'theirs@example.test', subject: 'Theirs', html: '', text: '' };
+    const file = join(dir, `${Date.now()}-theirs.json`);
+    await writeFile(file, JSON.stringify({ ...theirs, sentAt: new Date().toISOString() }), 'utf8');
+    expect(await subjects('mine@example.test')).toEqual(['First']);
+    expect(await subjects('theirs@example.test')).toEqual(['Theirs']);
+
+    // Now a reader that opened it would fail.
+    await writeFile(file, '{', 'utf8');
+    await send('mine@example.test', 'Second');
+    expect(await subjects('MINE@example.test')).toEqual(['First', 'Second']);
+    await expect(readFakeInbox('theirs@example.test')).rejects.toThrow(SyntaxError);
+  });
+});
+
+describe('the order of the inbox', () => {
+  it('is the order of the sends, also of twenty in one millisecond', async () => {
+    delete process.env.RESEND_API_KEY;
+    process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-order-'));
+    const to = 'order@example.test';
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    const wanted = Array.from({ length: 20 }, (_, i) => `Message ${i}`);
+    try {
+      for (const subject of wanted) {
+        await sendEmail({ to, subject, html: '', text: '', platform: true });
+      }
+    } finally {
+      now.mockRestore();
+    }
+    expect((await readFakeInbox(to)).map((m) => m.subject)).toEqual(wanted);
   });
 });
 

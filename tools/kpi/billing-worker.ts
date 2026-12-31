@@ -125,9 +125,10 @@ async function trialSignup(): Promise<{ signupMs: number; provisionMs: number }>
   await ensureCrmTemplate();
   const plan = unique('kbtrial');
   await withConn('migrator', 'platform', async (c) => {
-    await c.query(`insert into platform.plans (key, name) values ($1, 'KB card-less trial')`, [
-      plan,
-    ]);
+    await c.query(
+      `insert into platform.plans (key, name, public) values ($1, 'KB card-less trial', true)`,
+      [plan],
+    );
     await c.query(
       `insert into platform.plan_features (plan_key, feature_key)
        select $1, f.feature_key from platform.plan_features f where f.plan_key = 'standard'`,
@@ -374,7 +375,7 @@ async function worker(): Promise<void> {
   const handle = await startWorker({
     role: 'client',
     kind: 'worker',
-    queues: ['interactive', 'automation', 'bulk', 'pdf'],
+    queues: ['interactive', 'automation', 'bulk', 'pdf', 'webhooks'],
     dispatch: true,
     build: null,
   });

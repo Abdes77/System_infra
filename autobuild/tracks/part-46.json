@@ -1,0 +1,140 @@
+{
+ "about": "The tracks of part 46, the assistant (docs/design/part-46.md; docs/REQUIREMENTS.md sections 10 and 20; the owner's plan of 22 December 2026, docs/plan/OWNER_PLAN_2026-12-22.md). Home: chain A. Corrected with the design of 22 December 2026: TAS8 to TAS12 were cut out so that work starts without T13B. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TAS8",
+   "part": 46,
+   "name": "What the assistant may do: every procedure an action with a class, one gate, the user's switch, the stop for all",
+   "needs": [],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tas8",
+   "priority": 4
+  },
+  {
+   "id": "TAS3",
+   "part": 46,
+   "name": "Voice in and out through a replaceable provider (Azure Speech in the EU)",
+   "needs": [],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tas3",
+   "priority": 4
+  },
+  {
+   "id": "TAS9",
+   "part": 46,
+   "name": "Files given to the assistant: photos, text and CSV checked and made readable; attachments read through their record",
+   "needs": [],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tas9",
+   "priority": 4
+  },
+  {
+   "id": "TAS10",
+   "part": 46,
+   "name": "A screen made of existing blocks: described, checked for the person, trimmed, drawn",
+   "needs": [],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tas10",
+   "priority": 4
+  },
+  {
+   "id": "TAS5",
+   "part": 46,
+   "name": "Sharing a screen: a fixed copy or a link to the live one (app users only, their own permissions), by e-mail first",
+   "needs": [
+    "TAS10"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tas5",
+   "priority": 4
+  },
+  {
+   "id": "TAS1",
+   "part": 46,
+   "name": "The assistant on the AI SDK's loop: turns, every action as a tool, asks before saving unless the user switched that off, evaluation",
+   "needs": [
+    "TAS8",
+    "T13B"
+   ],
+   "steps_estimate": 15,
+   "branch": "claude/final-build-tas1",
+   "priority": 4
+  },
+  {
+   "id": "TAS2",
+   "part": 46,
+   "name": "Any file in, a photo of a paper included: works out what it is and acts, or asks naming its best guess",
+   "needs": [
+    "TAS1",
+    "TAS9"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tas2",
+   "priority": 4
+  },
+  {
+   "id": "TAS12",
+   "part": 46,
+   "name": "PDF, Word, e-mail and spreadsheet files for the assistant, through the readers of part 40",
+   "needs": [
+    "TAS9",
+    "TIMPU1",
+    "TIMPR"
+   ],
+   "steps_estimate": 6,
+   "branch": "claude/final-build-tas12",
+   "priority": 4
+  },
+  {
+   "id": "TAS4",
+   "part": 46,
+   "name": "Answers as a screen built from the existing blocks, temporary",
+   "needs": [
+    "TAS1",
+    "TAS10"
+   ],
+   "steps_estimate": 6,
+   "branch": "claude/final-build-tas4",
+   "priority": 4
+  },
+  {
+   "id": "TAS11",
+   "part": 46,
+   "name": "Keeping an answer screen as the user's own page",
+   "needs": [
+    "TAS10",
+    "TUP3"
+   ],
+   "steps_estimate": 5,
+   "branch": "claude/final-build-tas11",
+   "priority": 4
+  },
+  {
+   "id": "TAS6",
+   "part": 46,
+   "name": "Customising the user's own app through the assistant",
+   "needs": [
+    "TAS1",
+    "TUP1",
+    "TUP2"
+   ],
+   "steps_estimate": 7,
+   "branch": "claude/final-build-tas6",
+   "priority": 4
+  },
+  {
+   "id": "TAS7",
+   "part": 46,
+   "name": "A plain button on every screen and an assistant section in the navigation, until the mock-ups",
+   "needs": [
+    "TAS1",
+    "TAS3",
+    "TAS9",
+    "TAS10"
+   ],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-tas7",
+   "priority": 4
+  }
+ ]
+}

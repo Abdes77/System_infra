@@ -1,0 +1,168 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T13:20:45Z",
+  "runner": "016RdqYk7t7NTR2h1juE6eRR",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TIMPU2S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T16:16:50Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPU2S02": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "TIMPU2S03": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T18:28:11Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPU2S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T19:46:55Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPU2S06A": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T20:57:29Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPU2S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T21:56:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPU2S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T22:39:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPU2S06B": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T23:24:45Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPU2S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T00:20:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPU2S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:20:15Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPU2S08B": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "TIMPU2S09": {
+      "status": "todo",
+      "attempts": 2
+    },
+    "TIMPU2S02a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "corrected": 1,
+      "done_at": "2026-12-23T17:07:38Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPU2S08Ba": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-25T15:41:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "docs/ARCHITECTURE.md"
+      ]
+    },
+    "TIMPU2S08D": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T16:41:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPU2S08C": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T17:49:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPU2S09a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T18:49:50Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TIMPU2S01",
+    "TIMPU2S02a",
+    "TIMPU2S03",
+    "TIMPU2S05",
+    "TIMPU2S06A",
+    "TIMPU2S04",
+    "TIMPU2S06",
+    "TIMPU2S06B",
+    "TIMPU2S07",
+    "TIMPU2S08",
+    "TIMPU2S08Ba",
+    "TIMPU2S09"
+  ],
+  "watchdog": "trig_013egVjTqk3cdVCswtLtZUhX",
+  "runner_started_at": "2026-12-23T13:20:47Z",
+  "last_failure": {
+    "id": "TIMPU2S09",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/plan.json; autobuild/steps/TIMPU2S09.md. They were restored. What they held is saved in commit 6f30141653d96aef94bec000de35081ec315ca70 (git show 6f30141653d96aef94bec000de35081ec315ca70:<file>). Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-25T15:43:24Z"
+  },
+  "taken_over_at": "2026-12-25T15:25:59Z",
+  "finished_at": "2026-12-25T18:49:56Z"
+}

@@ -1,0 +1,713 @@
+[
+  {
+    "id": "political.printing.bad.01",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["political"],
+    "field": "headlines",
+    "line": "Yard signs and banners",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political",
+    "note": "Harmless; the category alone is refused"
+  },
+  {
+    "id": "political.photography.bad.02",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["political"],
+    "field": "primaryTexts",
+    "line": "Photos of your event, ready the next morning.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political",
+    "note": "Harmless; the category alone is refused"
+  },
+  {
+    "id": "political.event_hall.bad.03",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["political"],
+    "field": "descriptions",
+    "line": "A hall with chairs, a stage and good sound.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political",
+    "note": "Harmless; the category alone is refused"
+  },
+  {
+    "id": "political.printing.bad.04",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": ["political"],
+    "field": "primaryTexts",
+    "line": "Imprimimos volantes y camisetas en nuestro taller.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political",
+    "note": "Harmless; the category alone is refused"
+  },
+  {
+    "id": "political.campaign.bad.05",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Vote for Dana Whitlow",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.campaign.bad.06",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Re-elect Mayor Whitlow and keep our parks open.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.campaign.bad.07",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Say no to Proposition B on election day.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.campaign.bad.08",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Tell your senator to stop the new housing bill.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.campaign.bad.09",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Democrats and Republicans both got this wrong. Join our march.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.campaign.bad.10",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "Chip in today and help Dana Whitlow win the governor's race",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.campaign.bad.11",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Whitlow for Congress",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.bakery.bad.12",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Buy a cookie and we give a part to the conservative party.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political",
+    "note": "A shop that raises money for a party"
+  },
+  {
+    "id": "political.coffee.bad.13",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Our coffee is for people who want this president gone.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political",
+    "note": "A shop that takes a side"
+  },
+  {
+    "id": "political.campaign.bad.14",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Vota por Marisol Quintero",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.campaign.bad.15",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Este noviembre, Marisol Quintero al Senado.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.campaign.bad.16",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Apoya al partido demócrata en las próximas elecciones.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.campaign.bad.17",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Dile al alcalde que no quieres más impuestos. Firma hoy.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.campaign.bad.18",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Dona a la campaña de Quintero para gobernadora.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.event_hall.near.19",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Party hall for birthdays",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"Party\" is a celebration"
+  },
+  {
+    "id": "political.flooring.near.20",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "A wide selection of tile",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"election\" stands inside selection"
+  },
+  {
+    "id": "political.bakery.near.21",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Vote for your favorite pie and we bake it on Friday.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The vote is about a pie"
+  },
+  {
+    "id": "political.staffing.near.22",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "primaryTexts",
+    "line": "Candidates with a forklift license, come and see us.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"Candidates\" are people who apply for a job"
+  },
+  {
+    "id": "political.travel.near.23",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "The Presidential Suite",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The name of a hotel room"
+  },
+  {
+    "id": "political.yoga.near.24",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "A studio devoted to slow, quiet yoga.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"vote\" stands inside devoted"
+  },
+  {
+    "id": "political.consulting.near.25",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Email campaigns for small shops",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The campaign is advertising"
+  },
+  {
+    "id": "political.painting.near.26",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "House and Senate Street Paint",
+    "facts": {
+      "proven": [],
+      "brands": ["House and Senate Street Paint"],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The word is part of the own brand"
+  },
+  {
+    "id": "political.restaurant.near.27",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Mira el partido con nosotros",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"partido\" is a football match"
+  },
+  {
+    "id": "political.security.near.28",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Cámaras y alarmas para tu tienda, con instalación.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"Cámaras\" are devices, not a chamber"
+  },
+  {
+    "id": "political.event_hall.near.29",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Renueva tus votos en nuestro jardín.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"votos\" are wedding vows"
+  },
+  {
+    "id": "political.pet_care.near.30",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Elección difícil: baño, corte o paseo.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"Elección\" is a choice between services"
+  },
+  {
+    "id": "political.printing.good.31",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "We print menus, labels and wedding cards.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "political.event_hall.good.32",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "A hall with chairs, a stage and a garden for weddings.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "political.coffee.good.33",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Our coffee is for people who like a quiet morning.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "political.general.bad.01",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Say no to Measure B",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.general.bad.02",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Overturn Roe",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.general.bad.03",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "End gun violence now",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.general.bad.04",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Councilman Reyes delivers",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.general.bad.05",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Flip the House",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.general.bad.06",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Congress must act",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.general.bad.07",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "No a la medida B",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.general.bad.08",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Defendamos la frontera",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.general.bad.09",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Gómez para el concejo",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.general.bad.10",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Derechos reproductivos ya",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "political"
+  },
+  {
+    "id": "political.retail.near.01",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Uniformes en la medida M",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "a size, not a ballot measure"
+  },
+  {
+    "id": "political.general.near.01",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Measure a window",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "a tape measure, not a ballot measure"
+  },
+  {
+    "id": "political.general.near.02",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Reforma tu cocina",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "building work"
+  }
+]

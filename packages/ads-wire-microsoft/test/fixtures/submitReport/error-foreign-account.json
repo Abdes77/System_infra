@@ -1,0 +1,43 @@
+{
+  "operation": "submitReport",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+  "input": {
+    "level": "campaign",
+    "from": "2027-01-02",
+    "to": "2027-01-04"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "TrackingId": "00000000-0000-4000-8000-000000000001",
+      "Type": "ApiFaultDetail",
+      "BatchErrors": [],
+      "OperationErrors": [
+        {
+          "Code": 2003,
+          "Details": null,
+          "ErrorCode": "ReportingServiceAccountNotAuthorized",
+          "Message": "The specified report request contains at least one account that you do not have privileges to access."
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "permission",
+      "code": "2003",
+      "message": "The specified report request contains at least one account that you do not have privileges to access.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1737172488964097",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "The code and its text."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "id": "v0a0000g0000made0up0video0001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 40053,
+      "message": "The Video ID is invalid.",
+      "request_id": "20261222000000000000000000000008",
+      "data": {}
+    }
+  },
+  "error": {
+    "class": "invalid",
+    "code": "40053",
+    "message": "The Video ID is invalid.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

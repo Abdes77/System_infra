@@ -22,6 +22,7 @@
   "dependencies": {
     "@erp/config": "workspace:*",
     "@erp/formula": "workspace:*",
+    "@erp/money": "workspace:*",
     "@erp/records": "workspace:*",
     "fflate": "catalog:",
     "qrcode-generator": "catalog:",

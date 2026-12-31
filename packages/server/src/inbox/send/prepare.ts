@@ -2,9 +2,10 @@
 // QINB.11): what one outbound message becomes before it leaves. Ported from the owner's repository
 // (`packages/pipeline/src/send/prepare.ts`: `prepareSend`, `textToHtml`, `optionsAsText`; and
 // `packages/channels/email/src/server/pipeline-parts.ts`: `createEmailComposer`, see
-// THIRD_PARTY.md). The source's takeover, opt-out (`mayReachOptedOut`: TINB3) and messaging window
-// (TINB2) checks are not part of this step, nor its media and template messages (the message
-// record has text only).
+// THIRD_PARTY.md). The source's takeover and opt-out (`mayReachOptedOut`: TINB3) checks are not
+// part of this step, nor its media messages. A WhatsApp template (TINB2S07) is read from the
+// record's template fields and planned as one `template` part; the messaging window is checked by
+// the job before each part (`window.ts`), not here.
 //
 // The message row is read again, and its record through the inbox's system store (the store
 // answers only the bound types): the text and the author come from the record, never from the
@@ -28,6 +29,7 @@ import type {
 } from '../channels/contract.ts';
 import { normalizeAddress } from '../email/addresses.ts';
 import { normalizeMessageId, replyReferences, replySubject } from '../email/thread.ts';
+import { storedTemplateMessage } from '../whatsapp/templates.ts';
 import type { SendErrorCode } from './failures.ts';
 import { splitText } from './split.ts';
 
@@ -40,6 +42,8 @@ export interface SendChannel {
   kind: ChannelKind;
   status: string;
   externalId: string;
+  /** The connection the channel sends through (WhatsApp, Messenger, Instagram); else null. */
+  connectionId: string | null;
   settings: unknown;
   secretBox: unknown;
 }
@@ -178,6 +182,8 @@ export async function prepareSend(
   const author: SendAuthor =
     authorValue === 'member' || authorValue === 'ai' ? authorValue : 'system';
   if (text.length === 0) return { kind: 'fail', code: 'empty' };
+  const template = storedTemplateMessage(bindings, record.values);
+  if (template === 'invalid') return { kind: 'fail', code: 'template_invalid' };
   const authorUserValue = record.values[f.author_user];
   const authorUser =
     typeof authorUserValue === 'string' && authorUserValue.length > 0 ? authorUserValue : null;
@@ -213,11 +219,11 @@ export async function prepareSend(
         threading,
       }),
     ];
+  } else if (template !== null) {
+    // The rendered body is the record's text (the preview); the template is what is sent.
+    parts = [template];
   } else {
-    parts = splitText(text, adapter.capabilities.maxTextLength).map((chunk) => ({
-      kind: 'text' as const,
-      text: chunk,
-    }));
+    parts = textParts(text, adapter);
     if (parts.length === 0) return { kind: 'fail', code: 'empty' };
   }
 
@@ -239,10 +245,64 @@ export async function prepareSend(
       externalThreadId: thread.externalThreadId,
       // Chat replies do not quote the customer's message; email threads by its id.
       replyToExternalMessageId: email?.inReplyTo ?? null,
-      // The messaging window is TINB2's (the WhatsApp 24-hour rule); these channels have none.
+      // The job sets the window of each part (`partWindow`) just before it is sent.
       window: { open: true, closesAt: null },
       email,
       sentByHuman: author === 'member',
+    },
+  };
+}
+
+/** A plain text as the parts the channel takes. */
+const textParts = (text: string, adapter: ChannelAdapter): OutboundMessage[] =>
+  splitText(text, adapter.capabilities.maxTextLength).map((chunk) => ({
+    kind: 'text',
+    text: chunk,
+  }));
+
+/** What the record of a message that went out in full takes (`markSent` of `job.ts`). */
+export type SentTarget = Pick<
+  Extract<SendPlan, { kind: 'send' }>,
+  'conversationId' | 'leadId' | 'leadTypeId' | 'text'
+> & { readonly channel: Pick<SendChannel, 'id' | 'kind'> };
+
+/**
+ * How many parts the message has and where its sending is recorded, whatever its state and
+ * without asking whether it may still be sent (`unsent.ts`: the parts may have left before the
+ * account was shut). Null when that cannot be told any more: its channel, record or thread is gone.
+ */
+export async function countParts(
+  db: TenantDb,
+  records: { store: RecordStore; bindings: InboxBindings },
+  messageId: string,
+  adapterOf: (kind: ChannelKind) => ChannelAdapter | null,
+): Promise<{ readonly parts: number; readonly target: SentTarget } | null> {
+  const { store, bindings } = records;
+  const [message] = await db.read((tx) =>
+    tx.query<{ conversation_id: string; channel_id: string }>(
+      `select conversation_id, channel_id from tenant.inbox_messages
+        where tenant_id = $1::uuid and message_id = $2::uuid and direction = 'out'`,
+      [tx.tenantId, messageId],
+    ),
+  );
+  if (!message) return null;
+  const channel = await readChannel(db, message.channel_id);
+  const adapter = channel ? adapterOf(channel.kind) : null;
+  const record = await store.get(bindings.inbox_message.typeId, messageId);
+  const thread = await readThread(db, message.conversation_id);
+  if (!channel || !adapter || !record || !thread) return null;
+  const body = record.values[bindings.inbox_message.fields.body];
+  const text = typeof body === 'string' ? body.trim() : '';
+  // As `prepareSend`: an email and a template are one part each.
+  const whole = channel.kind === 'email' || storedTemplateMessage(bindings, record.values) !== null;
+  return {
+    parts: whole ? 1 : textParts(text, adapter).length,
+    target: {
+      conversationId: message.conversation_id,
+      leadId: thread.leadId,
+      leadTypeId: thread.leadTypeId,
+      text,
+      channel: { id: channel.id, kind: channel.kind },
     },
   };
 }
@@ -254,10 +314,12 @@ export async function readChannel(db: TenantDb, channelId: string): Promise<Send
       kind: ChannelKind;
       status: string;
       external_id: string;
+      connection_id: string | null;
       settings: unknown;
       secret_box: unknown;
     }>(
-      `select kind, status, external_id, settings, secret_box from tenant.inbox_channels
+      `select kind, status, external_id, connection_id, settings, secret_box
+         from tenant.inbox_channels
         where tenant_id = $1::uuid and id = $2::uuid`,
       [tx.tenantId, channelId],
     ),
@@ -268,6 +330,7 @@ export async function readChannel(db: TenantDb, channelId: string): Promise<Send
         kind: row.kind,
         status: row.status,
         externalId: row.external_id,
+        connectionId: row.connection_id,
         settings: row.settings,
         secretBox: row.secret_box,
       }

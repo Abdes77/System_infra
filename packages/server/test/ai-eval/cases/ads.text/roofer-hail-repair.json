@@ -1,0 +1,150 @@
+{
+  "id": "ads.text.roofer-hail-repair",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Bexley Ridge Roofing & Exteriors LLC",
+      "what": "Roof repair and replacement after hail and wind, asphalt shingles, metal roofs, gutters. We meet the insurance adjuster on site and handle the paperwork.",
+      "where": "Fort Worth, Texas and the counties around it",
+      "tone": "straight talk"
+    },
+    "offer": "$500 off a full roof replacement booked before the end of the month",
+    "audience": "People whose roof was hit in the April storm",
+    "keywords": [
+      "roof repair fort worth",
+      "hail damage roof",
+      "best roofing company",
+      "metal roof installers",
+      "roofing contractor near me",
+      "roof insurance claim help"
+    ],
+    "facts": {
+      "proven": [
+        "Over 1,200 roofs replaced",
+        "Free roof inspection",
+        "Workmanship warranty of 10 years"
+      ],
+      "brands": ["Bexley Ridge"],
+      "otherBrands": ["Tarrant Top Roofing"]
+    },
+    "earlier": [
+      {
+        "text": {
+          "headlines": [
+            "Hail Damage? Call Now",
+            "Fort Worth Roof Repair",
+            "Metal and Shingle Roofs",
+            "We Meet the Adjuster"
+          ],
+          "longHeadlines": [],
+          "descriptions": [
+            "Roof repair and replacement in Fort Worth and nearby counties.",
+            "We meet your insurance adjuster on site and handle the paperwork."
+          ],
+          "primaryTexts": [],
+          "paths": ["roof", "repair"],
+          "businessName": ""
+        },
+        "verdict": "worse"
+      },
+      {
+        "text": {
+          "headlines": ["A Roof Check After Hail", "Your Local Roof Crew", "Free roof inspection"],
+          "longHeadlines": [],
+          "descriptions": [
+            "We look at the roof, show you photos and tell you plainly what it needs.",
+            "Shingles, metal and gutters. Ask for a visit this week."
+          ],
+          "primaryTexts": [],
+          "paths": ["hail", "check"],
+          "businessName": ""
+        },
+        "verdict": "better"
+      }
+    ],
+    "variants": 3
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Hail damage on the roof?",
+              "See the roof in photos",
+              "Plain talk about your roof",
+              "Dents in the shingles?",
+              "Book a roof inspection",
+              "Missing shingles?",
+              "Roof help in Fort Worth",
+              "Know what the roof needs"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Free roof inspection after hail or wind. Pick a day and we climb up.",
+              "We take pictures up there and go through them with you in plain words.",
+              "If a repair will do, we say so. If the roof is done, we say that too."
+            ],
+            "primaryTexts": [],
+            "paths": ["inspection", "fort-worth"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Over 1,200 roofs replaced",
+              "Metal roof installers",
+              "Asphalt shingle roofs",
+              "New roof in Fort Worth",
+              "Gutters and roofing",
+              "Roof replacement",
+              "Bexley Ridge roofers",
+              "Ask for a roof quote"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Workmanship warranty of 10 years on the work we do. Ask us for a quote.",
+              "Asphalt shingles or metal? We lay out both and you choose.",
+              "Over 1,200 roofs replaced. Tell us about yours and we will take a look."
+            ],
+            "primaryTexts": [],
+            "paths": ["new-roof", "metal"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Roof insurance claim help",
+              "Adjuster coming out?",
+              "Storm claim paperwork",
+              "Roofing contractor nearby",
+              "Questions about a claim?",
+              "Wind damage on the roof?",
+              "Send us a message",
+              "Talk to a local roofer"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "We stand on the roof with the adjuster and point out the damage.",
+              "Claim forms piling up? Tell us where things stand and we take it on.",
+              "Free roof inspection in Fort Worth and the counties around it."
+            ],
+            "primaryTexts": [],
+            "paths": ["claims", "storm"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: roofing. Two earlier texts; the discount of the offer is not proven."
+}

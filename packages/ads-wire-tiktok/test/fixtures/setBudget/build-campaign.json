@@ -1,0 +1,37 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1843312876001282",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "\"This endpoint supports incremental updates\": only what is sent is changed."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "kind": "campaign",
+    "id": "7300000000000000001",
+    "dailyMinor": 2550
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/update/",
+    "headers": {
+      "Content-Type": "application/json",
+      "Access-Token": "{{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken"],
+    "body": {
+      "advertiser_id": "7000000000000000001",
+      "campaign_id": "7300000000000000001",
+      "budget": 25.5
+    }
+  },
+  "account": "7000000000000000001"
+}

@@ -95,14 +95,27 @@ const insert = (
   ).then(() => id);
 };
 
-/** The events of a tenant, after the capture: some in each table, before and after the point. */
-async function writeEvents(tenant: RestoreTestTenant): Promise<void> {
+/**
+ * The events of a tenant before the point, one in each table. They are written before the capture:
+ * an event the snapshot does not hold was committed after the point, whatever its time says
+ * (docs/DECISIONS.md KR3-9).
+ */
+async function writeEarlyEvents(tenant: RestoreTestTenant): Promise<void> {
   const early = new Date(at.getTime() - 60_000);
   const e: Events = { before: [], after: [], afterOld: [], afterNew: [], staff: [] };
   await onTenant(tenant.tenantId, async (q) => {
     const id = tenant.tenantId;
     e.before.push(await insert(q, 'tenant.outbox', id, MAIL_TOPIC, early));
     e.before.push(await insert(q, 'tenant.outbox_v2', id, MAIL_TOPIC, early));
+  });
+  events.set(tenant.tenantId, e);
+}
+
+/** The events of a tenant after the capture and the point: some in each table. */
+async function writeEvents(tenant: RestoreTestTenant): Promise<void> {
+  const e = events.get(tenant.tenantId) as Events;
+  await onTenant(tenant.tenantId, async (q) => {
+    const id = tenant.tenantId;
     for (let i = 0; i < 2; i++)
       e.afterOld.push(await insert(q, 'tenant.outbox', id, MAIL_TOPIC, null));
     for (let i = 0; i < 3; i++) {
@@ -112,7 +125,6 @@ async function writeEvents(tenant: RestoreTestTenant): Promise<void> {
     e.staff.push(await insert(q, 'tenant.outbox_v2', id, STAFF_TOPIC, null));
   });
   e.after = [...e.afterOld, ...e.afterNew];
-  events.set(tenant.tenantId, e);
 }
 
 /** Whether each of `ids` is processed, from whichever table holds it. */
@@ -164,6 +176,7 @@ beforeAll(async () => {
   ]);
   takenAt = new Date(Date.now() - 180_000);
   at = new Date(takenAt.getTime() + 30_000);
+  await Promise.all([a, b, c].map(writeEarlyEvents));
   const captures = await kit.capture(takenAt);
   expect(captures.length).toBeGreaterThan(0);
   await Promise.all([a, b, c].map(writeEvents));

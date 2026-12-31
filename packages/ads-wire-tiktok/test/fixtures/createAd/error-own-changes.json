@@ -1,0 +1,128 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1843317390059522",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The empty list was not taken: TikTok will dub the video and change its music. The page does not say in so many words that an empty list means none."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": "TT_USER:7200000000000000001",
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "campaignId": "7300000000000000001",
+    "adGroupId": "7300000000000000005",
+    "name": "Winter ad [mk1234567890]",
+    "marker": "mk1234567890",
+    "status": "active",
+    "campaignKind": "feed",
+    "finalUrl": "https://www.example.com/winter?utm_id=mk1234567890",
+    "businessName": "Example Plumbing",
+    "headlines": [],
+    "longHeadlines": [],
+    "descriptions": [],
+    "primaryTexts": ["Book your winter service today."],
+    "paths": [],
+    "callToAction": "learn_more",
+    "images": [
+      {
+        "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0001",
+        "ratio": "9:16"
+      }
+    ],
+    "logos": [],
+    "videos": [
+      {
+        "platformId": "v0a0000g0000made0up0video0001",
+        "ratio": "9:16"
+      }
+    ],
+    "leadFormId": null,
+    "phone": null,
+    "productIds": [],
+    "requestId": "88888888888888888888888888888888"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000008",
+      "data": {
+        "advertiser_id": "7000000000000000001",
+        "adgroup_id": "7300000000000000005",
+        "ad_name": "Winter ad [mk1234567890]",
+        "operation_status": "ENABLE",
+        "creative_list": [
+          {
+            "creative_info": {
+              "ad_format": "SINGLE_VIDEO",
+              "video_info": {
+                "video_id": "v0a0000g0000made0up0video0001",
+                "file_name": ""
+              },
+              "image_info": [
+                {
+                  "web_uri": "ad-site-i18n-sg/202612225d0d000000000000abcd0001"
+                }
+              ],
+              "identity_type": "TT_USER",
+              "identity_id": "7200000000000000001",
+              "material_name": "",
+              "identity_authorized_bc_id": "0"
+            },
+            "ad_material_id": "7800000000000000001",
+            "material_operation_status": "ENABLE"
+          }
+        ],
+        "ad_text_list": [
+          {
+            "ad_text": "Book your winter service today."
+          }
+        ],
+        "call_to_action_list": [
+          {
+            "call_to_action": "LEARN_MORE"
+          }
+        ],
+        "landing_page_url_list": [
+          {
+            "landing_page_url": "https://www.example.com/winter?utm_id=mk1234567890"
+          }
+        ],
+        "ad_configuration": {
+          "creative_auto_add_toggle": false,
+          "creative_auto_enhancement_strategy_list": ["TRANSLATE_AND_DUB", "MUSIC_REFRESH"],
+          "dark_post_status": "ON",
+          "tracking_info": {}
+        },
+        "deeplink_list": [],
+        "interactive_add_on_list": [],
+        "page_list": [],
+        "adgroup_name": "Winter leads [mk1234567890]",
+        "campaign_id": "7300000000000000001",
+        "campaign_name": "Winter [mk1234567890]",
+        "create_time": "2026-12-22 15:00:01",
+        "modify_time": "2026-12-22 15:00:01",
+        "secondary_status": "AD_STATUS_AUDIT",
+        "smart_plus_ad_id": "7300000000000000006"
+      }
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "answer_differs",
+    "message": "TikTok made ad 7300000000000000006 with another status than asked, or with changes of its own",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}

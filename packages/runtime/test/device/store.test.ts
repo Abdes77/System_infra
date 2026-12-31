@@ -73,12 +73,14 @@ afterEach(() => {
 });
 
 describe('the database', () => {
-  it('is erp-device version 1 with the stores, key paths and the byUse index', async () => {
+  it('is erp-device version 2 with the six stores, key paths and the byUse index', async () => {
     const db = await openRaw();
     try {
       expect(db.name).toBe(DEVICE_DB);
       expect(db.version).toBe(DEVICE_DB_VERSION);
-      expect([...db.objectStoreNames].sort()).toEqual(['entries', 'profiles']);
+      expect(db.version).toBe(2);
+      const stores = ['entries', 'offline', 'profiles', 'queue', 'rows', 'worksets'];
+      expect([...db.objectStoreNames].sort()).toEqual(stores);
       const tx = db.transaction(['profiles', 'entries'], 'readonly');
       expect(tx.objectStore('profiles').keyPath).toBe('profile');
       const entries = tx.objectStore('entries');

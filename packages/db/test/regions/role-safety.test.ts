@@ -1,0 +1,668 @@
+// `assertSafeDbRole('client')` by region (docs/design/part-31.md 2.19; TS7BS13). A regional
+// deployment names no tenant URL: the client's sealed credential of each database it serves is
+// checked instead, and a database, key or list that cannot be reached is one log line, not a
+// refusal. In every deployment a database the environment names is left out when its listed region
+// is served elsewhere, and nothing else is. `postgres` is recorded, so "0 connections" means that
+// no client was made. Databases, roles and registry rows of this file only.
+import { randomBytes } from 'node:crypto';
+import { connect, createServer, type Server, type Socket } from 'node:net';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { localUrl } from '../../../../tools/db/regions-target.mjs';
+import { UnsafeDbRoleError } from '../../src/contract.ts';
+import {
+  CREDENTIAL_TTL_MS,
+  PENDING_SHARE_MS,
+  REGISTRY_LIST_TTL_MS,
+  resetRegistryCaches,
+  setRegistryClock,
+} from '../../src/registry.ts';
+import { assertSafeDbRole } from '../../src/role-safety.ts';
+import { credentialAad, loadSecretKeys, sealSecret } from '../../src/seal.ts';
+import { closeConnections } from '../../src/testing.ts';
+import { psql } from '../dated/scratch.ts';
+import { recorded, resetRecorded } from './recording.ts';
+import { SCRATCH_TIMEOUT_MS, type TwoRegions, twoRegions } from './two-regions.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
+
+vi.mock('postgres', async (importOriginal) =>
+  (await import('./recording.ts')).recordPostgres(await importOriginal<{ default: unknown }>()),
+);
+
+const BYPASS = `scratch_bypass_${randomBytes(4).toString('hex')}`;
+const PASSWORD = 'scratch-marker-word';
+
+let regions: TwoRegions;
+/** Closed after the last case. */
+const servers: Server[] = [];
+let lines: string[];
+
+beforeAll(async () => {
+  regions = await twoRegions();
+  psql(`create role ${BYPASS} login bypassrls password '${PASSWORD}'`);
+  // Another database of region `eu`; what the environment names for it is up to the case.
+  await regions.sql(
+    'platform',
+    `insert into platform.databases (id, region, host) values ('eu2', 'eu', 'local')`,
+  );
+}, SCRATCH_TIMEOUT_MS);
+
+afterAll(async () => {
+  for (const server of servers) server.close();
+  await regions?.drop();
+  psql(`drop role if exists ${BYPASS}`);
+}, SCRATCH_TIMEOUT_MS);
+
+beforeEach(async () => {
+  resetRegistryCaches();
+  await seal('na1', localUrl('client', regions.naDatabase));
+  lines = [];
+  for (const level of ['warn', 'error'] as const) {
+    vi.spyOn(console, level).mockImplementation((...args) => void lines.push(args.join(' ')));
+  }
+  resetRecorded();
+});
+
+afterEach(() => {
+  setRegistryClock();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+function deploy(region: 'eu' | 'na', more: Record<string, string | undefined> = {}): void {
+  for (const [name, value] of Object.entries({ ...regions.stub(region), ...more })) {
+    vi.stubEnv(name, value);
+  }
+}
+
+/** Stores `url` as the client's sealed credential of the database `id`. */
+async function seal(id: string, url: string): Promise<void> {
+  const keys = loadSecretKeys(regions.env('eu'));
+  await regions.sql(
+    'platform',
+    `insert into platform.database_credentials (database_id, role, sealed, key_id)
+     values ($1, 'client', $2, $3)
+     on conflict (database_id, role) do update set sealed = excluded.sealed`,
+    [id, sealSecret(url, credentialAad(id, 'client'), keys), keys[0]?.kid],
+  );
+}
+
+/** `url` of another login; `erp_migrator` owns the tenant tables. */
+function as(login: string, password: string, url: string): string {
+  const u = new URL(url);
+  u.username = login;
+  u.password = password;
+  return u.toString();
+}
+const owner = (database: string) => localUrl('migrator', database);
+const bypass = (database: string) => as(BYPASS, PASSWORD, localUrl('client', database));
+
+const outcome = (kind: 'client' | 'admin' = 'client'): Promise<string> =>
+  assertSafeDbRole(kind).then(
+    () => 'safe',
+    (e: unknown) => (e instanceof UnsafeDbRoleError ? e.reason : `other: ${String(e)}`),
+  );
+const clientsOf = (database: string) => recorded.made.filter((c) => c.database === database);
+
+/** Runs `work` while the list of databases answers an error. */
+async function withoutList(work: () => Promise<void>): Promise<void> {
+  const list = 'platform_api.databases_list()';
+  await regions.sql('platform', `alter function ${list} rename to databases_list_later`);
+  try {
+    await work();
+  } finally {
+    await regions.sql(
+      'platform',
+      'alter function platform_api.databases_list_later() rename to databases_list',
+    );
+  }
+}
+
+/** The server's message ReadyForQuery, and AuthenticationOk before it. */
+const READY = Buffer.from([0x5a, 0, 0, 0, 5, 0x49]);
+const SIGNED_IN = Buffer.from([0x52, 0, 0, 0, 8, 0, 0, 0, 0, 0x5a, 0, 0, 0, 5, 0x49]);
+
+/**
+ * A port that takes connections and never answers (`signsIn`: that lets the client in and then
+ * answers no statement), or (closed) one nothing listens on.
+ */
+async function port(open: boolean, signsIn = false): Promise<number> {
+  const server = createServer((socket) => {
+    socket.on('error', () => {});
+    if (signsIn) socket.once('data', () => void socket.write(SIGNED_IN));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port: number } = server.address() as { port: number };
+  if (open) servers.push(server);
+  else await new Promise<void>((resolve) => server.close(() => resolve()));
+  return number;
+}
+
+describe('a regional deployment', () => {
+  it('checks the sealed credential of the databases it serves, and none of another region', async () => {
+    deploy('na');
+    expect(await outcome()).toBe('safe');
+    expect(clientsOf(regions.naDatabase)).toEqual([
+      { login: 'erp_client', database: regions.naDatabase, tenant: false },
+    ]);
+    expect(lines).toEqual([]);
+  });
+
+  it('refuses a table owner and a role that bypasses row security', async () => {
+    deploy('na');
+    await seal('na1', owner(regions.naDatabase));
+    expect(await outcome()).toBe('owns-tenant-table');
+    resetRegistryCaches();
+    await seal('na1', bypass(regions.naDatabase));
+    expect(await outcome()).toBe('bypassrls');
+    expect(lines).toEqual([]);
+  });
+
+  it('an unsafe role on one database is found although another one cannot be reached', async () => {
+    deploy('na');
+    await regions.sql(
+      'platform',
+      `insert into platform.databases (id, region, host) values ('na0', 'na', 'local')`,
+    );
+    try {
+      await seal('na0', `postgres://erp_client:${PASSWORD}@127.0.0.1:${await port(false)}/x`);
+      await seal('na1', bypass(regions.naDatabase));
+      expect(await outcome()).toBe('bypassrls');
+      expect(lines).toHaveLength(1);
+    } finally {
+      await regions.sql(
+        'platform',
+        `delete from platform.database_credentials where database_id = 'na0'`,
+      );
+      await regions.sql('platform', `delete from platform.databases where id = 'na0'`);
+    }
+  });
+
+  it('an unsafe sealed credential is found although the platform cannot be reached', async () => {
+    await seal('na1', owner(regions.naDatabase));
+    // The platform behind a door: it is there for the list and the credential, then it is shut.
+    const real = new URL(String(regions.stub('na').CLIENT_PLATFORM_DATABASE_URL));
+    const open = new Set<Socket>();
+    const door = createServer((from) => {
+      const to = connect(Number(real.port || 5432), real.hostname);
+      for (const socket of [from, to]) open.add(socket.on('error', () => {}));
+      from.pipe(to).pipe(from);
+    });
+    await new Promise<void>((resolve) => door.listen(0, '127.0.0.1', resolve));
+    const behind = new URL(real);
+    behind.hostname = '127.0.0.1';
+    behind.port = String((door.address() as { port: number }).port);
+    deploy('na', { CLIENT_PLATFORM_DATABASE_URL: behind.toString() });
+    expect(await outcome()).toBe('owns-tenant-table');
+    door.close();
+    for (const socket of open) socket.destroy();
+    expect(await outcome()).toBe('owns-tenant-table');
+    // With a safe one the platform's own error is said.
+    await seal('na1', localUrl('client', regions.naDatabase));
+    resetRegistryCaches();
+    expect(await outcome()).toMatch(/^other: /);
+  });
+
+  it('a credential that does not open costs its database alone: an unsafe role beside it is refused', async () => {
+    deploy('na');
+    await regions.sql(
+      'platform',
+      `insert into platform.databases (id, region, host) values ('ca1', 'ca', 'local')`,
+    );
+    try {
+      await seal('ca1', localUrl('client', regions.naDatabase));
+      // The value of `na1`: it opens under no other id.
+      await regions.sql(
+        'platform',
+        `update platform.database_credentials c set sealed = n.sealed
+           from platform.database_credentials n
+          where c.database_id = 'ca1' and c.role = 'client'
+            and n.database_id = 'na1' and n.role = 'client'`,
+      );
+      const line = 'regions.credential_unopened {"id":"ca1","role":"client"}';
+      expect(await outcome()).toBe('safe');
+      expect(lines).toEqual([line]);
+      expect(clientsOf(regions.naDatabase)).toHaveLength(1);
+
+      for (const [url, reason] of [
+        [bypass(regions.naDatabase), 'bypassrls'],
+        [owner(regions.naDatabase), 'owns-tenant-table'],
+      ] as const) {
+        lines.length = 0;
+        resetRegistryCaches();
+        await seal('na1', url);
+        expect(await outcome()).toBe(reason);
+        expect(lines).toEqual([line]);
+      }
+    } finally {
+      await regions.sql(
+        'platform',
+        `delete from platform.database_credentials where database_id = 'ca1'`,
+      );
+      await regions.sql('platform', `delete from platform.databases where id = 'ca1'`);
+    }
+  });
+
+  it('a missing key and an unreadable list are one log line, and the platform role is still checked', async () => {
+    deploy('na', { DATABASE_SECRET_KEYS: undefined });
+    expect(await outcome()).toBe('safe');
+    expect(lines).toEqual([expect.stringMatching(/^regions\.list_failed \{"role":"client",/)]);
+    lines.length = 0;
+    resetRegistryCaches();
+
+    await withoutList(async () => {
+      deploy('na');
+      expect(await outcome()).toBe('safe');
+      expect(lines).toEqual([expect.stringMatching(/^regions\.list_failed .*"code":"42883"/)]);
+      lines.length = 0;
+      deploy('na', { CLIENT_PLATFORM_DATABASE_URL: owner(regions.euDatabase) });
+      expect(await outcome()).toBe('owns-tenant-table');
+    });
+    expect(clientsOf(regions.naDatabase)).toEqual([]);
+  });
+
+  it('a database that refuses or does not answer is one log line without its URL', async () => {
+    deploy('na');
+    for (const open of [false, true]) {
+      lines.length = 0;
+      resetRegistryCaches();
+      await seal('na1', `postgres://erp_client:${PASSWORD}@127.0.0.1:${await port(open)}/x`);
+      expect(await outcome()).toBe('safe');
+      expect(lines).toEqual([expect.stringMatching(/^db\.role_unchecked \{"id":"na1","code":"/)]);
+      expect(lines[0]).not.toContain(PASSWORD);
+      expect(lines[0]).not.toContain('postgres://');
+    }
+  }, 20_000);
+
+  it('several that do not answer take no longer than one, and hide no unsafe role', async () => {
+    deploy('na');
+    const silent = { na0: await port(true), na00: await port(true, true) };
+    for (const [id, at] of Object.entries(silent)) {
+      await regions.sql(
+        'platform',
+        `insert into platform.databases (id, region, host) values ($1, 'na', 'local')`,
+        [id],
+      );
+      await seal(id, `postgres://erp_client:${PASSWORD}@127.0.0.1:${at}/x`);
+    }
+    try {
+      for (const [url, expected] of [
+        [localUrl('client', regions.naDatabase), 'safe'],
+        [bypass(regions.naDatabase), 'bypassrls'],
+      ] as const) {
+        lines.length = 0;
+        resetRegistryCaches();
+        await seal('na1', url);
+        const started = performance.now();
+        expect(await outcome()).toBe(expected);
+        // Each is given 3 s; one after the other they would take 6.
+        expect(performance.now() - started).toBeLessThan(6000);
+        expect(lines.map((l) => /"id":"(\w+)"/.exec(l)?.[1]).sort()).toEqual(['na0', 'na00']);
+        expect(lines.join('\n')).not.toContain(PASSWORD);
+      }
+    } finally {
+      for (const table of ['database_credentials where database_id', 'databases where id']) {
+        await regions.sql('platform', `delete from platform.${table} in ('na0', 'na00')`);
+      }
+    }
+  }, 60_000);
+
+  it('leaves out a named database of another region, and one without a row', async () => {
+    deploy('na', {
+      CLIENT_TENANT_DATABASE_URL: owner(regions.euDatabase),
+      CLIENT_TENANT_DATABASE_URL_OWN: owner(regions.euDatabase),
+    });
+    expect(await outcome()).toBe('safe');
+    // One it serves is checked by the URL the environment names.
+    deploy('na', { CLIENT_TENANT_DATABASE_URL_NA1: bypass(regions.naDatabase) });
+    expect(await outcome()).toBe('bypassrls');
+    expect(lines).toEqual([]);
+  });
+});
+
+/** Leads these variables to a server that lets the client in and then answers no statement. */
+async function goesSilent(names: readonly string[]): Promise<Silence> {
+  const silent = `postgres://erp_client:x@127.0.0.1:${await port(true, true)}/x`;
+  for (const name of names) vi.stubEnv(name, silent);
+  const server = servers.at(-1) as Server;
+  const open = () => new Promise<number>((done) => server.getConnections((_, n) => done(n)));
+  return { open, asked: async () => (await open()) > 0 };
+}
+
+interface Silence {
+  /** Whether something waits for an answer that does not come. */
+  asked(): Promise<boolean>;
+  /** The connections to the silent server. */
+  open(): Promise<number>;
+}
+
+/**
+ * A door to the platform's database that swallows each statement with `text` in it, and whatever
+ * else that connection says, until `heal()`; every other connection is answered. `butFirst`: the
+ * first such statement is answered in full, and the connection goes silent after it.
+ */
+async function swallows(
+  text: string,
+  { butFirst = false } = {},
+): Promise<{ url: string; heal(): void; answered(): boolean } & Silence> {
+  const real = new URL(String(regions.stub('na').CLIENT_PLATFORM_DATABASE_URL));
+  let swallowed = 0;
+  let healed = false;
+  let answered = false;
+  const door = createServer((from) => {
+    const to = connect(Number(real.port || 5432), real.hostname);
+    let dead = false;
+    let ends = false;
+    for (const socket of [from, to]) socket.on('error', () => {});
+    from.on('data', (data) => {
+      const last = data.includes(text) && butFirst && !answered;
+      if (!healed && !dead && !last && ((ends && answered) || data.includes(text))) {
+        dead = true;
+        swallowed += 1;
+      }
+      ends ||= last;
+      if (!dead) to.write(data);
+    });
+    to.on('data', (data) => {
+      if (ends && data.subarray(-READY.length).equals(READY)) answered = true;
+      from.write(data);
+    });
+    from.on('close', () => to.destroy());
+    to.on('close', () => from.destroy());
+  });
+  await new Promise<void>((resolve) => door.listen(0, '127.0.0.1', resolve));
+  servers.push(door);
+  const url = new URL(real);
+  url.hostname = '127.0.0.1';
+  url.port = String((door.address() as { port: number }).port);
+  return {
+    url: url.toString(),
+    asked: async () => swallowed > 0,
+    open: async () => swallowed,
+    answered: () => answered,
+    heal: () => {
+      healed = true;
+    },
+  };
+}
+
+/**
+ * What a check says that waits in `silence`, on a clock that passes its limits at once. `beside`: a
+ * real database is asked beside it once the limit is over; from there the clock goes no faster than
+ * the real one, or it would drop that database before it could answer.
+ */
+async function overTheLimit(
+  silence: Silence,
+  kind: 'client' | 'admin',
+  { beside = false, limitMs = 10_000 } = {},
+): Promise<string> {
+  const turn = () => new Promise((next) => setImmediate(next));
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    let said: string | undefined;
+    const first = outcome(kind).then((text) => {
+      said = text;
+    });
+    const until = performance.now() + 4_000;
+    while (!(await silence.asked())) {
+      if (performance.now() > until) throw new Error('nobody asked the silent database');
+      await turn();
+    }
+    await vi.advanceTimersByTimeAsync(limitMs - 1_000);
+    expect(said).toBeUndefined();
+    // The limit; then what the other looks may still take.
+    await vi.advanceTimersByTimeAsync(1_000);
+    let at = performance.now();
+    while (said === undefined) {
+      if (performance.now() > until) throw new Error('the check did not end');
+      await turn();
+      const passed = Math.floor(performance.now() - at);
+      at += passed;
+      await vi.advanceTimersByTimeAsync(beside ? passed : 50);
+    }
+    await first;
+    return said;
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+describe("the control plane's deployment", () => {
+  it('makes no connection to a named database of region na, whatever its role', async () => {
+    deploy('eu', { CLIENT_TENANT_DATABASE_URL_NA1: owner(regions.naDatabase) });
+    expect(await outcome()).toBe('safe');
+    expect(clientsOf(regions.naDatabase)).toEqual([]);
+    expect(recorded.asked.filter((s) => s.text.includes('database_endpoint'))).toEqual([]);
+    expect(lines).toEqual([]);
+  });
+
+  it('refuses an unsafe role on main, on an id of region eu and on an id without a row', async () => {
+    for (const name of ['', '_EU2', '_OWN']) {
+      deploy('eu', { [`CLIENT_TENANT_DATABASE_URL${name}`]: owner(regions.euDatabase) });
+      expect(await outcome(), name).toBe('owns-tenant-table');
+      vi.unstubAllEnvs();
+    }
+    // One it serves and cannot reach stops it, as before.
+    const away = `postgres://erp_client:x@127.0.0.1:${await port(false)}/x`;
+    deploy('eu', { CLIENT_TENANT_DATABASE_URL_EU2: away });
+    expect(await outcome()).toMatch(/^other: /);
+  });
+
+  it.each([
+    ['client', 'the one before'],
+    ['client', 'the one after'],
+    ['admin', 'the one before'],
+    ['admin', 'the one after'],
+  ] as const)(
+    '%s: an unsafe role is found although %s it cannot be reached',
+    async (kind, order) => {
+      const away = `postgres://erp_client:x@127.0.0.1:${await port(false)}/x`;
+      const both = [away, owner(regions.euDatabase)];
+      const [main, eu2] = order === 'the one before' ? both : both.toReversed();
+      const name = `${kind.toUpperCase()}_TENANT_DATABASE_URL`;
+      for (const [key, value] of Object.entries(regions.stubWithHelpers('eu')))
+        vi.stubEnv(key, value);
+      vi.stubEnv(name, main);
+      vi.stubEnv(`${name}_EU2`, eu2);
+      expect(await outcome(kind)).toBe('owns-tenant-table');
+      // Without the unsafe one the error of the one that is away is said.
+      vi.stubEnv(name, away);
+      vi.stubEnv(`${name}_EU2`, localUrl(kind, regions.euDatabase));
+      expect(await outcome(kind)).toMatch(/^other: .*ECONNREFUSED/);
+    },
+  );
+
+  it.each([
+    ['client', 'takes the connection and says nothing', false],
+    ['client', 'lets the client in and answers no statement', true],
+    ['admin', 'takes the connection and says nothing', false],
+    ['admin', 'lets the client in and answers no statement', true],
+  ] as const)('%s: an unsafe role is told although a database %s', async (kind, _, signsIn) => {
+    const hangs = `postgres://erp_client:x@127.0.0.1:${await port(true, signsIn)}/x`;
+    const name = `${kind.toUpperCase()}_TENANT_DATABASE_URL`;
+    for (const [key, value] of Object.entries(regions.stubWithHelpers('eu')))
+      vi.stubEnv(key, value);
+    vi.stubEnv(name, hangs);
+    vi.stubEnv(`${name}_EU2`, owner(regions.euDatabase));
+    const start = performance.now();
+    expect(await outcome(kind)).toBe('owns-tenant-table');
+    // Before the readiness route gives up at 5 s.
+    expect(performance.now() - start).toBeLessThan(4_500);
+    // Signed in, the connection is given back at once. One that still opens is not looked at here.
+    if (!signsIn) return;
+    const server = servers.at(-1) as Server;
+    await vi.waitFor(async () =>
+      expect(await new Promise((done) => server.getConnections((_, n) => done(n)))).toBe(0),
+    );
+  });
+
+  it.each([
+    // The region of the deployment, and its variables that lead to the silent database.
+    ['client', 'the platform', 'eu', ['CLIENT_PLATFORM_DATABASE_URL'], {}],
+    ['client', 'a tenant database', 'eu', ['CLIENT_TENANT_DATABASE_URL'], {}],
+    // Two that read the list of databases from the platform first.
+    [
+      'client',
+      'the platform, with a list',
+      'eu',
+      ['CLIENT_PLATFORM_DATABASE_URL'],
+      { eu2: 'safe' },
+    ],
+    ['client', 'the platform of another region', 'na', ['CLIENT_PLATFORM_DATABASE_URL'], {}],
+    ['admin', 'the platform', 'eu', ['ADMIN_PLATFORM_DATABASE_URL'], {}],
+    ['admin', 'a tenant database', 'eu', ['ADMIN_TENANT_DATABASE_URL'], {}],
+  ] as const)(
+    '%s: silent after the sign-in is %s: the check ends, and the database checks out once it answers',
+    async (kind, _, region, names, more) => {
+      const env = region === 'na' ? regions.stub('na') : regions.stubWithHelpers('eu');
+      for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
+      if ('eu2' in more) {
+        vi.stubEnv('CLIENT_TENANT_DATABASE_URL_EU2', localUrl('client', regions.euDatabase));
+      }
+      const answers = new Map(names.map((name) => [name, process.env[name]]));
+      const silence = await goesSilent(names);
+      expect(await overTheLimit(silence, kind)).toBe(
+        'other: NoAnswerError: the database gave no answer within 10 s',
+      );
+      // The connection of the check itself is given back; the list is asked for the whole process.
+      if (region === 'eu' && !('eu2' in more)) {
+        await vi.waitFor(async () => expect(await silence.open()).toBe(0));
+      }
+      for (const [name, value] of answers) vi.stubEnv(name, value);
+      expect(await outcome(kind)).toBe('safe');
+    },
+  );
+
+  it('an unsafe role is told although the list of databases never comes', async () => {
+    for (const [key, value] of Object.entries(regions.stubWithHelpers('eu'))) {
+      vi.stubEnv(key, value);
+    }
+    vi.stubEnv('CLIENT_TENANT_DATABASE_URL_EU2', owner(regions.euDatabase));
+    const silence = await goesSilent(['CLIENT_PLATFORM_DATABASE_URL']);
+    expect(await overTheLimit(silence, 'client', { beside: true })).toBe('owns-tenant-table');
+  });
+
+  it.each([
+    ['the list of databases', 'databases_list'],
+    ['a sealed credential', 'database_endpoint'],
+  ])(
+    'never answered is only %s: refused, not passed; on the same address the check passes later',
+    async (_, statement) => {
+      const door = await swallows(statement);
+      deploy('na', { CLIENT_PLATFORM_DATABASE_URL: door.url });
+      expect(await overTheLimit(door, 'client', { beside: true })).toBe(
+        'other: NoAnswerError: the database gave no answer within 10 s',
+      );
+      door.heal();
+      setRegistryClock(() => Date.now() + PENDING_SHARE_MS);
+      expect(await outcome()).toBe('safe');
+      // The database whose list or credential was missing is now among those looked at.
+      expect(clientsOf(regions.naDatabase)).toHaveLength(1);
+    },
+  );
+
+  it('never answered is only the list, beside safe named databases: refused, twice', async () => {
+    const door = await swallows('databases_list');
+    deploy('eu', {
+      CLIENT_PLATFORM_DATABASE_URL: door.url,
+      CLIENT_TENANT_DATABASE_URL_EU2: localUrl('client', regions.euDatabase),
+    });
+    for (const _ of [1, 2])
+      expect(await overTheLimit(door, 'client', { beside: true })).toBe(
+        'other: NoAnswerError: the database gave no answer within 10 s',
+      );
+    // The second check shared the question of the first.
+    expect(await door.open()).toBe(1);
+  });
+
+  it('a credential known to the list and never answered when it is asked again: refused', async () => {
+    const door = await swallows('database_endpoint', { butFirst: true });
+    deploy('na', { CLIENT_PLATFORM_DATABASE_URL: door.url });
+    // It runs out between the list of the databases and the look at them.
+    setRegistryClock(() => Date.now() + (door.answered() ? CREDENTIAL_TTL_MS + 1 : 0));
+    expect(await overTheLimit(door, 'client', { beside: true, limitMs: 3_000 })).toBe(
+      'other: NoAnswerError: the database gave no answer within 3 s',
+    );
+    expect(await door.open()).toBe(1);
+    expect(clientsOf(regions.naDatabase)).toEqual([]);
+    expect(lines).toEqual([]);
+  });
+
+  it('a database that refuses is said at once although another one hangs', async () => {
+    deploy('eu', {
+      CLIENT_TENANT_DATABASE_URL: `postgres://erp_client:x@127.0.0.1:${await port(false)}/x`,
+      CLIENT_TENANT_DATABASE_URL_EU2: `postgres://erp_client:x@127.0.0.1:${await port(true)}/x`,
+    });
+    expect(await outcome()).toMatch(/^other: .*ECONNREFUSED/);
+  });
+
+  it('when several cannot be reached, the first of them is said', async () => {
+    const urls = await Promise.all(
+      [1, 2].map(async (n) => `postgres://erp_client:x@127.0.0.1:${await port(false)}/x${n}`),
+    );
+    deploy('eu', {
+      CLIENT_TENANT_DATABASE_URL: urls[0],
+      CLIENT_TENANT_DATABASE_URL_EU2: urls[1],
+    });
+    expect(await outcome()).toContain(new URL(String(urls[0])).port);
+  });
+
+  it('with an unreadable list checks every id but one known to be of another region', async () => {
+    deploy('eu', { CLIENT_TENANT_DATABASE_URL_NA1: owner(regions.naDatabase) });
+    expect(await outcome()).toBe('safe');
+    // Refused to the client's role, the list fails in another way than one that is not there yet.
+    const list = 'function platform_api.databases_list()';
+    await regions.sql('platform', `revoke execute on ${list} from erp_client`);
+    try {
+      setRegistryClock(() => Date.now() + REGISTRY_LIST_TTL_MS + 1);
+      // The region is known from the earlier list, and a database keeps it: nothing is opened there.
+      expect(await outcome()).toBe('safe');
+      expect(clientsOf(regions.naDatabase)).toEqual([]);
+      expect(lines).toEqual([expect.stringMatching(/^regions\.list_failed .*"code":"42501"/)]);
+      // Nothing is known of it in a process that starts now: checked, never left out unsaid.
+      resetRegistryCaches();
+      expect(await outcome()).toBe('owns-tenant-table');
+      deploy('eu', {
+        CLIENT_TENANT_DATABASE_URL_NA1: undefined,
+        CLIENT_TENANT_DATABASE_URL_EU2: owner(regions.euDatabase),
+      });
+      expect(await outcome()).toBe('owns-tenant-table');
+    } finally {
+      await regions.sql('platform', `grant execute on ${list} to erp_client`);
+    }
+  });
+
+  it('with only main asks the platform for no list', async () => {
+    deploy('eu');
+    expect(await outcome()).toBe('safe');
+    expect(recorded.asked.filter((s) => s.text.includes('databases_list'))).toEqual([]);
+    // The platform is in the same database here: one URL, one connection.
+    expect(recorded.made).toHaveLength(1);
+  });
+});
+
+it('an unfit APP_REGION leaves no named database out, and its value reaches no log line', async () => {
+  const value = 'postgres://u:secret@h/db';
+  deploy('eu', {
+    APP_REGION: value,
+    CLIENT_TENANT_DATABASE_URL_NA1: owner(regions.naDatabase),
+  });
+  expect(await outcome()).toBe('owns-tenant-table');
+  expect(lines).toEqual([expect.stringMatching(/^regions\.unfit APP_REGION is no region/)]);
+  expect(lines[0]).not.toContain('secret');
+});
+
+it('a running check does not answer for another region', async () => {
+  await seal('na1', owner(regions.naDatabase));
+  deploy('na');
+  const na = outcome();
+  deploy('eu');
+  expect(await Promise.all([na, outcome()])).toEqual(['owns-tenant-table', 'safe']);
+});

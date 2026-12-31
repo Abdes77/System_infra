@@ -60,10 +60,16 @@ export async function sessionModule(real: typeof SessionModule): Promise<typeof 
     const { createAuth } = await import('../../src/auth/index.ts');
     // The workspace app's instance hides a session of another host as well (its get-session
     // hook), so the fault reads the session through the shared instance, which compares no host.
-    const authenticate: typeof real.authenticate = (request, host, requestId, auth) =>
+    const authenticate: typeof real.authenticate = (request, host, requestId, auth, features) =>
       host.workspace
-        ? real.authenticate(request, { ...host, workspace: false }, requestId, createAuth())
-        : real.authenticate(request, host, requestId, auth);
+        ? real.authenticate(
+            request,
+            { ...host, workspace: false },
+            requestId,
+            createAuth(),
+            features,
+          )
+        : real.authenticate(request, host, requestId, auth, features);
     return { ...real, authenticate };
   }
   if (fault !== 'membership') return real;

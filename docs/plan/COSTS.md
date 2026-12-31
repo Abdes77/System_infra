@@ -97,7 +97,7 @@ Notes on the assumptions:
 | **AWS** | Files in S3 and their copy in a second region, virus scanning, key management (F2, F12) | $25 | $175 | $900 |
 | **Nightly copies** | Every database copied each night to write-once storage at a second provider in another EU region (Amazon S3 in Stockholm), 30 daily and 3 monthly copies, a monthly restore check (checklist item 1.12, from launch) | $40 | $190 | $900 |
 | **GitHub** | Code hosting and CI minutes | $25 | $40 | $60 |
-| **Domain names** | Four names: `vanyretechnologies.com` (main), `vanyreapp.com` (tenant addresses), and one each for fallback email and file downloads, names still to be chosen (`docs/REQUIREMENTS.md` section 14, D5, D6), at $10–15 a year each | $5 | $5 | $5 |
+| **Domain names** | Four names: `vanyre.ai` (main), `vanyre.app` (tenant addresses), and one each for fallback email and file downloads, names still to be chosen (`docs/REQUIREMENTS.md` section 14, D5, D6), at $10–15 a year each | $5 | $5 | $5 |
 | **Infrastructure total** (without AI) | | **≈ $790** | **≈ $4,600** | **≈ $19,850** |
 | **AI** (middle case, below) | Anthropic API | $1,800 | $18,000 | $90,000 |
 | **Running cost** (with AI) | | **≈ $2,590** | **≈ $22,600** | **≈ $109,850** |

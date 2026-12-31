@@ -8,13 +8,18 @@ import { getTenantDb, type TenantDb, type TestTenant, ValidationError } from '@e
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import { ensureDefaultEntity } from '@erp/records/entities';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setCurrencies } from '../../src/money/currencies.ts';
 import type { MoneyCallContext } from '../../src/money/entities.ts';
 import { type RateInput, setRate } from '../../src/money/manual-rates.ts';
 import { clearReferenceRateCache } from '../../src/money/rates.ts';
 import { type RatesTableInput, ratesTable } from '../../src/money/rates-table.ts';
 import { type FakePlatform, fakeClock, fakePlatform } from './fakes.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 const actor = { userId: newId(), staffId: null, requestId: 'test.money.rates-table' };
 const tenants: TestTenant[] = [];

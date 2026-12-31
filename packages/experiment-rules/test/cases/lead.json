@@ -1,0 +1,2686 @@
+[
+  {
+    "name": "50/50, share, more: the challenger has more hits",
+    "why": "section 2, formula of g, G, W and R",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 100, "squares": 100, "hits": 100 },
+            "b": { "n": 2000, "sum": 150, "squares": 150, "hits": 150 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[1, 100], [0, 1900]], "b": [[1, 150], [0, 1850]] }] },
+    "expect": {
+      "units": 4000,
+      "lead": 0.025,
+      "low": 0.000397018877089,
+      "high": 0.0496029811229,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "50/50, share, less: the challenger has fewer and is ahead",
+    "why": "section 2, better 'less': the sign turns and low and high change places",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1500, "sum": 120, "squares": 120, "hits": 120 },
+            "b": { "n": 1510, "sum": 70, "squares": 70, "hits": 70 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "less",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[1, 120], [0, 1380]], "b": [[1, 70], [0, 1440]] }] },
+    "expect": {
+      "units": 3010,
+      "lead": 0.0335548172757,
+      "low": 0.00540721270447,
+      "high": 0.061702421847,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "50/50, share, a large error of 0.4 makes a narrow bound",
+    "why": "section 2, r² and R with the error, 0 < e < 0.5",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 900, "sum": 45, "squares": 45, "hits": 45 },
+            "b": { "n": 880, "sum": 50, "squares": 50, "hits": 50 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.4
+    },
+    "values": { "stages": [{ "a": [[1, 45], [0, 855]], "b": [[1, 50], [0, 830]] }] },
+    "expect": {
+      "units": 1780,
+      "lead": 0.00674157303371,
+      "low": -0.0127463915164,
+      "high": 0.0262295375838,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "50/50, share, a small error of 0.000001 makes a wide bound",
+    "why": "section 2, r² and R with the error, 0 < e < 0.5",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 900, "sum": 45, "squares": 45, "hits": 45 },
+            "b": { "n": 880, "sum": 50, "squares": 50, "hits": 50 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.000001
+    },
+    "values": { "stages": [{ "a": [[1, 45], [0, 855]], "b": [[1, 50], [0, 830]] }] },
+    "expect": {
+      "units": 1780,
+      "lead": 0.00674157303371,
+      "low": -0.052778826304,
+      "high": 0.0662619723714,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "50/50, amount: every unit of the challenger has the same value, its squares are short by rounding only",
+    "why": "section 2, TypeError: n · squares below sum² only by more than one part in 10⁹; less is rounding and no error",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": {
+              "n": 350,
+              "sum": 29.999999999999925,
+              "squares": 6.000000000000004,
+              "hits": 150
+            },
+            "b": {
+              "n": 320,
+              "sum": 32.000000000000185,
+              "squares": 3.1999999999999758,
+              "hits": 320
+            }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 0.1,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[0.2, 150], [0, 200]], "b": [[0.1, 320]] }] },
+    "expect": {
+      "units": 670,
+      "lead": 0.0149253731343,
+      "low": -0.00198819573372,
+      "high": 0.0318389420024,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "80/20, share, more: the challenger is ahead",
+    "why": "section 2, formula of g, G, W and R",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 80, "b": 20 },
+          "totals": {
+            "a": { "n": 4000, "sum": 200, "squares": 200, "hits": 200 },
+            "b": { "n": 1000, "sum": 90, "squares": 90, "hits": 90 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[1, 200], [0, 3800]], "b": [[1, 90], [0, 910]] }] },
+    "expect": {
+      "units": 5000,
+      "lead": 0.04,
+      "low": 0.00837751173099,
+      "high": 0.071622488269,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "80/20, share, more: the challenger is behind",
+    "why": "section 2, formula of g, G, W and R",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 80, "b": 20 },
+          "totals": {
+            "a": { "n": 4000, "sum": 240, "squares": 240, "hits": 240 },
+            "b": { "n": 1000, "sum": 20, "squares": 20, "hits": 20 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[1, 240], [0, 3760]], "b": [[1, 20], [0, 980]] }] },
+    "expect": {
+      "units": 5000,
+      "lead": -0.04,
+      "low": -0.0589970982519,
+      "high": -0.0210029017481,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "80/20, share, less: the challenger has more hits and is behind",
+    "why": "section 2, better 'less': the sign turns and low and high change places",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 80, "b": 20 },
+          "totals": {
+            "a": { "n": 4010, "sum": 180, "squares": 180, "hits": 180 },
+            "b": { "n": 990, "sum": 95, "squares": 95, "hits": 95 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "less",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[1, 180], [0, 3830]], "b": [[1, 95], [0, 895]] }] },
+    "expect": {
+      "units": 5000,
+      "lead": -0.050625,
+      "low": -0.08276865233,
+      "high": -0.01848134767,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "80/20, share, less: the challenger has fewer hits and is ahead",
+    "why": "section 2, better 'less': the sign turns and low and high change places",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 80, "b": 20 },
+          "totals": {
+            "a": { "n": 4010, "sum": 260, "squares": 260, "hits": 260 },
+            "b": { "n": 990, "sum": 20, "squares": 20, "hits": 20 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "less",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[1, 260], [0, 3750]], "b": [[1, 20], [0, 970]] }] },
+    "expect": {
+      "units": 5000,
+      "lead": 0.044375,
+      "low": 0.0250954371982,
+      "high": 0.0636545628018,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "80/20, share: both versions at twice the baseline, no lead",
+    "why": "section 2, formula of g: the baseline is taken off, so a wrong one leaves the lead",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 80, "b": 20 },
+          "totals": {
+            "a": { "n": 4000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 1000, "sum": 100, "squares": 100, "hits": 100 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[1, 400], [0, 3600]], "b": [[1, 100], [0, 900]] }] },
+    "expect": {
+      "units": 5000,
+      "lead": 0,
+      "low": -0.0348766232466,
+      "high": 0.0348766232466,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "80/20, share: two stages at another level each",
+    "why": "section 2, sums over all stages, W is the mean of w",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 80, "b": 20 },
+          "totals": {
+            "a": { "n": 800, "sum": 160, "squares": 160, "hits": 160 },
+            "b": { "n": 210, "sum": 50, "squares": 50, "hits": 50 }
+          }
+        },
+        {
+          "shares": { "a": 80, "b": 20 },
+          "totals": {
+            "a": { "n": 1600, "sum": 480, "squares": 480, "hits": 480 },
+            "b": { "n": 390, "sum": 130, "squares": 130, "hits": 130 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.0125
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 160], [0, 640]], "b": [[1, 50], [0, 160]] },
+        { "a": [[1, 480], [0, 1120]], "b": [[1, 130], [0, 260]] }
+      ]
+    },
+    "expect": {
+      "units": 3000,
+      "lead": 0.0333333333333,
+      "low": -0.0390289937321,
+      "high": 0.105695660399,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "80/20, amount, more: more payers",
+    "why": "section 2, formula of g from sum and squares of amounts",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 80, "b": 20 },
+          "totals": {
+            "a": { "n": 2000, "sum": 990000, "squares": 6210000000, "hits": 210 },
+            "b": { "n": 500, "sum": 585000, "squares": 3915000000, "hits": 115 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 900
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": {
+      "stages": [
+        { "a": [[3000, 150], [9000, 60], [0, 1790]], "b": [[3000, 75], [9000, 40], [0, 385]] }
+      ]
+    },
+    "expect": {
+      "units": 2500,
+      "lead": 675,
+      "low": 287.651568978,
+      "high": 1062.34843102,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "80/20, amount, less: a cost that rose",
+    "why": "section 2, better 'less' with amounts",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 80, "b": 20 },
+          "totals": {
+            "a": { "n": 2400, "sum": 1330000, "squares": 1921000000, "hits": 1000 },
+            "b": { "n": 610, "sum": 450000, "squares": 735000000, "hits": 310 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "less",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 900
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": {
+      "stages": [
+        { "a": [[1200, 900], [2500, 100], [0, 1400]], "b": [[1200, 250], [2500, 60], [0, 300]] }
+      ]
+    },
+    "expect": {
+      "units": 3010,
+      "lead": -186.877076412,
+      "low": -305.832030458,
+      "high": -67.9221223658,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "80/20 between a and c, with b and d in the test beside them",
+    "why": "section 2, q is the share of the challenger by those of the two versions",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 40, "b": 30, "c": 10, "d": 20 },
+          "totals": {
+            "a": { "n": 1600, "sum": 80, "squares": 80, "hits": 80 },
+            "b": { "n": 1210, "sum": 30, "squares": 30, "hits": 30 },
+            "c": { "n": 400, "sum": 34, "squares": 34, "hits": 34 },
+            "d": { "n": 790, "sum": 99, "squares": 99, "hits": 99 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "c",
+      "error": 0.008333333333333333
+    },
+    "values": {
+      "stages": [
+        {
+          "a": [[1, 80], [0, 1520]],
+          "b": [[1, 30], [0, 1180]],
+          "c": [[1, 34], [0, 366]],
+          "d": [[1, 99], [0, 691]]
+        }
+      ]
+    },
+    "expect": {
+      "units": 2000,
+      "lead": 0.035,
+      "low": -0.0176474071584,
+      "high": 0.0876474071584,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "95/5, share, more: the challenger is ahead",
+    "why": "section 2, formula of g, G, W and R",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 95, "b": 5 },
+          "totals": {
+            "a": { "n": 9500, "sum": 475, "squares": 475, "hits": 475 },
+            "b": { "n": 500, "sum": 50, "squares": 50, "hits": 50 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[1, 475], [0, 9025]], "b": [[1, 50], [0, 450]] }] },
+    "expect": {
+      "units": 10000,
+      "lead": 0.05,
+      "low": 0.00401846362628,
+      "high": 0.0959815363737,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "95/5, share, less: the challenger is behind",
+    "why": "section 2, better 'less': the sign turns and low and high change places",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 95, "b": 5 },
+          "totals": {
+            "a": { "n": 9480, "sum": 470, "squares": 470, "hits": 470 },
+            "b": { "n": 520, "sum": 41, "squares": 41, "hits": 41 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "less",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[1, 470], [0, 9010]], "b": [[1, 41], [0, 479]] }] },
+    "expect": {
+      "units": 10000,
+      "lead": -0.0304210526316,
+      "low": -0.0723341031411,
+      "high": 0.0114919978779,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "95/5, amount, more: fewer payers",
+    "why": "section 2, formula of g from sum and squares of amounts",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 95, "b": 5 },
+          "totals": {
+            "a": { "n": 5700, "sum": 3900000, "squares": 18300000000, "hits": 1200 },
+            "b": { "n": 300, "sum": 85000, "squares": 345000000, "hits": 30 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 900
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": {
+      "stages": [
+        { "a": [[2000, 900], [7000, 300], [0, 4500]], "b": [[2000, 25], [7000, 5], [0, 270]] }
+      ]
+    },
+    "expect": {
+      "units": 6000,
+      "lead": -400.877192982,
+      "low": -612.222071925,
+      "high": -189.532314039,
+      "enough": false,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "95/5, amount, less: a smaller cost",
+    "why": "section 2, better 'less' with amounts",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 95, "b": 5 },
+          "totals": {
+            "a": { "n": 5700, "sum": 2790000, "squares": 2754000000, "hits": 2950 },
+            "b": { "n": 300, "sum": 106200, "squares": 102060000, "hits": 114 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "less",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 900
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": {
+      "stages": [
+        { "a": [[900, 2800], [1800, 150], [0, 2750]], "b": [[900, 110], [1800, 4], [0, 186]] }
+      ]
+    },
+    "expect": {
+      "units": 6000,
+      "lead": 135.473684211,
+      "low": 41.4942624942,
+      "high": 229.453105927,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "95/5, share: two stages",
+    "why": "section 2, sums over all stages, W is the mean of w",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 95, "b": 5 },
+          "totals": {
+            "a": { "n": 1900, "sum": 570, "squares": 570, "hits": 570 },
+            "b": { "n": 100, "sum": 40, "squares": 40, "hits": 40 }
+          }
+        },
+        {
+          "shares": { "a": 95, "b": 5 },
+          "totals": {
+            "a": { "n": 3800, "sum": 1000, "squares": 1000, "hits": 1000 },
+            "b": { "n": 205, "sum": 70, "squares": 70, "hits": 70 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.3,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.00625
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 570], [0, 1330]], "b": [[1, 40], [0, 60]] },
+        { "a": [[1, 1000], [0, 2800]], "b": [[1, 70], [0, 135]] }
+      ]
+    },
+    "expect": {
+      "units": 6005,
+      "lead": 0.086156273281,
+      "low": -0.0204957582709,
+      "high": 0.192808304833,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "95/5 between a and d, share, with the error of three challengers",
+    "why": "section 2, q is the share of the challenger by those of the two versions",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 76, "b": 10, "c": 10, "d": 4 },
+          "totals": {
+            "a": { "n": 7600, "sum": 380, "squares": 380, "hits": 380 },
+            "b": { "n": 1000, "sum": 50, "squares": 50, "hits": 50 },
+            "c": { "n": 1000, "sum": 60, "squares": 60, "hits": 60 },
+            "d": { "n": 400, "sum": 30, "squares": 30, "hits": 30 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "d",
+      "error": 0.008333333333333333
+    },
+    "values": {
+      "stages": [
+        {
+          "a": [[1, 380], [0, 7220]],
+          "b": [[1, 50], [0, 950]],
+          "c": [[1, 60], [0, 940]],
+          "d": [[1, 30], [0, 370]]
+        }
+      ]
+    },
+    "expect": {
+      "units": 8000,
+      "lead": 0.025,
+      "low": -0.0242574516826,
+      "high": 0.0742574516826,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "growing 5, 15, 50 percent, share, more",
+    "why": "section 2, every stage with its own w and factor; W is the mean of w over the units",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 95, "b": 5 },
+          "totals": {
+            "a": { "n": 950, "sum": 48, "squares": 48, "hits": 48 },
+            "b": { "n": 50, "sum": 4, "squares": 4, "hits": 4 }
+          }
+        },
+        {
+          "shares": { "a": 85, "b": 15 },
+          "totals": {
+            "a": { "n": 2550, "sum": 120, "squares": 120, "hits": 120 },
+            "b": { "n": 450, "sum": 30, "squares": 30, "hits": 30 }
+          }
+        },
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 3000, "sum": 150, "squares": 150, "hits": 150 },
+            "b": { "n": 3000, "sum": 195, "squares": 195, "hits": 195 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 48], [0, 902]], "b": [[1, 4], [0, 46]] },
+        { "a": [[1, 120], [0, 2430]], "b": [[1, 30], [0, 420]] },
+        { "a": [[1, 150], [0, 2850]], "b": [[1, 195], [0, 2805]] }
+      ]
+    },
+    "expect": {
+      "units": 10000,
+      "lead": 0.0162694300518,
+      "low": -0.0016751802589,
+      "high": 0.0342140403625,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "growing 5, 15, 50 percent, share, less",
+    "why": "section 2, every stage with its own w and factor, and the sign turns",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 95, "b": 5 },
+          "totals": {
+            "a": { "n": 950, "sum": 48, "squares": 48, "hits": 48 },
+            "b": { "n": 50, "sum": 2, "squares": 2, "hits": 2 }
+          }
+        },
+        {
+          "shares": { "a": 85, "b": 15 },
+          "totals": {
+            "a": { "n": 2550, "sum": 130, "squares": 130, "hits": 130 },
+            "b": { "n": 450, "sum": 15, "squares": 15, "hits": 15 }
+          }
+        },
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2990, "sum": 170, "squares": 170, "hits": 170 },
+            "b": { "n": 3010, "sum": 110, "squares": 110, "hits": 110 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "less",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 48], [0, 902]], "b": [[1, 2], [0, 48]] },
+        { "a": [[1, 130], [0, 2420]], "b": [[1, 15], [0, 435]] },
+        { "a": [[1, 170], [0, 2820]], "b": [[1, 110], [0, 2900]] }
+      ]
+    },
+    "expect": {
+      "units": 10000,
+      "lead": 0.0195595854922,
+      "low": 0.00391675892162,
+      "high": 0.0352024120628,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "growing 10, 50 percent while the level of both rises: no lead, although the plain rates differ",
+    "why": "section 2, every stage with its own w and factor",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 90, "b": 10 },
+          "totals": {
+            "a": { "n": 1800, "sum": 90, "squares": 90, "hits": 90 },
+            "b": { "n": 200, "sum": 10, "squares": 10, "hits": 10 }
+          }
+        },
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1000, "sum": 200, "squares": 200, "hits": 200 },
+            "b": { "n": 1000, "sum": 200, "squares": 200, "hits": 200 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.1,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 90], [0, 1710]], "b": [[1, 10], [0, 190]] },
+        { "a": [[1, 200], [0, 800]], "b": [[1, 200], [0, 800]] }
+      ]
+    },
+    "expect": {
+      "units": 4000,
+      "lead": 0,
+      "low": -0.0458265434062,
+      "high": 0.0458265434062,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "growing 5, 15, 50 percent, amount, more",
+    "why": "section 2, every stage with its own w and factor, on amounts",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 95, "b": 5 },
+          "totals": {
+            "a": { "n": 950, "sum": 440000, "squares": 1760000000, "hits": 110 },
+            "b": { "n": 50, "sum": 32000, "squares": 128000000, "hits": 8 }
+          }
+        },
+        {
+          "shares": { "a": 85, "b": 15 },
+          "totals": {
+            "a": { "n": 850, "sum": 472000, "squares": 2176000000, "hits": 109 },
+            "b": { "n": 150, "sum": 84000, "squares": 336000000, "hits": 21 }
+          }
+        },
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1500, "sum": 720000, "squares": 2880000000, "hits": 180 },
+            "b": { "n": 1500, "sum": 1008000, "squares": 4384000000, "hits": 241 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 900
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": {
+      "stages": [
+        { "a": [[4000, 110], [0, 840]], "b": [[4000, 8], [0, 42]] },
+        { "a": [[4000, 100], [8000, 9], [0, 741]], "b": [[4000, 21], [0, 129]] },
+        { "a": [[4000, 180], [0, 1320]], "b": [[4000, 230], [8000, 11], [0, 1259]] }
+      ]
+    },
+    "expect": {
+      "units": 5000,
+      "lead": 165.405405405,
+      "low": 11.7240224645,
+      "high": 319.086788346,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "growing 20, 40, 50 percent with a second challenger, seen from c",
+    "why": "section 2, every stage with its own q of the two versions",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 60, "b": 20, "c": 20 },
+          "totals": {
+            "a": { "n": 300, "sum": 120, "squares": 120, "hits": 120 },
+            "b": { "n": 100, "sum": 40, "squares": 40, "hits": 40 },
+            "c": { "n": 101, "sum": 55, "squares": 55, "hits": 55 }
+          }
+        },
+        {
+          "shares": { "a": 30, "b": 30, "c": 40 },
+          "totals": {
+            "a": { "n": 290, "sum": 100, "squares": 100, "hits": 100 },
+            "b": { "n": 300, "sum": 100, "squares": 100, "hits": 100 },
+            "c": { "n": 410, "sum": 190, "squares": 190, "hits": 190 }
+          }
+        },
+        {
+          "shares": { "a": 25, "b": 25, "c": 50 },
+          "totals": {
+            "a": { "n": 240, "sum": 96, "squares": 96, "hits": 96 },
+            "b": { "n": 255, "sum": 80, "squares": 80, "hits": 80 },
+            "c": { "n": 500, "sum": 230, "squares": 230, "hits": 230 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.4,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "c",
+      "error": 0.0125
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 120], [0, 180]], "b": [[1, 40], [0, 60]], "c": [[1, 55], [0, 46]] },
+        { "a": [[1, 100], [0, 190]], "b": [[1, 100], [0, 200]], "c": [[1, 190], [0, 220]] },
+        { "a": [[1, 96], [0, 144]], "b": [[1, 80], [0, 175]], "c": [[1, 230], [0, 270]] }
+      ]
+    },
+    "expect": {
+      "units": 1841,
+      "lead": 0.100315434573,
+      "low": 0.0189423693157,
+      "high": 0.181688499831,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "basis points 5000/5000, share",
+    "why": "section 2, [S5] of section 1: only the proportion of the shares counts",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 5000, "b": 5000 },
+          "totals": {
+            "a": { "n": 2000, "sum": 100, "squares": 100, "hits": 100 },
+            "b": { "n": 2010, "sum": 128, "squares": 128, "hits": 128 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[1, 100], [0, 1900]], "b": [[1, 128], [0, 1882]] }] },
+    "expect": {
+      "units": 4010,
+      "lead": 0.0137157107232,
+      "low": -0.00979400978853,
+      "high": 0.0372254312349,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "basis points 8000/2000, share, less",
+    "why": "section 2, [S5] of section 1: only the proportion of the shares counts",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 8000, "b": 2000 },
+          "totals": {
+            "a": { "n": 3200, "sum": 170, "squares": 170, "hits": 170 },
+            "b": { "n": 800, "sum": 30, "squares": 30, "hits": 30 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "less",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[1, 170], [0, 3030]], "b": [[1, 30], [0, 770]] }] },
+    "expect": {
+      "units": 4000,
+      "lead": 0.015625,
+      "low": -0.00947275416277,
+      "high": 0.0407227541628,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "basis points 9500/500, amount",
+    "why": "section 2, [S5] of section 1: only the proportion of the shares counts",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 9500, "b": 500 },
+          "totals": {
+            "a": { "n": 3800, "sum": 2000000, "squares": 10000000000, "hits": 400 },
+            "b": { "n": 200, "sum": 150000, "squares": 750000000, "hits": 30 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 900
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[5000, 400], [0, 3400]], "b": [[5000, 30], [0, 170]] }] },
+    "expect": {
+      "units": 4000,
+      "lead": 223.684210526,
+      "low": -193.623165836,
+      "high": 640.991586889,
+      "enough": false,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "basis points in the first stage and parts of one in the second",
+    "why": "section 2, [S5] of section 1: only the proportion of the shares counts",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 7500, "b": 2500 },
+          "totals": {
+            "a": { "n": 750, "sum": 180, "squares": 180, "hits": 180 },
+            "b": { "n": 250, "sum": 75, "squares": 75, "hits": 75 }
+          }
+        },
+        {
+          "shares": { "a": 0.5, "b": 0.5 },
+          "totals": {
+            "a": { "n": 500, "sum": 130, "squares": 130, "hits": 130 },
+            "b": { "n": 500, "sum": 150, "squares": 150, "hits": 150 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.25,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 180], [0, 570]], "b": [[1, 75], [0, 175]] },
+        { "a": [[1, 130], [0, 370]], "b": [[1, 150], [0, 350]] }
+      ]
+    },
+    "expect": {
+      "units": 2000,
+      "lead": 0.0485714285714,
+      "low": -0.0188596505225,
+      "high": 0.116002507665,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "three stages, in the first the share of the challenger is 0",
+    "why": "section 2, stages where one of both shares is 0 are left out, also of units and enough",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 100, "b": 0 },
+          "totals": { "a": { "n": 5000, "sum": 900, "squares": 900, "hits": 900 } }
+        },
+        {
+          "shares": { "a": 75, "b": 25 },
+          "totals": {
+            "a": { "n": 1500, "sum": 75, "squares": 75, "hits": 75 },
+            "b": { "n": 500, "sum": 33, "squares": 33, "hits": 33 }
+          }
+        },
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1000, "sum": 52, "squares": 52, "hits": 52 },
+            "b": { "n": 1000, "sum": 66, "squares": 66, "hits": 66 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 900], [0, 4100]] },
+        { "a": [[1, 75], [0, 1425]], "b": [[1, 33], [0, 467]] },
+        { "a": [[1, 52], [0, 948]], "b": [[1, 66], [0, 934]] }
+      ]
+    },
+    "expect": {
+      "units": 4000,
+      "lead": 0.0148571428571,
+      "low": -0.0110180447622,
+      "high": 0.0407323304765,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "two stages, in the second the share of a is 0",
+    "why": "section 2, stages where one of both shares is 0 are left out, also of units and enough",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 80, "b": 20 },
+          "totals": {
+            "a": { "n": 1600, "sum": 80, "squares": 80, "hits": 80 },
+            "b": { "n": 400, "sum": 28, "squares": 28, "hits": 28 }
+          }
+        },
+        {
+          "shares": { "a": 0, "b": 100 },
+          "totals": { "b": { "n": 3000, "sum": 900, "squares": 900, "hits": 900 } }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 80], [0, 1520]], "b": [[1, 28], [0, 372]] },
+        { "b": [[1, 900], [0, 2100]] }
+      ]
+    },
+    "expect": {
+      "units": 2000,
+      "lead": 0.02,
+      "low": -0.0235098531562,
+      "high": 0.0635098531562,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "two stages, the challenger has no share in the second but late units there",
+    "why": "section 2, stages where one of both shares is 0 are left out, also of units and enough",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 700, "sum": 35, "squares": 35, "hits": 35 },
+            "b": { "n": 690, "sum": 40, "squares": 40, "hits": 40 }
+          }
+        },
+        {
+          "shares": { "a": 60, "c": 40 },
+          "totals": {
+            "a": { "n": 600, "sum": 31, "squares": 31, "hits": 31 },
+            "b": { "n": 12, "sum": 9, "squares": 9, "hits": 9 },
+            "c": { "n": 400, "sum": 20, "squares": 20, "hits": 20 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 35], [0, 665]], "b": [[1, 40], [0, 650]] },
+        { "a": [[1, 31], [0, 569]], "b": [[1, 9], [0, 3]], "c": [[1, 20], [0, 380]] }
+      ]
+    },
+    "expect": {
+      "units": 1390,
+      "lead": 0.00791366906475,
+      "low": -0.0295704142058,
+      "high": 0.0453977523353,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "a stage with a share of 0 does not lift the units to enough",
+    "why": "section 2, stages where one of both shares is 0 are left out, also of units and enough; enough: at least 50 units",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 49, "sum": 20, "squares": 20, "hits": 20 },
+            "b": { "n": 60, "sum": 25, "squares": 25, "hits": 25 }
+          }
+        },
+        {
+          "shares": { "a": 1, "b": 0 },
+          "totals": { "a": { "n": 500, "sum": 200, "squares": 200, "hits": 200 } }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.4,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 20], [0, 29]], "b": [[1, 25], [0, 35]] },
+        { "a": [[1, 200], [0, 300]] }
+      ]
+    },
+    "expect": {
+      "units": 109,
+      "lead": 0.0110091743119,
+      "low": -0.303782368714,
+      "high": 0.325800717337,
+      "enough": false,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "a stage has begun and the challenger has no total in it yet: it counts as 0 units",
+    "why": "section 2, t = units of both versions; a missing total is one of 0 units",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 400, "sum": 20, "squares": 20, "hits": 20 },
+            "b": { "n": 400, "sum": 22, "squares": 22, "hits": 22 }
+          }
+        },
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": { "a": { "n": 8, "sum": 1, "squares": 1, "hits": 1 } }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": {
+      "stages": [{ "a": [[1, 20], [0, 380]], "b": [[1, 22], [0, 378]] }, { "a": [[1, 1], [0, 7]] }]
+    },
+    "expect": {
+      "units": 808,
+      "lead": 0.00346534653465,
+      "low": -0.0447502218938,
+      "high": 0.0516809149631,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "units: 49 of the challenger are not enough",
+    "why": "section 2, enough: at least 50 units in each version",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 51, "sum": 20, "squares": 20, "hits": 20 },
+            "b": { "n": 49, "sum": 21, "squares": 21, "hits": 21 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.4,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[1, 20], [0, 31]], "b": [[1, 21], [0, 28]] }] },
+    "expect": {
+      "units": 100,
+      "lead": 0.036,
+      "low": -0.296196402048,
+      "high": 0.368196402048,
+      "enough": false,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "units: 50 of the challenger are enough",
+    "why": "section 2, enough: at least 50 units in each version",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 51, "sum": 20, "squares": 20, "hits": 20 },
+            "b": { "n": 50, "sum": 21, "squares": 21, "hits": 21 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.4,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[1, 20], [0, 31]], "b": [[1, 21], [0, 29]] }] },
+    "expect": {
+      "units": 101,
+      "lead": 0.0277227722772,
+      "low": -0.301866934763,
+      "high": 0.357312479317,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "units: 49 of a are not enough, over two stages",
+    "why": "section 2, enough: at least 50 units in each version",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 24, "sum": 9, "squares": 9, "hits": 9 },
+            "b": { "n": 30, "sum": 14, "squares": 14, "hits": 14 }
+          }
+        },
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 25, "sum": 9, "squares": 9, "hits": 9 },
+            "b": { "n": 300, "sum": 140, "squares": 140, "hits": 140 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.4,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 9], [0, 15]], "b": [[1, 14], [0, 16]] },
+        { "a": [[1, 9], [0, 16]], "b": [[1, 140], [0, 160]] }
+      ]
+    },
+    "expect": {
+      "units": 379,
+      "lead": 0.124538258575,
+      "low": -0.0311561276134,
+      "high": 0.280232644764,
+      "enough": false,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "units: 50 of a are enough, over two stages",
+    "why": "section 2, enough: at least 50 units in each version",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 25, "sum": 10, "squares": 10, "hits": 10 },
+            "b": { "n": 30, "sum": 14, "squares": 14, "hits": 14 }
+          }
+        },
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 25, "sum": 9, "squares": 9, "hits": 9 },
+            "b": { "n": 300, "sum": 140, "squares": 140, "hits": 140 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.4,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 10], [0, 15]], "b": [[1, 14], [0, 16]] },
+        { "a": [[1, 9], [0, 16]], "b": [[1, 140], [0, 160]] }
+      ]
+    },
+    "expect": {
+      "units": 380,
+      "lead": 0.121052631579,
+      "low": -0.0345870296377,
+      "high": 0.276692292796,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "expected: 299 units of the challenger at 5 percent are 14.95, not enough, whatever the real hits",
+    "why": "section 2, enough, share: n · min(m, 1 − m) at least 15 in each version",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 320, "sum": 16, "squares": 16, "hits": 16 },
+            "b": { "n": 299, "sum": 40, "squares": 40, "hits": 40 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[1, 16], [0, 304]], "b": [[1, 40], [0, 259]] }] },
+    "expect": {
+      "units": 619,
+      "lead": 0.0809369951535,
+      "low": 0.010772131248,
+      "high": 0.151101859059,
+      "enough": false,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "expected: 301 units of the challenger at 5 percent are 15.05, enough, whatever the real hits",
+    "why": "section 2, enough, share: n · min(m, 1 − m) at least 15 in each version",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 320, "sum": 16, "squares": 16, "hits": 16 },
+            "b": { "n": 301, "sum": 3, "squares": 3, "hits": 3 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[1, 16], [0, 304]], "b": [[1, 3], [0, 298]] }] },
+    "expect": {
+      "units": 621,
+      "lead": -0.038808373591,
+      "low": -0.0808669920263,
+      "high": 0.00325024484435,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "expected: 60 units of each at 25 percent are exactly 15, enough",
+    "why": "section 2, enough, share: n · min(m, 1 − m) at least 15 in each version",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 60, "sum": 15, "squares": 15, "hits": 15 },
+            "b": { "n": 60, "sum": 18, "squares": 18, "hits": 18 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.25,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[1, 15], [0, 45]], "b": [[1, 18], [0, 42]] }] },
+    "expect": {
+      "units": 120,
+      "lead": 0.05,
+      "low": -0.218546356203,
+      "high": 0.318546356203,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "expected: 299 units of a at 95 percent miss 14.95 times, not enough",
+    "why": "section 2, enough, share: n · min(m, 1 − m) at least 15 in each version",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 299, "sum": 285, "squares": 285, "hits": 285 },
+            "b": { "n": 400, "sum": 384, "squares": 384, "hits": 384 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.95,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[1, 285], [0, 14]], "b": [[1, 384], [0, 16]] }] },
+    "expect": {
+      "units": 699,
+      "lead": 0.00872675250358,
+      "low": -0.0379959378875,
+      "high": 0.0554494428946,
+      "enough": false,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "expected: 301 units of a at 95 percent miss 15.05 times, enough",
+    "why": "section 2, enough, share: n · min(m, 1 − m) at least 15 in each version",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 301, "sum": 286, "squares": 286, "hits": 286 },
+            "b": { "n": 400, "sum": 384, "squares": 384, "hits": 384 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.95,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[1, 286], [0, 15]], "b": [[1, 384], [0, 16]] }] },
+    "expect": {
+      "units": 701,
+      "lead": 0.0112696148359,
+      "low": -0.0360422195837,
+      "high": 0.0585814492556,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "hits: 99 values of the challenger that are not zero are not enough",
+    "why": "section 2, enough, amount: at least 100 hits in each version",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1000, "sum": 540000, "squares": 2430000000, "hits": 120 },
+            "b": { "n": 1000, "sum": 445500, "squares": 2004750000, "hits": 99 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[4500, 120], [0, 880]], "b": [[4500, 99], [0, 901]] }] },
+    "expect": {
+      "units": 2000,
+      "lead": -94.5,
+      "low": -291.086447508,
+      "high": 102.086447508,
+      "enough": false,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "hits: 100 values of the challenger that are not zero are enough",
+    "why": "section 2, enough, amount: at least 100 hits in each version",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1000, "sum": 540000, "squares": 2430000000, "hits": 120 },
+            "b": { "n": 1000, "sum": 450000, "squares": 2025000000, "hits": 100 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[4500, 120], [0, 880]], "b": [[4500, 100], [0, 900]] }] },
+    "expect": {
+      "units": 2000,
+      "lead": -90,
+      "low": -286.988826303,
+      "high": 106.988826303,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "hits: 99 values of a that are not zero are not enough",
+    "why": "section 2, enough, amount: at least 100 hits in each version",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 80, "b": 20 },
+          "totals": {
+            "a": { "n": 4000, "sum": 891000, "squares": 8019000000, "hits": 99 },
+            "b": { "n": 1000, "sum": 1170000, "squares": 10530000000, "hits": 130 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[9000, 99], [0, 3901]], "b": [[9000, 130], [0, 870]] }] },
+    "expect": {
+      "units": 5000,
+      "lead": 947.25,
+      "low": 623.902186745,
+      "high": 1270.59781325,
+      "enough": false,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "hits: 100 values of a that are not zero are enough, one unit of the few is large",
+    "why": "section 2, enough, amount: at least 100 hits in each version",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 80, "b": 20 },
+          "totals": {
+            "a": { "n": 4000, "sum": 981000, "squares": 16119000000, "hits": 100 },
+            "b": { "n": 1000, "sum": 1170000, "squares": 10530000000, "hits": 130 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": {
+      "stages": [{ "a": [[9000, 99], [90000, 1], [0, 3900]], "b": [[9000, 130], [0, 870]] }]
+    },
+    "expect": {
+      "units": 5000,
+      "lead": 924.75,
+      "low": 593.224705697,
+      "high": 1256.2752943,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "uncut: a number above zero, with its own baseline",
+    "why": "section 2, uncutLead: G / W from the argument uncut and goal.uncutBaseline",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 80, "b": 20 },
+          "totals": {
+            "a": { "n": 1600, "sum": 800000, "squares": 4000000000, "hits": 160 },
+            "b": { "n": 400, "sum": 260000, "squares": 1300000000, "hits": 52 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 900
+      },
+      "key": "b",
+      "error": 0.025,
+      "uncut": [
+        {
+          "shares": { "a": 80, "b": 20 },
+          "totals": {
+            "a": { "n": 1600, "sum": 1340000, "squares": 14260000000, "hits": 160 },
+            "b": { "n": 400, "sum": 458000, "squares": 5062000000, "hits": 52 }
+          }
+        }
+      ]
+    },
+    "values": {
+      "stages": [{ "a": [[5000, 160], [0, 1440]], "b": [[5000, 52], [0, 348]] }],
+      "uncut": [
+        { "a": [[5000, 100], [14000, 60], [0, 1440]], "b": [[5000, 30], [14000, 22], [0, 348]] }
+      ]
+    },
+    "expect": {
+      "units": 2000,
+      "lead": 150,
+      "low": -138.909424956,
+      "high": 438.909424956,
+      "enough": false,
+      "uncutLead": 307.5
+    }
+  },
+  {
+    "name": "uncut: below zero, although the cut lead is above",
+    "why": "section 2, uncutLead: with its sign",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1000, "sum": 550000, "squares": 2750000000, "hits": 110 },
+            "b": { "n": 1000, "sum": 700000, "squares": 3500000000, "hits": 140 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 900
+      },
+      "key": "b",
+      "error": 0.025,
+      "uncut": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1000, "sum": 2300000, "squares": 81500000000, "hits": 110 },
+            "b": { "n": 1000, "sum": 1050000, "squares": 19250000000, "hits": 140 }
+          }
+        }
+      ]
+    },
+    "values": {
+      "stages": [{ "a": [[5000, 110], [0, 890]], "b": [[5000, 140], [0, 860]] }],
+      "uncut": [
+        { "a": [[5000, 60], [40000, 50], [0, 890]], "b": [[5000, 130], [40000, 10], [0, 860]] }
+      ]
+    },
+    "expect": {
+      "units": 2000,
+      "lead": 150,
+      "low": -81.8881936453,
+      "high": 381.888193645,
+      "enough": true,
+      "uncutLead": -1250
+    }
+  },
+  {
+    "name": "uncut: better 'less' turns its sign too",
+    "why": "section 2, uncutLead: with its sign",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1000, "sum": 700000, "squares": 3500000000, "hits": 140 },
+            "b": { "n": 1000, "sum": 550000, "squares": 2750000000, "hits": 110 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "less",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 900
+      },
+      "key": "b",
+      "error": 0.025,
+      "uncut": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1000, "sum": 1700000, "squares": 38500000000, "hits": 140 },
+            "b": { "n": 1000, "sum": 800000, "squares": 11500000000, "hits": 110 }
+          }
+        }
+      ]
+    },
+    "values": {
+      "stages": [{ "a": [[5000, 140], [0, 860]], "b": [[5000, 110], [0, 890]] }],
+      "uncut": [
+        { "a": [[5000, 100], [30000, 40], [0, 860]], "b": [[5000, 100], [30000, 10], [0, 890]] }
+      ]
+    },
+    "expect": {
+      "units": 2000,
+      "lead": 150,
+      "low": -81.8881936453,
+      "high": 381.888193645,
+      "enough": true,
+      "uncutLead": 900
+    }
+  },
+  {
+    "name": "uncut: over two growing stages",
+    "why": "section 2, uncutLead: G / W over the stages",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 90, "b": 10 },
+          "totals": {
+            "a": { "n": 900, "sum": 450000, "squares": 2250000000, "hits": 90 },
+            "b": { "n": 100, "sum": 70000, "squares": 350000000, "hits": 14 }
+          }
+        },
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 800, "sum": 425000, "squares": 2125000000, "hits": 85 },
+            "b": { "n": 800, "sum": 505000, "squares": 2525000000, "hits": 101 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 900
+      },
+      "key": "b",
+      "error": 0.025,
+      "uncut": [
+        {
+          "shares": { "a": 90, "b": 10 },
+          "totals": {
+            "a": { "n": 900, "sum": 590000, "squares": 4630000000, "hits": 90 },
+            "b": { "n": 100, "sum": 84000, "squares": 588000000, "hits": 14 }
+          }
+        },
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 800, "sum": 530000, "squares": 3910000000, "hits": 85 },
+            "b": { "n": 800, "sum": 687000, "squares": 5619000000, "hits": 101 }
+          }
+        }
+      ]
+    },
+    "values": {
+      "stages": [
+        { "a": [[5000, 90], [0, 810]], "b": [[5000, 14], [0, 86]] },
+        { "a": [[5000, 85], [0, 715]], "b": [[5000, 101], [0, 699]] }
+      ],
+      "uncut": [
+        { "a": [[5000, 70], [12000, 20], [0, 810]], "b": [[5000, 12], [12000, 2], [0, 86]] },
+        { "a": [[5000, 70], [12000, 15], [0, 715]], "b": [[5000, 75], [12000, 26], [0, 699]] }
+      ]
+    },
+    "expect": {
+      "units": 2600,
+      "lead": 118.367346939,
+      "low": -113.813880248,
+      "high": 350.548574125,
+      "enough": true,
+      "uncutLead": 194.081632653
+    }
+  },
+  {
+    "name": "uncut: null, because the challenger has one unit more in uncut",
+    "why": "section 2, uncutLead: null when the units of a version differ [S8]",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1000, "sum": 550000, "squares": 2750000000, "hits": 110 },
+            "b": { "n": 1000, "sum": 700000, "squares": 3500000000, "hits": 140 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 900
+      },
+      "key": "b",
+      "error": 0.025,
+      "uncut": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1000, "sum": 730000, "squares": 5630000000, "hits": 110 },
+            "b": { "n": 1001, "sum": 940000, "squares": 7340000000, "hits": 140 }
+          }
+        }
+      ]
+    },
+    "values": {
+      "stages": [{ "a": [[5000, 110], [0, 890]], "b": [[5000, 140], [0, 860]] }],
+      "uncut": [
+        { "a": [[5000, 80], [11000, 30], [0, 890]], "b": [[5000, 100], [11000, 40], [0, 861]] }
+      ]
+    },
+    "expect": {
+      "units": 2000,
+      "lead": 150,
+      "low": -81.8881936453,
+      "high": 381.888193645,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "uncut: null, because a has one unit less in uncut",
+    "why": "section 2, uncutLead: null when the units of a version differ [S8]",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1000, "sum": 550000, "squares": 2750000000, "hits": 110 },
+            "b": { "n": 1000, "sum": 700000, "squares": 3500000000, "hits": 140 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 900
+      },
+      "key": "b",
+      "error": 0.025,
+      "uncut": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 999, "sum": 730000, "squares": 5630000000, "hits": 110 },
+            "b": { "n": 1000, "sum": 940000, "squares": 7340000000, "hits": 140 }
+          }
+        }
+      ]
+    },
+    "values": {
+      "stages": [{ "a": [[5000, 110], [0, 890]], "b": [[5000, 140], [0, 860]] }],
+      "uncut": [
+        { "a": [[5000, 80], [11000, 30], [0, 889]], "b": [[5000, 100], [11000, 40], [0, 860]] }
+      ]
+    },
+    "expect": {
+      "units": 2000,
+      "lead": 150,
+      "low": -81.8881936453,
+      "high": 381.888193645,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "uncut: null, because one unit stands with the other version in uncut, although the sum of both is the same",
+    "why": "section 2, uncutLead: null when a version's units differ, not only the units of both [S8]",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1000, "sum": 550000, "squares": 2750000000, "hits": 110 },
+            "b": { "n": 1000, "sum": 700000, "squares": 3500000000, "hits": 140 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 900
+      },
+      "key": "b",
+      "error": 0.025,
+      "uncut": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 999, "sum": 730000, "squares": 5630000000, "hits": 110 },
+            "b": { "n": 1001, "sum": 940000, "squares": 7340000000, "hits": 140 }
+          }
+        }
+      ]
+    },
+    "values": {
+      "stages": [{ "a": [[5000, 110], [0, 890]], "b": [[5000, 140], [0, 860]] }],
+      "uncut": [
+        { "a": [[5000, 80], [11000, 30], [0, 889]], "b": [[5000, 100], [11000, 40], [0, 861]] }
+      ]
+    },
+    "expect": {
+      "units": 2000,
+      "lead": 150,
+      "low": -81.8881936453,
+      "high": 381.888193645,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "uncut: null, because the goal has no baseline for it",
+    "why": "section 2, uncutLead: null without uncutBaseline",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1000, "sum": 550000, "squares": 2750000000, "hits": 110 },
+            "b": { "n": 1000, "sum": 700000, "squares": 3500000000, "hits": 140 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025,
+      "uncut": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1000, "sum": 730000, "squares": 5630000000, "hits": 110 },
+            "b": { "n": 1000, "sum": 940000, "squares": 7340000000, "hits": 140 }
+          }
+        }
+      ]
+    },
+    "values": {
+      "stages": [{ "a": [[5000, 110], [0, 890]], "b": [[5000, 140], [0, 860]] }],
+      "uncut": [
+        { "a": [[5000, 80], [11000, 30], [0, 890]], "b": [[5000, 100], [11000, 40], [0, 860]] }
+      ]
+    },
+    "expect": {
+      "units": 2000,
+      "lead": 150,
+      "low": -81.8881936453,
+      "high": 381.888193645,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "uncut: null for a share, also when a second total is given",
+    "why": "section 2, uncutLead: null for another measure",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1000, "sum": 50, "squares": 50, "hits": 50 },
+            "b": { "n": 1000, "sum": 60, "squares": 60, "hits": 60 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": 0.05
+      },
+      "key": "b",
+      "error": 0.025,
+      "uncut": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1000, "sum": 50, "squares": 50, "hits": 50 },
+            "b": { "n": 1000, "sum": 60, "squares": 60, "hits": 60 }
+          }
+        }
+      ]
+    },
+    "values": {
+      "stages": [{ "a": [[1, 50], [0, 950]], "b": [[1, 60], [0, 940]] }],
+      "uncut": [{ "a": [[1, 50], [0, 950]], "b": [[1, 60], [0, 940]] }]
+    },
+    "expect": {
+      "units": 2000,
+      "lead": 0.01,
+      "low": -0.0219120099939,
+      "high": 0.0419120099939,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "no units at all: all figures are 0",
+    "why": "section 2, [S7]: with t = 0 lead, low and high are 0 and enough is false",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 0, "sum": 0, "squares": 0, "hits": 0 },
+            "b": { "n": 0, "sum": 0, "squares": 0, "hits": 0 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [], "b": [] }] },
+    "expect": { "units": 0, "lead": 0, "low": 0, "high": 0, "enough": false, "uncutLead": null }
+  },
+  {
+    "name": "refused: a negative number of units",
+    "why": "section 2, TypeError: a number that is not finite or is negative",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 400, "sum": 20, "squares": 20, "hits": 20 },
+            "b": { "n": -400, "sum": 30, "squares": 30, "hits": 30 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "expect": { "throws": { "member": ["n"], "value": "-400" } }
+  },
+  {
+    "name": "refused: a sum that is no number",
+    "why": "section 2, TypeError: a number that is not finite or is negative",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 400, "sum": "NaN", "squares": 20, "hits": 20 },
+            "b": { "n": 400, "sum": 30, "squares": 30, "hits": 30 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "expect": { "throws": { "member": ["sum"], "value": "NaN" } }
+  },
+  {
+    "name": "refused: squares without an end",
+    "why": "section 2, TypeError: a number that is not finite or is negative",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 400, "sum": 20, "squares": 20, "hits": 20 },
+            "b": { "n": 400, "sum": 30, "squares": "Infinity", "hits": 30 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "expect": { "throws": { "member": ["squares"], "value": "Infinity" } }
+  },
+  {
+    "name": "refused: a negative share",
+    "why": "section 2, TypeError: a number that is not finite or is negative",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": -50 },
+          "totals": {
+            "a": { "n": 400, "sum": 20, "squares": 20, "hits": 20 },
+            "b": { "n": 400, "sum": 30, "squares": 30, "hits": 30 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "expect": { "throws": { "member": ["shares"], "value": "-50" } }
+  },
+  {
+    "name": "refused: a baseline that is no number",
+    "why": "section 2, TypeError: a number that is not finite or is negative",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 400, "sum": 20, "squares": 20, "hits": 20 },
+            "b": { "n": 400, "sum": 30, "squares": 30, "hits": 30 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": "NaN",
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "expect": { "throws": { "member": ["baseline"], "value": "NaN" } }
+  },
+  {
+    "name": "refused: units that are not whole",
+    "why": "section 2, TypeError: n or hits not whole",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 400.25, "sum": 20, "squares": 20, "hits": 20 },
+            "b": { "n": 400, "sum": 30, "squares": 30, "hits": 30 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "expect": { "throws": { "member": ["n"], "value": "400.25" } }
+  },
+  {
+    "name": "refused: hits that are not whole",
+    "why": "section 2, TypeError: n or hits not whole",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 400, "sum": 20, "squares": 20, "hits": 20 },
+            "b": { "n": 400, "sum": 30, "squares": 30, "hits": 30.25 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "expect": { "throws": { "member": ["hits"], "value": "30.25" } }
+  },
+  {
+    "name": "refused: more hits than units",
+    "why": "section 2, TypeError: hits above n",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 400, "sum": 20, "squares": 20, "hits": 20 },
+            "b": { "n": 400, "sum": 30, "squares": 30, "hits": 431 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "expect": { "throws": { "member": ["hits", "n"], "value": "431" } }
+  },
+  {
+    "name": "refused: a sum without units",
+    "why": "section 2, TypeError: something in a total with n 0",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 400, "sum": 20, "squares": 20, "hits": 20 },
+            "b": { "n": 0, "sum": 763, "squares": 763, "hits": 0 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "expect": { "throws": { "member": ["sum", "squares", "n"], "value": "763" } }
+  },
+  {
+    "name": "refused: squares two parts in a billion too small for the sum",
+    "why": "section 2, TypeError: n · squares below sum² by more than one part in 10⁹",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 400, "sum": 20, "squares": 20, "hits": 20 },
+            "b": { "n": 1000, "sum": 1000000, "squares": 999999998, "hits": 1000 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "expect": { "throws": { "member": ["squares", "sum"], "value": "999999998" } }
+  },
+  {
+    "name": "refused: a share with a sum above the units",
+    "why": "section 2, TypeError: for share a sum above n",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 400, "sum": 20, "squares": 20, "hits": 20 },
+            "b": { "n": 400, "sum": 430, "squares": 900, "hits": 390 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "expect": { "throws": { "member": ["sum", "n"], "value": "430" } }
+  },
+  {
+    "name": "refused: an error of 0",
+    "why": "section 2, TypeError: error outside 0 to 0.5",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 400, "sum": 20, "squares": 20, "hits": 20 },
+            "b": { "n": 400, "sum": 30, "squares": 30, "hits": 30 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0
+    },
+    "expect": { "throws": { "member": ["error"] } }
+  },
+  {
+    "name": "refused: an error of 0.5",
+    "why": "section 2, TypeError: error outside 0 to 0.5",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 400, "sum": 20, "squares": 20, "hits": 20 },
+            "b": { "n": 400, "sum": 30, "squares": 30, "hits": 30 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.5
+    },
+    "expect": { "throws": { "member": ["error"], "value": "0.5" } }
+  },
+  {
+    "name": "refused: a as the challenger",
+    "why": "section 2, TypeError: key a",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 400, "sum": 20, "squares": 20, "hits": 20 },
+            "b": { "n": 400, "sum": 30, "squares": 30, "hits": 30 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "a",
+      "error": 0.025
+    },
+    "expect": { "throws": { "member": ["key"] } }
+  },
+  {
+    "name": "refused: measure rate",
+    "why": "section 2, TypeError: measure rate has no draw [S9]",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 400, "sum": 20, "squares": 20, "hits": 20 },
+            "b": { "n": 400, "sum": 30, "squares": 30, "hits": 30 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "rate",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "expect": { "throws": { "member": ["measure"] } }
+  },
+  {
+    "name": "refused: a negative sum in the second total",
+    "why": "section 2, TypeError: a number that is not finite or is negative, also in uncut",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1000, "sum": 550000, "squares": 2750000000, "hits": 110 },
+            "b": { "n": 1000, "sum": 700000, "squares": 3500000000, "hits": 140 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 900
+      },
+      "key": "b",
+      "error": 0.025,
+      "uncut": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1000, "sum": 550000, "squares": 2750000000, "hits": 110 },
+            "b": { "n": 1000, "sum": -700000, "squares": 3500000000, "hits": 140 }
+          }
+        }
+      ]
+    },
+    "expect": { "throws": { "member": ["sum"], "value": "-700000" } }
+  }
+]

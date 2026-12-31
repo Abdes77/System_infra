@@ -8,6 +8,9 @@
 // - the scratch queue schemas of tests (`SCRATCH_QUEUE_PREFIX`), made and dropped by other files;
 // - `tenant_selftest`: packages/db/test/isolation-probe.test.ts commits that schema, with
 //   `tenant_id` tables, while other files run; it is a test's fixture, not product data.
+// - the scratch bookkeeping schemas of the migration tests (`meta_t_<8 hex>`, made and dropped by
+//   packages/db/test/migrate): since TS10AS06 they hold a ledger `generated_migrations`, whose
+//   `tenant_id` the real one, `meta.generated_migrations`, has an entry for.
 import { SCRATCH_QUEUE_PREFIX, tenantDatabases, withConn } from '@erp/db/testing';
 import { describe, expect, it } from 'vitest';
 import {
@@ -28,6 +31,7 @@ const TABLES = `
                            'tenant_selftest')
      and n.nspname not like 'pg\\_temp\\_%' and n.nspname not like 'pg\\_toast\\_temp\\_%'
      and left(n.nspname, length($2)) <> $2
+     and n.nspname !~ '^meta_t_[0-9a-f]{8}$'
    order by 1`;
 
 async function catalog(): Promise<OutsideTable[]> {

@@ -1,0 +1,483 @@
+{
+  "shellKb": 319.63,
+  "shellBytesGzip": 319632,
+  "targetKb": 350,
+  "pass": true,
+  "parserInShell": false,
+  "parserFiles": [],
+  "shell": [
+    {
+      "file": "assets/index-BfS7xbl8.js",
+      "bytes": 278042,
+      "gzipBytes": 84097
+    },
+    {
+      "file": "assets/src-ZP49LTqU.js",
+      "bytes": 200860,
+      "gzipBytes": 59009
+    },
+    {
+      "file": "assets/model-BpZTkFAT.js",
+      "bytes": 101204,
+      "gzipBytes": 28527
+    },
+    {
+      "file": "assets/org-deps-BNarV5Xn.js",
+      "bytes": 59352,
+      "gzipBytes": 21203
+    },
+    {
+      "file": "assets/src-Bd3g7GTn.js",
+      "bytes": 57063,
+      "gzipBytes": 18610
+    },
+    {
+      "file": "assets/index-37z1BAFn.css",
+      "bytes": 89123,
+      "gzipBytes": 14689
+    },
+    {
+      "file": "assets/page-data-GmmS8DEv.js",
+      "bytes": 40620,
+      "gzipBytes": 13518
+    },
+    {
+      "file": "assets/Combination-DBh4NCsq.js",
+      "bytes": 31646,
+      "gzipBytes": 11072
+    },
+    {
+      "file": "assets/id-DjwzPh0p.js",
+      "bytes": 31988,
+      "gzipBytes": 10833
+    },
+    {
+      "file": "assets/dist-C41749WR.js",
+      "bytes": 26750,
+      "gzipBytes": 10273
+    },
+    {
+      "file": "assets/button-BYZNIIex.js",
+      "bytes": 32068,
+      "gzipBytes": 10132
+    },
+    {
+      "file": "assets/boot-Bx0rWZOg.js",
+      "bytes": 15556,
+      "gzipBytes": 5661
+    },
+    {
+      "file": "assets/fields-B4UjYwsQ.js",
+      "bytes": 15283,
+      "gzipBytes": 4783
+    },
+    {
+      "file": "assets/dialog-CFyvAH8_.js",
+      "bytes": 11014,
+      "gzipBytes": 4253
+    },
+    {
+      "file": "assets/jsx-runtime-CXxlYV1o.js",
+      "bytes": 8243,
+      "gzipBytes": 3119
+    },
+    {
+      "file": "assets/keys-BvQmeRTG.js",
+      "bytes": 4916,
+      "gzipBytes": 2039
+    },
+    {
+      "file": "assets/switch-tXLhcijc.js",
+      "bytes": 4755,
+      "gzipBytes": 1975
+    },
+    {
+      "file": "assets/useSelector-C8aBCzjc.js",
+      "bytes": 4101,
+      "gzipBytes": 1678
+    },
+    {
+      "file": "assets/format-CphFlnD2.js",
+      "bytes": 2798,
+      "gzipBytes": 1497
+    },
+    {
+      "file": "assets/query-DJsuzQ_8.js",
+      "bytes": 3535,
+      "gzipBytes": 1440
+    },
+    {
+      "file": "assets/dist-BQjOjlKo.js",
+      "bytes": 3196,
+      "gzipBytes": 1440
+    },
+    {
+      "file": "assets/react-dom-APay8R9Q.js",
+      "bytes": 3908,
+      "gzipBytes": 1415
+    },
+    {
+      "file": "assets/preload-helper-DdBB-4Xk.js",
+      "bytes": 1717,
+      "gzipBytes": 883
+    },
+    {
+      "file": "assets/hooks-CNOyL59n.js",
+      "bytes": 1754,
+      "gzipBytes": 795
+    },
+    {
+      "file": "assets/with-selector-eIv0sffE.js",
+      "bytes": 1677,
+      "gzipBytes": 748
+    },
+    {
+      "file": "assets/query-CYeOOevH.js",
+      "bytes": 1379,
+      "gzipBytes": 733
+    },
+    {
+      "file": "assets/model-B0xr-5da.js",
+      "bytes": 1567,
+      "gzipBytes": 727
+    },
+    {
+      "file": "assets/rolldown-runtime-9C0vUP4u.js",
+      "bytes": 1169,
+      "gzipBytes": 648
+    },
+    {
+      "file": "assets/table-BaX4DjzM.js",
+      "bytes": 1456,
+      "gzipBytes": 538
+    },
+    {
+      "file": "assets/alert-DS-H28C5.js",
+      "bytes": 1076,
+      "gzipBytes": 528
+    },
+    {
+      "file": "assets/label-CqzHTlgw.js",
+      "bytes": 825,
+      "gzipBytes": 506
+    },
+    {
+      "file": "assets/dist-CReBDV8U.js",
+      "bytes": 800,
+      "gzipBytes": 482
+    },
+    {
+      "file": "assets/input-ChKf7Gcc.js",
+      "bytes": 849,
+      "gzipBytes": 468
+    },
+    {
+      "file": "assets/query-Bb9JGlzr.js",
+      "bytes": 760,
+      "gzipBytes": 431
+    },
+    {
+      "file": "assets/not-found-wMh0ocmk.js",
+      "bytes": 379,
+      "gzipBytes": 258
+    },
+    {
+      "file": "assets/query-CB50LP6V.js",
+      "bytes": 325,
+      "gzipBytes": 238
+    },
+    {
+      "file": "assets/useRouter-DKh-BgVZ.js",
+      "bytes": 195,
+      "gzipBytes": 162
+    },
+    {
+      "file": "assets/meetings-C505K-_W.js",
+      "bytes": 102,
+      "gzipBytes": 114
+    },
+    {
+      "file": "assets/inbox-D7e8aPHk.js",
+      "bytes": 96,
+      "gzipBytes": 110
+    }
+  ],
+  "lazy": [
+    {
+      "file": "assets/react-pdf.browser-DCzS91ig.js",
+      "bytes": 1263416,
+      "gzipBytes": 462769
+    },
+    {
+      "file": "assets/PuckEditor-BHuVahnr.js",
+      "bytes": 497931,
+      "gzipBytes": 130986
+    },
+    {
+      "file": "assets/Component-BI-cKM1q.js",
+      "bytes": 450087,
+      "gzipBytes": 121737
+    },
+    {
+      "file": "assets/dist-BlzY0hwn.js",
+      "bytes": 299163,
+      "gzipBytes": 91028
+    },
+    {
+      "file": "assets/builder-Csth_dgi.js",
+      "bytes": 126399,
+      "gzipBytes": 36336
+    },
+    {
+      "file": "assets/QueryBuilder-CH10S5j_.js",
+      "bytes": 104285,
+      "gzipBytes": 29932
+    },
+    {
+      "file": "assets/chunk-ZOLLDKZQ-ppODwgdP.js",
+      "bytes": 69230,
+      "gzipBytes": 25260
+    },
+    {
+      "file": "assets/chunk-6GAUEKMC-llJTS6Iw.js",
+      "bytes": 54894,
+      "gzipBytes": 18613
+    },
+    {
+      "file": "assets/PuckEditor-B5CLEpCs.css",
+      "bytes": 97537,
+      "gzipBytes": 14491
+    },
+    {
+      "file": "assets/email-E_slzo-Y.js",
+      "bytes": 53132,
+      "gzipBytes": 14375
+    },
+    {
+      "file": "assets/core.esm-GE1hm8e1.js",
+      "bytes": 41687,
+      "gzipBytes": 13548
+    },
+    {
+      "file": "assets/scheduling-DJk53EH_.js",
+      "bytes": 35263,
+      "gzipBytes": 12280
+    },
+    {
+      "file": "assets/lookups-BYAtfles.js",
+      "bytes": 38552,
+      "gzipBytes": 11788
+    },
+    {
+      "file": "assets/Component-hppB4TIT.js",
+      "bytes": 36042,
+      "gzipBytes": 11285
+    },
+    {
+      "file": "assets/react-redux-CpAql1RS.js",
+      "bytes": 30031,
+      "gzipBytes": 11285
+    },
+    {
+      "file": "assets/Component-Di28DqHV.js",
+      "bytes": 28017,
+      "gzipBytes": 9916
+    },
+    {
+      "file": "assets/connections-BIeVVGLQ.js",
+      "bytes": 20877,
+      "gzipBytes": 6031
+    },
+    {
+      "file": "assets/dist-5U8Opkn_.js",
+      "bytes": 16850,
+      "gzipBytes": 5562
+    },
+    {
+      "file": "assets/live-BhkR4yfm.js",
+      "bytes": 9230,
+      "gzipBytes": 3674
+    },
+    {
+      "file": "assets/Component-BglI9duP.js",
+      "bytes": 8144,
+      "gzipBytes": 3329
+    },
+    {
+      "file": "assets/members-DNNQyRKN.js",
+      "bytes": 10065,
+      "gzipBytes": 3241
+    },
+    {
+      "file": "assets/groups-CchWMpED.js",
+      "bytes": 7890,
+      "gzipBytes": 2574
+    },
+    {
+      "file": "assets/organisation-DzRBGAme.js",
+      "bytes": 6878,
+      "gzipBytes": 2440
+    },
+    {
+      "file": "assets/domain-6rQ0vCNX.js",
+      "bytes": 7182,
+      "gzipBytes": 2347
+    },
+    {
+      "file": "assets/checkbox-DNOQsm0U.js",
+      "bytes": 5027,
+      "gzipBytes": 2124
+    },
+    {
+      "file": "assets/Component-Ba3u6Pbl.js",
+      "bytes": 4973,
+      "gzipBytes": 2027
+    },
+    {
+      "file": "assets/chunk-XP6XTMTH-Bf-0XqBF.js",
+      "bytes": 7810,
+      "gzipBytes": 1999
+    },
+    {
+      "file": "assets/dist-BahX37oS.js",
+      "bytes": 5150,
+      "gzipBytes": 1997
+    },
+    {
+      "file": "assets/index.module-71rDL5L9.js",
+      "bytes": 4281,
+      "gzipBytes": 1929
+    },
+    {
+      "file": "assets/member-org-C_tD1aWR.js",
+      "bytes": 5259,
+      "gzipBytes": 1929
+    },
+    {
+      "file": "assets/Component-D7dDXNGV.js",
+      "bytes": 3392,
+      "gzipBytes": 1587
+    },
+    {
+      "file": "assets/Component-Bt9WL6G5.js",
+      "bytes": 2901,
+      "gzipBytes": 1350
+    },
+    {
+      "file": "assets/Editor-4RMHJRBF-BKjfB8gO.js",
+      "bytes": 2615,
+      "gzipBytes": 1297
+    },
+    {
+      "file": "assets/chunk-OT7NKYY4-Bkt_BKMg.js",
+      "bytes": 2535,
+      "gzipBytes": 1193
+    },
+    {
+      "file": "assets/Component-BIJ--WzL.js",
+      "bytes": 2350,
+      "gzipBytes": 1023
+    },
+    {
+      "file": "assets/Component-Qis7TpLV.js",
+      "bytes": 1801,
+      "gzipBytes": 964
+    },
+    {
+      "file": "assets/full-YKRCOKOB-j7fddIza.js",
+      "bytes": 2122,
+      "gzipBytes": 894
+    },
+    {
+      "file": "assets/Render-H3USS5FU-BbMhzMf4.js",
+      "bytes": 1997,
+      "gzipBytes": 884
+    },
+    {
+      "file": "assets/Component-lDraNljM.js",
+      "bytes": 1566,
+      "gzipBytes": 832
+    },
+    {
+      "file": "assets/badge-BBBkchvO.js",
+      "bytes": 1432,
+      "gzipBytes": 658
+    },
+    {
+      "file": "assets/loaded-PDPQMHYR-CrBISGXb.js",
+      "bytes": 751,
+      "gzipBytes": 473
+    },
+    {
+      "file": "assets/chunk-KE7W4DVI-KMRf_MHg.js",
+      "bytes": 977,
+      "gzipBytes": 452
+    },
+    {
+      "file": "assets/chunk-LSWL2VF2-Bebb0I-Z.js",
+      "bytes": 896,
+      "gzipBytes": 433
+    },
+    {
+      "file": "assets/loaded-GLSVWQPW-CdcyJn5K.js",
+      "bytes": 698,
+      "gzipBytes": 429
+    },
+    {
+      "file": "assets/loaded-Y7QGLXJS-D4ohEXB1.js",
+      "bytes": 726,
+      "gzipBytes": 423
+    },
+    {
+      "file": "assets/Component-cMObgacf.js",
+      "bytes": 621,
+      "gzipBytes": 417
+    },
+    {
+      "file": "assets/textarea-CUuxGRdj.js",
+      "bytes": 665,
+      "gzipBytes": 410
+    },
+    {
+      "file": "assets/Component-CprskeT6.js",
+      "bytes": 589,
+      "gzipBytes": 396
+    },
+    {
+      "file": "assets/Component-CCUxR3PE.js",
+      "bytes": 562,
+      "gzipBytes": 389
+    },
+    {
+      "file": "assets/chunk-GINYEIHX-CrqboSET.js",
+      "bytes": 474,
+      "gzipBytes": 335
+    },
+    {
+      "file": "assets/Component-DdYuBeab.js",
+      "bytes": 480,
+      "gzipBytes": 332
+    },
+    {
+      "file": "assets/keyed-type-C5UI9B-Y.js",
+      "bytes": 486,
+      "gzipBytes": 321
+    },
+    {
+      "file": "assets/push-CPTdGMXh.js",
+      "bytes": 478,
+      "gzipBytes": 271
+    },
+    {
+      "file": "assets/chunk-H635BA2V-nc1Goiuh.js",
+      "bytes": 357,
+      "gzipBytes": 187
+    },
+    {
+      "file": "assets/__vite-browser-external-Cfm9xW0J.js",
+      "bytes": 103,
+      "gzipBytes": 117
+    }
+  ],
+  "lazyKb": 1072.9
+}

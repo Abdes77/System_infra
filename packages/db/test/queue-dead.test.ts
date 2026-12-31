@@ -64,7 +64,7 @@ describe('a job of dead names the job that failed', () => {
     for (let run = 1; run <= 2; run++) {
       const [job] = await fetchWithin(queue, 'bulk', 3_000);
       expect([job?.id, job?.attempt]).toEqual([id, run]);
-      await sleep(2_500); // past the scratch expiry of 2 s
+      await scratch.age(id, 2.5); // past the scratch expiry of 2 s, on the job's own start time
       await queue.supervise();
     }
     const [dead] = await fetchWithin(queue, DEAD_QUEUE, 3_000);

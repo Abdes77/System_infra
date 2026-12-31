@@ -1,0 +1,41 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1843314894279682",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "Valid when optimization_goal is CLICK and bid_type is BID_TYPE_CUSTOM."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "kind": "ad_group",
+    "id": "7300000000000000005",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": 150
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/adgroup/update/",
+    "headers": {
+      "Content-Type": "application/json",
+      "Access-Token": "{{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken"],
+    "body": {
+      "advertiser_id": "7000000000000000001",
+      "adgroup_id": "7300000000000000005",
+      "bid_price": 1.5
+    }
+  },
+  "account": "7000000000000000001"
+}

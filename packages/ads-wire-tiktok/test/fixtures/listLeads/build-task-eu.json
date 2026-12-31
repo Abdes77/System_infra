@@ -1,0 +1,37 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739052936772610",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "An account in Stockholm: Europe first."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "SEK",
+    "currencyDigits": 2,
+    "timeZone": "Europe/Stockholm",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "formId": "7400000000000000001",
+    "from": "2026-12-01T00:00:00.000Z",
+    "cursor": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/page/lead/task/",
+    "headers": {
+      "Content-Type": "application/json",
+      "x-lead-region": "eu",
+      "Access-Token": "{{secret:oauthAccessToken}}"
+    },
+    "body": {
+      "advertiser_id": "7000000000000000001",
+      "page_id": "7400000000000000001"
+    },
+    "secrets": ["oauthAccessToken"]
+  },
+  "account": "7000000000000000001"
+}

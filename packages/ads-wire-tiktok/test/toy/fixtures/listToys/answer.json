@@ -1,0 +1,56 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1700000000000000",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "Made up for the tests."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "Europe/Stockholm",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "data": {
+        "list": [
+          {
+            "toy_id": "7300000000000000001",
+            "toy_name": "Red ball"
+          },
+          {
+            "toy_id": "7300000000000000002",
+            "toy_name": "Kite"
+          }
+        ],
+        "has_more": true
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "id": "7300000000000000001",
+        "name": "Red ball"
+      },
+      {
+        "id": "7300000000000000002",
+        "name": "Kite"
+      }
+    ],
+    "nextCursor": "page:2"
+  }
+}

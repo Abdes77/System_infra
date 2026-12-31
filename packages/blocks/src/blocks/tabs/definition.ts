@@ -8,6 +8,7 @@ export const tabsBlock = defineBlock<TabsSettings>({
   type: 'tabs',
   version: 1,
   feature: 'core',
+  audiences: ['members', 'portal'],
   settings: tabsSettings,
   migrate: (settings) => tabsSettings.parse(settings),
   component: () => import('./Component.tsx'),

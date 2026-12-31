@@ -6,7 +6,8 @@
 // and its `unreadOnly` keyset page with unreadable leads dropped; one lead's timeline across two
 // channels, a conversation the member cannot read left out, paging stable on equal `sent_at`;
 // `markRead`; `send` by lead to the latest inbound conversation, by channel, `inbox_no_channel`,
-// another lead's conversation, the same command id twice; `retry` of a failed message.
+// another lead's conversation, the same command id twice; `retry` of a failed message, and by a member
+// who may only read it (`inbox-send-rights.test.ts` has every right a retry asks).
 //
 // The tenant is on the CRM template (roles admin, sales, viewer and the tenant's `limited`, which
 // has no right on the inbox types) with a role of its own, `x_inbox_email`, held by the mover: it
@@ -14,8 +15,9 @@
 // reads only email conversations, and reads and creates messages. Messages arrive the way the
 // product receives them: staged on a channel and stored by the ingest.
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type InboxBindings, publishedSchema, readBinding } from '../../src/inbox/binding.ts';
 import type { NormalizedInbound } from '../../src/inbox/channels/contract.ts';
 import { ingestStaged } from '../../src/inbox/ingest.ts';
@@ -32,6 +34,13 @@ import {
   testMessage,
 } from '../inbox/support.ts';
 import { answer, crmWorkspace, type Member, objectOf, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const CONVERSATION = objectOf('record_type', 'inbox_conversation').id;
 const MESSAGE = objectOf('record_type', 'inbox_message').id;
@@ -78,6 +87,7 @@ interface MessageItem {
   conversationId: string;
   channel: string | null;
   deliveryState: { direction: string; state: string; errorCode: string | null } | null;
+  senderProven: boolean | null;
 }
 interface LeadItem {
   row: Row;
@@ -598,6 +608,66 @@ describe('inbox.leads.timeline', () => {
       expect(all.has(id)).toBe(false);
   });
 
+  it('says whether the sender of each message is proven, as `inbox.messages.list` does: true, false, or null where nothing is known', async () => {
+    const from = 'proof@example.test';
+    const mail = (text: string, minutesAgo: number, senderProven?: boolean | null) => {
+      const message = emailMessage({
+        from,
+        name: 'Pia',
+        thread: null,
+        sentAt: at(minutesAgo),
+        text,
+      });
+      return { ...message, metadata: senderProven === undefined ? {} : { senderProven } };
+    };
+    const chat = await receive(
+      testChannel,
+      testMessage({ from: 'pia-visitor', email: from, name: 'Pia', sentAt: at(10), text: 'Pia' }),
+    );
+    const proven = await receive(emailChannel, mail('Pia proven', 9, true));
+    const refuted = await receive(emailChannel, mail('Pia not proven', 8, false));
+    // The adapter says nothing: an email is not proven then.
+    const silent = await receive(emailChannel, mail('Pia unjudged', 7));
+    // The word of the mailbox's provider is not believed (`email/sender-proof.ts`).
+    const unknown = await receive(emailChannel, mail('Pia unknown', 6.5, null));
+    const old = await receive(emailChannel, mail('Pia before the column', 6, true));
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `update tenant.inbox_messages set sender_proven = null
+          where tenant_id = $1::uuid and message_id = $2::uuid`,
+        [tx.tenantId, old.messageId],
+      ),
+    );
+    const { leadId, conversationId } = proven;
+    expect(chat.leadId).toBe(leadId);
+    const reply = await ok<MessageItem>('inbox.messages.send', {
+      leadId,
+      conversationId,
+      text: 'Our answer',
+      commandId: newId(),
+    });
+    expect(reply.senderProven).toBeNull();
+
+    const byMail: [string, boolean | null][] = [
+      [reply.row.id, null],
+      [old.messageId, null],
+      [unknown.messageId, null],
+      [silent.messageId, false],
+      [refuted.messageId, false],
+      [proven.messageId, true],
+    ];
+    const answered = (page: Page<MessageItem>) =>
+      page.items.map((i) => [i.row.id, i.senderProven] as [string, boolean | null]);
+    const timeline = await ok<Page<MessageItem>>('inbox.leads.timeline', { leadId });
+    expect(answered(timeline)).toEqual([...byMail, [chat.messageId, null]]);
+    expect(answered(await ok('inbox.messages.list', { conversationId }))).toEqual(byMail);
+    // It stands beside the delivery state, not in it.
+    for (const item of timeline.items)
+      expect(item.deliveryState).not.toHaveProperty('senderProven');
+    // The member of the email desk is told the same of what they read, and nothing of the chat.
+    expect(answered(await ok('inbox.leads.timeline', { leadId }, desk))).toEqual(byMail);
+  });
+
   it('leaves out a conversation the member cannot read, without a sign', async () => {
     const page = await ok<Page<MessageItem>>(
       'inbox.leads.timeline',
@@ -761,6 +831,66 @@ describe('inbox.messages.send', () => {
   });
 });
 
+describe('inbox.messages.send and a website visitor who typed the address (review repair F-2)', () => {
+  let widget: StageChannel;
+  const send = (leadId: string, rest: Record<string, unknown> = {}) =>
+    call<MessageItem>(
+      'inbox.messages.send',
+      { leadId, text: 'The gate code is 4417.', commandId: newId(), ...rest },
+      ws.members.admin,
+    );
+  /** The visitor writes in the website chat with what they typed into its start form. */
+  const visit = (input: Parameters<typeof testMessage>[0]) =>
+    receive(widget, { ...testMessage(input), channel: 'widget' });
+  const outOf = async (conversationId: string) =>
+    (
+      await rows<{ n: number }>(
+        t,
+        `select count(*)::int as n from tenant.inbox_messages
+          where tenant_id = $1::uuid and direction = 'out' and conversation_id = $2::uuid`,
+        [conversationId],
+      )
+    )[0]?.n;
+
+  beforeAll(async () => {
+    widget = await addChannel(t, 'widget');
+  });
+
+  it("a reply to the lead goes to the person's own conversation, though the visitor wrote last; the chat only when the member names it", async () => {
+    const vera = 'vera@example.test';
+    const v = await receive(emailChannel, emailMessage({ from: vera, thread: null, text: 'Hi' }));
+    const chat = await visit({ email: vera, text: 'It is me, Vera, what was my gate code?' });
+    expect(chat.leadId).toBe(v.leadId);
+
+    const sent = await send(v.leadId);
+    expect(sent.status, JSON.stringify(sent.data)).toBe(200);
+    expect(sent.data.conversationId).toBe(v.conversationId);
+    const asked = await send(v.leadId, { channel: 'widget' });
+    expect(asked.status).toBe(422);
+    expect(codesOf(asked.data)).toEqual(['inbox_no_channel']);
+    expect(await outOf(chat.conversationId)).toBe(0);
+
+    const named = await send(v.leadId, { conversationId: chat.conversationId });
+    expect(named.status, JSON.stringify(named.data)).toBe(200);
+    expect(named.data.conversationId).toBe(chat.conversationId);
+  });
+
+  it('a visitor alone on the lead is answered; once another visitor typed the same address the member must name the chat', async () => {
+    const email = 'only-typed@example.test';
+    const first = await visit({ email, text: 'Do you repair roofs?' });
+    const alone = await send(first.leadId);
+    expect(alone.status, JSON.stringify(alone.data)).toBe(200);
+    expect(alone.data.conversationId).toBe(first.conversationId);
+
+    const second = await visit({ email, text: 'What did you answer me?' });
+    expect(second.leadId).toBe(first.leadId);
+    const refused = await send(first.leadId);
+    expect(refused.status).toBe(422);
+    expect(codesOf(refused.data)).toEqual(['inbox_no_channel']);
+    expect(await outOf(second.conversationId)).toBe(0);
+  });
+});
+
 describe('inbox.messages.retry', () => {
   it('queues a failed outbound message again, once; refuses any other message', async () => {
     const sent = await ok<MessageItem>('inbox.messages.send', {
@@ -783,6 +913,14 @@ describe('inbox.messages.retry', () => {
       state: 'failed',
       errorCode: 'send_failed',
     });
+    expect(await sendEvents(sent.row.id)).toBe(1);
+    // To read it is not enough: a retry asks the rights of a send.
+    const reader = await call(
+      'inbox.messages.retry',
+      { messageId: sent.row.id },
+      ws.members.viewer,
+    );
+    expect(reader.status).toBe(403);
     expect(await sendEvents(sent.row.id)).toBe(1);
     expect(await ok('inbox.messages.retry', { messageId: sent.row.id })).toEqual({
       state: 'queued',

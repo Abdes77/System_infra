@@ -70,6 +70,43 @@ describe('F-12: secrets are scrubbed from reports and logs', () => {
     expect(scrubSecrets('see a.b@c.example.com.')).toBe('see [email].');
   });
 
+  it('F-12: scrubSecrets removes an API credential whole, wherever it stands', () => {
+    const ids = `${'0190f3a1'.repeat(4)}_${'0190f3b2'.repeat(4)}`;
+    const secrets = [
+      'Zx9Yw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0Fe9Dc8Ba7Zy6X',
+      // No part of 16 characters, so LONG_OPAQUE alone would keep it.
+      'aB3-dE6_gH9-jK2_mN5-pQ8_sT1-vW4_yZ7-bC0_eF3',
+      '-_a-_b-_c-_d-_e-_f-_g-_h-_i-_j-_k-_l-_m-_n-',
+    ];
+    for (const prefix of ['erpk1_', 'erps1_']) {
+      for (const secret of secrets) {
+        expect(secret).toHaveLength(43);
+        const key = `${prefix}${ids}_${secret}`;
+        for (const [text, clean] of [
+          [`the key ${key}, sent twice: ${key}.`, 'the key [secret], sent twice: [secret].'],
+          [`GET https://a.erp.test/x/${key}?b=1`, 'GET https://a.erp.test/x/[secret]?b=1'],
+          [`https://a.erp.test/x?key=${key}&b=1`, 'https://a.erp.test/x?key=[secret]&b=1'],
+          [`/x?h=Bearer%20${key}&b=1`, '/x?h=Bearer%20[secret]&b=1'],
+          [JSON.stringify({ key, b: 1 }), '{"key":"[secret]","b":1}'],
+          [JSON.stringify({ note: `a\n${key}\nb` }), '{"note":"a\\n[secret]\\nb"}'],
+          [`authorization: Bearer ${key}`, 'authorization: Bearer [secret]'],
+        ] as const) {
+          expect(scrubSecrets(text)).toBe(clean);
+        }
+      }
+    }
+    // The names of the platform's roles and databases are no credentials.
+    expect(scrubSecrets('role erp_client of erp_test')).toBe('role erp_client of erp_test');
+
+    const size = 2 * 1024 * 1024;
+    for (const unit of ['erp', 'erpk1', 'erpk1_', 'erpk1_-', 'erpk1_ ']) {
+      const text = `${unit.repeat(Math.ceil(size / unit.length))}!`;
+      const started = performance.now();
+      scrubSecrets(text);
+      expect([unit, performance.now() - started < 2000]).toEqual([unit, true]);
+    }
+  });
+
   it('F-12: the error of a failed usage write reaches the console scrubbed', async () => {
     const { writeUsage, UsageCounters } = await import('../../src/usage.ts');
     const logged: unknown[][] = [];

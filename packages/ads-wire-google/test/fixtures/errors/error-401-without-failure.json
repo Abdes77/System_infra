@@ -1,0 +1,37 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/best-practices/troubleshooting",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The body is the one on the page. Without an error of Google Ads and without an `ErrorInfo` the code is `error.status`.",
+  "context": {},
+  "input": null,
+  "status": 401,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00052"
+  },
+  "body": {
+    "error": {
+      "code": 401,
+      "message": "Request had invalid authentication credentials. Expected OAuth 2 access token, login cookie or other valid authentication credential. Visit https://developers.google.com/identity/sign-in/web/devconsole-project.",
+      "status": "UNAUTHENTICATED",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.rpc.DebugInfo",
+          "detail": "Authentication error: 2"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "auth",
+      "code": "UNAUTHENTICATED",
+      "message": "Request had invalid authentication credentials. Expected OAuth 2 access token, login cookie or other valid authentication credential. Visit https://developers.google.com/identity/sign-in/web/devconsole-project.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

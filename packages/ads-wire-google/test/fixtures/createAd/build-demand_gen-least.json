@@ -1,0 +1,104 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The fewest parts: one headline, one description, one square image, one logo. A list without images is left out.",
+  "context": {},
+  "input": {
+    "campaignId": "113~779~D",
+    "adGroupId": "223",
+    "name": "Spring story [yz234567abcd]",
+    "marker": "yz234567abcd",
+    "status": "paused",
+    "campaignKind": "demand_gen",
+    "finalUrl": "https://www.example.com/spring?utm_source=google&utm_medium=paid&utm_campaign=abcdefghijkl&utm_content=yz234567abcd",
+    "businessName": "Example Roofs",
+    "headlines": ["Roof repair in Lyon"],
+    "longHeadlines": [],
+    "descriptions": ["We repair roofs in and around Lyon."],
+    "primaryTexts": [],
+    "paths": [],
+    "callToAction": "learn_more",
+    "images": [
+      {
+        "platformId": "701",
+        "ratio": "1:1"
+      }
+    ],
+    "logos": [
+      {
+        "platformId": "706",
+        "ratio": "1:1"
+      }
+    ],
+    "videos": [],
+    "leadFormId": null,
+    "phone": null,
+    "productIds": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:mutate",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "mutateOperations": [
+        {
+          "adGroupAdOperation": {
+            "create": {
+              "adGroup": "customers/1234567890/adGroups/223",
+              "status": "PAUSED",
+              "ad": {
+                "name": "Spring story [yz234567abcd]",
+                "finalUrls": ["https://www.example.com/spring"],
+                "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=abcdefghijkl&utm_content=yz234567abcd",
+                "demandGenMultiAssetAd": {
+                  "headlines": [
+                    {
+                      "text": "Roof repair in Lyon"
+                    }
+                  ],
+                  "descriptions": [
+                    {
+                      "text": "We repair roofs in and around Lyon."
+                    }
+                  ],
+                  "businessName": "Example Roofs",
+                  "callToActionText": "Learn More",
+                  "logoImages": [
+                    {
+                      "asset": "customers/1234567890/assets/706"
+                    }
+                  ],
+                  "squareMarketingImages": [
+                    {
+                      "asset": "customers/1234567890/assets/701"
+                    }
+                  ]
+                }
+              },
+              "adGroupAdAssetAutomationSettings": [
+                {
+                  "assetAutomationType": "GENERATE_DESIGN_VERSIONS_FOR_IMAGES",
+                  "assetAutomationStatus": "OPTED_OUT"
+                },
+                {
+                  "assetAutomationType": "GENERATE_VIDEOS_FROM_OTHER_ASSETS",
+                  "assetAutomationStatus": "OPTED_OUT"
+                },
+                {
+                  "assetAutomationType": "GENERATE_ANIMATED_IMAGES_FROM_OTHER_ASSETS",
+                  "assetAutomationStatus": "OPTED_OUT"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -363,3 +363,48 @@ describe('intersectPolicies with link rules (design part 12, 2.10)', () => {
     }
   });
 });
+
+describe('intersectPolicies with named actions (design part 12, 2.14)', () => {
+  it('intersects per key, an absent key read through `namedRule` on each side', () => {
+    const a: AccessPolicy = {
+      types: { [T1]: entry({ read: when(OWN_RECORDS), actions: { approve: ALLOW } }) },
+    };
+    const b: AccessPolicy = {
+      types: {
+        [T1]: entry({ actions: { export: when(fieldIs(F1, 'x')), post: ALLOW } }),
+      },
+    };
+    const [ab, ba] = both(a, b);
+    expect(ab.types[T1]?.actions).toEqual({
+      approve: DENY,
+      // a's `export` is its `read`.
+      export: when({ v: 1, root: { op: 'and', args: [OWN_RECORDS.root, fieldIs(F1, 'x').root] } }),
+      post: DENY,
+    });
+    expect(ba.types[T1]?.actions?.export).toEqual(
+      when({ v: 1, root: { op: 'and', args: [fieldIs(F1, 'x').root, OWN_RECORDS.root] } }),
+    );
+  });
+
+  it('adds no `actions` when neither side has them, and keeps them against `all`', () => {
+    const plain: AccessPolicy = { types: { [T1]: entry() } };
+    for (const out of both(plain, everything())) {
+      expect('actions' in (out.types[T1] as TypePolicy)).toBe(false);
+    }
+    const named: AccessPolicy = { types: { [T1]: entry({ actions: { export: DENY } }) } };
+    for (const out of both(named, everything())) {
+      expect(out.types[T1]?.actions).toEqual({ export: DENY });
+      expect(out.types[T1]?.read).toEqual(ALLOW);
+    }
+  });
+
+  it('refuses a named condition that reads a field the other side hides', () => {
+    const a: AccessPolicy = {
+      types: { [T1]: entry({ actions: { approve: when(fieldIs(F2, 'x')) } }) },
+    };
+    const b: AccessPolicy = {
+      types: { [T1]: entry({ hidden: [F2], actions: { approve: ALLOW } }) },
+    };
+    for (const out of both(a, b)) expect(out.types[T1]?.actions?.approve).toEqual(DENY);
+  });
+});

@@ -1,0 +1,107 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1843314887930946",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "An ad group without an end day although one was sent: its spending would not stop by itself."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "campaignId": "7300000000000000001",
+    "name": "Winter leads [mk1234567890]",
+    "marker": "mk1234567890",
+    "status": "active",
+    "campaignKind": "feed",
+    "goal": "leads",
+    "dailyMinor": null,
+    "startDay": "2027-01-10",
+    "endDay": "2027-02-10",
+    "bid": {
+      "strategy": "max_conversions",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "6252001",
+          "label": "United States"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": ["en"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "44444444444444444444444444444444"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000002",
+      "data": {
+        "advertiser_id": "7000000000000000001",
+        "campaign_id": "7300000000000000001",
+        "adgroup_name": "Winter leads [mk1234567890]",
+        "operation_status": "ENABLE",
+        "promotion_type": "LEAD_GENERATION",
+        "promotion_target_type": "INSTANT_PAGE",
+        "optimization_goal": "LEAD_GENERATION",
+        "billing_event": "OCPM",
+        "bid_type": "BID_TYPE_NO_BID",
+        "schedule_type": "SCHEDULE_FROM_NOW",
+        "schedule_start_time": "2027-01-10 05:00:00",
+        "placement_type": "PLACEMENT_TYPE_NORMAL",
+        "placements": ["PLACEMENT_TIKTOK"],
+        "targeting_optimization_mode": "AUTOMATIC",
+        "adgroup_id": "7300000000000000005",
+        "campaign_name": "Winter [mk1234567890]",
+        "create_time": "2026-12-22 15:00:01",
+        "modify_time": "2026-12-22 15:00:01",
+        "dayparting": "111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+        "pacing": "PACING_MODE_SMOOTH",
+        "secondary_status": "ADGROUP_STATUS_CREATE",
+        "search_result_enabled": true,
+        "skip_learning_phase": true,
+        "comment_disabled": false,
+        "targeting_spec": {
+          "age_groups": ["AGE_18_24", "AGE_25_34", "AGE_35_44", "AGE_45_54", "AGE_55_100"],
+          "brand_safety_type": "EXPANDED_INVENTORY",
+          "gender": "GENDER_UNLIMITED",
+          "languages": ["en"],
+          "location_ids": ["6252001"],
+          "spc_audience_age": "OVER_EIGHTEEN",
+          "spending_power": "ALL"
+        },
+        "budget": 0,
+        "budget_mode": "BUDGET_MODE_INFINITE",
+        "min_budget": 0
+      }
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "answer_differs",
+    "message": "TikTok made ad group 7300000000000000005 with another status, end, bid or targeting mode than asked",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}

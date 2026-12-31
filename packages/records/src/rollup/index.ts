@@ -7,11 +7,14 @@ export {
   fieldTypeIn,
   holds,
   intersect,
+  mayBeStored,
+  storedTypeIn,
   type TypeOfField,
   toConstraints,
 } from './constraints.ts';
 export {
   defHash,
+  definitionAllowed,
   type MatchInput,
   type MatchResult,
   matchRollup,

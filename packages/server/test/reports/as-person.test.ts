@@ -25,6 +25,7 @@ function filesUnder(dir: string): string[] {
 const EXPORT_PATH = [
   ...filesUnder(join(SRC, 'reports')),
   join(SRC, 'jobs/reports-export.ts'),
+  join(SRC, 'reporting-as-of.ts'),
   join(SRC, 'print/load.ts'),
   join(SRC, 'print/build.ts'),
   join(SRC, 'print/access.ts'),

@@ -1,0 +1,29 @@
+{
+  "users": [
+    {
+      "userName": "ada@corp.example.test",
+      "externalId": "dir-user-1",
+      "givenName": "Ada",
+      "familyName": "Lovelace",
+      "displayName": "Ada Lovelace",
+      "email": "ada@corp.example.test",
+      "active": true
+    },
+    {
+      "userName": "grace@corp.example.test",
+      "externalId": "dir-user-2",
+      "givenName": "Grace",
+      "familyName": "Hopper",
+      "displayName": "Grace Hopper",
+      "email": "grace@corp.example.test",
+      "active": true
+    }
+  ],
+  "groups": [
+    {
+      "displayName": "Engineering",
+      "externalId": "dir-group-1",
+      "members": ["ada@corp.example.test", "grace@corp.example.test"]
+    }
+  ]
+}

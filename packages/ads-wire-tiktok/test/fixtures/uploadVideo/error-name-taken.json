@@ -1,0 +1,41 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1737172488964097",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "The code and its text. Videos of one account cannot have the same file name (doc 1737587322856449)."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "name": "mk1234567890-9x16.mp4",
+    "url": "https://media.example.com/a1/video%209x16.mp4"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 40911,
+      "message": "The material's name has a duplicate.",
+      "request_id": "20261222000000000000000000000008",
+      "data": {}
+    }
+  },
+  "error": {
+    "class": "conflict",
+    "code": "40911",
+    "message": "The material's name has a duplicate.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

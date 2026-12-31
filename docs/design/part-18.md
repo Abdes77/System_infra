@@ -8,7 +8,7 @@ has its own spec under `autobuild/specs/<track id>/SPEC.md`.
 
 | Track | What it builds | Needs | Steps | Numbers | Spec |
 | --- | --- | --- | ---: | --- | --- |
-| T18P | The package `@erp/ledger`: account kinds, roles and report lines, two starter charts, entry checks, the posting rules of invoices and payments, the arithmetic of balances and statements, Swedish VAT boxes and the EC sales list, the SIE 4 writer and reader | none | 13 | none | `autobuild/specs/T18P/SPEC.md` |
+| T18P | The package `@erp/ledger`: account kinds, roles and report lines, two starter charts, entry checks, the posting rules of invoices and payments, the arithmetic of balances and statements, Swedish VAT boxes and the EC sales list, the SIE 4 writer and reader | none | 13 | none | `autobuild/archive/T18P/SPEC.md` |
 | T18L | The ledger core: accounts, journal entries and lines as typed tables guarded by the database, posting with gap-free numbers, reversal, balances kept by the database, ledger settings, the entry blocks and the template content | T15D, T12D, T18P | 27 | tenant `1800` to `1803` | `autobuild/specs/T18L/SPEC.md` |
 | T18A | Automatic posting: invoices, credit notes, payments and voided payments become ledger entries; tax accounts; the list of unposted documents | T18L, T15I | 18 | tenant `1810`, `1811` | `autobuild/specs/T18A/SPEC.md` |
 | T18R | Financial reports: trial balance, balance sheet, income statement, account statement, journal | T18L | 15 | none | `autobuild/specs/T18R/SPEC.md` |
@@ -1139,7 +1139,9 @@ file kind `ledger_export`; record type keys of 10 above.
 - T08B, T08E: `defineStepType`, `defineStepRunner`, `StepContext.principal`, the template workflow
   format. T10B: `reports.export`, its print walk, `printAccess`.
 - T11F (if merged): T18L adds `rt_ledger_account`, `rt_ledger_entry`, `rt_ledger_line`,
-  `ledger_balances` (T18A `ledger_postings`) to `RETAINED_ON_DELETION`; T12I (if merged): the
+  `ledger_balances` (T18A `ledger_postings`) to `RETAINED_ON_DELETION`, but for a document table
+  and its line tables, which the registry keeps without an entry (T15D, step S5a; `docs/HOWTO.md`,
+  "Add a document table", point 6); T12I (if merged): the
   template marks `ledger_entry` and `ledger_line` `retainOnErasure: true`; TS10: never moves a typed
   table. Each is rule 10 of `autobuild/CHAIN.md`, not a need.
 

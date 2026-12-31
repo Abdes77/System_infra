@@ -2,7 +2,10 @@
 // this process with the restore source of the file's tag (the sub-commands take `deps.source`),
 // and the process itself once for the exit code. One capture for the file (tag `cli-restore`),
 // one more for `capture` (tag `cli-restore-cap`); both are dropped in `afterAll` with every run
-// copy of the tags.
+// copy of the tags. The `capture` sub-command copies a scratch layout (`createScratchLayout`, a
+// copy of the run's migrated template) that no other test file changes (TS10AS13): `pg_dump` of
+// the shared test databases fails (`source_failed`) when another file drops a table it listed
+// before it locks it, and takes twice as long.
 // - usage: an unknown sub-command, missing and unknown options, a bad target (exit 1, no database);
 // - staff: an unknown, a disabled and a `support` member refused on preview, start, resume and
 //   cancel, nothing written; the feature off refused on each of them, before any audit row;
@@ -12,12 +15,18 @@
 // - cancel of a run that has not started; one of a finished run refused;
 // - the staff audit rows (`tenantRestore.preview`, `.start`, `.resume`, `.cancel`, `via: command`)
 //   and that nothing printed holds a URL, a password or the reason;
-// - capture and sweep on the fake source; `pnpm tenant:restore` as a process.
+// - capture and sweep on the fake source; `pnpm tenant:restore` as a process, and the replay hook a
+//   process has that loads only the command.
 import { execFile } from 'node:child_process';
+import { resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { newId } from '../../../packages/db/src/id.ts';
-import { withConn } from '../../../packages/db/src/testing.ts';
+import { closeConnections, restoreProcessEnv, withConn } from '../../../packages/db/src/testing.ts';
+import {
+  ASSISTANT_MODULE,
+  VOICE_KEEP_RECORDINGS,
+} from '../../../packages/server/src/voice/settings.ts';
 import type { StaffAuditEntry } from '../../../packages/server-admin/src/audit.ts';
 import {
   loadRestoreRun,
@@ -28,17 +37,44 @@ import { registerRestoreReplay } from '../../../packages/server-admin/src/restor
 import { restoreSource } from '../../../packages/server-admin/src/restore/source.ts';
 import { adminTestApp, createStaffUser } from '../../../packages/server-admin/src/testing.ts';
 import {
+  createScratchLayout,
+  psqlRows,
+  type ScratchLayout,
+} from '../../../packages/server-admin/test/restore/scratch.ts';
+import {
+  type RestoreKit,
+  type RestoreKitEnv,
   type RestoreStaff,
   type RestoreTestTenant,
   restoreKit,
   restoreStaffOwner,
   seedRestoreTenant,
 } from '../../../packages/server-admin/test/restore/support.ts';
+import { onTenant } from '../../../packages/server-admin/test/restore/swap-support.ts';
 import { type CommandDeps, main } from '../cli.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const run = promisify(execFile);
 const kit = restoreKit('cli-restore');
-const capKit = restoreKit('cli-restore-cap');
+const CAP_TAG = 'cli-restore-cap';
+/** The label of the scratch layout `capture` copies (`erp_trst1_clicap_...`). */
+const CAP_LABEL = 'clicap';
+/** A capture of `CAP_TAG` older than this is one a killed run left: the next run drops it. */
+const CAP_STALE_MS = 15 * 60_000;
+/** The scratch databases `capture` copies, and the environment that names them. */
+let layout: ScratchLayout | undefined;
+let capEnv: RestoreKitEnv;
+let capKit: RestoreKit;
 const HOOK_MS = 120_000;
 const CASE_MS = 90_000;
 const REASON = 'cli test restore reason';
@@ -80,21 +116,6 @@ async function cli(argv: string[], deps: CommandDeps = { source: kit.source }): 
   });
   printed.push(...out, ...err);
   return { code, out, err, last: out[out.length - 1] ?? '' };
-}
-
-/**
- * `capture` of the file's second tag, taken again on `source_failed` (at most three times), as
- * `restoreKit(tag).capture` does: `pg_dump` fails when a table it listed is dropped before it locks
- * it, and test files running beside this one drop their scratch tables at any time. A failed
- * capture drops what it made. Any other answer, and the third one, is the case's answer.
- */
-async function captureCli(): Promise<Result> {
-  for (let attempt = 1; ; attempt++) {
-    const result = await cli(['capture'], { source: capKit.source, captureTag: 'cli-restore-cap' });
-    const raced = result.code === 1 && result.err.join('\n') === 'tenant:restore: source_failed';
-    if (!raced || attempt >= 3) return result;
-    await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
-  }
 }
 
 const previewArgs = (tenantId: string, staff: string): string[] => [
@@ -145,6 +166,35 @@ async function ownAuditRows(ids: string[]) {
   );
 }
 
+/**
+ * Drops the captures of `CAP_TAG` that a killed run left: taken from one of this file's scratch
+ * layouts more than `CAP_STALE_MS` ago (the kit of the tag sees only the captures of its own
+ * layout). Younger ones may belong to a run beside this one and are left.
+ */
+function dropStaleCaptures(): void {
+  const rows = psqlRows(
+    'postgres',
+    `select datname, shobj_description(oid, 'pg_database') from pg_database
+      where datname like 'erp\\_rstcap\\_%'`,
+  );
+  for (const [name = '', comment = ''] of rows) {
+    const m = /^erp_rstcap_(\d{13})_(?:p|t_[a-z0-9_]{1,24})$/.exec(name);
+    let c: { tag?: unknown; source?: unknown } = {};
+    try {
+      c = JSON.parse(comment) as typeof c;
+    } catch {
+      continue;
+    }
+    const mine =
+      c.tag === CAP_TAG &&
+      typeof c.source === 'string' &&
+      c.source.startsWith(`erp_trst1_${CAP_LABEL}_`);
+    if (m && mine && Number(m[1]) < Date.now() - CAP_STALE_MS) {
+      psqlRows('postgres', `drop database if exists "${name}" with (force)`);
+    }
+  }
+}
+
 /** A finished dry run written as the migrator (a fixture for the refusals). */
 async function insertRun(tenantId: string, state = 'done'): Promise<string> {
   const id = newId();
@@ -158,6 +208,10 @@ async function insertRun(tenantId: string, state = 'done'): Promise<string> {
 }
 
 beforeAll(async () => {
+  dropStaleCaptures();
+  layout = createScratchLayout(CAP_LABEL);
+  capEnv = { ...process.env, ...layout.env };
+  capKit = restoreKit(CAP_TAG, capEnv);
   await kit.cleanUp();
   await capKit.cleanUp();
   txLimitBefore = process.env.TENANT_TX_LIMIT_MS;
@@ -195,34 +249,49 @@ beforeAll(async () => {
     });
     expect(res.status, JSON.stringify(res.data)).toBe(200);
   }
+  // At the restore point N keeps voice recordings: its resumed swap must switch that off.
+  await onTenant(n.tenantId, (q) =>
+    q(
+      `insert into tenant.module_settings (tenant_id, module, key, value)
+       values ($1::uuid, $2, $3, 'true'::jsonb)`,
+      [n.tenantId, ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS],
+    ),
+  );
   const takenAt = new Date(Date.now() - 180_000);
   at = new Date(takenAt.getTime() + 30_000);
   await kit.capture(takenAt);
 }, HOOK_MS);
 
 afterAll(async () => {
-  if (txLimitBefore === undefined) delete process.env.TENANT_TX_LIMIT_MS;
-  else process.env.TENANT_TX_LIMIT_MS = txLimitBefore;
-  // The database names never hold the tag: this file's are its captures (named before the clean
-  // up) and the copies of its runs (`erp_rstrun_<last 12 hex of the run id>_`).
-  const captures = [...(await kit.leftovers()), ...(await capKit.leftovers())];
-  await kit.cleanUp();
-  await capKit.cleanUp();
-  expect(await kit.leftovers()).toEqual([]);
-  expect(await capKit.leftovers()).toEqual([]);
-  const runs = await sql<{ id: string }>(
-    'select id::text as id from platform.tenant_restore_runs where tenant_id = any($1::uuid[])',
-    [[t, n, c, o].filter(Boolean).map((x) => x.tenantId)],
-  );
-  const copies = runs.map((r) => `erp_rstrun_${r.id.replaceAll('-', '').slice(-12)}_`);
-  expect(captures.length).toBeGreaterThan(0);
-  const left = await sql<{ datname: string }>(
-    `select datname from pg_database where datname like 'erp\\_rstcap\\_%' or datname like 'erp\\_rstrun\\_%'`,
-  );
-  // Files running beside this one keep their own tags; none of this file's databases is left.
-  expect(
-    left.filter((d) => captures.includes(d.datname) || copies.some((p) => d.datname.startsWith(p))),
-  ).toEqual([]);
+  try {
+    if (txLimitBefore === undefined) delete process.env.TENANT_TX_LIMIT_MS;
+    else process.env.TENANT_TX_LIMIT_MS = txLimitBefore;
+    // The database names never hold the tag: this file's are its captures (named before the clean
+    // up) and the copies of its runs (`erp_rstrun_<last 12 hex of the run id>_`).
+    const captures = [...(await kit.leftovers()), ...(await capKit.leftovers())];
+    await kit.cleanUp();
+    await capKit.cleanUp();
+    expect(await kit.leftovers()).toEqual([]);
+    expect(await capKit.leftovers()).toEqual([]);
+    const runs = await sql<{ id: string }>(
+      'select id::text as id from platform.tenant_restore_runs where tenant_id = any($1::uuid[])',
+      [[t, n, c, o].filter(Boolean).map((x) => x.tenantId)],
+    );
+    const copies = runs.map((r) => `erp_rstrun_${r.id.replaceAll('-', '').slice(-12)}_`);
+    expect(captures.length).toBeGreaterThan(0);
+    const left = await sql<{ datname: string }>(
+      `select datname from pg_database where datname like 'erp\\_rstcap\\_%' or datname like 'erp\\_rstrun\\_%'`,
+    );
+    // Files running beside this one keep their own tags; none of this file's databases is left.
+    expect(
+      left.filter(
+        (d) => captures.includes(d.datname) || copies.some((p) => d.datname.startsWith(p)),
+      ),
+    ).toEqual([]);
+  } finally {
+    // Its captures are dropped above; the scratch databases go last, whatever failed.
+    layout?.drop();
+  }
 }, HOOK_MS);
 
 describe('usage', () => {
@@ -439,6 +508,16 @@ describe('needs_command and resume', () => {
       expect(runIdOf(resumed, 'done')).toBe(runId);
       expect(process.env.TENANT_TX_LIMIT_MS).toBe('0');
       expect(((await loadRestoreRun(runId)) as RestoreRun).state).toBe('done');
+      // The command's swap runs the replay hooks of the staff worker (TAS3S02).
+      const [keeping] = await onTenant(n.tenantId, (q) =>
+        q(
+          `select value, version from tenant.module_settings
+            where tenant_id = $1::uuid and module = $2 and key = $3`,
+          [n.tenantId, ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS],
+        ),
+      );
+      // Stored at 1; the swap's own step gives every setting 2 (KR3-2) and the hook counts on.
+      expect(keeping).toEqual({ value: false, version: 3 });
       // A resume of a finished run changes nothing and ends with its state.
       const again = await cli(['resume', '--run', runId, '--staff', ownerEmail]);
       expect([again.code, runIdOf(again, 'done')]).toEqual([0, runId]);
@@ -508,13 +587,40 @@ describe('capture, sweep and the process', () => {
       expect([none.code, none.err]).toEqual([1, ['tenant:restore: source_not_fake']]);
       const swept = await cli(['sweep'], { source: restoreSource({ RESTORE_SOURCE: 'none' }) });
       expect([swept.code, swept.err]).toEqual([1, ['tenant:restore: source_unavailable']]);
-      const made = await captureCli();
+      const made = await cli(['capture'], {
+        source: capKit.source,
+        captureTag: CAP_TAG,
+        captureEnv: capEnv,
+      });
       expect([made.code, made.err]).toEqual([0, []]);
       expect(made.last).toMatch(/^tenant:restore: captured \d+ database\(s\)$/);
       expect((await capKit.leftovers()).length).toBeGreaterThan(0);
       const sweep = await cli(['sweep'], { source: capKit.source });
       expect([sweep.code, sweep.last]).toEqual([0, 'tenant:restore: swept 0 snapshot(s)']);
       expect((await capKit.leftovers()).length).toBeGreaterThan(0);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'the command loads the replay hooks intake.stop and knowledge.audience, once each',
+    async () => {
+      // A process of its own that loads what `cli.ts` imports and nothing else.
+      const { stdout } = await run(
+        process.execPath,
+        [
+          '--import',
+          'tsx',
+          '--input-type=module',
+          '-e',
+          `import './cli.ts';
+           import { restoreReplays } from '../../packages/server-admin/src/restore/replay.ts';
+           console.log(JSON.stringify(restoreReplays().map((h) => h.name)));
+           process.exit(0);`,
+        ],
+        { cwd: resolve(import.meta.dirname, '..'), timeout: 60_000 },
+      );
+      expect(stdout.trim()).toBe('["intake.stop","knowledge.audience"]');
     },
     CASE_MS,
   );

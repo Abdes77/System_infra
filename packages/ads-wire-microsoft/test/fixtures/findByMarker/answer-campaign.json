@@ -1,0 +1,86 @@
+{
+  "operation": "findByMarker",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getcampaignsbyaccountid?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The third name has the marker in lower case: not ours.",
+  "input": {
+    "cursor": null,
+    "kind": "campaign",
+    "parentId": null,
+    "marker": "AB12CD34EF56"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Campaigns": [
+        {
+          "Id": "9000000301",
+          "Name": "Spring [AB12CD34EF56]",
+          "CampaignType": "Search",
+          "Status": "Paused",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000302",
+          "Name": "Foreign",
+          "CampaignType": "Search",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000303",
+          "Name": "Spring [ab12cd34ef56]",
+          "CampaignType": "Search",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000304",
+          "Name": "Spring [AB12CD34EF57]",
+          "CampaignType": "Search",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "campaign",
+          "id": "9000000301",
+          "parentId": null,
+          "name": "Spring [AB12CD34EF56]",
+          "status": "paused",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 1250,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

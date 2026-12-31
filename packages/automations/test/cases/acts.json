@@ -1,0 +1,1409 @@
+{
+  "about": "What mayAct answers (Q44.104, design 5.2, plan P3 and P4).",
+  "cases": [
+    {
+      "id": "act-001",
+      "clause": "Q44.104 every limit",
+      "say": "No limit of the act refuses.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": true }
+    },
+    {
+      "id": "act-002",
+      "clause": "Q44.104 every limit",
+      "say": "No limit of the act refuses, with numbers, a list and a text.",
+      "in": {
+        "definition": { "from": "ads" },
+        "limits": { "rev": 4, "values": { "raises_per_week": 2 }, "complete": true },
+        "act": {
+          "name": "raise_budget",
+          "facts": {
+            "raise_minor": 150000,
+            "total_minor": 3000000,
+            "networks": ["search", "display"],
+            "currency": "SEK",
+            "raises_this_week": 1
+          }
+        }
+      },
+      "out": { "ok": true }
+    },
+    {
+      "id": "act-003",
+      "clause": "Q44.104 every limit",
+      "say": "The act has no limit.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": { "name": "hand_over", "facts": {} }
+      },
+      "out": { "ok": true }
+    },
+    {
+      "id": "act-004",
+      "clause": "Q44.104 every limit",
+      "say": "Only limits of the act itself are looked at: facts of the other act need not be there.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": { "name": "book_meeting", "facts": { "days_ahead": 3 } }
+      },
+      "out": { "ok": true }
+    },
+    {
+      "id": "act-005",
+      "clause": "Q44.104 unknown act",
+      "say": "The act is not in acts.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "refund",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "unknown_act", "kind": "unknown_act" }
+    },
+    {
+      "id": "act-006",
+      "clause": "Q44.104 unknown act",
+      "say": "The name counts letter by letter.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "Send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "unknown_act", "kind": "unknown_act" }
+    },
+    {
+      "id": "act-007",
+      "clause": "Q44.104 unknown act",
+      "say": "A name every object inherits is no act.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": { "name": "toString", "facts": {} }
+      },
+      "out": { "ok": false, "code": "unknown_act", "kind": "unknown_act" }
+    },
+    {
+      "id": "act-008",
+      "clause": "Q44.104 below",
+      "say": "3 is not below 3: at the value it refuses.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 3,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "messages_per_day", "kind": "most" }
+    },
+    {
+      "id": "act-009",
+      "clause": "Q44.104 below",
+      "say": "4 is above 3; the case with 2, one below, is the first one.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 4,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "messages_per_day", "kind": "most" }
+    },
+    {
+      "id": "act-010",
+      "clause": "Q44.104 below",
+      "say": "One minor unit below the ceiling.",
+      "in": {
+        "definition": { "from": "ads" },
+        "limits": { "rev": 4, "values": { "raises_per_week": 2 }, "complete": true },
+        "act": {
+          "name": "raise_budget",
+          "facts": {
+            "raise_minor": 150000,
+            "total_minor": 4999999,
+            "networks": ["search", "display"],
+            "currency": "SEK",
+            "raises_this_week": 1
+          }
+        }
+      },
+      "out": { "ok": true }
+    },
+    {
+      "id": "act-011",
+      "clause": "Q44.104 below",
+      "say": "At the ceiling: below is less than, not at most.",
+      "in": {
+        "definition": { "from": "ads" },
+        "limits": { "rev": 4, "values": { "raises_per_week": 2 }, "complete": true },
+        "act": {
+          "name": "raise_budget",
+          "facts": {
+            "raise_minor": 150000,
+            "total_minor": 5000000,
+            "networks": ["search", "display"],
+            "currency": "SEK",
+            "raises_this_week": 1
+          }
+        }
+      },
+      "out": { "ok": false, "code": "over_ceiling", "kind": "never" }
+    },
+    {
+      "id": "act-012",
+      "clause": "Q44.104 below",
+      "say": "One minor unit above the ceiling.",
+      "in": {
+        "definition": { "from": "ads" },
+        "limits": { "rev": 4, "values": { "raises_per_week": 2 }, "complete": true },
+        "act": {
+          "name": "raise_budget",
+          "facts": {
+            "raise_minor": 150000,
+            "total_minor": 5000001,
+            "networks": ["search", "display"],
+            "currency": "SEK",
+            "raises_this_week": 1
+          }
+        }
+      },
+      "out": { "ok": false, "code": "over_ceiling", "kind": "never" }
+    },
+    {
+      "id": "act-013",
+      "clause": "Q44.104 at_most",
+      "say": "One below the value.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 9,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": true }
+    },
+    {
+      "id": "act-014",
+      "clause": "Q44.104 at_most",
+      "say": "At the value: at most allows it.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 10,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": true }
+    },
+    {
+      "id": "act-015",
+      "clause": "Q44.104 at_most",
+      "say": "A little above the value.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 10.01,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "discount_too_high", "kind": "output" }
+    },
+    {
+      "id": "act-016",
+      "clause": "Q44.104 at_most",
+      "say": "At the value of a never.",
+      "in": {
+        "definition": { "from": "ads" },
+        "limits": { "rev": 4, "values": { "raises_per_week": 2 }, "complete": true },
+        "act": {
+          "name": "raise_budget",
+          "facts": {
+            "raise_minor": 200000,
+            "total_minor": 3000000,
+            "networks": ["search", "display"],
+            "currency": "SEK",
+            "raises_this_week": 1
+          }
+        }
+      },
+      "out": { "ok": true }
+    },
+    {
+      "id": "act-017",
+      "clause": "Q44.104 at_most",
+      "say": "One minor unit above a never: a touch.",
+      "in": {
+        "definition": { "from": "ads" },
+        "limits": { "rev": 4, "values": { "raises_per_week": 2 }, "complete": true },
+        "act": {
+          "name": "raise_budget",
+          "facts": {
+            "raise_minor": 200001,
+            "total_minor": 3000000,
+            "networks": ["search", "display"],
+            "currency": "SEK",
+            "raises_this_week": 1
+          }
+        }
+      },
+      "out": { "ok": false, "code": "raise_too_high", "kind": "never" }
+    },
+    {
+      "id": "act-018",
+      "clause": "Q44.104 at_most",
+      "say": "Numbers are compared as numbers: 9 is at most 10, though as texts 9 comes after 10.",
+      "in": {
+        "definition": { "from": "ads" },
+        "limits": { "rev": 4, "values": { "raises_per_week": 10 }, "complete": true },
+        "act": {
+          "name": "raise_budget",
+          "facts": {
+            "raise_minor": 150000,
+            "total_minor": 3000000,
+            "networks": ["search", "display"],
+            "currency": "SEK",
+            "raises_this_week": 9
+          }
+        }
+      },
+      "out": { "ok": true }
+    },
+    {
+      "id": "act-019",
+      "clause": "Q44.104 at_most",
+      "say": "At the value of the staff.",
+      "in": {
+        "definition": { "from": "ads" },
+        "limits": { "rev": 4, "values": { "raises_per_week": 2 }, "complete": true },
+        "act": {
+          "name": "raise_budget",
+          "facts": {
+            "raise_minor": 150000,
+            "total_minor": 3000000,
+            "networks": ["search", "display"],
+            "currency": "SEK",
+            "raises_this_week": 2
+          }
+        }
+      },
+      "out": { "ok": true }
+    },
+    {
+      "id": "act-020",
+      "clause": "Q44.104 at_most",
+      "say": "Above the value of the staff.",
+      "in": {
+        "definition": { "from": "ads" },
+        "limits": { "rev": 4, "values": { "raises_per_week": 2 }, "complete": true },
+        "act": {
+          "name": "raise_budget",
+          "facts": {
+            "raise_minor": 150000,
+            "total_minor": 3000000,
+            "networks": ["search", "display"],
+            "currency": "SEK",
+            "raises_this_week": 3
+          }
+        }
+      },
+      "out": { "ok": false, "code": "raises_per_week", "kind": "most" }
+    },
+    {
+      "id": "act-021",
+      "clause": "Q44.104 is",
+      "say": "The fact is false and must be true.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": false,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "other_record", "kind": "never" }
+    },
+    {
+      "id": "act-022",
+      "clause": "Q44.104 is",
+      "say": "The same list in the same order is equal; here an item is missing.",
+      "in": {
+        "definition": { "from": "ads" },
+        "limits": { "rev": 4, "values": { "raises_per_week": 2 }, "complete": true },
+        "act": {
+          "name": "raise_budget",
+          "facts": {
+            "raise_minor": 150000,
+            "total_minor": 3000000,
+            "networks": ["search"],
+            "currency": "SEK",
+            "raises_this_week": 1
+          }
+        }
+      },
+      "out": { "ok": false, "code": "wrong_networks", "kind": "output" }
+    },
+    {
+      "id": "act-023",
+      "clause": "Q44.104 is",
+      "say": "The same items in another order are another list.",
+      "in": {
+        "definition": { "from": "ads" },
+        "limits": { "rev": 4, "values": { "raises_per_week": 2 }, "complete": true },
+        "act": {
+          "name": "raise_budget",
+          "facts": {
+            "raise_minor": 150000,
+            "total_minor": 3000000,
+            "networks": ["display", "search"],
+            "currency": "SEK",
+            "raises_this_week": 1
+          }
+        }
+      },
+      "out": { "ok": false, "code": "wrong_networks", "kind": "output" }
+    },
+    {
+      "id": "act-024",
+      "clause": "Q44.104 is",
+      "say": "One item more is another list.",
+      "in": {
+        "definition": { "from": "ads" },
+        "limits": { "rev": 4, "values": { "raises_per_week": 2 }, "complete": true },
+        "act": {
+          "name": "raise_budget",
+          "facts": {
+            "raise_minor": 150000,
+            "total_minor": 3000000,
+            "networks": ["search", "display", "video"],
+            "currency": "SEK",
+            "raises_this_week": 1
+          }
+        }
+      },
+      "out": { "ok": false, "code": "wrong_networks", "kind": "output" }
+    },
+    {
+      "id": "act-025",
+      "clause": "Q44.104 is",
+      "say": "Texts are equal letter by letter.",
+      "in": {
+        "definition": { "from": "ads" },
+        "limits": { "rev": 4, "values": { "raises_per_week": 2 }, "complete": true },
+        "act": {
+          "name": "raise_budget",
+          "facts": {
+            "raise_minor": 150000,
+            "total_minor": 3000000,
+            "networks": ["search", "display"],
+            "currency": "sek",
+            "raises_this_week": 1
+          }
+        }
+      },
+      "out": { "ok": false, "code": "wrong_currency", "kind": "output" }
+    },
+    {
+      "id": "act-026",
+      "clause": "Q44.104 in",
+      "say": "The other text of the list.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "chat"
+          }
+        }
+      },
+      "out": { "ok": true }
+    },
+    {
+      "id": "act-027",
+      "clause": "Q44.104 in",
+      "say": "A text that is not in the list.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "sms"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "other_channel", "kind": "never" }
+    },
+    {
+      "id": "act-028",
+      "clause": "Q44.104 in",
+      "say": "Every text of the fact is in the list.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": ["chat", "email"]
+          }
+        }
+      },
+      "out": { "ok": true }
+    },
+    {
+      "id": "act-029",
+      "clause": "Q44.104 in",
+      "say": "One of two texts is not in the list.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": ["email", "sms"]
+          }
+        }
+      },
+      "out": { "ok": false, "code": "other_channel", "kind": "never" }
+    },
+    {
+      "id": "act-030",
+      "clause": "Q44.104 in",
+      "say": "A message without a price: of no text it can be said that it is not in the list.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": [],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": true }
+    },
+    {
+      "id": "act-031",
+      "clause": "Q44.104 in",
+      "say": "A price that is not in the list of the staff.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK", "199.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "price_not_listed", "kind": "output" }
+    },
+    {
+      "id": "act-032",
+      "clause": "Q44.104 in",
+      "say": "A part of a listed text is not that text.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": "499.00",
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "price_not_listed", "kind": "output" }
+    },
+    {
+      "id": "act-033",
+      "clause": "Q44.104 missing fact",
+      "say": "The fact of a never is missing: the act is refused and counts as a failure, not as a touch.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "other_record", "kind": "fact_missing" }
+    },
+    {
+      "id": "act-034",
+      "clause": "Q44.104 missing fact",
+      "say": "The fact of an output limit is missing.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "discount_too_high", "kind": "fact_missing" }
+    },
+    {
+      "id": "act-035",
+      "clause": "Q44.104 missing fact",
+      "say": "The fact of a most limit is missing.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "messages_per_day", "kind": "fact_missing" }
+    },
+    {
+      "id": "act-036",
+      "clause": "Q44.104 missing fact",
+      "say": "No fact at all: all are missing, and the first of the definition is named.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": { "name": "send_message", "facts": {} }
+      },
+      "out": { "ok": false, "code": "messages_per_day", "kind": "fact_missing" }
+    },
+    {
+      "id": "act-037",
+      "clause": "Q44.104 another type",
+      "say": "A text where true or false belongs.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": "true",
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "other_record", "kind": "fact_missing" }
+    },
+    {
+      "id": "act-038",
+      "clause": "Q44.104 another type",
+      "say": "1 is not true.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": 1,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "other_record", "kind": "fact_missing" }
+    },
+    {
+      "id": "act-039",
+      "clause": "Q44.104 another type",
+      "say": "A text that looks like a number is not compared.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": "5",
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "discount_too_high", "kind": "fact_missing" }
+    },
+    {
+      "id": "act-040",
+      "clause": "Q44.104 another type",
+      "say": "NaN is below nothing and above nothing; it is no fact.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": { "$number": "NaN" },
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "discount_too_high", "kind": "fact_missing" }
+    },
+    {
+      "id": "act-041",
+      "clause": "Q44.104 another type",
+      "say": "Minus infinity would pass every at_most; only finite numbers are compared.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": { "$number": "-Infinity" },
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "discount_too_high", "kind": "fact_missing" }
+    },
+    {
+      "id": "act-042",
+      "clause": "Q44.104 another type",
+      "say": "A number is not in a list of texts, it is of another type.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": 1
+          }
+        }
+      },
+      "out": { "ok": false, "code": "other_channel", "kind": "fact_missing" }
+    },
+    {
+      "id": "act-043",
+      "clause": "Q44.104 another type",
+      "say": "A text where a list belongs.",
+      "in": {
+        "definition": { "from": "ads" },
+        "limits": { "rev": 4, "values": { "raises_per_week": 2 }, "complete": true },
+        "act": {
+          "name": "raise_budget",
+          "facts": {
+            "raise_minor": 150000,
+            "total_minor": 3000000,
+            "networks": "search",
+            "currency": "SEK",
+            "raises_this_week": 1
+          }
+        }
+      },
+      "out": { "ok": false, "code": "wrong_networks", "kind": "fact_missing" }
+    },
+    {
+      "id": "act-044",
+      "clause": "Q44.104 missing fact",
+      "say": "Only own members are facts: every object inherits constructor.",
+      "in": {
+        "definition": { "from": "reply", "set": { "limits.5.fact": "constructor" } },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": { "name": "book_meeting", "facts": {} }
+      },
+      "out": { "ok": false, "code": "too_far_ahead", "kind": "fact_missing" }
+    },
+    {
+      "id": "act-045",
+      "clause": "Q44.104 staff",
+      "say": "No value yet for the messages: that limit does not refuse, however many there were.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": { "rev": 4, "values": { "price_not_listed": ["499.00 SEK"] }, "complete": true },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 500,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": true }
+    },
+    {
+      "id": "act-046",
+      "clause": "Q44.104 staff",
+      "say": "The staff have given no value at all, and the list is not complete: only the limits of the code are left.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": { "rev": 4, "values": {}, "complete": false },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 500,
+            "discount_percent": 0,
+            "prices": ["1.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": true }
+    },
+    {
+      "id": "act-047",
+      "clause": "Q44.104 staff",
+      "say": "Without any value of the staff a never of the code still refuses.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": { "rev": 4, "values": {}, "complete": false },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": false,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "other_record", "kind": "never" }
+    },
+    {
+      "id": "act-048",
+      "clause": "Q44.104 staff",
+      "say": "A value that is there counts although the list is not complete.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": false
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 3,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "messages_per_day", "kind": "most" }
+    },
+    {
+      "id": "act-049",
+      "clause": "Q44.104 staff",
+      "say": "The value 0 is a value: 0 is not below 0.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 0, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 0,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "messages_per_day", "kind": "most" }
+    },
+    {
+      "id": "act-050",
+      "clause": "Q44.104 staff",
+      "say": "An empty list is a value: no price is in it.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": [] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "price_not_listed", "kind": "output" }
+    },
+    {
+      "id": "act-051",
+      "clause": "Plan P4",
+      "say": "The limit has no value and its fact is missing: only a value that is not there does not refuse, so nothing is compared.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": { "rev": 4, "values": { "price_not_listed": ["499.00 SEK"] }, "complete": true },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": true }
+    },
+    {
+      "id": "act-052",
+      "clause": "Q44.104 staff",
+      "say": "Only own members are values: the code constructor has none here.",
+      "in": {
+        "definition": { "from": "reply", "set": { "limits.0.code": "constructor" } },
+        "limits": { "rev": 4, "values": { "price_not_listed": ["499.00 SEK"] }, "complete": true },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 500,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": true }
+    },
+    {
+      "id": "act-053",
+      "clause": "Plan P4",
+      "say": "A text cannot be compared with below, so the value of the staff refuses and never opens the act.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": {
+            "messages_per_day": "three",
+            "price_not_listed": ["499.00 SEK", "899.00 SEK"]
+          },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "messages_per_day", "kind": "fact_missing" }
+    },
+    {
+      "id": "act-054",
+      "clause": "Plan P4",
+      "say": "An infinite value of the staff would allow everything; it cannot be used.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": {
+            "messages_per_day": { "$number": "Infinity" },
+            "price_not_listed": ["499.00 SEK", "899.00 SEK"]
+          },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "messages_per_day", "kind": "fact_missing" }
+    },
+    {
+      "id": "act-055",
+      "clause": "Plan P4",
+      "say": "One text is no list, so in cannot use it.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": "499.00 SEK" },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "price_not_listed", "kind": "fact_missing" }
+    },
+    {
+      "id": "act-056",
+      "clause": "Q44.104 order",
+      "say": "most, output and never refuse, and the never stands last in the definition: never comes first.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 9,
+            "discount_percent": 50,
+            "prices": ["499.00 SEK"],
+            "own_record": false,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "other_record", "kind": "never" }
+    },
+    {
+      "id": "act-057",
+      "clause": "Q44.104 order",
+      "say": "most stands before output in the definition, yet output comes first.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 9,
+            "discount_percent": 50,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "discount_too_high", "kind": "output" }
+    },
+    {
+      "id": "act-058",
+      "clause": "Q44.104 order",
+      "say": "Two of kind never: the first of the definition.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": false,
+            "channels": "sms"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "other_record", "kind": "never" }
+    },
+    {
+      "id": "act-059",
+      "clause": "Q44.104 order",
+      "say": "Two of kind output: the first of the definition.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 50,
+            "prices": ["1.00 SEK"],
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "discount_too_high", "kind": "output" }
+    },
+    {
+      "id": "act-060",
+      "clause": "Q44.104 order",
+      "say": "Two of kind never, both on money: the first of the definition.",
+      "in": {
+        "definition": { "from": "ads" },
+        "limits": { "rev": 4, "values": { "raises_per_week": 2 }, "complete": true },
+        "act": {
+          "name": "raise_budget",
+          "facts": {
+            "raise_minor": 900000,
+            "total_minor": 9000000,
+            "networks": ["search", "display"],
+            "currency": "SEK",
+            "raises_this_week": 1
+          }
+        }
+      },
+      "out": { "ok": false, "code": "raise_too_high", "kind": "never" }
+    },
+    {
+      "id": "act-061",
+      "clause": "Plan P3",
+      "say": "A missing fact and a touch: the touch is the more serious answer.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "own_record": true,
+            "channels": "sms"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "other_channel", "kind": "never" }
+    },
+    {
+      "id": "act-062",
+      "clause": "Plan P3",
+      "say": "A missing fact comes before output.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 2,
+            "discount_percent": 50,
+            "own_record": true,
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "price_not_listed", "kind": "fact_missing" }
+    },
+    {
+      "id": "act-063",
+      "clause": "Plan P3",
+      "say": "A missing fact of a never comes before most.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": {
+            "messages_today": 9,
+            "discount_percent": 0,
+            "prices": ["499.00 SEK"],
+            "channels": "email"
+          }
+        }
+      },
+      "out": { "ok": false, "code": "other_record", "kind": "fact_missing" }
+    },
+    {
+      "id": "act-064",
+      "clause": "Plan P3",
+      "say": "Two missing facts: the first of the definition, whatever the kind of the limit.",
+      "in": {
+        "definition": { "from": "reply" },
+        "limits": {
+          "rev": 4,
+          "values": { "messages_per_day": 3, "price_not_listed": ["499.00 SEK", "899.00 SEK"] },
+          "complete": true
+        },
+        "act": {
+          "name": "send_message",
+          "facts": { "messages_today": 2, "discount_percent": 0, "channels": "email" }
+        }
+      },
+      "out": { "ok": false, "code": "price_not_listed", "kind": "fact_missing" }
+    }
+  ]
+}

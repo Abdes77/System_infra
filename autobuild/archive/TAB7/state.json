@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T02:36:21Z",
+  "runner": "016VpDmkuiFEeewcmm8aSL8f",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TAB7S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:44:29Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TAB7S02a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:07:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB7S02b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:26:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB7S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:56:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB7S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:03:00Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TAB7S05": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T04:15:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB7S06a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:34:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB7S06b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:52:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB7S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T06:06:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB7S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T06:39:03Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "TAB7S01",
+    "TAB7S02a",
+    "TAB7S02b",
+    "TAB7S03",
+    "TAB7S04",
+    "TAB7S05",
+    "TAB7S06a",
+    "TAB7S06b",
+    "TAB7S07",
+    "TAB7S08"
+  ],
+  "watchdog": "trig_01AQXcP3M8oGuYhur759cBYi",
+  "runner_started_at": "2026-12-23T02:36:23Z",
+  "finished_at": "2026-12-23T06:39:10Z"
+}

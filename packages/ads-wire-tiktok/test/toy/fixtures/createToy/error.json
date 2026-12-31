@@ -1,0 +1,37 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1700000000000000",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "Made up for the tests."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "Europe/Stockholm",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "name": "Red ball",
+    "status": "paused"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "code": 40002,
+      "message": "toy_name: too long",
+      "data": {}
+    }
+  },
+  "error": {
+    "class": "invalid",
+    "code": "40002",
+    "message": "toy_name: too long",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

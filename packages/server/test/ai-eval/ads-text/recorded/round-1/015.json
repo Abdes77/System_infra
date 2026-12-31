@@ -1,0 +1,34 @@
+{
+  "texts": [
+    {
+      "headlines": ["Free day pass on Fridays in November"],
+      "longHeadlines": [],
+      "descriptions": ["Bring a laptop and try a desk at Millrace Commons in Providence."],
+      "primaryTexts": [
+        "Your kitchen table has been a gracious host. Give it a Friday off and come work at Millrace, where the coffee is good and the laundry is out of sight."
+      ],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": ["The looms left. The desks moved in."],
+      "longHeadlines": [],
+      "descriptions": ["Desks from $175 a month in a former textile mill. Come by for a tour."],
+      "primaryTexts": [
+        "Millrace Commons is a coworking space in an old Providence mill. Brick walls, fast fiber, a podcast booth and the occasional well-behaved dog."
+      ],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": ["Private offices for 2 to 12 people in Providence"],
+      "longHeadlines": [],
+      "descriptions": ["A door that closes, and meeting rooms down the hall. Stop in and see."],
+      "primaryTexts": [
+        "Some conversations deserve better than a cafe corner. Visit Millrace and see the private offices, the meeting rooms and the coffee that keeps them civil."
+      ],
+      "paths": [],
+      "businessName": ""
+    }
+  ]
+}

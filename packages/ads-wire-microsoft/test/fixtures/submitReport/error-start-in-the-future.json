@@ -1,0 +1,43 @@
+{
+  "operation": "submitReport",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+  "input": {
+    "level": "campaign",
+    "from": "2027-01-06",
+    "to": "2027-01-07"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "TrackingId": "00000000-0000-4000-8000-000000000001",
+      "Type": "ApiFaultDetail",
+      "BatchErrors": [],
+      "OperationErrors": [
+        {
+          "Code": 2041,
+          "Details": null,
+          "ErrorCode": "ReportingServiceInvalidFutureStartDate",
+          "Message": "The specified report time start date is in the future."
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "2041",
+      "message": "The specified report time start date is in the future.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

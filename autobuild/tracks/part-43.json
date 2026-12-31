@@ -1,0 +1,85 @@
+{
+ "about": "The tracks of part 43, tests of everything (docs/REQUIREMENTS.md section 17; docs/design/part-43.md). Home: chain A. Cut by the design of 22 December 2026: TAB7 (the arithmetic and the guard, proven alone) and TAB6 (texts, split from TAB5) are new against the first cut; TAB5 needs TOF1 and TOF2, not TOF3. Specs: autobuild/specs/<id>/SPEC.md. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TAB1",
+   "part": 43,
+   "name": "Test engine: a test, its versions and shares, a visitor or company keeps its version, exposure record; built for thousands of tenants",
+   "needs": [],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tab1-engine",
+   "priority": 4
+  },
+  {
+   "id": "TAB7",
+   "part": 43,
+   "name": "The arithmetic of tests as a pure package: naming a winner, the hard limits, the guard before a version acts, the way back, with their proof",
+   "needs": [],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tab7",
+   "priority": 4
+  },
+  {
+   "id": "TAB2",
+   "part": 43,
+   "name": "Figures: KPIs set beforehand, what each company paid, results of units and totals handed in, the verdict on a schedule",
+   "needs": [
+    "TAB1",
+    "TAB7"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tab2",
+   "priority": 4
+  },
+  {
+   "id": "TAB3",
+   "part": 43,
+   "name": "Two modes per kind of thing, the staff list of hard limits checked before any version acts, apply and undo with a record, automatic return",
+   "needs": [
+    "TAB1",
+    "TAB7"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tab3",
+   "priority": 4
+  },
+  {
+   "id": "TAB4",
+   "part": 43,
+   "name": "The AI proposes and starts tests and reports results to staff",
+   "needs": [
+    "TAB2",
+    "TAB3"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tab4",
+   "priority": 4
+  },
+  {
+   "id": "TAB5",
+   "part": 43,
+   "name": "What is tested first: plans, prices and offers at signup, and what a company is charged after it",
+   "needs": [
+    "TAB2",
+    "TAB3",
+    "TOF1",
+    "TOF2"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tab5",
+   "priority": 4
+  },
+  {
+   "id": "TAB6",
+   "part": 43,
+   "name": "What is tested first: the texts the platform sends",
+   "needs": [
+    "TAB2",
+    "TAB3"
+   ],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tab6",
+   "priority": 4
+  }
+ ]
+}

@@ -1,0 +1,1 @@
+defineJob takes an object literal

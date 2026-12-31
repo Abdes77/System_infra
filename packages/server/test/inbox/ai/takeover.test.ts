@@ -10,14 +10,14 @@
 // provider's own app holds the lead; an AI message queued before a member's hold is withheld at
 // send, the AI's own handover message is not; `inbox.handoff` reaches the right members; and
 // KINB7, races between a member's reply and an AI turn cut at a seeded point.
-import { commitChange, type Json, type OutboxEvent } from '@erp/db';
+import { commitChange, type Json, type OutboxEvent, platformApi, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { setUserRoles } from '@erp/permissions/server';
 import type { RecordStore } from '@erp/records';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { modelHooks } from '../../../src/adapters/model.ts';
 import { addOrganizationMember, findOrCreateUser } from '../../../src/auth/index.ts';
 import { inboxModelHooks } from '../../../src/inbox/ai/model.ts';
@@ -34,6 +34,7 @@ import { inboxRecords } from '../../../src/inbox/records.ts';
 import { INBOX_SEND_JOB, runSend, sendHooks } from '../../../src/inbox/send/job.ts';
 import { applySignals } from '../../../src/inbox/signals.ts';
 import { type StageChannel, stageInbound } from '../../../src/inbox/stage.ts';
+import { quotaUsageCache, setQuotaUsage } from '../../../src/limits/quota.ts';
 import type { TenantState } from '../../../src/middleware/tenant-state.ts';
 import { recipientAccess } from '../../../src/notifications/recipient.ts';
 import {
@@ -52,6 +53,13 @@ import {
   unique,
 } from '../support.ts';
 import { TEST_BUSINESS } from './fixtures.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 type GenerateResult = Awaited<ReturnType<MockLanguageModelV4['doGenerate']>>;
 
@@ -110,15 +118,24 @@ const VIEWER_ROLE = '0190f200-0000-7000-8000-000000002003';
 const tenants: string[] = [];
 let transport: MemoryTestTransport;
 let limit: number | undefined;
+/** Limits by their full key, laid beside `aiRequests`. */
+let limits: Record<string, number>;
+let written: UsageItem[];
 
 beforeEach(() => {
   transport = new MemoryTestTransport();
   sendHooks.testTransport = transport;
   limit = undefined;
-  inboxModelHooks.writeUsage = async () => {};
+  limits = {};
+  written = [];
+  inboxModelHooks.writeUsage = async (batch) => {
+    written.push(...batch);
+  };
   inboxModelHooks.runtime = {
     get: async () =>
-      ({ limits: limit === undefined ? {} : { aiRequests: limit } }) as unknown as TenantState,
+      ({
+        limits: { ...limits, ...(limit === undefined ? {} : { aiRequests: limit }) },
+      }) as unknown as TenantState,
   };
   // Past the debounce.
   replyHooks.now = () => new Date(Date.now() + 6_000);
@@ -151,7 +168,7 @@ interface Member {
 
 interface World {
   t: InboxTenant;
-  channel: StageChannel;
+  channel: StageChannel & { externalId: string };
   /** A member with the role `admin`: reads and updates every conversation, writes messages. */
   member: Member;
 }
@@ -508,6 +525,15 @@ describe('takeover: a member who answers holds the lead', () => {
 });
 
 describe("takeover: a reply from the provider's own app", () => {
+  /** The channel as the route hands it to `applySignals`. */
+  const signalChannel = (c: { id: string; externalId: string }) => ({
+    id: c.id,
+    kind: 'test' as const,
+    externalId: c.externalId,
+  });
+  /** The signals as `w`'s channel gets them: naming its account. */
+  const ofChannel = (w: World, signals: ChannelSignal[]): ChannelSignal[] =>
+    signals.map((s) => ({ ...s, externalAccountId: w.channel.externalId }));
   const humanReply = (customerId: string) =>
     parseTestWebhook({
       method: 'POST',
@@ -537,10 +563,18 @@ describe("takeover: a reply from the provider's own app", () => {
 
     // Another channel of the tenant: its identities only; nothing is held.
     const other = await addChannel(w.t, 'test');
-    expect(await applySignals(w.t.db, other.id, signals)).toEqual({ paused: 0, ignored: 1 });
+    const none = { applied: 0, ignored: 1, counted: 0, paused: 0 };
+    expect(await applySignals(w.t.db, signalChannel(other), signals)).toEqual(none);
+    const toOther = signals.map((s) => ({ ...s, externalAccountId: other.externalId }));
+    expect(await applySignals(w.t.db, signalChannel(other), toOther)).toEqual(none);
     expect((await threadOf(w.t, conversationId))?.paused_until).toBeNull();
 
-    expect(await applySignals(w.t.db, w.channel.id, signals)).toEqual({ paused: 1, ignored: 0 });
+    expect(await applySignals(w.t.db, signalChannel(w.channel), ofChannel(w, signals))).toEqual({
+      applied: 1,
+      ignored: 0,
+      counted: 0,
+      paused: 1,
+    });
     const thread = await threadOf(w.t, conversationId);
     expect(thread).toMatchObject({ reason: 'provider', by: null, handled: 1, seq: 1 });
     expect(Number(thread?.hours)).toBeGreaterThan(23.9);
@@ -554,11 +588,11 @@ describe("takeover: a reply from the provider's own app", () => {
     const w = await world({ settings: { ...OPEN, handoff: { providerInboxTakeover: false } } });
     const from = unique('visitor-');
     const conversationId = await inbound(w, testMessage({ from, text: 'Hello?' }));
-    expect(await applySignals(w.t.db, w.channel.id, humanReply(from))).toEqual({
-      paused: 0,
-      ignored: 1,
-    });
-    expect((await threadOf(w.t, conversationId))?.paused_until).toBeNull();
+    // The reply is still recorded on the thread (TINB2S06); it holds nothing.
+    expect(
+      await applySignals(w.t.db, signalChannel(w.channel), ofChannel(w, humanReply(from))),
+    ).toEqual({ applied: 1, ignored: 0, counted: 0, paused: 0 });
+    expect(await threadOf(w.t, conversationId)).toMatchObject({ paused_until: null, handled: 0 });
 
     await setAi(w.t, OPEN);
     const { messageId } = await memberSend(w, conversationId);
@@ -574,7 +608,12 @@ describe("takeover: a reply from the provider's own app", () => {
       externalMessageId: sent?.external_id as string,
       attribution: 'unverified',
     };
-    expect(await applySignals(w.t.db, w.channel.id, [echo])).toEqual({ paused: 0, ignored: 1 });
+    expect(await applySignals(w.t.db, signalChannel(w.channel), ofChannel(w, [echo]))).toEqual({
+      applied: 0,
+      ignored: 1,
+      counted: 0,
+      paused: 0,
+    });
     expect((await threadOf(w.t, conversationId))?.paused_until).toBeNull();
   });
 });
@@ -689,29 +728,110 @@ describe('takeover: the inbox.handoff notification', () => {
     expect(fallback).not.toContain(viewer);
   });
 
-  it('the daily AI limit notifies once a UTC day (ai_limit)', async () => {
+  it('the daily AI limit notifies once an hour per conversation (inbox.unanswered)', async () => {
     const w = await world();
     limit = 0;
     scripted([textStep(REPLY)]);
-    const day = (d: Date) => d.toISOString().slice(0, 10);
-    const limited = async () => {
-      const conversationId = await inbound(w, testMessage({ text: 'Hello?' }));
+    const limited = async (from: string) => {
+      const conversationId = await inbound(w, testMessage({ from, text: 'Hello?' }));
       await run(w.t, conversationId);
+      return conversationId;
     };
-    await limited();
-    await limited();
-    const today = (await handoffs(w.t)).filter((n) => n.user_id === w.member.userId);
-    expect(today.map((n) => n.dedupe_key)).toEqual([
-      `inbox.handoff:ai_limit:${day(replyHooks.now())}`,
+    const told = async () =>
+      (
+        await rows<{ record_id: string; cause: string }>(
+          w.t,
+          `select record_id, subject->>'cause' as cause from tenant.notifications
+            where tenant_id = $1::uuid and kind = 'inbox.unanswered' and user_id = $2::uuid
+            order by created_at, id`,
+          [w.member.userId],
+        )
+      ).map((n) => [n.record_id, n.cause]);
+    const [from, other] = [unique('visitor-'), unique('visitor-')];
+    const first = await limited(from);
+    await limited(from);
+    expect(await told()).toEqual([[first, 'limit']]);
+    const second = await limited(other);
+    expect(await told()).toEqual([
+      [first, 'limit'],
+      [second, 'limit'],
     ]);
-    const tomorrow = new Date(Date.now() + 86_400_000 + 6_000);
-    replyHooks.now = () => tomorrow;
-    await limited();
-    const both = (await handoffs(w.t)).filter((n) => n.user_id === w.member.userId);
-    expect(both.map((n) => n.dedupe_key)).toEqual([
-      `inbox.handoff:ai_limit:${day(new Date(Date.now() + 6_000))}`,
-      `inbox.handoff:ai_limit:${day(tomorrow)}`,
+    await inChange(w.t.db, (tx) =>
+      tx.query(
+        `update tenant.notifications set created_at = created_at - interval '61 minutes'
+          where tenant_id = $1::uuid`,
+        [tx.tenantId],
+      ),
+    );
+    await limited(from);
+    expect(await told()).toEqual([
+      [first, 'limit'],
+      [second, 'limit'],
+      [first, 'limit'],
     ]);
+    expect(await handoffs(w.t)).toEqual([]);
+  });
+
+  it('the AI tokens of the month used up: only the fixed notice is sent, the members are told, the run is not tried again', async () => {
+    const w = await world();
+    const was = setQuotaUsage(quotaUsageCache());
+    try {
+      await platformApi().usage_add([
+        {
+          tenantId: w.t.tenantId,
+          day: new Date().toISOString().slice(0, 10),
+          metric: 'ai_tokens',
+          value: 500,
+        },
+      ]);
+      limits = { 'ai.tokens_month': 500, 'limits.enforce': 1 };
+      const model = scripted([textStep(REPLY)]);
+      const from = unique('visitor-');
+      const conversationId = await inbound(w, testMessage({ from, text: 'Hello?' }));
+      // Answers nothing (`again` or a throw would run it again).
+      expect(await run(w.t, conversationId)).toBeUndefined();
+      expect(model.doGenerateCalls).toHaveLength(0);
+      expect(written).toEqual([]);
+      // As past the day's limit (TINB4S06d): the writer gets the fixed notice and nothing else.
+      const [notice, ...others] = await outOf(w.t, conversationId);
+      expect(others).toEqual([]);
+      const turns = await rows<{ outcome: string; tokens: number; model: string | null }>(
+        w.t,
+        `select outcome, tokens, model, guard_codes as codes, message_id from tenant.inbox_ai_turns
+          where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+        [conversationId],
+      );
+      expect(turns).toEqual([
+        {
+          ...{ outcome: 'limit', tokens: 0, model: null },
+          ...{ codes: ['safety_notice'], message_id: notice?.message_id },
+        },
+      ]);
+      const { store, bindings } = await inboxRecords(w.t.tenantId);
+      const { typeId, fields } = bindings.inbox_message;
+      const sent = await store.get(typeId, notice?.message_id as string);
+      expect(sent?.values[fields.author]).toBe('system');
+      expect(sent?.values[fields.body]).toContain('If anyone is in danger right now');
+      const told = await rows<{ record_id: string; cause: string }>(
+        w.t,
+        `select record_id, subject->>'cause' as cause from tenant.notifications
+          where tenant_id = $1::uuid and kind = 'inbox.unanswered' and user_id = $2::uuid`,
+        [w.member.userId],
+      );
+      expect(told).toEqual([{ record_id: conversationId, cause: 'limit' }]);
+      expect(await handoffs(w.t)).toEqual([]);
+      // The plan is raised: the customer's next message is answered.
+      limits = { 'ai.tokens_month': 100_000, 'limits.enforce': 1 };
+      await inbound(w, testMessage({ from, text: 'Anyone there?' }));
+      await run(w.t, conversationId);
+      expect(model.doGenerateCalls.length).toBeGreaterThan(0);
+      const answers = (await outOf(w.t, conversationId)).slice(1);
+      expect(answers).toHaveLength(1);
+      const answer = await store.get(typeId, answers[0]?.message_id as string);
+      expect(answer?.values[fields.body]).toContain(REPLY);
+    } finally {
+      setQuotaUsage(was);
+    }
   });
 });
 
@@ -795,7 +915,7 @@ describe('KINB7: no AI message after a member took over', () => {
       outboundHooks.afterStep = null;
       sendHooks.beforeWithhold = null;
       sendHooks.afterWithhold = null;
-      fire();
+      void fire();
       const memberId = await (member as unknown as Promise<string>);
       expect(memberError).toBeNull();
       await sendAll(w.t, conversationId);

@@ -1,0 +1,183 @@
+// REVIEWER'S OWN SERVER CASES (not part of the tree): what a stranger learns at the sign-in routes
+// and at signup.status / signup.verify, and which client address the sign-in limits count.
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { authRouter, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
+import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
+import {
+  APP_HOST,
+  ensureCrmTemplate,
+  ensureStandardPlan,
+  type SignupRig,
+  signupRig,
+  unique,
+} from './support.ts';
+
+let rig: SignupRig;
+const app = () => testApp();
+const savedInbox = process.env.FAKE_INBOX_DIR;
+beforeAll(async () => {
+  process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'erp-inbox-rev-'));
+  await ensureStandardPlan();
+  await ensureCrmTemplate();
+  rig = await signupRig();
+  vi.stubEnv('STRIPE_SECRET_KEY', '');
+  vi.stubEnv('STRIPE_MOCK_URL', rig.mock.url);
+});
+afterAll(async () => {
+  if (savedInbox === undefined) delete process.env.FAKE_INBOX_DIR;
+  else process.env.FAKE_INBOX_DIR = savedInbox;
+  vi.unstubAllEnvs();
+  await rig?.close();
+});
+
+async function visitor(): Promise<{ email: string; userId: string; session: TestSession }> {
+  const email = `${unique('rev')}@example.test`;
+  const userId = await findOrCreateUser(email);
+  return { email, userId, session: await signInAs(email, APP_HOST) };
+}
+const codes = new Map<string, string>();
+const router = authRouter(
+  createAuth({ sendCode: async (m: { email: string; code: string }) => void codes.set(m.email, m.code) }),
+);
+const authPost = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+  router.fetch(
+    new Request(`https://${APP_HOST}/api/auth${path}`, {
+      method: 'POST',
+      headers: { origin: `https://${APP_HOST}`, 'content-type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    }),
+  );
+const answer = async (res: Response) => `${res.status} ${(await res.text()).replace(/"requestId":"[^"]*"/, '"requestId":"…"')}`;
+const send = (email: string, headers?: Record<string, string>) =>
+  authPost('/email-otp/send-verification-otp', { email, type: 'sign-in' }, headers);
+const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
+async function timed(fn: () => Promise<unknown>, n = 7): Promise<number> {
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const t = performance.now();
+    await fn();
+    out.push(performance.now() - t);
+  }
+  return Math.round(median(out) * 10) / 10;
+}
+
+describe('S1 what the code routes tell about an address', () => {
+  it('send: known, unknown, with a signup waiting, malformed', async () => {
+    const known = await visitor();
+    const waiting = await visitor();
+    const started = await app().as(waiting.session, APP_HOST).call('signup.start', { workspaceName: 'Rev Ltd', seats: 1, subdomain: unique('r') });
+    expect(started.status).toBe(200);
+    const unknown = `${unique('nobody')}@example.test`;
+    const out = {
+      known: await answer(await send(known.email)),
+      unknown: await answer(await send(unknown)),
+      waiting: await answer(await send(waiting.email)),
+      malformed: await answer(await send('not-an-address')),
+      empty: await answer(await send('')),
+    };
+    console.log('S1 send', JSON.stringify(out, null, 1));
+    expect(out.known).toBe(out.unknown);
+    expect(out.waiting).toBe(out.unknown);
+    // every address got a code, also the unknown one
+    expect(codes.has(unknown)).toBe(true);
+  });
+
+  it('send: the sixth code of an hour, known and unknown (with x-forwarded-for, as the host sends it)', async () => {
+    const known = await visitor();
+    const unknown = `${unique('nobody')}@example.test`;
+    const said: Record<string, string[]> = { known: [], unknown: [] };
+    for (let i = 0; i < 6; i++) {
+      // a fresh client address each time, so only the count of the mail address is met
+      said.known?.push(await answer(await send(known.email, { 'x-forwarded-for': `198.51.100.${10 + i}` })));
+      said.unknown?.push(await answer(await send(unknown, { 'x-forwarded-for': `198.51.101.${10 + i}` })));
+    }
+    console.log('S1 sixth code', JSON.stringify({ known: said.known?.slice(3), unknown: said.unknown?.slice(3) }, null, 1));
+    expect(said.known).toEqual(said.unknown);
+  });
+
+  it('send: time of a known and an unknown address', async () => {
+    const known = await visitor();
+    const k = await timed(async () => send(known.email), 5);
+    const u = await timed(async () => send(`${unique('nobody')}@example.test`), 5);
+    console.log(`S1 send time (median of 5, ms): known ${k}, unknown ${u}`);
+  });
+
+  it('verify: a wrong code for a known, an unknown and a never-asked address', async () => {
+    const known = await visitor();
+    const unknown = `${unique('nobody')}@example.test`;
+    await send(known.email);
+    await send(unknown);
+    const never = `${unique('never')}@example.test`;
+    const wrong = (email: string) => authPost('/sign-in/email-otp', { email, otp: codes.get(email) === '000000' ? '111111' : '000000' });
+    const out = {
+      known: await answer(await wrong(known.email)),
+      unknown: await answer(await wrong(unknown)),
+      never: await answer(await wrong(never)),
+    };
+    console.log('S1 verify', JSON.stringify(out, null, 1));
+    expect(out.known).toBe(out.unknown);
+  });
+
+  it('a code asked for address A does not sign in address B', async () => {
+    const a = `${unique('a')}@example.test`;
+    const b = `${unique('b')}@example.test`;
+    await send(a);
+    await send(b);
+    const res = await authPost('/sign-in/email-otp', { email: b, otp: codes.get(a) === codes.get(b) ? 'xxxxxx' : codes.get(a) });
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(res.headers.getSetCookie().join(';')).not.toMatch(/session_token=/);
+    const ok = await authPost('/sign-in/email-otp', { email: a, otp: codes.get(a) });
+    expect(ok.status).toBe(200);
+    // and once only
+    expect((await authPost('/sign-in/email-otp', { email: a, otp: codes.get(a) })).status).toBeGreaterThanOrEqual(400);
+  });
+});
+
+describe('S2 a stranger at signup.status and signup.verify', () => {
+  it('another user\'s id, an unknown well-formed id, a malformed one, and nobody signed in', async () => {
+    const owner = await visitor();
+    const { signupId } = (await app().as(owner.session, APP_HOST).call('signup.start', { workspaceName: 'Payer Ltd', seats: 2, subdomain: unique('p') })).data as { signupId: string };
+    const other = await visitor();
+    const as = (s: TestSession | null) => app().as(s as TestSession, APP_HOST);
+    const strip = (x: { status: number; data: unknown }) => `${x.status} ${JSON.stringify(x.data).replace(/"requestId":"[^"]*"/, '"requestId":"…"')}`;
+    const unknownId = signupId.replace(/.$/, (c) => (c === '0' ? '1' : '0'));
+    const out = {
+      status_owner: strip(await as(owner.session).call('signup.status', { signupId })),
+      status_stranger: strip(await as(other.session).call('signup.status', { signupId })),
+      status_unknown: strip(await as(other.session).call('signup.status', { signupId: unknownId })),
+      status_malformed: strip(await as(other.session).call('signup.status', { signupId: 'not-an-id' })),
+      status_signed_out: strip(await as(null).call('signup.status', { signupId })),
+      status_signed_out_unknown: strip(await as(null).call('signup.status', { signupId: unknownId })),
+      verify_stranger: strip(await as(other.session).call('signup.verify', { signupId, code: '123456' })),
+      verify_unknown: strip(await as(other.session).call('signup.verify', { signupId: unknownId, code: '123456' })),
+      verify_signed_out: strip(await as(null).call('signup.verify', { signupId, code: '123456' })),
+    };
+    console.log('S2', JSON.stringify(out, null, 1));
+    expect(out.status_stranger).toBe(out.status_unknown);
+    expect(out.status_stranger).toBe(out.status_malformed);
+    expect(out.status_stranger).toMatch(/^404 /);
+    expect(out.status_signed_out).toBe(out.status_signed_out_unknown);
+    expect(out.status_signed_out).toMatch(/^401 /);
+    expect(out.verify_stranger).toBe(out.verify_unknown);
+    expect(JSON.stringify(out.status_stranger)).not.toContain('Payer');
+    const s = await timed(async () => as(other.session).call('signup.status', { signupId }), 9);
+    const u = await timed(async () => as(other.session).call('signup.status', { signupId: unknownId }), 9);
+    const m = await timed(async () => as(other.session).call('signup.status', { signupId: 'not-an-id' }), 9);
+    console.log(`S2 status time (median of 9, ms): stranger's ${s}, unknown ${u}, malformed ${m}`);
+  });
+});
+
+describe('S3 which client address the sign-in limits count (the library\'s key; not changed by this track)', () => {
+  it('one forwarded entry is counted; two entries (the caller wrote one, a proxy appended) are not', async () => {
+    const one: number[] = [];
+    for (let i = 0; i < 7; i++) one.push((await send(`${unique('one')}@example.test`, { 'x-forwarded-for': '198.51.100.201' })).status);
+    const two: number[] = [];
+    for (let i = 0; i < 7; i++) two.push((await send(`${unique('two')}@example.test`, { 'x-forwarded-for': `10.9.8.${i}, 198.51.100.202` })).status);
+    const same: number[] = [];
+    for (let i = 0; i < 7; i++) same.push((await send(`${unique('same')}@example.test`, { 'x-forwarded-for': '10.9.8.7, 198.51.100.203' })).status);
+    console.log('S3 send from one address, seven different mail addresses:', JSON.stringify({ one, two_first_entry_varies: two, two_same_entries: same }));
+  });
+});

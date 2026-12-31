@@ -1,0 +1,40 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1737587322856449",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "The page's example without Smart Fix: a list with one object, in which \"it is possible that only video_id is returned\"."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "name": "mk1234567890-9x16.mp4",
+    "url": "https://media.example.com/a1/video%209x16.mp4"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000008",
+      "data": [
+        {
+          "video_id": "v0a0000g0000made0up0video0001"
+        }
+      ]
+    }
+  },
+  "value": {
+    "id": "v0a0000g0000made0up0video0001"
+  }
+}

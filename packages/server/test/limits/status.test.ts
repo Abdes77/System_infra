@@ -6,19 +6,34 @@
 import { join } from 'node:path';
 import { commitVersion } from '@erp/config/server';
 import { getTenantDb, platformApi, tenantWorkInUse } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { memoryRateStore, rateKey } from '../../src/limits/rate.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
+import { overrideFeatures } from '../permissions/support.ts';
 import { ROLE_IDS } from '../procedures/support.ts';
 import { unique } from '../request-path/support.ts';
 
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts). The
+// quotas come in the order their modules were loaded, which another file may have done otherwise.
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
+
 interface Status {
   mode: 'observe' | 'enforce';
-  items: { key: string; used: number | null; limit: number | null; period: string }[];
+  items: {
+    key: string;
+    used: number | null;
+    limit: number | null;
+    period: string;
+    billedBeyond: boolean;
+  }[];
 }
 
 const today = (): string => new Date().toISOString().slice(0, 10);
@@ -98,10 +113,46 @@ describe('limits.status', () => {
       ['records.count', 'now'],
       ['storage.bytes', 'now'],
       ['ai.tokens_month', 'month'],
+      ['datasources.calls_month', 'month'],
+      ['voice.seconds_month', 'month'],
+      ['webhooks.deliveries_month', 'month'],
+      ['portal.users', 'now'],
+      ['portal.links', 'now'],
     ]);
     expect(itemOf(status, 'rate.tenant')?.limit).toBe(6000);
     expect(itemOf(status, 'rate.user')?.limit).toBe(50);
     expect(itemOf(status, 'db.concurrent')?.limit).toBe(4);
+    expect(itemOf(status, 'datasources.calls_month')?.limit).toBe(20_000);
+  });
+
+  it('lists the calls by API key of the month while the tenant has the feature api.keys', async () => {
+    const { tenant, session } = await tenantWith({});
+    await overrideFeatures(tenant.tenantId, { 'api.keys': true });
+    await platformApi().usage_add([
+      { tenantId: tenant.tenantId, day: today(), metric: 'api_key_calls', value: 12 },
+    ]);
+    const status = (await testApp().as(session, tenant.host).call('limits.status')).data as Status;
+    expect(status.items.map((i) => i.key)).toEqual([
+      'rate.tenant',
+      'rate.user',
+      'db.concurrent',
+      'records.count',
+      'storage.bytes',
+      'ai.tokens_month',
+      'api.calls_month',
+      'datasources.calls_month',
+      'voice.seconds_month',
+      'webhooks.deliveries_month',
+      'portal.users',
+      'portal.links',
+    ]);
+    expect(itemOf(status, 'api.calls_month')).toEqual({
+      key: 'api.calls_month',
+      used: 12,
+      limit: 100_000,
+      period: 'month',
+      billedBeyond: false,
+    });
   });
 
   it('gives used and limit of the quotas as usage_now and the limits say, null without a value', async () => {
@@ -120,6 +171,7 @@ describe('limits.status', () => {
       used: latest('records')?.latest,
       limit: 100,
       period: 'now',
+      billedBeyond: false,
     });
     expect(itemOf(status, 'records.count')?.used).toBe(42);
     expect(itemOf(status, 'storage.bytes')).toEqual({
@@ -127,6 +179,7 @@ describe('limits.status', () => {
       used: latest('storage_bytes')?.latest,
       limit: null,
       period: 'now',
+      billedBeyond: false,
     });
     expect(itemOf(status, 'storage.bytes')?.used).toBe(7000);
     expect(itemOf(status, 'ai.tokens_month')).toEqual({
@@ -134,6 +187,7 @@ describe('limits.status', () => {
       used: latest('ai_tokens')?.monthSum,
       limit: 900,
       period: 'month',
+      billedBeyond: false,
     });
     expect(itemOf(status, 'ai.tokens_month')?.used).toBe(300);
   });

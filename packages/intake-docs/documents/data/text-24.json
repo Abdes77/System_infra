@@ -1,0 +1,33 @@
+{
+  "id": "text-24",
+  "group": "text",
+  "language": "en",
+  "format": "html",
+  "features": ["pasted text without rows"],
+  "style": {
+    "look": "plain",
+    "size": "11pt",
+    "pasted": true
+  },
+  "tables": [],
+  "content": [
+    {
+      "heading": "How we look after the pottery studio"
+    },
+    {
+      "text": "This is the text for the wall by the sinks. Please read it once and tell me if anything is missing."
+    },
+    {
+      "text": "Clean the wheel before you leave it, even when you mean to come back after lunch. Clay that dries in the tray ends up in the drain, and the drain ends up on the floor of the shop below us."
+    },
+    {
+      "text": "Glazes stay on their shelf. If a bucket is nearly empty, write it on the slate and do not mix a new one yourself; some of the powders are bad for the lungs, and only two of us have the masks for it."
+    },
+    {
+      "text": "The kiln is fired on Sunday nights. Put your pieces on the left shelf when they are bone dry and on the right one when they are glazed. Anything without initials under the foot is given to the school at the end of the term."
+    },
+    {
+      "text": "Last of all, the kettle is for tea and not for warming slip. We know who you are."
+    }
+  ]
+}

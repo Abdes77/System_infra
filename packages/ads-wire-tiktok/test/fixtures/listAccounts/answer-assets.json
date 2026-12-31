@@ -1,0 +1,78 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739432717798401",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "The v after an account says that the user may only view it (ANALYST)."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "cursor": "assets:7200000000000000001.7200000000000000002:1:0"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "page_info": {
+          "page": 1,
+          "page_size": 50,
+          "total_number": 53,
+          "total_page": 2
+        },
+        "list": [
+          {
+            "asset_name": "Fjord Dental",
+            "store_role": null,
+            "catalog_role": null,
+            "advertiser_role": "ADMIN",
+            "tt_account_roles": null,
+            "owner_bc_name": "North",
+            "advertiser_account_type": "AUCTION",
+            "asset_id": "7000000000000000011",
+            "asset_type": "ADVERTISER"
+          },
+          {
+            "asset_name": "Harbor Gym",
+            "store_role": null,
+            "catalog_role": null,
+            "advertiser_role": "ANALYST",
+            "tt_account_roles": null,
+            "owner_bc_name": "North",
+            "advertiser_account_type": "AUCTION",
+            "asset_id": "7000000000000000012",
+            "asset_type": "ADVERTISER"
+          },
+          {
+            "asset_name": "Oak Bakery",
+            "store_role": null,
+            "catalog_role": null,
+            "advertiser_role": "OPERATOR",
+            "tt_account_roles": null,
+            "owner_bc_name": "North",
+            "advertiser_account_type": "AUCTION",
+            "asset_id": "7000000000000000013",
+            "asset_type": "ADVERTISER"
+          }
+        ]
+      }
+    }
+  },
+  "value": {
+    "items": [],
+    "nextCursor": "account:7200000000000000001:7000000000000000011.7000000000000000012v.7000000000000000013:7200000000000000001.7200000000000000002:2:0"
+  }
+}

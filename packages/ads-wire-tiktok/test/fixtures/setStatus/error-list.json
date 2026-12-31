@@ -1,0 +1,51 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1843314908153858",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "The example of the page for a failed update: code 0, message OK, and nothing was stopped."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "kind": "ad_group",
+    "id": "7300000000000000005",
+    "parentId": "7300000000000000001",
+    "status": "paused"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000003",
+      "data": {
+        "adgroup_list": [],
+        "error_list": [
+          {
+            "adgroup_id": "7300000000000000005",
+            "error_message": "Adgroup does not exist. adgroup_id 7300000000000000005."
+          }
+        ]
+      }
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "error_list",
+    "message": "Adgroup does not exist. adgroup_id 7300000000000000005.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}

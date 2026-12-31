@@ -1,0 +1,32 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739939095321601",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "advertiser_id and bc_id are numbers in the table and the example, text in the comparison of versions. The two entries are those of the page's example."
+  },
+  "ctx": {
+    "accountId": "7100000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "accountId": "7000000000000000001",
+    "deltaMinor": -5000,
+    "requestId": "0190f2a4c7e87d3f9b1c2d3e4f5a6b7c"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyText": "{\"code\":0,\"message\":\"OK\",\"request_id\":\"20261222000000000000000000000001\",\"data\":{\"advertiser_id\":7000000000000000001,\"bc_id\":7100000000000000001,\"transaction_infos\":[{\"payee_account\":{\"account_id\":\"7100000000000000001\",\"account_type\":\"BC\"},\"remitter_account\":null,\"transaction_id\":\"6900000001\",\"transaction_type\":\"CASH\"},{\"payee_account\":null,\"remitter_account\":{\"account_id\":\"7000000000000000001\",\"account_type\":\"ADVERTISER\"},\"transaction_id\":\"6900000002\",\"transaction_type\":\"CASH\"}]}}"
+  },
+  "value": {
+    "ok": true
+  }
+}

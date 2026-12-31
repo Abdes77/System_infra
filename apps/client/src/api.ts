@@ -1,21 +1,38 @@
 // The client of the tenant API (`/api/rpc`) with TanStack Query. Every request carries the build
 // id; an answer of `REFRESH_REQUIRED` or `UNAUTHENTICATED` becomes an app event that the shell
 // listens to (the refresh prompt, the way back to the sign-in page). Signing out and any
-// `UNAUTHENTICATED` answer wipe every device copy of the address (docs/design/part-13.md 2.9).
+// `UNAUTHENTICATED` answer wipe what this address keeps on the device (docs/design/part-13.md 2.9,
+// part-21.md 2.16).
 import type { TenantContract } from '@erp/api-contract';
 import { DEFAULT_DESIGN_PACK_KEY, isDesignPackKey } from '@erp/config/design';
-import { wipeAllDeviceCopies } from '@erp/runtime';
+import {
+  endOwnWork,
+  followOwner,
+  leaveTo,
+  onOtherUser,
+  ownerOf,
+  wipeOnSignOut,
+  wipeOnUnauthenticated,
+} from '@erp/runtime';
+import { errorCode } from '@erp/ui/problem';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
-import { MutationCache, QueryClient, queryOptions } from '@tanstack/react-query';
+import { MutationCache, QueryClient, type QueryKey, queryOptions } from '@tanstack/react-query';
+import { type ModuleCall, withCall } from './module-call';
+import { offlineView } from './offline-view';
 
 export type AppEventName =
   | 'refresh-required'
   | 'unauthenticated'
+  /** `device.open` refused the user while the app is open (device.ts). */
+  | 'user-refused'
   | 'signed-out'
   | 'read-only-refused'
-  | 'limits-refused';
+  | 'service-unavailable'
+  | 'limits-refused'
+  /** A call of the personal layer (`personal.*`) was refused: a part of it may be off by now. */
+  | 'personal-refused';
 
 /** What a `limits-refused` event carries: the refusal's code and, for a quota, its key. */
 export interface LimitsRefusal {
@@ -41,17 +58,37 @@ export function onAppEvent<T = undefined>(
   return () => events.removeEventListener(name, handler);
 }
 
-/** The error code of an API answer, when it is one of ours. */
-export function errorCode(error: unknown): string | undefined {
-  const code = (error as { code?: unknown } | null)?.code;
-  return typeof code === 'string' ? code : undefined;
+/** The error code of an API answer; its importers find it here, beside the client. */
+export { errorCode };
+
+/** Hears how the requests of the API client end: what the page's connection is told (offline.ts). */
+export interface RequestWatcher {
+  /** The server answered after `ms` milliseconds. */
+  answered(ms: number): void;
+  failed(error: unknown): void;
 }
+let watcher: RequestWatcher | null = null;
+
+export function watchRequests(next: RequestWatcher): void {
+  watcher = next;
+}
+
+/** True when the app itself gave the request up; one past its time limit is a failure. */
+const givenUp = (signal: AbortSignal | undefined): boolean =>
+  signal?.aborted === true && (signal.reason as { name?: unknown } | null)?.name !== 'TimeoutError';
 
 /** The data of an API error, when it has some. */
 function errorData(error: unknown): Record<string, unknown> {
   const data = (error as { data?: unknown } | null)?.data;
   return typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {};
 }
+
+/**
+ * True for the refusal of a session without the second factor it needs (`SIGNIN_REQUIRED`): the
+ * second-factor page, or a new sign-in, is the way on.
+ */
+export const needsSecondFactor = (error: unknown): boolean =>
+  errorCode(error) === 'SIGNIN_REQUIRED' && errorData(error).reason === 'second-factor';
 
 /** The refusal of a limit (rate, busy, quota) an API error stands for; `undefined` for any other. */
 export function limitsRefusalOf(error: unknown): LimitsRefusal | undefined {
@@ -91,19 +128,46 @@ function retryAfter(_failureCount: number, error: unknown): number {
     : 1000;
 }
 
+/**
+ * The calls whose QUOTA_EXCEEDED raises no event: they change nothing (they count a call to an
+ * outside system), and the block or the editor that asked shows the refusal itself.
+ */
+const QUOTA_SHOWN_BY_CALLER: readonly string[] = ['dataSources.rows', 'importSchedules.preview'];
+
+/** One call as the link hands it to an interceptor; `path` is the procedure's (`me.get`: two). */
+interface InterceptedCall {
+  next: () => Promise<unknown>;
+  signal?: AbortSignal | undefined;
+  path?: readonly string[];
+}
+
 const interceptors = [
-  async ({ next }: { next: () => Promise<unknown> }) => {
+  async ({ next, signal, path }: InterceptedCall) => {
+    const began = Date.now();
     try {
-      return await next();
+      const answer = await next();
+      watcher?.answered(Date.now() - began);
+      return answer;
     } catch (error) {
+      if (!givenUp(signal)) watcher?.failed(error);
       const code = errorCode(error);
       if (code === 'REFRESH_REQUIRED') emitAppEvent('refresh-required');
       if (code === 'UNAUTHENTICATED') emitAppEvent('unauthenticated');
       // A change refused because the workspace is read-only (non-payment): one toast, see Root.
       if (code === 'TENANT_READ_ONLY') emitAppEvent('read-only-refused');
-      // Only a change carries a quota, so a QUOTA_EXCEEDED is always a refused write: raised here,
-      // where every write passes, also those of the page runtime (its own QueryClient).
-      if (code === 'QUOTA_EXCEEDED') emitAppEvent('limits-refused', limitsRefusalOf(error));
+      // The database refused the connection for a moment (design part 31, 2.10): one toast.
+      if (code === 'SERVICE_UNAVAILABLE') emitAppEvent('service-unavailable');
+      // A QUOTA_EXCEEDED is a refused write, but for the calls named above: raised here, where
+      // every write passes, also those of the page runtime (its own QueryClient). A call without
+      // a path is unknown and raises it.
+      if (code === 'QUOTA_EXCEEDED' && !QUOTA_SHOWN_BY_CALLER.includes(path?.join('.') ?? '')) {
+        emitAppEvent('limits-refused', limitsRefusalOf(error));
+      }
+      // Switched off, or the thing is gone: the shell reads the configuration again either way.
+      // That reading (`config.resolved`) is no such call, so it can never ask for another.
+      if (path?.[0] === 'personal' && (code === 'NOT_FOUND' || code === 'FORBIDDEN')) {
+        emitAppEvent('personal-refused');
+      }
       throw error;
     }
   },
@@ -115,7 +179,25 @@ const link = new RPCLink({
   interceptors,
 });
 
-export const api: ContractRouterClient<TenantContract> = createORPCClient(link);
+/** The client of the tenant API, with the `call` that takes a name of the module catalogue. */
+export type AppApi = ContractRouterClient<TenantContract> & { call: ModuleCall };
+
+export const api: AppApi = withCall(
+  createORPCClient<ContractRouterClient<TenantContract>>(link),
+  link,
+);
+
+/**
+ * `schedule.settings.bind` and `inbox.settings.bind`, each a client of its own, called by its path:
+ * the oRPC client gives the names `bind`, `valueOf`, `toString` and `toJSON` to JavaScript's own
+ * functions, so `api.schedule.settings.bind()` sends no request and hands back a function.
+ */
+export const bindSchedule: typeof api.schedule.settings.bind = createORPCClient(link, {
+  path: ['schedule', 'settings', 'bind'],
+});
+export const bindInbox: typeof api.inbox.settings.bind = createORPCClient(link, {
+  path: ['inbox', 'settings', 'bind'],
+});
 
 /** What a preview client asks for (configuration.md §8.3). */
 export interface PreviewRequest {
@@ -128,7 +210,7 @@ export interface PreviewRequest {
   roles?: readonly string[];
 }
 
-const previewClients = new Map<string, ContractRouterClient<TenantContract>>();
+const previewClients = new Map<string, AppApi>();
 
 /**
  * The same API with `x-config-preview: 1` (read-only) or `live`, and with `roles` the header
@@ -136,10 +218,7 @@ const previewClients = new Map<string, ContractRouterClient<TenantContract>>();
  * published version (§8.3). One client per kind
  * and set of roles, so a component that depends on it draws once.
  */
-export function previewApiFor({
-  live,
-  roles = [],
-}: PreviewRequest): ContractRouterClient<TenantContract> {
+export function previewApiFor({ live, roles = [] }: PreviewRequest): AppApi {
   const value = live === true ? 'live' : '1';
   const asRoles = [...new Set(roles)].sort().join(',');
   const cacheKey = `${value}|${asRoles}`;
@@ -154,18 +233,21 @@ export function previewApiFor({
       }),
       interceptors,
     });
-    client = createORPCClient(previewLink) as ContractRouterClient<TenantContract>;
+    client = withCall(
+      createORPCClient<ContractRouterClient<TenantContract>>(previewLink),
+      previewLink,
+    );
     previewClients.set(cacheKey, client);
   }
   return client;
 }
 
 /** The read-only preview client: `previewApiFor({})`. */
-export const previewApi: ContractRouterClient<TenantContract> = previewApiFor({});
+export const previewApi: AppApi = previewApiFor({});
 
 export const queryClient = new QueryClient({
   // A write refused by a rate limit shows one toast (see Root); a write is never tried again by
-  // itself. QUOTA_EXCEEDED is raised by the interceptor above, for every client.
+  // itself. QUOTA_EXCEEDED belongs to the interceptor above, for every client.
   mutationCache: new MutationCache({
     onError: (error) => {
       const refusal = limitsRefusalOf(error);
@@ -178,32 +260,70 @@ export const queryClient = new QueryClient({
       retryDelay: retryAfter,
       refetchOnWindowFocus: false,
     },
-    mutations: { retry: false },
+    // A save without a connection fails at once and the page says so. Held back, it would be sent
+    // when the connection returns, by then perhaps under the session of somebody else. (Saves kept
+    // on the device on purpose are in the offline queue, which is bound to its user.)
+    mutations: { retry: false, networkMode: 'always' },
   },
 });
+
+/** Keeps `me`, and the branding, which is the workspace's. */
+const isUsers = ({ queryKey: [key] }: { queryKey: QueryKey }) => key !== 'me' && key !== 'branding';
+
+// Somebody else signed in in another tab: what was read for the user before goes in the tick in
+// which `me` names the new one, before the shell draws them. What is on screen is read again.
+followOwner(queryClient, {
+  forget: (client) => {
+    client.removeQueries({ type: 'inactive', predicate: isUsers });
+    void client.resetQueries({ type: 'active', predicate: isUsers });
+  },
+});
+
+// The page's runtime may learn it first, by its own reading of `me.get` (the window's focus): this
+// client goes with it in the same tick and reads `me` itself, so no name, menu or list of the user
+// before stands beside the records of the next.
+onOtherUser((now) => leaveTo(queryClient, now));
 
 // A chunk that fails to load means the build changed under the open page.
 window.addEventListener('vite:preloadError', () => emitAppEvent('refresh-required'));
 
-/** The longest a sign-out waits for the device copy to be wiped (IndexedDB may hang). */
+/** The longest a sign-out waits for one of its parts: the network or IndexedDB may hang. */
 const WIPE_LIMIT_MS = 2000;
+/** How long the server may take to end the session; after it the device is emptied all the same. */
+const SIGN_OUT_LIMIT_MS = 10_000;
 
-/** `wipe`, never rejecting and never waited for longer than `WIPE_LIMIT_MS`. */
-async function bounded(wipe: Promise<void>): Promise<void> {
+/** `work`, never rejecting and never waited for longer than `WIPE_LIMIT_MS` (then undefined). */
+async function bounded<T>(work: Promise<T>): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, WIPE_LIMIT_MS);
+  const limit = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), WIPE_LIMIT_MS);
   });
-  await Promise.race([wipe.catch(() => undefined), limit]).finally(() => clearTimeout(timer));
+  return Promise.race([work.catch(() => undefined), limit]).finally(() => clearTimeout(timer));
 }
 
-// A refused session: the copy was sealed under it and is of no use to anyone now.
+// A refused session: the copy was sealed under it and is of no use to anyone now. Unsent changes
+// stay, sealed, for the same user's next sign-in. What a screen of that session still does is given
+// up: the next to sign in here may be somebody else.
 onAppEvent('unauthenticated', () => {
-  void bounded(wipeAllDeviceCopies());
+  endOwnWork();
+  void bounded(wipeOnUnauthenticated());
 });
 
-export const meQuery = () =>
-  queryOptions({ queryKey: ['me'], queryFn: () => api.me.get(), staleTime: 30_000 });
+/**
+ * Reads `me`. When it names somebody else than before, `followOwner` above empties this client in
+ * the tick the answer is kept. A configuration held while nobody was known is not covered there (no
+ * user before, so nothing to leave), and it may hold what somebody made for themselves
+ * (`personal`): it is dropped before anybody is told who is signed in, and read anew where shown.
+ */
+async function readMe() {
+  const me = await api.me.get();
+  if (!ownerOf(queryClient)) {
+    void queryClient.resetQueries({ queryKey: ['config'], exact: true });
+  }
+  return me;
+}
+
+export const meQuery = () => queryOptions({ queryKey: ['me'], queryFn: readMe, staleTime: 30_000 });
 export const configQuery = () =>
   queryOptions({ queryKey: ['config'], queryFn: () => api.config.resolved(), staleTime: 30_000 });
 export const myTenantsQuery = () =>
@@ -293,8 +413,9 @@ export const designDefaultQuery = () =>
 
 // ---------- sign-in (the email-code endpoints of the client instance) ----------
 
-async function post(path: string, body: unknown): Promise<Response> {
+async function post(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
   return fetch(path, {
+    ...(signal ? { signal } : {}),
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-build-id': __BUILD_ID__ },
     body: JSON.stringify(body),
@@ -306,21 +427,60 @@ export async function sendCode(email: string): Promise<boolean> {
   return (await post('/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' })).ok;
 }
 
-/** Signs in with the emailed code; false when the code was refused. */
-export async function verifyCode(email: string, otp: string): Promise<boolean> {
-  return (await post('/api/auth/sign-in/email-otp', { email, otp })).ok;
+/**
+ * Signs in with the emailed code. `challenge`: the person has an authenticator, there is no session
+ * yet (`toChallenge` of next-path.ts). The answer holds the raw session token of a finished
+ * sign-in: nothing of it is kept but whether it is a challenge.
+ */
+export async function signInWithCode(
+  email: string,
+  otp: string,
+): Promise<'refused' | 'challenge' | 'session'> {
+  const res = await post('/api/auth/sign-in/email-otp', { email, otp });
+  if (!res.ok) return 'refused';
+  try {
+    const { twoFactorRedirect } = await res.json();
+    return twoFactorRedirect === true ? 'challenge' : 'session';
+  } catch {
+    return 'refused';
+  }
+}
+
+/** Drops what the signup form kept of a user (`views/signup/rules.ts`): not for the next one. */
+export function forgetSignup(): void {
+  try {
+    window.sessionStorage.removeItem('signup.asked');
+  } catch {
+    // Without a storage nothing was kept; whatever follows a sign-out goes on.
+  }
 }
 
 /**
- * Ends the session and forgets everything fetched while it lasted: the cache, and every device
- * copy of this address, whether or not the server answered.
+ * Ends the session and forgets everything fetched while it lasted: the cache, and all this address
+ * keeps on the device, whether or not the server answered (it rejects when it did not). With unsent
+ * changes the user is asked first (`setAskSignOut` in offline.ts): false, and nothing is done, when
+ * they decline. `before` runs once it is certain; then the device's enrolment is revoked, best
+ * effort, while the session lasts.
  */
-export async function signOut(): Promise<void> {
+export async function signOut({ before }: { before?: () => Promise<void> } = {}): Promise<boolean> {
+  const view = offlineView();
+  const held = view.held ?? (await bounded(view.onDevice()));
+  if (held && !(await held.maySignOut())) return false;
+  await before?.();
+  if (held) await bounded(api.offline.deviceRevoke({ deviceId: held.deviceId }));
+  const late = new AbortController();
+  const limit = setTimeout(() => late.abort(), SIGN_OUT_LIMIT_MS);
   try {
-    await post('/api/auth/sign-out', {});
+    await post('/api/auth/sign-out', {}, late.signal);
+    // Not without an answer: the user stays on the page then, perhaps still signed in.
+    endOwnWork();
   } finally {
+    clearTimeout(limit);
     queryClient.clear();
+    forgetSignup();
     emitAppEvent('signed-out');
-    await bounded(wipeAllDeviceCopies());
+    // The binding first: what it is still writing would land after the wipe.
+    await bounded(Promise.resolve(offlineView().ending?.ended).then(wipeOnSignOut));
   }
+  return true;
 }

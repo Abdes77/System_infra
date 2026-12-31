@@ -1,0 +1,10 @@
+{
+  "id": "intake.map.table-sv-07",
+  "task": "intake.map",
+  "kind": "quality",
+  "tables": ["sv-07"],
+  "samples": "examples",
+  "allowNewFields": true,
+  "standIn": "expected",
+  "expect": {}
+}

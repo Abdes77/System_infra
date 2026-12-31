@@ -210,8 +210,12 @@ export async function linksOfValues(s: Seeded, schema: SchemaView = SCHEMA): Pro
 
 /** Makes the tenant's data pre-T03: its history and link rows go, as the migrator. */
 export async function makePreT03(s: Pick<Seeded, 'tenant'>): Promise<void> {
-  await asRole('migrator', s, 'delete from tenant.record_versions');
-  await asRole('migrator', s, 'delete from tenant.record_links');
+  await asRole(
+    'migrator',
+    s,
+    `with history as (delete from tenant.record_versions)
+     delete from tenant.record_links`,
+  );
 }
 
 /** The maintenance audit rows the steps wrote in the tenant (`action`, `rows` of the detail). */

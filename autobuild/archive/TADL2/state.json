@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "status": "paused",
+  "started_at": "2026-12-23T01:07:56Z",
+  "runner": "01LiNex18MJ3X4Rco3E1UZYv",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TADL2S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:20:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADL2S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:24:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADL2S03": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T03:05:24Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADL2S04a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T21:19:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADL2S04b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T22:17:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADL2S06a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T21:23:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADL2S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADL2S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADL2S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADL2S08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADL2S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T00:01:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADL2S10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADL2S11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADL2S12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADL2S13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADL2S14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADL2S15": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADL2S16": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADL2S17": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADL2S18": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADL2S19": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADL2S20": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADL2S21": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADL2S09a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T01:21:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TADL2S01",
+    "TADL2S02",
+    "TADL2S03",
+    "TADL2S04a",
+    "TADL2S06a",
+    "TADL2S04b",
+    "TADL2S09",
+    "TADL2S09a",
+    "TADL2S05",
+    "TADL2S06",
+    "TADL2S07",
+    "TADL2S08",
+    "TADL2S10",
+    "TADL2S11",
+    "TADL2S12",
+    "TADL2S13",
+    "TADL2S14",
+    "TADL2S15",
+    "TADL2S16",
+    "TADL2S17",
+    "TADL2S18",
+    "TADL2S19",
+    "TADL2S20",
+    "TADL2S21"
+  ],
+  "watchdog": "trig_01FpsggM1cqB1oJDf6SttMmc",
+  "runner_started_at": "2026-12-23T01:07:58Z",
+  "reason": "waits for TADM and TADR in main"
+}

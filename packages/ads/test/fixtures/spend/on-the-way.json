@@ -1,0 +1,2417 @@
+[
+  {
+    "name": "On the way, Google: a raise that can work after midnight",
+    "why": "With an end day, 10 February. 22:30 + 60 + 30 minutes is 1 February 00:00, so w is February (Q41.113, state B). January: the 30th 2,000, the 31st 2 x 2,000 = 6,000. February min(28 x 4,000, 30.4 x 2,000) = 60,800 and before it works a day of 2 x 2,000: 64,800. End: 6,000 + 10 x 4,000 + 4,000 = 50,000.",
+    "tags": ["flight-budget-month", "flight-crosses-month", "on-the-way"],
+    "input": {
+      "now": "2027-01-31T22:30:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T22:30:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 2000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ]
+    },
+    "expected": {
+      "acc": {
+        "minor": 6000,
+        "nextMinor": 64800,
+        "untilEndMinor": 50000
+      }
+    }
+  },
+  {
+    "name": "On the way, Google: the same raise a minute earlier",
+    "why": "With an end day, 10 February. 22:29 + 90 minutes is 23:59 on 31 January, so w is January (Q41.113). January 2,000 + 4,000 = 6,000; February 30.4 x 2,000 = 60,800; end 6,000 + 10 x 4,000 = 46,000.",
+    "tags": ["flight-budget-month", "month-edge", "on-the-way"],
+    "input": {
+      "now": "2027-01-31T22:29:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T22:29:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 2000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ]
+    },
+    "expected": {
+      "acc": {
+        "minor": 6000,
+        "nextMinor": 60800,
+        "untilEndMinor": 46000
+      }
+    }
+  },
+  {
+    "name": "On the way, Google: an end day that can move after midnight",
+    "why": "Its end day goes from 10 to 8 February; the later one counts. 22:30 + 90 minutes is 1 February, and at Google a moved end day starts the month anew (Q41.113, b* = b): February 30,400 + 2 x 1,000 = 32,400. January 2,000 + 2,000. End: 4,000 + 10 x 2,000 + 2,000 = 26,000.",
+    "tags": ["flight-end-day-google", "flight-crosses-month", "on-the-way"],
+    "input": {
+      "now": "2027-01-31T22:30:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T22:30:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "34cc84695797393e148b8f2d7e2cc2b6723a9a7f927781ccf40c2bbe148c2d72",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_end_day",
+            "objectId": "c",
+            "fromDay": "2027-02-10",
+            "toDay": "2027-02-08"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ]
+    },
+    "expected": {
+      "acc": {
+        "minor": 4000,
+        "nextMinor": 32400,
+        "untilEndMinor": 26000
+      }
+    }
+  },
+  {
+    "name": "On the way, Google: the same end day a minute earlier",
+    "why": "Its end day goes from 10 to 8 February; the later one counts. 22:29 + 90 minutes is still 31 January (Q41.113): February 30.4 x 1,000 = 30,400. January 2,000 + 2,000. End: 4,000 + 10 x 2,000 = 24,000.",
+    "tags": ["flight-end-day-google", "month-edge", "on-the-way"],
+    "input": {
+      "now": "2027-01-31T22:29:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T22:29:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "34cc84695797393e148b8f2d7e2cc2b6723a9a7f927781ccf40c2bbe148c2d72",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_end_day",
+            "objectId": "c",
+            "fromDay": "2027-02-10",
+            "toDay": "2027-02-08"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ]
+    },
+    "expected": {
+      "acc": {
+        "minor": 4000,
+        "nextMinor": 30400,
+        "untilEndMinor": 24000
+      }
+    }
+  },
+  {
+    "name": "On the way, Microsoft: a raise that can work after midnight",
+    "why": "With an end day, 10 February. 22:00 + 60 + 60 minutes is 1 February 00:00 (Q41.113, state B). January 2,000 + 4,000 = 6,000. February 28 x 2,000 + 2 x 2,000 = 60,000. End: 6,000 + 10 x 4,000 + 4,000 = 50,000.",
+    "tags": ["flight-budget-month", "flight-crosses-month", "on-the-way"],
+    "input": {
+      "now": "2027-01-31T22:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T22:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 2000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+          "accountId": "acc",
+          "platform": "microsoft",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ]
+    },
+    "expected": {
+      "acc": {
+        "minor": 6000,
+        "nextMinor": 60000,
+        "untilEndMinor": 50000
+      }
+    }
+  },
+  {
+    "name": "On the way, Microsoft: the same raise a minute earlier",
+    "why": "With an end day, 10 February. 21:59 + 120 minutes is 23:59 on 31 January (Q41.113): February 28 x 2,000 = 56,000. January 2,000 + 4,000 = 6,000. End: 6,000 + 10 x 4,000 = 46,000.",
+    "tags": ["flight-budget-month", "month-edge", "on-the-way"],
+    "input": {
+      "now": "2027-01-31T21:59:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T21:59:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 2000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+          "accountId": "acc",
+          "platform": "microsoft",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ]
+    },
+    "expected": {
+      "acc": {
+        "minor": 6000,
+        "nextMinor": 56000,
+        "untilEndMinor": 46000
+      }
+    }
+  },
+  {
+    "name": "On the way, Microsoft: a cut that can work after midnight",
+    "why": "With an end day, 10 February. 22:00 + 120 minutes is 1 February 00:00; b* = 1,000, the higher budget (Q41.113). The first day can spend 2 x 1,000 before the cut, then 28 x 1,000 = 30,000. January 2,000 + 2,000. End: 4,000 + 10 x 2,000 + 2,000 = 26,000.",
+    "tags": ["flight-budget-month", "flight-crosses-month", "on-the-way"],
+    "input": {
+      "now": "2027-01-31T22:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T22:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "85f6f2b70fe9d20ce2a043152b7469e85d4f013f398927b38ae8ab7ef8243ca1",
+          "accountId": "acc",
+          "platform": "microsoft",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 500
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ]
+    },
+    "expected": {
+      "acc": {
+        "minor": 4000,
+        "nextMinor": 30000,
+        "untilEndMinor": 26000
+      }
+    }
+  },
+  {
+    "name": "On the way, Microsoft: the same cut a minute earlier",
+    "why": "With an end day, 10 February. 21:59 + 120 minutes is 31 January; b* = 1,000 (Q41.113): February 28 x 1,000 = 28,000. January 2,000 + 2,000. End: 4,000 + 10 x 2,000 = 24,000.",
+    "tags": ["flight-budget-month", "month-edge", "on-the-way"],
+    "input": {
+      "now": "2027-01-31T21:59:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T21:59:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "85f6f2b70fe9d20ce2a043152b7469e85d4f013f398927b38ae8ab7ef8243ca1",
+          "accountId": "acc",
+          "platform": "microsoft",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 500
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ]
+    },
+    "expected": {
+      "acc": {
+        "minor": 4000,
+        "nextMinor": 28000,
+        "untilEndMinor": 24000
+      }
+    }
+  },
+  {
+    "name": "On the way, Microsoft: a raise after a cut from 9,000 that works tomorrow",
+    "why": "With an end day, 10 February. 9,000 was cut to 500 a few minutes before, and its row stands on 1 February too; now a raise to 1,000 is in flight. 22:05 + 120 minutes is February, and its first day can still spend 2 x 9,000: 18,000 + 28 x 1,000 = 46,000 (Q41.113). January 2 x 9,000 twice = 36,000. End: 36,000 + 18,000 + min(18,000 + 9 x 2,000, 28,000) = 82,000.",
+    "tags": ["flight-budget-month", "flight-crosses-month", "on-the-way"],
+    "input": {
+      "now": "2027-01-31T22:05:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "microsoft",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T22:05:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 500,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 9000
+                },
+                {
+                  "day": "2027-02-01",
+                  "maxMinor": 9000
+                }
+              ],
+              "since": {
+                "day": "2027-02-01",
+                "previousMaxMinor": 9000
+              },
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "682cdc0d22689092dbfe59dc372c1c57959aaef1d76814eadf785fcb03541839",
+          "accountId": "acc",
+          "platform": "microsoft",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 500,
+            "toMinor": 1000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ]
+    },
+    "expected": {
+      "acc": {
+        "minor": 36000,
+        "nextMinor": 46000,
+        "untilEndMinor": 82000
+      }
+    }
+  },
+  {
+    "name": "On the way, Amazon: a raise that can work after midnight",
+    "why": "With an end day, 10 February. 22:00 + 120 minutes is 1 February 00:00, and Amazon publishes nothing for a month with a change (Q41.113, 5e): February 28 x 4,000 + 4,000 = 116,000. January: the 28th to the 30th 3 x 2,000, the 31st 4,000 = 10,000. End: 10,000 + 10 x 4,000 + 4,000 = 54,000.",
+    "tags": ["flight-budget-month", "flight-crosses-month", "on-the-way"],
+    "input": {
+      "now": "2027-01-31T22:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "amazon",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T22:00:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 2000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+          "accountId": "acc",
+          "platform": "amazon",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ]
+    },
+    "expected": {
+      "acc": {
+        "minor": 10000,
+        "nextMinor": 116000,
+        "untilEndMinor": 54000
+      }
+    }
+  },
+  {
+    "name": "On the way, Amazon: the same raise a minute earlier",
+    "why": "With an end day, 10 February. 21:59 + 120 minutes is 31 January (Q41.113): February min(28 x 4,000, 28 x 2,000) = 56,000. January 3 x 2,000 + 4,000 = 10,000. End: 10,000 + 10 x 4,000 = 50,000.",
+    "tags": ["flight-budget-month", "month-edge", "on-the-way"],
+    "input": {
+      "now": "2027-01-31T21:59:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "amazon",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T21:59:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-01",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-02",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-03",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-04",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-05",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-06",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-07",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-08",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-09",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-17",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-18",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 2000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "b2314bb72de5b5c39b31c56828696274ed760ef7499fa0dfbb7bce9342c8b527",
+          "accountId": "acc",
+          "platform": "amazon",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ]
+    },
+    "expected": {
+      "acc": {
+        "minor": 10000,
+        "nextMinor": 56000,
+        "untilEndMinor": 50000
+      }
+    }
+  },
+  {
+    "name": "On the way, Meta: a raise that can work in the next week",
+    "why": "With an end day, 10 February. Since Sunday the 10th. Saturday 22:30 + 60 + 30 minutes is Sunday 00:00 (Q41.113). The 14th and 15th 1,750 each, the 16th 3,500; the week of the 17th 7.25 x 2,000 = 14,500 and 3,500 before the raise works; the week of the 24th 14,500; the 31st 3,500: 43,000. February 4 x 14,500 + 3,500 = 61,500. End: 3,500 + 3,500 + 18,000 + 14,500 + 14,500 + 4 x 3,500 = 68,000.",
+    "tags": ["flight-budget-week", "week-edge", "on-the-way"],
+    "input": {
+      "now": "2027-01-16T22:30:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-16T22:30:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 2000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "08ee68e90ebc71ec9a8d00a122e8704b6ce910b8ed75238fdb0a54d99d65511d",
+          "accountId": "acc",
+          "platform": "meta",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ]
+    },
+    "expected": {
+      "acc": {
+        "minor": 43000,
+        "nextMinor": 61500,
+        "untilEndMinor": 68000
+      }
+    }
+  },
+  {
+    "name": "On the way, Meta: the same raise a minute earlier",
+    "why": "With an end day, 10 February. Since Sunday the 10th. Saturday 22:29 + 90 minutes is still Saturday (Q41.113): 1,750 + 1,750 + 3,500 + 14,500 + 14,500 + 3,500 = 39,500. February 4 x 14,500 + 3,500 = 61,500. End: 7,000 + 3 x 14,500 + 4 x 3,500 = 64,500.",
+    "tags": ["flight-budget-week", "week-edge", "on-the-way"],
+    "input": {
+      "now": "2027-01-16T22:29:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 10000000,
+        "currency": "USD",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 10000000,
+        "currency": "USD"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "meta",
+          "origin": "managed",
+          "currency": "USD",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-16T22:29:00Z",
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-10",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-11",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-12",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-13",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-14",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-15",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-16",
+                  "maxMinor": 2000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "08ee68e90ebc71ec9a8d00a122e8704b6ce910b8ed75238fdb0a54d99d65511d",
+          "accountId": "acc",
+          "platform": "meta",
+          "action": {
+            "kind": "set_budget",
+            "objectId": "c",
+            "fromMinor": 1000,
+            "toMinor": 2000
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-16"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ]
+    },
+    "expected": {
+      "acc": {
+        "minor": 39500,
+        "nextMinor": 61500,
+        "untilEndMinor": 64500
+      }
+    }
+  }
+]

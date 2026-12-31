@@ -32,6 +32,13 @@ export const builder = {
   draftGet: procedure({ ...reader, effect: 'read' }).output(
     z.object({ draft: draftViewSchema, layers: z.array(configLayerSchema) }),
   ),
+  /**
+   * Refuses the whole call with `VALIDATION`: `feature_off` at `ops.<index>`, its `message` the
+   * feature key the operation needs; at `objects.<id>`
+   * `portal_role_grant` (a portal role with a grant) and `audience_changed` (a role whose
+   * `audience` differs from the published role, or from the template's when it is not published),
+   * the first one found (design part 20, 4.4); and what the format of the document refuses.
+   */
   draftApply: procedure({ ...editor, effect: 'change' })
     .input(z.object({ expectedRev: z.number().int(), ops: z.array(draftOpSchema) }))
     .output(draftViewSchema),
@@ -51,8 +58,22 @@ export const builder = {
   versions: procedure({ ...reader, effect: 'read' }).output(
     z.object({ versions: z.array(versionInfoSchema) }),
   ),
+  /**
+   * Publishes an earlier version again. Refuses with `VALIDATION` what `publish` refuses of roles
+   * and workflows, and `feature_off` at `objects.<id>` for each object of which it would take away
+   * or change parts that a feature the workspace does not have governs, its `message` the key of
+   * that feature. `expectedVersion`: the published version the caller saw; when another one is
+   * published by now, nothing is changed and the answer is `CONFLICT` `stale_base`. Left out, it is
+   * not checked, and a version published meanwhile by somebody else stops being the live one.
+   */
   rollback: procedure({ ...publisher, effect: 'change' })
-    .input(z.object({ toVersion: z.number().int(), note: z.string().optional() }))
+    .input(
+      z.object({
+        toVersion: z.number().int(),
+        expectedVersion: z.number().int().optional(),
+        note: z.string().optional(),
+      }),
+    )
     .output(versionInfoSchema),
   /**
    * Stores a file of the theme and gives its id for the theme object. `data` is the file in

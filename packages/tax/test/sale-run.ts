@@ -13,6 +13,7 @@ import {
   type DetermineCase,
   findIn,
   TAX_CODES,
+  warningsOf,
 } from './determine-cases.ts';
 import {
   NEXUS_CASES,
@@ -87,6 +88,7 @@ function determineInputOf(c: SaleCase, find: (country: string, by: CaseFindBy) =
       vatValid: c.buyer.vatValid,
     },
     supply: c.item.supply,
+    servicePlace: c.item.servicePlace,
     chosen: codeById(SALE_CODES, c.chosen),
     find,
   };
@@ -101,7 +103,7 @@ function saleInputOf(c: DetermineCase, find: (country: string, by: CaseFindBy) =
       registrations: c.seller.registrations,
     },
     buyer: { ...c.buyer, region: null, postalCode: null },
-    item: { supply: c.supply, taxClass: null },
+    item: { supply: c.supply, servicePlace: c.servicePlace, taxClass: null },
     chosen: codeById(TAX_CODES, c.chosen),
     find,
   };
@@ -208,7 +210,13 @@ export function registerSaleTests(windowType: 'object' | 'undefined'): void {
       const e = c.expected;
       if (e.ok && e.engine === 'pack') {
         const code = codeById(SALE_CODES, e.code);
-        expect(result).toEqual({ ok: true, engine: 'pack', code, reason: e.reason });
+        expect(result).toEqual({
+          ok: true,
+          engine: 'pack',
+          code,
+          reason: e.reason,
+          ...warningsOf(c, e.reason),
+        });
         expect(result.ok && result.engine === 'pack' && result.code).toBe(code);
       } else if (e.ok && e.engine === 'none') {
         const code = e.code === null ? null : codeById(SALE_CODES, e.code);
@@ -237,12 +245,7 @@ export function registerSaleTests(windowType: 'object' | 'undefined'): void {
         });
         const want = determineTax(determineInputOf(c, plain.find));
         if (want.ok) {
-          expect(result).toEqual({
-            ok: true,
-            engine: 'pack',
-            code: want.code,
-            reason: want.reason,
-          });
+          expect(result).toEqual({ ...want, engine: 'pack' });
           expect(result.ok && result.engine === 'pack' && result.code).toBe(want.code);
         } else {
           expect(result).toEqual({ ok: false, issue: want.issue });
@@ -294,6 +297,7 @@ export function registerSaleTests(windowType: 'object' | 'undefined'): void {
         seller: c.seller,
         buyer: c.buyer,
         supply: c.supply,
+        servicePlace: c.servicePlace,
         chosen: codeById(TAX_CODES, c.chosen),
         find: plain.find,
       };
@@ -304,7 +308,7 @@ export function registerSaleTests(windowType: 'object' | 'undefined'): void {
         const want = determineTax(direct);
         const got = determineSaleTax(input);
         if (want.ok) {
-          expect(got).toEqual({ ok: true, engine: 'pack', code: want.code, reason: want.reason });
+          expect(got).toEqual({ ...want, engine: 'pack' });
           expect(got.ok && got.engine === 'pack' && got.code).toBe(want.code);
         } else {
           expect(got).toEqual({ ok: false, issue: want.issue });

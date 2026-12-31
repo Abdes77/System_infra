@@ -147,7 +147,8 @@ export const print = {
    * Attaches one of the caller's own files to an `attachment` field of a record: the file becomes
    * an ordinary attachment that follows the record's rules, and the output is kept (`attached`).
    * The record is saved through the caller's store as `records.update` saves it (`FORBIDDEN` for
-   * a record they may not update, `CONFLICT` for a stale `expectedVersion`); the answer is the
+   * a record they may not update, `CONFLICT` for a stale `expectedVersion`), and a file of a record
+   * the caller may no longer export is `FORBIDDEN`; the answer is the
    * record as the caller sees it after the save. Another person's output or a record the caller
    * may not read is `NOT_FOUND`. `VALIDATION`: `{ path: 'outputId', code }` `print_not_ready`
    * (not done, expired or already attached), `print_stale` or `print_preview` (as
