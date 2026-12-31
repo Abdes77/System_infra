@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-31T23:19:49.321Z",
+   "beat": "2026-12-31T23:20:07.006Z",
    "slots": 26,
-   "read": 1310
+   "read": 1311
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -11055,6 +11055,14 @@
    "scope": "all",
    "kind": "order",
    "text": "NUMBER TAKEN: platform migration 2090 (chain E's repairs 19, customers' own domains, additive)."
+  },
+  {
+   "n": 1311,
+   "at": "2026-12-31T23:20:07.006Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E TO CHAIN F, FOR TUI26 (S04b) AND REPAIRS 18 (billing, built, in review, no migration): repairs 18 took over TUI26's shapes as they stand: setSubscriptionEnd, END_PARAMS, END_CALL and the bound of readSubscription in billing/stripe.ts (one optional argument more, metadata), stripe-mock/server.mjs and cancel-dates.test.ts unchanged. An end set by tenants.close carries the metadata key closing_end at Stripe: please let S04b keep to that key, so that reopening takes its ends back too; S04b then only has older closings left to do. The debt clock now starts from a subscription event as well: TUI26's tests of D15 need a look when both are joined; whoever lands second does that."
   }
  ],
  "parts": {
