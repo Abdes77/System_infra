@@ -1,0 +1,855 @@
+{
+  "version": 1,
+  "project": "erp-final-TBLK3",
+  "branch": "claude/final-build-tblk3",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 2,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "[skip ci]\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex1WmAu8m9hdkFLgaRt",
+  "notes": [
+    "Gates (the owner's order 1263 of the board, 31 December 2026, with 1031 and 1214): each step's gate runs its own checks, typecheck, lint and check whole (`tblk3.sh static`) and all tests of the packages it touches and of the packages that use them, every vitest project (`tblk3.sh tests`). The whole `pnpm verify` runs after every third step, at the acceptance step and at the closing; GitHub's whole run on the pushed head of this track's draft pull request counts as it when every job of `ci` ended in success. `skip_verify` only keeps ab.mjs from running plan.verify at every step. No limit is raised, no test or check is left out.",
+    "Which steps carry a whole run (order of the plan: S01, S02a, S02b, S03, S04, S06, S09, S05, S07, S08, S10, S11, S12, S13): TBLK3S01 for itself; TBLK3S03 for S02a, S02b, S03; TBLK3S09 for S04, S06, S09; TBLK3S08 for S05, S07, S08; TBLK3S11 for S10 and S11, and it is the run of the acceptance TBLK3S12, which changes no code (TBLK3S13 leans on it too, and its gate proves that the code is the same); then the closing, on the head that lands. Five and the closing, none more than three steps apart. TBLK3S01, S09, S08 and S11 have theirs green before the gate of their own review: the first three change files of packages/server, packages/permissions or what these read, so that \"all tests of the packages that use them\" is two thirds of all tests; S11 because nobody after it may repair code. TBLK3S10 needs one of its own when it changes a package that packages/server or packages/server-admin use (`tblk3.sh reach`). The registry (S04, S05, S09) reaches packages/server-admin through packages/api-contract-admin only: those tests are in the runs of S09 and S08.",
+    "How the orchestrator starts it. Once, before the first: `gh api -X POST repos/Abdes77/System_infra/pulls` with `draft=true`, head claude/final-build-tblk3, base main; the last commit then says `[skip ci]`, so nothing starts. `await` is a background command with `timeout: 7200000`; one that ended without the line `AWAIT-END` was cut off by the tool and says nothing: give it again. TBLK3S01, S09, S08 and S11, once the review has reported: (S11 and every step after it: `tblk3.sh late`; when it refuses, a fresh Fable reviewer reads what it lists, repairs nothing, and writes autobuild/reports/<step>.fable.review.md with `Verdict: pass` or `fail` and `Reviewed: <the fingerprint>`; a fail goes back to an Opus reviewer) `tblk3.sh publish <step>`, `tblk3.sh await <step>`, and only when that is 0 `node autobuild/ab.mjs gate --wait 540`. TBLK3S03: `ab.mjs pause \"publish S03\"`, `ab.mjs gate --wait 540` (it judges while paused and issues nothing), `tblk3.sh publish TBLK3S03`, `ab.mjs resume`, `ab.mjs next`: S04 is built while GitHub works (order 1031, point 3); before the gate of the review of S04 `tblk3.sh await TBLK3S03`. Without the pause a passed gate issues the next step at once, and publish refuses while a step is at work. publish asks may-push itself: at most one run of this track, none while a pull request of the lane waits for a machine; an older run whose code has changed since is cancelled first (`tblk3.sh cancel`).",
+    "publish says 4 (not now): for S03 resume and ask again after the review report of S04; for the others after half an hour take the local way: `tblk3.sh start <step>`, `tblk3.sh await <step>`; it runs all that GitHub runs, browser and second-factor suites too, over two hours, nothing heavy beside it. await says 5: `cancel`, then later again or the local way. A run of GitHub that is red or unfinished is never outvoted by one here on the same code. Red: no gate. A fresh agent of the kind of that step's review gets the failures, repairs the cause and adds it to the review report (ab.mjs is not asked; the step stays in review), then publish with the same carrier, await, gate. A red belongs to all steps the run holds until its cause is found. A red test the track cannot have touched: its failed jobs once more (`gh api -X POST repos/Abdes77/System_infra/actions/runs/<id>/rerun-failed-jobs`), and a line in autobuild/FINDINGS.md without the steps of any security fault. 7 from publish: `late` refuses, see above. When publish merged main it measured main's first load anew by itself (`tblk3.sh main-shell`, autobuild/steps/tblk3-main-shell); after a merge by hand the orchestrator gives that command, under a pause. After TBLK3S12: `git worktree remove --force /home/user/tblk3-verify` if it is there.",
+    "`[skip ci]` in commit_trailer keeps every push of ab.mjs from starting a run; only the last commit of `publish` has none (it adds a line to autobuild/handoff/TBLK3/RUNS.md, so there is never an empty commit). GitHub reads the last commit of a push: the commits of the closing (archive, merge of main) are written without `[skip ci]` and get their run.",
+    "Time. typecheck, lint and check have run at the same time since this plan (`tblk3.sh static`): 250 s instead of 436 s one after another, measured here on 31 December 2026, both without a cache. The tests run alone after them (the ten packages and three apps of a screen step: 17,379 cases in 843 s, all green on this commit), with the three workers vitest.config.ts gives: TBLK1 saw 148 of 8,820 cases run out of time beside a second lane. The browser suites, bundle:report, the kpi commands that measure time and the whole verify run alone (ports, erp_e2e, apps/client/dist, timing). `tests` counts a green whole run of exactly the same code, docs included, as its run, because every one of its tests is in it. Whole runs go on GitHub beside the next step where the order allows it. A gate runs its checks itself every time; only the whole run on exactly the same code counts in their place. Tried and left: the tests beside anything else, because cases near their 5 s limit then fail. The acceptance does not run the browser suite a second time here: it is in the whole run on the same code.",
+    "Models (autobuild/COORDINATION.md section 13; the order of this planning wins over the line of the spec, of design section 5 and of docs/design/part-60-review.md note 5 that all of TBLK3 is reviewed on Opus): an action that runs an operation for a user is a matter of permissions, so the reviews on Fable at high are those of TBLK3S02a (who is told of an operation, whose page it is, the two stops of a preview), S02b (the run: the way from a press to the call, in whose name it is sent), S04 (the question, review M2), S09 (operations, matrix, attack cases: no new right), S08 (the guard on drafts, the only place where the server holds blocks.general for this action) and S10 (the last change to run, question and key before main). Opus at high: S01 (a form with frozen clauses, no right in it), S03 (a form), S05 (a secret and an address: no right is decided, and S10's Fable review reads the address check again), S06 (`can` is comfort; the procedure decides), S07, S11, S13. A change after the end of S10 to a file that decides about a run, the two ends of the preview stops and the form among them, is read on Fable: `tblk3.sh late` compares those files and looks for `FABLE:` lines, before publish (after a merge of main again), in the gate of S11 and of a repair step, and in that of S12. Builds: Sonnet at medium for S03 and S07 (one package, written spec, tests named), S12 and S13; Opus at high for the rest. No build step on Fable, never `max`.",
+    "Fable usage was 0 % when this was planned. At 70 % or more of the week the review runs on Opus at high and gets its line in autobuild/FABLE_OWED.md (track, step, what Fable was to do, commits). S12 has no review; the reviewer of S13 compares its table with docs/acceptance/suites.json and autobuild/kpi.json. Every reviewer is a fresh agent that did not see the work; S10 is built by one too.",
+    "Deviations from the outline of the spec. (1) S02 is cut in two: names, whose page, preview and guard (S02a), then the run (S02b); together they owned twenty files. S05 comes after S09, which needs none of it, and TBLK3S08 (the key) after S09 and S07: it changes packages/server and so needs a whole run, which falls due there; the breaking of S10 then has it. Decided by the chain session on 31 December: it makes one call of its own finder in config-edit-rules.ts whatever TBLK4 has landed, and its brief lists every way a configuration is written. (2) TBLK3S09 comes before S07: the builder then has real operations to offer, and the whole runs fall on third steps. (3) S04 built on opus, high (the outline: sonnet, medium): it crosses runtime, registry, catalogue and blocks and is the wall of review M2. S03 and S07 on sonnet, medium (the outline: opus, high) and S11 on opus, high (the outline: medium), both by section 13. S13 reviewed on opus, high (the outline: sonnet). (4) The documents come after the acceptance, as the spec and autobuild/CHAIN.md say (the one warning of `validate`). (5) docs/ARCHITECTURE.md is written in S11 and not in S13, so that the integration reads the code against it.",
+    "What the code says otherwise than the spec and the design. `featureIssue` refuses no block whose key is off, it looks at no block: the refusal of the action has the form of the other keys (`feature_off` at `ops.<n>`, the key as message). The server never refuses to run an operation because blocks.general is off (2 D3, D12); nothing of this track says so. `RuntimeShared` has no `preview`: S02a adds it, set by the builder's Preview, and the preview client refuses operations as a second stop. `ModulesAccess` is given by nobody yet: S02a gives it from a provider of its own. `refresh` can name only views that exist, and `members.*` views come with TBLK2: it starts empty. `members.*` procedures have neither commandId nor version: no *Try again* for them. An operand holds no list: one value becomes a list of one. The registry does not say which member of an answer is the secret or the address: `resultAt` (S05). `useNames` cannot tell loading from missing, so the question reads the names itself. A question about an id cannot name the member without a row: the arg says `names` (S04). `can` as the design words it (false without a bound action) would take away unbound buttons of today: only names of `eventsOf` are judged so (S06). `openablePages` and the check of `setVariable` must look inside `then`. A shared link leaves the action out. The first load is 342 kB of 350: names, run, form and question are files of their own.",
+    "Without TBLK2 (views): `confirm.preview` says that a preview cannot be shown and the question is asked; the name of a row comes from the people lookup, the roles or the id; `refresh` rereads records only; `view`, `useRows`, `useOne` answer `unavailable`. Without TBLK4: `RuntimeShared.ours` and the key are read at the open page a press or a block stands in (TBLK4S06 gives both to the tree of its StandardPage, TBLK4S07 gives neither to a company's version), through one function that compiles without the member, so no page is ours and every operation that is not `quiet` is asked first; `settings` gives null. Nothing is copied from their branches (claude/final-build-tblk2-f, claude/final-build-tblk4).",
+    "Shared files, step by step (existing files another track may change too; each edit as small as it can be). S01: packages/config/{package.json,src/index.ts}, .dependency-cruiser.cjs, pnpm-lock.yaml, tools/contract-frozen.json, docs/contracts/configuration.md, packages/builder/src/forms/ActionEditor.tsx. S02a: packages/runtime/src/{AppRuntime.tsx,render/context.tsx (TBLK4: `ours`),render/OpenPageProvider.tsx}, packages/runtime/package.json (TBLK2 and TBLK4 add the same dependency), packages/runtime/test/modules/cost.test.tsx (TBLK2, TBLK4), packages/builder/src/{preview/Preview.tsx,views-editor/ViewPreview.tsx}, apps/client/src/api.ts (the arguments of the two calls of `withCall`: the stop of a preview, and whose call it is, order 1299; TBLK4S02b writes three events and a listener there, TUI01 too), apps/client/src/module-call.ts (nobody else; TBLK2S11 reads it, and TBLK4's kind `settings` goes through it unchanged). S02b: packages/runtime/src/{actions.ts,render/reach.ts}, packages/module-registry/src/operation.ts (a comment), packages/i18n/test/i18n.test.ts and the catalog en.json and ar-XB.json (the namespace `modules`, which TBLK4 opens too: this track's keys are run, form, question, secret, members). S03: packages/runtime/src/render/ModalHost.tsx, the catalog. S04: packages/blocks/src/modules.ts (one member; TBLK2 and TBLK4 fill other types there), packages/module-registry/src/{check,catalogue}.ts, tools/modules/catalogue.ts (TBLK4: kind `settings`), the catalog. S05: packages/module-registry/src/{operation,catalogue}.ts, tools/modules/catalogue.ts, packages/ui/package.json with a new file (`downloadBlob`), packages/runtime/src/print/{printPage,index}.ts, packages/blocks/src/blocks/list/CsvTools.tsx, the catalog. S06: packages/blocks/src/{contract.ts (TBLK2: `DataNeed`),Boundary.tsx,index.ts}, packages/blocks/test/contract/define.test.ts (TBLK2 too), tools/contract-frozen.json, packages/runtime/src/render/BlockTree.tsx, the catalog. S09: packages/module-registry/src/modules/{index.ts,members.ts} and catalogue.json (TBLK2 registers the views of the same module: one call of `defineModuleParts`, then `pnpm modules:catalogue`), the catalog, autobuild/kpi.json, docs/KPI_LOG.md. S07: packages/builder/src/{forms/context.tsx,forms/index.ts,page-editor/BlockPanel.tsx,page-editor/lookups.ts,puck/config.tsx} and package.json (TBLK4S10: pickers), the catalog, pnpm-lock.yaml. S08: packages/server/src/config-edit-rules.ts (one rule; TBLK4S07b puts its call for the blocks beside it, TUI02 has written there). S11: tools/seed/gallery.mjs and gallery.test.ts (TBLK4 needs `blocks.general` there too), e2e/README.md, docs/ARCHITECTURE.md. S12: docs/acceptance/suites.json, autobuild/kpi.json. S13: docs/HOWTO.md, docs/BLOCKS.md, docs/BUILD_REPORT.md. Every step: docs/DECISIONS.md, new lines at the end. Never touched: packages/runtime/src/data/RuntimeDataProvider.tsx, packages/runtime/src/data/keys.ts, packages/runtime/src/data/modules.ts, packages/runtime/src/render/PageView.tsx, packages/blocks/src/standard.ts, packages/server/src/general-blocks.ts, packages/server/src/ai/block-catalogue.json.",
+    "At the merge with TBLK2 or TBLK4: `OperationsProvider` takes the members of the `modules` it finds and adds `operation` and `run`; TBLK2's function that reads views again goes into it; `refresh` of the four operations gets `members.all`, `members.invitations` and `members.seats`; `pnpm modules:catalogue`; both sides' cases stay in define.test.ts, then `pnpm contract:record` and its merge line.",
+    "After TBLK3S09 has closed, its run green: tell the chain session whether TBLK5 and TBLK6 can start with `--early` on that reviewed head, and give the commit. They can use by then: the action and its check (S01), names, rights, `ours`, the guard and the run with `useOperation` (S02a, S02b), `OperationForm` (S03), the question with `names` (S04), `BlockAction`, `ActionBar`, `eventsOf` and `can` (S06), the four operations and the cases of the matrix (S09). Later comes: every result but `none`, so also the row for `then`, `resultAt` and the one download (S05; TBLK6's form with `saved` and the answer's row waits for it), the choice in the builder and the one event list (S07), the refusal of a draft (S08), and what S10 and S11 repair. Say too what they need of others: TBLK2 for views, TIP14 for TBLK5.",
+    "Frozen clauses: S01 (docs/contracts/configuration.md 2.7 and 4.3, packages/config/test/contract/format.test.ts and resolve.test.ts) and S06 (packages/blocks/test/contract/define.test.ts and boundary.test.tsx). Each step runs `pnpm contract:record`, writes its lines into docs/DECISIONS.md, and its reviewer lists each file by full path; `frozen.mjs --reviewed` runs in S11, S12 and on GitHub. .dependency-cruiser.cjs gets one line: packages/config may import `@erp/module-registry/names` and nothing else of it (report TBLK1S08).",
+    "Defaults taken, each written into docs/DECISIONS.md by the step that builds it. Those of the spec: `then` is one action; a second press is ignored without a message; `Enter` never reaches a danger button first. Of this plan: an action is held by node, event and operation, so its args may change with the key off; publishing, rolling back and templates do not ask the key (as records.formulas and TBLK4's rule); at most 40 args and 40 asked names; an asked arg may have a starting value; nothing runs in a preview, with \"Live actions\" too; an undeclared arg ends the run; an outcome nobody knows is also a 5xx or a page of HTML; *Try again* only with a commandId or a version, else the person is told to look first; `then` reads the answer's row and never the event; the question lists every arg that is sent, each cut at 200 characters; beside a person's name stands the address or the id; a name comes only from the value that is sent, never from the event or the page; a block's own `run` is judged by the page it stands in, outside a page nothing is ours; `can` is false for an unbound name of `eventsOf` and true for an unbound fixed event; an operation of a plan the workspace has not may be chosen in the builder; the secret in the browser suite comes from a stand-in answer, since no operation of today has one.",
+    "Shell: the main this branch stands on (2efc83bb8f) has 342.59 kB, built here; the figure and its commit stand in autobuild/steps/tblk3-main-shell, and `tblk3.sh shell` refuses a figure of another main.",
+    "Order of commands when something fails, tried against autobuild/ab.mjs in a scratch run on 31 December 2026. `max_attempts` is 2, so no build climbs above its tier; `fable` stays in `models` for the reviews. BUILD: (a) S03 and S07, on Sonnet: `ab.mjs pause` before the gate of the first attempt; passed: `resume`, `next`; failed: set this step's `model` to opus and `effort` to high in plan.json (the second attempt takes it from there; `replan` is refused while a step is in progress, and is not needed), then `resume`, `next`. (b) Any step whose second attempt failed is in rescue: `replan` with new ids and corrected briefs, or `block`. (c) After `STATUS: BLOCKED`: `replan` or `block`. **Never `ab.mjs retry`: it builds on Fable.** S12 with a fault in the code: `replan` with a repair step TBLK3S11r before it (and S12 depending on it), reviewed on Opus at high like S11; its own checks hold, besides those that prove the repair, `tblk3.sh late`, `tblk3.sh whole TBLK3S11r`, `static` and `tests`. After its review: `late`, and the reading on Fable it asks for (autobuild/reports/TBLK3S11r.fable.review.md), `publish TBLK3S11r`, `await TBLK3S11r`, the gate. S12, S13 and `accepted` then count that run: they take the newest run of exactly the code as it is, whoever carried it, and never an older one. The same holds for any step that `replan` puts in the place of a carrier: every step of plan.json with a review may carry a run, under its own id.",
+    "REVIEW: ab.mjs knows three tries, whatever `max_attempts` says; it prints the third for the strongest model, and a third red gate closes the step as `dropped`, commits and issues the next. So: try 1 as printed. Before the gate of try 2 `ab.mjs pause`. Passed: `resume`, `next`. Failed: ab.mjs has taken the uncommitted changes of the review out (patch in autobuild/failed/) and stands at try 3; **`replan` is refused there** (a step in review is in progress), so the plan cannot be changed at this place. Instead: `resume`, `next`, and start the agent it prints on the model and effort of the step's review in plan.json (opus where that says opus), not on the printed one: ab.mjs does not look at which was used. When it has reported: `tblk3.sh checks <step>` runs every check of the gate. Red: no gate; another fresh agent of the same kind repairs, by hand, and `checks` again, until green or until the step is seen to be cut wrongly. Green: `ab.mjs pause`, gate, `resume`, `next`. A gate of a third try is therefore never given on red, and no step closes as `dropped`. Should it happen all the same: the run is paused, nothing is issued, `replan` then works (no step is in progress): add a step <id>r whose review reads the whole step again, let every later step depend on it, `resume`. When a step is cut wrongly while in review: the same way, with that new step.",
+    "Security: the repository is public. No brief, report, commit, finding or pull request describes how a fault that main still has can be used; it goes to the orchestrator in the agent's last message and from there to the owner's conversation.",
+    "Closing (autobuild/CHAIN.md, step 6; CHAIN_C.md, difference 9): `Deploy: nothing` (no migration, no variable, no start-up check). `git fetch origin main`, merge, `pnpm install`, `pnpm contract:record`, `node tools/checks/blocks-first.mjs`, `node tools/checks/module-catalogue.mjs`, `tblk3.sh late <the commit before the merge>`: what the merge brought into the files that decide about a run is read on Fable; the whole run on the head that lands. The clone holds the whole history; a new container first runs `git fetch --unshallow origin`."
+  ],
+  "requirements": {
+    "Q60.40": "The action runOperation in the type, the schema, the references and the resolver; format stays 2; documents of today parse to the same bytes; an unknown operation is valid and only says 'not available'",
+    "Q60.41": "ModulesAccess.run does the nine things of design 4.3 in order; one commandId per press, reused by Try again; never kept for later; nothing runs in a preview or an AnswerScreen",
+    "Q60.42": "OperationForm draws args with SettingField, puts a refusal at its field, keeps what was typed; a dialog, on a phone the whole screen",
+    "Q60.43": "Asking first: confirm with title, text, tone, typed and preview; on a page that is not ours every operation that is not quiet is asked first, in the operation's own words",
+    "Q60.44": "What comes back: none, secret, redirect, file, row",
+    "Q60.45": "BlockAction, ActionBar, eventsOf, can; a button without a bound action or whose operation the person may not run is not drawn",
+    "Q60.46": "The builder offers operations, binds each arg, shows what is missing and what the plan does not hold; the event list shows eventsOf",
+    "Q60.47": "While blocks.general is off a draft with runOperation is refused and a page that has it draws no button",
+    "Q60.48": "First operations members.invite, members.setRoles, members.remove, members.revokeInvitation",
+    "Q60.49": "No new right: every operation of the catalogue, for every kind of person, answers as its procedure called by hand"
+  },
+  "kpis": [
+    {
+      "id": "KB5",
+      "name": "Once only",
+      "target": "1 effect in 500 random runs per kind of operation: double press, lost answer, two tabs, Try again",
+      "how": "pnpm test packages/runtime/test/modules/run.test.ts",
+      "step": "TBLK3S02b"
+    },
+    {
+      "id": "KB3",
+      "name": "Isolation and permissions",
+      "target": "0 leaks; 100 % of the matrix",
+      "how": "pnpm kpi:k1 --gate, pnpm kpi:k2 --gate",
+      "step": "TBLK3S12"
+    },
+    {
+      "id": "TBLK3-OLD",
+      "name": "Old documents",
+      "target": "every fixture of packages/config parses to the same bytes",
+      "how": "pnpm test packages/config",
+      "step": "TBLK3S01"
+    },
+    {
+      "id": "KB4",
+      "name": "Cost to a page of today",
+      "target": "first load at most 2 kB over that of the main it is merged with and never over 350 kB; no request more",
+      "how": "tblk3.sh shell; pnpm kpi:k6 --gate; packages/runtime/test/modules/cost.test.tsx",
+      "step": "TBLK3S12"
+    },
+    {
+      "id": "TBLK3-E2E",
+      "name": "Room in the browser suite",
+      "target": "at most 25 s",
+      "how": "tblk3.sh browser",
+      "step": "TBLK3S11"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The action and its run"
+    },
+    {
+      "id": "M2",
+      "title": "What it asks"
+    },
+    {
+      "id": "M3",
+      "title": "Buttons and first operations"
+    },
+    {
+      "id": "M4",
+      "title": "What comes back, the builder, the key"
+    },
+    {
+      "id": "M5",
+      "title": "Break it, together, acceptance, documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TBLK3S01",
+      "title": "The action in the configuration",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A frozen contract and a type that four packages and both servers read; across packages (COORDINATION section 13).",
+      "depends_on": [],
+      "covers": [
+        "Q60.40"
+      ],
+      "checks": [
+        {
+          "cmd": "for w in 'Old documents:'; do grep -q \"^$w\" autobuild/reports/TBLK3S01.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs && for f in docs/contracts/configuration.md packages/config/test/contract/format.test.ts packages/config/test/contract/resolve.test.ts; do grep -E '^- CONTRACT ' docs/DECISIONS.md | grep -F \"$f\" | grep -qF 'autobuild/reports/TBLK3S01.review.md' || { echo \"docs/DECISIONS.md lacks the record line of $f\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh whole TBLK3S01",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh static",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh tests packages/config packages/api-contract packages/api-contract-admin packages/print packages/site packages/ui packages/blocks packages/blocks-staff packages/runtime packages/builder apps/admin apps/client packages/server/test/procedures packages/server/test/permissions",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh shell",
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk3.sh",
+        "autobuild/steps/tblk3-main-shell"
+      ]
+    },
+    {
+      "id": "TBLK3S02a",
+      "title": "Which operations there are, and where nothing runs",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Across runtime, builder and client (section 13): who is told of an operation, whose page it is, and the two stops of a preview, which decide whether anything runs.",
+      "depends_on": [
+        "TBLK3S01"
+      ],
+      "covers": [
+        "Q60.41"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh static",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh tests packages/runtime packages/i18n packages/blocks packages/blocks-staff packages/builder packages/site packages/ui apps/admin apps/client apps/workspace packages/formula/test/messages.test.ts tools/bundle tools/checks/test/neutral-words.test.ts",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh shell",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/blocks-actions.spec.ts e2e/builder-preview.spec.ts",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk3.sh",
+        "autobuild/steps/tblk3-main-shell"
+      ]
+    },
+    {
+      "id": "TBLK3S02b",
+      "title": "The run",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Concurrency, outcomes nobody knows and the order of nine refusals; 500 random runs per kind prove once-only.",
+      "depends_on": [
+        "TBLK3S02a"
+      ],
+      "covers": [
+        "Q60.41"
+      ],
+      "checks": [
+        {
+          "cmd": "for w in 'KB5:'; do grep -q \"^$w\" autobuild/reports/TBLK3S02b.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "test -s packages/builder/test/preview/preview.test.tsx",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh static",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh tests packages/runtime packages/i18n packages/blocks packages/blocks-staff packages/builder packages/site packages/ui apps/admin apps/client apps/workspace packages/formula/test/messages.test.ts tools/bundle tools/checks/test/neutral-words.test.ts",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh shell",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/blocks-actions.spec.ts e2e/modal.spec.ts",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk3.sh",
+        "autobuild/steps/tblk3-main-shell"
+      ]
+    },
+    {
+      "id": "TBLK3S03",
+      "title": "The small form",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A written spec in one package with its tests named; the field part exists and is not touched, and an opus review and the Fable reading of TBLK3S10 stand behind it.",
+      "depends_on": [
+        "TBLK3S02b"
+      ],
+      "covers": [
+        "Q60.42"
+      ],
+      "checks": [
+        {
+          "cmd": "for w in 'NOT FROM BLOCKS: none'; do grep -q \"^$w\" autobuild/reports/TBLK3S03.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh static",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh tests packages/runtime packages/i18n packages/blocks packages/blocks-staff packages/builder packages/site packages/ui apps/admin apps/client apps/workspace packages/formula/test/messages.test.ts tools/bundle tools/checks/test/neutral-words.test.ts",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh shell",
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk3.sh",
+        "autobuild/steps/tblk3-main-shell"
+      ]
+    },
+    {
+      "id": "TBLK3S04",
+      "title": "Asking first",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The wall against a button that hides what it runs (review M2): what it names must come from what is sent and never from the page; across runtime, registry, catalogue and blocks, so opus and not the sonnet of the spec's outline.",
+      "depends_on": [
+        "TBLK3S03"
+      ],
+      "covers": [
+        "Q60.43"
+      ],
+      "checks": [
+        {
+          "cmd": "for w in 'NOT FROM BLOCKS: none'; do grep -q \"^$w\" autobuild/reports/TBLK3S04.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "test -s packages/runtime/test/modules/confirm.test.tsx && node tools/checks/module-catalogue.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh whole TBLK3S03",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh static",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh tests packages/runtime packages/i18n packages/blocks packages/blocks-staff packages/builder packages/site packages/ui apps/admin apps/client apps/workspace packages/formula/test/messages.test.ts tools/bundle tools/checks/test/neutral-words.test.ts packages/module-registry packages/config packages/api-contract-admin tools/modules",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh shell",
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk3.sh",
+        "autobuild/steps/tblk3-main-shell"
+      ]
+    },
+    {
+      "id": "TBLK3S06",
+      "title": "Buttons a block offers",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two members of the frozen block contract that three later blocks build on, and no button of today may move.",
+      "depends_on": [
+        "TBLK3S02b"
+      ],
+      "covers": [
+        "Q60.45",
+        "Q60.47"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/checks/frozen.mjs && for f in packages/blocks/test/contract/define.test.ts packages/blocks/test/contract/boundary.test.tsx; do grep -E '^- CONTRACT ' docs/DECISIONS.md | grep -F \"$f\" | grep -qF 'autobuild/reports/TBLK3S06.review.md' || { echo \"docs/DECISIONS.md lacks the record line of $f\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh static",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh tests packages/runtime packages/i18n packages/blocks packages/blocks-staff packages/builder packages/site packages/ui apps/admin apps/client apps/workspace packages/formula/test/messages.test.ts tools/bundle tools/checks/test/neutral-words.test.ts",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh shell",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/blocks-actions.spec.ts",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk3.sh",
+        "autobuild/steps/tblk3-main-shell"
+      ]
+    },
+    {
+      "id": "TBLK3S09",
+      "title": "First operations, and no new right",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The proof that an operation gives nobody more than its procedure, for every kind of person, written so that later tracks add a line; across registry, server and permission suites.",
+      "depends_on": [
+        "TBLK3S04",
+        "TBLK3S06"
+      ],
+      "covers": [
+        "Q60.48",
+        "Q60.49"
+      ],
+      "checks": [
+        {
+          "cmd": "for w in 'Matrix:' 'K1 suite:' 'K2 suite:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TBLK3S09.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=packages/module-registry/src/catalogue.json; node tools/checks/module-catalogue.mjs && a=$(sha256sum < $f) && pnpm modules:catalogue && test \"$a\" = \"$(sha256sum < $f)\" && node -e \"const n=require('./packages/module-registry/src/catalogue.json').map((e)=>e.name);for(const w of ['members.invite','members.setRoles','members.remove','members.revokeInvitation'])if(!n.includes(w)){console.error('the catalogue lacks '+w);process.exit(1)}\"",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh whole TBLK3S09",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh static",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh tests packages/module-registry packages/config packages/api-contract-admin packages/runtime packages/builder packages/i18n packages/blocks packages/blocks-staff packages/site packages/ui packages/permissions apps/admin apps/client apps/workspace tools/modules packages/formula/test/messages.test.ts tools/bundle tools/checks/test/neutral-words.test.ts",
+          "timeout_s": 3000
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk3.sh",
+        "autobuild/steps/tblk3-main-shell"
+      ]
+    },
+    {
+      "id": "TBLK3S05",
+      "title": "What comes back",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A secret that may leave no trace and an address that must be judged letter for letter; across runtime, registry, ui and blocks.",
+      "depends_on": [
+        "TBLK3S04"
+      ],
+      "covers": [
+        "Q60.44"
+      ],
+      "checks": [
+        {
+          "cmd": "for w in 'NOT FROM BLOCKS: none'; do grep -q \"^$w\" autobuild/reports/TBLK3S05.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "test -s packages/runtime/test/modules/results.test.tsx && node tools/checks/module-catalogue.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh static",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh tests packages/runtime packages/i18n packages/blocks packages/blocks-staff packages/builder packages/site packages/ui apps/admin apps/client apps/workspace packages/formula/test/messages.test.ts tools/bundle tools/checks/test/neutral-words.test.ts packages/module-registry packages/config packages/api-contract-admin tools/modules",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh shell",
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk3.sh",
+        "autobuild/steps/tblk3-main-shell"
+      ]
+    },
+    {
+      "id": "TBLK3S07",
+      "title": "In the builder",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A written spec in one package with every state and test named; stored pages are held byte for byte by tests, and an opus review stands behind it.",
+      "depends_on": [
+        "TBLK3S05",
+        "TBLK3S06",
+        "TBLK3S09"
+      ],
+      "covers": [
+        "Q60.46"
+      ],
+      "checks": [
+        {
+          "cmd": "! grep -nE 'def\\.events' packages/builder/src/puck/config.tsx packages/builder/src/page-editor/BlockPanel.tsx",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh static",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh tests packages/builder packages/i18n packages/blocks packages/blocks-staff packages/runtime packages/site packages/ui apps/admin apps/client apps/workspace packages/formula/test/messages.test.ts tools/bundle tools/checks/test/neutral-words.test.ts",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh shell",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/builder-page.spec.ts",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk3.sh",
+        "autobuild/steps/tblk3-main-shell"
+      ]
+    },
+    {
+      "id": "TBLK3S08",
+      "title": "The key: which draft may gain the action",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A guard on drafts beside rules an earlier track had to repair twice, and a full list of the ways a configuration is written, in two servers.",
+      "depends_on": [
+        "TBLK3S01",
+        "TBLK3S06"
+      ],
+      "covers": [
+        "Q60.47"
+      ],
+      "checks": [
+        {
+          "cmd": "for w in 'Ways:' 'Choice:'; do grep -q \"^$w\" autobuild/reports/TBLK3S08.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -qE '^export function newOperationActions\\(' packages/server/src/operation-actions.ts && grep -q 'newOperationActions' packages/server/src/config-edit-rules.ts && test -s packages/server/test/procedures/builder-operations.test.ts && grep -qi 'counts as held' docs/HOWTO.md || { echo 'the finder, its one call, its test or its line in docs/HOWTO.md (counts as held) is missing'; exit 1; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh whole TBLK3S08",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh static",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh tests packages/server/test/procedures packages/server/test/ai packages/server/test/permissions packages/server-admin/test/overrides packages/server-admin/test/templates packages/server-admin/test/views",
+          "timeout_s": 3600
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk3.sh",
+        "autobuild/steps/tblk3-main-shell"
+      ]
+    },
+    {
+      "id": "TBLK3S10",
+      "title": "Break it",
+      "milestone": "M5",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding what is missing is judgment, by an agent that did not see the work; every find becomes a case.",
+      "depends_on": [
+        "TBLK3S05",
+        "TBLK3S07",
+        "TBLK3S08",
+        "TBLK3S09"
+      ],
+      "covers": [
+        "Q60.40",
+        "Q60.41",
+        "Q60.42",
+        "Q60.43",
+        "Q60.44",
+        "Q60.45",
+        "Q60.46",
+        "Q60.47",
+        "Q60.48",
+        "Q60.49"
+      ],
+      "checks": [
+        {
+          "cmd": "for w in 'Tried:' 'Found:'; do grep -q \"^$w\" autobuild/reports/TBLK3S10.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "test -s packages/runtime/test/modules/break.test.tsx",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh reach",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh static",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh tests packages/config packages/api-contract packages/module-registry packages/api-contract-admin packages/print packages/i18n packages/ui packages/blocks packages/blocks-staff packages/runtime packages/builder packages/site apps/admin apps/client apps/workspace tools/modules packages/formula/test/messages.test.ts tools/bundle tools/checks/test/neutral-words.test.ts packages/permissions/test/matrix packages/server/test/procedures packages/server/test/permissions packages/server/test/isolation/part-60-operations.test.ts",
+          "timeout_s": 3000
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh shell",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/blocks-actions.spec.ts",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk3.sh",
+        "autobuild/steps/tblk3-main-shell"
+      ]
+    },
+    {
+      "id": "TBLK3S11",
+      "title": "Everything together, in a real browser",
+      "milestone": "M5",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "May repair any file of the track, in seven packages (section 13: across packages), and its suite has 25 seconds.",
+      "depends_on": [
+        "TBLK3S10"
+      ],
+      "covers": [
+        "Q60.40",
+        "Q60.41",
+        "Q60.42",
+        "Q60.43",
+        "Q60.44",
+        "Q60.45",
+        "Q60.46",
+        "Q60.47",
+        "Q60.48",
+        "Q60.49"
+      ],
+      "checks": [
+        {
+          "cmd": "for w in 'Seam:' 'Browser seconds:' 'Shell:' 'Plan changes needed:'; do grep -q \"^$w\" autobuild/reports/TBLK3S11.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh late",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed && test \"$(grep -cxF '## Blocks first: the action that runs an operation (track TBLK3)' docs/ARCHITECTURE.md)\" = 1",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh whole TBLK3S11",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh static",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh tests packages/config packages/api-contract packages/module-registry packages/api-contract-admin packages/print packages/i18n packages/ui packages/blocks packages/blocks-staff packages/runtime packages/builder packages/site apps/admin apps/client apps/workspace packages/formula/test/messages.test.ts tools/bundle tools/modules tools/seed tools/checks",
+          "timeout_s": 3000
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh shell",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh browser",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/blocks-actions.spec.ts e2e/modal.spec.ts e2e/builder-page.spec.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:a11y",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk3.sh",
+        "autobuild/steps/tblk3-main-shell"
+      ]
+    },
+    {
+      "id": "TBLK3S12",
+      "title": "Acceptance",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs named commands to their ends and copies readings; the gate reads what the runs wrote and compares the code with a fingerprint, so nothing rests on the report.",
+      "depends_on": [
+        "TBLK3S11"
+      ],
+      "covers": [
+        "Q60.40",
+        "Q60.41",
+        "Q60.42",
+        "Q60.43",
+        "Q60.44",
+        "Q60.45",
+        "Q60.46",
+        "Q60.47",
+        "Q60.48",
+        "Q60.49"
+      ],
+      "checks": [
+        {
+          "cmd": "for w in 'KB3:' 'KB4:' 'KB5:' 'Deploy: nothing' 'Deleted files:' 'Not verified:'; do grep -q \"^$w\" autobuild/reports/TBLK3S12.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "test -z \"$(git status --porcelain -- packages apps tools e2e templates package.json pnpm-lock.yaml)\" || { git status --short -- packages apps tools e2e templates; echo 'this step changes no code'; exit 1; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh late",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh whole TBLK3S11",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh ran kb5",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/checks/blocks-first.mjs --count --blocks",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh shell",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh accepted",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk3.sh",
+        "autobuild/steps/tblk3-main-shell"
+      ]
+    },
+    {
+      "id": "TBLK3S13",
+      "title": "Documents",
+      "milestone": "M5",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writes down what is built from exact names; a check finds the titles, and a second agent follows the recipe.",
+      "depends_on": [
+        "TBLK3S12"
+      ],
+      "covers": [
+        "Q60.40",
+        "Q60.41",
+        "Q60.42",
+        "Q60.43",
+        "Q60.44",
+        "Q60.45",
+        "Q60.46",
+        "Q60.47",
+        "Q60.48",
+        "Q60.49"
+      ],
+      "checks": [
+        {
+          "cmd": "test \"$(grep -cxF \"## Let a button run a module's operation\" docs/HOWTO.md)\" = 1 && test \"$(grep -cxF '## Final build, track TBLK3' docs/BUILD_REPORT.md)\" = 1 && grep -q 'eventsOf' docs/BLOCKS.md || { echo 'a section is missing or stands twice'; exit 1; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "b=$(git log -1 --format=%H --grep='^TBLK3S13: '); git diff --numstat \"${b:-HEAD}${b:+^}\" -- docs/DECISIONS.md docs/BUILD_REPORT.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "for w in 'Tried:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TBLK3S13.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "r=autobuild/reports/TBLK3S13.review.md; if [ -e \"$r\" ]; then grep -q '^Acceptance compared:' \"$r\" || { echo 'the review did not compare the acceptance with its records'; exit 1; }; fi",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk3.sh whole TBLK3S11",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk3.sh",
+        "autobuild/steps/tblk3-main-shell"
+      ]
+    }
+  ]
+}
