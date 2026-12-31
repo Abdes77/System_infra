@@ -112,14 +112,14 @@ const fieldComes = {
         if (parts) parts.innerHTML = '<input type="search">';
       }, ms);
     }, ms),
-  'timer and five frames': (page: Page, ms: number) =>
+  'timer and three frames': (page: Page, ms: number) =>
     page.evaluate((ms) => {
       const show = (frames: number): void => {
         if (frames > 0) return void requestAnimationFrame(() => show(frames - 1));
         const parts = document.getElementById('parts');
         if (parts) parts.innerHTML = '<input type="search">';
       };
-      setTimeout(() => show(5), ms - 80);
+      setTimeout(() => show(3), ms - 50);
     }, ms),
   request: (page: Page, ms: number) => fieldIsAsked(page, 0, ms),
   'request that a timer sends': (page: Page, ms: number) => fieldIsAsked(page, 150, ms - 150),
@@ -143,7 +143,7 @@ async function fieldIsAsked(page: Page, after: number, ms: number): Promise<void
   }, after);
 }
 
-const WAYS = ['timer', 'timer and five frames', 'request', 'request that a timer sends'] as const;
+const WAYS = ['timer', 'timer and three frames', 'request', 'request that a timer sends'] as const;
 for (const by of WAYS) {
   for (const watched of [false, true]) {
     test(`what comes without any sign within half a second is seen too: by a ${by}, ${watched ? 'on a page watched from its start' : 'on a new page'}`, async ({

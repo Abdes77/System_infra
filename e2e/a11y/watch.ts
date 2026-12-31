@@ -29,9 +29,7 @@ function note(whole: boolean): void {
   const ask = window.fetch;
   window.fetch = (...args) => {
     stir();
-    const answer = ask(...args);
-    answer.then(stir, stir);
-    return answer;
+    return ask(...args).finally(stir);
   };
   const { setTimeout: set, clearTimeout: clear } = window;
   window.setTimeout = ((run: unknown, ms?: number, ...args: unknown[]) => {
