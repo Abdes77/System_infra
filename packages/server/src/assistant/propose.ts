@@ -18,6 +18,7 @@ import { failure } from '../ai/parts.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { gateProcedure, passesGate } from '../middleware/gate.ts';
 import { inputSchemaOf } from './card.ts';
+import { ruleOf } from './rules/index.ts';
 import {
   contractProcedures,
   type OfferedAction,
@@ -43,11 +44,23 @@ export function allowedAction(ctx: TenantContext, path: string): OfferedAction |
 export const serverMade = (path: string): readonly string[] =>
   path === 'records.create' ? ['commandId', 'id'] : ['commandId'];
 
-/** The schema of the input of `path` as a model is given it: without what the server makes. */
+/** The members a proposal of `path` must hold though the contract does not ask for them (`needs`). */
+const neededOf = (path: string): Readonly<Record<string, string>> => {
+  const rule = ruleOf(path);
+  return (rule && 'needs' in rule && rule.needs) || {};
+};
+
+/**
+ * The schema of the input of `path` as a model is given it: without what the server makes, and with
+ * what a proposal needs as required.
+ */
 export function givenSchema(path: string, schema: JsonValue): JsonValue {
   if (!isMembers(schema)) return schema;
   const made = serverMade(path);
   const { properties, required } = schema;
+  const needed = isMembers(properties)
+    ? Object.keys(neededOf(path)).filter((name) => Object.hasOwn(properties, name))
+    : [];
   // The forms of an input that has more than one.
   const forms = Object.fromEntries(
     ['anyOf', 'oneOf', 'allOf'].flatMap((key) => {
@@ -63,8 +76,11 @@ export function givenSchema(path: string, schema: JsonValue): JsonValue {
         Object.entries(properties).filter(([name]) => !made.includes(name)),
       ),
     }),
-    ...(Array.isArray(required) && {
-      required: required.filter((name) => !made.includes(String(name))),
+    ...((Array.isArray(required) || needed.length > 0) && {
+      required: [
+        ...(Array.isArray(required) ? required : []).filter((n) => !made.includes(String(n))),
+        ...needed,
+      ],
     }),
   } as JsonValue;
 }
@@ -91,6 +107,17 @@ export function refusalOfMade(path: string, input: object) {
     .map((name) => ({ path: name, code: 'made_by_server' }));
   if (issues.length === 0) return undefined;
   return failure('invalid_input', 'the server makes these members itself: leave them out', issues);
+}
+
+/** The refusal of an input without a member that a proposal needs; undefined when it has them all. */
+function refusalOfMissing(path: string, input: object) {
+  const missing = Object.entries(neededOf(path)).filter(
+    ([name]) => (input as Members)[name] === undefined,
+  );
+  if (missing.length === 0) return undefined;
+  const where = missing.map(([name, from]) => `${name} is ${from}`).join('; ');
+  const issues = missing.map(([name]) => ({ path: name, code: 'required' }));
+  return failure('invalid_input', `the proposal needs more: ${where}`, issues);
 }
 
 /** The actions that are a change of another kind: one change is proposed one way, whatever the tool. */
@@ -149,6 +176,8 @@ export async function checkAction(
   if (action === null || action.rule.class === 'read') return refused(noAction());
   const made = refusalOfMade(procedure, input);
   if (made) return refused(made);
+  const missing = refusalOfMissing(procedure, input);
+  if (missing) return refused(missing);
 
   const own = ofOwnKind(procedure, input);
   if (own?.success) {

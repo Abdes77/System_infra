@@ -517,6 +517,7 @@
       "timeZone": "Time zone",
       "title": "Title",
       "toVersion": "Version",
+      "replacesVersion": "Replaces version",
       "units": "Units",
       "until": "Until",
       "url": "Web address",

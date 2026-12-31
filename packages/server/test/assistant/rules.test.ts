@@ -101,6 +101,40 @@ describe('the rows', () => {
     }
   });
 
+  // A proposal waits up to an hour: without the version the user saw, its Confirm would replace what a
+  // colleague saved meanwhile, unseen.
+  it('need every version that the contract leaves optional, or say why not', () => {
+    const WITHOUT: Readonly<Record<string, string>> = {
+      'finance.periods.lock':
+        'its card shows the day the lock stands at now, so another lock is another card',
+      'money.packs.apply':
+        'it brings the entity to the one shipped version, whatever was applied: no choice to lose',
+      'org.groupSave': 'its handler refuses a change without the version (`version_required`)',
+      'org.unitSave': 'its handler refuses a change without the version (`version_required`)',
+    };
+    const inputs = new Map(contractToJson(contract).procedures.map((p) => [p.path, p.input]));
+    const left: string[] = [];
+    const asked: string[] = [];
+    for (const [path, rule] of rules) {
+      if (rule.class !== 'write' && rule.class !== 'always') continue;
+      const { properties = {}, required = [] } = (inputs.get(path) ?? {}) as {
+        properties?: Record<string, unknown>;
+        required?: string[];
+      };
+      // No row needs what its input does not have, or what the contract asks for already.
+      for (const name of Object.keys(rule.needs ?? {})) {
+        expect(Object.keys(properties), path).toContain(name);
+        expect(required, path).not.toContain(name);
+      }
+      for (const name of Object.keys(properties)) {
+        if (!/version$|rev$/i.test(name) || required.includes(name)) continue;
+        (rule.needs?.[name] ? asked : left).push(path);
+      }
+    }
+    expect(asked).toEqual(['builder.rollback']);
+    expect(left.sort()).toEqual(Object.keys(WITHOUT));
+  });
+
   it('name only pages the client has', () => {
     const router = readFileSync('apps/client/src/router.tsx', 'utf8');
     // The pages found by file, whose address is the name of the file (`screenPath`).

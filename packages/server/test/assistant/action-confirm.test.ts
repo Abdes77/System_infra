@@ -3,6 +3,7 @@
 // the press. The workspace, the turns and the handlers are real; a handler is watched or held up, and a
 // call "dies" in a check that `commitChange` makes before it writes.
 import { ERRORS } from '@erp/api-contract';
+import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
 import { registerPreCommitCheck, TenantBusyError, TenantMovingError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
@@ -22,10 +23,11 @@ import { type ProposalRow, readProposals, reopenProposal } from '../../src/ai/pr
 import { showParts } from '../../src/ai/shown.ts';
 import { runAction } from '../../src/assistant/index.ts';
 import type { AssistantMode } from '../../src/assistant/mode.ts';
-import { inputToRun } from '../../src/assistant/propose.ts';
+import { givenSchema, inputToRun } from '../../src/assistant/propose.ts';
 import { allRules, ruleOf } from '../../src/assistant/rules/index.ts';
-import type { RunDeps } from '../../src/assistant/run.ts';
-import { storeInTurn } from '../../src/assistant/turns/proposals.ts';
+import { offeredAction, type RunDeps } from '../../src/assistant/run.ts';
+import { storeInTurn, turnProposals } from '../../src/assistant/turns/proposals.ts';
+import { lockPeriod } from '../../src/finance/periods.ts';
 import type { RequestContext, TenantContext } from '../../src/middleware/context.ts';
 import { impl, procedures } from '../../src/procedures/index.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
@@ -36,6 +38,7 @@ import { COMPANY, DEAL, NAME, objectOf, ROLE_IDS, STAGE } from '../procedures/su
 import { type AnyRouter, contextOf } from './support.ts';
 import {
   asOwner,
+  caller,
   changeRow,
   endedOf,
   hashSeen,
@@ -130,8 +133,8 @@ async function actionOf(repeat: (typeof REPEATS)[number]): Promise<ProposalActio
   return act('comments.edit', { id: commentId, body: `Edited ${newId()}` });
 }
 
-/** Stores a proposal in a new turn, whose answer is written then and which nobody works on. */
-async function proposed(action: ProposalAction): Promise<ProposalRow> {
+/** A new turn of the user. */
+async function newRun() {
   // No earlier turn takes a place of the user.
   await asOwner(
     user.tenantId,
@@ -139,14 +142,22 @@ async function proposed(action: ProposalAction): Promise<ProposalRow> {
        lease_until = case when lease_id is not null then now() - interval '1 second' end
       where tenant_id = $1`,
   );
-  const run = toolRun(await leasedTurn(user, { accessDigest: digestOf(me) }));
+  return toolRun(await leasedTurn(user, { accessDigest: digestOf(me) }));
+}
+/** The answer of the turn is written, and nobody works on it. */
+async function endRun({ held }: ReturnType<typeof toolRun>): Promise<void> {
+  const { turnId } = held.lease;
+  await endedOf(me, user, turnId);
+  await changeRow(user, turnId, `state = 'done', lease_id = null, lease_until = null`);
+}
+/** Stores a proposal in a new turn, whose answer is written then and which nobody works on. */
+async function proposed(action: ProposalAction): Promise<ProposalRow> {
+  const run = await newRun();
   const draft = { id: newId(), commandId: newId(), action };
   const { row } = await storeInTurn(me, run, { name: 'use_action', input: {} }, draft, {
     dependsOn: [],
   });
-  const { turnId } = run.held.lease;
-  await endedOf(me, user, turnId);
-  await changeRow(user, turnId, `state = 'done', lease_id = null, lease_until = null`);
+  await endRun(run);
   return row;
 }
 /** A proposal of the old chat. */
@@ -923,6 +934,100 @@ describe('the card at the press (H18)', () => {
 });
 
 // ---------- the others ----------
+
+describe('what a colleague saves between the proposal and the press', () => {
+  const versions = async (): Promise<number[]> =>
+    (await listVersions(me.db)).map(({ version }) => version);
+  let fields = 0;
+  /** The colleague publishes a version with one more field of a deal. */
+  async function publishes(): Promise<number> {
+    const { db, actor } = colleague;
+    const draft = await getDraft(db);
+    if (!draft) throw new Error('the workspace has no setup');
+    fields += 1;
+    const body = {
+      typeId: DEAL,
+      type: 'text',
+      name: { en: `More ${fields}` },
+      order: 900 + fields,
+    };
+    const { rev } = await applyDraftOps(db, actor, {
+      expectedRev: draft.rev,
+      ops: [{ op: 'add', object: { id: newId(), kind: 'field', key: `x_more_${fields}`, body } }],
+    });
+    return (await publish(db, actor, { baseVersion: draft.baseVersion, expectedRev: rev })).version;
+  }
+  /** The model asks for a roll-back, as `use_action` takes it. */
+  async function asks(input: Obj): Promise<{ answer: Obj; rows: ProposalRow[] }> {
+    const run = await newRun();
+    const answer = (await caller(me, run)('use_action', {
+      action: 'builder.rollback',
+      input,
+    })) as Obj;
+    const { turnId } = run.held.lease;
+    await endRun(run);
+    return { answer, rows: await turnProposals(me.db, me.user.id, turnId) };
+  }
+
+  it('a roll-back that does not say which version it replaces is refused, with where to get it', async () => {
+    const live = await publishes();
+    const { answer, rows } = await asks({ toVersion: live - 1 });
+    expect(answer).toEqual({
+      error: 'invalid_input',
+      message: expect.stringContaining('builder.versions'),
+      issues: [{ path: 'expectedVersion', code: 'required' }],
+    });
+    expect(rows).toEqual([]);
+    // The schema that `find_actions` gives asks for it too.
+    const schema = offeredAction('builder.rollback')?.input ?? null;
+    expect(schema).toMatchObject({ required: ['toVersion'] });
+    expect(givenSchema('builder.rollback', schema)).toMatchObject({
+      required: ['toVersion', 'expectedVersion'],
+    });
+  });
+
+  it('a version published meanwhile stays live: `conflict`, and the user is told', async () => {
+    const seen = await publishes();
+    const { rows } = await asks({ toVersion: seen - 1, expectedVersion: seen });
+    const [row] = rows as [ProposalRow];
+    expect((await shown(row)).card).toMatchObject({
+      rows: [
+        { labelKey: 'assistant:card.toVersion', value: seen - 1 },
+        { labelKey: 'assistant:card.replacesVersion', value: seen },
+      ],
+    });
+    const theirs = await publishes();
+    const before = await versions();
+    expect(before[0]).toBe(theirs);
+    expect(await press(row)).toBe('conflict');
+    expect(await versions()).toEqual(before);
+    expect(await shown(row)).toMatchObject({ state: 'failed', code: 'conflict' });
+  });
+
+  it('without one the roll-back is made', async () => {
+    const seen = await publishes();
+    const { answer, rows } = await asks({ toVersion: seen - 1, expectedVersion: seen });
+    expect(answer).toMatchObject({ proposed: true });
+    const [row] = rows as [ProposalRow];
+    expect(await press(row)).toBe('done');
+    expect(await stateOf(row)).toBe('confirmed');
+    const [newest] = await listVersions(me.db);
+    expect(newest).toMatchObject({ version: seen + 1, source: 'rollback' });
+  });
+
+  it('a lock of a period needs no version: another day it stands at is another card', async () => {
+    const at = { legalEntityId: w.a.ids.entityId as string, area: 'purchases' };
+    const row = await proposed(act('finance.periods.lock', { ...at, through: '2026-03-31' }));
+    const cardHash = await hashSeen(me, row.id);
+    const { db, actor } = colleague;
+    await lockPeriod({ db, actor }, { ...at, through: '2026-01-31' });
+    const { reached, deps } = watched(row);
+    const pressed = confirmProposal(me, row.id, { decidedBy: 'user', cardHash }, deps);
+    expect(await outcomeOf(pressed)).toBe('card_changed');
+    expect(reached.runs).toBe(0);
+    expect(await rowOf(row)).toMatchObject(OPEN);
+  });
+});
 
 describe('who and what', () => {
   it('a dismiss against a confirm at once: one wins', async () => {

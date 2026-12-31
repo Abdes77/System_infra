@@ -2197,6 +2197,10 @@ Every procedure of `packages/api-contract` has one row that says how the assista
      every record named here, so a record left out is a leak.
      A row whose procedure has a grant is `'overflow'` when it runs, whatever it says: nobody checks
      the grant again when an answer is shown again.
+   - `needs` (`write`, `always`): the members the contract takes a call without and a proposal must
+     hold, each with where a model gets it (`builder.rollback`: the version the user saw, without which
+     a Confirm replaces what a colleague published meanwhile). `rules.test.ts` asks it of every
+     optional version, or the reason why not.
    - `ids` (`write`, `always`): what each id of the input names (`{ userId: 'member' }`; a list as
      `roleIds`, a member of an item as `'units[].orgUnitId'`, everything below a member as
      `'filter.**'`). The kinds are `IdKind` of `rules/types.ts`, read with the caller's rights in
