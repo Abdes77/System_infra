@@ -1,7 +1,7 @@
 // The pictures of track TUI09 (QU09.23, TUI09S18): every name of `SHOTS` of
 // `autobuild/steps/tui09-checks.mjs` at both widths, as `<name>-desktop.jpg` and `<name>-phone.jpg`
-// beside this file. Not a test. It stands here and not under `e2e/`, where a new file would make the
-// recorded suite readings stale.
+// beside this file, and `quote-lines` with them. Not a test. It stands here and not under `e2e/`,
+// where a new file would make the recorded suite readings stale.
 //
 //   node tools/e2e/reset.mjs
 //   pnpm dev:stack --target e2e --no-seed        (in another shell)
@@ -320,6 +320,14 @@ try {
     await shot(win, 'print-progress');
     await page.keyboard.press('Escape');
     await page.unroute('**/api/rpc/print/outputGet', hang);
+
+    // Not in `SHOTS`: the lines with their amounts and their sum stand below the edge of `quote`.
+    await goto(win, 'quote_detail', item(quote.id));
+    await expect(main(page).locator('tr[data-row-id]')).toHaveCount(3);
+    await expect(slot(page, 'list-totals')).toContainText('$11,340.00');
+    await expect(slot(page, 'timeline-entry').first()).toBeVisible();
+    await slot(page, 'list-block').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await shot(win, 'quote-lines');
 
     await goto(
       win,
