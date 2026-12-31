@@ -608,9 +608,9 @@ export async function payCharge(
 /**
  * Copies a paid charge so often, each copy with its own invoice, payment and `received` row, at the
  * stand-in and in the database: hundreds of them, without a call for each. Oldest first; every copy
- * is a second younger than the one before it and was read at `syncedAt`. What went back of the charge
- * by then (its refund rows, credit notes and refunds) is copied with it, as the code under test sends
- * it: the newest charge first.
+ * is a second younger than the one before it and was read at `syncedAt`. What our own
+ * refunds sent back of the charge by then is copied with it, in the order the code under test keeps:
+ * the newest charge first. A refund of the dashboard or a dispute is not copied.
  */
 export async function copyPaid(
   { mock }: FundsRig,
@@ -648,8 +648,7 @@ export async function copyPaid(
     if (id) mine.push([refunds, [id, refunds.get(id)]]);
   }
   const backRows = [...back.ads_refunds, ...back.ads_funds];
-  // Ids of one millisecond have no order of their own.
-  const backIds = Array.from({ length: times * backRows.length }, () => newId()).sort();
+  const backIds = Array.from({ length: times * backRows.length }, () => newId());
   const copies = Array.from({ length: times }, (_, n) => {
     const id = newId();
     const ids = new Map([[chargeId, id]]);
