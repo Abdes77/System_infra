@@ -131,6 +131,11 @@ export interface RequestContext {
    */
   toModel?: boolean | undefined;
   /**
+   * Set when the assistant runs the procedure, for a handler whose answer holds records without
+   * their type (`recordView`): it tells their type and ids here, those of every row, also of none.
+   */
+  tellRecords?: ((typeId: string, ids: readonly string[]) => void) | undefined;
+  /**
    * The context with the member's access read again, for a handler that writes for so long that a
    * configuration may be published meanwhile (`records.importCsv`). Absent with `access: 'lazy'`,
    * for an API key and in a context built without a request.

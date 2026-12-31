@@ -316,6 +316,15 @@ describe('the grounds of the rows of files and inbox', () => {
     expect(groundsOf('inbox.leads.list', { items: [], nextCursor: null })).toEqual({});
   });
 
+  it('are those its handler told for the view of the leads, whose rows say no type', () => {
+    const rule = ruleOf('views.inbox.leads');
+    if (rule?.class !== 'read' || typeof rule.grounds !== 'function') throw new Error('no read');
+    expect(rule.grounds({ rows: [] }, {}, { [A]: [R1] })).toEqual({ [A]: [R1] });
+    expect(rule.grounds({ rows: [] }, {}, {})).toEqual({});
+    // A handler that told nothing left the records unknown.
+    expect(rule.grounds({ rows: [] }, {})).toBe('overflow');
+  });
+
   // Messages name their conversation without its type, a call's path and a sent message can hold
   // a record's values.
   it('are overflow where the output does not name every record', () => {

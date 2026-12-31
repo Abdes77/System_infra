@@ -30,6 +30,7 @@ import { type ErrorReporter, reportError } from '../middleware/report.ts';
 // Read inside the functions only: a procedure may call this file, which makes the import a circle.
 import { procedures } from '../procedures/index.ts';
 import { type AssistantMode, assistantMode } from './mode.ts';
+import { idsOf, mergeGrounds } from './rules/grounds.ts';
 import { type ActionClass, type ActionRule, type Grounds, ruleOf } from './rules/index.ts';
 import { visibleText } from './unseen.ts';
 
@@ -231,9 +232,13 @@ export async function runAction(
     // in the context with the access read again (`freshAccess`).
     const again = ctx.freshAccess;
     const freshAccess = again && (async () => ({ ...(await again()), toModel: true }));
-    const context = { ...ctx, toModel: true, freshAccess };
+    let told: Grounds | undefined;
+    const tellRecords = (typeId: string, ids: readonly string[]) => {
+      told = mergeGrounds(told ?? {}, idsOf(typeId, ids));
+    };
+    const context = { ...ctx, toModel: true, freshAccess, tellRecords };
     const output = await callAsUser(context, path, meta, input, deps);
-    return { ok: true, output, grounds: groundsOfRun(action, output, input) };
+    return { ok: true, output, grounds: groundsOfRun(action, output, input, told) };
   } catch (thrown) {
     return failure(thrown, ctx.requestId, deps.report ?? reportError);
   }
@@ -248,10 +253,11 @@ function groundsOfRun(
   { rule, meta }: OfferedAction,
   output: unknown,
   input: unknown,
+  told: Grounds | undefined,
 ): Grounds | 'overflow' {
   if (rule.class !== 'read' || meta.grant !== undefined) return 'overflow';
   if (rule.grounds === 'none') return {};
-  return rule.grounds === 'overflow' ? 'overflow' : rule.grounds(output, input);
+  return rule.grounds === 'overflow' ? 'overflow' : rule.grounds(output, input, told);
 }
 
 /** The most characters of one text, and of the whole, that a model is given of an output. */

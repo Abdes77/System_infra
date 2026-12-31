@@ -1,11 +1,19 @@
 // The rows of `views` (packages/api-contract/src/contract/views.ts), by `<module>.<name>`. A view
 // has the class of the procedure it stands for, and the words of both may not make the model use both.
+import { toldGrounds } from './grounds.ts';
 import { defineRules } from './registry.ts';
 
 defineRules('views', {
   'audit.entries': {
     class: 'never',
     why: 'It shows the rows of the log that `audit.list` keeps from the assistant.',
+  },
+  'inbox.leads': {
+    class: 'read',
+    about:
+      'Leads of the inbox, sorted by name if asked, or of one person or channel. Never beside `inbox.leads.list`, which alone filters the unread.',
+    words: ['inbox', 'contacts'],
+    grounds: toldGrounds,
   },
   'members.all': {
     class: 'read',

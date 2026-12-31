@@ -165,7 +165,7 @@ async function managedChannel(t: TenantContext, id: string): Promise<ChannelRow>
  * Runs a member procedure: the store's refusals become `NOT_FOUND`, `FORBIDDEN`, `CONFLICT` and
  * `VALIDATION` as in `records.*`, an unbound or stale inbox `VALIDATION` with path `inbox`.
  */
-function asMember<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
+export function asMember<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
   return storeMapped(errors as Record<string, unknown>, async () => {
     try {
       return await fn();

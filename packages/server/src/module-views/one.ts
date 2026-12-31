@@ -22,15 +22,15 @@ import {
 export function oneView<const S extends ModuleViewSpec>(
   spec: S,
   load: (ctx: TenantContext, params: PartValues<S['params']>) => Promise<ViewRow<S> | null>,
-  options: PersonOptions<S> = {},
+  { hidden: hiddenFrom, can }: PersonOptions<S> = {},
   parts: readonly ModuleParts[] = MODULE_PARTS,
 ): ViewHandler<S> {
   if (spec.kind !== 'one') throw new Error(`view ${spec.fullName} is a list of rows, not one`);
-  const { hiddenFrom, answer } = rowAnswers(spec, options, parts);
+  const { hiddenOf, answer } = rowAnswers(spec, can, parts);
   return ({ input, context, errors }) =>
     refusing(errors, async () => {
       const ctx = tenantContext(context);
-      const hidden = hiddenFrom(ctx);
+      const hidden = hiddenOf(hiddenFrom?.(ctx));
       const row = await load(ctx, input.params);
       return { row: row && answer(ctx, hidden, row), hidden: [...hidden] } as ViewOutput<S>;
     });

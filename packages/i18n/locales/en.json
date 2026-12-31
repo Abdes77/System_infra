@@ -8617,6 +8617,9 @@
         }
       },
       "views": {
+        "inbox": {
+          "leads": "Show the leads of the inbox, as a view"
+        },
         "members": {
           "all": "Show the members, page by page",
           "invitations": "Show the open invitations",
@@ -8991,6 +8994,19 @@
         "person": "A person",
         "search": "Find a person",
         "unreadOnly": "Unread only"
+      }
+    },
+    "leads": {
+      "label": "Leads of the inbox",
+      "columns": {
+        "name": "Name",
+        "channels": "Channels",
+        "lastChannel": "Last channel",
+        "lastMessagePreview": "Last message",
+        "lastMessageAt": "Last message at",
+        "assignee": "Assigned to",
+        "unreadCount": "Unread messages",
+        "lastInboundAt": "Customer last wrote"
       }
     },
     "channel": {

@@ -19,6 +19,15 @@ import { overrideFeatures } from '../permissions/support.ts';
 import { answer, crmWorkspace, ROLE_IDS, type Workspace } from '../procedures/support.ts';
 import { unique } from '../request-path/support.ts';
 import { removeSupportStaff } from '../support/staff-member.ts';
+import {
+  CHANNELS,
+  FIELD,
+  type FieldColumn,
+  type InboxPerson,
+  type InboxPlace,
+  inboxPlace,
+  LEAD,
+} from './inbox.ts';
 import { type Ask, compareTwins, type Input, prng } from './support.ts';
 
 const SEED = 6023;
@@ -953,6 +962,201 @@ describe(`the views of people beside their twins, seed ${SEED}`, () => {
           values: { name: inWords(name, 'en'), key, portal: audience === 'portal' },
         })),
       );
+    }
+  });
+});
+
+// ---------- inbox.leads beside inbox.leads.list, and by name beside records.list ----------
+
+describe(`inbox.leads beside inbox.leads.list, seed ${SEED}`, () => {
+  const VIEW = 'views.inbox.leads';
+  let place: InboxPlace;
+
+  beforeAll(async () => {
+    place = await inboxPlace(SEED, 90);
+  }, 180_000);
+
+  interface TwinItem {
+    row: { id: string; version: number; values: Record<string, unknown> };
+    channels: string[];
+    lastMessagePreview: string | null;
+    lastChannel: string | null;
+    lastMessageAt: string | null;
+    unreadCount: number;
+    lastInboundAt: string | null;
+  }
+  const seenBy = ({ hidden }: InboxPerson, values: Record<string, unknown>) => {
+    for (const name of hidden) expect(values[name] ?? null, `${name} in the twin`).toBeNull();
+    return Object.fromEntries(
+      Object.entries(values).filter(([name]) => !(hidden as string[]).includes(name)),
+    );
+  };
+  /** The rows of the twin; `name` and `assignee` it gives in the record alone. */
+  const twinRows = (person: InboxPerson) => (data: unknown) =>
+    (data as { items: TwinItem[] }).items.map(({ row, ...item }) => {
+      const values = {
+        ...item,
+        name: row.values[FIELD.name] ?? null,
+        assignee: row.values[FIELD.assignee] ?? null,
+        // The twin says an empty list where the record has no value; the view says none.
+        channels: row.values[FIELD.channels] ?? null,
+      };
+      expect(values.channels ?? []).toEqual(item.channels);
+      return { id: row.id, version: row.version, values: seenBy(person, values) };
+    });
+
+  const field = (column: string) => ({ field: column });
+  const joined = (args: object[]) => {
+    if (args.length === 0) return {};
+    return { filter: { v: 1, root: args.length === 1 ? args[0] : { op: 'and', args } } };
+  };
+
+  it('260 random questions to the end: the same rows, or the same refusal', async () => {
+    const rnd = prng(SEED);
+    const everybody = Object.values(place.people);
+    const seen = { rows: 0, later: 0, empty: 0 };
+    const asked = new Map<string, number>();
+    const count = (key: string) => asked.set(key, (asked.get(key) ?? 0) + 1);
+    for (let round = 0; round < 260; round++) {
+      const person = everybody[round] ?? rnd.pick(everybody);
+      const twin: { channel?: string; assignee?: string | null } = {};
+      const args: object[] = [];
+      // Everybody asks once for the whole list.
+      const chosen = (chance: number) => round >= everybody.length && rnd.next() < chance;
+      if (chosen(0.35)) {
+        twin.channel = rnd.pick(CHANNELS);
+        args.push({ op: 'hasAny', left: field('channels'), right: [{ value: twin.channel }] });
+      }
+      if (chosen(0.4)) {
+        const { admin, desk, limited } = place.people;
+        twin.assignee = rnd.pick([null, admin.userId, desk.userId, limited.userId, 'nobody']);
+        const value = { value: twin.assignee };
+        args.push(
+          rnd.pick(
+            twin.assignee === null
+              ? [{ op: 'empty', arg: field('assignee') }]
+              : [
+                  { op: 'eq', left: field('assignee'), right: value },
+                  { op: 'eq', left: value, right: field('assignee') },
+                  { op: 'in', left: field('assignee'), right: [value] },
+                ],
+          ),
+        );
+      }
+      const limit = rnd.pick(args.length === 0 ? [17, 25, 50] : [2, 7, 25, 50]);
+      const wrong = chosen(0.03) && { cursor: 'x' };
+      const sort = rnd.pick([undefined, [], [{ column: 'lastMessageAt', dir: 'desc' }]]);
+      const view: Input = { ...joined(args), ...(sort && { sort }), limit, ...wrong };
+      const result = await compareTwins({
+        what: `seed ${SEED}, round ${round}, ${person.name}: ${JSON.stringify(view)}`,
+        ask: person.ask,
+        view: { procedure: VIEW, input: view },
+        twin: {
+          procedure: 'inbox.leads.list',
+          input: { ...(args.length > 0 && { filter: twin }), limit, ...wrong },
+        },
+        rowsOf: twinRows(person),
+        hidden: person.hidden,
+        pages: 200,
+      });
+      if ('refused' in result) {
+        count(`${person.name}: ${result.refused}`);
+        continue;
+      }
+      count(person.name);
+      if (result.rows > 0) seen.rows += 1;
+      else seen.empty += 1;
+      if (result.pages > 1) seen.later += 1;
+      if (round < everybody.length) {
+        const theirs = place.leads.filter((lead) => person.reads?.(lead)).length;
+        expect(result.rows, person.name).toBe(theirs);
+        expect(theirs, person.name).toBeGreaterThan(5);
+      }
+    }
+    expect(seen.rows).toBeGreaterThan(100);
+    expect(seen.later).toBeGreaterThan(60);
+    expect(seen.empty).toBeGreaterThan(3);
+    for (const { name } of everybody) {
+      const codes = ['FORBIDDEN', 'VALIDATION'].filter((code) => asked.has(`${name}: ${code}`));
+      if (name === 'limited') expect([asked.has(name), codes]).toEqual([false, ['FORBIDDEN']]);
+      // The order of the twin tells the hidden time, so both refuse the whole question.
+      else if (name === 'timeless')
+        expect([asked.has(name), codes]).toEqual([false, ['VALIDATION']]);
+      else expect(asked.has(name), name).toBe(true);
+    }
+    // A filter by a hidden field, and what neither of them takes.
+    expect(asked.get('blind: VALIDATION')).toBeGreaterThan(3);
+    expect(asked.has('admin: VALIDATION')).toBe(true);
+  }, 240_000);
+
+  it('80 random questions by name: the rows records.list gives', async () => {
+    const rnd = prng(SEED + 1);
+    const states = new Map(place.leads.map(({ id, state }) => [id, state]));
+    const everybody = Object.values(place.people);
+    const answered = new Map<string, number>();
+    for (let round = 0; round < 80; round++) {
+      const person = rnd.pick(everybody);
+      const sort = [{ column: 'name', dir: rnd.pick(['asc', 'desc']) }];
+      if (rnd.next() < 0.4) sort.push({ column: 'lastMessageAt', dir: rnd.pick(['asc', 'desc']) });
+      if (rnd.next() < 0.2) sort.reverse();
+      const text = rnd.pick(['ann', 'ö', '%', 'berg', '']);
+      const names = rnd.pick([
+        [],
+        [(name: string) => ({ op: 'contains', left: field(name), right: { value: text } })],
+        [
+          (name: string) => ({
+            op: 'not',
+            arg: { op: 'eq', left: field(name), right: field(name) },
+          }),
+        ],
+        [(name: string) => ({ op: 'gt', left: field(name), right: { value: text } })],
+      ] as ((name: string) => object)[][]);
+      const limit = rnd.pick([7, 25, 100]);
+      const result = await compareTwins({
+        what: `seed ${SEED + 1}, round ${round}, ${person.name}: ${JSON.stringify([sort, names.map((of) => of('name')), limit])}`,
+        ask: person.ask,
+        view: { procedure: VIEW, input: { ...joined(names.map((of) => of('name'))), sort, limit } },
+        twin: {
+          procedure: 'records.list',
+          input: {
+            typeId: LEAD,
+            ...joined(names.map((of) => of(FIELD.name))),
+            sort: sort.map(({ column, dir }) => ({ field: FIELD[column as FieldColumn], dir })),
+            limit,
+          },
+        },
+        rowsOf: (data) =>
+          (data as { rows: TwinItem['row'][] }).rows.map(({ id, version, values }) => {
+            const own = Object.entries(FIELD).map(([name, of]) => [name, values[of] ?? null]);
+            const all = { ...Object.fromEntries(own), ...states.get(id) };
+            return { id, version, values: seenBy(person, all) };
+          }),
+        hidden: person.hidden,
+      });
+      const key = 'refused' in result ? `${person.name}: ${result.refused}` : person.name;
+      answered.set(key, (answered.get(key) ?? 0) + 1);
+    }
+    for (const name of ['admin', 'desk', 'branch', 'timeless', 'preview']) {
+      expect(answered.get(name), name).toBeGreaterThan(1);
+    }
+    for (const name of ['timeless', 'blind']) {
+      expect(answered.has(`${name}: VALIDATION`), name).toBe(true);
+    }
+    expect(answered.has('blind')).toBe(false);
+  }, 120_000);
+
+  it('is refused with the feature off, as its twin', async () => {
+    const { workspace } = place;
+    const { session } = workspace.members.admin;
+    await overrideFeatures(workspace.tenantId, { 'inbox.core': false });
+    try {
+      const fresh = testApp({ now: () => Date.now() + 120_000 });
+      for (const procedure of [VIEW, 'inbox.leads.list']) {
+        const { status, data } = await fresh.as(session, workspace.host).call(procedure, {});
+        expect([status, (data as { code: string }).code]).toEqual([404, 'NOT_FOUND']);
+      }
+    } finally {
+      await overrideFeatures(workspace.tenantId, { 'inbox.core': true });
     }
   });
 });

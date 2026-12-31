@@ -4,6 +4,7 @@
 // group, `MODULE_PARTS` and the handlers of packages/server/src/procedures/views to one set.
 import {
   auditEntries,
+  inboxLeads,
   membersAll,
   membersInvitations,
   membersSeats,
@@ -18,6 +19,10 @@ export const views = {
   audit: {
     /** `audit.list` without `detail` and the staff member's id. */
     entries: viewProcedure({ feature: 'audit.log', grant: 'manageMembers' }, auditEntries),
+  },
+  inbox: {
+    /** `inbox.leads.list` without `unreadOnly`; the caller's record rights decide, as there. */
+    leads: viewProcedure({ feature: 'inbox.core' }, inboxLeads),
   },
   /** The three parts of `members.list`. */
   members: {

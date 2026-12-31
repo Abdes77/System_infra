@@ -3,6 +3,7 @@
 // contract, no server, no Node built-in; test/entry.test.ts and .dependency-cruiser.cjs hold it.
 export { ModulePartError, type PartField, type PartFields, type PartValues } from './check.ts';
 export { auditEntries } from './modules/audit.ts';
+export { inboxLeads } from './modules/inbox.ts';
 export { MODULE_PARTS } from './modules/index.ts';
 export { membersAll, membersInvitations, membersSeats } from './modules/members.ts';
 export { peopleAll } from './modules/people.ts';

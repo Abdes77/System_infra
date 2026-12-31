@@ -18,6 +18,7 @@ export {
   type ViewQueryOptions,
   viewId,
 } from './query.ts';
+export { type RecordJoin, type RecordViewOptions, recordView } from './record.ts';
 export {
   type Bind,
   codeSql,

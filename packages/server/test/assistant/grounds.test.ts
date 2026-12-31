@@ -72,10 +72,15 @@ const EMPTY: Record<string, { lists: string[]; why: string }> = {
     why: 'the workflow is right and needs no further feature; both lists hold codes and keys',
   },
   ...Object.fromEntries(
-    ['members.all', 'members.invitations', 'members.seats', 'people.all'].map((view) => [
-      `views.${view}`,
-      { lists: ['hidden'], why: 'no column is hidden from the owner; the list holds column names' },
-    ]),
+    ['inbox.leads', 'members.all', 'members.invitations', 'members.seats', 'people.all'].map(
+      (view) => [
+        `views.${view}`,
+        {
+          lists: ['hidden'],
+          why: 'no column is hidden from the owner; the list holds column names',
+        },
+      ],
+    ),
   ),
 };
 

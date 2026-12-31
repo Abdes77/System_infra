@@ -1,0 +1,49 @@
+// `views.inbox.*`: the leads of `inbox.leads.list` as a view. The rows, the filter and the hidden
+// fields are those of the caller's record store; the state of the inbox is read for the leads it
+// returned alone (../../inbox/leads.ts).
+import { inboxLeads } from '@erp/module-registry';
+import type { InboxBindings } from '../../inbox/binding.ts';
+import { boundInbox, leadStates } from '../../inbox/leads.ts';
+import type { TenantContext } from '../../middleware/context.ts';
+import { recordView } from '../../module-views/index.ts';
+import { impl } from '../base.ts';
+import { asMember } from '../inbox.ts';
+
+/** The company's binding, read once for a call: its type, its fields and the join go by one. */
+const bindings = new WeakMap<TenantContext, Promise<InboxBindings>>();
+function bindingOf(ctx: TenantContext): Promise<InboxBindings> {
+  const known = bindings.get(ctx) ?? boundInbox(ctx.db);
+  bindings.set(ctx, known);
+  return known;
+}
+
+const leads = recordView(inboxLeads, {
+  type: async (ctx) => (await bindingOf(ctx)).lead.typeId,
+  fields: async (ctx) => {
+    const { fields } = (await bindingOf(ctx)).lead;
+    return {
+      name: fields.name,
+      channels: fields.channels,
+      lastChannel: fields.last_channel,
+      lastMessagePreview: fields.last_message_preview,
+      lastMessageAt: fields.last_message_at,
+      assignee: fields.assignee,
+    };
+  },
+  join: {
+    columns: ['unreadCount', 'lastInboundAt'],
+    read: async (ctx, rows) => {
+      const { typeId } = (await bindingOf(ctx)).lead;
+      const ids = rows.map(({ id }) => id);
+      const states = await leadStates(ctx.db, typeId, ids);
+      // A lead nobody wrote through a channel has no state, and nothing unread.
+      const none = { unreadCount: 0, lastInboundAt: null };
+      return new Map(ids.map((id) => [id, states.get(id) ?? none]));
+    },
+  },
+});
+
+export const inbox = {
+  // An inbox that is not set up is refused in the words of `inbox.leads.list`.
+  leads: impl.views.inbox.leads.handler((call) => asMember(call.errors, () => leads(call))),
+};

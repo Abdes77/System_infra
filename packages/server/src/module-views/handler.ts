@@ -44,9 +44,10 @@ export interface PersonOptions<S extends ModuleViewSpec> {
   can?: CanRun<S> | undefined;
 }
 
+type QueryOptions = Pick<ViewQueryOptions, 'hiddenDefault' | 'id' | 'ownOrder' | 'carriesCursor'>;
 export interface RowsHandlerOptions<S extends ModuleViewSpec>
   extends PersonOptions<S>,
-    Pick<ViewQueryOptions, 'hiddenDefault' | 'id' | 'ownOrder'> {}
+    QueryOptions {}
 
 /** What a maker is asked for. */
 export interface RowsCall<S extends ModuleViewSpec> {
@@ -63,6 +64,13 @@ export interface RowsPage<S extends ModuleViewSpec> {
   rows: readonly ViewRow<S>[];
   nextCursor: string | null;
   truncated?: true;
+}
+
+type LoadPage<S extends ModuleViewSpec> = (call: RowsCall<S>) => Promise<RowsPage<S>>;
+/** What a maker finds out about one call before the question is read. */
+export interface PreparedRows<S extends ModuleViewSpec> {
+  hidden: readonly (keyof S['columns'] & string)[];
+  load: LoadPage<S>;
 }
 
 /** The handler of a view: `impl.views.<module>.<name>.handler(…)` takes it. */
@@ -124,15 +132,15 @@ export const seenValues = <S extends ModuleViewSpec>(
  */
 export function rowAnswers<S extends ModuleViewSpec>(
   spec: S,
-  { hidden: hiddenOf, can }: PersonOptions<S>,
+  can: CanRun<S> | undefined,
   parts: readonly ModuleParts[],
 ) {
   checkCan(spec, can, parts);
   const names = Object.keys(spec.columns);
   return {
-    /** The columns this person may not see, in the order of the spec. */
-    hiddenFrom(ctx: TenantContext): ReadonlySet<string> {
-      const named = new Set<string>(hiddenOf?.(ctx));
+    /** The columns this person may not see, as the maker names them, in the order of the spec. */
+    hiddenOf(given: readonly string[] = []): ReadonlySet<string> {
+      const named = new Set(given);
       const hidden = new Set(names.filter((name) => named.delete(name)));
       if (named.size > 0) {
         throw new Error(`view ${spec.fullName}: hidden names ${[...named]}, no columns of it`);
@@ -160,22 +168,38 @@ export const refusing = <T>(errors: Record<string, unknown>, run: () => Promise<
 /** Makes the handler of a view of kind `rows` from what loads one page of it. */
 export function rowsHandler<const S extends ModuleViewSpec>(
   spec: S,
-  { hidden, can, ...options }: RowsHandlerOptions<S>,
-  load: (call: RowsCall<S>) => Promise<RowsPage<S>>,
+  { hidden, ...options }: RowsHandlerOptions<S>,
+  load: LoadPage<S>,
+  parts: readonly ModuleParts[] = MODULE_PARTS,
+): ViewHandler<S> {
+  return preparedRowsHandler(
+    spec,
+    options,
+    async (ctx) => ({ hidden: hidden?.(ctx) ?? [], load }),
+    parts,
+  );
+}
+
+/** `rowsHandler` for a maker that reads something to know what is hidden, and needs it to load. */
+export function preparedRowsHandler<const S extends ModuleViewSpec>(
+  spec: S,
+  { can, ...options }: Omit<RowsHandlerOptions<S>, 'hidden'>,
+  prepare: (ctx: TenantContext) => Promise<PreparedRows<S>>,
   parts: readonly ModuleParts[] = MODULE_PARTS,
 ): ViewHandler<S> {
   if (spec.kind !== 'rows') throw new Error(`view ${spec.fullName} is no list of rows`);
-  const { hiddenFrom, answer } = rowAnswers(spec, { hidden, can }, parts);
+  const { hiddenOf, answer } = rowAnswers(spec, can, parts);
 
   return ({ input, context, errors }) =>
     refusing(errors, async () => {
       const ctx = tenantContext(context);
-      const hidden = hiddenFrom(ctx);
+      const prepared = await prepare(ctx);
+      const hidden = hiddenOf(prepared.hidden);
       const scope: Scope = { user: { id: ctx.user.id }, now: new Date().toISOString() };
       const query = readQuery(spec, input, { ...options, hidden, scope });
       const { limit, cursor } = input as ViewQueryInput;
       const asked = { limit, cursor };
-      const page = await load({ ctx, query, asked, params: input.params, hidden, scope });
+      const page = await prepared.load({ ctx, query, asked, params: input.params, hidden, scope });
       return {
         rows: page.rows.map((row) => answer(ctx, hidden, row)),
         nextCursor: page.nextCursor,

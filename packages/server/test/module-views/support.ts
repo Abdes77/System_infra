@@ -49,10 +49,18 @@ export function keeping(read: Read): { read: Read; statements: Statement[] } {
 
 export type Input = Record<string, unknown>;
 
-/** Calls the handler of a view as the user `userId`; `refused` tells what it refused with. */
+/**
+ * Calls the handler of a view as the user `userId`; `more` is what of the context the view reads
+ * beside the user and the database.
+ */
 export async function callView<S extends ModuleViewSpec>(
   handler: ViewHandler<S>,
-  { read, userId, input = {} }: { read: Read; userId: string; input?: Input },
+  {
+    read,
+    userId,
+    input = {},
+    more = {},
+  }: { read: Read; userId: string; input?: Input; more?: object },
 ): Promise<ViewOutput<S>> {
   const some = {};
   const context = {
@@ -65,10 +73,14 @@ export async function callView<S extends ModuleViewSpec>(
     schema: some,
     policy: some,
     store: some,
+    ...more,
   } as unknown as RequestContext;
-  const errors = {
-    VALIDATION: (options?: object) => new ORPCError('VALIDATION', { defined: true, ...options }),
-  };
+  const errors = Object.fromEntries(
+    ['VALIDATION', 'FORBIDDEN', 'NOT_FOUND'].map((code) => [
+      code,
+      (options?: object) => new ORPCError(code, { defined: true, ...options }),
+    ]),
+  );
   return handler({ input: { params: {}, ...input } as never, context, errors });
 }
 
@@ -149,7 +161,9 @@ export interface TwinCase {
   view: { procedure: string; input: Input };
   twin: { procedure: string; input: Input };
   /** The rows of an answer of the twin, with the values by the columns the view has. */
-  rowsOf: (data: unknown) => { id: string; values: Record<string, unknown> }[];
+  rowsOf: (data: unknown) => { id: string; version?: number; values: Record<string, unknown> }[];
+  /** The columns the view has to name as hidden from who asks; `rowsOf` gives none of them. */
+  hidden?: readonly string[];
   /** Pages at most; the rest is not asked for. */
   pages?: number;
 }
@@ -165,6 +179,7 @@ export async function compareTwins({
   view,
   twin,
   rowsOf,
+  hidden = [],
   pages = 50,
 }: TwinCase): Promise<{ pages: number; rows: number } | { refused: string }> {
   let cursors: [view: string | null, twin: string | null] = [null, null];
@@ -180,10 +195,10 @@ export async function compareTwins({
     const answer = mine.data as ViewOutput<ModuleViewSpec & { kind: 'rows' }>;
     const expected = rowsOf(theirs.data);
     expect(
-      answer.rows.map(({ id, values }) => ({ id, values })),
+      answer.rows.map(({ id, version, values }) => ({ id, version, values })),
       `${what}, page ${page}`,
     ).toEqual(expected);
-    expect(answer.hidden, what).toEqual([]);
+    expect(answer.hidden, what).toEqual(hidden);
     rows += expected.length;
     cursors = [answer.nextCursor, (theirs.data as { nextCursor: string | null }).nextCursor];
     expect(cursors[0] === null, `${what}, the end of page ${page}`).toBe(cursors[1] === null);

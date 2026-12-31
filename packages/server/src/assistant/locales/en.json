@@ -381,6 +381,9 @@
         }
       },
       "views": {
+        "inbox": {
+          "leads": "Show the leads of the inbox, as a view"
+        },
         "members": {
           "all": "Show the members, page by page",
           "invitations": "Show the open invitations",

@@ -62,6 +62,111 @@
     }
   },
   {
+    "name": "inbox.leads",
+    "kind": "rows",
+    "procedure": "views.inbox.leads",
+    "labelKey": "inbox:leads.label",
+    "feature": "inbox.core",
+    "effect": "read",
+    "scope": "tenant",
+    "columns": {
+      "name": {
+        "type": "text",
+        "labelKey": "inbox:leads.columns.name",
+        "sort": true,
+        "filter": true
+      },
+      "channels": {
+        "type": "multiChoice",
+        "labelKey": "inbox:leads.columns.channels",
+        "filter": true,
+        "options": [
+          {
+            "value": "email",
+            "labelKey": "inbox:channel.email"
+          },
+          {
+            "value": "whatsapp",
+            "labelKey": "inbox:channel.whatsapp"
+          },
+          {
+            "value": "messenger",
+            "labelKey": "inbox:channel.messenger"
+          },
+          {
+            "value": "instagram",
+            "labelKey": "inbox:channel.instagram"
+          },
+          {
+            "value": "widget",
+            "labelKey": "inbox:channel.widget"
+          },
+          {
+            "value": "test",
+            "labelKey": "inbox:channel.test"
+          }
+        ]
+      },
+      "lastChannel": {
+        "type": "choice",
+        "labelKey": "inbox:leads.columns.lastChannel",
+        "options": [
+          {
+            "value": "email",
+            "labelKey": "inbox:channel.email"
+          },
+          {
+            "value": "whatsapp",
+            "labelKey": "inbox:channel.whatsapp"
+          },
+          {
+            "value": "messenger",
+            "labelKey": "inbox:channel.messenger"
+          },
+          {
+            "value": "instagram",
+            "labelKey": "inbox:channel.instagram"
+          },
+          {
+            "value": "widget",
+            "labelKey": "inbox:channel.widget"
+          },
+          {
+            "value": "test",
+            "labelKey": "inbox:channel.test"
+          }
+        ]
+      },
+      "lastMessagePreview": {
+        "type": "text",
+        "labelKey": "inbox:leads.columns.lastMessagePreview"
+      },
+      "lastMessageAt": {
+        "type": "dateTime",
+        "labelKey": "inbox:leads.columns.lastMessageAt",
+        "sort": true
+      },
+      "assignee": {
+        "type": "user",
+        "labelKey": "inbox:leads.columns.assignee",
+        "filter": true
+      },
+      "unreadCount": {
+        "type": "number",
+        "labelKey": "inbox:leads.columns.unreadCount"
+      },
+      "lastInboundAt": {
+        "type": "dateTime",
+        "labelKey": "inbox:leads.columns.lastInboundAt"
+      }
+    },
+    "title": "name",
+    "defaultSort": {
+      "column": "lastMessageAt",
+      "dir": "desc"
+    }
+  },
+  {
     "name": "members.all",
     "kind": "rows",
     "procedure": "views.members.all",

@@ -3,12 +3,14 @@
 // that no staff name reaches the client's bundle.
 import { defineModuleList, type ModuleParts } from '../parts.ts';
 import { audit } from './audit.ts';
+import { inbox } from './inbox.ts';
 import { members } from './members.ts';
 import { people } from './people.ts';
 import { roles } from './roles.ts';
 
 export const MODULE_PARTS: readonly ModuleParts[] = defineModuleList([
   audit,
+  inbox,
   members,
   people,
   roles,
