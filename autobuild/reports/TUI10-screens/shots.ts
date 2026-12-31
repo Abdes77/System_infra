@@ -271,7 +271,8 @@ export const shots: Record<string, Shot> = {
     // The second half of the document, scrolled in its frame, between the header and the footer.
     open: async (page, host) => {
       await showDocument(page, host, 'Item 30');
-      await page.getByRole('button', { name: 'Download PDF' }).focus();
+      // The last stop before the frame of the document's body.
+      await page.getByRole('button', { name: '100 %' }).focus();
       await page.keyboard.press('Tab');
       await page.keyboard.press('End');
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));

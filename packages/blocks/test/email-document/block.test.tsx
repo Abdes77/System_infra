@@ -220,6 +220,24 @@ describe('a template with a record type', () => {
     expect((cards[0] as HTMLElement).style.width).toBe('600px');
     expect(cards[0]?.textContent).toContain('Dear customer');
   });
+
+  it('keeps a label apart from its value, in the drawing alone', async () => {
+    const made = buildEmail({
+      body: { kind: 'field', label: 'Quantity', value: '7' },
+      lang: 'en',
+    });
+    await show(emailRuntime({ answer: answered(made) }));
+    const drawn = new DOMParser().parseFromString(
+      frame()?.getAttribute('srcdoc') ?? '',
+      'text/html',
+    );
+    const rule = [...drawn.querySelectorAll('style')]
+      .map((style) => /(td\S*) \{ padding-inline-end: 8px !important; \}/.exec(style.textContent))
+      .find((found) => found !== null);
+    const cells = [...drawn.querySelectorAll(rule?.[1] ?? 'none')];
+    expect(cells.map((cell) => cell.textContent)).toEqual(['Quantity']);
+    expect(made.html).not.toContain('padding-inline-end');
+  });
 });
 
 describe('a template without a record type', () => {
