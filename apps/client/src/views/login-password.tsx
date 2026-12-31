@@ -1,6 +1,7 @@
 // `/login/password`: sets a first or a new password with a code from the person's email, with the
 // search of `/login`. Where this address takes no passwords the page leads to the platform's own
-// page, and names the workspace; where that takes none either, it says so and leads back. The
+// page, and names the workspace; where that takes none either, or the platform knows no workspace by
+// this address (an app of another address, `app-kind.ts`), it says so and leads back. The
 // password lives in its field alone, the code in this component's state: never in an address, a
 // history entry, a store or a query cache. Before the code is accepted the page looks and asks the
 // same for every address. A chunk of its own.
@@ -11,6 +12,7 @@ import { useRouter, useSearch } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { forgetBefore, loginHref, platformPasswordLink, workspaceLogin } from '../after-sign-in';
 import { brandingQuery, type SigninRefusal } from '../api';
+import { linksToPlatform } from '../app-kind';
 import { isAppHost } from '../host';
 import { forgetLeft, keptOf, type SigninSearch, wantedPath, withKept } from '../next-path';
 import { goTo } from '../outgoing';
@@ -192,7 +194,8 @@ export function PasswordPage() {
       const domain = options.platformDomain;
       return (
         <div className="flex flex-col gap-4">
-          {appHost ? (
+          {/* An app of another address has no link to the platform either (`linksToPlatform`). */}
+          {appHost || !linksToPlatform() ? (
             text(t('reset.notAccepted'))
           ) : (
             <>

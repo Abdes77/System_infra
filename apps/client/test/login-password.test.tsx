@@ -508,6 +508,20 @@ describe('who gets the page', () => {
     expect(page.path()).toBe('/login');
   });
 
+  it('an app of another address without passwords has no link to the platform, says so and leads back', async () => {
+    // After the modules were reset: the page reads the kind of this same module.
+    const { setAppKind } = await import('../src/app-kind.ts');
+    setAppKind('workspace');
+    answers['/api/signin/options'] = offers({ methods: ['email-code'] });
+    const page = await open(`${PAGE}?next=%2Fp%2F7`);
+    expect(page.field('email')).toBeNull();
+    expect(page.text()).toContain(t.reset.notAccepted);
+    expect(page.text()).not.toContain(options.platformDomain);
+    expect(page.host.querySelector('a')).toBeNull();
+    await page.press(t.reset.back);
+    expect(page.path()).toBe('/login');
+  });
+
   it('the platform without passwords says so and leads back', async () => {
     fake.app = true;
     answers['/api/signin/options'] = offers({ methods: ['email-code'], workspace: null });
