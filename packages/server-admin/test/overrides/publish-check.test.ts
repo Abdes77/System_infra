@@ -133,7 +133,14 @@ describe('the staff path through tenantConfig.publish and tenantConfig.rollback'
     // Remove the wide one, then roll back to the version that has it: no cover check.
     const removed = await publishOps([{ op: 'remove', id: wide.object.id }]);
     expect(removed.status, JSON.stringify(removed.data)).toBe(200);
-    const back = await call('tenantConfig.rollback', { toVersion: withTwo });
+    // Decided before that publish: what was published meanwhile stays.
+    const late = { toVersion: withTwo, expectedVersion: withTwo };
+    const stale = await call('tenantConfig.rollback', late);
+    expect([stale.status, stale.data]).toMatchObject([409, { data: { reason: 'stale_base' } }]);
+    const live = (removed.data as { version: number }).version;
+    expect((await getPublished(ws.db))?.version).toBe(live);
+    const seen = { toVersion: withTwo, expectedVersion: live };
+    const back = await call('tenantConfig.rollback', seen);
     expect(back.status, JSON.stringify(back.data)).toBe(200);
 
     // The limit: two enabled workflows are live; with `workflows.active` at 2 a third is refused.

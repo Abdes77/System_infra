@@ -124,6 +124,8 @@ const KEYS = [
   'personal.fields',
   'personal.pages',
   'personal.share',
+  'blocks.general',
+  'inbox.ai.leads',
   'access.tags',
 ] as const;
 

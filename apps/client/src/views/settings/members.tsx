@@ -25,6 +25,7 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
+import { problemOf } from '@erp/ui/problem';
 import { type QueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { type FormEvent, lazy, Suspense, useRef, useState } from 'react';
@@ -54,32 +55,33 @@ export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
   await loadFresh(KEY, () => client.prefetchQuery(membersQuery()));
 }
 
-/** The translation key (under `shell:members.errors`) for what the API refused with. */
-function problemOf(error: unknown): { key: string; values?: Record<string, unknown> } {
-  const code = errorCode(error);
-  const data = (error as { data?: unknown } | null)?.data as
-    | { used?: number; limit?: number; issues?: { code?: string }[] }
-    | undefined;
-  if (code === 'SEAT_LIMIT') {
-    return { key: 'seatLimit', values: { used: data?.used ?? 0, limit: data?.limit ?? 0 } };
-  }
-  if (code === 'NOT_FOUND') return { key: 'notFound' };
-  if (code === 'FORBIDDEN') return { key: 'forbidden' };
-  if (code === 'VALIDATION') {
-    const issue = data?.issues?.[0]?.code ?? '';
-    if (issue.includes('already_invited')) return { key: 'alreadyInvited' };
-    if (issue.includes('already_a_member')) return { key: 'alreadyMember' };
-    if (issue.includes('invalid_email')) return { key: 'invalidEmail' };
-    if (issue === 'unknown_role') return { key: 'unknownRole' };
-    if (issue === 'self') return { key: 'self' };
-    if (issue === 'exceeds_own_rights') return { key: 'exceeds' };
-    if (issue === 'last_admin') return { key: 'lastAdmin' };
-    if (issue === 'out_of_range') return { key: 'tooManyRoles' };
-  }
-  return { key: 'generic' };
+/**
+ * The keys (under `shell:members.errors`) for what the API refused with. The long codes are those
+ * of the sign-in library, which an invitation is refused with.
+ */
+export const MEMBER_PROBLEMS = {
+  SEAT_LIMIT: 'seatLimit',
+  NOT_FOUND: 'notFound',
+  FORBIDDEN: 'forbidden',
+  'VALIDATION:already_invited': 'alreadyInvited',
+  'VALIDATION:user_is_already_invited_to_this_organization': 'alreadyInvited',
+  'VALIDATION:already_a_member': 'alreadyMember',
+  'VALIDATION:user_is_already_a_member_of_this_organization': 'alreadyMember',
+  'VALIDATION:invalid_email': 'invalidEmail',
+  'VALIDATION:unknown_role': 'unknownRole',
+  'VALIDATION:self': 'self',
+  'VALIDATION:exceeds_own_rights': 'exceeds',
+  'VALIDATION:last_admin': 'lastAdmin',
+  'VALIDATION:out_of_range': 'tooManyRoles',
+} as const;
+
+/** The text of a refused change; the seats read 0 when the answer does not name them. */
+export function memberProblem(error: unknown) {
+  const { key, values } = problemOf(error, MEMBER_PROBLEMS);
+  return { key, values: { used: values?.used ?? 0, limit: values?.limit ?? 0 } };
 }
 
-type Problem = ReturnType<typeof problemOf>;
+type Problem = { key: string; values?: ReturnType<typeof memberProblem>['values'] };
 /** What a refusal says of a choice of roles: under a role, and above all of them. */
 interface RolesRefused {
   roleIds: readonly string[];
@@ -297,7 +299,9 @@ export function MembersPage() {
       if (dialogOf.current !== v.from) return setNotice(result);
       if (result?.kind !== 'error') return setEditing(null);
       const { error } = result;
-      setEditRefused(rolesRefused(error, offered) ?? { roleIds: [], above: [problemOf(error)] });
+      setEditRefused(
+        rolesRefused(error, offered) ?? { roleIds: [], above: [memberProblem(error)] },
+      );
     },
   );
 
@@ -337,7 +341,7 @@ export function MembersPage() {
     invite.mutate({ email: email.trim(), roleIds: inviteRoles });
   }
 
-  const problem = notice?.kind === 'error' ? problemOf(notice.error) : null;
+  const problem = notice?.kind === 'error' ? memberProblem(notice.error) : null;
 
   return (
     <section className="flex max-w-4xl flex-col gap-6" aria-labelledby="members-title">
@@ -368,9 +372,7 @@ export function MembersPage() {
 
       {problem ? (
         <Alert variant="destructive">
-          <AlertDescription>
-            {t(`members.errors.${problem.key}`, problem.values ?? {})}
-          </AlertDescription>
+          <AlertDescription>{t(`members.errors.${problem.key}`, problem.values)}</AlertDescription>
         </Alert>
       ) : null}
       {notice?.kind === 'done' ? (

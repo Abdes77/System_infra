@@ -21,6 +21,8 @@ import {
   TableRow,
   useIsMobile,
 } from '@erp/ui';
+import { useReturnFocus } from '@erp/ui/page-parts';
+import { type Issue, issuesOf } from '@erp/ui/problem';
 import {
   infiniteQueryOptions,
   type QueryClient,
@@ -49,8 +51,6 @@ import {
 } from '../views/access/AuditFilters';
 import { NotFound } from '../views/not-found';
 import { PageFrame, PageStateView } from '../views/settings/parts/PageFrame';
-import { type Issue, issuesOf } from '../views/settings/parts/problem';
-import { useReturnFocus } from '../views/settings/parts/return-focus';
 
 export const Pending = chunkPending('access', 'audit.loading');
 

@@ -18,11 +18,10 @@ import {
   Input,
   Label,
 } from '@erp/ui';
+import { SELECT_CLASS, useReturnFocus } from '@erp/ui/page-parts';
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useId, useState } from 'react';
 import { api, queryClient } from '../../api';
-import { SELECT_CLASS } from '../settings/parts/controls';
-import { useReturnFocus } from '../settings/parts/return-focus';
 import { AUDIT_ACTIONS, AUDIT_KINDS, actionKey, kindKey } from './audit-words';
 
 /** The longest window of one export, as the server counts it (`routes/audit-export.ts`). */

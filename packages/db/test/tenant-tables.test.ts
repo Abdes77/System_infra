@@ -111,6 +111,8 @@ describe('the kinds of design part 38, 2.4', () => {
   // TIMPS1S02 adds the nine intake tables: five `restore` (projects, runs, uploaded files, links and
   // the ledger of what an import wrote) and four `transient` (staged tables, rows, keys and what a
   // connected source says about itself), working rows that can be read again from their source.
+  // TINB4S01 adds two `restore` tables derived from the lead records, `inbox_lead_assessments` and
+  // `inbox_merge_suggestions`.
   // T12ES03 adds the ten tables of sign-in by company and the directory feed (sso_domains,
   // sso_connections, sso_identities, sso_link_codes, sso_replay, scim_tokens, directory_users,
   // directory_groups, directory_group_members, directory_group_map) as `keep`.
@@ -118,6 +120,7 @@ describe('the kinds of design part 38, 2.4', () => {
   // T13D's two conversation tables are keep too (T13DS01).
   // T09FS05 adds the scheduled imports, `import_schedules`, as `restore`.
   // TINB2S01 adds two keep tables (inbox_widget_sessions, inbox_wa_templates).
+  // TINB4S04 adds the keep table `inbox_identity_confirmations`, kept as the identities it names.
   // TWS5 adds `knowledge_profile` and `knowledge_images` as `restore` (TWS5S03).
   // TKNW2S02 adds TKNW2's `knowledge_playbook_overrides` (tenant configuration, `restore`).
   // TAS9S01 adds `assistant_files` as `keep`: read results of one day that may hold personal data.
@@ -157,17 +160,17 @@ describe('the kinds of design part 38, 2.4', () => {
     );
   });
 
-  it('keeps the change log and the feed epoch, 80 keep in all (T06A, T11A, T19A, T20A, T20D, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1, TADY)', () => {
+  it('keeps the change log and the feed epoch, 81 keep in all (T06A, T11A, T19A, T20A, T20D, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TINB4, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1, TADY)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(80);
+    expect(of('keep')).toHaveLength(81);
   });
 
-  it('has 66 restore, 75 keep, two counters, nine transient and seven guard', () => {
-    expect(of('restore')).toHaveLength(66);
+  it('has 68 restore, 76 keep, two counters, nine transient and seven guard', () => {
+    expect(of('restore')).toHaveLength(68);
     expect(TENANT_TABLES.personal_users).toEqual({ restore: 'restore' });
     // T06A's two tables and TWS9's three are counted by the cases before this one.
     const others = [...FEED_KEEP, ...PAYMENTS_KEEP];
-    expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(75);
+    expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(76);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');
@@ -198,6 +201,9 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(TENANT_TABLES.script_invocations?.restore).toBe('keep');
     expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_ai_turns?.restore).toBe('keep');
+    expect(TENANT_TABLES.inbox_lead_assessments?.restore).toBe('restore');
+    expect(TENANT_TABLES.inbox_merge_suggestions?.restore).toBe('restore');
+    expect(TENANT_TABLES.inbox_identity_confirmations?.restore).toBe('keep');
     expect(TENANT_TABLES.automation_units?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_widget_sessions?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_wa_templates?.restore).toBe('keep');

@@ -34,6 +34,8 @@ import {
   TableRow,
   Textarea,
 } from '@erp/ui';
+import { SELECT_CLASS } from '@erp/ui/page-parts';
+import { type Issue, issuesOf, problemOf } from '@erp/ui/problem';
 import {
   type QueryClient,
   useInfiniteQuery,
@@ -42,13 +44,11 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { type FormEvent, useId, useState } from 'react';
-import { api, errorCode, meQuery, queryClient } from '../../api';
+import { api, meQuery, queryClient } from '../../api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
 import { AccountState, useOAuthReturn } from './oauth-accounts';
-import { SELECT_CLASS } from './parts/controls';
-import { type Issue, issuesOf } from './parts/problem';
 
 type ConnectorType = Awaited<ReturnType<typeof api.connections.types>>['types'][number];
 type Field = ConnectorType['settings'][number];
@@ -165,17 +165,34 @@ export function hasChanges(update: ReturnType<typeof buildUpdate>): boolean {
   return Object.keys(update).some((k) => k !== 'id' && k !== 'expectedVersion');
 }
 
-export { type Issue, issuesOf };
+/**
+ * The keys (under `connectors:errors`) for what the API refused with: the refusals of a whole call
+ * and every issue code that has a text.
+ */
+export const CONNECTION_PROBLEMS = {
+  CONFLICT: 'conflict',
+  NOT_FOUND: 'notFound',
+  FORBIDDEN: 'forbidden',
+  'VALIDATION:required': 'required',
+  'VALIDATION:invalid': 'invalid',
+  'VALIDATION:invalid_json': 'invalid_json',
+  'VALIDATION:invalid_setting': 'invalid_setting',
+  'VALIDATION:unknown_connector': 'unknown_connector',
+  'VALIDATION:connector_off': 'connector_off',
+  'VALIDATION:key_taken': 'key_taken',
+  'VALIDATION:host': 'host',
+  'VALIDATION:unknown_secret': 'unknown_secret',
+  'VALIDATION:secret_too_long': 'secret_too_long',
+  'VALIDATION:secret_invalid': 'secret_invalid',
+  'VALIDATION:secrets_unavailable': 'secrets_unavailable',
+  'VALIDATION:secrets_required': 'secrets_required',
+  'VALIDATION:rate_limited': 'rate_limited',
+  'VALIDATION:invalid_cursor': 'invalid_cursor',
+} as const;
 
-/** The catalog key (under `connectors:errors`) of an error that is not a field issue. */
-export function problemOf(error: unknown): string {
-  const code = errorCode(error);
-  if (code === 'CONFLICT') return 'conflict';
-  if (code === 'NOT_FOUND') return 'notFound';
-  if (code === 'FORBIDDEN') return 'forbidden';
-  const first = issuesOf(error)[0];
-  return first !== undefined ? first.code : 'generic';
-}
+/** The key of the text for a refused call that is not shown at a field. */
+export const connectionProblem = (error: unknown): string =>
+  problemOf(error, CONNECTION_PROBLEMS).key;
 
 /** One row of the calls drawer as display text; a missing status or code shows as a dash. */
 export function callRow(call: Call, locale?: string) {
@@ -443,7 +460,7 @@ function ProblemAlert({ error, shown }: { error: unknown; shown: Set<string> }) 
   if (issues.length > 0) return <GeneralIssues issues={issues} shown={shown} />;
   return (
     <Alert variant="destructive">
-      <AlertDescription>{t(`errors.${problemOf(error)}`)}</AlertDescription>
+      <AlertDescription>{t(`errors.${connectionProblem(error)}`)}</AlertDescription>
     </Alert>
   );
 }
@@ -929,7 +946,7 @@ export function ConnectionsPage() {
       {returned}
       {notice?.kind === 'error' ? (
         <Alert variant="destructive">
-          <AlertDescription>{t(`errors.${problemOf(notice.error)}`)}</AlertDescription>
+          <AlertDescription>{t(`errors.${connectionProblem(notice.error)}`)}</AlertDescription>
         </Alert>
       ) : null}
       {notice?.kind === 'test' ? <TestNotice name={notice.name} result={notice.result} /> : null}

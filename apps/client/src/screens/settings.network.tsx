@@ -21,6 +21,8 @@ import {
   Label,
   Textarea,
 } from '@erp/ui';
+import { useReturnFocus } from '@erp/ui/page-parts';
+import { issuesOf } from '@erp/ui/problem';
 import { type QueryClient, queryOptions, useMutation, useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { XIcon } from 'lucide-react';
@@ -30,8 +32,6 @@ import { chunkPending, type PageMe } from '../page-chunk';
 import { loadFresh } from '../page-data';
 import { NotFound } from '../views/not-found';
 import { PageFrame, type PageState } from '../views/settings/parts/PageFrame';
-import { issuesOf } from '../views/settings/parts/problem';
-import { useReturnFocus } from '../views/settings/parts/return-focus';
 
 /** The page follows the right of the members page: it also opens for a list kept without the key. */
 export const entry = 'members';
