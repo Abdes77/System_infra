@@ -804,13 +804,14 @@ describe('the expiry of retained files (T11FS09)', () => {
           ),
         )
       )[0]?.at;
+    // A tick's time moves with its clock: held still here, so that the time noted is exactly the one given.
     // At the very end of A's 7 years nothing goes.
-    const at = await tick(over(7, 0), null, {}, expiry);
+    const at = await tick(over(7, 0), null, { clock: () => 0 }, expiry);
     expect(at.hourly.retainedExpiry).toEqual({ ran: true, units: 0 });
     expect((await retainedLines(keyOf(a))).length).toBeGreaterThan(0);
     // An hour later A's file goes; B keeps its 9 years.
     const past = over(7, HOUR);
-    const first = await tick(past, null, {}, expiry);
+    const first = await tick(past, null, { clock: () => 0 }, expiry);
     expect(first.hourly.retainedExpiry).toEqual({ ran: true, units: 1 });
     expect(await opsStore()?.stat(keyOf(a))).toBeNull();
     expect(new Date((await removedAt(a)) ?? 0).toISOString()).toBe(past.toISOString());
