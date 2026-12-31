@@ -30,16 +30,17 @@ export function AskPanel({ registry, open, onClose }: AskPanelProps) {
     const element = document.createElement('div');
     // The input stays in sight under a long conversation.
     element.className =
-      'px-4 pb-4 [&_form]:sticky [&_form]:bottom-0 [&_form]:bg-background [&_form]:py-2';
+      'px-4 pb-4 [&_form]:sticky [&_form]:bottom-0 [&_form]:bg-card [&_form]:py-2';
     return element;
   });
   const [chat, setChat] = useState<BlockNode | null>(null);
   // The block is drawn once its code is there (a block drawn while it loads begins anew when it is
   // drawn again, which would lose the conversation). A failed load shows the block's own message;
-  // the next opening tries again.
+  // the next opening tries again. A block that is there stays as it is, whatever it shows: a
+  // conversation that takes no more questions has no input.
   useEffect(() => {
     const definition = registry.get(CHAT.type);
-    if (!open || !definition || home.querySelector('input')) return;
+    if (!open || !definition || home.querySelector(`[data-block-id="${CHAT.id}"]`)) return;
     let current = true;
     void loadBlock(definition).then(() => {
       if (current) setChat({ ...CHAT });
@@ -48,14 +49,19 @@ export function AskPanel({ registry, open, onClose }: AskPanelProps) {
       current = false;
     };
   }, [open, registry, home]);
-  /** Puts the focus into the chat's input; false while there is none. */
-  const focusInput = () => {
-    const input = home.isConnected ? home.querySelector('input') : null;
-    input?.focus();
-    return input !== null;
+  /**
+   * Puts the focus into the chat's input, or on the button that leads on (a new conversation,
+   * another try) where the conversation takes no question; false while there is neither.
+   */
+  const focusChat = () => {
+    const target = home.isConnected
+      ? home.querySelector<HTMLElement>('form input, [data-slot="chat-way-on"] button')
+      : null;
+    target?.focus();
+    return target !== null;
   };
   // Only when the chat has just been drawn.
-  useEffect(() => void (chat && focusInput()), [chat]);
+  useEffect(() => void (chat && focusChat()), [chat]);
   // Under a long conversation a new message would arrive out of sight, below the input.
   useEffect(() => {
     let count = 0;
@@ -93,7 +99,7 @@ export function AskPanel({ registry, open, onClose }: AskPanelProps) {
           data-ask-panel=""
           className="w-full gap-0 sm:max-w-md"
           onOpenAutoFocus={(event) => {
-            if (focusInput()) event.preventDefault();
+            if (focusChat()) event.preventDefault();
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
