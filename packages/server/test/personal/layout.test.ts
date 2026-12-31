@@ -983,6 +983,24 @@ describe('the attacks', () => {
     expect((await change(me, NAVIGATION, [hide('root', SALES)])).status).toBe(200);
   });
 
+  it('attack row 7 3: what was hidden before the company kept it visible is hidden in no answer', async () => {
+    const [notice, next, third] = blocks.ids as [string, string, string];
+    await change(me, DASHBOARD, [hide(blocks.key, notice)]);
+    await change(me, DASHBOARD, [hide(blocks.key, next)]);
+    await setPersonal(db, PERSONAL_KEEP_VISIBLE, [notice]);
+    try {
+      // Back at the notice alone, forward to both, and on from there.
+      expect(await undo(me, DASHBOARD)).toEqual(ok({}));
+      expect(await told(me)).toEqual({});
+      expect(await undo(me, DASHBOARD)).toEqual(ok({ [blocks.key]: hidden(next) }));
+      expect(await change(me, DASHBOARD, [hide(blocks.key, third)])).toEqual(
+        ok({ [blocks.key]: hidden(next, third) }),
+      );
+    } finally {
+      await setPersonal(db, PERSONAL_KEEP_VISIBLE, []);
+    }
+  });
+
   it('attack row 13 1: one target more than a user may have is refused with the name of the limit', async () => {
     await asMigrator(
       me.tenantId,

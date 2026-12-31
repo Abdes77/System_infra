@@ -570,6 +570,27 @@ describe("the card of an arrangement of one's own", () => {
     }
   });
 
+  it('is hidden when an entry or its group has a label nobody can read', async () => {
+    const [deals, board] = ['nav_deals', 'nav_deals_board'].map((key) => byKey('nav_item', key));
+    const input = { target: 'navigation', ops: [{ op: 'hide', container: deals, id: board }] };
+    type Items = TenantContext['config']['navigation'];
+    const blank = (items: Items, id: unknown): Items =>
+      items.map((item) => ({
+        ...item,
+        ...(item.id === id && { label: { en: ' ' } }),
+        children: blank(item.children, id),
+      }));
+    const seenBy = (id: unknown) =>
+      cardOf(
+        { ...owner, config: { ...owner.config, navigation: blank(owner.config.navigation, id) } },
+        'personal.layout.change',
+        input,
+      );
+    expect(shown(await seenBy(null))).toEqual(['the menu', 'hide', 'Board', 'Deals']);
+    expect(await seenBy(board)).toEqual(HIDDEN);
+    expect(await seenBy(deals)).toEqual(HIDDEN);
+  });
+
   it('says what an undo and a reset are of', async () => {
     const page = byKey('page', 'dashboard');
     const of = async (path: string, target: unknown) =>

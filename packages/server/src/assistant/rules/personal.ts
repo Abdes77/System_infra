@@ -59,18 +59,16 @@ const changeCard: CardOf = async (ctx, input, tools) => {
   const { target, ops } = input as Members;
   if (!Array.isArray(ops) || !ops.every(isMembers)) return 'hidden';
   const labels = labelsOf(ctx, target);
-  const nameOf = async (id: unknown): Promise<string> => {
-    const label = labels.get(String(id));
-    return label ? tools.text(label) : tools.name('field', id);
-  };
+  /** The label of an entry; empty without one, and for one nobody can read. */
+  const labelAt = (id: unknown): string => tools.text(labels.get(String(id)) ?? {}).trim();
+  const nameOf = async (id: unknown): Promise<string> => labelAt(id) || tools.name('field', id);
   const rows = [await targetRow(target, tools)];
   for (const [index, { op, container, id, after }] of ops.entries()) {
     if (!WAYS.includes(String(op)) || typeof container !== 'string') return 'hidden';
     if (ops.length > 1) rows.push({ labelKey: `${CARD}.item`, value: index + 1 });
     // The top of the menu, a group of it by its name, or the key of a list of the page as it is.
-    const group = labels.get(container);
     const root = target === 'navigation' && container === 'root';
-    const list = root ? tools.own('arrangedTop') : group ? tools.text(group) : container;
+    const list = root ? tools.own('arrangedTop') : labelAt(container) || container;
     rows.push(
       { labelKey: `${CARD}.arrangedHow`, value: tools.own(`arrangedWays.${op}`) },
       { labelKey: `${CARD}.arrangedWhat`, value: await nameOf(id) },
