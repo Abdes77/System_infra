@@ -1032,7 +1032,7 @@
       ],
       "checks": [
         {
-          "cmd": "head -n 1 autobuild/reports/TWS1S10.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S10.md",
+          "cmd": "head -n 1 autobuild/reports/TWS1S10.md | grep -qx 'STATUS: DONE' && grep -q '^Package tests: exit 0' autobuild/reports/TWS1S10.md",
           "timeout_s": 60
         },
         {
@@ -1100,7 +1100,7 @@
       ],
       "checks": [
         {
-          "cmd": "head -n 1 autobuild/reports/TWS1S11a.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S11a.md",
+          "cmd": "head -n 1 autobuild/reports/TWS1S11a.md | grep -qx 'STATUS: DONE' && grep -q '^Package tests: exit 0' autobuild/reports/TWS1S11a.md",
           "timeout_s": 60
         },
         {
@@ -1240,7 +1240,7 @@
       ],
       "checks": [
         {
-          "cmd": "head -n 1 autobuild/reports/TWS1S12.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S12.md",
+          "cmd": "head -n 1 autobuild/reports/TWS1S12.md | grep -qx 'STATUS: DONE' && grep -q '^Package tests: exit 0' autobuild/reports/TWS1S12.md",
           "timeout_s": 60
         },
         {
