@@ -678,8 +678,11 @@ describe('when the library takes longer than the transaction of the workspace la
     const people = await Promise.all(
       Array.from({ length: 12 }, () => findOrCreateUser(`${unique('many')}@example.test`)),
     );
-    const before = await logged();
     const seats = { limit: 1000, email: null };
+    // The first write of a workspace in a database notes it there (`hosting.enter`), and the next ones
+    // wait for that row: not what is looked at here.
+    await joined();
+    const before = await logged();
     const waiting = (c: Parameters<Parameters<typeof withConn>[2]>[0]) =>
       c.query(
         `select l.pid from pg_locks l
@@ -692,9 +695,10 @@ describe('when the library takes longer than the transaction of the workspace la
     let joins: Promise<string[]> = Promise.resolve([]);
     await withConn('migrator', 'platform', async (c) => {
       await c.query('begin');
-      await c.query(`select pg_advisory_xact_lock(hashtextextended('auth.seats:' || $1::text, 0))`, [
-        w.tenantId,
-      ]);
+      await c.query(
+        `select pg_advisory_xact_lock(hashtextextended('auth.seats:' || $1::text, 0))`,
+        [w.tenantId],
+      );
       joins = Promise.all(
         people.map((userId) =>
           told(() => addOrganizationMember(w.tenantId, userId, undefined, undefined, seats)),
@@ -725,7 +729,10 @@ describe('when the library takes longer than the transaction of the workspace la
 it('somebody who joins while they ask to leave leaves, and the row says so', async () => {
   const { userId, session } = await joined();
   const membership = [w.tenantId, userId];
-  await sql('delete from auth.member where organization_id = $1::uuid and user_id = $2::uuid', membership);
+  await sql(
+    'delete from auth.member where organization_id = $1::uuid and user_id = $2::uuid',
+    membership,
+  );
   const before = await logged();
   let done = false;
   store.seams = {
@@ -733,8 +740,8 @@ it('somebody who joins while they ask to leave leaves, and the row says so', asy
       if (done || !reads('member').test(text)) return;
       done = true;
       await sql(
-        `insert into auth.member (id, organization_id, user_id, role)
-         values (gen_random_uuid(), $1::uuid, $2::uuid, 'member')`,
+        `insert into auth.member (id, organization_id, user_id, role, created_at)
+         values (gen_random_uuid(), $1::uuid, $2::uuid, 'member', now())`,
         membership,
       );
     },

@@ -383,8 +383,7 @@ export async function refreshConnection(
   // 6. One refresh at a time. A lease that ran out and was never given back: its holder may keep the
   //    tokens the vendor gave it until the workspace has moved (`store-surely.ts`). They come first, for
   //    the token in the box is dead then. Not of a marked connection, whose leases run out by themselves.
-  const heldBefore =
-    status?.refreshFailedCode !== REFUSED_CODE && (await refreshLeaseHeld(db, id));
+  const heldBefore = status?.refreshFailedCode !== REFUSED_CODE && (await refreshLeaseHeld(db, id));
   const leaseId = await claimRefreshLease(db, actor, id, def);
   if (leaseId === null) return waitForHolder(db, id, within, status);
   if (heldBefore) await keptWritesFirst();
