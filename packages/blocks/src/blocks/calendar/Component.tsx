@@ -587,8 +587,10 @@ function Body(props: BodyProps) {
             from.refetch();
             return;
           }
-          // A call that ended without an answer has only the browser's own words.
-          const why = error?.code === 'UNKNOWN' ? '' : error?.message;
+          // A call that ended without an answer has only the browser's own words, and an error of
+          // the device (offline, its queue full) only its code.
+          const wordless = error?.code === 'UNKNOWN' || error?.message === error?.code;
+          const why = wordless ? '' : error?.message;
           setMessage(why || t('moveFailed', { title: titleOf(entry) }));
         },
       )

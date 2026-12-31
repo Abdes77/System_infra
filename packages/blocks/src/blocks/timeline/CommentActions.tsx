@@ -191,6 +191,9 @@ export function CommentActions({
           </DropdownMenuPortal>
           <DropdownMenuContent
             align="start"
+            // The button has an id of its own, so the menu names it here: Radix points at the id it
+            // would have given.
+            aria-labelledby={`${own}-menu ${timeId}`}
             onCloseAutoFocus={(e) => {
               e.preventDefault();
               if (!chosen.current) button.current?.focus();

@@ -225,13 +225,18 @@ describe('a member on what is another person’s: the refusal is text and nothin
 });
 
 describe('a lost connection', () => {
-  it('in the calendar is said in words of the catalog, not in those of the browser', async () => {
-    await openCalendar(refuse({ code: 'UNKNOWN', message: 'Failed to fetch' }));
+  // What the runtime gives: the browser's words where no answer came, and a bare code from the
+  // device itself (`OfflineError`, `packages/runtime/src/data/errors.ts`).
+  it.each([
+    ['UNKNOWN', 'Failed to fetch'],
+    ['OFFLINE', 'OFFLINE'],
+  ])('in the calendar is said in words of the catalog (%s)', async (code, message) => {
+    await openCalendar(refuse({ code, message }));
     await askMove();
     await press(move());
     await settle();
     expect(q('[data-slot="calendar-message"]')?.textContent).toBe('Report could not be moved.');
-    expect(document.body.textContent).not.toContain('Failed to fetch');
+    expect(document.body.textContent).not.toContain(message);
   });
 });
 
@@ -342,6 +347,12 @@ describe('the comments told apart', () => {
     const menus = all('[data-slot="timeline-menu"]').map(nameOf);
     expect(new Set(menus).size).toBe(2);
     for (const name of menus) expect(name).toMatch(/^Actions for the comment of Sara K\. .*2026/);
+    // The open menu has the name of the button that opened it.
+    act(() => q('[data-slot="timeline-menu"][data-comment="b"]')?.focus());
+    await key('Enter');
+    const [menu, ...others] = all('[role="menu"]');
+    expect(others).toEqual([]);
+    expect(nameOf(menu as HTMLElement)).toBe(menus[1]);
   });
 });
 
