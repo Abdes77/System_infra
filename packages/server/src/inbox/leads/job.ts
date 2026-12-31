@@ -251,9 +251,9 @@ interface Words {
  * named, of the latest conversation somebody wrote in (on a lead with a proven identity: that such an
  * identity wrote in). Null when there is none on this lead, and when the lead is a proven person's and
  * the conversation is of a website visitor who only typed that person's address: whatever they write,
- * or the AI notes of them, says nothing about the person (autobuild/steps/TINB4-common.md, 5.2). Who a
- * member's merge confirmed as that person is in one scope with them (`leadScope`), and counts. The same
- * of an email conversation without a proven email on the lead of a verified person: anybody may have
+ * or the AI notes of them, says nothing about the person
+ * (autobuild/archive/TINB4/steps/TINB4-common.md, 5.2). Who a member's merge confirmed as that person
+ * is in one scope with them (`leadScope`), and counts. The same of an email conversation without a proven email on the lead of a verified person: anybody may have
  * written it.
  */
 async function wordsThatCount(

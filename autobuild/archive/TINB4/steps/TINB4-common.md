@@ -160,12 +160,10 @@ at the p95. So a step that touches `ingest.ts` (TINB4S04) or adds a job on `inbo
   spread of the runs) is repaired, not reported. A p95 over 5 s that the tree before it has too at that
   hour is a `FINDINGS:` line, not a reason to stop.
 
-Since main was merged in (24 December) the full form ends in `runJobsUntilIdle: still busy after 200 passes`, on
-main's own tree too: T09E gave the tenants of that test `webhooks.core`, which makes 225 passes and more of the
-first batch (finding `F-TINB4-mergeMain-1`, for the keeper). Until main repairs it, measure "before" and "after" in two copies
-in the scratchpad (`git archive HEAD`, and the same with your files laid over it), with `DEFAULT_MAX_PASSES` of
-`packages/jobs/src/testing.ts` at 1000 in both copies and never in the tree. So measured, the merged tree read
-a stored p95 of 2,695 ms and an `inbox.ingest` p50 of 53 ms, 0 lost.
+From the merge of main of 24 December the full form ended in `runJobsUntilIdle: still busy after 200 passes`, on main's
+own tree too (finding `F-TINB4-mergeMain-1`), and was measured in copies with `DEFAULT_MAX_PASSES` of
+`packages/jobs/src/testing.ts` at 1000: a stored p95 of 2,695 ms and an `inbox.ingest` p50 of 53 ms, 0 lost. It no longer
+stops there (TINB4S10, 31 December 2026: it ran to its end in the tree), so no copy with another number of passes is needed.
 
 The command is not in the gate: a slow hour of these machines turns it red for the tree without the
 change too, so it would say nothing about the step. The gate runs the short form
@@ -216,4 +214,4 @@ And from the second:
 - Lint refuses a promise that is neither awaited nor returned in product code too.
 - Builder rule 17 of `autobuild/RULES.md` ("Blocks first") and the settings registry hold for the second run's screens.
 - The client's first load has about 2 kB left of its 350 kB (K6): a step that adds to the contract adds no text and no import there.
-- Free migration: tenant `3639` (`3630` to `3638` and `3734` are used).
+- Free migration: none of `3630` to `3639` (all used, `3639` by `3639_inbox_identity_keys_lead_idx.sql`), and `3734` is used too.

@@ -813,7 +813,7 @@ that touches the code named, which repairs the cause with a test and never loose
 - 2026-12-25 (track TINB4, findings F-TINB4-S08i-2 and -3): inbox (reply context; notices of meetings); low; open, track TINB4.
 - 2026-12-25 (track TINB4, finding F-TINB4-S08i-5): inbox, notices of meetings; low; repaired by TINB4S08i.
 - 2026-12-25 (track TINB4, finding F-TINB4-S08i-4): inbox sweep; low to medium; repaired by TINB4S08i.
-- 2026-12-29 (track TINB4, finding F-TINB4-S08i-6): inbox, reply job and sweep; low to medium; closed with the repairs of the review of TINB4S08i (`autobuild/reports/TINB4S08i.review.md`).
+- 2026-12-29 (track TINB4, finding F-TINB4-S08i-6): inbox, reply job and sweep; low to medium; closed with the repairs of the review of TINB4S08i (`autobuild/archive/TINB4/reports/TINB4S08i.review.md`).
 - 2026-12-29 (track TINB4, finding F-TINB4-S08i-7, the cause of F-TINB4-S08d-2, for the keeper): `packages/db/test/snapshot.test.ts`, set-up: `pg_dump` of `erp_test` fails when another test file drops its `pgboss_t_*` schema meanwhile. Reproduced in a scratch database; low; open.
 - 2026-12-29 (track TINB4, finding F-TINB4-S08i-8): inbox, reply job; low to medium; open, TINB4S09.
 - 2026-12-29 (track TINB4, finding F-TINB4-S08i-9): the four test files of TINB4S08i took 45.2 s together in the full verify, its brief allows 45 s; slow container.
@@ -821,7 +821,7 @@ that touches the code named, which repairs the cause with a test and never loose
 - 2026-12-25 (track TINB4, finding F-TINB4-mergemain-2, the same as TEVL2-merge2-4): inbox, notices in a stop that lasts for weeks; medium; open, a decision before `LIMITS_ENFORCE=1`.
 - 2026-12-25 (track TINB4, finding F-TINB4-mergemain-3, the same as TEVL2-merge2-5): inbox, answer of `inbox.leads.assessment.get`; low; open, repaired by TINB4S08j.
 - 2026-12-25 (track TINB4, finding F-TINB4-mergemain-4, the same as TEVL2-merge2-2, for the keeper): test setup, port of the local cluster; low; open.
-- 2026-12-25 (track TINB4, finding F-TINB4-mergemain-5): tenant restore and lead work under way at the restore point; low; repaired in the merge of main, not tested yet (`autobuild/reports/TINB4mergemain2.md`, "Repairs after the review").
+- 2026-12-25 (track TINB4, finding F-TINB4-mergemain-5): tenant restore and lead work under way at the restore point; low; repaired in the merge of main, not tested yet (`autobuild/archive/TINB4/reports/TINB4mergemain2.md`, "Repairs after the review").
 - 2026-12-25 (track TEVL2, finding TEVL2-merge-1; for the track that builds the load of a CRM import): `lead.address` is one line of text and the record store refuses line breaks, so a Salesforce or Zoho lead with a multi-line street may be refused whole. The load or `@erp/intake` must join the lines. No server or app code runs these profiles yet.
 - 2026-12-25 (track TEVL2, finding TEVL2-merge-2; for the keeper): TINB4 and main together bring new isolation cases, while `kpi:k1` took 226 to 231 s of its 240 s on TINB4's branch (F-TINB4-mergeMain-3). Not measured again here.
 - 2026-12-25 (track TINB4, adds to finding TS6C-L2-2, a condition for `pnpm db:databases sleep on`): `inbox.sweep` has `mayWait` and is not only a repair of crashes. Before sleeping is switched on, the notice about a meeting whose message never left (`packages/server/src/inbox/ai/reply/unsent.ts`) must get a job of its own with `runAt`, which wakes the database. Sleeping is off for everybody today.
