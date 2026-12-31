@@ -117,10 +117,13 @@ export {
   VIEW_LIMIT_DEFAULT,
   VIEW_LIMIT_MAX,
   VIEW_PARAMS_MAX_BYTES,
+  VIEW_SORT_MAX,
   type ViewCall,
   type ViewInput,
   type ViewOutput,
   type ViewParamsInput,
+  type ViewQueryInput,
+  type ViewSort,
   viewSchemas,
 } from './schemas/views.ts';
 export {
