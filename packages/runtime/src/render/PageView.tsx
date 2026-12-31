@@ -4,6 +4,7 @@
 import type { ResolvedPage } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
 import { PageHeader } from '@erp/ui';
+import { usePersonal } from '../personal/usePersonal.ts';
 import { BlockTree } from './BlockTree.tsx';
 import { type RuntimeShared, useRuntime } from './context.tsx';
 import { pageIdOf, readParams } from './location.ts';
@@ -36,6 +37,7 @@ export interface PageViewProps {
 
 export function PageView({ pageId }: PageViewProps) {
   const rt = useRuntime('PageView');
+  const { personalRoot } = usePersonal();
   const { i18n } = useTranslation();
   const page = openablePage(rt, pageId ?? pageIdOf(rt.location.pathname));
   if (!page) return <PageNotFound />;
@@ -49,7 +51,7 @@ export function PageView({ pageId }: PageViewProps) {
         className="flex flex-col gap-4 [&_[data-block-id]>[data-block-id]]:mt-4"
       >
         <PageHeader title={text(page.title, i18n.language)} />
-        <BlockTree node={page.root} />
+        <BlockTree node={personalRoot(page)} />
       </article>
     </OpenPageProvider>
   );

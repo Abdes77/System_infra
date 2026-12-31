@@ -8,6 +8,7 @@ import { useTranslation } from '@erp/i18n';
 import { AppShell, type AppShellProps, inAppHref } from '@erp/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import type { MouseEvent, SyntheticEvent } from 'react';
+import { usePersonal } from '../personal/usePersonal.ts';
 import { useRuntime } from '../render/context.tsx';
 import { pageIdOf } from '../render/location.ts';
 import { menuOf } from './menu.ts';
@@ -56,6 +57,7 @@ export function RuntimeShell({ shell, navLabel, lang, ...props }: RuntimeShellPr
     ready,
     activePageId: pageIdOf(pathname),
     pathname,
+    ...usePersonal().personalMenu,
   }).map((group) => (navLabel && group.key === 'main' ? { ...group, label: navLabel } : group));
   return (
     // A pointer resting on a page link, or focus reaching it, warms the page it leads to.

@@ -5,8 +5,11 @@ import {
   createRuntimeQueryClient,
   landingPageOf,
   loadPage,
+  loadPersonalCode,
   lockedPagesOf,
   openablePages,
+  personalLayer,
+  personalOf,
 } from '@erp/runtime';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { api, configQuery, errorCode, meQuery, queryClient } from './api';
@@ -74,9 +77,11 @@ export function holdRuntimeClient(
   };
 }
 
-/** The resolved configuration the sign-in check cached; none on the app host. */
-const cachedConfig = () =>
-  isAppHost() ? undefined : queryClient.getQueryData(configQuery().queryKey)?.config;
+/** The answer of `config.resolved` the sign-in check cached; none on the app host. */
+const cachedAnswer = () =>
+  isAppHost() ? undefined : queryClient.getQueryData(configQuery().queryKey);
+/** The resolved configuration of that answer. */
+const cachedConfig = () => cachedAnswer()?.config;
 
 /**
  * The loader of `/p/<pageId>` on a workspace: waits until the page's blocks have their code and
@@ -103,7 +108,11 @@ export async function loadRuntimePage(registry: BlockRegistry, href: string): Pr
     return loadRuntimePage(registry, href);
   }
   const openable = openablePages(config);
-  await loadPage({ config, registry, api, openable }, runtimeClient(me), href, me);
+  // The page is read as the shell will draw it: in the user's own order, without what they hid.
+  const layer = personalLayer(cachedAnswer(), me.features);
+  if (layer) await loadPersonalCode();
+  const own = layer ? { rootOf: personalOf(layer).personalRoot } : {};
+  await loadPage({ config, registry, api, openable, ...own }, runtimeClient(me), href, me);
 }
 
 /**

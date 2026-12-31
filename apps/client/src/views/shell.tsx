@@ -8,6 +8,7 @@ import {
   FEED_ME_POLL_MS,
   onFeed,
   pageIdOf,
+  personalLayer,
   RuntimeShell,
   useFeedSubject,
   useOwnerOf,
@@ -265,6 +266,8 @@ export function TenantShell() {
     );
   }
   if (!config.data) return null;
+  // What the user made of the app for themselves, each part by its own key.
+  const personal = personalLayer(config.data, me.data.features);
   const name = branding.data?.name ?? me.data.tenant.name;
   const logoUrl = branding.data?.logoUrl;
 
@@ -273,6 +276,7 @@ export function TenantShell() {
       // A runtime keeps the client it began with: another user gets a runtime of their own.
       key={`${me.data.tenant.id} ${me.data.user.id}`}
       config={config.data.config}
+      {...(personal ? { personal } : {})}
       registry={registry}
       api={api}
       location={href}

@@ -30,6 +30,12 @@ export interface MenuOptions {
   pathname: string;
   /** Absent: the company's order. */
   own?: OwnOrder;
+  /**
+   * The company's items with the deeper containers as the member arranged them; the top level is the
+   * work of `own`. Asked after the locked modules have marked the items of the full navigation, so
+   * that an item left out here does not bring the module's own entry back. Absent: the items as given.
+   */
+  laid?: (items: readonly ResolvedNavItem[]) => readonly ResolvedNavItem[];
   /** Whether the text of an entry or number is loaded (`useShellTexts`); absent: all are. */
   ready?: (text: { labelKey: string } | { textKey: string }) => boolean;
 }
@@ -70,7 +76,7 @@ function arrange(places: readonly Place[], { order, hidden }: OwnOrder): Place[]
 export function menuOf(
   navigation: readonly ResolvedNavItem[],
   shell: MeShell | undefined,
-  { lang, t, activePageId, pathname, own, ready = () => true }: MenuOptions,
+  { lang, t, activePageId, pathname, own, laid, ready = () => true }: MenuOptions,
 ): NavGroup[] {
   const entries = shell?.menu ?? [];
   const open = openAddress(entries, pathname);
@@ -93,8 +99,11 @@ export function menuOf(
     standsIn.add(entry.key);
     return { ...lookOf(entry), href: entry.to, ...(entry.to === open && { active: true }) };
   };
-  const stored = new Map(navigation.map((item) => [item.id, item]));
-  const appItems = toNavItems(navigation, lang, activePageId, mark).flatMap((item): Place[] => {
+  const full = toNavItems(navigation, lang, activePageId, mark);
+  const items = laid?.(navigation) ?? navigation;
+  const stored = new Map(items.map((item) => [item.id, item]));
+  const drawn = items === navigation ? full : toNavItems(items, lang, activePageId, mark);
+  const appItems = drawn.flatMap((item): Place[] => {
     const from = stored.get(item.key);
     return from ? [{ item, stored: from }] : [];
   });

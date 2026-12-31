@@ -20,7 +20,7 @@ import { act, type ReactNode, useCallback, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { vi } from 'vitest';
 import { z } from 'zod';
-import { AppRuntime, type RuntimeApi } from '../../src/index.ts';
+import { AppRuntime, type PersonalLayer, type RuntimeApi } from '../../src/index.ts';
 import { fakeApi } from '../data/helpers.tsx';
 
 export { fakeApi };
@@ -187,6 +187,8 @@ export interface MountedApp {
   href(): string;
   /** Changes the address from outside (the user's back button, a typed URL). */
   go(href: string): Promise<void>;
+  /** Gives the app what the user has made for themselves by now. */
+  arrange(personal: PersonalLayer): Promise<void>;
   unmount(): Promise<void>;
 }
 
@@ -206,6 +208,8 @@ export async function mountApp(
     api?: RuntimeApi;
     children?: ReactNode;
     registry?: BlockRegistry;
+    /** What the user made of the app for themselves. */
+    personal?: PersonalLayer;
     /** Draws something around the whole runtime, its drawer and window included. */
     around?: (app: ReactNode) => ReactNode;
   } = {},
@@ -218,10 +222,13 @@ export async function mountApp(
   const navigate = vi.fn<(href: string) => void>();
   let current = href;
   let setHref: (href: string) => void = () => {};
+  let setPersonal: (personal: PersonalLayer) => void = () => {};
 
   function Harness() {
     const [location, setLocation] = useState(href);
+    const [personal, setLayer] = useState(options.personal);
     setHref = setLocation;
+    setPersonal = setLayer;
     current = location;
     const go = useCallback((to: string) => {
       navigate(to);
@@ -235,6 +242,7 @@ export async function mountApp(
         location={location}
         navigate={go}
         fallback={<p>loading</p>}
+        {...(personal ? { personal } : {})}
       >
         {options.children}
       </AppRuntime>
@@ -252,6 +260,10 @@ export async function mountApp(
     href: () => current,
     async go(to) {
       await act(async () => setHref(to));
+      await settle();
+    },
+    async arrange(to) {
+      await act(async () => setPersonal(to));
       await settle();
     },
     async unmount() {

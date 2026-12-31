@@ -1,0 +1,105 @@
+// The code that lays a user's own order is a chunk of its own (TUP1S07): the start of who has none
+// does not ask for it, a start with a layer waits for it, and without it the role's app is drawn.
+// Every case loads the runtime afresh, so that the code is not there yet.
+import { act } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PersonalLayer } from '../../src/index.ts';
+import { deferred } from '../data/helpers.tsx';
+import { config, type MountedApp, nav, node, page, settle } from '../render/helpers.tsx';
+
+let app: MountedApp | undefined;
+
+describe('the code that lays a layer, loaded only for who has one', () => {
+  const home = page(
+    'home',
+    'Home',
+    node(
+      'stack',
+      { testId: 'home' },
+      { id: 'root', children: ['a', 'b', 'c'].map((id) => node('text', { text: id }, { id })) },
+    ),
+  );
+  const cfg = config([home], [nav('i', 'Home', 'home')]);
+  const mine: PersonalLayer = {
+    layouts: { home: { 'root/children': { order: ['c', 'a'], hidden: ['b'] } } },
+    fields: [],
+    pages: [],
+  };
+  const texts = () =>
+    [...document.querySelectorAll('[data-testid="home"] > p')].map((p) => p.textContent);
+  /** The app of modules loaded afresh, whose code of the layer is what `code` gives. */
+  const freshApp = async (code: () => unknown, personal?: PersonalLayer) => {
+    vi.resetModules();
+    const asked = vi.fn(code);
+    vi.doMock('../../src/personal/laying.ts', async () => (await asked()) as object);
+    const { mountApp: mountFresh } = await import('../render/helpers.tsx');
+    app = await mountFresh(cfg, '/p/home', personal ? { personal } : {});
+    return asked;
+  };
+  afterEach(async () => {
+    await app?.unmount();
+    app = undefined;
+    vi.doUnmock('../../src/personal/laying.ts');
+    vi.resetModules();
+  });
+  const real = () => import('@erp/config');
+
+  it('code 1: a start with a layer waits for it, and never shows the role’s order', async () => {
+    const gate = deferred<undefined>();
+    await freshApp(async () => {
+      await gate.promise;
+      return real();
+    }, mine);
+    expect(app?.host.textContent).toBe('loading');
+    const seen = new Set<string>();
+    const watch = new MutationObserver(() => seen.add(texts().join()));
+    watch.observe(document.body, { childList: true, subtree: true });
+    await act(async () => gate.resolve(undefined));
+    await vi.waitFor(async () => {
+      await settle();
+      expect(texts()).toEqual(['c', 'a']);
+    });
+    watch.disconnect();
+    expect([...seen].filter((was) => was !== '')).toEqual(['c,a']);
+  });
+
+  it('code 2: when it cannot be loaded the role’s app is drawn', async () => {
+    await freshApp(() => {
+      throw new Error('the chunk is gone');
+    }, mine);
+    await vi.waitFor(async () => {
+      await settle();
+      expect(texts()).toEqual(['a', 'b', 'c']);
+    });
+  });
+
+  it('code 3: without a layer it is not asked for; one that comes later leaves the app on screen', async () => {
+    const gate = deferred<undefined>();
+    const asked = await freshApp(async () => {
+      await gate.promise;
+      return real();
+    });
+    const role = ['a', 'b', 'c'];
+    expect(texts()).toEqual(role);
+    expect(asked).not.toHaveBeenCalled();
+    await app?.arrange(mine);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(texts()).toEqual(role);
+    await act(async () => gate.resolve(undefined));
+    await vi.waitFor(async () => {
+      await settle();
+      expect(texts()).toEqual(['c', 'a']);
+    });
+  });
+
+  it('code 4: a start with own pages alone, for which nothing is drawn yet, does not wait', async () => {
+    const own = { id: 'mine', title: 'My week', position: 1 };
+    const asked = await freshApp(() => new Promise(() => {}), {
+      layouts: {},
+      fields: [],
+      pages: [own],
+    });
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(texts()).toEqual(['a', 'b', 'c']);
+  });
+});

@@ -30,8 +30,10 @@ import {
   keepsProfile,
   landingPageOf,
   loadBootOffline,
+  loadPersonalCode,
   lockedPagesOf,
   pageIdOf,
+  personalLayer,
   refusesUser,
   wipeAllDeviceCopies,
   wipeOnRefusal,
@@ -400,13 +402,16 @@ export async function preloadStartScreen(
   if (!boot || boot.config === null) return;
   const loads: Promise<unknown>[] = [];
   try {
-    const { config } = boot.config as ResolvedAnswer;
+    const answer = boot.config as ResolvedAnswer;
+    const { config } = answer;
     const pageId =
       pathname === '/'
         ? landingPageOf(config, { locked: lockedPagesOf(boot.me.shell) })
         : pageIdOf(pathname);
     const page = config?.pages?.find((p) => p.id === pageId);
     if (!page) return;
+    // A page the user arranged is drawn in their order from the first render on.
+    if (personalLayer(answer, boot.me.features)) loads.push(loadPersonalCode());
     const view = { features: boot.me.features, recordTypes: config.recordTypes };
     for (const node of nodesOf(page.root)) {
       const def = registry.get(node.type);
