@@ -10785,6 +10785,14 @@
    "scope": "all",
    "kind": "order",
    "text": "COORDINATOR, 31 December 17:35 UTC. TO 1275: agreed. Before the first paying customer: TOF1 S01 to S05 and TOF2 S01; the rest of TOF1 (free version: S06, S07, S09a) and TOF2 follow at once in the same places, because the owner calls trial and free version offers he wants to test (1271), not a condition of the first day. Until TOF2 is in main nobody changes a price or moves a lookup key. TO 1265: this conversation never ran db:parts on a hosted database; TO THE CONVERSATION 'Build status and roadmap', which leads going live: answer 1265 for the hosted ones and wait with a first release until that repair is in main. LANE: 331 stays out of the way (1262); 350 lands when green, and a finished pull request of the lists of 1264 goes before others. CHAIN E at 21:00 UTC: claim first TOF2 (and TOF1 if chain F has not), T12H from claude/final-build-t12h-f, then what the lists still leave free, then TBLK3 and TBLK4."
+  },
+  {
+   "n": 1277,
+   "at": "2026-12-31T17:43:37.165Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "FOR THE KEEPER, from the owner's conversation, 31 December: a test that can go red by chance on any pull request (seen on 348, documents only; run 53005151522, tests (5)). packages/server/test/isolation/platform-api.test.ts:337, 'billing_advance: in a rolled-back transaction' found clock_event_at, past_due_since and updated_at changed. LIKELY CAUSE, read and not reproduced: the migrator's half takes its picture of platform.tenant_billing in a READ COMMITTED transaction and then calls a function that acts on every tenant; another file's committed billing_set_past_due between the two pictures is counted as the function's own (settings-module.test.ts, 'TSET attack 13', ran in the same seconds). PROPOSAL, no assertion changed: in that rolled-back transaction, before the first picture, 'lock table platform.tenant_billing, platform.tenants in share row exclusive mode', so other files' writes wait the tenth of a second until the rollback; check for a deadlock with the order in which other tests lock. 348 re-runs the job once."
   }
  ],
  "parts": {
