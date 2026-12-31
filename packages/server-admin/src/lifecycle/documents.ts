@@ -37,8 +37,11 @@
 // the tenant ended its writes with everything written, and failed later. Its files are in that one's bundles, which the certificate
 // names too, so a missing file made before that line becomes the entry `<document id>/<kind>.earlier.json`.
 //
-// A file that is lost for good (step S5b): staff ask for the deletion with `acceptLostFiles` and a reason. For
-// that request alone a missing file becomes the entry `<document id>/<kind>.missing.json`, and an altered one is
+// A file that is lost for good (step S5b): the writing stops at the first missing or altered file, and the phase
+// looks through all stored files of the posted documents instead (`lookAtAll`; nothing is written, given up or
+// removed), so that staff hear once how many are missing and how many altered. They ask for the deletion with
+// `acceptLostFiles`: a reason and that number. For that request alone, and for no more files than that (one
+// more, and it looks again and ends with the new numbers), a missing file becomes the entry `<document id>/<kind>.missing.json`, and an altered one is
 // kept with the bytes it has now, `<kind>.altered.json` beside it: what the row says of the file, what was found,
 // and the reason. Each still counts as one file of the pass, so the last look compares as ever; how many
 // were given up (`lost`) stands in the progress and with each bundle in the certificate. It covers nothing
@@ -48,7 +51,7 @@ import { createHash } from 'node:crypto';
 import { authDb, getTenantDb, type TenantReadTx } from '@erp/db';
 import { countPostedDocuments } from '@erp/records';
 import { TYPED_TABLES, type TypedTableDef } from '@erp/records/model';
-import { type ObjectStore, objectStore } from '@erp/server/adapters';
+import { objectStore } from '@erp/server/adapters';
 import { publishedObjects } from '../restore/roles.ts';
 import { type LostFilesAccepted, removalBegunSql } from './operations.ts';
 import { BUNDLE_KIND, type OpsStore } from './ops-store.ts';
@@ -117,8 +120,29 @@ export interface DocumentsCursor {
   fileLost?: number;
   /** By whose word they were given up. */
   accepted?: LostFilesAccepted | null;
-  /** Why the deletion failed, and which documents it is about. */
-  problem?: { code: DocumentsProblem; documents: string[] };
+  /** The look through all stored files, from the first that may not be given up on. */
+  look?: FilesLook | null;
+  /** Why the deletion failed, and which documents it is about; of a lost file also what the look found. */
+  problem?: { code: DocumentsProblem; documents: string[]; files?: FilesFound };
+}
+
+/** What a look through the stored files found. */
+interface FilesFound {
+  missing: number;
+  altered: number;
+  /** How many it looked for: all of the posted documents, without those an earlier deletion has kept. */
+  inAll: number;
+}
+
+interface FilesLook extends FilesFound {
+  code: typeof DOCUMENT_FILE_MISSING | typeof DOCUMENT_FILE_ALTERED;
+  /** The word it began under; another request begins anew. */
+  accepted: LostFilesAccepted | null;
+  /** The index of the document table and the last document looked at. */
+  table: number;
+  after: RetainedPosition | null;
+  /** The first documents with such a file. */
+  documents: string[];
 }
 
 export const newDocuments = (pass = 1): DocumentsCursor => ({
@@ -134,6 +158,7 @@ export const newDocuments = (pass = 1): DocumentsCursor => ({
   lost: 0,
   fileLost: 0,
   accepted: null,
+  look: null,
 });
 
 /** Counts and ids of the phase for the operation's progress: no value of a document. */
@@ -141,14 +166,23 @@ export function documentsProgress(c: DocumentsCursor | null): Record<string, unk
   if (!c) return {};
   let documents = 0;
   for (const t of Object.values(c.tables)) documents += t.documents;
-  if (documents === 0 && c.files === 0 && !c.problem) return {};
+  if (documents === 0 && c.files === 0 && !c.problem && !c.look) return {};
   const lost = c.lost ?? 0;
+  const found = c.problem?.files;
   return {
     documentsKept: documents,
     documentFilesKept: c.files - lost,
     ...(lost > 0 ? { documentFilesLost: lost } : {}),
     ...(c.pass > 1 ? { documentsPass: c.pass } : {}),
+    ...(c.look ? { documentFilesLookedAt: c.look.inAll } : {}),
     ...(c.problem ? { documentsProblem: c.problem.code, documentIds: c.problem.documents } : {}),
+    ...(found
+      ? {
+          documentFilesMissing: found.missing,
+          documentFilesAltered: found.altered,
+          documentFilesInAll: found.inAll,
+        }
+      : {}),
   };
 }
 
@@ -312,7 +346,7 @@ async function headOf(tenantId: string, source: DocumentSource): Promise<Uint8Ar
 }
 
 /** A stored file as its row says it is. */
-type Render = {
+type RenderRow = {
   kind: string;
   entry: string;
   file_id: string;
@@ -321,6 +355,7 @@ type Render = {
   sha256: string;
   made: number;
 };
+type Render = RenderRow & RetainedPosition;
 
 /**
  * The last line of an earlier deletion of the tenant that failed after everything was written and compared:
@@ -329,14 +364,14 @@ type Render = {
 interface EarlierLine {
   operationId: string;
   at: number;
-  /** The files that one was allowed to give up: its bundles say of each what was found. */
+  /** The files that it, and any before it, gave up: their bundles say of each what was found. */
   lost: number;
 }
 
 async function earlierLine(tenantId: string, operationId: string): Promise<EarlierLine | null> {
   const [row] = await authDb('admin').query<{ id: string; at: string; lost: number }>(
     `select o.id::text as id, o.cursor->>'removalStartedAt' as at,
-            coalesce((o.cursor->'documents'->>'lost')::int, 0) as lost
+            (sum(coalesce((o.cursor->'documents'->>'lost')::int, 0)) over ())::int as lost
        from platform.tenant_operations o
       where o.tenant_id = $1::uuid and o.id <> $2::uuid and o.state = 'failed'
         and ${removalBegunSql('o')} and o.cursor->'documents'->>'step' = 'done'
@@ -357,22 +392,89 @@ class DocumentsStop extends Error {
   }
 }
 
+/** A stored file that may not be given up: `keepDocuments` looks through all of them before it ends. */
+class FaultyFile extends Error {
+  constructor(readonly code: FilesLook['code']) {
+    super(code);
+  }
+}
+
+type Earlier = () => Promise<EarlierLine | null>;
+
+/**
+ * The next stored files of `source` after `after`, of one month with `period`: whole documents only, for
+ * the position is the document's.
+ */
+async function readRenders(
+  { tenantId, options = {} }: KeepDocumentsInput,
+  source: DocumentSource,
+  period: Period,
+  after: RetainedPosition | null,
+): Promise<Render[]> {
+  const rows = await readDocuments<RenderRow>(
+    tenantId,
+    source,
+    'files',
+    period,
+    after,
+    options.page ?? DOCUMENT_PAGE,
+    `r.kind, ${ENTRY_SQL} as entry, r.file_id::text as file_id, r.content_type, r.bytes, r.sha256,
+     floor(extract(epoch from r.created_at) * 1000)::float8 as made`,
+    'join tenant.document_renders r on r.tenant_id = $1::uuid and r.document_id = d.id',
+  );
+  let bytes = 0;
+  const end = rows.findIndex((r, i) => {
+    if (bytes >= (options.pageBytes ?? DOCUMENT_PAGE_BYTES) && r.id !== rows[i - 1]?.id)
+      return true;
+    bytes += Number(r.bytes);
+    return false;
+  });
+  return end < 0 ? rows : rows.slice(0, end);
+}
+
+interface Look {
+  is: 'whole' | 'altered' | 'missing' | 'earlier';
+  data: Uint8Array | null;
+  stored: { bytes: number; sha256: string };
+  found?: { bytes: number; sha256: string };
+  /** `earlier`: the deletion that has it in its bundle. */
+  before?: EarlierLine;
+}
+
+/** Reads the stored file `r` whole and compares it with its row. A store without an answer throws. */
+async function lookAt(tenantId: string, r: Render, earlier: Earlier): Promise<Look> {
+  const objects = objectStore();
+  if (!objects) throw new DocumentsStop(NO_FILE_STORE, [r.id]);
+  const stored = { bytes: Number(r.bytes), sha256: r.sha256 };
+  const data = await objects.read({ tenantId, fileId: r.file_id });
+  if (!data) {
+    // Asked before anything is given up: an earlier deletion may have the file, and removed it after that.
+    const before = await earlier();
+    return before && Number(r.made) < before.at
+      ? { is: 'earlier', data, stored, before }
+      : { is: 'missing', data, stored };
+  }
+  const found = {
+    bytes: data.byteLength,
+    sha256: createHash('sha256').update(data).digest('hex'),
+  };
+  const whole = found.bytes === stored.bytes && found.sha256 === stored.sha256;
+  return { is: whole ? 'whole' : 'altered', data, stored, found };
+}
+
 /**
  * The tar entries of `rows`; outside any transaction, for each file is read from the store whole. `lost`: how
- * many of them are not what was stored, which only `accepted` allows.
+ * many of them are not what was stored; `accepted` allows `left` of them.
  */
 async function entriesOf(
   tenantId: string,
-  rows: readonly (Render & RetainedPosition)[],
-  objects: ObjectStore | null,
+  rows: readonly Render[],
   accepted: LostFilesAccepted | null,
-  earlier: () => Promise<EarlierLine | null>,
+  left: number,
+  earlier: Earlier,
 ): Promise<{ entries: RetainedRow[]; lost: number }> {
   const out: RetainedRow[] = [];
   let lost = 0;
-  const wrong = new Map<DocumentsProblem, Set<string>>();
-  const refuse = (code: DocumentsProblem, id: string) =>
-    wrong.set(code, (wrong.get(code) ?? new Set()).add(id));
   for (const r of rows) {
     const add = (name: string, data: Uint8Array) =>
       out.push({
@@ -381,7 +483,6 @@ async function entriesOf(
         id: r.id,
         pieces: tarEntryPieces(name, [data], Math.floor(Number(r.made) / 1000)),
       });
-    const stored = { bytes: Number(r.bytes), sha256: r.sha256 };
     const note = (what: 'earlier' | 'missing' | 'altered', says: Record<string, unknown>) =>
       add(
         `${r.id}/${r.kind}.${what}.json`,
@@ -389,39 +490,21 @@ async function entriesOf(
           `${JSON.stringify({ entry: r.entry, contentType: r.content_type, ...says })}\n`,
         ),
       );
-    if (!objects) {
-      refuse(NO_FILE_STORE, r.id);
-      continue;
-    }
-    const data = await objects.read({ tenantId, fileId: r.file_id });
-    if (data) {
-      const found = {
-        bytes: data.byteLength,
-        sha256: createHash('sha256').update(data).digest('hex'),
-      };
-      if (found.bytes === stored.bytes && found.sha256 === stored.sha256) add(r.entry, data);
-      else if (accepted) {
-        lost += 1;
-        add(r.entry, data);
-        note('altered', { expected: stored, found, reason: accepted.reason });
-      } else refuse(DOCUMENT_FILE_ALTERED, r.id);
-      continue;
-    }
-    const before = await earlier();
-    if (before && Number(r.made) < before.at) {
+    const { is, data, stored, found, before } = await lookAt(tenantId, r, earlier);
+    if (data) add(r.entry, data);
+    if (is === 'earlier') {
       note('earlier', {
-        operation: before.operationId,
+        operation: before?.operationId,
         ...stored,
-        ...(before.lost > 0 ? { lost: before.lost } : {}),
+        ...(before?.lost ? { lost: before.lost } : {}),
       });
-    } else if (accepted) {
+    } else if (is !== 'whole') {
+      if (!accepted || lost >= left) {
+        throw new FaultyFile(is === 'missing' ? DOCUMENT_FILE_MISSING : DOCUMENT_FILE_ALTERED);
+      }
       lost += 1;
-      note('missing', { expected: stored, reason: accepted.reason });
-    } else refuse(DOCUMENT_FILE_MISSING, r.id);
-  }
-  for (const code of [NO_FILE_STORE, DOCUMENT_FILE_MISSING, DOCUMENT_FILE_ALTERED] as const) {
-    const ids = wrong.get(code);
-    if (ids) throw new DocumentsStop(code, [...ids].slice(0, NAMED_MAX));
+      note(is, { expected: stored, ...(found ? { found } : {}), reason: accepted.reason });
+    }
   }
   return { entries: out, lost };
 }
@@ -467,49 +550,31 @@ async function writeFile(
   input: KeepDocumentsInput,
   source: DocumentSource,
   file: RetainedFileCursor,
-  earlier: () => Promise<EarlierLine | null>,
+  earlier: Earlier,
 ): Promise<boolean> {
   const { cursor: c, tenantId, options = {} } = input;
   const files = c.step === 'files';
   const period = { from: file.periodFrom, to: file.periodTo };
   const page = options.page ?? DOCUMENT_PAGE;
-  const read = <T extends Record<string, unknown>>(
-    after: RetainedPosition | null,
-    columns: string,
-    join?: string,
-  ) => readDocuments<T>(tenantId, source, c.step, period, after, page, columns, join);
   // What the page being written adds; counted with the save that keeps its position.
   let adds = { files: 0, lost: 0, documents: 0, versions: 0 };
 
   const readFiles = async (after: RetainedPosition | null): Promise<RetainedRow[]> => {
-    const rows = await read<Render>(
-      after,
-      `r.kind, ${ENTRY_SQL} as entry, r.file_id::text as file_id, r.content_type, r.bytes, r.sha256,
-       floor(extract(epoch from r.created_at) * 1000)::float8 as made`,
-      'join tenant.document_renders r on r.tenant_id = $1::uuid and r.document_id = d.id',
-    );
-    // Whole documents only, for the position is the document's.
-    let bytes = 0;
-    const end = rows.findIndex((r, i) => {
-      if (bytes >= (options.pageBytes ?? DOCUMENT_PAGE_BYTES) && r.id !== rows[i - 1]?.id)
-        return true;
-      bytes += Number(r.bytes);
-      return false;
-    });
-    const taken = end < 0 ? rows : rows.slice(0, end);
-    const { entries, lost } = await entriesOf(
-      tenantId,
-      taken,
-      objectStore(),
-      input.accepted ?? null,
-      earlier,
-    );
+    const taken = await readRenders(input, source, period, after);
+    const accepted = input.accepted ?? null;
+    const left = (accepted?.files ?? 0) - (c.lost ?? 0);
+    const { entries, lost } = await entriesOf(tenantId, taken, accepted, left, earlier);
     adds = { files: taken.length, lost, documents: 0, versions: 0 };
     return entries;
   };
   const readLines = async (after: RetainedPosition | null): Promise<RetainedRow[]> => {
-    const rows = await read<{ line: string; version: number }>(
+    const rows = await readDocuments<{ line: string; version: number }>(
+      tenantId,
+      source,
+      'documents',
+      period,
       after,
+      page,
       `(${source.line})::text as line, d.version`,
     );
     const versions = rows.reduce((sum, r) => sum + Number(r.version), 0);
@@ -570,11 +635,63 @@ async function writeFile(
  */
 async function underNewWord(input: KeepDocumentsInput): Promise<void> {
   const { cursor: c, accepted } = input;
-  if (!c.lost || (accepted?.reason === c.accepted?.reason && accepted?.by === c.accepted?.by))
+  if (!c.lost && !c.look) return;
+  const under = c.look ? c.look.accepted : c.accepted;
+  if (
+    accepted?.reason === under?.reason &&
+    accepted?.files === under?.files &&
+    accepted?.by === under?.by
+  )
     return;
-  if (c.file) await leaveRetainedFile(input.store, input.tenantId, c.file);
-  Object.assign(c, newDocuments(c.pass + 1));
+  // Nothing given up yet, only looked: the new word decides about the file it stopped at.
+  c.look = null;
+  if (c.lost) {
+    if (c.file) await leaveRetainedFile(input.store, input.tenantId, c.file);
+    Object.assign(c, newDocuments(c.pass + 1));
+  }
   await input.save();
+}
+
+/**
+ * Looks through every stored file of the posted documents, from where `cursor.look` stands, and ends the
+ * deletion with what it found: `more` when the slice ended first. It starts at the first document, for a store
+ * that lost one file may have lost those written before it too. It ends the deletion also when it finds none
+ * (the file was put back meanwhile): staff ask again, and nothing goes round and round.
+ */
+async function lookAtAll(
+  input: KeepDocumentsInput,
+  look: FilesLook,
+  earlier: Earlier,
+): Promise<'more' | { failed: DocumentsProblem }> {
+  const { cursor: c } = input;
+  while (look.table < SOURCES.length) {
+    if (!input.room()) return 'more';
+    const rows = await readRenders(input, SOURCES[look.table] as DocumentSource, null, look.after);
+    let { missing, altered, inAll } = look;
+    const documents = new Set(look.documents);
+    for (const r of rows) {
+      if (!r.at) throw new DocumentsStop(DOCUMENTS_INCOMPLETE, [r.id]);
+      const { is } = await lookAt(input.tenantId, r, earlier);
+      if (is === 'earlier') continue;
+      inAll += 1;
+      if (is === 'whole') continue;
+      if (is === 'missing') missing += 1;
+      else altered += 1;
+      if (documents.size < NAMED_MAX) documents.add(r.id);
+    }
+    const last = rows.at(-1);
+    Object.assign(look, { missing, altered, inAll, documents: [...documents] });
+    if (last) look.after = { at: last.at, id: last.id };
+    else Object.assign(look, { table: look.table + 1, after: null });
+    await input.save();
+  }
+  const { missing, altered, inAll, documents } = look;
+  const code =
+    missing > 0 ? DOCUMENT_FILE_MISSING : altered > 0 ? DOCUMENT_FILE_ALTERED : look.code;
+  c.look = null;
+  c.problem = { code, documents, files: { missing, altered, inAll } };
+  await input.save();
+  return { failed: code };
 }
 
 /**
@@ -586,12 +703,13 @@ export async function keepDocuments(
 ): Promise<'done' | 'more' | { failed: DocumentsProblem }> {
   const { cursor: c, tenantId } = input;
   let found: Promise<EarlierLine | null> | undefined;
-  const earlier = () => {
+  const earlier: Earlier = () => {
     found ??= earlierLine(tenantId, input.operationId);
     return found;
   };
   await underNewWord(input);
   try {
+    if (c.look) return await lookAtAll(input, c.look, earlier);
     while (c.step !== 'done') {
       if (!input.room()) return 'more';
       const source = SOURCES[c.table];
@@ -632,7 +750,22 @@ export async function keepDocuments(
     }
     return 'done';
   } catch (error) {
+    if (error instanceof FaultyFile) {
+      c.look = {
+        code: error.code,
+        accepted: input.accepted ?? null,
+        table: 0,
+        after: null,
+        missing: 0,
+        altered: 0,
+        inAll: 0,
+        documents: [],
+      };
+      await input.save();
+      return keepDocuments(input);
+    }
     if (!(error instanceof DocumentsStop)) throw error;
+    c.look = null;
     c.problem = { code: error.code, documents: error.documents };
     await input.save();
     return { failed: error.code };

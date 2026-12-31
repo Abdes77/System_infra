@@ -183,6 +183,33 @@ describe.each(['en', 'ar-XB'])('the refusals of the Overview tab in %s', (lang) 
   });
 
   it.each([
+    ['document_file_missing', [2, 1, 7], false],
+    ['document_file_altered', [0, 3, 3], false],
+    ['document_file_missing', [7, 0, 7], true],
+    ['document_file_missing', [0, 0, 0], false],
+  ] as const)(
+    'deletion refused with %s and the numbers %o: said, and when all are missing what that points to',
+    async (reason, [missing, altered, inAll], all) => {
+      fake.code = 'CONFLICT';
+      fake.data = { reason, fields: ['op1', ...[missing, altered, inAll].map(String)] };
+      await mount(lang);
+      await press(texts().delete.open);
+      await typeSubdomain();
+      await press(texts().delete.confirm);
+      const said = texts().delete.refused;
+      const found = said.files_found
+        ?.replace('{{missing}}', String(missing))
+        .replace('{{altered}}', String(altered))
+        .replace('{{files}}', String(inAll));
+      expect(found).toBeTruthy();
+      expect(said.files_all_missing).toBeTruthy();
+      expect(alertText()).toBe(
+        [said[reason], found, ...(all ? [said.files_all_missing] : [])].join(' '),
+      );
+    },
+  );
+
+  it.each([
     ['nothing happened: the call was not taken', 'FORBIDDEN', undefined, 'failed'],
     ['it stopped somewhere', 'CONFLICT', { reason: 'cursor_lost', fields: ['op1'] }, 'unsure'],
     ['there was no answer', undefined, undefined, 'unsure'],

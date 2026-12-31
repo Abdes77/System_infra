@@ -125,7 +125,7 @@ describe('the deletion of a tenant with a row in every table (T11FS05)', () => {
     });
     const op = await createOperation(a.tenantId, 'delete', {
       requestedBy: newId(),
-      acceptLostFiles: { reason: REASON, by: null },
+      acceptLostFiles: { reason: REASON, files: 1, by: null },
     });
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { state } = await runToEnd(op.id, {

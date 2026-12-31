@@ -990,7 +990,7 @@ describe('K1, the files of a deleted tenant (T11F)', () => {
 
     const op = await createOperation(t.id, 'delete', {
       requestedBy: newId(),
-      acceptLostFiles: { reason: 'lost for good', by: null },
+      acceptLostFiles: { reason: 'lost for good', files: 1, by: null },
     });
     const runner = createDeleteRunner({ cancelSubscriptions: false });
     expect((await runToEnd(op.id, { runner })).state).toBe('done');

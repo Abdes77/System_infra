@@ -399,14 +399,22 @@ const tenants = {
          */
         confirmPostedDocuments: z.number().int().min(0).optional(),
         /**
-         * Only when a stored file of a posted document is lost for good: why, 10 to 500 characters. Without
-         * it such a file ends the deletion (`document_file_missing`, `document_file_altered`) and nothing is
-         * removed. With it this one deletion goes on: a missing file is noted as missing, an altered one kept as
+         * Only when stored files of posted documents are lost for good: why, 10 to 500 characters, and how
+         * many, missing and altered together. Without it such a file ends the deletion with `CONFLICT`
+         * (`document_file_missing`, `document_file_altered`) and nothing is removed; `fields` then has the
+         * operation, how many are missing, how many altered, and of how many (the operation's progress has
+         * them too). More than `files` end it in the same way, with the new numbers; fewer do not. With it
+         * this one deletion goes on: a missing file is noted as missing, an altered one kept as
          * it is with a note beside it, the certificate counts them (`lost`), and the reason stands in the staff
          * audit row and in the notes. It covers no file storage that does not answer or is not set up
          * (`no_file_store`) and no `documents_incomplete`, and no later request.
          */
-        acceptLostFiles: z.object({ reason: z.string().trim().min(10).max(500) }).optional(),
+        acceptLostFiles: z
+          .object({
+            reason: z.string().trim().min(10).max(500),
+            files: z.number().int().min(1),
+          })
+          .optional(),
       }),
     )
     // T11FS05: the deletion is an operation; `deleted` is true when it finished in the request.
@@ -1967,7 +1975,11 @@ export const deletionCertificateSchema = z.object({
       rows: z.number(),
       bytes: z.number(),
       sha256: z.string(),
-      /** How many of the stored files in it were lost or altered and given up by staff; absent: none. */
+      /**
+       * How many of the stored files in it were lost or altered and given up by staff; absent: none. Of this
+       * bundle only: one that was written anew (`-pass2`) is listed beside the one it replaces, each with
+       * its own number, so the sum can be more than the files given up.
+       */
       lost: z.number().optional(),
     }),
   ),

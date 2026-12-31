@@ -276,11 +276,11 @@ describe('the rules of the data lifecycle', () => {
   it.each([
     [
       'document_file_missing',
-      /put the file back .* or, when it is lost for good, ask with a written reason/,
+      /put the file back .* or, when it is lost for good, ask with a written reason and the number of lost files .* when all are missing, .* the wrong one/,
     ],
     [
       'document_file_altered',
-      /put the file back .* or, when it is lost for good, ask with a written reason/,
+      /put the file back .* or, when it is lost for good, ask with a written reason and the number of lost files .* when all are missing, .* the wrong one/,
     ],
     ['no_file_store', /no_file_store: the file storage is not set up; set it up and ask again/],
     ['documents_incomplete', /documents_incomplete: .*; ask again/],
@@ -291,7 +291,7 @@ describe('the rules of the data lifecycle', () => {
       finishedAt: at(-DAY),
       errorCode: code,
       requestedBy: newId(),
-      cursor: { acceptLostFiles: { reason: words, by: null } },
+      cursor: { acceptLostFiles: { reason: words, files: 1, by: null } },
     });
     const conditions = await LIFECYCLE_FAILED_RULE.evaluate({ now: NOW, tenantIds: [t] });
     expect(conditions).toEqual([

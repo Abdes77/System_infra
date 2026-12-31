@@ -171,6 +171,8 @@ export interface DeletionClosing {
  */
 export interface LostFilesAccepted {
   reason: string;
+  /** How many files they gave up: what they were told, missing and altered together. No more is given up. */
+  files: number;
   by: string | null;
 }
 

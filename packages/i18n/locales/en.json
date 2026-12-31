@@ -2874,8 +2874,10 @@
         "confirm_other": "I know that this tenant has {{count}} posted documents."
       },
       "refused": {
-        "document_file_missing": "The deletion stopped before it removed anything: a stored file of a posted financial document is not in the file storage. Put the file back, then delete the tenant again. When it is lost for good, the deletion needs a written reason: see \"Posted documents of a deleted tenant\" in the runbook.",
-        "document_file_altered": "The deletion stopped before it removed anything: a stored file of a posted financial document is not the one that was stored. Put the right file back, then delete the tenant again. When it is lost for good, the deletion needs a written reason: see \"Posted documents of a deleted tenant\" in the runbook.",
+        "document_file_missing": "The deletion stopped before it removed anything: a stored file of a posted financial document is not in the file storage. Put it back, then delete the tenant again. When it is lost for good, the deletion needs a written reason and the number of lost files: see \"Posted documents of a deleted tenant\" in the runbook.",
+        "files_found": "Stored files looked for: {{files}}. Missing: {{missing}}. Altered: {{altered}}.",
+        "files_all_missing": "Every file is missing: this points to a wrong file storage here, not to lost files. Compare the bucket's name in the settings of the admin project and of the staff worker with that of the client project first.",
+        "document_file_altered": "The deletion stopped before it removed anything: a stored file of a posted financial document is not the one that was stored. Put the right file back, then delete the tenant again. When it is lost for good, the deletion needs a written reason and the number of lost files: see \"Posted documents of a deleted tenant\" in the runbook.",
         "no_file_store": "The deletion stopped before it removed anything: this tenant has stored files of posted financial documents, but the file storage is not set up here. Ask the platform's owner to set it up, then delete the tenant again.",
         "documents_incomplete": "The deletion stopped: the posted financial documents could not be kept exactly as they are. Look at the state of the tenant, then delete it again. When the same comes back, see \"Posted documents of a deleted tenant\" in the runbook.",
         "posted_unreadable": "The tenant was not deleted: its database did not say whether it has posted financial documents. Try again later.",

@@ -141,6 +141,7 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
   }
   const accepted = input.acceptLostFiles && {
     reason: storableText(input.acceptLostFiles.reason),
+    files: input.acceptLostFiles.files,
     by: context.staff.staffId,
   };
   const target = `tenant:${tenantId}`;
@@ -158,7 +159,7 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
         detail: {
           operationId,
           postedDocuments: posted,
-          acceptLostFiles: { reason: accepted.reason },
+          acceptLostFiles: { reason: accepted.reason, files: accepted.files },
         },
       });
     },
@@ -190,7 +191,16 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
         data: { reason: 'stripe_cancel_failed', fields: [subscription] },
       });
     }
-    throw errors.CONFLICT({ data: { reason: code, fields: [operationId] } });
+    const files = ['Missing', 'Altered', 'InAll'].map(
+      (what) => ended?.progress?.[`documentFiles${what}`],
+    );
+    throw errors.CONFLICT({
+      data: {
+        reason: code,
+        // A deletion that met lost files says how many: missing, altered, and of how many.
+        fields: [operationId, ...(files.every((n) => n !== undefined) ? files.map(String) : [])],
+      },
+    });
   }
   if (!accepted) {
     await context.audit.record(undefined, {

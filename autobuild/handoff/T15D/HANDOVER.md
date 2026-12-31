@@ -9,9 +9,9 @@ Written 31 December 2026. Branch `claude/final-build-t15d-f`, chain F. This repl
 
 ## On this branch, not in main
 
-**S5b** (`S5.brief.md`, part S5b), staff's way on when a stored file is lost for good: built, its tests green, every planted fault red. Report: `autobuild/reports/T15DS5b.md`. Not committed by the builder. `s5bfaults.py` beside this file plants its faults (`check` first). Ten patterns of `s5afaults.py` no longer fit the code of today; two of them (the comparison of size and hash) are faults 0 and 1 of the new file. Left for the chain session:
+**S5b** (`S5.brief.md`, part S5b), staff's way on when a stored file is lost for good: committed as `75f28d0ff3`, reviewed (`autobuild/reports/T15DS5b.review.md`: not approved, two MUSTs), and repaired after that; the repairs are not committed by the builder. Report: `autobuild/reports/T15DS5b.md`, last section. `s5bfaults.py` beside this file plants the faults of both (`check` first). Ten patterns of `s5afaults.py` no longer fit the code of today; two of them (the comparison of size and hash) are faults 0 and 1 of the new file. Left for the chain session:
 
-1. An independent review of `acceptLostFiles` (brief, "Done when").
+1. A second look of the reviewer at the repairs.
 2. `pnpm verify`; at the closing of the part `pnpm kpi:k1 --gate` and `pnpm kpi:k4 --gate`.
 3. The pull request.
 
@@ -25,7 +25,3 @@ No migration, no frozen contract test changed.
 - T15IS16b adds an option to `writeSystemRows` in `packages/records/src/store/documents.ts`; a change there is told to T15I and the chain session.
 - One PostgreSQL serves all worktrees of a container: drop and rebuild the test databases before testing a worktree with other migrations.
 - The screen for `acceptLostFiles` waits with the section "Data lifecycle" (`autobuild/UI_DEFERRED.md`, row T11FS10).
-
-## Open, not of this track
-
-`packages/server-admin/test/lifecycle/stack.slow.test.ts` (runs only with `ERP_SLOW_TESTS=1`) is red: 8 of 14. Its tenants hold an open refund, for which a deletion waits, and with that settled its shortened ticks (3.2 s) never get a deletion out of the phase `check`. That phase comes before any code of S5b. Why it does not end there was not looked into, nor was it run on main itself. Not changed here.

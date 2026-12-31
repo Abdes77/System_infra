@@ -1,13 +1,17 @@
-// A stored file of a posted document that is lost for good (track T15D, step S5b): `tenants.delete` with
-// `acceptLostFiles` lets that one request go on without it, and says so. Asked through the staff API: what the
+// A stored file of a posted document that is lost for good (track T15D, step S5b): a deletion that meets one
+// looks through all of them and says how many are missing and altered; `tenants.delete` with
+// `acceptLostFiles` lets that one request go on without that many, and says so. Asked through the staff API: what the
 // bundle, the certificate and the audit row then hold; that the word is on record before anything runs, in
 // the request and in the tick; what it never covers (a storage that does not answer or is not set up, documents
 // that keep changing); and that no later request uses it, a new one as little as one that takes the waiting
 // deletion over. That the deletion stops without it is in documents.test.ts.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
+import { S3Client } from '@aws-sdk/client-s3';
 import { newId } from '@erp/db/id';
 import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -15,13 +19,14 @@ import { insertSql } from '../../../db/test/contract/support.ts';
 import { rowCounts } from '../../../db/test/lifecycle/support.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import '../../src/index.ts';
+import { staffAudit } from '../../src/audit.ts';
 import { createDeleteRunner, type DeleteRunnerOptions } from '../../src/lifecycle/delete.ts';
 import {
   type DocumentsCursor,
   keepDocuments,
   newDocuments,
 } from '../../src/lifecycle/documents.ts';
-import { createOperation } from '../../src/lifecycle/operations.ts';
+import { createOperation, type LostFilesAccepted } from '../../src/lifecycle/operations.ts';
 import { type OpsStore, opsStore } from '../../src/lifecycle/ops-store.ts';
 import { tableRolePermissions } from '../../src/staff-roles.ts';
 import { adminTestApp } from '../../src/testing.ts';
@@ -52,8 +57,15 @@ afterAll(async () => {
   vi.resetModules();
 });
 
-/** The object store of this file: there, not set up, or without an answer to a read. */
-const files = vi.hoisted(() => ({ is: 'there' as 'there' | 'none' | 'away' }));
+/**
+ * The object store of this file: there, not set up, without an answer to a read, or behind something that
+ * answers every read with a 404 of its own, which has no body.
+ */
+const files = vi.hoisted(() => ({
+  is: 'there' as 'there' | 'none' | 'away' | 'bare 404',
+  /** The address that answers 404. */
+  at: '',
+}));
 vi.mock('@erp/server/adapters', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/server/adapters')>();
   return {
@@ -65,6 +77,16 @@ vi.mock('@erp/server/adapters', async (importOriginal) => {
       return new Proxy(store, {
         get(target, name, self) {
           if (name !== 'read') return Reflect.get(target, name, self);
+          if (files.is === 'bare 404') {
+            const client = new S3Client({
+              region: 'eu-central-1',
+              endpoint: files.at,
+              forcePathStyle: true,
+              credentials: { accessKeyId: 'k', secretAccessKey: 's' },
+            });
+            const s3 = real.createS3ObjectStore({ bucket: 'b', client });
+            return s3.read.bind(s3);
+          }
           return async () => {
             throw new Error('the object store does not answer');
           };
@@ -78,9 +100,13 @@ afterEach(() => {
 });
 
 let stores: ReturnType<typeof stubStores>;
-beforeAll(() => {
+const nothing = createServer((_req, res) => void res.writeHead(404).end());
+beforeAll(async () => {
   stores = stubStores();
+  await new Promise<void>((resolve) => nothing.listen(0, '127.0.0.1', resolve));
+  files.at = `http://127.0.0.1:${(nothing.address() as AddressInfo).port}`;
 });
+afterAll(() => void nothing.close());
 
 const OWNER = newId();
 const REASON = 'The old bucket was emptied in 2024; no copy of these files exists.';
@@ -103,12 +129,12 @@ async function withoutFile(): Promise<Tenant & { gone: string }> {
   return { ...t, gone };
 }
 
-const request = (t: Tenant, posted: number, reason?: string) =>
+const request = (t: Tenant, posted: number, reason?: string, lost = 1) =>
   app.call('tenants.delete', {
     tenantId: t.tenantId,
     confirmSubdomain: t.subdomain,
     confirmPostedDocuments: posted,
-    ...(reason === undefined ? {} : { acceptLostFiles: { reason } }),
+    ...(reason === undefined ? {} : { acceptLostFiles: { reason, files: lost } }),
   });
 const ask = (...of: Parameters<typeof request>) => quietly(() => request(...of));
 const refusal = (res: { status: number; data: unknown }) => {
@@ -181,6 +207,7 @@ describe('a deletion that staff ask for with a reason to give up lost files', ()
 
     const refused = refusal(await ask(t, 3));
     expect(refused.reason).toBe('document_file_missing');
+    expect(refused.fields.slice(1)).toEqual(['1', '1', '3']);
     await expectWhole(t.tenantId, refused.fields[0] as string, before);
     expect(await auditOf(t.tenantId)).toEqual([]);
 
@@ -191,7 +218,7 @@ describe('a deletion that staff ask for with a reason to give up lost files', ()
     let id: string;
     try {
       files.is = 'away';
-      const res = await request(t, 3, `  ${REASON} `);
+      const res = await request(t, 3, `  ${REASON} `, 2);
       expect(res.data).toMatchObject({ deleted: false });
       expect(said.length).toBeGreaterThan(0);
       files.is = 'there';
@@ -255,7 +282,11 @@ describe('a deletion that staff ask for with a reason to give up lost files', ()
     expect(more).toEqual([]);
     expect(asked).toMatchObject({
       action: 'tenants.delete',
-      detail: { operationId: id, postedDocuments: 3, acceptLostFiles: { reason: REASON } },
+      detail: {
+        operationId: id,
+        postedDocuments: 3,
+        acceptLostFiles: { reason: REASON, files: 2 },
+      },
     });
     expect(deleted).toMatchObject({
       action: 'lifecycle.delete',
@@ -272,7 +303,17 @@ describe('a deletion that staff ask for with a reason to give up lost files', ()
         tenantId: t.tenantId,
         confirmSubdomain: t.subdomain,
         confirmPostedDocuments: 1,
-        acceptLostFiles: typeof accept === 'string' ? { reason: accept } : accept,
+        acceptLostFiles: typeof accept === 'string' ? { reason: accept, files: 1 } : accept,
+      });
+      expect(res.status, JSON.stringify(res.data)).toBe(400);
+    }
+    // Nor one that does not say for how many files.
+    for (const lost of [undefined, 0, -1, 1.5]) {
+      const res = await app.call('tenants.delete', {
+        tenantId: t.tenantId,
+        confirmSubdomain: t.subdomain,
+        confirmPostedDocuments: 1,
+        acceptLostFiles: { reason: REASON, files: lost },
       });
       expect(res.status, JSON.stringify(res.data)).toBe(400);
     }
@@ -282,31 +323,37 @@ describe('a deletion that staff ask for with a reason to give up lost files', ()
     const id = await done(await ask(t, 1, 'a r\u0000eason \ud800'));
     expect((await auditOf(t.tenantId))[0]?.detail.acceptLostFiles).toEqual({
       reason: 'a r\ufffdeason \ufffd',
+      files: 1,
     });
     expect((await bundled(t.tenantId, id)).has(`${t.gone}/pdf.missing.json`)).toBe(true);
   }, 60_000);
 
   it('is on record before it runs: without its audit row nothing is asked for, and in the tick it stands', async () => {
     const t = await withoutFile();
-    const unaudited = adminTestApp({
-      session,
-      rolePermissions: tableRolePermissions(),
-      audit: async () => {
-        throw new Error('no audit row');
-      },
-    });
-    const res = await quietly(() =>
-      unaudited.call('tenants.delete', {
-        tenantId: t.tenantId,
-        confirmSubdomain: t.subdomain,
-        confirmPostedDocuments: 1,
-        acceptLostFiles: { reason: REASON },
-      }),
-    );
-    expect(res.status).toBe(500);
-    expect(
-      await platformCount('platform.tenant_operations where tenant_id = $1::uuid', t.tenantId),
-    ).toBe(0);
+    // The row fails, or is written and what comes after it in the same transaction fails.
+    for (const written of [false, true]) {
+      const unaudited = adminTestApp({
+        session,
+        rolePermissions: tableRolePermissions(),
+        audit: async (...entry) => {
+          if (written) await staffAudit(...entry);
+          throw new Error('no audit row');
+        },
+      });
+      const res = await quietly(() =>
+        unaudited.call('tenants.delete', {
+          tenantId: t.tenantId,
+          confirmSubdomain: t.subdomain,
+          confirmPostedDocuments: 1,
+          acceptLostFiles: { reason: REASON, files: 1 },
+        }),
+      );
+      expect(res.status).toBe(500);
+      expect(
+        await platformCount('platform.tenant_operations where tenant_id = $1::uuid', t.tenantId),
+      ).toBe(0);
+      expect(await auditOf(t.tenantId)).toEqual([]);
+    }
 
     // The storage does not answer while the request runs, so the deletion is left to the tick.
     files.is = 'away';
@@ -318,7 +365,7 @@ describe('a deletion that staff ask for with a reason to give up lost files', ()
         action: 'tenants.delete',
         detail: expect.objectContaining({
           operationId: id,
-          acceptLostFiles: { reason: REASON },
+          acceptLostFiles: { reason: REASON, files: 1 },
         }),
       },
     ]);
@@ -328,34 +375,200 @@ describe('a deletion that staff ask for with a reason to give up lost files', ()
     expect([...(await bundled(t.tenantId, id)).keys()]).toEqual([`${t.gone}/pdf.missing.json`]);
   }, 60_000);
 
-  it('a second deletion after one that failed past its line says that the first had given files up', async () => {
+  it('later deletions after one that failed past its line say that the first had given files up, and give up none it has kept', async () => {
     const t = await withoutFile();
-    const by = { requestedBy: OWNER };
-    const first = (
-      await createOperation(t.tenantId, 'delete', {
-        ...by,
-        acceptLostFiles: { reason: REASON, by: OWNER },
-      })
-    ).id;
-    // No storage for the tail of the audit log: it ends right after the objects went.
-    const stop = await go(first, {
-      afterPhase: (next) => {
-        if (next === 'purge') vi.stubEnv('APP_ENV', 'production');
-      },
-    });
-    vi.stubEnv('APP_ENV', 'test');
-    expect(stop.state).toBe('failed');
-    const second = (await createOperation(t.tenantId, 'delete', by)).id;
-    expect((await go(second)).state).toBe('done');
-    const entries = await bundled(t.tenantId, second);
-    expect([...entries.keys()]).toEqual([`${t.gone}/pdf.earlier.json`]);
-    expect(JSON.parse(entries.get(`${t.gone}/pdf.earlier.json`) as string)).toMatchObject({
-      operation: first,
-      lost: 1,
-    });
+    const whole = await plantDocument(t.tenantId, '2026-03-03T00:00:00Z');
+    await plantFile(t.tenantId, whole, '%PDF whole');
+    // Each with the reason again, as the runbook has staff do it after a failure.
+    const word = {
+      requestedBy: OWNER,
+      acceptLostFiles: { reason: REASON, files: 1, by: OWNER },
+    };
+    /** No storage for the tail of the audit log: it ends right after the objects went. */
+    const failed = async () => {
+      const { id } = await createOperation(t.tenantId, 'delete', word);
+      const stop = await go(id, {
+        afterPhase: (next) => {
+          if (next === 'purge') vi.stubEnv('APP_ENV', 'production');
+        },
+      });
+      vi.stubEnv('APP_ENV', 'test');
+      expect(stop.state).toBe('failed');
+      return id;
+    };
+    const first = await failed();
+    const second = await failed();
+    const third = (await createOperation(t.tenantId, 'delete', word)).id;
+    expect((await go(third)).state).toBe('done');
+    for (const [id, before] of [
+      [second, first],
+      [third, second],
+    ] as const) {
+      const entries = await bundled(t.tenantId, id);
+      expect([...entries.keys()]).toEqual([
+        `${t.gone}/pdf.earlier.json`,
+        `${whole}/pdf.earlier.json`,
+      ]);
+      for (const text of entries.values()) {
+        expect(JSON.parse(text)).toMatchObject({ operation: before, lost: 1 });
+      }
+    }
     expect((await certified(t.tenantId)).filter((f) => f.lost).map((f) => f.key)).toEqual([
       expect.stringContaining(first),
     ]);
+  }, 60_000);
+
+  it('counts a lost file once in the part that has it, also when that part ends by its size', async () => {
+    const t = await withoutFile();
+    const whole = await plantDocument(t.tenantId, '2026-03-03T00:00:00Z');
+    await plantFile(t.tenantId, whole, '%PDF whole');
+    const { id } = await createOperation(t.tenantId, 'delete', {
+      requestedBy: OWNER,
+      acceptLostFiles: { reason: REASON, files: 1, by: OWNER },
+    });
+    expect((await go(id, { documents: { page: 1, fileBytes: 1 } })).state).toBe('done');
+    expect((await operationRow(id))?.progress).toMatchObject({
+      documentFilesKept: 1,
+      documentFilesLost: 1,
+    });
+    const bundles = (await certified(t.tenantId)).filter((f) => f.key.includes('documentfiles'));
+    expect(bundles.map((f) => f.lost)).toEqual([1, undefined]);
+  }, 60_000);
+
+  it('a file that comes after the documents were written is not taken for the lost one: all is written anew', async () => {
+    const t = await withoutFile();
+    const { id } = await createOperation(t.tenantId, 'delete', {
+      requestedBy: OWNER,
+      acceptLostFiles: { reason: REASON, files: 1, by: OWNER },
+    });
+    let late = true;
+    const { state } = await go(id, {
+      afterLine: async () => {
+        if (late) await plantDocumentFile(stores, t.tenantId, t.gone, 'einvoice', '<Late/>');
+        late = false;
+      },
+    });
+    expect(state).toBe('done');
+    expect([...(await bundled(t.tenantId, id, '-pass2')).keys()]).toEqual([
+      `${t.gone}/einvoice.xml`,
+      `${t.gone}/pdf.missing.json`,
+    ]);
+  }, 60_000);
+});
+
+describe('how many files are lost', () => {
+  /** Seven files of six documents in two months: two missing, one altered. */
+  async function several() {
+    const t = await newTenant('dls');
+    const paths: string[] = [];
+    const ids: string[] = [];
+    for (const [i, day] of ['03-02', '03-03', '03-04', '04-01', '04-02', '04-03'].entries()) {
+      const id = await plantDocument(t.tenantId, `2026-${day}T00:00:00Z`);
+      ids.push(id);
+      paths.push((await plantFile(t.tenantId, id, `%PDF number ${i}`)).path);
+    }
+    await plantDocumentFile(stores, t.tenantId, ids[5] as string, 'einvoice', '<Invoice/>');
+    const [, second = '', third = '', , fifth = '', sixth = ''] = paths;
+    rmSync(second);
+    rmSync(fifth);
+    writeFileSync(third, '%PDF other');
+    const before = (await rowCounts('tenant', t.tenantId, COUNTED)) as Record<string, number>;
+    return { ...t, ids, paths, second, sixth, before };
+  }
+
+  it('staff hear all of them at once, and no more is given up than the number they repeat', async () => {
+    const t = await several();
+    /** Refused, nothing given up or removed; the operation's progress has the numbers of the answer. */
+    const stopped = async (res: Awaited<ReturnType<typeof ask>>, found: number[]) => {
+      const { reason, fields } = refusal(res);
+      expect([reason, ...fields.slice(1)]).toEqual(['document_file_missing', ...found.map(String)]);
+      const id = fields[0] as string;
+      await expectWhole(t.tenantId, id, t.before);
+      const [missing, altered, inAll] = found;
+      const progress = (await operationRow(id))?.progress;
+      expect(progress).toMatchObject({
+        documentFilesMissing: missing,
+        documentFilesAltered: altered,
+        documentFilesInAll: inAll,
+      });
+      expect(progress).not.toHaveProperty('documentFilesLookedAt');
+      return progress;
+    };
+    const progress = await stopped(await ask(t, 6), [2, 1, 7]);
+    expect(progress?.documentIds).toEqual([t.ids[1], t.ids[2], t.ids[4]]);
+    await stopped(await ask(t, 6, REASON, 2), [2, 1, 7]);
+    // One more was lost since staff were told of three.
+    rmSync(t.sixth);
+    await stopped(await ask(t, 6, REASON, 3), [3, 1, 7]);
+    // One is put back: fewer than they gave up.
+    writeFileSync(t.second, '%PDF number 1');
+    const id = await done(await ask(t, 6, REASON, 4));
+    expect((await operationRow(id))?.progress).toMatchObject({
+      documentFilesKept: 4,
+      documentFilesLost: 3,
+    });
+    expect(
+      (await auditOf(t.tenantId))
+        .filter((a) => a.action === 'tenants.delete')
+        .map((a) => a.detail.acceptLostFiles),
+    ).toEqual([2, 3, 4].map((n) => ({ reason: REASON, files: n })));
+  }, 60_000);
+
+  it('the look goes on where a slice ended, writes nothing, and ends also when every file is back', async () => {
+    const t = await several();
+    const cursor: DocumentsCursor = newDocuments();
+    const written: string[] = [];
+    let accepted: LostFilesAccepted | null = null;
+    const slice = (rooms: number) => {
+      let left = rooms;
+      return keepDocuments({
+        store: opsStore() as OpsStore,
+        tenantId: t.tenantId,
+        operationId: newId(),
+        years: 7,
+        cursor,
+        accepted,
+        room: () => {
+          left -= 1;
+          return left >= 0;
+        },
+        save: async () => {},
+        registered: (file) => written.push(file.key),
+        options: { page: 1 },
+      });
+    };
+    const looked = [];
+    let kept: Awaited<ReturnType<typeof slice>> = 'more';
+    while (kept === 'more') {
+      kept = await slice(2);
+      if (cursor.look) looked.push(cursor.look.inAll);
+    }
+    expect(kept).toEqual({ failed: 'document_file_missing' });
+    expect(looked.length).toBeGreaterThan(2);
+    expect(looked).toEqual([...looked].sort((a, b) => a - b));
+    expect(cursor).toMatchObject({
+      step: 'files',
+      lost: 0,
+      look: null,
+      problem: { files: { missing: 2, altered: 1, inAll: 7 } },
+    });
+    expect(written).toEqual([]);
+
+    // A request that takes it over while it looks is asked about the file with its own word.
+    Object.assign(cursor, newDocuments());
+    while (!cursor.look) expect(await slice(2)).toBe('more');
+    accepted = { reason: REASON, files: 3, by: OWNER };
+    expect(await slice(100)).toBe('done');
+    expect(cursor).toMatchObject({ pass: 1, files: 7, lost: 3 });
+
+    // Put back while it looks: it ends with what it found, and does not begin again.
+    Object.assign(cursor, newDocuments());
+    accepted = null;
+    while (!cursor.look) expect(await slice(2)).toBe('more');
+    expect(cursor.look.inAll).toBeLessThan(2);
+    for (const i of [1, 2, 4]) writeFileSync(t.paths[i] as string, `%PDF number ${i}`);
+    expect(await slice(100)).toEqual({ failed: 'document_file_missing' });
+    expect(cursor.problem?.files).toEqual({ missing: 0, altered: 0, inAll: 7 });
   }, 60_000);
 });
 
@@ -372,6 +585,28 @@ describe('what the reason does not cover', () => {
     expect((await bundled(t.tenantId, id)).size).toBe(0);
   }, 60_000);
 
+  it('a 404 without a body, the file whole in the storage: nothing given up or removed, and kept whole later', async () => {
+    const t = await newTenant('dlb');
+    const whole = await plantDocument(t.tenantId, '2026-03-02T00:00:00Z');
+    const { path } = await plantFile(t.tenantId, whole, '%PDF whole');
+    const before = (await rowCounts('tenant', t.tenantId, COUNTED)) as Record<string, number>;
+    files.is = 'bare 404';
+    const res = await ask(t, 1, REASON);
+    expect(res.data).toMatchObject({ deleted: false });
+    const { operationId: id } = res.data as { operationId: string };
+    expect((await go(id)).state).toBe('failed');
+    await expectWhole(t.tenantId, id, before);
+    const row = await operationRow(id);
+    // Not one page of it was kept.
+    expect(row?.cursor.documents ?? null).toBeNull();
+    expect(row?.progress).not.toHaveProperty('documentsProblem');
+    expect((await bundled(t.tenantId, id)).size).toBe(0);
+    expect(readFileSync(path, 'utf8')).toBe('%PDF whole');
+    files.is = 'there';
+    const later = await done(await ask(t, 1));
+    expect((await bundled(t.tenantId, later)).get(`${whole}/pdf.pdf`)).toBe('%PDF whole');
+  }, 60_000);
+
   it('no storage: no_file_store; and the next request, without a reason, is refused for the file', async () => {
     const t = await withoutFile();
     const before = (await rowCounts('tenant', t.tenantId, COUNTED)) as Record<string, number>;
@@ -381,7 +616,7 @@ describe('what the reason does not cover', () => {
     await expectWhole(t.tenantId, first.fields[0] as string, before);
     // It ended without a deletion, and what staff said stands all the same.
     expect((await auditOf(t.tenantId)).map((a) => a.detail.acceptLostFiles)).toEqual([
-      { reason: REASON },
+      { reason: REASON, files: 1 },
     ]);
     files.is = 'there';
     const second = refusal(await ask(t, 1));
@@ -394,7 +629,7 @@ describe('what the reason does not cover', () => {
     const t = await withoutFile();
     const { id } = await createOperation(t.tenantId, 'delete', {
       requestedBy: OWNER,
-      acceptLostFiles: { reason: REASON, by: OWNER },
+      acceptLostFiles: { reason: REASON, files: 1, by: OWNER },
     });
     const { state } = await go(id, {
       afterLine: async () => {
@@ -413,7 +648,7 @@ describe('a deletion with a reason that waits and is taken over', () => {
     const t = await withoutFile();
     const { id } = await createOperation(t.tenantId, 'delete', {
       requestedBy: OWNER,
-      acceptLostFiles: { reason: REASON, by: OWNER },
+      acceptLostFiles: { reason: REASON, files: 1, by: OWNER },
     });
     const { row, parents = [] } = tenantRows.payment_refunds?.(t.tenantId) ?? { row: {} };
     await go(id, {
@@ -428,7 +663,10 @@ describe('a deletion with a reason that waits and is taken over', () => {
     });
     expect(await operationRow(id)).toMatchObject({
       state: 'queued',
-      cursor: { acceptLostFiles: { reason: REASON }, documents: { step: 'done', lost: 1 } },
+      cursor: {
+        acceptLostFiles: { reason: REASON, files: 1 },
+        documents: { step: 'done', lost: 1 },
+      },
       progress: { waitingFor: 'refunds' },
     });
     await inTenant(t.tenantId, (q) =>
@@ -446,7 +684,7 @@ describe('a deletion with a reason that waits and is taken over', () => {
     const before = (await rowCounts('tenant', t.tenantId, COUNTED)) as Record<string, number>;
     expect(refusal(await ask(t, 1))).toEqual({
       reason: 'document_file_missing',
-      fields: [t.id],
+      fields: [t.id, '1', '0', '1'],
     });
     expect((await operationRow(t.id))?.cursor).not.toHaveProperty('acceptLostFiles');
     await expectWhole(t.tenantId, t.id, before);
@@ -458,11 +696,19 @@ describe('a deletion with a reason that waits and is taken over', () => {
     expect(await done(await ask(other, 1, words))).toBe(other.id);
     const entries = await bundled(other.tenantId, other.id, '-pass2');
     expect(JSON.parse(entries.get(`${other.gone}/pdf.missing.json`) as string).reason).toBe(words);
-    expect((await auditOf(other.tenantId))[0]?.detail.acceptLostFiles).toEqual({ reason: words });
+    expect((await auditOf(other.tenantId))[0]?.detail.acceptLostFiles).toEqual({
+      reason: words,
+      files: 1,
+    });
 
     expect(await done(await ask(same, 1, REASON))).toBe(same.id);
     expect((await bundled(same.tenantId, same.id)).size).toBe(1);
     expect((await bundled(same.tenantId, same.id, '-pass2')).size).toBe(0);
+
+    // The same words for another number are another word.
+    const more = await waiting();
+    expect(await done(await ask(more, 1, REASON, 2))).toBe(more.id);
+    expect((await bundled(more.tenantId, more.id, '-pass2')).size).toBe(1);
   }, 60_000);
 
   it('by somebody else with the same reason: written anew, for it is their word now', async () => {
@@ -477,12 +723,12 @@ describe('a deletion with a reason that waits and is taken over', () => {
         tenantId: t.tenantId,
         confirmSubdomain: t.subdomain,
         confirmPostedDocuments: 1,
-        acceptLostFiles: { reason: REASON },
+        acceptLostFiles: { reason: REASON, files: 1 },
       }),
     );
     expect(await done(res)).toBe(t.id);
     expect((await operationRow(t.id))?.cursor).toMatchObject({
-      acceptLostFiles: { reason: REASON, by: colleague.staffId },
+      acceptLostFiles: { reason: REASON, files: 1, by: colleague.staffId },
     });
     expect((await bundled(t.tenantId, t.id, '-pass2')).size).toBe(1);
   }, 60_000);
@@ -501,7 +747,7 @@ describe('a deletion with a reason that waits and is taken over', () => {
         operationId,
         years: 7,
         cursor,
-        accepted: { reason, by: OWNER },
+        accepted: { reason, files: 1, by: OWNER },
         room: () => {
           left -= 1;
           return left >= 0;
