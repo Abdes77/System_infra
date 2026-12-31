@@ -8,6 +8,7 @@ import { fakeRuntime, type Mounted, mount } from '../contract/helpers';
 const TARGET = '11111111-1111-4111-8111-111111111111';
 const LABEL_FIELD = '22222222-2222-4222-8222-222222222222';
 const ROW = '33333333-3333-4333-8333-333333333333';
+const ROW_2 = '55555555-5555-4555-8555-555555555555';
 const f = (type: WidgetField['type'], extra: Partial<WidgetField> = {}): WidgetField => ({
   id: '44444444-4444-4444-8444-444444444444',
   key: 'f',
@@ -20,6 +21,7 @@ const options = [
 ];
 
 const queries: unknown[] = [];
+let found = [ROW];
 function runtime(): BlockRuntime {
   return {
     ...fakeRuntime([]),
@@ -27,7 +29,7 @@ function runtime(): BlockRuntime {
       queries.push(q);
       return {
         status: 'success',
-        rows: [{ id: ROW, typeId: TARGET } as never],
+        rows: found.map((id) => ({ id, typeId: TARGET }) as never),
         error: null,
         hasMore: false,
         loadMore() {},
@@ -36,7 +38,9 @@ function runtime(): BlockRuntime {
     },
     useLabels: (_t, ids) => ({
       status: 'success',
-      labels: Object.fromEntries(ids.map((i) => [i, i === ROW ? 'Acme Ltd' : i])),
+      labels: Object.fromEntries(
+        ids.map((i) => [i, i === ROW ? 'Acme Ltd' : i === ROW_2 ? 'Bolt Ltd' : i]),
+      ),
     }),
     usePageScope: () => ({
       pageId: 'p',
@@ -51,6 +55,7 @@ let m: Mounted | undefined;
 afterEach(() => {
   m?.unmount();
   m = undefined;
+  found = [ROW];
 });
 async function show(node: React.ReactNode) {
   m = mount();
@@ -88,7 +93,7 @@ describe('FieldValue: display of a stored value', () => {
     [f('choice', { options }), 'b', 'Beta'],
     [f('multiChoice', { options }), ['a', 'b'], 'AlphaBeta'],
     [f('reference', { targetTypeId: TARGET }), ROW, 'Acme Ltd'],
-    [f('user'), TARGET, TARGET],
+    [f('user'), TARGET, '—'],
     [f('email'), 'a@b.co', 'a@b.co'],
     [f('phone'), '+4912345', '+4912345'],
     [f('url'), 'https://x.test/p', 'https://x.test/p'],
@@ -239,6 +244,94 @@ describe('FieldInput: the stored value an edit produces', () => {
     expect(option.textContent).toBe('Acme Ltd');
     act(() => option.click());
     expect(onChange).toHaveBeenLastCalledWith(ROW);
+  });
+  it('reference is chosen by keyboard alone', async () => {
+    found = [ROW, ROW_2];
+    const { host, onChange } = await edit(f('reference', { targetTypeId: TARGET }), ROW);
+    const box = host.querySelector('input') as HTMLInputElement;
+    /** Presses a key; false when the field kept it for itself. */
+    const press = (key: string): boolean => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      act(() => void box.dispatchEvent(event));
+      return !event.defaultPrevented;
+    };
+    const at = () =>
+      host.querySelector(`[id="${box.getAttribute('aria-activedescendant')}"]`)?.textContent;
+    act(() => box.focus());
+    // Only reached: Enter is the form's, and what stands in the field stays.
+    expect(at()).toBeUndefined();
+    expect(press('Enter')).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+    press('ArrowDown');
+    expect(at()).toBe('Acme Ltd');
+    press('ArrowDown');
+    expect(at()).toBe('Bolt Ltd');
+    expect(host.querySelector('[data-active]')?.textContent).toBe('Bolt Ltd');
+    press('ArrowDown');
+    expect(at()).toBe('Acme Ltd');
+    press('ArrowUp');
+    expect(at()).toBe('Bolt Ltd');
+    expect(press('Enter')).toBe(false);
+    expect(onChange).toHaveBeenLastCalledWith(ROW_2);
+    expect(box.getAttribute('aria-expanded')).toBe('false');
+
+    // Typing starts at the first one; Escape and Tab close the list and choose nothing.
+    type(box, 'a');
+    expect(at()).toBe('Acme Ltd');
+    expect(press('Escape')).toBe(false);
+    expect(host.querySelector('[role=listbox]')).toBeNull();
+    press('ArrowUp');
+    expect(at()).toBe('Bolt Ltd');
+    expect(press('Tab')).toBe(true);
+    expect(host.querySelector('[role=listbox]')).toBeNull();
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+  it('reference: the option the arrow keys are at is scrolled into the list', async () => {
+    found = [ROW, ROW_2];
+    const into = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const { host } = await edit(f('reference', { targetTypeId: TARGET }), null);
+    const box = host.querySelector('input') as HTMLInputElement;
+    act(() => box.focus());
+    expect(into).not.toHaveBeenCalled();
+    const press = () =>
+      act(() => {
+        box.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      });
+    press();
+    press();
+    expect(into.mock.contexts.map((el) => (el as Element).textContent)).toEqual([
+      'Acme Ltd',
+      'Bolt Ltd',
+    ]);
+    expect(into).toHaveBeenLastCalledWith({ block: 'nearest' });
+    into.mockRestore();
+  });
+  it('reference: Enter that ends a word of an input method chooses nothing', async () => {
+    const { host, onChange } = await edit(f('reference', { targetTypeId: TARGET }), null);
+    const box = host.querySelector('input') as HTMLInputElement;
+    act(() => box.focus());
+    type(box, 'a');
+    const enter = (keyCode: number) =>
+      act(() => {
+        const init = { key: 'Enter', keyCode, bubbles: true, cancelable: true };
+        box.dispatchEvent(new KeyboardEvent('keydown', init));
+      });
+    enter(229);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(box.getAttribute('aria-expanded')).toBe('true');
+    enter(13);
+    expect(onChange).toHaveBeenLastCalledWith(ROW);
+  });
+  it('reference: a search without an answer does not send the form', async () => {
+    found = [];
+    const { host, onChange } = await edit(f('reference', { targetTypeId: TARGET }), null);
+    const box = host.querySelector('input') as HTMLInputElement;
+    act(() => box.focus());
+    type(box, 'zzz');
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => void box.dispatchEvent(enter));
+    expect(enter.defaultPrevented).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
   });
   it('clears with null', async () => {
     const { host, onChange } = await edit(f('text'), 'x');
