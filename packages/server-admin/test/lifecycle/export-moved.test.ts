@@ -1,12 +1,13 @@
 // The export of a tenant whose record type moved to its own table (`tenant.rt_m_<40 hex>`,
-// docs/design/part-33.md 2.3; main's TS10A, merged into T11F with 406ae9800): the export runner's
-// catalog walk takes the generated table like every other table of schema `tenant`.
+// docs/design/part-33.md 2.3; main's TS10A, merged into T11F with 406ae9800): of the generated tables
+// the archive names and holds only the one of a type of this tenant that is `moved` (TS10BS28).
 //
 // A generated table may exist on the target `moved` only, so the tenant of this file has its
 // platform rows on `test` (where the operation runs) and, under the same id, a tenant row and its
 // tenant rows on `moved`; the runner reads the tenant rows there through its `source` seam, with
 // the product's own `tenantDbFor` on the admin role. Tenant B of `moved` has a table of the same
-// type id, a row in it, and a row planted in the exported tenant's table.
+// type id, a row in it, and a row planted in the exported tenant's table. A second type of the
+// exported tenant has a table that is only being filled.
 //
 // Other files make and drop generated tables on `moved` meanwhile, so the source hides the
 // generated tables that are not this file's from the runner's list of tables; nothing else of the
@@ -55,11 +56,13 @@ let a = '';
 let b = '';
 let tableA = '';
 let tableB = '';
+let tableFilling = '';
 const typeId = newId();
+const fillingTypeId = newId();
 const textField = newId();
 const moneyField = newId();
 const columnOf = (fieldId: string) => `f_${fieldId.replaceAll('-', '')}`;
-const rows = { a: newId(), b: newId(), bInA: newId() };
+const rows = { a: newId(), b: newId(), bInA: newId(), filling: newId() };
 
 /** The tenant rows of `moved`, with only this file's generated tables in the list of tables. */
 const movedSource: ExportSource = {
@@ -83,7 +86,8 @@ const movedSource: ExportSource = {
                   typeof name === 'string' &&
                   GENERATED.test(name) &&
                   name !== tableA &&
-                  name !== tableB;
+                  name !== tableB &&
+                  name !== tableFilling;
                 return !others;
               });
             },
@@ -128,6 +132,7 @@ beforeAll(async () => {
   };
   tableA = await seedPlanned(a, plan);
   tableB = await seedPlanned(b, plan);
+  tableFilling = await seedPlanned(a, { ...plan, typeId: fillingTypeId });
   const phase = await applyGeneratedMigrations({
     env,
     tenantIds: [a, b],
@@ -145,6 +150,16 @@ beforeAll(async () => {
       [a, rows.a, typeId],
     ),
   );
+  // The type's records are read from its own table from `moved` on, never before.
+  await asMovedTenant(a, async (c) => {
+    for (const state of ['copying', 'ready', 'switching', 'moved']) {
+      await c.query('update tenant.record_type_placements set state = $2 where type_id = $1', [
+        typeId,
+        state,
+      ]);
+    }
+    await c.query(insert(tableFilling), [a, rows.filling, fillingTypeId]);
+  });
   await asMovedTenant(b, async (c) => {
     await c.query(insert(tableB), [b, rows.b, typeId]);
     await c.query(insert(tableA), [b, rows.bInA, typeId]);
@@ -154,7 +169,7 @@ beforeAll(async () => {
 afterAll(async () => {
   vi.unstubAllEnvs();
   const tenants = [a, b].filter((id) => id !== '');
-  await dropGeneratedTables([tableA, tableB].filter((t) => t !== ''));
+  await dropGeneratedTables([tableA, tableB, tableFilling].filter((t) => t !== ''));
   await deleteMovedRows(tenants);
   await deleteMovedTenants(tenants);
 }, 60_000);
@@ -185,20 +200,52 @@ describe('the export of a tenant with a moved record type (target moved)', () =>
     ]);
     const [moved] = lines(archive.entries.get(`tenant/${tableA}/00001.jsonl`));
     expect(Number(moved?.[columnOf(moneyField)])).toBe(1250);
-    // The table of B is a table of the same database: listed, and empty for this tenant.
-    expect(archive.manifest.counts[`tenant.${tableB}`]).toBe(0);
+    // The table of B is a table of the same database: not named anywhere.
+    expect(archive.manifest.counts).not.toHaveProperty([`tenant.${tableB}`]);
     expect(archive.names.filter((n) => n.startsWith(`tenant/${tableB}/`))).toEqual([]);
     // Where the type lives goes with it; the ids noted during a move are no tenant content.
     expect(archive.manifest.counts).toMatchObject({
-      'tenant.record_type_placements': 1,
-      'tenant.record_type_columns': 2,
+      'tenant.record_type_placements': 2,
+      'tenant.record_type_columns': 4,
     });
     expect(archive.manifest.counts).not.toHaveProperty(['tenant.record_type_move_dirty']);
-    expect(lines(archive.entries.get('tenant/record_type_placements/00001.jsonl'))).toEqual([
+    const placements = lines(archive.entries.get('tenant/record_type_placements/00001.jsonl'));
+    expect(placements.filter((p) => p.type_id === typeId)).toEqual([
       expect.objectContaining({ tenant_id: a, type_id: typeId, table_name: tableA }),
     ]);
     // Nothing of B: neither its id nor one of its rows, also not the one in this tenant's table.
     const text = [...archive.entries.values()].map((e) => e.toString('utf8')).join('\n');
-    for (const foreign of [b, rows.b, rows.bInA]) expect(text, foreign).not.toContain(foreign);
+    for (const foreign of [b, rows.b, rows.bInA, tableB]) {
+      expect(text, foreign).not.toContain(foreign);
+    }
+  }, 60_000);
+
+  it("a placement in 'created' or 'copying' leaves its table out", async () => {
+    for (const state of ['created', 'copying']) {
+      if (state === 'copying') {
+        await asMovedTenant(a, (c) =>
+          c.query(`update tenant.record_type_placements set state = 'copying' where type_id = $1`, [
+            fillingTypeId,
+          ]),
+        );
+      }
+      const operation = await createOperation(a, 'export', { notBefore: START });
+      const ran = await runExport(operation.id, {
+        runner: createExportRunner({ source: movedSource, objects: () => null }),
+        start: START,
+      });
+      expect(ran.state, state).toBe('done');
+      const store = opsStore();
+      if (!store) throw new Error('no ops store');
+      const { manifest, names, entries } = readArchive(await exportedFile(operation.id, store));
+      expect(manifest.counts, state).not.toHaveProperty([`tenant.${tableFilling}`]);
+      expect(names.filter((n) => n.includes(tableFilling))).toEqual([]);
+      expect(JSON.stringify(manifest)).not.toContain(tableFilling);
+      expect(manifest.counts[`tenant.${tableA}`]).toBe(1);
+      const placement = lines(entries.get('tenant/record_type_placements/00001.jsonl')).find(
+        (p) => p.type_id === fillingTypeId,
+      );
+      expect(placement).toMatchObject({ state, table_name: tableFilling });
+    }
   }, 60_000);
 });

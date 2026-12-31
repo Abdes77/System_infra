@@ -613,6 +613,11 @@ export interface PhaseContext {
   readonly source: RestoreSource;
   /** The manifest of the run (`TENANT_TABLES` unless a test gives another). */
   readonly manifest: Readonly<Record<string, TenantTableInfo>>;
+  /**
+   * The types whose records are in a table of their own, with its name: empty but for the phases that
+   * read or replace rows, whose `manifest` has these tables too (`withMovedTypes`, moved-types.ts).
+   */
+  readonly movedTypes: ReadonlyMap<string, string>;
   /** Table to replay hook (`REPLAY_REQUIRED` unless given). */
   readonly replayRequired: Readonly<Record<string, string>> | undefined;
   /** The bookkeeping schema (`meta` unless given). */
@@ -904,6 +909,7 @@ class Worker {
       databaseId: this.databaseId,
       source: this.source,
       manifest: this.opts.manifest ?? TENANT_TABLES,
+      movedTypes: new Map(),
       replayRequired: this.opts.replayRequired,
       metaSchema: this.opts.metaSchema,
       refuseSwap: this.refuseSwap,

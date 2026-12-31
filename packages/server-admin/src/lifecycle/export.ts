@@ -24,6 +24,11 @@
 //             page becomes bytes as it is read and its rows are let go (`LineBuffer`), and the
 //             entry goes to the writer in pieces, so a slice holds the rows of one page and the
 //             bytes of one entry (T11FS15ab).
+//             Of the tables of single record types (`rt_m_...`, track TS10B) only those of this
+//             tenant's types that moved to one are in, and the rows such a type left behind in the
+//             shared table are out. The cursor keeps which types those were when the list of tables
+//             was made, so a type that moves or moves back meanwhile is in the archive once. When
+//             rows of it were deleted under the export, the export starts over (`movedAway`).
 //   files     the bytes of `tenant.files` as `files/<id>`, then those of the object store (T03)
 //             of every `tenant.file_objects` row not deleted as `file_objects/<id>` (read after
 //             the read transaction of their ids, under this tenant's prefix only; a missing object
@@ -34,9 +39,11 @@
 //   platform  the tenant's platform rows (`PLATFORM_TABLES`) and sign-in rows (`exportAuthRows`),
 //             one entry per table, read live (small).
 //   manifest  `manifest.json`: `{ format: 2, tenantId, exportedAt, snapshot, counts, entries,
-//             notClean, leftOut, replaced }`
+//             notClean, movedTypes?, leftOut, replaced }`
 //             (`counts`: rows per table; `entries`: tar entries per table and of each file kind;
 //             `notClean`: the `file_objects` entries the scanner has not found clean, by status;
+//             `movedTypes`: table and type id of each record type with a table of its own, absent
+//             when there is none;
 //             `leftOut`: the columns the database has and the archive has not, `column` null for a
 //             whole table; `replaced`: the columns whose values are not all as stored).
 //   finish    `writer.finish`; the result `{ key, bytes, sha256, fileName, rule }`.
@@ -58,6 +65,7 @@
 // ran through. The hourly part `exportExpiry` removes export files 7 days after they finished.
 import {
   authDb,
+  GENERATED_TABLE_PATTERN,
   getTenantDb,
   hiddenFromTenant,
   type TenantDb,
@@ -274,6 +282,64 @@ const ROWS_KEPT_OUT: ReadonlyMap<string, string> = new Map([
   ['outbox', `${ABOUT_RECORDING.event} or ${ABOUT_PERSONAL.event}`],
   ['outbox_v2', `${ABOUT_RECORDING.event} or ${ABOUT_PERSONAL.event}`],
 ]);
+/** The shared record table; the rows of the types an export reads from their own table are kept out. */
+const SHARED_RECORDS = 'records_v2';
+/** The condition of these rows on the row `t` of a page; `ids` is the parameter with the types. */
+const ofMovedType = (ids: string): string => `t.type_id = any (${ids}::uuid[])`;
+
+/** A record type whose records are in a table of its own. */
+export interface MovedType {
+  /** `rt_m_<40 hex>`, without the schema. */
+  table: string;
+  typeId: string;
+  /** When it moved (seconds, as text): a type that moved back and moves again has another time. */
+  movedAt: string | null;
+}
+
+/** Whether a type of the tenant has its records in a table of its own, as every transaction knows it. */
+const anyMoved = ({ storage }: TenantReadTx): boolean =>
+  Object.values(storage.types).some(({ state }) => state === 'moved' || state === 'reverting');
+
+/**
+ * The tenant's record types whose records are read from a table of their own: `moved` and `reverting`,
+ * by the name of the table. In every other state all records are in the shared table, and the type's own
+ * one is empty, only being filled, or left over.
+ */
+export async function exportMovedTypes(tx: TenantReadTx): Promise<MovedType[]> {
+  if (!anyMoved(tx)) return [];
+  const rows = await tx.query<{ table: string; typeId: string; movedAt: string | null }>(
+    `select table_name as "table", type_id::text as "typeId",
+            extract(epoch from moved_at)::text as "movedAt"
+       from tenant.record_type_placements
+      where tenant_id = $1::uuid and state in ('moved', 'reverting')
+      order by table_name`,
+    [tx.tenantId],
+  );
+  return rows.map(({ table, typeId, movedAt }) => ({ table, typeId, movedAt }));
+}
+
+/**
+ * Whether rows were deleted that an export with the types `moved` still had to read: of a type that
+ * moved since, what it left in the shared table is being cleaned; or a type of `moved` went back and its
+ * own table is filled anew by the next move.
+ */
+async function movedAway(tx: TenantReadTx, moved: readonly MovedType[]): Promise<boolean> {
+  if (moved.length === 0 && !anyMoved(tx)) return false;
+  const rows = await tx.query(
+    `select 1 as one
+       from tenant.record_type_placements p
+       left join unnest($2::uuid[], $3::text[]) m(type_id, moved_at) on m.type_id = p.type_id
+      where p.tenant_id = $1::uuid
+        and case when m.type_id is null
+              then p.state in ('moved', 'reverting')
+                   and (p.cleaned_at is not null or p.progress ->> 'stage' = 'cleaning')
+              else p.state not in ('moved', 'reverting', 'reverted', 'flagged', 'planned')
+                   or extract(epoch from p.moved_at)::text is distinct from m.moved_at end
+      limit 1`,
+    [tx.tenantId, moved.map((m) => m.typeId), moved.map((m) => m.movedAt)],
+  );
+  return rows.length > 0;
+}
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
@@ -286,8 +352,16 @@ const tablesLeftOut = (tx: TenantReadTx): string[] => [
   unusedRecordTable(tx.storage),
 ];
 
+/** A table of a single record type that is none of `moved`: another tenant's, or not in use. */
+const isForeign = (table: string, moved: readonly MovedType[]): boolean =>
+  GENERATED_TABLE_PATTERN.test(table) && !moved.some((m) => m.table === table);
+
 /** The tenant's own tables the archive holds, from the catalog, in name order. */
-export async function exportTableNames(tx: TenantReadTx): Promise<string[]> {
+export async function exportTableNames(
+  tx: TenantReadTx,
+  types?: readonly MovedType[],
+): Promise<string[]> {
+  const moved = types ?? (await exportMovedTypes(tx));
   const tables = await tx.query<{ name: string }>(
     `select c.relname::text as name
        from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -295,7 +369,11 @@ export async function exportTableNames(tx: TenantReadTx): Promise<string[]> {
       order by c.relname`,
     [tablesLeftOut(tx)],
   );
-  return tables.map((t) => t.name).filter(isNamedTable);
+  const names = tables.map((t) => t.name).filter((n) => isNamedTable(n) && !isForeign(n, moved));
+  // Never an archive that lacks the records of a type and does not say so.
+  const missing = moved.find((m) => !names.includes(m.table));
+  if (missing) throw new Error(`export: the table of the moved type ${missing.typeId} is missing`);
+  return names;
 }
 
 /** A column named by the manifest, or a whole table (`column` null). */
@@ -306,10 +384,12 @@ export interface ManifestColumn {
 
 /**
  * What the archive does not hold as the database does, for the manifest: every table and column of
- * the catalog that was left out, decided or not, and every column whose values are replaced.
+ * the catalog that was left out, decided or not, and every column whose values are replaced. The table
+ * of a single record type that is none of `types` is not named: it can be another tenant's.
  */
 export async function exportOmissions(
   tx: TenantReadTx,
+  types?: readonly MovedType[],
 ): Promise<{ leftOut: ManifestColumn[]; replaced: ManifestColumn[] }> {
   const rows = await tx.query<{ name: string; columns: string[] }>(
     `select c.relname::text as name, array_agg(a.attname::text order by a.attnum) as columns
@@ -319,13 +399,14 @@ export async function exportOmissions(
       where n.nspname = 'tenant' and c.relkind in ('r', 'p')
       group by c.relname order by c.relname`,
   );
+  const moved = types ?? (await exportMovedTypes(tx));
   const without = new Set(tablesLeftOut(tx));
   const leftOut: ManifestColumn[] = [];
   const replaced: ManifestColumn[] = [];
   for (const { name, columns } of rows) {
     const table = `tenant.${name}`;
     // Nobody but the speaker hears of kept recordings, so the manifest does not name the table.
-    if (name === RECORDINGS_TABLE) continue;
+    if (name === RECORDINGS_TABLE || isForeign(name, moved)) continue;
     if (without.has(name) || !isNamedTable(name)) {
       leftOut.push({ table, column: null });
       continue;
@@ -446,6 +527,11 @@ interface ExportCursor {
   writer: WriterCursor | null;
   /** The tables of the tables phase, fixed when it began. */
   tables: string[];
+  /**
+   * The types read from a table of their own, fixed in the same read as `tables`: every page of the
+   * shared record table leaves their rows out, whatever their state is by then.
+   */
+  moved: MovedType[];
   /** The index of the table being written. */
   table: number;
   /** The primary key (as text) of the last row written of that table; null before its first. */
@@ -474,6 +560,8 @@ function cursorOf(raw: Record<string, unknown>): ExportCursor {
     source: c.source && typeof c.source === 'object' ? c.source : {},
     writer: c.writer ?? null,
     tables: Array.isArray(c.tables) ? c.tables : [],
+    // A cursor of a release before the member read no table of a single type.
+    moved: Array.isArray(c.moved) ? c.moved : [],
     table: Number.isSafeInteger(c.table) ? (c.table as number) : 0,
     after: Array.isArray(c.after) ? c.after : null,
     entry: Number.isSafeInteger(c.entry) && (c.entry as number) > 0 ? (c.entry as number) : 1,
@@ -549,7 +637,7 @@ const KEY = 'erp_export_key';
 
 /**
  * Reads the next page of table `tenant.<name>` after the key `after` (null: the first), without
- * the rows of `ROWS_KEPT_OUT`, in a read
+ * the rows of `ROWS_KEPT_OUT` and those the types `moved` left in the shared record table, in a read
  * transaction of its own and adds its lines to `entry`. Answers the rows it read and the key of
  * the last one. The rows become bytes as soon as they arrived, inside the transaction, and never
  * leave it: rows still referred to while the commit is awaited outlive the heap's short
@@ -562,11 +650,18 @@ function addPage(
   after: string[] | null,
   limit: number,
   entry: LineBuffer,
+  moved: readonly MovedType[],
 ): Promise<{ rows: number; after: string[] | null }> {
   // The key by `t`, never by a bare name: `order by "x"` means the selected `x`, which may be replaced.
   const keyList = shape.key.map((k) => `t.${quote(k)}`).join(', ');
   const values = shape.columns.map((c) => `${columnSql(name, c)} as ${quote(c)}`).join(', ');
-  const keptOut = ROWS_KEPT_OUT.get(name);
+  const params: unknown[] = [...(after ?? []), limit];
+  const limitParam = `$${params.length}`;
+  let keptOut = ROWS_KEPT_OUT.get(name);
+  if (name === SHARED_RECORDS && moved.length > 0) {
+    params.push(moved.map((m) => m.typeId));
+    keptOut = ofMovedType(`$${params.length}`);
+  }
   const conditions = [
     ...(after ? [`(${keyList}) > (${after.map((_, i) => `$${i + 1}`).join(', ')})`] : []),
     ...(keptOut ? [`not (${keptOut})`] : []),
@@ -575,9 +670,9 @@ function addPage(
   const text = `select ${values},
               array[${shape.key.map((k) => `t.${quote(k)}::text`).join(', ')}] as ${KEY}
          from tenant.${quote(name)} t ${where}
-        order by ${keyList} limit $${(after?.length ?? 0) + 1}`;
+        order by ${keyList} limit ${limitParam}`;
   return db.read(async (tx) => {
-    const page = await tx.query(text, [...(after ?? []), limit]);
+    const page = await tx.query(text, params);
     let last = after;
     for (const row of page) {
       last = row[KEY] as string[];
@@ -663,7 +758,10 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           c.key = exportKeyOf(operation);
           c.subdomain = tenant.subdomain;
           c.exportedAt = ctx.now.toISOString();
-          c.tables = await db().read((tx) => exportTableNames(tx));
+          [c.moved, c.tables] = await db().read(async (tx) => {
+            const moved = await exportMovedTypes(tx);
+            return [moved, await exportTableNames(tx, moved)] as const;
+          });
           c.table = 0;
           c.after = null;
           c.entry = 1;
@@ -702,7 +800,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           entry.reset();
           while (entry.rows < entryRows && !ended) {
             const limit = Math.min(pageRows, entryRows - entry.rows);
-            const page = await addPage(db(), name, shape, after, limit, entry);
+            const page = await addPage(db(), name, shape, after, limit, entry, c.moved);
             after = page.after;
             ended = page.rows < limit;
           }
@@ -830,6 +928,14 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           break;
         }
         case 'manifest': {
+          if (await db().read((tx) => movedAway(tx, c.moved))) {
+            // As an export of another rule: what is written so far is not gone on with.
+            await store.remove(exportKeyOf(operation));
+            c = cursorOf({ source: c.source });
+            await save();
+            return { more: true };
+          }
+          const movedTypes = c.moved.map((m) => ({ table: `tenant.${m.table}`, typeId: m.typeId }));
           const manifest = {
             format: EXPORT_FORMAT,
             tenantId,
@@ -838,7 +944,8 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
             counts: sortedKeys(c.counts),
             entries: sortedKeys(c.entries),
             notClean: sortedKeys(c.notClean),
-            ...(await db().read((tx) => exportOmissions(tx))),
+            ...(movedTypes.length > 0 ? { movedTypes } : {}),
+            ...(await db().read((tx) => exportOmissions(tx, c.moved))),
           };
           await append(
             tarEntry(

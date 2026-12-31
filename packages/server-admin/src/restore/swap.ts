@@ -7,6 +7,10 @@
 //    run goes on from that entry (a swap never runs twice);
 // 2. takes the tenant's records lock, which every write of an app role holds shared, exclusively:
 //    writes under way commit first and are rewound with the rest, later ones wait for the swap.
+//    At once behind it the swap looks at the states of the record types that move (moved-types.ts): one
+//    that switches or moves back ends the run `record_type_moving`, one that moved since the restore
+//    point or moved back `record_type_moved:<type id>`, any other change of their placements
+//    `changed_since:<table>`. No fence can begin a window or a way back until the swap has ended.
 //    Then it reads what is in force: the greatest live configuration version (and the draft's
 //    revision), the greatest version per table with one (versions.ts), and what each replay hook
 //    asks for in its step `before`. It also asks again what would give a right back (review.ts) and
@@ -16,8 +20,9 @@
 //    writers of the tenant serialize on), so such a writer either committed before any row is
 //    replaced, and is rewound with the rest, or waits until the swap has committed. Then it
 //    calls the owner function `tenant_fn.restore_swap` (`RESTORE_SWAP_SQL`): the tenant's rows of
-//    every `restore` table that exists live, and of every `guard` table the function's rule does
-//    not leave alone, are replaced by the staged rows, the staged `counter` rows are merged to the
+//    every `restore` table that exists live (the table of a moved type among them, and with
+//    `erp.type_move_restore` on for this transaction the rows it left behind in the shared one),
+//    and of every `guard` table the function's rule does not leave alone, are replaced by the staged rows, the staged `counter` rows are merged to the
 //    greater value of each named column, the stage is deleted. The function takes only the tables
 //    its rule lets through (`tenant_fn.rule_of_restore`, migration 3811) and never writes the
 //    `guard` table `storage_state` or a document table (3815): it compares the staged rows with the
@@ -65,8 +70,12 @@
 //   2. the run's own lock, only tried;
 //   3. [the place of part 54's lock `erp.restore:<tenant>`, taken whole; it comes with that part];
 //   4. the tenant's records lock, exclusively (`LOCK_WRITERS`), 500 ms at a time;
+//      behind it, before any row lock: the look at the placements, which only reads. A change of the
+//      migrator locks its placement row first and may then wait for the fourth;
 //   5. the rows of the tables marked `lockBeforeSwap`;
-//   6. the rows of the `guard` tables an app role may change, by id (`lockedGuardPrints`);
+//   6. the rows of the `guard` tables an app role may change, by id (`lockedGuardPrints`), the
+//      placements and their column rows among them: only the generated phase can hold one still, and
+//      it writes no record, so it waits for nothing the swap holds;
 //   7. the replaced rows, then the lock of the stored totals with the events set aside;
 //   8. the rows of `portal_links` that end (links.ts): every app role that writes the table holds
 //      the tenant's records lock shared, so none can hold one of them now.
@@ -112,6 +121,15 @@ import {
 import type { PhaseContext, RestorePhase, RestoreRun, RestoreRunState } from './engine.ts';
 import { failureCode, RestoreRefusal } from './errors.ts';
 import { endLinks } from './links.ts';
+import {
+  LET_LEFT_ROWS_IN,
+  movedTypeIds,
+  type PlacedTypes,
+  placedRefusals,
+  placedTypes,
+  placedTypesOf,
+  withMovedTypes,
+} from './moved-types.ts';
 import {
   keepSent,
   keepTakeovers,
@@ -505,6 +523,8 @@ interface Prepared {
   confirmed: ConfirmedAccess;
   /** The snapshot's `guard` tables. */
   guards: GuardPrints;
+  /** The snapshot's types that switch, moved or move back. */
+  placed: PlacedTypes;
   /** What the snapshot still had to send (outcomes.ts). */
   sends: SendsAtPoint;
   /** The events an earlier restore set aside that this one brings back. */
@@ -545,6 +565,7 @@ async function prepare(ctx: PhaseContext, db: TenantDb): Promise<Prepared> {
     deletions: await knownDeletions(db, run, confirmed.preview, cascade),
     confirmed,
     guards: await guardPrints(snapshot, ctx.manifest),
+    placed: await placedTypesOf(snapshot),
     sends: await sendsAtPoint(snapshot),
     reopen: await setAsideSince(db, snapshot, run.at, {
       outbox: OUTBOX_TABLES,
@@ -630,6 +651,9 @@ function swapChange(
       await q(LOCK_WRITERS, [tx.tenantId]);
       locked();
       await q(`select set_config('lock_timeout', '0', true)`);
+      // The record types may have moved since the check phase, and with them their records.
+      const [placed] = placedRefusals(await placedTypes(q, tx.tenantId), prepared.placed);
+      if (placed !== undefined) throw new RestoreRefusal(placed);
       const [clockNow] = await q(
         `select date_trunc('second', clock_timestamp()) - interval '1 second' as undo_at`,
       );
@@ -678,6 +702,7 @@ function swapChange(
       const hookContext = () => ({ runId: run.id, tenantId: tx.tenantId, at: new Date(run.at) });
       const before: unknown[] = [];
       for (const hook of hooks) before.push(await hook.before?.(tx, hookContext()));
+      if (ctx.movedTypes.size > 0) await q(LET_LEFT_ROWS_IN);
       const [swapped] = await q(RESTORE_SWAP_SQL, [
         tx.tenantId,
         run.id,
@@ -715,7 +740,7 @@ function swapChange(
       const keptComments = await keepComments(q, tx.tenantId, comments);
       // 4. records.versions.raise, before any step that reads a version.
       await leaveEmptyForms(q, tx.tenantId, keys);
-      const versions = await raiseVersions(q, tx.tenantId, held);
+      const versions = await raiseVersions(q, tx.tenantId, held, movedTypeIds(ctx));
       // 4. config.republish.
       const config = await republishConfig(q, tx.tenantId, live);
       // 4. records.imports.stop.
@@ -841,7 +866,9 @@ export const swappingPhase: RestorePhase = async (ctx) => {
   let detail: JsonObject;
   let ids: string[];
   try {
-    const outcome = await swapOnce(db, ctx, await prepare(ctx, db));
+    // In here: after a swap that committed before a stop, the snapshot may be gone.
+    const placed = await withMovedTypes(ctx);
+    const outcome = await swapOnce(db, placed, await prepare(placed, db));
     detail = outcome.detail;
     ids = outcome.ids;
   } catch (error) {

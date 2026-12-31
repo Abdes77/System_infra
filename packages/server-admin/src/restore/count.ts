@@ -8,7 +8,9 @@
 //   `records_v2` once `split`, else `records`), the same counts. Each page of a record table reads
 //   the layout live and in the snapshot again and refuses the run as the check phase would
 //   (`records_copying`, `changed_since:storage_state`) when they no longer agree, so a layout
-//   that changes after the check never gives a report counted per type in two tables;
+//   that changes after the check never gives a report counted per type in two tables. A type that
+//   moved is counted in its own table (moved-types.ts); the rows it left in the shared one are in
+//   `tables` only;
 // - `deleted`: the records deleted since the restore point that a restore would bring back, per type,
 //   with up to 10,000 ids; `changedRecords`: per type, how many go back to an earlier content
 //   (`kept` above counts keys only);
@@ -50,6 +52,7 @@ import { checkFilesReviewed, countDeleted, countTaken } from './deleted.ts';
 import type { PhaseContext, RestorePhase } from './engine.ts';
 import { RestoreRefusal } from './errors.ts';
 import { openLinks } from './links.ts';
+import { withMovedTypes } from './moved-types.ts';
 import { afterPoint, eventsAtPoint } from './point.ts';
 import { layoutRefusals, recordLayoutOf } from './replay.ts';
 import {
@@ -331,7 +334,8 @@ async function tablesStep(ctx: PhaseContext, cursor: Cursor, budget: number): Pr
   const after = cursor.after ?? null;
   const limit = Math.max(1, budget);
   const tenantId = ctx.run.tenantId;
-  const typed = RECORD_TABLES.has(table) && (await typedTable(ctx)) === table;
+  const own = [...ctx.movedTypes.values()].includes(table);
+  const typed = own || (RECORD_TABLES.has(table) && (await typedTable(ctx)) === table);
   const extra = typed ? 'type_id' : null;
 
   const livePage = await onDb(live(ctx), (q) => keyPage(q, table, tenantId, after, limit, extra));
@@ -398,7 +402,7 @@ async function tablesStep(ctx: PhaseContext, cursor: Cursor, budget: number): Pr
   if (typed) {
     const records = { ...part(ctx, 'records') };
     const add = (item: Item, field: 'live' | 'snapshot' | 'removed' | 'added') => {
-      if (item.extra === null) return;
+      if (item.extra === null || (!own && ctx.movedTypes.has(item.extra))) return;
       const t = {
         live: 0,
         snapshot: 0,
@@ -671,7 +675,8 @@ async function checkAccessReviewed(ctx: PhaseContext): Promise<void> {
  * `finishing` (a dry run) or `staging` once everything is counted (a real run only when its
  * access changes were reviewed, `checkAccessReviewed`).
  */
-export const countingPhase: RestorePhase = async (ctx) => {
+export const countingPhase: RestorePhase = async (base) => {
+  const ctx = await withMovedTypes(base);
   const pageKeys = ctx.countPageKeys;
   let cursor = readCursor(ctx.run.phaseCursor);
   if (cursor === null) {

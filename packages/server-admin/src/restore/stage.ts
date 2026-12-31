@@ -9,6 +9,7 @@
 //   database (`coalesce(jsonb_agg(to_jsonb(t) order by <key>), '[]')::text`), and hands the text
 //   with the snapshot's column list to `restoreStagePut`. Rows are never parsed here, so every
 //   value keeps its exact form on its way to `jsonb_populate_recordset` in the swap.
+//   The table of a type that moved to one of its own is among them (moved-types.ts).
 // - Page `seq 0` of every such table is always written (`'[]'` when the snapshot has no rows or
 //   no such table): the swap refuses `stage_missing` for a table without a page.
 // The position `{ table, after: [key values], seq }` is saved in `phase_cursor` after every page,
@@ -23,6 +24,7 @@ import {
   restoreStagePut,
 } from '@erp/db';
 import type { PhaseContext, RestorePhase } from './engine.ts';
+import { withMovedTypes } from './moved-types.ts';
 
 /** Rows per stage page when the manifest names none. */
 export const STAGE_PAGE_ROWS = 500;
@@ -232,7 +234,8 @@ function pageRowsOf(ctx: PhaseContext, table: string): number {
  * The `staging` phase: one page per step, its position saved after it; on to `swapping` once
  * every staged table has its pages.
  */
-export const stagingPhase: RestorePhase = async (ctx) => {
+export const stagingPhase: RestorePhase = async (base) => {
+  const ctx = await withMovedTypes(base);
   const run = ctx.run;
   const tables = await getTenantDb(run.tenantId, 'admin').read((tx) =>
     stagedTables((text, params) => tx.query(text, params ?? []), ctx.manifest),

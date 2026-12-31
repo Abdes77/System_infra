@@ -13,14 +13,24 @@
 //
 // The built-in guards: `tenant_absent_at` (the snapshot has no `platform.tenants` row of the
 // tenant), `online_step_since:<id>` (an online step done live but not in the snapshot, in the
-// platform database or the tenant's), `changed_since:<table>` (a `guard` table whose tenant rows
-// differ between live and snapshot), `records_copying` and `changed_since:storage_state` by
-// layout (the record layout of design part-02 2.15, below) and `replay_missing:<name>`. The
-// engine's check phase adds `no_owner_after` (access.ts, TRST1S07).
+// platform database or the tenant's), `record_type_moving` and `record_type_moved:<type id>` (a type
+// that moves, or moved since: moved-types.ts), `changed_since:<table>` (a `guard` table whose tenant
+// rows differ between live and snapshot; of the two placement tables only the rows of a type that is
+// `switching`, `moved` or `reverting` on either side), `records_copying` and
+// `changed_since:storage_state` by layout (the record layout of design part-02 2.15, below) and
+// `replay_missing:<name>`. The engine's check phase adds `no_owner_after` (access.ts, TRST1S07).
 // Guards answer codes only.
 import type { Row, SqlRunner, TenantDb, TenantTableInfo, TenantWriteTx } from '@erp/db';
 import { REFUSAL_CODE } from './errors.ts';
 import { LINKS_REVOKE } from './links.ts';
+import {
+  PLACEMENT_TABLES,
+  type PlacementPrints,
+  placedRefusals,
+  placedTypesOf,
+  placementPrints,
+  placementsChanged,
+} from './moved-types.ts';
 import { SENT_KEEP, TAKEOVER_KEEP } from './outcomes.ts';
 
 /** What a guard reads: the tenant and the run, live and in the snapshot, all read only. */
@@ -260,8 +270,15 @@ async function fingerprint(
   return `${Number(row?.n ?? 0)}:${String(row?.h ?? '')}`;
 }
 
-/** Per `guard` table, the snapshot's columns (null: no such table then) and one hash of its rows. */
-export type GuardPrints = Map<string, { columns: string[] | null; print: string }>;
+/**
+ * Per `guard` table, the snapshot's columns (null: no such table then) and one hash of its rows; for a
+ * placement table one hash per type.
+ */
+export type GuardPrints = Map<
+  string,
+  { columns: string[] | null } & ({ print: string } | { types: PlacementPrints })
+>;
+type GuardPrint = GuardPrints extends Map<string, infer P> ? P : never;
 
 /** The tenant's rows of every `guard` table of the manifest in the snapshot, in name order. */
 export async function guardPrints(
@@ -278,10 +295,15 @@ export async function guardPrints(
       table,
       (await onTenant(snapshot)(async (q) => {
         const columns = await columnsOf(q, table);
+        if (PLACEMENT_TABLES.has(table)) {
+          const none = { placed: new Set(), prints: new Map() };
+          const types = columns && (await placementPrints(q, table, snapshot.tenantId, []));
+          return { columns, types: types ?? none };
+        }
         return columns === null
           ? { columns: null, print: '0:' }
           : { columns, print: await fingerprint(q, table, snapshot.tenantId, []) };
-      })) as { columns: string[] | null; print: string },
+      })) as GuardPrint,
     );
   }
   return out;
@@ -302,6 +324,10 @@ export async function guardsChanged(live: TenantDb, prints: GuardPrints): Promis
       // have only the columns it knew. A table the snapshot did not have counts as empty there.
       const known = new Set(before.columns ?? liveColumns);
       const newer = liveColumns.filter((c) => !known.has(c));
+      if ('types' in before) {
+        const now = await placementPrints(q, table, live.tenantId, newer);
+        return placementsChanged(now, before.types);
+      }
       return (await fingerprint(q, table, live.tenantId, newer)) !== before.print;
     })) as boolean;
     if (changed) out.push(table);
@@ -429,6 +455,10 @@ export async function checkRestoreGuards(
     const code = `online_step_since:${id}`;
     add(REFUSAL_CODE.test(code) ? code : 'online_step_since');
   }
+
+  // record_type_moving, record_type_moved:<type id>: said before the general code of the rows.
+  const placed = [await placedTypesOf(ctx.live), await placedTypesOf(ctx.snapshot)] as const;
+  for (const code of placedRefusals(...placed)) add(code);
 
   // changed_since:<table>: a legally fixed table whose rows differ.
   const prints = await guardPrints(ctx.snapshot, ctx.manifest);

@@ -28,6 +28,7 @@ const WORDS: Readonly<Record<string, string>> = {
     'The workspace is saving without a pause, so the restore could not begin its swap. Resume the run in a quiet minute.',
   swap_running: 'Another worker is in the middle of the swap. Wait a minute, then resume the run.',
   records_copying: `The records of the workspace are being moved to their new tables. ${NOTHING} Begin again when the move has ended.`,
+  record_type_moving: `The records of a type of this workspace are being switched to their own table, or moved back from it, now or at that moment. ${NOTHING} Begin again when that has ended; if it was so at that moment, choose a later one.`,
   tenant_absent_at: `The workspace did not exist at that moment. ${NOTHING} Choose a later moment.`,
   source_unavailable:
     'The copy of the database cannot be made here. Check RESTORE_SOURCE and its keys.',
@@ -44,6 +45,9 @@ export function explainStop(code: string): string | null {
   const [name, what] = code.split(/:(.*)/s);
   if (name === 'changed_since') {
     return `The table ${what} was changed since the restore point and may not go back. ${NOTHING} Choose a moment after that change, or ask a developer.`;
+  }
+  if (name === 'record_type_moved') {
+    return `The records of the type ${what} were moved to a table of their own, or back, since that moment. ${NOTHING} Choose a moment after the move.`;
   }
   if (name === 'online_step_since') {
     return `The database was changed by the step ${what} since that moment. ${NOTHING} Choose a later moment, or ask a developer.`;

@@ -45,6 +45,8 @@ export interface Manifest {
   counts: Record<string, number>;
   entries: Record<string, number>;
   notClean: Record<string, number>;
+  /** The record types with a table of their own; absent without one. */
+  movedTypes?: { table: string; typeId: string }[];
   /** What the database has and the archive has not; `column` null for a whole table. */
   leftOut: { table: string; column: string | null }[];
   /** The columns whose values are not all as stored. */

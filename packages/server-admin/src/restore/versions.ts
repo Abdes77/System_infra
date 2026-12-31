@@ -12,9 +12,11 @@
 //   in its empty form (`EMPTY_FORMS`).
 // - No history row is written for it: a save that is behind is merged only over a complete history
 //   (`mergePlan` of `@erp/records`), so one based on a version from before the swap is refused.
+// - The records of a type that moved are in a table of their own, with a number of its own; the rows it
+//   left in the shared one keep their versions (`raiseVersions`).
 // - The swap must hold the tenant's records lock exclusively (`LOCK_WRITERS`) from before
 //   `liveVersions` to its end: a write under way would commit a version nobody counted.
-import { AUDIT_LOG_SOURCE, type JsonObject, type Row } from '@erp/db';
+import { AUDIT_LOG_SOURCE, GENERATED_TABLE_PATTERN, type JsonObject, type Row } from '@erp/db';
 import { recordsLockKey } from '@erp/db/storage';
 
 type Query = (text: string, params?: readonly unknown[]) => Promise<Row[]>;
@@ -72,8 +74,23 @@ export const HARMLESS_KEYS: Readonly<Record<string, string>> = {
   knowledge_playbook_overrides: 'a save sends no version: the last one stands, by design',
 };
 
-/** The two tables of the records: a tenant moves from one to the other with its versions. */
+/** The two shared tables of the records: a tenant moves from one to the other with its versions. */
 const RECORD_TABLES: readonly string[] = ['records', 'records_v2'];
+
+/**
+ * Whether a number given to `table` counts for `other` too: the records, and with them the versions a
+ * client may hold, went from the one to the other. A type moves from a shared table into one of its
+ * own, and back.
+ */
+function countsFor(table: string, other: string): boolean {
+  const shared = (name: string) => RECORD_TABLES.includes(name);
+  const own = (name: string) => GENERATED_TABLE_PATTERN.test(name);
+  return (
+    table === other ||
+    (shared(table) && (shared(other) || own(other))) ||
+    (own(table) && shared(other))
+  );
+}
 
 /** Per table of schema `tenant`, a version of its rows. */
 export type TableVersions = Map<string, number>;
@@ -212,9 +229,8 @@ export async function loggedVersions(
   );
   for (const { versions } of entries) {
     for (const [table, given] of Object.entries((versions ?? {}) as JsonObject)) {
-      for (const name of RECORD_TABLES.includes(table) ? RECORD_TABLES : [table]) {
-        const before = out.get(name);
-        if (before !== undefined) out.set(name, Math.max(before, Number(given) || 0));
+      for (const [name, before] of out) {
+        if (countsFor(table, name)) out.set(name, Math.max(before, Number(given) || 0));
       }
     }
   }
@@ -276,11 +292,16 @@ export async function liveVersions(
  * After the rows are replaced: gives every row of each table of `live` one version above both the
  * greatest before the swap and the greatest restored. Answers the version per table, a table that
  * never had a row left out; a table left empty is named too, so the next swap knows its number.
+ *
+ * `moved`: the types with a table of their own. The rows they left in `tenant.records_v2` are not
+ * raised: nobody reads them, migration 3302 refuses the write, and above the served rows they would
+ * stop the cleaning, which takes such a row for a record that is missing.
  */
 export async function raiseVersions(
   q: Query,
   tenantId: string,
   live: TableVersions,
+  moved: readonly string[] = [],
 ): Promise<Record<string, number>> {
   const restored = await greatest(q, tenantId, [...live.keys()]);
   const given: Record<string, number> = {};
@@ -288,10 +309,12 @@ export async function raiseVersions(
     const top = Math.max(before, restored.get(table) ?? 0);
     if (top === 0) continue;
     given[table] = top + 1;
-    await q(`update tenant.${ident(table)} set version = $2 where tenant_id = $1::uuid`, [
-      tenantId,
-      top + 1,
-    ]);
+    const left = table === 'records_v2' && moved.length > 0;
+    await q(
+      `update tenant.${ident(table)} set version = $2 where tenant_id = $1::uuid
+         ${left ? 'and type_id <> all ($3::uuid[])' : ''}`,
+      [tenantId, top + 1, ...(left ? [[...moved]] : [])],
+    );
   }
   return given;
 }

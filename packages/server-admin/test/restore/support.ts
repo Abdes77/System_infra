@@ -47,11 +47,20 @@ export async function backdateTenant(tenantId: string, ms = BACKDATE_MS): Promis
   );
 }
 
-/** A tenant with its organization and an owner, created 10 minutes ago as far as a restore sees. */
-export async function seedRestoreTenant(label = 't'): Promise<RestoreTestTenant> {
+/**
+ * A tenant with its organization and an owner, created 10 minutes ago as far as a restore sees. With
+ * `placement: 'shared'` no type of it has moved, whatever the run (`pnpm test:moved`).
+ */
+export async function seedRestoreTenant(
+  label = 't',
+  placement?: 'shared',
+): Promise<RestoreTestTenant> {
   const subdomain = `rst${label}${newId().replaceAll('-', '').slice(-10)}`;
   const ownerEmail = `owner.${subdomain}@restore.test`;
-  const tenant = await seedTenant({ subdomain, plan: RESTORE_TEST_PLAN, users: [ownerEmail] });
+  const tenant = await seedTenant({
+    ...{ subdomain, plan: RESTORE_TEST_PLAN, users: [ownerEmail] },
+    ...(placement ? { placement } : {}),
+  });
   await backdateTenant(tenant.tenantId);
   return { ...tenant, ownerEmail, ownerId: tenant.users[ownerEmail] as string };
 }

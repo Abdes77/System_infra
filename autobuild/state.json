@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TS10BS28",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "ea97131c447beda4a878ea3e1d8f9b30a86bd013",
-    "issued": true,
-    "issued_at": "2026-12-31T14:49:29Z"
+    "issued": false,
+    "issued_at": "2026-12-31T14:49:29Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TS10BS01": {
