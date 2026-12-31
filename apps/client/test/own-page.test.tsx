@@ -397,6 +397,36 @@ describe('own page view', () => {
     expect(fake.asked).toEqual([A, B]);
   });
 
+  it('own page view: a second visit shows nothing of the first while it waits', async () => {
+    const app = await open(at(A));
+    await drawn(app);
+    await app.go('/');
+    // Since then the member lost the right to all that stood on it.
+    fake.pages[A] = pageOf({ screen: null, removed: 1 });
+    const release = hold();
+    await app.go(at(A));
+    await until(() => expect(app.reads()).toBe(2));
+    expect(app.h1()).toEqual([C.loading]);
+    expect(app.main().textContent).not.toContain(WORDS);
+    await release();
+    await isNotFound(app);
+  });
+
+  it('own page view: another id opened while "Try again" waits is loading, not failed', async () => {
+    fake.pages = { [A]: 'INTERNAL_SERVER_ERROR', [B]: pageOf({ title: 'My month' }) };
+    const app = await open(at(A));
+    await until(() => expect(app.h1()).toEqual([C.loadFailed]));
+    const release = hold();
+    await app.press();
+    await app.go(at(B));
+    await until(() => expect(fake.asked).toEqual([A, A, B]));
+    expect(app.h1()).toEqual([C.loading]);
+    expect(app.again()).toBeUndefined();
+    await release();
+    await drawn(app);
+    expect(app.h1()).toEqual(['My month']);
+  });
+
   it('own page view: without a connection it asks at once', async () => {
     const app = await open('/');
     const { onlineManager } = await import('@tanstack/react-query');
