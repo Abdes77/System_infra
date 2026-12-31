@@ -2496,7 +2496,7 @@ Roles for the customer portal (audience `portal`): see "Portal roles and data (t
   `packages/permissions/test/contract/system-importers.allow.json` lists them and
   `system-importers.test.ts` fails for any other importer.
 - Role assignments: `tenant.user_roles`, read and written through `@erp/permissions/server`
-  (`getUserRoleIds`, `setUserRoles` as one `commitChange`, `createRoleCache` with a 30 s TTL
+  (`getUserRoleIds`, for many users at once `getRoleIdsByUser`, `setUserRoles` as one `commitChange`, `createRoleCache` with a 30 s TTL
   and at most 10 000 entries; its types are in `src/server/contract.ts`, the only part of the
   package that imports `@erp/db`). `setUserRoles` clears no cache; a role change therefore
   reaches every answer within 30 s and a signed-in user's screen within 60 s. `me.get` returns
@@ -3168,6 +3168,9 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `push` (feature `notifications.push`) | `subscribe`, `unsubscribe` (the caller's own devices only; an endpoint is stored only on a host of `PUSH_HOSTS` whose addresses are public, else `VALIDATION` code `push_host`, and only with the VAPID variables set, else `push_off`; an endpoint another member registered moves to the caller; a support session is refused with `FORBIDDEN`) |
 | `comments` (feature `records.comments`) | `list`, `create`, `edit`, `remove` (only when the record store's `get` answers the record for the caller, else `NOT_FOUND`; `edit` by the author, `remove` by the author or grant `customize`; a support session writes nothing) |
 | `views.audit` (feature `audit.log`, grant `manageMembers`) | `entries` (track TBLK2, design part 60, 4.2: the rows `audit.list` gives the same person, as a module view made with `sqlView`, by time and id in either direction, with a filter by time, person, action and kind of object and the param `staffOnly`; without `detail` and the staff member's id; never offered to the assistant) |
+| `views.members` (feature `core`, grant `manageMembers`) | `all`, `invitations`, `seats` (track TBLK2, design part 60, 4.2: the three parts of `members.list`, read by the same functions: `all` with the user id as row id, by the day a person joined, with sort and filter by name, email and that day; `invitations`, the open ones, newest first; `seats`, one row with `used` and `limit`. `roles` is one text with the names of the roles in the caller's language, without the ids) |
+| `views.people` (feature `core`, any member) | `all` (track TBLK2: what `people.list` answers to the same `query`, `ids` and limit, at most 20 people for a text and 100 for ids; only names, and no further page) |
+| `views.roles` (feature `core`, any member) | `all` (track TBLK2: the roles `config.resolved` gives the same person, by key: `name` in the caller's language, `key` and `portal`; never what a role allows; never offered to the assistant) |
 | `billing` (lock-exempt) | `status`, `portal`, `checkout` |
 | `billing` (lock-exempt, feature `billing.self_service`) | `plans`, `preview`, `change` |
 | `changes` (feature `changes.feed`, no grant) | `since` (track T06A, docs/design/part-06.md 2.2, 2.5, 4.1: `{ cursor }`, at most 120 characters; answers `cursor`, `reset`, `all`, `types` (per record type the caller may read, the changed ids `getMany` of the caller's own store returned, at most 200, with `partial`), `subjects`, `permissionsVersion`, `configVersion` and `pollSeconds`; `packages/server/src/feed/`) |

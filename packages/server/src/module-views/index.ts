@@ -8,6 +8,8 @@ export {
   type ViewRow,
 } from './handler.ts';
 export { viewRouter } from './input.ts';
+export { type ListViewOptions, type LoadRows, listView, type OrderKey } from './list.ts';
+export { oneView } from './one.ts';
 export { pseudoType, rowFilter } from './pseudo-type.ts';
 export {
   makeCursor,

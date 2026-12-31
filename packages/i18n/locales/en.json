@@ -8615,6 +8615,16 @@
           "get": "Show the state of the Stripe account",
           "disconnect": "Disconnect the Stripe account"
         }
+      },
+      "views": {
+        "members": {
+          "all": "Show the members, page by page",
+          "invitations": "Show the open invitations",
+          "seats": "Show the seats in use"
+        },
+        "people": {
+          "all": "Find people, as a view"
+        }
       }
     },
     "card": {
@@ -11537,6 +11547,58 @@
       "params": {
         "staffOnly": "Only what support staff did",
         "everyone": "Everybody"
+      }
+    }
+  },
+  "members": {
+    "all": {
+      "label": "Members",
+      "columns": {
+        "name": "Name",
+        "email": "Email",
+        "roles": "Roles",
+        "joinedAt": "Joined",
+        "directoryManaged": "Managed by the company directory"
+      }
+    },
+    "invitations": {
+      "label": "Open invitations",
+      "columns": {
+        "email": "Email",
+        "roles": "Roles",
+        "createdAt": "Sent",
+        "expiresAt": "Valid until"
+      }
+    },
+    "seats": {
+      "label": "Seats",
+      "columns": {
+        "used": "Seats in use",
+        "limit": "Seat limit"
+      }
+    }
+  },
+  "people": {
+    "all": {
+      "label": "Colleagues",
+      "columns": {
+        "name": "Name"
+      },
+      "params": {
+        "query": "Name starts with",
+        "noQuery": "Any name",
+        "ids": "Only these people",
+        "noIds": "Everybody"
+      }
+    }
+  },
+  "roles": {
+    "all": {
+      "label": "Roles",
+      "columns": {
+        "name": "Name",
+        "key": "Key",
+        "portal": "For the customer portal"
       }
     }
   }

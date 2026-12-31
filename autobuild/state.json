@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-31T13:52:04Z",
   "runner": "016RdqYj7yYCi5Q9WamUZnqE",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TBLK2S04",
+    "phase": "review",
+    "attempt": 1,
+    "base": "7f58b9188b9a5fee5c7d1bf5f046ec8a8f1a3b3a",
+    "issued": false,
+    "issued_at": "2026-12-31T17:34:45Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TBLK2S01": {
       "status": "done",
@@ -35,7 +44,7 @@
     },
     "TBLK2S04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TBLK2S05": {
       "status": "todo",
@@ -105,6 +114,5 @@
     "TBLK2S16"
   ],
   "watchdog": "trig_01L9aNRWP59q8EatTFTiwGpp",
-  "runner_started_at": "2026-12-31T13:52:07Z",
-  "reason": "briefs of S04 to S06 get S03's notes"
+  "runner_started_at": "2026-12-31T13:52:07Z"
 }

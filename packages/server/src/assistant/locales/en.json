@@ -379,6 +379,16 @@
           "get": "Show the state of the Stripe account",
           "disconnect": "Disconnect the Stripe account"
         }
+      },
+      "views": {
+        "members": {
+          "all": "Show the members, page by page",
+          "invitations": "Show the open invitations",
+          "seats": "Show the seats in use"
+        },
+        "people": {
+          "all": "Find people, as a view"
+        }
       }
     },
     "card": {

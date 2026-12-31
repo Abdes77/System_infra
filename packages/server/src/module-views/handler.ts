@@ -1,7 +1,7 @@
 // What every maker of a view shares (autobuild/SPEC.md Q60.22 to Q60.25): it reads what is asked
 // (`readQuery`), gives each refusal its error of the contract, and gives the values in the form the
 // record store gives that field type. The makers beside this file only bring the rows.
-import type { ViewCall, ViewOutput } from '@erp/api-contract';
+import type { ModuleViewRow, ViewCall, ViewOutput, ViewQueryInput } from '@erp/api-contract';
 import {
   MODULE_PARTS,
   type ModuleParts,
@@ -11,6 +11,7 @@ import {
 import { FIELD_TYPES, type FieldTypeKey } from '@erp/records';
 import type { Scope } from '@erp/records/expr';
 import { fits } from '@erp/records/query';
+import { mappedMember } from '../auth/refusals.ts';
 import { type RequestContext, type TenantContext, tenantContext } from '../middleware/context.ts';
 import { mapped } from '../store-errors.ts';
 import { readQuery, type ViewQuery, type ViewQueryOptions } from './query.ts';
@@ -37,16 +38,22 @@ export type CanRun<S extends ModuleViewSpec> = Readonly<
   Record<string, (ctx: TenantContext, row: ViewRow<S>) => boolean>
 >;
 
-export interface RowsHandlerOptions<S extends ModuleViewSpec>
-  extends Pick<ViewQueryOptions, 'hiddenDefault' | 'id'> {
+/** What depends on who asks. */
+export interface PersonOptions<S extends ModuleViewSpec> {
   hidden?: HiddenColumns<S> | undefined;
   can?: CanRun<S> | undefined;
 }
+
+export interface RowsHandlerOptions<S extends ModuleViewSpec>
+  extends PersonOptions<S>,
+    Pick<ViewQueryOptions, 'hiddenDefault' | 'id' | 'ownOrder'> {}
 
 /** What a maker is asked for. */
 export interface RowsCall<S extends ModuleViewSpec> {
   ctx: TenantContext;
   query: ViewQuery;
+  /** The page as the caller asked for it: no default stands in for a limit nobody named. */
+  asked: Pick<ViewQueryInput, 'limit' | 'cursor'>;
   params: PartValues<S['params']>;
   hidden: ReadonlySet<string>;
   scope: Scope;
@@ -99,51 +106,78 @@ function storedValue(
   return value;
 }
 
-/** Makes the handler of a view of kind `rows` from what loads one page of it. */
-export function rowsHandler<const S extends ModuleViewSpec>(
+/** The values of a row by the columns this person sees, each in the form of the record store. */
+export const seenValues = <S extends ModuleViewSpec>(
   spec: S,
-  { hidden: hiddenOf, can, ...options }: RowsHandlerOptions<S>,
-  load: (call: RowsCall<S>) => Promise<RowsPage<S>>,
-  parts: readonly ModuleParts[] = MODULE_PARTS,
-): ViewHandler<S> {
-  if (spec.kind !== 'rows') throw new Error(`view ${spec.fullName} is no list of rows`);
+  hidden: ReadonlySet<string>,
+  values: ViewRow<S>['values'],
+): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(spec.columns)
+      .filter(([name]) => !hidden.has(name))
+      .map(([name, { type }]) => [name, storedValue(spec, name, type, values[name])]),
+  );
+
+/**
+ * What a view of either kind does with a person and a row. It throws at once for a name in `can`
+ * that is no operation of the module.
+ */
+export function rowAnswers<S extends ModuleViewSpec>(
+  spec: S,
+  { hidden: hiddenOf, can }: PersonOptions<S>,
+  parts: readonly ModuleParts[],
+) {
   checkCan(spec, can, parts);
   const names = Object.keys(spec.columns);
-
-  return ({ input, context, errors }) =>
-    mapped(errors, async () => {
-      const ctx = tenantContext(context);
+  return {
+    /** The columns this person may not see, in the order of the spec. */
+    hiddenFrom(ctx: TenantContext): ReadonlySet<string> {
       const named = new Set<string>(hiddenOf?.(ctx));
       const hidden = new Set(names.filter((name) => named.delete(name)));
       if (named.size > 0) {
         throw new Error(`view ${spec.fullName}: hidden names ${[...named]}, no columns of it`);
       }
+      return hidden;
+    },
+    answer(ctx: TenantContext, hidden: ReadonlySet<string>, row: ViewRow<S>): ModuleViewRow {
+      const { id, version } = row;
+      const seen = {
+        id,
+        ...(version !== undefined && { version }),
+        values: seenValues(spec, hidden, row.values),
+      };
+      if (!can) return seen;
+      const now = Object.entries(can).filter(([, may]) => may(ctx, seen as ViewRow<S>));
+      return { ...seen, can: now.map(([name]) => name) };
+    },
+  };
+}
+
+/** Runs a view: what the stores and the sign-in library refuse is answered as their procedures do. */
+export const refusing = <T>(errors: Record<string, unknown>, run: () => Promise<T>): Promise<T> =>
+  mapped(errors, () => mappedMember(errors, run));
+
+/** Makes the handler of a view of kind `rows` from what loads one page of it. */
+export function rowsHandler<const S extends ModuleViewSpec>(
+  spec: S,
+  { hidden, can, ...options }: RowsHandlerOptions<S>,
+  load: (call: RowsCall<S>) => Promise<RowsPage<S>>,
+  parts: readonly ModuleParts[] = MODULE_PARTS,
+): ViewHandler<S> {
+  if (spec.kind !== 'rows') throw new Error(`view ${spec.fullName} is no list of rows`);
+  const { hiddenFrom, answer } = rowAnswers(spec, { hidden, can }, parts);
+
+  return ({ input, context, errors }) =>
+    refusing(errors, async () => {
+      const ctx = tenantContext(context);
+      const hidden = hiddenFrom(ctx);
       const scope: Scope = { user: { id: ctx.user.id }, now: new Date().toISOString() };
       const query = readQuery(spec, input, { ...options, hidden, scope });
-      const page = await load({ ctx, query, params: input.params, hidden, scope });
-      const shown = names.filter((name) => !hidden.has(name));
-      const rows = page.rows.map(({ id, version, values }) => {
-        const row = {
-          id,
-          ...(version !== undefined && { version }),
-          values: Object.fromEntries(
-            shown.map((name) => [
-              name,
-              storedValue(
-                spec,
-                name,
-                (spec.columns[name] as { type: FieldTypeKey }).type,
-                values[name],
-              ),
-            ]),
-          ),
-        };
-        if (!can) return row;
-        const now = Object.entries(can).filter(([, may]) => may(ctx, row as ViewRow<S>));
-        return { ...row, can: now.map(([name]) => name) };
-      });
+      const { limit, cursor } = input as ViewQueryInput;
+      const asked = { limit, cursor };
+      const page = await load({ ctx, query, asked, params: input.params, hidden, scope });
       return {
-        rows,
+        rows: page.rows.map((row) => answer(ctx, hidden, row)),
         nextCursor: page.nextCursor,
         hidden: [...hidden],
         ...(page.truncated && { truncated: page.truncated }),

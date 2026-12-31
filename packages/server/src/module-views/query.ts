@@ -46,6 +46,11 @@ export interface ViewQueryOptions {
   hiddenDefault: 'id' | 'refuse';
   /** What an id of the view is, where it is no UUID (`viewId`). */
   id?: (text: string) => boolean;
+  /**
+   * The view has an order of its own where nobody names a sort: the keys of such a cursor are
+   * numbers and texts, and the maker holds them against its rows.
+   */
+  ownOrder?: boolean;
 }
 
 /** A question that may be asked, in the form the makers of views run. */
@@ -56,6 +61,8 @@ export interface ViewQuery {
   limit: number;
   /** The fingerprint of the question, which its cursors carry. */
   q: string;
+  /** The order is the view's own (`ViewQueryOptions.ownOrder`): nobody named a sort. */
+  ownOrder?: true;
   /** The last row of the page before, as `makeCursor` was given it. */
   after: CursorPosition | null;
   /** The columns this person sees, for `rowFilter` and `compileExpr`. */
@@ -154,18 +161,36 @@ function isKey(type: FieldTypeKey, k: unknown): boolean {
   return fits(cls, k) && !(typeof k === 'string' && unstorableText(k));
 }
 
-const areKeys = (query: Pick<ViewQuery, 'sort' | 'type'>, keys: readonly unknown[]): boolean =>
-  keys.length === query.sort.length &&
-  query.sort.every(({ column }, i) => {
-    const field = query.type.fields.find(({ id }) => id === column);
-    return field !== undefined && isKey(field.type, keys[i]);
-  });
+const isOwnKey = (k: unknown): boolean =>
+  typeof k === 'string' ? !unstorableText(k) : typeof k === 'number' && Number.isFinite(k);
+
+const areKeys = (
+  query: Pick<ViewQuery, 'sort' | 'type' | 'ownOrder'>,
+  keys: readonly unknown[],
+): boolean =>
+  query.ownOrder
+    ? keys.length > 0 && keys.every(isOwnKey)
+    : keys.length === query.sort.length &&
+      query.sort.every(({ column }, i) => {
+        const field = query.type.fields.find(({ id }) => id === column);
+        return field !== undefined && isKey(field.type, keys[i]);
+      });
+
+/** How many keys a cursor holds, for an order the view makes itself; `decodeCursor` checks the rest. */
+function keyCount(cursor: string): number {
+  try {
+    const { k } = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as { k?: unknown };
+    return Array.isArray(k) ? k.length : 0;
+  } catch {
+    return 0;
+  }
+}
 
 /** Reads what a caller asks of a view of kind `rows`. Every refusal is a `ValidationError`. */
 export function readQuery(
   spec: ModuleViewSpec,
   input: ViewQueryInput & { params?: Readonly<Record<string, unknown>> },
-  { hidden, scope, hiddenDefault, id }: ViewQueryOptions,
+  { hidden, scope, hiddenDefault, id, ownOrder: hasOwnOrder = false }: ViewQueryOptions,
 ): ViewQuery {
   const may = (name: string, what: 'filter' | 'sort'): boolean =>
     Object.hasOwn(spec.columns, name) && spec.columns[name]?.[what] === true && !hidden.has(name);
@@ -201,21 +226,22 @@ export function readQuery(
     input.params ?? {},
   );
 
+  const unsorted = hasOwnOrder && sort.length === 0 && { ownOrder: true as const };
   let after: CursorPosition | null = null;
   if (input.cursor !== undefined) {
-    after = decodeCursor(input.cursor, q, sort.length, { id });
+    after = decodeCursor(input.cursor, q, unsorted ? keyCount(input.cursor) : sort.length, { id });
     // Written again it is the same text, or it is not one this server made.
-    if (!areKeys({ sort, type }, after.k) || encodeCursor(q, after) !== input.cursor) {
+    if (!areKeys({ sort, type, ...unsorted }, after.k) || encodeCursor(q, after) !== input.cursor) {
       throw invalidCursor();
     }
   }
-  return { filter, sort, limit: input.limit ?? VIEW_LIMIT_DEFAULT, q, after, type };
+  return { filter, sort, limit: input.limit ?? VIEW_LIMIT_DEFAULT, q, after, type, ...unsorted };
 }
 
 /**
  * The cursor after a row: `keys` are its values in the columns of `query.sort`, null for none and a
- * time with six decimals (`exactTime`). Anybody can read a cursor. It throws for a key it could not
- * take back, which is a fault of the view.
+ * time with six decimals (`exactTime`), or the numbers and texts of the view's own order. Anybody can
+ * read a cursor. It throws for a key it could not take back, which is a fault of the view.
  */
 export function makeCursor(query: ViewQuery, keys: readonly unknown[], id: string): string {
   if (!areKeys(query, keys) || !viewId(id)) {

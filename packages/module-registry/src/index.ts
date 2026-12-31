@@ -4,6 +4,9 @@
 export { ModulePartError, type PartField, type PartFields, type PartValues } from './check.ts';
 export { auditEntries } from './modules/audit.ts';
 export { MODULE_PARTS } from './modules/index.ts';
+export { membersAll, membersInvitations, membersSeats } from './modules/members.ts';
+export { peopleAll } from './modules/people.ts';
+export { rolesAll } from './modules/roles.ts';
 export { PART_NAME_PATTERN } from './names.ts';
 export { defineOperation, type ModuleOperationSpec } from './operation.ts';
 export { defineModuleList, defineModuleParts, type ModuleParts } from './parts.ts';

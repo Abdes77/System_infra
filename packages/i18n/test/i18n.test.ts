@@ -59,6 +59,9 @@ describe('catalogs', () => {
       'sharing',
       'channels',
       'audit',
+      'members',
+      'people',
+      'roles',
     ]);
   });
   it('has a text for each refusal of a write on a document, beside `id_taken`', () => {

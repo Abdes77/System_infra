@@ -1,9 +1,14 @@
 // `members`: the people of a workspace, their invitations and roles. Every procedure needs the
 // grant `manageMembers` (checked by the request path before a handler runs). Members and
 // invitations are reached through `../auth/` only; roles through `@erp/permissions/server`.
-import { ForbiddenError, ValidationError, type ValidationIssue } from '@erp/db';
+import { ValidationError, type ValidationIssue } from '@erp/db';
 import { rolesPerUserLimit } from '@erp/permissions';
-import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
+import {
+  getRoleIdsByUser,
+  getUserRoleIds,
+  removeOrgMember,
+  setUserRoles,
+} from '@erp/permissions/server';
 import { recordChange } from '../auth/changes.ts';
 import {
   cancelInvitation,
@@ -28,6 +33,7 @@ import {
   tenantMember,
   writeInvitationCancelled,
 } from '../auth/index.ts';
+import { mappedMember as mapped } from '../auth/refusals.ts';
 import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import {
@@ -56,27 +62,6 @@ type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 export const INVITATIONS_PER_DAY = 50;
 
 const iso = (d: Date): string => d.toISOString();
-
-/** The contract error for what the sign-in library or the role store refused; else rethrown. */
-async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
-  const raise = errors as Raise;
-  try {
-    return await run();
-  } catch (error) {
-    if (error instanceof MemberError) {
-      if (error.reason === 'forbidden') throw raise.FORBIDDEN?.();
-      if (error.reason === 'not_found') throw raise.NOT_FOUND?.();
-      throw raise.VALIDATION?.({
-        data: { issues: [{ path: error.field, code: error.code }] },
-      });
-    }
-    if (error instanceof ValidationError) {
-      throw raise.VALIDATION?.({ data: { issues: error.issues } });
-    }
-    if (error instanceof ForbiddenError) throw raise.FORBIDDEN?.();
-    throw error;
-  }
-}
 
 /**
  * The distinct role ids, sorted, and one `unknown_role` issue (path `roleIds`) for each that the
@@ -307,37 +292,53 @@ async function leftBehind(t: TenantContext, userId: string, errors: unknown): Pr
   throw (errors as Raise).NOT_FOUND?.();
 }
 
+/** The members of the workspace, oldest first: `members.list` and the view `members.all`. */
+export async function memberRows(t: TenantContext) {
+  const [people, managed] = await Promise.all([
+    listMembers(t.headers, t.tenant.id, t.auth),
+    directoryManaged(t.db, t.features),
+  ]);
+  const held = await getRoleIdsByUser(
+    t.db,
+    people.map((m) => m.userId),
+  );
+  return people.map((m) => ({
+    userId: m.userId,
+    name: m.name,
+    email: m.email,
+    roleIds: held.get(m.userId) ?? [],
+    joinedAt: iso(m.joinedAt),
+    directoryManaged: managed.has(m.userId),
+  }));
+}
+
+/** The open invitations, newest first: `members.list` and the view `members.invitations`. */
+export async function invitationRows(t: TenantContext) {
+  const open = await listInvitations(t.headers, t.tenant.id, t.auth);
+  return open.map((i) => ({
+    id: i.id,
+    email: i.email,
+    roleIds: i.roleIds,
+    createdAt: iso(i.createdAt),
+    expiresAt: iso(i.expiresAt),
+  }));
+}
+
+/** The seats in use and their limit: `members.list` and the view `members.seats`. */
+export async function seatsOf(t: TenantContext) {
+  return { used: await countSeats(t.tenant.id, t.auth), limit: seatLimitOf(t) };
+}
+
 export const members = {
   list: impl.members.list.handler(({ context, errors }) =>
     mapped(errors, async () => {
       const t = tenantContext(context);
-      const [people, open, used, managed] = await Promise.all([
-        listMembers(t.headers, t.tenant.id, t.auth),
-        listInvitations(t.headers, t.tenant.id, t.auth),
-        countSeats(t.tenant.id, t.auth),
-        directoryManaged(t.db, t.features),
+      const [members, invitations, seats] = await Promise.all([
+        memberRows(t),
+        invitationRows(t),
+        seatsOf(t),
       ]);
-      const withRoles = await Promise.all(
-        people.map(async (m) => ({
-          userId: m.userId,
-          name: m.name,
-          email: m.email,
-          roleIds: await getUserRoleIds(t.db, m.userId),
-          joinedAt: iso(m.joinedAt),
-          directoryManaged: managed.has(m.userId),
-        })),
-      );
-      return {
-        members: withRoles,
-        invitations: open.map((i) => ({
-          id: i.id,
-          email: i.email,
-          roleIds: i.roleIds,
-          createdAt: iso(i.createdAt),
-          expiresAt: iso(i.expiresAt),
-        })),
-        seats: { used, limit: seatLimitOf(t) },
-      };
+      return { members, invitations, seats };
     }),
   ),
 
