@@ -146,7 +146,11 @@ const runnerOf = (options: DeleteRunnerOptions = {}) =>
   createDeleteRunner({ onlyTables: ['file_objects'], cancelSubscriptions: false, ...options });
 let runs = 0;
 /** The tick, later: runs the deletion to its end, or as often as `maxRuns` says. */
-const go = (id: string, options: DeleteRunnerOptions = {}, more: { maxRuns?: number } = {}) => {
+const go = (
+  id: string,
+  options: DeleteRunnerOptions = {},
+  more: Pick<Parameters<typeof runToEnd>[1], 'maxRuns' | 'budgetMs' | 'step' | 'between'> = {},
+) => {
   runs += 1;
   const base = new Date(Date.now() + runs * 3_600_000);
   return quietly(() => runToEnd(id, { runner: runnerOf(options), base, ...more }));
@@ -157,6 +161,22 @@ async function done(res: { status: number; data: unknown }): Promise<string> {
   const { operationId, deleted } = res.data as { operationId: string; deleted: boolean };
   if (!deleted) expect((await go(operationId)).state).toBe('done');
   return operationId;
+}
+
+/** No storage for the tail of the audit log: the deletion ends right after the objects went. */
+async function failedPastLine(
+  tenantId: string,
+  word: Parameters<typeof createOperation>[2],
+): Promise<string> {
+  const { id } = await createOperation(tenantId, 'delete', word);
+  const stop = await go(id, {
+    afterPhase: (next) => {
+      if (next === 'purge') vi.stubEnv('APP_ENV', 'production');
+    },
+  });
+  vi.stubEnv('APP_ENV', 'test');
+  expect(stop.state).toBe('failed');
+  return id;
 }
 
 /** What the bundles of the deletion hold (of its last pass), by name. */
@@ -384,20 +404,8 @@ describe('a deletion that staff ask for with a reason to give up lost files', ()
       requestedBy: OWNER,
       acceptLostFiles: { reason: REASON, files: 1, by: OWNER },
     };
-    /** No storage for the tail of the audit log: it ends right after the objects went. */
-    const failed = async () => {
-      const { id } = await createOperation(t.tenantId, 'delete', word);
-      const stop = await go(id, {
-        afterPhase: (next) => {
-          if (next === 'purge') vi.stubEnv('APP_ENV', 'production');
-        },
-      });
-      vi.stubEnv('APP_ENV', 'test');
-      expect(stop.state).toBe('failed');
-      return id;
-    };
-    const first = await failed();
-    const second = await failed();
+    const first = await failedPastLine(t.tenantId, word);
+    const second = await failedPastLine(t.tenantId, word);
     const third = (await createOperation(t.tenantId, 'delete', word)).id;
     expect((await go(third)).state).toBe('done');
     for (const [id, before] of [
@@ -569,6 +577,72 @@ describe('how many files are lost', () => {
     for (const i of [1, 2, 4]) writeFileSync(t.paths[i] as string, `%PDF number ${i}`);
     expect(await slice(100)).toEqual({ failed: 'document_file_missing' });
     expect(cursor.problem?.files).toEqual({ missing: 0, altered: 0, inAll: 7 });
+  }, 60_000);
+
+  it('a look longer than a slice goes on from the position the database has, and ends with the right numbers', async () => {
+    const t = await several();
+    const { id } = await createOperation(t.tenantId, 'delete', { requestedBy: OWNER });
+    const looked: number[] = [];
+    const { state } = await go(
+      id,
+      { documents: { page: 1 } },
+      {
+        // A slice looks at the clock twenty times: enough for some of the files, not for all.
+        budgetMs: 10_000,
+        step: 500,
+        maxRuns: 60,
+        between: async () => {
+          const at = (await operationRow(id))?.progress?.documentFilesLookedAt;
+          if (typeof at === 'number') looked.push(at);
+        },
+      },
+    );
+    expect(state).toBe('failed');
+    expect(new Set(looked).size).toBeGreaterThan(1);
+    expect(looked).toEqual([...looked].sort((a, b) => a - b));
+    expect((await operationRow(id))?.progress).toMatchObject({
+      documentsProblem: 'document_file_missing',
+      documentFilesMissing: 2,
+      documentFilesAltered: 1,
+      documentFilesInAll: 7,
+    });
+    await expectWhole(t.tenantId, id, t.before);
+  }, 60_000);
+
+  it('does not count the files an earlier deletion has kept', async () => {
+    const t = await newTenant('dle');
+    const [one, two] = [
+      await plantDocument(t.tenantId, '2026-03-02T00:00:00Z'),
+      await plantDocument(t.tenantId, '2026-03-03T00:00:00Z'),
+    ];
+    await plantFile(t.tenantId, one, '%PDF one');
+    const { fileId } = await plantFile(t.tenantId, two, '%PDF two');
+    await failedPastLine(t.tenantId, { requestedBy: OWNER });
+    // Its objects are gone; something else stands in the place of one of them.
+    await stores.objects.write({
+      tenantId: t.tenantId,
+      fileId,
+      contentType: 'application/pdf',
+      bytes: new Uint8Array(Buffer.from('%PDF other')),
+    });
+    const { reason, fields } = refusal(await ask(t, 2));
+    expect([reason, ...fields.slice(1)]).toEqual(['document_file_altered', '0', '1', '1']);
+  }, 60_000);
+
+  it('names twenty documents at most, and counts them all', async () => {
+    const t = await newTenant('dlm');
+    const ids: string[] = [];
+    for (let i = 0; i < 22; i++) {
+      const at = `2026-03-02T00:00:${String(i).padStart(2, '0')}Z`;
+      const id = await plantDocument(t.tenantId, at);
+      ids.push(id);
+      rmSync((await plantFile(t.tenantId, id, `%PDF ${i}`)).path);
+    }
+    const { fields } = refusal(await ask(t, 22));
+    expect(fields.slice(1)).toEqual(['22', '0', '22']);
+    expect((await operationRow(fields[0] as string))?.progress.documentIds).toEqual(
+      ids.slice(0, 20),
+    );
   }, 60_000);
 });
 

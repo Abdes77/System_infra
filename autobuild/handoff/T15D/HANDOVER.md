@@ -9,11 +9,10 @@ Written 31 December 2026. Branch `claude/final-build-t15d-f`, chain F. This repl
 
 ## On this branch, not in main
 
-**S5b** (`S5.brief.md`, part S5b), staff's way on when a stored file is lost for good: committed as `75f28d0ff3`, reviewed (`autobuild/reports/T15DS5b.review.md`: not approved, two MUSTs), and repaired after that; the repairs are not committed by the builder. Report: `autobuild/reports/T15DS5b.md`, last section. `s5bfaults.py` beside this file plants the faults of both (`check` first). Ten patterns of `s5afaults.py` no longer fit the code of today; two of them (the comparison of size and hash) are faults 0 and 1 of the new file. Left for the chain session:
+**S5b** (`S5.brief.md`, part S5b), staff's way on when a stored file is lost for good: `75f28d0ff3`, repaired after its review in `6eacf352a8`, and approved on the second look (`autobuild/reports/T15DS5b.review.md`); the small rest of that look (tests and text) is done after it. Report: `autobuild/reports/T15DS5b.md`. `s5bfaults.py` beside this file plants the faults of both (`check` first). Ten patterns of `s5afaults.py` no longer fit the code of today; two of them (the comparison of size and hash) are faults 0 and 1 of the new file. Left for the chain session:
 
-1. A second look of the reviewer at the repairs.
-2. `pnpm verify`; at the closing of the part `pnpm kpi:k1 --gate` and `pnpm kpi:k4 --gate`.
-3. The pull request.
+1. `pnpm verify`; at the closing of the part `pnpm kpi:k1 --gate` and `pnpm kpi:k4 --gate`.
+2. The pull request.
 
 No migration, no frozen contract test changed.
 

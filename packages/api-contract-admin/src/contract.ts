@@ -403,7 +403,9 @@ const tenants = {
          * many, missing and altered together. Without it such a file ends the deletion with `CONFLICT`
          * (`document_file_missing`, `document_file_altered`) and nothing is removed; `fields` then has the
          * operation, how many are missing, how many altered, and of how many (the operation's progress has
-         * them too). More than `files` end it in the same way, with the new numbers; fewer do not. With it
+         * them too). More than `files` end it in the same way, with the new numbers; fewer do not. It is a number, not a list: it
+         * covers whichever files are lost when the deletion runs. A look that outlasts the request leaves the
+         * numbers in the progress alone. With it
          * this one deletion goes on: a missing file is noted as missing, an altered one kept as
          * it is with a note beside it, the certificate counts them (`lost`), and the reason stands in the staff
          * audit row and in the notes. It covers no file storage that does not answer or is not set up

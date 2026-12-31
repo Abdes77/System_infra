@@ -61,3 +61,58 @@ Wanted: a look that goes through the admin project and the staff worker, or a ch
 ## Run
 
 `lost-files`, `documents`, `object-store`: 59 passed. `isolation/lifecycle`, `procedures`, `alert-rules`, `overview-refusals`: 96 passed. `delete-all.slow` with `ERP_SLOW_TESTS=1`: 1 passed. `stack.slow.test.ts` was not run; by reading, its ticks of 3.2 s leave less than `FUNDS_RESERVE_MS` + `FUNDS_LEAST_MS` (3.5 s), so such a deletion never leaves `check`; that is main's code, not this step's.
+
+# Second look
+
+**Verdict: APPROVED.** Commit 6eacf352a8 against 75f28d0ff3. No MUST is left. Two SHOULD, neither can remove a file that is safe today. Nothing was repaired.
+
+## What the first look found
+
+| Finding | Closed? | How known |
+|---|---|---|
+| M1 | yes | run: a file whole in its folder, a reason for one file, eight answers (404 bare, HTML, JSON, `NoSuchBucket`, `NoSuchAccessPoint`, `NotFound`, an unknown code; 403): each time `failed`, no mark, the file still there. The adapter alone: every 404 but `NoSuchKey` throws |
+| M2 | yes, but see S4 | read: the look is at what the deletion itself found, then at the settings of the two servers that delete |
+| S1 | yes | run: 24 documents, 5 gone: the refusal says 5, 0, 24; a word for 4 ends the deletion with the same numbers and nothing removed |
+| S2, S3, the two other green faults | yes | run: faults 33, 34, 10 and 44 of `s5bfaults.py`, each red |
+| "nowhere else", the comment on `stat`, `lost` of a third deletion, the sum over the bundles | yes | read, and the cases of `lost-files.test.ts` |
+
+## SHOULD
+
+**S4. The runbook calls the storage the right one too early.** `docs/RUNBOOK.md`, "When a file is lost for good", step 1, first point: fewer missing than in all, "each with the right SHA-256. It is the right one." An older copy of the bucket gives just that: the older files are there and right, the newer ones missing. And the others can be altered, which `documentFilesMissing` does not say. Wanted: compare the settings in every case, and count the altered ones too. By reading.
+
+**S5. No test takes a look through more than one slice by way of the database.** `packages/server-admin/src/lifecycle/documents.ts`, the save in the loop of `lookAtAll`. Planted: that save taken out; 50 of 50 green, because the case for it keeps its cursor in memory. Without the save a look longer than a slice would begin at the first file for ever. The code is right (run: 12 slices, position 0, 4, 8 up to 24, the right numbers).
+
+## Minor
+
+- No test holds that files of an earlier deletion are left out of "of how many" (planted, green), nor the limit of 20 ids (planted, green).
+- The word is for a number, not for certain files. Run: one of the five came back and another went, and the word for five covered it. The same holds for `confirmPostedDocuments`.
+- `progress.documentFilesLost` can stand in a deletion that failed before its line (run: 1), though nothing was given up in the end.
+- A look that takes longer than the 8 seconds of the request ends in the tick. The dialog then never shows the numbers; they are in the progress, and the alert says so.
+
+## The questions
+
+1. Above.
+2. **`lookAtAll`.** It ends: every page moves its position, and it ends the deletion whatever it finds. A file is counted once: whole documents per page, position (posted_at, id). It begins at the first document. It cannot be taken over in its middle, for the operation stays `running`; a cursor with a look and another word drops the look. More than `files` are never given up in the pass that counts: `lost` begins at 0 with each pass, the whole pass is written under one word, and the number holds over pages, parts and slices (run, fault C). Files that go between two passes: run, stopped with the new numbers, no mark, all rows there. After an earlier deletion past its line: what that one has is not counted, what is altered is asked about (run). Holding the number while writing and not at the line is right: the line compares the same pass with the database, and nothing is given up after it. A cursor of the release before, without a number, gives up nothing. Many files: read one after the other, twice in all; slow, not endless.
+3. **`object-store.ts`.** The product documents AWS S3 alone, and that answers `NoSuchKey` on a GetObject, a deleted version among them (without the right to list: 403, as before). No caller is broken for a file that is really missing: `packages/server/test/files`, `packages/server/test/finder`, `tools/finder/test`: 920 passed.
+4. **`fields`.** Counts only, to staff with `tenants.write`. The dialog reads them only for the two codes, asks for three whole numbers, and takes the operation's id for none of them.
+5. **Tests.** `stack.slow.test.ts` still proves what its header says: 14 of 14 in both modes (run). 5 s are less than the product's 8; 300,000 rows make it harder; the audit log is compared whole, with exactly one named row more; that `check` is over is a new assertion. Nothing else became weaker. Both findings are rightly marked: `ebd081779a` is in main and does what is said, and the run of today had the test's clock in January.
+6. **WHO may delete, or what of another tenant can be reached: no change.**
+
+## Planted faults of the second look (each taken out again)
+
+| | Fault | Result |
+|---|---|---|
+| A | the look saves no position | GREEN (S5) |
+| B | files of an earlier deletion counted in "of how many" | GREEN (minor) |
+| C | the number holds per page | red |
+| D | the look begins where the writing stopped | red |
+| E | one more than the number is given up | red |
+| F | no limit of the ids | GREEN (minor) |
+| G | a new word does not end the look of the old one | red |
+| H | missing and altered swapped in the answer | red |
+| I | a new pass keeps `lost` of the one before | red |
+| J | "wrong storage" also when missing and altered are all | red |
+
+## Run
+
+`lost-files`, `documents`, `object-store`, `isolation/lifecycle`, `procedures`, `alert-rules`, `overview-refusals`: 168 passed. `stack.slow` and `delete-all.slow`: 15 passed. The global setup of that slow run rebuilt the grown test databases by itself (`tools/db/global-setup.mjs` does so only when no other run is there). `pnpm verify`, K1 and K4 were not run.

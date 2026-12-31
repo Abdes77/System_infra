@@ -1833,10 +1833,11 @@ What remains:
   until their years are over (up to 9 years after the posting), also when the account is reopened. They are registered,
   and only staff reach them.
 - **A bucket that is there, but is the wrong one, looks like one that lost every file.** The deletion then says that all
-  are missing, and that this points to a wrong bucket; the runbook has staff compare the settings of the two servers
+  are missing, and that this points to a wrong bucket. An older copy of the bucket has some of the files and so looks
+  like single lost ones, which nothing points out; so the runbook has staff, in every case, compare the settings of the two servers
   that delete (the admin project and the staff worker), not those of the client's. Staff who give a reason all the
   same, with that number, lose the files: nothing in the code can tell. When only one of the two servers has the
-  wrong bucket, the number told by the other one stops it, unless that number was all of them.
+  wrong bucket, the number told by the other one stops it, unless that number covers what it misses.
 - A deletion staff asked for while the account had no closing date cannot tell "dated since" from "reopened and closed
   again since", and goes on in both cases.
 - The Stripe subscriptions are cancelled before the line: an account reopened after that is open without them, and staff

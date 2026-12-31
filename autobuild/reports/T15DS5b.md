@@ -93,7 +93,7 @@ NOT FROM BLOCKS: none; no screen was built. Existing code (rule 14): nothing gen
 ## What was repaired
 
 - **M1.** `packages/server/src/adapters/object-store.ts`: on a read only the name `NoSuchKey` is a missing object; any other 404 throws `store_failed`. `stat` (HEAD) cannot tell and says so; no deletion asks it of the file storage. Callers of `read`, `readRange` and `readShared` read again: the export, the scan, intake, the assistant's files, printed images, logos, kept files, the local file route and the finder's catalogue all try again or fail on a throw, where such a 404 read as "missing" before. Tests: `NoSuchKey` and ten other 404s from a real server through the real client (`object-store.test.ts`), and a whole deletion with an acceptance against a 404 without a body, the file whole (`lost-files.test.ts`).
-- **M2.** `docs/RUNBOOK.md`, "When a file is lost for good": the proof is what the deletion itself found in its own storage (fewer missing than in all); when all are missing, staff compare the settings of the admin project and the staff worker with the client project's, and look for the file ids in that bucket. THREAT_MODEL and DECISIONS follow.
+- **M2.** `docs/RUNBOOK.md`, "When a file is lost for good": staff compare, in every case since the second look (S4), the settings of the admin project and the staff worker with the client project's, and look for the file ids in that bucket. THREAT_MODEL and DECISIONS follow.
 - **S1.** `packages/server-admin/src/lifecycle/documents.ts`, `lookAtAll`: at the first faulty file the writing stops and all stored files are looked through, in slices; nothing is written, given up or removed. The deletion then ends with the code and `documentFilesMissing`, `documentFilesAltered`, `documentFilesInAll` in its progress, in the answer's `fields` and in the dialog; all missing: the dialog says that this points to a wrong bucket, and the alert says how to see it. `acceptLostFiles` is `{ reason, files }`. The number stands in the audit row.
 - **S2, S3, and the two green faults**: faults 33, 34, 44 and 10 below, each red.
 - **Minors.** "Nowhere else" is corrected. `.earlier.json` of a third deletion has the `lost` of all before it. `lost` of a bundle that was written anew: true of that bundle, so the certificate is as it was; the contract's comment and the runbook say not to add them up.
@@ -181,3 +181,22 @@ NOT FROM BLOCKS: none; no screen was built. Existing code (rule 14): nothing gen
 - The other callers of the storage, `pnpm -s vitest run packages/server/test/print packages/server/test/intake packages/server/test/assistant packages/server/test/kept-files packages/server/test/finance packages/server/test/finder packages/server-admin/test/finder tools/files`: 203 files, 9,845 passed, 0 failed, 1 skipped (a slow test, without its flag).
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: each ok. `pnpm -s contract:record`: nothing to record.
 - Not run: the whole `pnpm verify`, K1 and K4. Not tried: the runbook's call in a real browser, and its look at the hosts' settings.
+
+# After the second look
+
+Approved (`autobuild/reports/T15DS5b.review.md`, "Second look"). The small rest, tests and text only, no product code; not committed. In `packages/api-contract-admin/src/contract.ts` a comment alone changed.
+
+- **S4 closed.** `docs/RUNBOOK.md`, "When a file is lost for good", step 1: the settings are compared in every case, for an older copy of the bucket looks like single lost files. THREAT_MODEL says the same; the line on M2 above is corrected.
+- **S5 closed.** `lost-files.test.ts`, "a look longer than a slice goes on from the position the database has": several slices through the operation's row, the right numbers at the end, nothing removed.
+- The two gaps: "does not count the files an earlier deletion has kept"; "names twenty documents at most, and counts them all".
+- In words: the number is not tied to certain files (runbook, contract); `documentFilesLost` of a deletion that failed before its line (runbook); numbers of a look longer than the request stand in the progress alone (runbook, contract).
+
+| # of `s5bfaults.py` (65 now) | Fault | Result |
+|---|---|---|
+| 19 | the look does not save its position | 1 of 19 red, the case of S5 |
+| 20 | the look counts the files an earlier deletion has | 1 of 19 red |
+| 21 | all documents are named | 1 of 19 red |
+
+The other 62 were not planted again; every pattern still fits once (`check`), and those from 19 on have moved up by three.
+
+`pnpm -s vitest run packages/server-admin/test/lifecycle/lost-files.test.ts packages/server-admin/test/lifecycle/documents.test.ts packages/api-contract-admin`: 5 files, 221 passed, 0 failed, 0 skipped. `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: each ok. `pnpm -s contract:record`: nothing to record.
