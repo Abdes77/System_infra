@@ -378,8 +378,12 @@ const RELEASED = `deleted_at is null and record_id is null and attached_at is no
  */
 const UNATTACHED = `status in ('scanning', 'clean') and deleted_at is null and record_id is null
   and attached_at is null and created_at < now() - interval '24 hours'`;
-/** Files a record let go of more than 30 days ago (`infected` and `failed`: see above). */
-const DETACHED = `status in ('scanning', 'clean') and deleted_at is null
+/**
+ * Files a record let go of more than 30 days ago (`infected` and `failed`: see above). A file a
+ * module let go is only `RELEASED`'s, however long ago: here `deleted_at` comes first, so bytes the
+ * store fails to remove would stay for good.
+ */
+const DETACHED = `status in ('scanning', 'clean') and deleted_at is null and record_id is not null
   and detached_at is not null and detached_at < now() - interval '30 days'`;
 /**
  * Files whose bytes were removed while an upload link of theirs may still have worked, once it has

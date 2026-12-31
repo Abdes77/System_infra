@@ -4,16 +4,7 @@
   "started_at": "2026-12-29T22:06:08Z",
   "runner": "016RdqYj3GWF94hDmHRrCwKB",
   "lean": true,
-  "current": {
-    "id": "TPREP1S07",
-    "phase": "review",
-    "attempt": 1,
-    "base": "3b39a29e41ea44b98f83d2529d38c688057ae2c0",
-    "issued": false,
-    "issued_at": "2026-12-30T18:21:34Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TPREP1S01": {
       "status": "done",
@@ -49,8 +40,12 @@
       "review": "applied"
     },
     "TPREP1S07": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T15:28:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TPREP1S07b": {
       "status": "todo",
@@ -147,6 +142,6 @@
   ],
   "watchdog": "trig_011UpK8qmBZHKhEHoW9q6vU3",
   "runner_started_at": "2026-12-29T22:06:12Z",
-  "reason": "Usage of the week at 94 percent: rest until 5 January 21:03 UTC; next is the review of S07",
-  "taken_over_at": "2026-12-31T13:21:51Z"
+  "taken_over_at": "2026-12-31T13:21:51Z",
+  "reason": "merge of main between S07 and S07b"
 }

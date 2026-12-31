@@ -403,6 +403,35 @@ describe('the handler of files.sweep', () => {
     }
   });
 
+  it('a file let go more than 30 days ago keeps its row open too while the store cannot remove its object', async () => {
+    const t = await createTestTenant();
+    try {
+      const old = { age: '40 days', module: true, detachedAgo: '31 days' } as const;
+      const stuck = [
+        await fileRow(t, store, { ...old, status: 'clean' }),
+        await fileRow(t, store, { ...old, status: 'scanning' }),
+      ];
+      const refusing: ObjectStore = Object.create(store);
+      refusing.remove = async () => {
+        throw new Error('remove refused');
+      };
+      const ctx = contextOf(FILES_SWEEP_JOB, getTenantDb(t.tenantId), undefined);
+      await expect(sweepFiles(ctx, { store: () => refusing })).rejects.toThrow('remove refused');
+      // `deleted_at` before the bytes are gone would hide them from every later run.
+      for (const id of stuck) {
+        expect(await fileState(t, id)).toMatchObject({ deleted: false });
+        expect(await hasBytes(store, t, id)).toBe(true);
+      }
+      expect(await sweepFiles(ctx)).toBeUndefined();
+      for (const id of stuck) {
+        expect(await fileState(t, id)).toMatchObject({ deleted: true });
+        expect(await hasBytes(store, t, id)).toBe(false);
+      }
+    } finally {
+      await purgeTenant(t.tenantId);
+    }
+  });
+
   it('bytes an upload link put back after they were removed go once the link has ended, and it looks once', async () => {
     const t = await createTestTenant();
     try {
