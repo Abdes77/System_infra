@@ -1306,6 +1306,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 2. Pull request 348, documents only: answers of the owner, orders 1270 to 1272, chain owner. Deploy: nothing
 3. Pull request 350, TBLK1, chain f. Deploy: nothing: documents only, the design of part 42 (the name TBLK1 is only for the tool)
 4. Pull request 352, TBLK1, chain f. Deploy: nothing: no migration, no variable, no feature key; lifecycle.auto_delete stays off (T15D S5b: posted documents that were lost; the name TBLK1 is only for the tool)
+5. Pull request 349, TBLK1, chain f. Deploy: nothing: tests only (test:a11y faster; the name TBLK1 is only for the tool)
 
 ## Who builds what
 
@@ -1371,7 +1372,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - c: last heard from 2026-12-31T16:19Z, orders read 1261 of 1276; 12 places
 - d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1276; 14 places
 - e: last heard from 2026-12-25T16:42Z, orders read 944 of 1276; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-31T17:35Z, orders read 1275 of 1276; 27 places
+- f: last heard from 2026-12-31T17:41Z, orders read 1275 of 1276; 27 places
 
 ## Held by the owner
 
