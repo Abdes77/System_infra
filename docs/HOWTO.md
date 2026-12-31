@@ -310,7 +310,8 @@ Also, when the type holds money or other data a role must not see:
      `visibleWhen` shows one. Each takes its record by `defaults` from the page parameter, copies what
      that record points at by `copyFrom` (a deal's company and contact, a contact's company), and
      opens the record it came from on `saved` and on `cancelled`. `cancelled` has no payload: use
-     the page's parameter, not `{ "field": … }`.
+     the page's parameter, not `{ "field": … }`. One more form shows when no record came
+     (`interaction_new` from the calendar): it opens the new record on `saved`.
 
 ## Add a feature key
 

@@ -1102,9 +1102,9 @@ runs no online steps.
    customer). Until then print templates, previews, the PDF and e-mail templates do not answer.
    - Confirm: you gave the two keys to the plan or customer that should print.
 11.4 (from T10AS15) **The T10A screens wait for your mockups.** The screens of track T10A (print
-   block screens, the print button and its dialog, "My files", the builder starters and the document
+   block screens, "My files", the builder starters and the document
    preview) are not built: `autobuild/UI_DEFERRED.md`, rows T10A. The procedures they call exist and
-   are tested.
+   are tested. The print button and its dialog stand since TUI09.
    - Confirm: you know these screens come after your mockups.
 
 11.T05-1 (from T05S16, track T05) **Changing `AUTH_SECRET` signs everyone out and makes every authenticator unusable.** The authenticator secrets are encrypted with it. Change it only if it leaked, and announce it first (`docs/RUNBOOK.md`, "Switch sign-in methods on, and what a secret or domain change breaks").

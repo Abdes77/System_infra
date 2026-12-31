@@ -10208,9 +10208,9 @@ no plan yet (`docs/HUMAN_TODO.md`, 12.TUI09-1).
 | --- | --- | --- | --- |
 | K1 isolation | 0 leaks | 0 of 4,982 cases; alone 335 s, stopped in the suite at its 240 s | met; over its time |
 | K2 permissions | 100 % | 26,541 of 26,541, 99.3 s of 100 (stopped once at 100.1 s, then passed) | met |
-| K6 navigation p95, shell | 150 ms, 350 kB (at most 4 kB above the start) | 93.6 ms, 343.03 kB; main alone 342.6 kB | met |
+| K6 navigation p95, shell | 150 ms, 350 kB (at most 4 kB above main alone) | 93.6 ms, 343.03 kB; main alone 342.6 kB | met |
 | K7 CRM template | 100 % | 70 of 70 | met |
-| KU9a browser time added by the track; whole `test:e2e` | 60 s; 2,250 s | 54.0 s before the last repairs and merge, 42.8 s on the accepted tree; 2,431 s | journeys met; **whole suite missed** |
+| KU9a browser time added by the track; whole `test:e2e` | 60 s; 2,250 s | 54.0 s before the last repairs and merge, 42.8 s on this tree; 2,431 s | journeys met; **whole suite missed** |
 | KU9b `pnpm test:a11y` | 475 s | 500.5 s | **missed** |
 | KU9c log a call from an open deal | three acts, shown without a reload | three acts, shown | met |
 
@@ -10218,7 +10218,8 @@ no plan yet (`docs/HUMAN_TODO.md`, 12.TUI09-1).
 passed. full verify: VERIFY-PENDING
 
 **Room the browser suites have left.** `test:a11y`: 500.5 s of its 566 s. `test:e2e`: 2,431 s in three parts,
-where one run has 2,400 s: a whole run on the build machine has no room left.
+each of which builds and starts its servers anew, where one run has 2,400 s; main's last whole run took 2,235.8 s for
+275 tests. A whole run of the 286 on the build machine was not made: count on little room or none.
 
 **Pictures.** 44 in `autobuild/reports/TUI09-screens/` (1440 and 390 px, English), with `shots.ts`. Three states
 in them are staged in the browser: the timeline's error, its empty state and the print progress.
@@ -10228,7 +10229,7 @@ in them are staged in the browser: the timeline's error, its empty state and the
 - A person without a name is shown by their id in the timeline and in user fields.
 - A report's spreadsheet export still writes a sheet for a tab whose feature is off.
 - The calendar shows the server's own English words for a refused move.
-- A quote line can be opened for a quote id that does not exist; the server lets an administrator save it.
+- The form for a new quote line also opens for a quote that does not exist; the server lets an administrator save it.
 - Outside the timeline, the labels of a record just saved can stay empty for up to 30 s.
 
 **Not verified:** no real screen reader or phone; nothing was deployed; the right-to-left test language is not

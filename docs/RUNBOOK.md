@@ -1090,13 +1090,15 @@ feature key is new.
 
 1. Deploy both apps first, then run `pnpm seed:templates` (it publishes the new `crm` version; new
    customers get it at once). The new pages hold blocks and settings that an older build does not
-   know, and how an older build takes them was not tried.
+   know, and how an older build takes them was not tried. When the command answers "refused, nothing
+   was written", the version published last is from before the link rules with `action`: follow "Release
+   the rule that the lines of a quote follow the quote" below, which gives it `--new-build-serves`.
 2. In the staff app open Upgrades and plan for the customers on the older version. A customer's own
    changes of the same pages show in the change list; read it before Apply. A customer still on the
    version before track T10D also gets the record types, roles and print template listed in the section
    above. `packages/server-admin/test/crm-upgrade.test.ts` proves the upgrade from that older version:
    no conflict, the customer's own field and page change kept.
-3. Give the customer the features its plan holds (`docs/HUMAN_TODO.md`, the item of track TUI09):
+3. Give the plan or the customer the features decided on (`docs/HUMAN_TODO.md`, 12.TUI09-1):
    `records.comments`, `records.history`, `calendar.view`, `print.templates`, `notifications.inbox`.
 4. To undo, roll back as in "Upgrade a customer to a new template version, and roll it back".
 
@@ -1110,7 +1112,7 @@ recomputed value was not tried: reload. If the total is still old:
 
 1. Look at "Failed jobs" (`jobs.failures`) for `formula.recompute`, and check that a worker is alive.
 2. `formulas.status` shows whether the field `total` is `filling` or `failed` (see "Formulas: a
-   recalculation is slow" and the section on a failed computed field).
+   recalculation is slow" and "Formulas: a computed field is failed").
 3. Do not write the total by hand.
 
 ## Release the rule that the lines of a quote follow the quote (chain F repair F3)

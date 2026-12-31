@@ -9551,8 +9551,9 @@ Design 4.8, `apps/client`, route `/settings/portal/links`:
 ## CRM depth: quotes and interactions (track T10D)
 
 Track T10D added three record types, their role rules and one print template to the CRM template
-(`templates/crm`). It added no page, navigation entry, button or screen. The quotes, lines and
-interactions are data: they are reached through the `records.*` procedures, search across types,
+(`templates/crm`). It added no page, navigation entry, button or screen; the pages came with track
+TUI09 (the last part of this section). The quotes, lines and
+interactions are data: they are also reached through the `records.*` procedures, search across types,
 CSV export and the AI tools. The quote print template is reached only through `print.preview` and
 `print.render`, for a tenant with the feature `print.templates`. Facts here are from the code and the
 reports of T10DS01 to T10DS06.
@@ -9620,10 +9621,11 @@ interactions (`tools/seed/crm-seed.test.ts`).
 
 ### Timeline, print button and CRM pages on screen (track TUI09)
 
-Track TUI09 (part 59) builds the screens that tracks T03, T07C, T10A and T10D put off. No server
+Track TUI09 (part 59) builds the screens that tracks T07C and T10D put off, and of T10A the print
+button with its progress dialog; of T03 only the hook for the history, not its own screens. No server
 procedure, migration, feature key, environment variable or frozen contract file is new. How to use
-the blocks: `docs/BLOCKS.md`, "Timeline", "Print button", "Calendar", "Data needs" (with it `copyFrom`
-and `createLabel`) and "Detail: delete, and tabs that need a feature".
+the blocks: `docs/BLOCKS.md`, "Timeline", "Print button", "Calendar", "Settings with labels" (at its end
+`copyFrom` and `createLabel`) and "Detail: delete, and tabs that need a feature".
 
 **History hook.** `useRecordHistory(typeId, id | null)` of `@erp/blocks` answers `HistoryState`
 (`entries`, `isLoading`, `error`, `hasMore`, `loadMore()`, `refetch()`), or null when the runtime
@@ -9674,13 +9676,13 @@ type, asks `print.render` and follows the file in `print.button/ProgressDialog.t
 | Pages | What | Needs |
 | --- | --- | --- |
 | `company_detail`, `contact_detail`, `deal_detail` | "Latest activity" (compact, with the "Log …" buttons) and the tab "Activity"; the deal also the tab "Quotes" | `records.comments` for the timeline, `records.history` for field changes |
-| `interaction_new`, `interaction_detail`, `interaction_form` | drawers; `interaction_new` has one form per origin (deal, contact, company, calendar) | the create right |
-| `quote_list`, `quote_detail`, `quote_new`, `quote_form`, `quote_line_new`, `quote_line_detail`, `quote_line_form` | menu "Quotes" under "Sales"; the quote with lines, total, PDF and activity | `print.templates` for the PDF, `records.comments` for "Activity" |
-| `calendar`, `tasks_meetings_entry` | menu "Calendar" under "Sales"; tasks by due date and meetings | `calendar.view` (without it no page and no menu entry) |
+| `interaction_new`, `interaction_detail`, `interaction_form` | drawers; `interaction_new` has one form per origin (deal, contact, company, calendar) | no key; the form of `interaction_new` the create right |
+| `quote_list`, `quote_detail`, `quote_new`, `quote_form`, `quote_line_new`, `quote_line_detail`, `quote_line_form` | menu "Quotes" under "Sales"; the quote with lines, total, PDF and activity | `print.templates` for the PDF, `records.comments` for "Latest activity" and "Activity" |
+| `calendar`, `tasks_meetings_entry` | menu "Calendar" under "Sales"; tasks by due date and meetings; the drawer of an entry | `calendar.view` for `calendar` (without it no such page and no menu entry); the drawer names no key, only the calendar leads to it |
 
 `records.comments`, `records.history`, `calendar.view`, `print.templates` and `notifications.inbox`
 (without it a mention tells nobody) are in no plan; the seed gives all five to `acme` by override, and
-`records.comments`, `records.history` and `notifications.inbox` to `gallery`.
+all but `print.templates` to `gallery`.
 
 ## 26. The model adapter, routes and the evaluation set (track T13C)
 
