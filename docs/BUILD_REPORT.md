@@ -10234,6 +10234,7 @@ worse: the tool said "above level". It was measured again with five rounds at cl
 | K1 | 0 leaks | 0 leaks, 5,060 cases; tables 168 of 168, procedures 369 of 369, jobs 85 of 85 | met |
 | K2 | 100 % | 26,541 of 26,541 | met |
 | K4 | 0 failed of at least 5,000 | 0 failed of 5,352; 1,606 jobs, none lost or twice | met |
+| KTB4, part tick | platform tick at most 2 s | longest 1,747.81 ms of 60; tenant tick p95 317.61 ms; round 2.24 min | met |
 | K4 beside `main`, five rounds | median p95 at most 10 % above `main` | this branch 17,356 ms (18,095, 15,276, 17,356, 22,688, 17,283), `main` 17,342 ms (17,342, 14,052, 14,868, 24,317, 21,525); no failed request in ten runs | at level |
 
 The three rounds before said "above level" (17,812 against 14,872 ms, on the code before the merge), the five after it "at
