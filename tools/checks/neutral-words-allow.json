@@ -50,6 +50,26 @@
     "reason": "The trailer of a PDF file."
   },
   {
+    "file": "packages/server/src/advertising/planner/trades.json",
+    "words": { "car": 2, "truck": 1, "garage": 1 },
+    "reason": "The list by which the planner of advertising tells the kind of a business: the names of the trades are its content."
+  },
+  {
+    "file": "packages/server/src/advertising/planner/words/customers.json",
+    "words": { "car": 2, "vehicle": 1 },
+    "reason": "The list of customer groups an ad may speak to: the names of the groups are its content."
+  },
+  {
+    "file": "packages/server/src/advertising/planner/words/phrases.json",
+    "words": { "car": 2, "truck": 2, "tire": 2, "garage": 1, "vehicle": 1 },
+    "reason": "The list of everyday words that are no name of a person: the words are its content."
+  },
+  {
+    "file": "packages/server/src/advertising/planner/words/restricted.json",
+    "words": { "car": 1 },
+    "reason": "The list of restricted categories of advertising (\"car insurance\"): the phrase is the content of the list."
+  },
+  {
     "file": "packages/server/src/finder/catalogue/categories.json",
     "words": {
       "vehicle": 10,

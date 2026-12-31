@@ -17477,8 +17477,9 @@ which runs in the commit of a run's change, may patch the state and take no othe
 The stores know no stage, cause or wait by name and read no clock: every function takes `now`.
 
 **How facts are read.** `knowledge.ts` (`readBusiness`) is the only file that reads the knowledge base;
-`imports.test.ts` holds that. It gives the active facts in display order, the website and the pages that
-were read, and nothing while `knowledge.core` is off. All else is pure and works by word lists
+`imports.test.ts` holds that. It asks `readKnowledge` as `advertisingReader`: the active facts with audience
+`public` in display order, the website and the pages that were read, and nothing while `knowledge.core` is
+off or `ai.sends` is `off`. All else is pure and works by word lists
 (`trades.json`, `words/*.json`), without a model. Where a rule cannot decide, the answer is the safe one:
 
 - `sentences.ts`: words, entries of a list, sentences and prices of a text. A fact is read once for all

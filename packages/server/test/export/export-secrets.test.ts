@@ -599,6 +599,8 @@ describe('a table or a column nobody has named', () => {
     'automation_units.tokens',
     'inbox_ai_turns.tokens',
     'computed_fields.formula_hash', // hashes of plain data or of a definition
+    'ads_briefs.brief_hash', // of the brief of an advertising plan, to tell whether it changed
+    'ads_briefs.instruction_hash', // of the instruction the AI was given, to tell which wording it was
     'email_messages.recipient_hash',
     'email_suppressions.address_hash',
     'inbox_lead_assessments.assessment_hash', // of the last assessment, to tell whether it changed

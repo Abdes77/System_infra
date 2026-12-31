@@ -21,12 +21,16 @@ export const EXPORT_RULE = 1;
 /** The columns of each table that an archive holds, separated by a space. One line a table. */
 export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   activity: 'tenant_id id type_id record_id kind actor_user_id at data',
+  ads_briefs:
+    'tenant_id id status cause cause_mark stage work brief brief_hash instruction_hash plan_id plan_version asks attempt lease_id lease_until waiting_for waiting_since wait_until woken_by error started_at deadline_at progress_at ended_at updated_at',
   ads_charges:
     'tenant_id id purpose period through_month budget_minor media_minor fee_minor fee_bp tax_minor currency stripe_invoice_id state tries next_at lease_until synced_at error_code created_at updated_at paid_at',
   ads_funding:
     'tenant_id budget_minor wanted_minor currency next_budget_minor next_from renew refund_after stopped_at fee_bp_override agreed_at agreed_by agreed_fee_bp agreed_budget_minor created_at updated_at alarms',
   ads_funds:
     'tenant_id id source_key kind media_minor fee_minor tax_minor currency account_id day charge_id created_at updated_at',
+  ads_planner_state:
+    'tenant_id values media version set_by pending last claims refreshed split_open month_done looked_at updated_at',
   ads_refunds:
     'tenant_id id charge_id media_minor fee_minor tax_minor currency cause via refund_minor credit_minor state stripe_credit_note_id stripe_refund_id error_code next_at synced_at created_at updated_at',
   ai_conversations:
@@ -364,6 +368,7 @@ const CALLER_KEY = {
  * of a staff member (null stays null), nothing for the hash of a token.
  */
 export const REPLACED_VALUES: readonly { table: string; column: string; sql: string }[] = [
+  { table: 'ads_planner_state', column: 'set_by', sql: staffWord('set_by') },
   ...AUDIT_VALUES.map((v) => ({ table: 'audit_log', ...v })),
   ...AUDIT_VALUES.map((v) => ({ table: 'audit_log_v2', ...v })),
   { table: 'command_log', column: 'actor_staff_id', sql: staffWord('actor_staff_id') },

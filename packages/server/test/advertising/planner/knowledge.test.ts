@@ -6,7 +6,13 @@ import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readBusiness } from '../../../src/advertising/planner/knowledge.ts';
 import { archiveItem, createItem } from '../../../src/knowledge/items.ts';
-import { inChange, type KnowledgeTenant, knowledgeTenant } from '../../knowledge/support.ts';
+import {
+  inChange,
+  type KnowledgeTenant,
+  knowledgeTenant,
+  seedFacts,
+  setAiSends,
+} from '../../knowledge/support.ts';
 import { addPages, addSourceRow } from './support.ts';
 
 const EVERY = ['services', 'hours', 'pricing'];
@@ -15,7 +21,7 @@ const NOTHING = { facts: [], website: null, pages: [] };
 /** A fact written by plain SQL, with an origin the store's create never writes. */
 async function seedFact(
   t: KnowledgeTenant,
-  origin: 'manual' | 'website' | 'import',
+  origin: 'manual' | 'website' | 'import' | 'file' | 'public',
   edited: boolean,
   position: number,
 ): Promise<string> {
@@ -85,7 +91,7 @@ describe('readBusiness', () => {
     await purgeTenant(t.tenantId);
   });
 
-  it('says a person wrote a fact unless the website brought it and nobody touched it', async () => {
+  it('says a person wrote a fact unless a page brought it and nobody touched it', async () => {
     const t = await knowledgeTenant('adknp');
     const ids = [
       await seedFact(t, 'website', false, 1),
@@ -93,16 +99,21 @@ describe('readBusiness', () => {
       await seedFact(t, 'manual', false, 3),
       await seedFact(t, 'manual', true, 4),
       await seedFact(t, 'import', false, 5),
+      await seedFact(t, 'file', false, 6),
+      await seedFact(t, 'public', false, 7),
     ];
-    const [site, siteEdited, manual, manualEdited, imported] = ids;
+    const [site, siteEdited, manual, manualEdited, imported, file, elsewhere] = ids;
     const { facts } = await readBusiness(t.db, { categories: ['services'] });
     // Display order: what a person brought stands before what the website brought.
     expect(facts.map((f) => [f.id, f.byPerson])).toEqual([
       [manual, true],
       [manualEdited, true],
       [imported, true],
+      [file, true],
       [site, false],
       [siteEdited, true],
+      // Found on a public page of somebody else.
+      [elsewhere, false],
     ]);
     await purgeTenant(t.tenantId);
   });
@@ -151,6 +162,28 @@ describe('readBusiness', () => {
     );
     const { pages } = await readBusiness(t.db, { categories: [] });
     expect(pages.map((p) => p.url)).toEqual(urls.slice(0, 200));
+    await purgeTenant(t.tenantId);
+  });
+
+  it('gives only what everyone may know, and nothing when nothing may leave for an AI', async () => {
+    const t = await knowledgeTenant('adkni');
+    await addPages(t.db, await addSourceRow(t.db, 'leave.example'), [
+      ['https://leave.example/', 'read'],
+    ]);
+    const fact = { category: 'services', content: 'Text.', origin: 'manual' } as const;
+    const [open] = await seedFacts(t, [
+      { ...fact, title: 'For everyone' },
+      { ...fact, title: 'For members', audience: 'internal' },
+    ]);
+    // The default, then every fact for the assistant of members: ads speak to everyone all the same.
+    for (const sends of [null, 'all'] as const) {
+      if (sends) await setAiSends(t, sends);
+      const found = await readBusiness(t.db, { categories: EVERY });
+      expect(found.facts.map((f) => f.id)).toEqual([open]);
+      expect(found.website?.host).toBe('leave.example');
+    }
+    await setAiSends(t, 'off');
+    expect(await readBusiness(t.db, { categories: EVERY })).toEqual(NOTHING);
     await purgeTenant(t.tenantId);
   });
 
