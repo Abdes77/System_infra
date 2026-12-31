@@ -4,6 +4,44 @@
 
 Answers and photos of a checklist are saved so that nothing anybody typed is ever lost: a later answer of the same person wins, two people who disagree are both kept, and the same request twice does its work once. The same core serves the action of a link later.
 
+## Begin here: a draft exists, nothing of it was ever run
+
+Another agent wrote this step ahead in a second work copy, by reading only, on S07b as built: `git apply --3way autobuild/failed/TPREP1S05-ahead.patch`. It is a draft, not a finished step. Read it against this brief and the design, repair it, run everything the brief names, and judge its decisions: those you keep become `Decision:` lines. Check first the two it doubts: a JSON null inside `jsonb_to_recordset`, and every signature it calls.
+
+Its notes, as written then:
+
+> NOTHING WAS TESTED: no test, typecheck, lint, format, check or build has run. Expect small type and format faults.
+>
+> ### To run
+> - `pnpm i18n:test-language` first (new texts in both en.json files; ar-XB is still to be made), then the formatter.
+> - `pnpm test packages/server/test/checklists packages/server-admin/test/restore/checklists.test.ts packages/server/test/isolation/procedures.test.ts packages/permissions/test/matrix/part-50.test.ts packages/server/test/assistant`
+> - The step touches permissions: it needs the independent review of CLAUDE.md before it ships.
+>
+> ### Decisions where the brief is open
+> - The command is remembered also when the save changed nothing or `complete` was refused, so a repeat never acts later. That save writes an audit row and an event, but raises no version.
+> - New event `checklist.saved { id }`: `commitChange` demands an event. Beside it `checklist.photos.added` and `checklist.completed`.
+> - A repeat asks for read only (its right to fill in may be gone). Its outcomes compare with the state now: `same`, `rival`, else `kept_in_history`, which there means only "not the stored one and not the rival".
+> - `missing` always tells what stands in the way; `reason` only when `complete` was asked. `two_answers` only when nothing else is missing, otherwise `missing`.
+> - No stored answer: any `base` stores. An empty answer on a point without one is `same`, version 0.
+> - Same values as the stored answer: `same`, but a rival of the same giver is then withdrawn into the history.
+> - Equal times of one giver: the later to arrive wins. A blank note is stored as null.
+> - Without a person and a link (API key) nobody is "the same person".
+> - Replacing the stored answer keeps somebody else's rival, unless the new answer says the same.
+> - A new or changed rival, and an answer that goes to the history only, raise the version too. The item's own number changes only when its row does.
+> - `itemKey` twice in one call: `duplicate_item`. Limits are checked in the core, not by the contract, so the code is `too_large`.
+> - Link: a locked one answers `{ complete: true, reason: 'locked' }`; a complete one that is not locked THROWS `complete` (point 1). The caller (TPREP4) claims the command. No record lock, as `addChecklistPhotos`.
+> - `.get`: answers now have `version` (the `base`) and `rival`; `history` is null unless `historyOf` is given, newest 100.
+> - `completeChecklist` and `openPoints` are exported from `save.ts` for S06, not from `index.ts`.
+> - K2: new right `given` (reads the record, was given the checklist).
+> - Assistant: class `always`; new id kinds `checklistPoint` and `checklistOption`; `photos[].id` in `IDS_SHOWN`.
+>
+> ### Unsure of
+> - jsonb null inside `jsonb_to_recordset` (history.ts, save.ts) should give SQL NULL; `checklist_answers` refuses a JSON null.
+> - A file that cannot be taken is refused at path `fileIds` (from `takeFiles`), not `photos.N.fileId`; `photos.ts` was left alone.
+> - `docOf` and the raise repeat private functions of `photos.ts`, which the brief freezes; sharing them would be better later.
+> - The design says class `w` for this procedure, the common page `always`; I followed the common page.
+> - Whether a check wants the new topic listed somewhere: I found no list.
+
 ## Read
 
 - `autobuild/steps/TPREP1-common.md`; `docs/design/part-50.md` 6.2 **word for word**, 5.1 (`saveChecklistAnswers`), 12, D32 in section 3; `autobuild/SPEC.md` Q50.105, Q50.118

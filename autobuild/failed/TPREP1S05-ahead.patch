@@ -1,0 +1,2749 @@
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 20c8ae861c..71c8355777 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -3160,7 +3160,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `notifications` (feature `notifications.inbox`, grant `customize`) | `defaultsGet`, `defaultsSet` (the workspace defaults per kind, the kind's own default where none is set; `locked` makes them apply to everyone) |
+ | `push` (feature `notifications.push`) | `subscribe`, `unsubscribe` (the caller's own devices only; an endpoint is stored only on a host of `PUSH_HOSTS` whose addresses are public, else `VALIDATION` code `push_host`, and only with the VAPID variables set, else `push_off`; an endpoint another member registered moves to the caller; a support session is refused with `FORBIDDEN`) |
+ | `comments` (feature `records.comments`) | `list`, `create`, `edit`, `remove` (only when the record store's `get` answers the record for the caller, else `NOT_FOUND`; `edit` by the author, `remove` by the author or grant `customize`; a support session writes nothing) |
+-| `checklists` (feature `checklists.core`) | `on`, `get`, `start`, `photoLinks`, `setPhotoAside` (track TPREP1, docs/design/part-50.md 6.1: the checklists of a record, by the rights on the records a checklist hangs on: whoever may read one of them reads it, whoever may change one changes it, else `NOT_FOUND`, and `FORBIDDEN` only for who may read. `on` takes `{ subject }`, `get` `{ id }`; both answer `can`, what the caller may do. Records one may not read are only counted (`hiddenSubjects`). `start` takes an `id` the client made: the same id with the same record and template answers `repeated`; a template by id or origin must be offered for the record, else `not_offered`; an exact published version may always be started. `photoLinks` takes `{ id, photoIds }`, at most 60, and answers for each, in that order, an address of 60 seconds or the `reason` why there is none (`unknown`, `scanning`, `refused`, `no_photos_here`). `setPhotoAside` marks a photo with a reason, for who may change the checklist, until it is locked (`locked`)) |
++| `checklists` (feature `checklists.core`) | `on`, `get`, `start`, `save`, `photoLinks`, `setPhotoAside` (track TPREP1, docs/design/part-50.md 6.1: the checklists of a record, by the rights on the records a checklist hangs on: whoever may read one of them reads it, whoever may change one changes it, else `NOT_FOUND`, and `FORBIDDEN` only for who may read. `on` takes `{ subject }`, `get` `{ id }`; both answer `can`, what the caller may do. Records one may not read are only counted (`hiddenSubjects`). `start` takes an `id` the client made: the same id with the same record and template answers `repeated`; a template by id or origin must be offered for the record, else `not_offered`; an exact published version may always be started. `get` with `historyOf`, the key of a point, also answers that point's earlier answers. `save` takes `commandId`, answers with the `base` each was made on, photos and `complete`, at most 100 of each and 256 kB, for who may change the record or was given the checklist; a repeated command writes nothing and answers the state now (`packages/server/src/checklists/save.ts`; through a link `saveChecklistAnswers` in `save-link.ts`). `photoLinks` takes `{ id, photoIds }`, at most 60, and answers for each, in that order, an address of 60 seconds or the `reason` why there is none (`unknown`, `scanning`, `refused`, `no_photos_here`). `setPhotoAside` marks a photo with a reason, for who may change the checklist, until it is locked (`locked`)) |
+ | `checklists.templates` (feature `checklists.core`) | `list`, `get` (track TPREP1, docs/design/part-50.md 6.1: the templates a checklist is started from, archived ones too, and those of the registered origins that have no row yet (`id` null, `originKey` set); any member; `get` takes `{ id }` or `{ originKey }` and answers the live document and the draft) |
+ | `checklists.templates` (feature `checklists.core`, grant `customize`) | `save`, `publish`, `archive`, `takeOrigin` (each with a `commandId` and `expectedVersion`, a stale one `CONFLICT` with the reason `version`; `save` writes the one draft, `publish` a version that never changes, `keys_changed` for a key with another meaning; at most `checklists.templates` not archived, 200, else `too_large`) |
+ | `billing` (lock-exempt) | `status`, `portal`, `checkout` |
+diff --git a/packages/api-contract/src/contract/checklists.ts b/packages/api-contract/src/contract/checklists.ts
+index 80e1c9aa05..fe8caa9c3e 100644
+--- a/packages/api-contract/src/contract/checklists.ts
++++ b/packages/api-contract/src/contract/checklists.ts
+@@ -8,10 +8,11 @@
+ // An id of another workspace is `NOT_FOUND`, a stale `expectedVersion` `CONFLICT` with the reason
+ // `version`: the client reads the template again. No answer holds a person's id.
+ //
+-// `checklists.on`, `.get`, `.start`, `.photoLinks` and `.setPhotoAside` go by the rights on the
+-// records a checklist hangs on: whoever may read one of them reads the checklist, whoever may change
+-// one changes it. A record or checklist one may not read is `NOT_FOUND`, as one that is not there;
+-// `FORBIDDEN` comes only to who may read. `can` says what the caller may do; a client works out no right of its own.
++// `checklists.on`, `.get`, `.start`, `.save`, `.photoLinks` and `.setPhotoAside` go by the rights on
++// the records a checklist hangs on: whoever may read one of them reads the checklist, whoever may
++// change one changes it; to fill it in (`.save`) read is enough for whom it was given to. A record or
++// checklist one may not read is `NOT_FOUND`, as one that is not there; `FORBIDDEN` comes only to who
++// may read. `can` says what the caller may do; a client works out no right of its own.
+ import { z } from 'zod';
+ import { procedure } from '../meta.ts';
+ import { jsonObjectSchema, localizedTextSchema } from '../schemas/config.ts';
+@@ -96,20 +97,28 @@ export const checklistHeadSchema = z.object({
+   when: z.string(),
+ });
+ 
++const answerState = z.enum(['ok', 'remark', 'fail', 'not_applicable']).nullable();
++const answerSchema = z.object({
++  state: answerState,
++  /** The key of an option, a decimal number, a text or a day. */
++  value: z.string().nullable(),
++  note: z.string().nullable(),
++  /** A name; null for an answer through a link and for a former member. */
++  by: z.string().nullable(),
++  at: z.string(),
++});
++
+ const itemSchema = z.object({
+   key: z.string(),
+   kind: z.enum(['check', 'choice', 'number', 'text', 'date', 'photo']),
+   label: localizedTextSchema,
+   required: z.boolean(),
+-  answer: z
+-    .object({
+-      state: z.enum(['ok', 'remark', 'fail', 'not_applicable']).nullable(),
+-      /** The key of an option, a decimal number, a text or a day. */
+-      value: z.string().nullable(),
+-      note: z.string().nullable(),
+-      /** A name; null for an answer through a link and for a former member. */
+-      by: z.string().nullable(),
+-      at: z.string(),
++  answer: answerSchema
++    .extend({
++      /** The `base` of a save by who saw this answer. */
++      version: z.number().int(),
++      /** The other answer while two people disagree. */
++      rival: answerSchema.nullable(),
+     })
+     .nullable(),
+   photos: z.array(
+@@ -159,9 +168,23 @@ export const checklists = {
+       }),
+     ),
+ 
++  /**
++   * One checklist; with `historyOf`, the key of a point, also the earlier answers of that point, the
++   * newest 100 (`unknown_item` for a key that is none).
++   */
+   get: procedure({ ...member, effect: 'read' })
+-    .input(z.object({ id: z.string() }))
+-    .output(z.object({ checklist: checklistSchema, can: checklistCanSchema, blocked })),
++    .input(z.object({ id: z.string(), historyOf: z.string().optional() }))
++    .output(
++      z.object({
++        checklist: checklistSchema,
++        can: checklistCanSchema,
++        blocked,
++        /** Null when it was not asked for. */
++        history: z
++          .array(answerSchema.extend({ why: z.enum(['replaced', 'not_chosen', 'third']) }))
++          .nullable(),
++      }),
++    ),
+ 
+   /**
+    * Starts a checklist on a record the caller may change. The client makes `id`: the same id again
+@@ -184,6 +207,73 @@ export const checklists = {
+     )
+     .output(z.object({ id: z.string(), repeated: z.boolean() })),
+ 
++  /**
++   * Saves answers and photos, at most 100 of each and 256 kB together (`too_large`). `base` is the
++   * version of the answer the caller saw, null or 0 for none. The outcome of each answer: `stored`;
++   * `same` as the stored one; `rival` beside the answer of somebody else, until one is chosen;
++   * `kept_in_history`. `version` is that of the stored answer now: after `rival` and
++   * `kept_in_history` it is an answer the caller has not seen, so read the checklist before that
++   * point is saved again. One answer or photo that does not fit refuses the whole call, as do
++   * `locked` and `complete`.
++   *
++   * `complete` is refused with `reason` and `missing`; what was saved in the call stays saved. The
++   * same `commandId` again writes nothing and answers the state as it is now, `repeated`: an answer
++   * that is `kept_in_history` there is neither the stored one nor the rival, and is sent again as a
++   * new command.
++   */
++  save: procedure({ ...member, effect: 'change' })
++    .input(
++      z.object({
++        commandId: z.string(),
++        id: z.string(),
++        answers: z.array(
++          z.object({
++            itemKey: z.string(),
++            base: z.number().int().min(0).nullable(),
++            state: answerState,
++            value: z.string().nullable(),
++            note: z.string().nullable(),
++            /** By the clock of the device; a time that is still to come counts as now. */
++            answeredAt: z.string(),
++          }),
++        ),
++        photos: z.array(
++          z.object({
++            /** Made by the client: the same id again is the same photo. */
++            id: z.string(),
++            itemKey: z.string(),
++            fileId: z.string(),
++            takenAt: z.string().nullable(),
++          }),
++        ),
++        complete: z.boolean().optional(),
++      }),
++    )
++    .output(
++      z.object({
++        /** Of the checklist. */
++        version: z.number().int(),
++        complete: z.boolean(),
++        items: z.array(
++          z.object({
++            itemKey: z.string(),
++            /** 0: the point has no answer. */
++            version: z.number().int(),
++            outcome: z.enum(['stored', 'same', 'rival', 'kept_in_history']),
++          }),
++        ),
++        /** What stands between the checklist and "complete", in the order of its document. */
++        missing: z.array(
++          z.object({
++            itemKey: z.string(),
++            missing: z.enum(['answer', 'note', 'photo', 'two_answers']),
++          }),
++        ),
++        reason: z.enum(['missing', 'two_answers']).nullable(),
++        repeated: z.boolean(),
++      }),
++    ),
++
+   /**
+    * An address of 60 seconds for each of these photos of one checklist, in the order asked. A photo
+    * that is not shown has the reason instead: `unknown` no photo of this checklist, `scanning` its
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 11f126f257..ca0f6f13ec 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -8621,6 +8621,7 @@
+         "on": "List the checklists of a record",
+         "get": "Show a checklist of a record",
+         "start": "Start a checklist on a record",
++        "save": "Save answers of a checklist",
+         "setPhotoAside": "Set a photo of a checklist aside",
+         "templates": {
+           "list": "List the checklists that can be started",
+@@ -8908,6 +8909,20 @@
+       "checklist": "Checklist",
+       "checklistPhoto": "Photo",
+       "addedAt": "Added",
++      "answers": "Answers",
++      "itemKey": "Point",
++      "state": "State",
++      "checklistStates": {
++        "ok": "ok",
++        "remark": "with a remark",
++        "fail": "failed",
++        "not_applicable": "does not apply"
++      },
++      "answeredAt": "Answered",
++      "photos": "Photos",
++      "file": "File",
++      "takenAt": "Taken",
++      "complete": "Complete the checklist",
+       "subject": "Record",
+       "newOne": "a new one",
+       "typeIds": "Offered for",
+diff --git a/packages/permissions/test/matrix/part-50-oracle.ts b/packages/permissions/test/matrix/part-50-oracle.ts
+index 691b34f74b..124b448b2b 100644
+--- a/packages/permissions/test/matrix/part-50-oracle.ts
++++ b/packages/permissions/test/matrix/part-50-oracle.ts
+@@ -14,7 +14,9 @@
+ //     reads it (`on`, `get`), whoever may change that record starts one (`start`), and for whoever
+ //     may not read the record nothing is there. No grant of a builder is asked;
+ //   - so with its photos (autobuild/SPEC.md Q50.108): who may read looks at them (`photoLinks`),
+-//     who may change sets one aside (`setPhotoAside`).
++//     who may change sets one aside (`setPhotoAside`);
++//   - whoever may change the record fills a checklist in (`save`), and so does whoever may only read
++//     it when the checklist was given to them. That gives them nothing else.
+ export const READS = ['list', 'get'] as const;
+ export const CHANGES = ['save', 'publish', 'archive', 'takeOrigin'] as const;
+ export type TemplateRead = (typeof READS)[number];
+@@ -70,12 +72,17 @@ export function expectedAnswer(c: TemplateCase): TemplateOutcome {
+ 
+ // ---------- checklists, by the right on the record ----------
+ 
+-export const RECORD_PROCEDURES = ['on', 'get', 'photoLinks', 'start', 'setPhotoAside'] as const;
++export const RECORD_PROCEDURES = [
++  ...(['on', 'get', 'photoLinks', 'start', 'save', 'setPhotoAside'] as const),
++] as const;
+ export type RecordProcedure = (typeof RECORD_PROCEDURES)[number];
+ export const changesRecord = (procedure: RecordProcedure): boolean =>
+-  procedure === 'start' || procedure === 'setPhotoAside';
+-/** What the role may do with the record: change it (and read it), read it, or neither. */
+-export const RIGHTS = ['change', 'read', 'none'] as const;
++  procedure === 'start' || procedure === 'save' || procedure === 'setPhotoAside';
++/**
++ * What the role may do with the record: change it (and read it), read it, or neither. `given` reads
++ * it and is the person the checklist was given to.
++ */
++export const RIGHTS = ['change', 'given', 'read', 'none'] as const;
+ export type RightOf = (typeof RIGHTS)[number];
+ export interface RecordCase extends Setting {
+   procedure: RecordProcedure;
+@@ -94,6 +101,7 @@ export function expectedOnRecord(c: RecordCase): TemplateOutcome {
+   if (c.stage === 'shut') return 'TENANT_LOCKED';
+   if (c.stage === 'restricted' && changesRecord(c.procedure)) return 'TENANT_READ_ONLY';
+   if (c.feature === 'off' || c.right === 'none') return 'NOT_FOUND';
++  if (c.procedure === 'save' && c.right === 'given') return 'ok';
+   if (changesRecord(c.procedure) && c.right !== 'change') return 'FORBIDDEN';
+   return 'ok';
+ }
+diff --git a/packages/permissions/test/matrix/part-50.test.ts b/packages/permissions/test/matrix/part-50.test.ts
+index a9bfca790c..08b4f3b66b 100644
+--- a/packages/permissions/test/matrix/part-50.test.ts
++++ b/packages/permissions/test/matrix/part-50.test.ts
+@@ -1,5 +1,5 @@
+-// The permission matrix of checklists (track TPREP1, steps TPREP1S03, S04 and S07b; KPI K2): the six procedures
+-// `checklists.templates.*` as each of three roles, in a member's and in a support session, with the
++// The permission matrix of checklists (track TPREP1, steps TPREP1S03 to S05 and S07b; KPI K2): the six
++// procedures `checklists.templates.*` as each of three roles, in a member's and in a support session, with the
+ // feature on and off, in each stage of a workspace that does not pay the platform. What each must
+ // answer is ./part-50-oracle.ts. The calls go through the whole client app with real sessions.
+ //
+@@ -11,7 +11,8 @@
+ // `checklists.on`, `.get` and `.start` go by the right on the record, so they have a workspace of
+ // their own with a role for each right on its cars; every start has an id of its own, and the table
+ // shows afterwards whether there is a checklist with it. So do `.photoLinks` and `.setPhotoAside`:
+-// each case of the second has a photo to itself, and the table shows whether it is set aside.
++// each case of the second has a photo to itself, and the table shows whether it is set aside. Every
++// `.save` has a note of its own, which is afterwards the answer, the rival or in the history.
+ import { newId } from '@erp/db/id';
+ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+ import {
+@@ -26,6 +27,7 @@ import {
+   type ChecklistOffice,
+   checklistOffice,
+   docOf,
++  giveTo,
+   newTemplate,
+   photoOf,
+   point,
+@@ -154,9 +156,10 @@ describe('the checklists of a record', () => {
+ 
+   beforeAll(async () => {
+     cars = await checklistOffice(
+-      { change: {}, read: {}, none: {} },
++      { change: {}, given: {}, read: {}, none: {} },
+       {
+         change: { car: 'change', deal: 'none' },
++        given: { car: 'read', deal: 'none' },
+         read: { car: 'read', deal: 'none' },
+         none: { car: 'none', deal: 'none' },
+       },
+@@ -175,18 +178,19 @@ describe('the checklists of a record', () => {
+     checklistId = newId();
+     const begun = { commandId: newId(), id: checklistId, template, subject };
+     expect((await as.call('checklists.start', begun)).status).toBe(200);
++    await giveTo(cars.tenantId, checklistId, cars.users.given);
+   }, 60_000);
+ 
+-  it('has at least 180 cases', () => {
++  it('has at least 288 cases', () => {
+     const all = SETTINGS.flatMap(recordCasesOf);
+-    expect(all.length).toBeGreaterThanOrEqual(180);
++    expect(all.length).toBeGreaterThanOrEqual(288);
+     expect(new Set(all.map(expectedOnRecord)).size).toBe(5);
+   });
+ 
+   describe.each(SETTINGS)('stage $stage, feature $feature', (setting) => {
+     const cases = recordCasesOf(setting);
+     const answers = new Map<string, string>();
+-    /** The cases that left something: a checklist that was started, a photo set aside. */
++    /** The cases that left something: a checklist that was started, an answer, a photo set aside. */
+     const made = new Set<string>();
+ 
+     beforeAll(async () => {
+@@ -205,6 +209,15 @@ describe('the checklists of a record', () => {
+           get: { id: checklistId },
+           photoLinks: { id: checklistId, photoIds: [photoId] },
+           start: { commandId: newId(), id, template, subject },
++          save: {
++            ...{ commandId: newId(), id: checklistId, photos: [] },
++            answers: [
++              {
++                ...{ itemKey: 'damage', base: null, state: 'ok', value: null, note: id },
++                answeredAt: '2026-05-06T07:08:09.123Z',
++              },
++            ],
++          },
+           setPhotoAside: { commandId: newId(), id: checklistId, photoId, reason: 'Blurred' },
+         }[c.procedure];
+         const session = c.session === 'member' ? cars.sessions[c.right] : supportOf[c.right];
+@@ -213,10 +226,16 @@ describe('the checklists of a record', () => {
+         answers.set(nameOf(c), res.status === 200 ? 'ok' : (code ?? String(res.status)));
+         const rows = await stored(
+           cars.tenantId,
+-          `select 1 from tenant.checklists where tenant_id = $1::uuid and id = $2::uuid
++          `select 1 from tenant.checklists where tenant_id = $1::uuid and id = ($2::text)::uuid
+            union all
+            select 1 from tenant.checklist_photos
+-            where tenant_id = $1::uuid and id = $3::uuid and set_aside_at is not null`,
++            where tenant_id = $1::uuid and id = $3::uuid and set_aside_at is not null
++           union all
++           select 1 from tenant.checklist_answers
++            where tenant_id = $1::uuid and $2::text in (note, rival ->> 'note')
++           union all
++           select 1 from tenant.checklist_answer_history
++            where tenant_id = $1::uuid and note = $2::text`,
+           [id, photoId ?? null],
+         );
+         if (rows.length > 0) made.add(nameOf(c));
+diff --git a/packages/server-admin/test/restore/checklists.test.ts b/packages/server-admin/test/restore/checklists.test.ts
+index 320ddb38b9..cfcb40f1b3 100644
+--- a/packages/server-admin/test/restore/checklists.test.ts
++++ b/packages/server-admin/test/restore/checklists.test.ts
+@@ -2,7 +2,8 @@
+ // section 4, "Restore and deletion of a company"). The database refuses every change of a published
+ // version and of a locked checklist, so the two that replace or delete whole tables must get past:
+ // `tenant_fn.restore_swap` with the version raise behind it, in one change of the admin role as the
+-// swap makes it, and `tenant_fn.purge_tenant`. The rows are staged as the engine stages them.
++// swap makes it, and `tenant_fn.purge_tenant`. The rows are staged as the engine stages them. After
++// such a restore a device that still has the versions from before writes over nothing (TPREP1S05).
+ 
+ import type { JsonObject } from '@erp/db';
+ import {
+@@ -16,6 +17,8 @@ import { newId } from '@erp/db/id';
+ import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
+ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+ import { insertSql } from '../../../db/test/contract/support.ts';
++import { checklistRow } from '../../../server/src/checklists/access.ts';
++import { saveIn } from '../../../server/src/checklists/save.ts';
+ import { liveVersions, raiseVersions, versionedTables } from '../../src/restore/versions.ts';
+ import { onTenant, type Query } from './swap-support.ts';
+ 
+@@ -131,6 +134,37 @@ async function rowsOf(tables: readonly string[]): Promise<Record<string, JsonObj
+   });
+ }
+ 
++/** Puts the rows of `point` back as a restore does, and answers what it counted and raised. */
++async function swapBack(point: Record<string, JsonObject[]>) {
++  const runId = newId();
++  for (const table of REPLACED) {
++    const rows = point[table] ?? [];
++    const columns = Object.keys(rows[0] ?? {});
++    await restoreStagePut(t.tenantId, runId, table, 0, columns, JSON.stringify(rows));
++  }
++  // As `swapChange` does it: the versions in force, the rows, then the raise, all as staff.
++  return commitChange(getTenantDb(t.tenantId, 'admin'), {
++    actor: { userId: null, staffId: newId(), requestId: runId },
++    action: 'test.restore',
++    object: { kind: 'test', id: runId },
++    authorize: async () => {},
++    validate: async () => {},
++    apply: async (tx) => {
++      const q: Query = (text, params) => tx.query(text, params ?? []);
++      const versioned = await versionedTables(q, REPLACED, tx.storage.records);
++      expect(versioned).toEqual(RAISED);
++      const live = await liveVersions(q, tx.tenantId, versioned, APPLIED);
++      const [swapped] = await q(RESTORE_SWAP_SQL, [tx.tenantId, runId, REPLACED, '{}']);
++      return {
++        counts: swapped?.result as Record<string, { deleted: number; inserted: number }>,
++        versions: await raiseVersions(q, tx.tenantId, live),
++      };
++    },
++    audit: () => ({}),
++    events: () => [{ topic: 'test.restore', payload: {} }],
++  });
++}
++
+ /** What the app gets for a statement on the tenant's rows: the refusal, or `ok`; never kept. */
+ async function asApp(text: string, params: unknown[]): Promise<string> {
+   const failed = new Error('undo');
+@@ -196,33 +230,7 @@ describe('a published version and a locked checklist', () => {
+     });
+     const kept = await rowsOf([KEPT]);
+ 
+-    const runId = newId();
+-    for (const table of REPLACED) {
+-      const rows = point[table] ?? [];
+-      const columns = Object.keys(rows[0] ?? {});
+-      await restoreStagePut(t.tenantId, runId, table, 0, columns, JSON.stringify(rows));
+-    }
+-    // As `swapChange` does it: the versions in force, the rows, then the raise, all as staff.
+-    const { counts, versions } = await commitChange(getTenantDb(t.tenantId, 'admin'), {
+-      actor: { userId: null, staffId: newId(), requestId: runId },
+-      action: 'test.restore',
+-      object: { kind: 'test', id: runId },
+-      authorize: async () => {},
+-      validate: async () => {},
+-      apply: async (tx) => {
+-        const q: Query = (text, params) => tx.query(text, params ?? []);
+-        const versioned = await versionedTables(q, REPLACED, tx.storage.records);
+-        expect(versioned).toEqual(RAISED);
+-        const live = await liveVersions(q, tx.tenantId, versioned, APPLIED);
+-        const [swapped] = await q(RESTORE_SWAP_SQL, [tx.tenantId, runId, REPLACED, '{}']);
+-        return {
+-          counts: swapped?.result as Record<string, { deleted: number; inserted: number }>,
+-          versions: await raiseVersions(q, tx.tenantId, live),
+-        };
+-      },
+-      audit: () => ({}),
+-      events: () => [{ topic: 'test.restore', payload: {} }],
+-    });
++    const { counts, versions } = await swapBack(point);
+ 
+     expect(counts.checklists).toEqual({ deleted: 3, inserted: 2 });
+     expect(counts.checklist_answers).toEqual({ deleted: 7, inserted: 4 });
+@@ -254,6 +262,86 @@ describe('a published version and a locked checklist', () => {
+     expect(await asApp(answers, [open, 'x'])).toBe('ok');
+   });
+ 
++  it('a device from before it writes over no answer, whatever it saw', async () => {
++    const [owner, other, third] = [newId(), newId(), newId()];
++    const [template, version, id] = [newId(), newId(), newId()];
++    const check = (key: string) => ({
++      ...{ key, kind: 'check', label: { en: key }, help: null, required: true },
++    });
++    const items = ['since', 'changed', 'unseen'].map(check);
++    await onTenant(t.tenantId, async (q) => {
++      await put(q, 'checklist_templates', {
++        ...{ id: template, name: { en: 'Return check' }, live_version_id: version },
++      });
++      await put(q, 'checklist_template_versions', {
++        ...{ id: version, template_id: template, number: 1, sha256: 'b2'.repeat(32) },
++        doc: { format: 1, sections: [{ key: 'all', label: { en: 'All' }, items }] },
++        published_at: AT,
++      });
++      await put(q, 'checklists', { id, template_version_id: version, title: 'Return check' });
++    });
++    /** One answer saved as `checklists.save` saves it; the point's version and the outcome. */
++    const save = async (userId: string, itemKey: string, base: number | null, note: string) => {
++      const actor = { userId, staffId: null, requestId: newId() };
++      const answer = { itemKey, base, state: 'ok' as const, value: null, note };
++      const { items: saved } = await commitChange(getTenantDb(t.tenantId), {
++        actor,
++        action: 'test.save',
++        object: { kind: 'test', id },
++        authorize: async () => {},
++        validate: async () => {},
++        apply: async (tx) => {
++          const row = await checklistRow(tx, id, true);
++          if (row === null) throw new Error('no such checklist');
++          return saveIn(
++            { tx, features: [] },
++            {
++              ...{ checklist: row, from: { userId } },
++              save: { answers: [{ ...answer, answeredAt: new Date(AT) }], photos: [] },
++            },
++          );
++        },
++        audit: () => ({}),
++        events: () => [{ topic: 'test.save', payload: {} }],
++      });
++      return { version: Number(saved[0]?.version), outcome: saved[0]?.outcome };
++    };
++    const now = async () => {
++      const { checklist_answers: rows } = await rowsOf(['checklist_answers']);
++      const own = (rows ?? []).filter((row) => row.checklist_id === id);
++      return Object.fromEntries(
++        own.map(({ item_key: key, note, rival }) => [
++          String(key),
++          [note, (rival as JsonObject | null)?.note ?? null],
++        ]),
++      );
++    };
++
++    const seen = await save(owner, 'changed', null, 'before');
++    await save(owner, 'unseen', null, 'never seen');
++    const point = await rowsOf(REPLACED);
++    const gone = await save(other, 'since', null, 'after the point');
++    const changed = await save(other, 'changed', seen.version, 'changed after it');
++    expect([gone.outcome, changed.outcome]).toEqual(['stored', 'stored']);
++    await swapBack(point);
++    expect(await now()).toEqual({ changed: ['before', null], unseen: ['never seen', null] });
++
++    // The answer is gone, somebody else gives one, and the device saves again with what it saw.
++    expect((await save(owner, 'since', null, 'given again')).outcome).toBe('stored');
++    expect((await save(other, 'since', gone.version, 'from the device')).outcome).toBe('rival');
++    // The answer is as it was, but no number from before the restore is its own.
++    expect((await save(other, 'changed', seen.version, 'once more')).outcome).toBe('rival');
++    const late = await save(third, 'changed', changed.version, 'by a third');
++    expect(late.outcome).toBe('kept_in_history');
++    // A device that never saw an answer.
++    expect((await save(other, 'unseen', null, 'the first, it thinks')).outcome).toBe('rival');
++    expect(await now()).toEqual({
++      since: ['given again', 'from the device'],
++      changed: ['before', 'once more'],
++      unseen: ['never seen', 'the first, it thinks'],
++    });
++  });
++
+   it('go with the company, and nothing of it is left', async () => {
+     const ours = [...REPLACED, KEPT];
+     // Every table of ours is looked at.
+diff --git a/packages/server/src/assistant/card.ts b/packages/server/src/assistant/card.ts
+index 62c216ca56..16681785c6 100644
+--- a/packages/server/src/assistant/card.ts
++++ b/packages/server/src/assistant/card.ts
+@@ -39,6 +39,7 @@ export const IDS_SHOWN: Readonly<Record<string, string>> = {
+   'records.create.id': 'the id the new record will have; no record has it yet',
+   'emailSenders.create.id': 'the id the new sender address will have; no sender has it yet',
+   'checklists.start.id': 'the id the new checklist will have; no checklist has it yet',
++  'checklists.save.photos[].id': 'the id the new photo will have; no photo has it yet',
+   'screens.share.screen.root.id':
+     'the id of a block of the screen: it names nothing, the screen is kept with new ones, and the row leaves it out',
+   'builder.draftApply.ops':
+diff --git a/packages/server/src/assistant/locales/en.json b/packages/server/src/assistant/locales/en.json
+index f4fea8014a..3d8d9ab68b 100644
+--- a/packages/server/src/assistant/locales/en.json
++++ b/packages/server/src/assistant/locales/en.json
+@@ -384,6 +384,7 @@
+         "on": "List the checklists of a record",
+         "get": "Show a checklist of a record",
+         "start": "Start a checklist on a record",
++        "save": "Save answers of a checklist",
+         "setPhotoAside": "Set a photo of a checklist aside",
+         "templates": {
+           "list": "List the checklists that can be started",
+@@ -671,6 +672,20 @@
+       "checklist": "Checklist",
+       "checklistPhoto": "Photo",
+       "addedAt": "Added",
++      "answers": "Answers",
++      "itemKey": "Point",
++      "state": "State",
++      "checklistStates": {
++        "ok": "ok",
++        "remark": "with a remark",
++        "fail": "failed",
++        "not_applicable": "does not apply"
++      },
++      "answeredAt": "Answered",
++      "photos": "Photos",
++      "file": "File",
++      "takenAt": "Taken",
++      "complete": "Complete the checklist",
+       "subject": "Record",
+       "newOne": "a new one",
+       "typeIds": "Offered for",
+diff --git a/packages/server/src/assistant/names.ts b/packages/server/src/assistant/names.ts
+index 3688e730c8..73070d6e51 100644
+--- a/packages/server/src/assistant/names.ts
++++ b/packages/server/src/assistant/names.ts
+@@ -6,6 +6,7 @@
+ import { effectiveConfig, type LiveObject, parseConfigDoc, type StoredObject } from '@erp/config';
+ import { loadConfigInput } from '@erp/config/server';
+ import { ForbiddenError, ValidationError } from '@erp/db';
++import type { ChecklistDoc, ChecklistItem } from '@erp/preparation';
+ import { NotFoundError } from '@erp/records';
+ import { isSystemField } from '@erp/records/model';
+ import { parseSlotId } from '@erp/scheduling';
+@@ -258,11 +259,19 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
+     title: string;
+     subjects: { typeId: string; id: string }[];
+     sections: {
+-      items: { label: Record<string, string>; photos: { id: string; addedAt: string }[] }[];
++      items: {
++        key: string;
++        label: Record<string, string>;
++        photos: { id: string; addedAt: string }[];
++      }[];
+     }[];
++    doc: ChecklistDoc;
+   }
+   const checklistNow = async (id: unknown): Promise<ChecklistNow> =>
+     (await call<{ checklist: ChecklistNow }>('checklists.get', { id: String(id) })).checklist;
++  /** The points of the checklist that the input itself is about. */
++  const pointsNow = async (): Promise<ChecklistItem[]> =>
++    (await checklistNow((input as Members)?.id)).doc.sections.flatMap(({ items }) => items);
+ 
+   const kinds: Record<IdKind, (id: string, beside: Members) => Promise<Named | null>> = {
+     type: async (id) => nameOf(text(type(id).name)),
+@@ -360,6 +369,16 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
+       }
+       return null;
+     },
++    // Two points may have one label: the key says which one it is.
++    checklistPoint: async (key) => {
++      const found = byId(await pointsNow(), key, 'key');
++      return found ? nameOf(text(found.label), [row('key', key)]) : null;
++    },
++    checklistOption: async (key, { itemKey }) => {
++      const point = byId(await pointsNow(), String(itemKey), 'key');
++      const found = byId(point?.options ?? [], key, 'key');
++      return found ? nameOf(text(found.label)) : null;
++    },
+     fact: async (id) => {
+       const all = { includeArchived: true };
+       const { items } = await call<{ items: Listed[] }>('knowledge.items.list', all);
+diff --git a/packages/server/src/assistant/rules/checklists.ts b/packages/server/src/assistant/rules/checklists.ts
+index 9ab1fd1d85..7667d6c8e5 100644
+--- a/packages/server/src/assistant/rules/checklists.ts
++++ b/packages/server/src/assistant/rules/checklists.ts
+@@ -27,6 +27,39 @@ const saveCard: CardOf = async (_ctx, input, tools) => {
+   return { rows, used };
+ };
+ 
++const ANSWER_STATES = ['ok', 'remark', 'fail', 'not_applicable'];
++
++/** Each answer by the name of its point, its state in words and a chosen option by its name. */
++const answersCard: CardOf = async (_ctx, input, tools) => {
++  const { answers } = input as Record<string, unknown>;
++  if (!Array.isArray(answers) || answers.length === 0) return { rows: [], used: [] };
++  const textOf = (value: unknown) => (typeof value === 'string' ? value : null);
++  const rows: CardRow[] = [];
++  for (const [n, each] of answers.entries()) {
++    if (typeof each !== 'object' || each === null) return 'hidden';
++    const { itemKey, base, state, value, note, answeredAt } = each as Record<string, unknown>;
++    if (state !== null && !ANSWER_STATES.includes(String(state))) return 'hidden';
++    if (answers.length > 1) rows.push({ labelKey: 'assistant:card.item', value: n + 1 });
++    const point = await tools.name('checklistPoint', itemKey);
++    const given = textOf(value);
++    const option = given && (await tools.name('checklistOption', given, { itemKey }, given));
++    rows.push(
++      { labelKey: 'assistant:card.itemKey', value: point },
++      // Two points may have one label: the key says which one it is.
++      { labelKey: 'assistant:card.key', value: textOf(itemKey) },
++      {
++        labelKey: 'assistant:card.state',
++        value: state === null ? null : tools.own(`checklistStates.${String(state)}`),
++      },
++      { labelKey: 'assistant:card.value', value: option },
++      { labelKey: 'assistant:card.note', value: textOf(note) },
++      { labelKey: 'assistant:card.version', value: typeof base === 'number' ? base : null },
++      { labelKey: 'assistant:card.answeredAt', type: 'dateTime', value: textOf(answeredAt) },
++    );
++  }
++  return { rows, used: ['answers'] };
++};
++
+ defineRules('checklists', {
+   // The checklists belong to the record of the input, an empty list included.
+   on: {
+@@ -57,6 +90,20 @@ defineRules('checklists', {
+       'subject.id': 'record',
+     },
+   },
++  save: {
++    class: 'always',
++    about:
++      'Saves answers to the points of a checklist, and completes it. Read the checklist first.',
++    words: ['checklist', 'inspection', 'answer', 'fill in', 'complete', 'finish'],
++    repeat: 'command',
++    ids: {
++      id: 'checklist',
++      'answers[].itemKey': 'checklistPoint',
++      'photos[].itemKey': 'checklistPoint',
++      'photos[].fileId': 'file',
++    },
++    card: answersCard,
++  },
+   photoLinks: {
+     class: 'never',
+     why: 'It gives addresses to the bytes of photos, which work by themselves.',
+diff --git a/packages/server/src/assistant/rules/types.ts b/packages/server/src/assistant/rules/types.ts
+index 1f21023de4..118a9bbe83 100644
+--- a/packages/server/src/assistant/rules/types.ts
++++ b/packages/server/src/assistant/rules/types.ts
+@@ -95,6 +95,10 @@ export type IdKind =
+   | 'checklist'
+   /** A photo of the checklist in `id` beside it. */
+   | 'checklistPhoto'
++  /** A point, by its key, of the checklist that the input names in `id`. */
++  | 'checklistPoint'
++  /** An option, by its key, of the point in `itemKey` beside it. */
++  | 'checklistOption'
+   /** An id in the blocks of a screen: only `CardTools.screen` names it, so a card without is hidden. */
+   | 'block'
+   /** What a filter on the type in `typeId` compares: a field, a record, a person, a unit. */
+diff --git a/packages/server/src/checklists/history.ts b/packages/server/src/checklists/history.ts
+new file mode 100644
+index 0000000000..623fd90538
+--- /dev/null
++++ b/packages/server/src/checklists/history.ts
+@@ -0,0 +1,70 @@
++// The answers of a checklist that are not the present ones (docs/design/part-50.md 6.2 and D32;
++// autobuild/SPEC.md Q50.105): replaced by a later one, not chosen of two, or a third beside two that
++// disagree. The only code that writes `tenant.checklist_answer_history`, but for what removes a whole
++// checklist. A row is never changed. They are shown under their point ("Earlier answers") to who may
++// read the checklist, which the caller has asked before it reads here.
++import type { TenantReadTx, TenantWriteTx } from '@erp/db';
++import { newId } from '@erp/db/id';
++import type { AnswerState, AnswerValue } from '@erp/preparation';
++
++/** An answer with who gave it and when: a person, a link, or neither (an API key). */
++export type GivenAnswer = {
++  state: AnswerState | null;
++  value: AnswerValue | null;
++  note: string | null;
++  by: string | null;
++  linkId: string | null;
++  /** UTC to the millisecond, so that two of them compare as text. */
++  at: string;
++};
++/** `replaced` by a later one, `not_chosen` of two, a `third` beside two that disagree. */
++export type WhyPast = 'replaced' | 'not_chosen' | 'third';
++export type PastAnswer = GivenAnswer & {
++  itemKey: string;
++  /** The number it had; one that was never stored has the number of the save it came with. */
++  version: number;
++  why: WhyPast;
++};
++
++/** One that is shown; `by` is the id of the person, null for one through a link. */
++export type EarlierAnswer = Omit<GivenAnswer, 'linkId'> & { why: WhyPast };
++
++/** The most earlier answers of one point that are shown, the newest. */
++export const HISTORY_SHOWN = 100;
++
++/** Keeps answers that are no longer, or never were, the present ones. The checklist is held. */
++export async function keepInHistory(
++  tx: TenantWriteTx,
++  checklistId: string,
++  answers: readonly PastAnswer[],
++): Promise<void> {
++  if (answers.length === 0) return;
++  const rows = answers.map((answer) => ({ id: newId(), ...answer }));
++  await tx.query(
++    `insert into tenant.checklist_answer_history
++       (tenant_id, id, checklist_id, item_key, answer_version, state, value, note, answered_by,
++        link_id, answered_at, why)
++     select $1::uuid, n.id, $2::uuid, n."itemKey", n.version, n.state, n.value, n.note, n."by",
++            n."linkId", n."at", n.why
++       from jsonb_to_recordset($3::jsonb)
++              as n(id uuid, "itemKey" text, version int, state text, value jsonb, note text,
++                   "by" uuid, "linkId" uuid, "at" timestamptz, why text)`,
++    [tx.tenantId, checklistId, JSON.stringify(rows)],
++  );
++}
++
++/** The earlier answers of one point, the newest first, at most `HISTORY_SHOWN`. */
++export const historyRows = (
++  tx: Pick<TenantReadTx, 'tenantId' | 'query'>,
++  checklistId: string,
++  itemKey: string,
++): Promise<EarlierAnswer[]> =>
++  tx.query<EarlierAnswer>(
++    `select state, value, note, answered_by::text as "by", why,
++            to_char(answered_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "at"
++       from tenant.checklist_answer_history
++      where tenant_id = $1::uuid and checklist_id = $2::uuid and item_key = $3
++      order by checklist_answer_history.at desc, id desc
++      limit ${HISTORY_SHOWN}`,
++    [tx.tenantId, checklistId, itemKey],
++  );
+diff --git a/packages/server/src/checklists/index.ts b/packages/server/src/checklists/index.ts
+index e14419b029..a1de0ad243 100644
+--- a/packages/server/src/checklists/index.ts
++++ b/packages/server/src/checklists/index.ts
+@@ -61,6 +61,17 @@ export {
+   openChecklist,
+   openRecord,
+ } from './read.ts';
++export {
++  type AnswerInput,
++  CHECKLIST_COMPLETED,
++  CHECKLIST_SAVED,
++  type SaveAnswer,
++  type SavedItem,
++  type SaveInput,
++  type SaveOutcome,
++  saveChecklist,
++} from './save.ts';
++export { saveChecklistAnswers } from './save-link.ts';
+ export {
+   CHECKLIST_STARTED,
+   type ChecklistWriter,
+diff --git a/packages/server/src/checklists/read.ts b/packages/server/src/checklists/read.ts
+index 4423f102e8..956a8e3f9b 100644
+--- a/packages/server/src/checklists/read.ts
++++ b/packages/server/src/checklists/read.ts
+@@ -5,6 +5,7 @@
+ // The sections, points and labels are those of the version the checklist was started from. People
+ // are answered by name, and only while they are members (`people` of the caller); what came through
+ // a link has no name.
++import { ValidationError } from '@erp/db';
+ import type {
+   AnswerState,
+   AnswerValue,
+@@ -24,6 +25,7 @@ import {
+   subjectsOf,
+ } from './access.ts';
+ import { blockedFor, type ChecklistBlocked, type ChecklistCan, canOf, canStart } from './can.ts';
++import { historyRows, type WhyPast } from './history.ts';
+ 
+ export interface ChecklistReader extends ChecklistCaller {
+   /** The names of those of `ids` who are members of the workspace now. */
+@@ -38,6 +40,17 @@ export interface AnswerView {
+   by: string | null;
+   at: string;
+ }
++/** The stored answer of a point. */
++export interface StoredAnswerView extends AnswerView {
++  /** For `base` of the next save. */
++  version: number;
++  /** The other answer while two people disagree. */
++  rival: AnswerView | null;
++}
++/** An answer that was replaced, was not chosen of two, or was a third beside two. */
++export interface EarlierAnswerView extends AnswerView {
++  why: WhyPast;
++}
+ export type PhotoView = {
+   id: string;
+   fileId: string;
+@@ -50,7 +63,7 @@ export type PhotoView = {
+ };
+ export interface ChecklistItemView
+   extends Pick<ChecklistItem, 'key' | 'kind' | 'label' | 'required'> {
+-  answer: AnswerView | null;
++  answer: StoredAnswerView | null;
+   photos: PhotoView[];
+ }
+ export interface ChecklistView {
+@@ -92,18 +105,18 @@ const isId = (id: string | null): id is string => id !== null;
+ 
+ // ---------- one checklist ----------
+ 
+-type AnswerRow = {
+-  itemKey: string;
++type GivenRow = {
+   state: AnswerState | null;
+   value: AnswerValue | null;
+   note: string | null;
+   by: string | null;
+   at: string;
+ };
++type AnswerRow = GivenRow & { itemKey: string; version: number; rival: GivenRow | null };
+ type PhotoRow = PhotoView & { itemKey: string };
+ 
+ const ANSWERS = `select item_key as "itemKey", state, value, note, answered_by::text as by,
+-    ${utc('answered_at')} as at
++    ${utc('answered_at')} as at, version, rival
+   from tenant.checklist_answers
+  where tenant_id = $1::uuid and checklist_id = $2::uuid`;
+ // A photo whose file is gone cannot be shown: it counts as one that failed.
+@@ -116,6 +129,15 @@ const PHOTOS = `select p.id::text as id, p.item_key as "itemKey", p.file_id::tex
+  where p.tenant_id = $1::uuid and p.checklist_id = $2::uuid
+  order by p.position, p.id`;
+ 
++/** An answer with the name of its giver in the place of their id, and nothing else of its row. */
++const shownAnswer = (
++  { state, value, note, by, at }: GivenRow,
++  names: ReadonlyMap<string, string>,
++): AnswerView => ({
++  ...{ state, value, note, at },
++  by: by === null ? null : (names.get(by) ?? null),
++});
++
+ /** The checklist with the rights the person has on it; null as `checklistOf`. */
+ async function viewWithRights(
+   c: ChecklistReader,
+@@ -156,11 +178,12 @@ async function viewWithRights(
+   // It was removed since its rights were asked.
+   if (read === null) return null;
+   const { head, answers, photos } = read;
+-  const names = await c.people([...new Set(answers.map((answer) => answer.by).filter(isId))]);
++  const givers = answers.flatMap(({ by, rival }) => [by, rival?.by ?? null]);
++  const names = await c.people([...new Set(givers.filter(isId))]);
+   const answerOf = new Map(
+-    answers.map(({ itemKey, state, value, note, by, at }): [string, AnswerView] => [
++    answers.map(({ itemKey, version, rival, ...answer }): [string, StoredAnswerView] => [
+       itemKey,
+-      { state, value, note, by: by === null ? null : (names.get(by) ?? null), at },
++      { ...shownAnswer(answer, names), version, rival: rival && shownAnswer(rival, names) },
+     ]),
+   );
+   const photosOf = (item: string): PhotoView[] =>
+@@ -196,16 +219,48 @@ export async function checklistOf(c: ChecklistReader, id: string): Promise<Check
+   return (await viewWithRights(c, id))?.view ?? null;
+ }
+ 
+-/** `checklists.get`: the checklist and what the person may do with it. */
++/** The earlier answers of one point of a checklist the person may read, the newest first. */
++async function earlierAnswers(
++  c: ChecklistReader,
++  { id, doc }: Pick<ChecklistView, 'id' | 'doc'>,
++  itemKey: string,
++): Promise<EarlierAnswerView[]> {
++  if (!doc.sections.some(({ items }) => items.some((item) => item.key === itemKey))) {
++    throw new ValidationError([{ path: 'historyOf', code: 'unknown_item' }]);
++  }
++  const rows = await c.db.read((tx) => historyRows(tx, id, itemKey));
++  const names = await c.people([...new Set(rows.map(({ by }) => by).filter(isId))]);
++  return rows.map(({ why, ...answer }) => ({ ...shownAnswer(answer, names), why }));
++}
++
++export interface OpenedChecklist {
++  checklist: ChecklistView;
++  can: ChecklistCan;
++  blocked: ChecklistBlocked;
++  /** The earlier answers of the point asked for; null when none was. */
++  history: EarlierAnswerView[] | null;
++}
++
++/**
++ * `checklists.get`: the checklist and what the person may do with it; with `historyOf` also the
++ * earlier answers of that point.
++ */
+ export async function openChecklist(
+   c: ChecklistReader,
+   id: string,
+-): Promise<{ checklist: ChecklistView; can: ChecklistCan; blocked: ChecklistBlocked }> {
++  historyOf?: string,
++): Promise<OpenedChecklist> {
+   const found = await viewWithRights(c, id);
+   if (found === null) throw new NotFoundError();
+   const { view, rights } = found;
+   const checklist = { state: view.complete ? 'complete' : 'draft', locked: view.locked } as const;
+-  return { checklist: view, can: canOf({ rights, checklist }), blocked: blockedFor(c.actor) };
++  const history = historyOf === undefined ? null : await earlierAnswers(c, view, historyOf);
++  return {
++    checklist: view,
++    can: canOf({ rights, checklist }),
++    blocked: blockedFor(c.actor),
++    history,
++  };
+ }
+ 
+ // ---------- the checklists of a record ----------
+diff --git a/packages/server/src/checklists/save-link.ts b/packages/server/src/checklists/save-link.ts
+new file mode 100644
+index 0000000000..c74609b239
+--- /dev/null
++++ b/packages/server/src/checklists/save-link.ts
+@@ -0,0 +1,52 @@
++// Saving a checklist through a link (docs/design/part-50.md 5.1 and 6.2; autobuild/SPEC.md Q50.105):
++// the save of `save.ts` with the link in the place of the person. It runs behind the action of a link
++// and imports nothing of `auth/`, `billing/` or `procedures/`.
++import { writeAuditEntry, writeEvent } from '@erp/db';
++import { NotFoundError } from '@erp/records';
++import { checklistRow, storedId } from './access.ts';
++import type { ChecklistChange } from './origins.ts';
++import type { PhotoContext } from './photos.ts';
++import {
++  auditOf,
++  CHECKLIST_SAVED,
++  checkSize,
++  type NotComplete,
++  SAVE,
++  type SaveInput,
++  saveIn,
++} from './save.ts';
++import { CHECKLIST_KIND } from './start.ts';
++
++/**
++ * Saves answers and photos that came through a link, inside the change of the module whose link it
++ * is. The right comes from the link and from no record: the module has asked for it, holds the link,
++ * has claimed the command of the page, and names only the checklist the link is for. Every answer of
++ * one link is that of one giver. Photos are the files of the link (`addPhotos`).
++ *
++ * A locked checklist is answered `locked` and takes nothing. One that is complete is refused with
++ * `complete`, as for a person, so that nobody believes an answer was kept; so is an input that does
++ * not fit. A refusal is thrown and ends the caller's change.
++ */
++export async function saveChecklistAnswers(
++  c: ChecklistChange & PhotoContext,
++  i: SaveInput & { id: string; linkId: string },
++): Promise<{ complete: boolean; reason: NotComplete | 'locked' }> {
++  const { tx, actor } = c;
++  const linkId = storedId(i.linkId);
++  if (linkId === null) throw new TypeError('saveChecklistAnswers: the link has no id');
++  const id = storedId(i.id);
++  const checklist = id === null ? null : await checklistRow(tx, id, true);
++  if (checklist === null) throw new NotFoundError();
++  // Only a complete one is ever locked.
++  if (checklist.locked) return { complete: true, reason: 'locked' };
++  checkSize(i);
++  const saved = await saveIn(c, { checklist, from: { linkId }, save: i });
++  if (saved.changed) {
++    const object = { kind: CHECKLIST_KIND, id: checklist.id };
++    const detail = { ...auditOf(checklist.id, saved), linkId };
++    await writeAuditEntry(tx, { actor, action: SAVE, object, detail });
++    await writeEvent(tx, { topic: CHECKLIST_SAVED, payload: { id: checklist.id } });
++  }
++  const { complete, reason } = saved;
++  return { complete, reason };
++}
+diff --git a/packages/server/src/checklists/save.ts b/packages/server/src/checklists/save.ts
+new file mode 100644
+index 0000000000..be7cc6d52a
+--- /dev/null
++++ b/packages/server/src/checklists/save.ts
+@@ -0,0 +1,491 @@
++// Saving a checklist (docs/design/part-50.md 6.2, points 1 to 7; autobuild/SPEC.md Q50.105, Q50.118).
++//
++// - An answer is saved per point, with `base`, the version of the answer the person saw. Whoever saw
++//   the stored one replaces it. Of two answers of the same person (or the same link) the later one
++//   wins, whatever they saw. Two people who disagree are both kept: the stored answer stays and the
++//   other becomes its `rival`. A third one goes to the history. Nothing is refused, nothing is lost.
++// - `answered_at` comes from a device whose clock may be wrong. It is cut to now and decides between
++//   two answers of the same person only.
++// - A save that changes anything raises `checklists.version` by one, and every answer it stores or
++//   changes takes that number. An answer never counts on from its own row: after a restore no `base`
++//   from before it fits (`packages/server-admin/src/restore/versions.ts`).
++// - Completing is refused with what is missing; what was saved in the same call stays saved.
++// - A command is remembered also when it changed nothing. The same one again writes nothing and is
++//   answered with the state as it is now.
++//
++// Order of locks: the command, the record, the checklist, the files (`access.ts`). Everything is
++// decided under the lock on the checklist. Audit rows, events and refusals hold ids, the keys of
++// points, versions, codes and counts: never an answer or a note.
++import {
++  type Change,
++  claimCommand,
++  commitChange,
++  completeCommand,
++  type Json,
++  type TenantReadTx,
++  type TenantWriteTx,
++  ValidationError,
++  writeEvent,
++} from '@erp/db';
++import {
++  type Answer,
++  CHECKLIST_LIMITS,
++  type ChecklistDoc,
++  type ChecklistPhoto,
++  checkAnswer,
++  incomplete,
++  type Missing,
++} from '@erp/preparation';
++import { unstorableText } from '../storable-text.ts';
++import { accessTo, type ChecklistCaller, type ChecklistRow, holdChecklist } from './access.ts';
++import { type GivenAnswer, keepInHistory, type PastAnswer } from './history.ts';
++import {
++  addPhotos,
++  CHECKLIST_PHOTOS_ADDED,
++  type PhotoContext,
++  type PhotoInput,
++  type PhotosFrom,
++  photosPossible,
++} from './photos.ts';
++import { CHECKLIST_KIND } from './start.ts';
++
++/** The action of the audit row of a save. */
++export const SAVE = 'checklist.save';
++/** The topics; the payload of both is `{ id }`, the checklist's. */
++export const CHECKLIST_SAVED = 'checklist.saved';
++export const CHECKLIST_COMPLETED = 'checklist.completed';
++
++const { saveBytes, saveAnswers, savePhotos } = CHECKLIST_LIMITS;
++
++export interface AnswerInput extends Answer {
++  itemKey: string;
++  /** The version of the answer the person saw; null or 0: they saw none. */
++  base: number | null;
++  /** When they typed it, by the clock of their device. */
++  answeredAt: Date;
++}
++export interface SaveInput {
++  answers: readonly AnswerInput[];
++  photos: readonly PhotoInput[];
++  complete?: boolean;
++}
++/**
++ * `same`: it is the stored answer already; `rival`: it stands beside the answer of somebody else;
++ * `kept_in_history`: it is neither. Of a repeated command the last one means only that: it is not
++ * the stored answer and not the rival now.
++ */
++export type SaveOutcome = 'stored' | 'same' | 'rival' | 'kept_in_history';
++/** `version`: of the stored answer of the point as it is now; 0 while there is none. */
++export type SavedItem = { itemKey: string; version: number; outcome: SaveOutcome };
++export type NotComplete = null | 'missing' | 'two_answers';
++export interface SavedState {
++  /** The checklist's. */
++  version: number;
++  complete: boolean;
++  items: SavedItem[];
++  /** What stands between it and "complete". */
++  missing: Missing[];
++  /** Why it was not completed, when that was asked. */
++  reason: NotComplete;
++}
++
++type Runner = Pick<TenantReadTx, 'tenantId' | 'query'>;
++type SaveContext = PhotoContext & { tx: TenantWriteTx };
++type SavedChecklist = Pick<
++  ChecklistRow,
++  'id' | 'templateVersionId' | 'state' | 'locked' | 'version'
++>;
++
++const refuse = (path: string, code: string): ValidationError =>
++  new ValidationError([{ path, code }]);
++
++// ---------- the input ----------
++
++/** Refuses an input over the limits of one save; the bytes are those of the input as it was read. */
++export function checkSize({ answers, photos }: SaveInput): void {
++  if (answers.length > saveAnswers) throw refuse('answers', 'too_large');
++  if (photos.length > savePhotos) throw refuse('photos', 'too_large');
++  if (Buffer.byteLength(JSON.stringify({ answers, photos })) > saveBytes) {
++    throw refuse('answers', 'too_large');
++  }
++}
++
++/** A note of nothing but spaces says nothing. */
++const noteOf = (note: string | null): string | null =>
++  typeof note === 'string' && note.trim() === '' ? null : note;
++
++/** The answers with their notes as they are stored; every fault of any of them is thrown together. */
++function checkedAnswers(doc: ChecklistDoc, answers: readonly AnswerInput[]): AnswerInput[] {
++  const items = new Map(doc.sections.flatMap((s) => s.items).map((item) => [item.key, item]));
++  const issues: { path: string; code: string }[] = [];
++  const seen = new Set<string>();
++  const checked = answers.map((given, n) => {
++    const at = `answers.${n}`;
++    const answer = { ...given, note: noteOf(given.note) };
++    const item = items.get(given.itemKey);
++    if (item === undefined) {
++      issues.push({ path: `${at}.itemKey`, code: 'unknown_item' });
++      return answer;
++    }
++    if (seen.has(given.itemKey)) issues.push({ path: `${at}.itemKey`, code: 'duplicate_item' });
++    seen.add(given.itemKey);
++    for (const { path, code } of checkAnswer(item, answer)) {
++      issues.push({ path: `${at}.${path}`, code });
++    }
++    for (const member of ['value', 'note'] as const) {
++      const text = answer[member];
++      if (typeof text === 'string' && unstorableText(text)) {
++        issues.push({ path: `${at}.${member}`, code: 'characters' });
++      }
++    }
++    if (Number.isNaN(given.answeredAt.getTime())) {
++      issues.push({ path: `${at}.answeredAt`, code: 'invalid_date' });
++    }
++    return answer;
++  });
++  if (issues.length > 0) throw new ValidationError(issues);
++  return checked;
++}
++
++// ---------- what is stored ----------
++
++type Rival = GivenAnswer & { version: number };
++type StoredAnswer = GivenAnswer & { version: number; rival: Rival | null };
++
++/** The document of the version the checklist was started from. */
++async function docOf(tx: Runner, versionId: string): Promise<ChecklistDoc> {
++  const [row] = await tx.query<{ doc: ChecklistDoc }>(
++    `select doc from tenant.checklist_template_versions
++      where tenant_id = $1::uuid and id = $2::uuid`,
++    [tx.tenantId, versionId],
++  );
++  if (row === undefined) throw new Error('checklist: its version of the template is not there');
++  return row.doc;
++}
++
++/** The answers of the checklist by the key of their point. */
++async function answersOf(tx: Runner, checklistId: string): Promise<Map<string, StoredAnswer>> {
++  const rows = await tx.query<StoredAnswer & { itemKey: string }>(
++    `select item_key as "itemKey", state, value, note, answered_by::text as "by",
++            link_id::text as "linkId", version, rival,
++            to_char(answered_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "at"
++       from tenant.checklist_answers where tenant_id = $1::uuid and checklist_id = $2::uuid`,
++    [tx.tenantId, checklistId],
++  );
++  return new Map(rows.map(({ itemKey, ...answer }) => [itemKey, answer]));
++}
++
++/** What still stands between the checklist and "complete", by its rows as they are now. */
++export const openPoints = async (
++  c: PhotoContext & { tx: Runner },
++  checklist: Pick<ChecklistRow, 'id' | 'templateVersionId'>,
++): Promise<Missing[]> => openIn(c, checklist.id, await docOf(c.tx, checklist.templateVersionId));
++
++async function openIn(
++  c: PhotoContext & { tx: Runner },
++  checklistId: string,
++  doc: ChecklistDoc,
++): Promise<Missing[]> {
++  const { tx } = c;
++  const answers = await answersOf(tx, checklistId);
++  // A photo whose file is gone counts as one that failed, as everywhere.
++  const photos = await tx.query<Pick<ChecklistPhoto, keyof ChecklistPhoto>>(
++    `select p.item_key as "itemKey", p.set_aside_reason as "setAside",
++            coalesce(f.status, 'failed') as scan
++       from tenant.checklist_photos p
++       left join tenant.file_objects f on f.tenant_id = p.tenant_id and f.id = p.file_id
++      where p.tenant_id = $1::uuid and p.checklist_id = $2::uuid`,
++    [tx.tenantId, checklistId],
++  );
++  const given = [...answers].map(([itemKey, { state, value, note, rival }]) => ({
++    ...{ itemKey, state, value, note },
++    rival: rival !== null,
++  }));
++  return incomplete(doc, given, photos, { photosPossible: photosPossible(c) });
++}
++
++const notCompleteFor = (missing: readonly Missing[]): NotComplete => {
++  if (missing.length === 0) return null;
++  return missing.every((one) => one.missing === 'two_answers') ? 'two_answers' : 'missing';
++};
++
++/** Now by the database, asked while the checklist is held: of two saves the second is never earlier. */
++async function nowOf(tx: Runner): Promise<number> {
++  const [row] = await tx.query<{ at: string }>(
++    `select to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "at"`,
++  );
++  return Date.parse(String(row?.at));
++}
++
++// ---------- the rules for one answer ----------
++
++const sameAnswer = (a: Answer, b: Answer): boolean =>
++  a.state === b.state && a.value === b.value && a.note === b.note;
++const isEmpty = (a: Answer): boolean => a.state === null && a.value === null && a.note === null;
++/** The same person or the same link. Who is neither (an API key) is nobody's equal. */
++const sameGiver = (a: GivenAnswer, b: GivenAnswer): boolean =>
++  a.by !== null ? a.by === b.by : a.linkId !== null && a.linkId === b.linkId;
++
++interface Ruling {
++  outcome: SaveOutcome;
++  /** The row of the point as it will be; absent: it stays as it is. */
++  next?: StoredAnswer;
++  past?: Omit<PastAnswer, 'itemKey'>[];
++}
++
++/** Points 2 to 5 of 6.2 for one answer; `version` is the number this save has if it changes anything. */
++function judge(
++  stored: StoredAnswer | undefined,
++  given: GivenAnswer,
++  base: number | null,
++  version: number,
++): Ruling {
++  if (stored === undefined) {
++    if (isEmpty(given)) return { outcome: 'same' };
++    return { outcome: 'stored', next: { ...given, version, rival: null } };
++  }
++  const { rival, ...present } = stored;
++  const ownRival = rival !== null && sameGiver(rival, given);
++  if (sameAnswer(stored, given)) {
++    // Whoever disagreed says the same by now: their other answer is an earlier one of theirs.
++    if (!ownRival || given.at < rival.at) return { outcome: 'same' };
++    return {
++      outcome: 'stored',
++      next: { ...present, version, rival: null },
++      past: [{ ...rival, why: 'replaced' }],
++    };
++  }
++
++  const seen = base === stored.version;
++  if (seen || sameGiver(stored, given)) {
++    if (!seen && given.at < stored.at) {
++      return { outcome: 'kept_in_history', past: [{ ...given, version, why: 'replaced' }] };
++    }
++    // Nobody disagrees with themself, and two answers that say the same are one.
++    const settled = rival !== null && (ownRival || sameAnswer(rival, given));
++    return {
++      outcome: 'stored',
++      next: { ...given, version, rival: settled ? null : rival },
++      past: [
++        { ...present, why: 'replaced' },
++        ...(settled ? [{ ...rival, why: 'replaced' as const }] : []),
++      ],
++    };
++  }
++
++  const beside: StoredAnswer = { ...present, version, rival: { ...given, version } };
++  if (rival === null) return { outcome: 'rival', next: beside };
++  if (sameAnswer(rival, given)) return { outcome: 'rival' };
++  if (!ownRival) {
++    return { outcome: 'kept_in_history', past: [{ ...given, version, why: 'third' }] };
++  }
++  if (given.at < rival.at) {
++    return { outcome: 'kept_in_history', past: [{ ...given, version, why: 'replaced' }] };
++  }
++  return { outcome: 'rival', next: beside, past: [{ ...rival, why: 'replaced' }] };
++}
++
++// ---------- writing ----------
++
++const WRITE = `insert into tenant.checklist_answers
++    (tenant_id, checklist_id, item_key, state, value, note, answered_by, link_id, answered_at,
++     rival, version)
++  select $1::uuid, $2::uuid, n."itemKey", n.state, n.value, n.note, n."by", n."linkId", n."at",
++         n.rival, n.version
++    from jsonb_to_recordset($3::jsonb)
++           as n("itemKey" text, state text, value jsonb, note text, "by" uuid, "linkId" uuid,
++                "at" timestamptz, rival jsonb, version int)
++  on conflict (tenant_id, checklist_id, item_key) do update
++    set state = excluded.state, value = excluded.value, note = excluded.note,
++        answered_by = excluded.answered_by, link_id = excluded.link_id,
++        answered_at = excluded.answered_at, rival = excluded.rival, version = excluded.version`;
++
++async function raise(
++  tx: TenantWriteTx,
++  checklistId: string,
++  completed: { by: string | null } | null,
++): Promise<number> {
++  const [row] = await tx.query<{ version: number }>(
++    `update tenant.checklists
++        set version = version + 1,
++            state = case when $3::boolean then 'complete' else state end,
++            completed_by = case when $3::boolean then $4::uuid else completed_by end,
++            completed_at = case when $3::boolean then now() else completed_at end
++      where tenant_id = $1::uuid and id = $2::uuid returning version`,
++    [tx.tenantId, checklistId, completed !== null, completed?.by ?? null],
++  );
++  if (row === undefined) throw new Error('checklist: the row that is held is not there');
++  return Number(row.version);
++}
++
++/**
++ * Makes a checklist complete, raises its version and writes the event. The caller holds its row and
++ * has asked `openPoints` under that lock; `by` is null for a link.
++ */
++export async function completeChecklist(
++  tx: TenantWriteTx,
++  { id, by }: { id: string; by: string | null },
++): Promise<number> {
++  const version = await raise(tx, id, { by });
++  await writeEvent(tx, { topic: CHECKLIST_COMPLETED, payload: { id } });
++  return version;
++}
++
++/** What a save did, for the audit row of its caller. */
++export interface Saved extends SavedState {
++  /** Something was written. */
++  changed: boolean;
++  photosAdded: number;
++}
++
++/**
++ * The save itself, in the caller's change, after it asked for the right to fill in and while it
++ * holds the row of the checklist. A refusal is thrown and ends the change. The caller writes the
++ * audit row and the event of the save.
++ */
++export async function saveIn(
++  c: SaveContext,
++  i: { checklist: SavedChecklist; from: PhotosFrom; save: SaveInput },
++): Promise<Saved> {
++  const { tx } = c;
++  const { checklist, from, save } = i;
++  const { id } = checklist;
++  if (checklist.locked) throw refuse('id', 'locked');
++  if (checklist.state === 'complete') throw refuse('id', 'complete');
++
++  const doc = await docOf(tx, checklist.templateVersionId);
++  const answers = checkedAnswers(doc, save.answers);
++  const added = await addPhotos(c, { checklist, photos: save.photos, from });
++  const stored = await answersOf(tx, id);
++  const now = await nowOf(tx);
++  const next = Number(checklist.version) + 1;
++  const by = 'userId' in from ? from.userId : null;
++  const linkId = 'linkId' in from ? from.linkId : null;
++
++  const items: SavedItem[] = [];
++  const rows: (StoredAnswer & { itemKey: string })[] = [];
++  const past: PastAnswer[] = [];
++  for (const { itemKey, base, state, value, note, answeredAt } of answers) {
++    // Neither later than now nor before 1970, which some clocks and no database would write.
++    const at = new Date(Math.max(0, Math.min(answeredAt.getTime(), now))).toISOString();
++    const before = stored.get(itemKey);
++    const ruling = judge(before, { state, value, note, by, linkId, at }, base, next);
++    if (ruling.next !== undefined) rows.push({ itemKey, ...ruling.next });
++    for (const answer of ruling.past ?? []) past.push({ itemKey, ...answer });
++    const { version } = ruling.next ?? before ?? { version: 0 };
++    items.push({ itemKey, version, outcome: ruling.outcome });
++  }
++  if (rows.length > 0) await tx.query(WRITE, [tx.tenantId, id, JSON.stringify(rows)]);
++  await keepInHistory(tx, id, past);
++  if (added.length > 0) await writeEvent(tx, { topic: CHECKLIST_PHOTOS_ADDED, payload: { id } });
++
++  const missing = await openIn(c, id, doc);
++  const complete = save.complete === true && missing.length === 0;
++  const changed = rows.length > 0 || past.length > 0 || added.length > 0;
++  // One raise for the whole save, to the number its answers have.
++  let version = Number(checklist.version);
++  if (complete) version = await completeChecklist(tx, { id, by });
++  else if (changed) version = await raise(tx, id, null);
++  return {
++    ...{ version, complete, items, missing },
++    reason: save.complete === true ? notCompleteFor(missing) : null,
++    ...{ changed: changed || complete, photosAdded: added.length },
++  };
++}
++
++/** The audit row of a save: ids, the keys of points, versions and counts. */
++export const auditOf = (
++  checklistId: string,
++  { items, version, complete, photosAdded }: Saved,
++): { [key: string]: Json } => ({
++  ...{ checklistId, version, completed: complete, photos: photosAdded },
++  items: items.map(({ itemKey, version: number, outcome }) => ({
++    ...{ itemKey, version: number, outcome },
++  })),
++});
++
++// ---------- the procedure ----------
++
++export type SaveAnswer = SavedState & { repeated: boolean };
++
++/** The state as it is now, for a command that was carried out before. */
++async function stateNow(
++  c: SaveContext,
++  checklist: SavedChecklist,
++  { answers, complete }: SaveInput,
++): Promise<SaveAnswer> {
++  const stored = await answersOf(c.tx, checklist.id);
++  const isComplete = checklist.state === 'complete';
++  const missing = isComplete ? [] : await openPoints(c, checklist);
++  return {
++    version: Number(checklist.version),
++    complete: isComplete,
++    items: answers.map(({ itemKey, state, value, note }): SavedItem => {
++      const given: Answer = { state, value, note: noteOf(note) };
++      const now = stored.get(itemKey);
++      if (now === undefined) {
++        return { itemKey, version: 0, outcome: isEmpty(given) ? 'same' : 'kept_in_history' };
++      }
++      const { version, rival } = now;
++      if (sameAnswer(now, given)) return { itemKey, version, outcome: 'same' };
++      const beside = rival !== null && sameAnswer(rival, given);
++      return { itemKey, version, outcome: beside ? 'rival' : 'kept_in_history' };
++    }),
++    missing,
++    reason: complete === true ? notCompleteFor(missing) : null,
++    repeated: true,
++  };
++}
++
++/** Ends a change that has nothing to write: the transaction rolls back and the state is answered. */
++class SavedBefore extends Error {
++  constructor(readonly answer: SaveAnswer) {
++    super('the save was carried out before');
++    this.name = 'SavedBefore';
++  }
++}
++
++/**
++ * `checklists.save`: one save in a change of its own, once per command. Who may not read the
++ * checklist gets `NotFoundError`, who may only read it `ForbiddenError`. A repeated command asks for
++ * read alone: it tells what `.get` tells, also to who may not fill in any more.
++ */
++export async function saveChecklist(
++  c: ChecklistCaller & PhotoContext,
++  i: SaveInput & { commandId: string; id: string },
++): Promise<SaveAnswer> {
++  const { id } = (await accessTo(c, i.id)).checklist;
++  checkSize(i);
++  const { actor, access, features } = c;
++  const { commandId } = i;
++  const object = { kind: CHECKLIST_KIND, id };
++  let carriedOut = false;
++  const change: Change<Saved> = {
++    ...{ actor, action: SAVE, object },
++    // The right is asked in `apply`, with the rows it hangs on held.
++    authorize: async () => {},
++    validate: async (tx) => {
++      carriedOut = (await claimCommand(tx, { commandId, actor, action: SAVE, object })).replay;
++    },
++    apply: async (tx) => {
++      const person = { actor, access };
++      const held = await holdChecklist(tx, person, id, carriedOut ? 'read' : 'fill');
++      const own = { tx, features };
++      if (carriedOut) throw new SavedBefore(await stateNow(own, held, i));
++      const from = { userId: actor.userId };
++      const saved = await saveIn(own, { checklist: held, from, save: i });
++      const { version } = saved;
++      await completeCommand(tx, commandId, { typeId: held.through.typeId, id, version });
++      return saved;
++    },
++    audit: (saved) => auditOf(id, saved),
++    events: () => [{ topic: CHECKLIST_SAVED, payload: { id } }],
++  };
++  try {
++    const { version, complete, items, missing, reason } = await commitChange(c.db, change);
++    return { version, complete, items, missing, reason, repeated: false };
++  } catch (error) {
++    if (error instanceof SavedBefore) return error.answer;
++    throw error;
++  }
++}
+diff --git a/packages/server/src/procedures/checklists.ts b/packages/server/src/procedures/checklists.ts
+index 06b1f11086..249ebb58fa 100644
+--- a/packages/server/src/procedures/checklists.ts
++++ b/packages/server/src/procedures/checklists.ts
+@@ -3,7 +3,7 @@
+ // every change of a template, the grant `customize` (else FORBIDDEN) before a handler runs. The
+ // handlers are thin: `../checklists/` works in the caller's workspace only, so an id of another one
+ // is NOT_FOUND. Each change answers the template as it is afterwards, a repeated command the
+-// template as it is now. Who may read, change and start a checklist is judged in
++// template as it is now. Who may read, change, fill in and start a checklist is judged in
+ // `../checklists/access.ts` with the caller's own record store.
+ import type { Json } from '@erp/config';
+ import type { ChecklistDoc } from '@erp/preparation';
+@@ -18,6 +18,7 @@ import {
+   photoLinks,
+   publishTemplate,
+   readTemplate,
++  saveChecklist,
+   saveTemplate,
+   setPhotoAside,
+   startOnRecord,
+@@ -72,7 +73,8 @@ export const checklists = {
+ 
+   get: impl.checklists.get.handler(({ input, context, errors }) =>
+     mapped(errors, async () => {
+-      const { checklist, ...rest } = await openChecklist(readerOf(context), input.id);
++      const { id, historyOf } = input;
++      const { checklist, ...rest } = await openChecklist(readerOf(context), id, historyOf);
+       const doc = checklist.doc as unknown as Record<string, Json>;
+       return { checklist: { ...checklist, doc }, ...rest };
+     }),
+@@ -82,6 +84,20 @@ export const checklists = {
+     mapped(errors, () => startOnRecord(readerOf(context), input)),
+   ),
+ 
++  save: impl.checklists.save.handler(({ input, context, errors }) =>
++    mapped(errors, () => {
++      const answers = input.answers.map(({ answeredAt, ...answer }) => ({
++        ...answer,
++        answeredAt: new Date(answeredAt),
++      }));
++      const photos = input.photos.map(({ takenAt, ...photo }) => ({
++        ...photo,
++        takenAt: takenAt === null ? null : new Date(takenAt),
++      }));
++      return saveChecklist(readerOf(context), { ...input, answers, photos });
++    }),
++  ),
++
+   photoLinks: impl.checklists.photoLinks.handler(({ input, context, errors }) =>
+     mapped(errors, async () => ({ photos: await photoLinks(readerOf(context), input) })),
+   ),
+diff --git a/packages/server/test/checklists/can.test.ts b/packages/server/test/checklists/can.test.ts
+index b63afd7dd5..62004a8a6c 100644
+--- a/packages/server/test/checklists/can.test.ts
++++ b/packages/server/test/checklists/can.test.ts
+@@ -348,9 +348,18 @@ describe('`can`', () => {
+     const setAside = await as.call('checklists.setPhotoAside', {
+       ...{ commandId: newId(), id, photoId: photo.id, reason: 'Blurred' },
+     });
++    const saved = await as.call('checklists.save', {
++      ...{ commandId: newId(), id, photos: [] },
++      answers: [
++        {
++          ...{ itemKey: 'damage', base: null, state: 'ok', value: null, note: null },
++          answeredAt: '2026-05-06T07:08:09.123Z',
++        },
++      ],
++    });
+     if (right === 'none') {
+-      expect([got, listed, begun, setAside].map(({ status }) => status)).toEqual([
+-        ...[404, 404, 404, 404],
++      expect([got, listed, begun, setAside, saved].map(({ status }) => status)).toEqual([
++        ...[404, 404, 404, 404, 404],
+       ]);
+       return;
+     }
+@@ -365,12 +374,10 @@ describe('`can`', () => {
+     expect(list.can.start).toBe(can.start);
+ 
+     expect(begun.status).toBe(can.start ? 200 : 403);
+-    // Who may change it is told `locked`; who may only read it is refused whatever its state.
++    // Who may change it is told `locked` or `complete`; who may only read it is refused whatever its state.
+     const refused = right === 'read' ? 403 : 422;
+     expect(setAside.status).toBe(can.setPhotoAside ? 200 : refused);
+-    // `.save` comes with TPREP1S05; until then the right it asks for stands here.
+-    const mayFill = (await outcomeOf(hold(who, id, 'fill'))) === 'ok';
+-    expect(can.fill).toBe(mayFill && state === 'draft');
++    expect(saved.status).toBe(can.fill ? 200 : refused);
+     const allowed = {
+       draft: ['fill', 'setPhotoAside', 'start'],
+       complete: ['setPhotoAside', 'start'],
+diff --git a/packages/server/test/checklists/read.test.ts b/packages/server/test/checklists/read.test.ts
+index d46f0304a4..d8c0b3321a 100644
+--- a/packages/server/test/checklists/read.test.ts
++++ b/packages/server/test/checklists/read.test.ts
+@@ -203,15 +203,16 @@ describe('what is answered', () => {
+     expect(view?.sections).toHaveLength(1);
+     expect(section).toMatchObject({ key: 'all', label: { en: 'All' } });
+     const taken = { takenAt: null, addedAt: at };
++    const plain = { version: 2, rival: null };
+     expect(section?.items).toEqual([
+       {
+         ...{ key: 'damage', kind: 'check', label: { en: 'No damage' }, required: true },
+-        answer: { state: 'ok', value: null, note: null, by: nameOf('seller'), at },
++        answer: { state: 'ok', value: null, note: null, by: nameOf('seller'), at, ...plain },
+         photos: [],
+       },
+       {
+         ...{ key: 'fuel', kind: 'choice', label: { en: 'fuel' }, required: true },
+-        answer: { state: null, value: 'full', note: null, by: null, at },
++        answer: { state: null, value: 'full', note: null, by: null, at, ...plain },
+         photos: [],
+       },
+       {
+@@ -224,7 +225,7 @@ describe('what is answered', () => {
+       },
+       {
+         ...{ key: 'keys', kind: 'check', label: { en: 'Both keys' }, required: true },
+-        answer: { state: 'remark', value: null, note: 'One only', by: null, at },
++        answer: { state: 'remark', value: null, note: 'One only', by: null, at, ...plain },
+         photos: [],
+       },
+     ]);
+diff --git a/packages/server/test/checklists/save-link.test.ts b/packages/server/test/checklists/save-link.test.ts
+new file mode 100644
+index 0000000000..c664512670
+--- /dev/null
++++ b/packages/server/test/checklists/save-link.test.ts
+@@ -0,0 +1,163 @@
++// Saving a checklist through a link (step TPREP1S05; docs/design/part-50.md 5.1 and 6.2;
++// autobuild/SPEC.md Q50.105): each point of the design with links in the place of people, a link
++// beside people, what is answered, and what the function brings into the portal.
++import { fileURLToPath } from 'node:url';
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import { NotFoundError } from '@erp/records';
++import { build } from 'esbuild';
++import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { LINK_FILE_HOLDER } from '../../src/checklists/index.ts';
++import { registerFileHolder } from '../../src/files/take.ts';
++import { useLocalStore } from '../files/support.ts';
++import {
++  at,
++  damageOf,
++  type Giver,
++  issuesOf,
++  linkOf,
++  personOf,
++  pointsFor,
++  rowsOf,
++  type SaveOffice,
++  saveByLink,
++  saveOffice,
++  says,
++  trailOf,
++  trailText,
++  upload,
++} from './save-support.ts';
++import { putInState } from './support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  await closeConnections();
++  vi.resetModules();
++});
++
++let office: SaveOffice;
++let links: Giver[];
++let mixed: Giver[];
++/** The files each link has, as TPREP4 will keep them. */
++const ofLink = new Map<string, string[]>();
++let unregister = () => {};
++beforeAll(async () => {
++  office = await saveOffice();
++  links = [linkOf(office), linkOf(office), linkOf(office)];
++  mixed = [linkOf(office), personOf(office, 'owner'), personOf(office, 'viewer')];
++  unregister = registerFileHolder(LINK_FILE_HOLDER, {
++    giveUp: async (_tx, { id, fileIds }) =>
++      fileIds.filter((fileId) => ofLink.get(id)?.includes(fileId)),
++  });
++}, 60_000);
++afterAll(() => unregister());
++afterEach(() => {
++  vi.unstubAllEnvs();
++});
++
++describe('each point of the design, for links', () => {
++  pointsFor(
++    () => office,
++    () => links,
++  );
++});
++describe('each point of the design, for a link beside two people', () => {
++  pointsFor(
++    () => office,
++    () => mixed,
++  );
++});
++
++describe('a save through a link', () => {
++  it('1: answers `locked` and takes nothing; a complete one is refused', async () => {
++    const linkId = newId();
++    const id = await office.begin();
++    await putInState(office.tenantId, id, 'complete');
++    const answers = [says('A')];
++    expect(await issuesOf(saveByLink(office, linkId, id, { answers }))).toEqual([
++      { path: 'id', code: 'complete' },
++    ]);
++    await putInState(office.tenantId, id, 'locked');
++    const before = await rowsOf(office.tenantId, id);
++    for (const save of [{ answers }, { answers: [says('A', { itemKey: 'no_such' })] }]) {
++      expect(await saveByLink(office, linkId, id, save)).toEqual({
++        ...{ complete: true, reason: 'locked' },
++      });
++    }
++    expect(await rowsOf(office.tenantId, id)).toEqual(before);
++    expect(await trailOf(office.tenantId, id)).toEqual({ audit: [], events: [] });
++  });
++
++  it('6: adds the photos of the link, each once', async () => {
++    useLocalStore();
++    const linkId = newId();
++    const id = await office.begin();
++    const fileId = await upload(office.tenantId, null);
++    ofLink.set(linkId, [fileId]);
++    const photos = [{ id: newId(), itemKey: 'damage', fileId, takenAt: at(1) }];
++    for (let n = 0; n < 2; n += 1) await saveByLink(office, linkId, id, { photos });
++    expect((await rowsOf(office.tenantId, id)).version).toBe(2);
++    expect((await trailOf(office.tenantId, id)).audit).toMatchObject([{ detail: { photos: 1 } }]);
++    // A file of another link is none.
++    const others = [{ id: newId(), itemKey: 'keys', fileId, takenAt: null }];
++    await issuesOf(saveByLink(office, newId(), id, { photos: others }));
++    expect((await rowsOf(office.tenantId, id)).version).toBe(2);
++  });
++
++  it('is the work of the link: completed by nobody, with its id in the audit row and no answer', async () => {
++    const linkId = newId();
++    const id = await office.begin();
++    const answers = [says('hedgehog'), says(null, { itemKey: 'keys' })];
++    expect(await saveByLink(office, linkId, id, { answers, complete: true })).toEqual({
++      ...{ complete: true, reason: null },
++    });
++    const { state, by, answers: now } = await rowsOf(office.tenantId, id);
++    expect({ state, by }).toEqual({ state: 'complete', by: null });
++    expect(now[0]).toMatchObject({ by: null, linkId });
++    const { audit, events } = await trailOf(office.tenantId, id);
++    expect(audit).toMatchObject([{ detail: { checklistId: id, linkId, completed: true } }]);
++    expect(events.map(({ topic }) => topic).sort()).toEqual([
++      ...['checklist.completed', 'checklist.saved'],
++    ]);
++    expect(await trailText(office.tenantId)).not.toContain('hedgehog');
++  });
++
++  it('writes nothing at all when it changes nothing', async () => {
++    const linkId = newId();
++    const id = await office.begin();
++    await saveByLink(office, linkId, id, { answers: [says('A')] });
++    const before = [await rowsOf(office.tenantId, id), await trailOf(office.tenantId, id)];
++    await saveByLink(office, linkId, id, { answers: [says('A')] });
++    expect([await rowsOf(office.tenantId, id), await trailOf(office.tenantId, id)]).toEqual(before);
++    expect(await damageOf(office.tenantId, id)).toMatchObject({ stored: ['A', linkId] });
++  });
++
++  it('knows only a checklist that is there', async () => {
++    for (const id of [newId(), 'x']) {
++      await expect(saveByLink(office, newId(), id, {})).rejects.toThrow(NotFoundError);
++    }
++    await expect(saveByLink(office, 'x', await office.begin(), {})).rejects.toThrow(TypeError);
++  });
++
++  it('bundles without better-auth, auth/, billing/ or procedures/', async () => {
++    const entry = '../../src/checklists/save-link.ts';
++    const result = await build({
++      entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
++      bundle: true,
++      write: false,
++      metafile: true,
++      outdir: 'out',
++      platform: 'node',
++      format: 'esm',
++      packages: 'bundle',
++      logLevel: 'silent',
++    });
++    const inputs = Object.keys(result.metafile.inputs).map((f) => f.replaceAll('\\', '/'));
++    expect(inputs.some((f) => f.endsWith('/checklists/save.ts'))).toBe(true);
++    const offending = inputs.filter(
++      (f) => /better-auth/.test(f) || /packages\/server\/src\/(auth|billing|procedures)\//.test(f),
++    );
++    expect(offending).toEqual([]);
++  }, 60_000);
++});
+diff --git a/packages/server/test/checklists/save-support.ts b/packages/server/test/checklists/save-support.ts
+new file mode 100644
+index 0000000000..1757c10e02
+--- /dev/null
++++ b/packages/server/test/checklists/save-support.ts
+@@ -0,0 +1,385 @@
++// Test support of saving a checklist (step TPREP1S05): an office with a template to answer, who gives
++// answers (a person or a link), what the tables hold afterwards, and points 2 to 5 and 7 of
++// docs/design/part-50.md 6.2 as cases that hold for whoever gives the answers.
++import { AUDIT_LOG_SOURCE, OUTBOX_SOURCE, ValidationError } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { expect, it } from 'vitest';
++import {
++  type AnswerInput,
++  type ChecklistReader,
++  type SaveAnswer,
++  type SaveInput,
++  saveChecklist,
++  saveChecklistAnswers,
++} from '../../src/checklists/index.ts';
++import {
++  CHECKLISTS_FEATURE,
++  callerOf,
++  choice,
++  docOf,
++  giveTo,
++  inChange,
++  newCar,
++  point,
++  publishedTemplate,
++  type RecordOffice,
++  recordOffice,
++  started,
++  stored,
++} from './support.ts';
++
++export const FEATURES = [CHECKLISTS_FEATURE, 'files.attachments'];
++
++/** `damage` and `keys` must be answered; `fuel` and `remarks` may be. */
++const DOC = docOf(
++  point('damage'),
++  point('keys'),
++  { ...choice('fuel', { full: 'Full', empty: 'Empty' }), required: false },
++  point('remarks', 'Anything else', { kind: 'text', required: false }),
++);
++
++/** `owner` and `seller` may change the car; `viewer` reads it and was given every checklist here. */
++export const PEOPLE = ['owner', 'seller', 'viewer'] as const;
++export type Person = (typeof PEOPLE)[number];
++export interface SaveOffice extends RecordOffice {
++  callers: Record<Person, ChecklistReader>;
++  /** A new checklist on a new car; its version is 1. */
++  begin(): Promise<string>;
++}
++export async function saveOffice(): Promise<SaveOffice> {
++  const office = await recordOffice();
++  const callers = {} as Record<Person, ChecklistReader>;
++  for (const who of PEOPLE) callers[who] = await callerOf(office, who);
++  const templateId = await publishedTemplate(office, { doc: DOC });
++  return {
++    ...office,
++    callers,
++    begin: async () => {
++      const id = await started(callers.owner, { templateId }, await newCar(callers.owner));
++      await giveTo(office.tenantId, id, office.users.viewer);
++      return id;
++    },
++  };
++}
++
++/** The time a device gives: `minute` past seven on a day long ago. */
++export const at = (minute: number) => new Date(Date.UTC(2026, 4, 6, 7, minute));
++/** An answer to `damage`, told apart by its note. */
++export const says = (note: string | null, more: Partial<AnswerInput> = {}): AnswerInput => ({
++  ...{ itemKey: 'damage', base: null, state: 'ok', value: null, note },
++  answeredAt: at(1),
++  ...more,
++});
++
++export const saveAs = (
++  office: SaveOffice,
++  who: Person,
++  id: string,
++  save: Partial<SaveInput>,
++  commandId = newId(),
++): Promise<SaveAnswer> =>
++  saveChecklist(
++    { ...office.callers[who], features: FEATURES },
++    { answers: [], photos: [], ...save, commandId, id },
++  );
++export const saveByLink = (
++  office: SaveOffice,
++  linkId: string,
++  id: string,
++  save: Partial<SaveInput>,
++) =>
++  inChange(office.callers.owner, (change) =>
++    saveChecklistAnswers(
++      { ...change, features: FEATURES },
++      { answers: [], photos: [], ...save, id, linkId },
++    ),
++  );
++
++/** Who gives answers: a person or a link, by the id its answers carry. */
++export interface Giver {
++  id: string;
++  save(
++    checklistId: string,
++    save: Partial<SaveInput>,
++  ): Promise<{ complete: boolean; reason: string | null }>;
++}
++export const personOf = (office: SaveOffice, who: Person): Giver => ({
++  id: office.users[who],
++  save: (id, save) => saveAs(office, who, id, save),
++});
++export const linkOf = (office: SaveOffice, linkId = newId()): Giver => ({
++  id: linkId,
++  save: (id, save) => saveByLink(office, linkId, id, save),
++});
++
++// ---------- what is stored ----------
++
++type AnswerNow = {
++  itemKey: string;
++  note: string | null;
++  by: string | null;
++  linkId: string | null;
++  at: string;
++  version: number;
++  rival: { note: string | null; by: string | null; linkId: string | null; at: string } | null;
++};
++type PastRow = {
++  note: string | null;
++  giver: string | null;
++  version: number;
++  why: string;
++  at: string;
++};
++const iso = (column: string) =>
++  `to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
++
++/** The checklist, its answers by point and its history in the order of the notes. */
++export async function rowsOf(tenantId: string, id: string) {
++  const [checklist] = await stored<{ version: number; state: string; by: string | null }>(
++    tenantId,
++    `select version, state, completed_by::text as "by" from tenant.checklists
++      where tenant_id = $1::uuid and id = $2::uuid`,
++    [id],
++  );
++  const answers = await stored<AnswerNow>(
++    tenantId,
++    `select item_key as "itemKey", note, answered_by::text as "by", link_id::text as "linkId",
++            ${iso('answered_at')} as "at", version, rival
++       from tenant.checklist_answers where tenant_id = $1::uuid and checklist_id = $2::uuid
++      order by item_key`,
++    [id],
++  );
++  const past = await stored<PastRow>(
++    tenantId,
++    `select note, coalesce(answered_by, link_id)::text as giver, answer_version as version, why,
++            ${iso('answered_at')} as "at"
++       from tenant.checklist_answer_history
++      where tenant_id = $1::uuid and checklist_id = $2::uuid order by note, answer_version`,
++    [id],
++  );
++  if (checklist === undefined) throw new Error('no such checklist');
++  return { ...checklist, answers, past };
++}
++
++/** The answer to `damage` in short: what is stored, what stands beside it, what is past. */
++export async function damageOf(tenantId: string, id: string) {
++  const { version, answers, past } = await rowsOf(tenantId, id);
++  const now = answers.find(({ itemKey }) => itemKey === 'damage');
++  const short = (one: Pick<AnswerNow, 'note' | 'by' | 'linkId'> | null | undefined) =>
++    one ? [one.note, one.by ?? one.linkId] : null;
++  return {
++    checklist: version,
++    version: now?.version ?? 0,
++    stored: short(now),
++    rival: short(now?.rival),
++    past: past.map(({ note, giver, why }) => [note, giver, why]),
++  };
++}
++
++/** The audit rows and events about a checklist, the oldest first. */
++export const trailOf = async (tenantId: string, id: string) => ({
++  audit: await stored<{ action: string; detail: Record<string, unknown> }>(
++    tenantId,
++    `select action, detail from ${AUDIT_LOG_SOURCE} a
++      where tenant_id = $1::uuid and action = 'checklist.save'
++        and detail ->> 'checklistId' = $2::text order by id`,
++    [id],
++  ),
++  events: await stored<{ topic: string; payload: unknown }>(
++    tenantId,
++    `select topic, payload from ${OUTBOX_SOURCE} o
++      where tenant_id = $1::uuid and payload ->> 'id' = $2::text
++        and topic in ('checklist.saved', 'checklist.completed', 'checklist.photos.added')
++      order by id`,
++    [id],
++  ),
++});
++/** Every audit row and event of the workspace as one text. */
++export async function trailText(tenantId: string): Promise<string> {
++  const rows = await stored<{ row: string }>(
++    tenantId,
++    `select to_jsonb(a)::text as row from ${AUDIT_LOG_SOURCE} a where tenant_id = $1::uuid
++     union all
++     select to_jsonb(o)::text from ${OUTBOX_SOURCE} o where tenant_id = $1::uuid`,
++  );
++  return rows.map(({ row }) => row).join('\n');
++}
++
++export const refusalOf = async (run: Promise<unknown>): Promise<ValidationError> => {
++  const error = await run.then(
++    () => null,
++    (thrown: unknown) => thrown,
++  );
++  if (!(error instanceof ValidationError)) throw new Error(`no refusal: ${String(error)}`);
++  return error;
++};
++export const issuesOf = async (run: Promise<unknown>) =>
++  (await refusalOf(run)).issues.map(({ path, code }) => ({ path, code }));
++
++/** A file that was uploaded and checked; without `by` nobody uploaded it, as one of a link. */
++export async function upload(tenantId: string, by: string | null): Promise<string> {
++  const id = newId();
++  await stored(
++    tenantId,
++    `insert into tenant.file_objects
++       (tenant_id, id, kind, name, content_type, size, status, uploaded_by, attached_at)
++     values ($1::uuid, $2::uuid, 'attachment', 'IMG 1.jpg', 'image/jpeg', 10, 'clean', $3::uuid,
++             case when $3::uuid is null then now() end)`,
++    [id, by],
++  );
++  return id;
++}
++
++// ---------- the points of 6.2 for whoever answers ----------
++
++const ORDERS = ['012', '021', '102', '120', '201', '210'];
++
++/** `givers`: three who are not the same; read when a case runs. */
++export function pointsFor(office: () => SaveOffice, givers: () => readonly Giver[]): void {
++  const three = () => givers() as readonly [Giver, Giver, Giver];
++  const damage = (id: string) => damageOf(office().tenantId, id);
++
++  it('2: who saw the stored answer replaces it, whoever gave it', async () => {
++    const [a, b] = three();
++    const id = await office().begin();
++    await a.save(id, { answers: [says('A')] });
++    expect(await damage(id)).toEqual({
++      ...{ checklist: 2, version: 2, stored: ['A', a.id], rival: null, past: [] },
++    });
++    // The clock of the device decides nothing between two of them.
++    await b.save(id, { answers: [says('B', { base: 2, answeredAt: at(0) })] });
++    expect(await damage(id)).toEqual({
++      ...{ checklist: 3, version: 3, stored: ['B', b.id], rival: null },
++      past: [['A', a.id, 'replaced']],
++    });
++    expect((await rowsOf(office().tenantId, id)).past[0]?.version).toBe(2);
++  });
++
++  it('3: the same answer changes nothing, whatever was seen', async () => {
++    const [a, b] = three();
++    const id = await office().begin();
++    await a.save(id, { answers: [says('A')] });
++    const before = await rowsOf(office().tenantId, id);
++    for (const giver of [a, b]) {
++      for (const base of [null, 0, 1, 2, 7]) {
++        await giver.save(id, { answers: [says('A', { base, answeredAt: at(5) })] });
++      }
++    }
++    expect(await rowsOf(office().tenantId, id)).toEqual(before);
++  });
++
++  it('4: of two answers of one giver the later one wins, the other is kept', async () => {
++    const [a] = three();
++    const id = await office().begin();
++    await a.save(id, { answers: [says('A3', { answeredAt: at(3) })] });
++    await a.save(id, { answers: [says('A1', { answeredAt: at(1) })] });
++    expect(await damage(id)).toEqual({
++      ...{ checklist: 3, version: 2, stored: ['A3', a.id], rival: null },
++      past: [['A1', a.id, 'replaced']],
++    });
++    await a.save(id, { answers: [says('A5', { answeredAt: at(5) })] });
++    expect(await damage(id)).toMatchObject({
++      ...{ checklist: 4, version: 4, stored: ['A5', a.id], rival: null },
++      past: [
++        ['A1', a.id, 'replaced'],
++        ['A3', a.id, 'replaced'],
++      ],
++    });
++  });
++
++  it('4: a clock that is ahead counts as now, so the next answer is not older', async () => {
++    const [a] = three();
++    const id = await office().begin();
++    const ahead = new Date(Date.UTC(9000, 0));
++    await a.save(id, { answers: [says('first', { answeredAt: ahead })] });
++    await a.save(id, { answers: [says('second', { answeredAt: ahead })] });
++    expect(await damage(id)).toMatchObject({ stored: ['second', a.id], rival: null });
++    const { answers, past } = await rowsOf(office().tenantId, id);
++    for (const one of [...answers, ...past]) expect(one.at.slice(0, 4)).not.toBe('9000');
++  });
++
++  it.each(ORDERS)('5: the first is stored, the second beside it, the third kept: %s', async (o) => {
++    const [first, second, third] = [...o].map((n) => three()[Number(n)]) as [Giver, Giver, Giver];
++    const id = await office().begin();
++    // The later one to arrive was typed earlier: between two givers no clock decides.
++    await first.save(id, { answers: [says('1', { answeredAt: at(9) })] });
++    await second.save(id, { answers: [says('2', { answeredAt: at(5) })] });
++    expect(await damage(id)).toEqual({
++      ...{ checklist: 3, version: 3, stored: ['1', first.id], rival: ['2', second.id], past: [] },
++    });
++    await third.save(id, { answers: [says('3', { answeredAt: at(7) })] });
++    expect(await damage(id)).toEqual({
++      ...{ checklist: 4, version: 3, stored: ['1', first.id], rival: ['2', second.id] },
++      past: [['3', third.id, 'third']],
++    });
++    // What the third saw is what they may replace; the two others still disagree.
++    await third.save(id, { answers: [says('4', { base: 3 })] });
++    expect(await damage(id)).toMatchObject({
++      ...{ checklist: 5, version: 5, stored: ['4', third.id], rival: ['2', second.id] },
++      past: [
++        ['1', first.id, 'replaced'],
++        ['3', third.id, 'third'],
++      ],
++    });
++  });
++
++  it('5: only its giver replaces the second answer, by a later one', async () => {
++    const [a, b, c] = three();
++    const id = await office().begin();
++    await a.save(id, { answers: [says('A')] });
++    await b.save(id, { answers: [says('B4', { answeredAt: at(4) })] });
++    await b.save(id, { answers: [says('B2', { answeredAt: at(2) })] });
++    expect(await damage(id)).toMatchObject({ rival: ['B4', b.id] });
++    await b.save(id, { answers: [says('B6', { answeredAt: at(6) })] });
++    await c.save(id, { answers: [says('C', { answeredAt: at(8) })] });
++    expect(await damage(id)).toMatchObject({
++      ...{ stored: ['A', a.id], rival: ['B6', b.id] },
++      past: [
++        ['B2', b.id, 'replaced'],
++        ['B4', b.id, 'replaced'],
++        ['C', c.id, 'third'],
++      ],
++    });
++    // The same as the second answer is no third one.
++    const before = await rowsOf(office().tenantId, id);
++    await c.save(id, { answers: [says('B6', { answeredAt: at(9) })] });
++    expect(await rowsOf(office().tenantId, id)).toEqual(before);
++  });
++
++  it('5: who comes round to the stored answer disagrees no longer', async () => {
++    const [a, b] = three();
++    const id = await office().begin();
++    await a.save(id, { answers: [says('A')] });
++    await b.save(id, { answers: [says('B', { answeredAt: at(2) })] });
++    await b.save(id, { answers: [says('A', { answeredAt: at(3) })] });
++    expect(await damage(id)).toEqual({
++      ...{ checklist: 4, version: 4, stored: ['A', a.id], rival: null },
++      past: [['B', b.id, 'replaced']],
++    });
++  });
++
++  it('7: complete is refused while something is missing, and what came with it stays', async () => {
++    const [a, b] = three();
++    const id = await office().begin();
++    const early = await a.save(id, { answers: [says('A')], complete: true });
++    expect(early).toMatchObject({ complete: false, reason: 'missing' });
++    expect(await damage(id)).toMatchObject({ stored: ['A', a.id] });
++
++    const second = [says('B'), says(null, { itemKey: 'keys' })];
++    const two = await b.save(id, { answers: second, complete: true });
++    expect(two).toMatchObject({ complete: false, reason: 'two_answers' });
++    expect(await damage(id)).toMatchObject({ stored: ['A', a.id], rival: ['B', b.id] });
++    expect((await rowsOf(office().tenantId, id)).state).toBe('draft');
++
++    // The second gives in.
++    await b.save(id, { answers: [says('A', { answeredAt: at(4) })] });
++    const before = await rowsOf(office().tenantId, id);
++    expect(await a.save(id, { complete: true })).toMatchObject({ complete: true, reason: null });
++    const after = await rowsOf(office().tenantId, id);
++    expect(after).toMatchObject({ state: 'complete', version: before.version + 1 });
++    const { events } = await trailOf(office().tenantId, id);
++    expect(events.filter(({ topic }) => topic === 'checklist.completed')).toEqual([
++      { topic: 'checklist.completed', payload: { id } },
++    ]);
++  });
++}
+diff --git a/packages/server/test/checklists/save-together.test.ts b/packages/server/test/checklists/save-together.test.ts
+new file mode 100644
+index 0000000000..da880846d3
+--- /dev/null
++++ b/packages/server/test/checklists/save-together.test.ts
+@@ -0,0 +1,144 @@
++// Saves of one checklist at the same time (step TPREP1S05; docs/design/part-50.md 6.2 and 12,
++// "Together"), with real locks: whatever the order they get, every answer is the stored one, the one
++// beside it or in the history, and each save is judged by what the one before it left.
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++import { holdChecklist } from '../../src/checklists/index.ts';
++import {
++  at,
++  damageOf,
++  issuesOf,
++  PEOPLE,
++  rowsOf,
++  type SaveOffice,
++  saveAs,
++  saveByLink,
++  saveOffice,
++  says,
++  trailOf,
++} from './save-support.ts';
++import { blockedBy, inChange } from './support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  await closeConnections();
++  vi.resetModules();
++});
++
++let office: SaveOffice;
++beforeAll(async () => {
++  office = await saveOffice();
++}, 60_000);
++
++/** Holds the checklist, starts `run`, and lets go once somebody waits for it. */
++async function whileHeld<T>(id: string, run: () => Promise<T>): Promise<T> {
++  const { owner } = office.callers;
++  let waiting: Promise<T> | undefined;
++  await inChange(owner, async ({ tx, actor }) => {
++    await holdChecklist(tx, { actor, access: owner.access }, id, 'change');
++    waiting = run();
++    // A refusal is looked at by the test, after the change.
++    waiting.catch(() => {});
++    await blockedBy(tx);
++  });
++  return waiting as Promise<T>;
++}
++
++/** Every note that is stored, beside it or past, sorted. */
++async function notesOf(id: string): Promise<(string | null)[]> {
++  const { answers, past } = await rowsOf(office.tenantId, id);
++  const now = answers.flatMap(({ note, rival }) => (rival ? [note, rival.note] : [note]));
++  return [...now, ...past.map(({ note }) => note)].sort();
++}
++
++describe('saves at once', () => {
++  it('eight by three people lose no answer', async () => {
++    const id = await office.begin();
++    const notes = Array.from({ length: 8 }, (_, n) => `answer ${n}`);
++    const saved = await whileHeld(id, () =>
++      Promise.all(
++        notes.map((note, n) => {
++          const who = PEOPLE[n % PEOPLE.length] as (typeof PEOPLE)[number];
++          return saveAs(office, who, id, { answers: [says(note, { answeredAt: at(n) })] });
++        }),
++      ),
++    );
++    expect(await notesOf(id)).toEqual(notes);
++    // One number for each save, none twice.
++    expect(saved.map(({ version }) => version).sort()).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
++    const { version, answers, past } = await rowsOf(office.tenantId, id);
++    expect([version, answers.length, past.length]).toEqual([9, 1, 6]);
++    expect(answers[0]?.rival).not.toBeNull();
++    // The two that stand are of two people.
++    expect(answers[0]?.rival?.by).not.toBe(answers[0]?.by);
++    expect((await trailOf(office.tenantId, id)).audit).toHaveLength(8);
++  });
++
++  it('people and links together lose none either', async () => {
++    const id = await office.begin();
++    const [one, two] = [newId(), newId()];
++    const notes = Array.from({ length: 6 }, (_, n) => `answer ${n}`);
++    const input = (n: number) => ({ answers: [says(`answer ${n}`, { answeredAt: at(n) })] });
++    await whileHeld(id, () =>
++      Promise.all<unknown>([
++        saveAs(office, 'owner', id, input(0)),
++        saveByLink(office, one, id, input(1)),
++        saveAs(office, 'viewer', id, input(2)),
++        saveByLink(office, two, id, input(3)),
++        saveByLink(office, one, id, input(4)),
++        saveAs(office, 'owner', id, input(5)),
++      ]),
++    );
++    expect(await notesOf(id)).toEqual(notes);
++    expect((await rowsOf(office.tenantId, id)).version).toBe(7);
++  });
++
++  it('two that saw the same answer: the second does not write over the first', async () => {
++    const id = await office.begin();
++    await saveAs(office, 'viewer', id, { answers: [says('seen')] });
++    const saves = await whileHeld(id, () =>
++      Promise.all(
++        (['owner', 'seller'] as const).map((who) =>
++          saveAs(office, who, id, { answers: [says(who, { base: 2 })] }),
++        ),
++      ),
++    );
++    expect(saves.map(({ items }) => items[0]?.outcome).sort()).toEqual(['rival', 'stored']);
++    expect(await notesOf(id)).toEqual(['owner', 'seen', 'seller']);
++  });
++
++  it('one command twice has one effect', async () => {
++    const id = await office.begin();
++    const commandId = newId();
++    const send = () => saveAs(office, 'owner', id, { answers: [says('A')] }, commandId);
++    const both = await Promise.all([send(), send()]);
++    expect(both.map(({ repeated }) => repeated).sort()).toEqual([false, true]);
++    for (const { version, items } of both) {
++      expect([version, items[0]?.version]).toEqual([2, 2]);
++    }
++    expect((await trailOf(office.tenantId, id)).audit).toHaveLength(1);
++  });
++
++  it('one that waited while another completed it is refused, and is not lost in silence', async () => {
++    const id = await office.begin();
++    const all = [says('A'), says(null, { itemKey: 'keys' })];
++    await saveAs(office, 'owner', id, { answers: all });
++    const [first, second] = [
++      saveAs(office, 'owner', id, { complete: true }),
++      saveAs(office, 'seller', id, { answers: [says('B')] }),
++    ];
++    const outcomes = await Promise.allSettled([first, second]);
++    const { state } = await rowsOf(office.tenantId, id);
++    if (outcomes[1].status === 'rejected') {
++      // The end came first.
++      expect(await issuesOf(second)).toEqual([{ path: 'id', code: 'complete' }]);
++      expect([(await first).complete, state]).toEqual([true, 'complete']);
++      expect(await damageOf(office.tenantId, id)).toMatchObject({ rival: null });
++    } else {
++      expect(await first).toMatchObject({ complete: false, reason: 'two_answers' });
++      expect(state).toBe('draft');
++    }
++  });
++});
+diff --git a/packages/server/test/checklists/save.test.ts b/packages/server/test/checklists/save.test.ts
+new file mode 100644
+index 0000000000..68e09274f3
+--- /dev/null
++++ b/packages/server/test/checklists/save.test.ts
+@@ -0,0 +1,354 @@
++// `checklists.save` (step TPREP1S05; docs/design/part-50.md 6.2 and 12; autobuild/SPEC.md Q50.105,
++// Q50.118): each point of the design for people, who may save, a command that comes twice, what is
++// refused before anything is written, and that no answer is in an audit row, an event or an error.
++import { ForbiddenError } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import { NotFoundError } from '@erp/records';
++import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import {
++  type AnswerInput,
++  type ChecklistCan,
++  openChecklist,
++  type PhotoInput,
++  registerChecklistHolder,
++  type SaveInput,
++  saveChecklist,
++} from '../../src/checklists/index.ts';
++import { testApp } from '../../src/testing.ts';
++import { useLocalStore } from '../files/support.ts';
++import {
++  at,
++  damageOf,
++  FEATURES,
++  issuesOf,
++  PEOPLE,
++  type Person,
++  personOf,
++  pointsFor,
++  refusalOf,
++  rowsOf,
++  type SaveOffice,
++  saveAs,
++  saveOffice,
++  says,
++  trailOf,
++  trailText,
++  upload,
++} from './save-support.ts';
++import { callerOf, giveTo, nameOf, putInState, type Role } from './support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  await closeConnections();
++  vi.resetModules();
++});
++
++let office: SaveOffice;
++beforeAll(async () => {
++  office = await saveOffice();
++}, 60_000);
++const undo: (() => void)[] = [];
++afterEach(() => {
++  for (const remove of undo.splice(0)) remove();
++  vi.unstubAllEnvs();
++});
++
++const begin = () => office.begin();
++const save = (who: Person, id: string, input: Partial<SaveInput>, commandId = newId()) =>
++  saveAs(office, who, id, input, commandId);
++const rows = (id: string) => rowsOf(office.tenantId, id);
++const trail = (id: string) => trailOf(office.tenantId, id);
++
++describe('each point of the design, for people', () => {
++  pointsFor(
++    () => office,
++    () => PEOPLE.map((who) => personOf(office, who)),
++  );
++
++  it('1: a complete and a locked one take nothing', async () => {
++    for (const state of ['complete', 'locked'] as const) {
++      const id = await begin();
++      await putInState(office.tenantId, id, state);
++      const before = await rows(id);
++      expect(await issuesOf(save('owner', id, { answers: [says('A')] }))).toEqual([
++        { path: 'id', code: state },
++      ]);
++      expect(await issuesOf(save('owner', id, { complete: true }))).toEqual([
++        { path: 'id', code: state },
++      ]);
++      expect(await rows(id)).toEqual(before);
++    }
++  });
++
++  it('6: photos are only added, and the same id is one photo', async () => {
++    useLocalStore();
++    const id = await begin();
++    const photo = async (): Promise<PhotoInput> => ({
++      ...{ id: newId(), itemKey: 'damage', takenAt: at(1) },
++      fileId: await upload(office.tenantId, office.users.viewer),
++    });
++    const first = await photo();
++    const one = await save('viewer', id, { photos: [first] });
++    expect(one).toMatchObject({ version: 2, items: [], repeated: false });
++    // Another command with the same photo: nothing is new.
++    expect(await save('viewer', id, { photos: [first] })).toMatchObject({ version: 2 });
++    expect(await save('viewer', id, { photos: [first, await photo()] })).toMatchObject({
++      version: 3,
++    });
++    const { audit, events } = await trail(id);
++    expect(audit.map(({ detail }) => detail.photos)).toEqual([1, 0, 1]);
++    expect(events.filter(({ topic }) => topic === 'checklist.photos.added')).toHaveLength(2);
++  });
++});
++
++describe('what a save answers', () => {
++  it('is the outcome of each answer and the version of the stored one', async () => {
++    const id = await begin();
++    const keys = (note: string | null) => says(note, { itemKey: 'keys' });
++    expect(await save('owner', id, { answers: [says('A'), keys(null)] })).toEqual({
++      ...{ version: 2, complete: false, missing: [], reason: null, repeated: false },
++      items: [
++        { itemKey: 'damage', version: 2, outcome: 'stored' },
++        { itemKey: 'keys', version: 2, outcome: 'stored' },
++      ],
++    });
++    expect(await save('seller', id, { answers: [says('B'), keys(null)] })).toEqual({
++      ...{ version: 3, complete: false, reason: null, repeated: false },
++      items: [
++        { itemKey: 'damage', version: 3, outcome: 'rival' },
++        { itemKey: 'keys', version: 2, outcome: 'same' },
++      ],
++      missing: [{ itemKey: 'damage', missing: 'two_answers' }],
++    });
++    const third = await save('viewer', id, { answers: [says('C')] });
++    expect(third.items).toEqual([{ itemKey: 'damage', version: 3, outcome: 'kept_in_history' }]);
++  });
++
++  it('names all that stands in the way, and who completed it once nothing does', async () => {
++    const id = await begin();
++    expect(await save('owner', id, { complete: true })).toMatchObject({
++      ...{ version: 1, complete: false, reason: 'missing' },
++      missing: [
++        { itemKey: 'damage', missing: 'answer' },
++        { itemKey: 'keys', missing: 'answer' },
++      ],
++    });
++    // Every answer and the end in one call are one version.
++    const answers = [says('A'), says(null, { itemKey: 'keys' })];
++    expect(await save('viewer', id, { answers, complete: true })).toMatchObject({
++      ...{ version: 2, complete: true, missing: [], reason: null },
++      items: [
++        { itemKey: 'damage', version: 2 },
++        { itemKey: 'keys', version: 2 },
++      ],
++    });
++    expect(await rows(id)).toMatchObject({ state: 'complete', by: office.users.viewer });
++  });
++
++  it('is on the checklist by name: the answer, the other one and, when asked, the earlier', async () => {
++    const id = await begin();
++    await save('owner', id, { answers: [says('A1')] });
++    await save('owner', id, { answers: [says('A2', { base: 2, answeredAt: at(2) })] });
++    await save('seller', id, { answers: [says('B', { answeredAt: at(3) })] });
++    await save('viewer', id, { answers: [says('C', { answeredAt: at(4) })] });
++    const { checklist, history } = await openChecklist(office.callers.viewer, id, 'damage');
++    const view = (note: string, who: Role, minute: number) => ({
++      ...{ state: 'ok', value: null, note, by: nameOf(who), at: at(minute).toISOString() },
++    });
++    expect(checklist.sections[0]?.items[0]?.answer).toEqual({
++      ...{ ...view('A2', 'owner', 2), version: 4, rival: view('B', 'seller', 3) },
++    });
++    // The newest first.
++    expect(history).toEqual([
++      { ...view('C', 'viewer', 4), why: 'third' },
++      { ...view('A1', 'owner', 1), why: 'replaced' },
++    ]);
++    expect((await openChecklist(office.callers.viewer, id)).history).toBeNull();
++    expect((await openChecklist(office.callers.viewer, id, 'keys')).history).toEqual([]);
++    expect(await issuesOf(openChecklist(office.callers.viewer, id, 'no_such'))).toEqual([
++      { path: 'historyOf', code: 'unknown_item' },
++    ]);
++  });
++});
++
++describe('a command that comes twice', () => {
++  it('has one effect, and the second answer is the state as it is by then', async () => {
++    const id = await begin();
++    const commandId = newId();
++    const mine = { answers: [says('A')] };
++    expect(await save('owner', id, mine, commandId)).toMatchObject({ version: 2, repeated: false });
++    // Somebody else changes it before the answer to the first arrives.
++    await save('seller', id, { answers: [says('B', { base: 2 })] });
++    const before = [await rows(id), await trail(id)];
++    expect(await save('owner', id, mine, commandId)).toEqual({
++      ...{ version: 3, complete: false, reason: null, repeated: true },
++      items: [{ itemKey: 'damage', version: 3, outcome: 'kept_in_history' }],
++      missing: [{ itemKey: 'keys', missing: 'answer' }],
++    });
++    expect([await rows(id), await trail(id)]).toEqual(before);
++  });
++
++  it('is answered also when it changed nothing the first time, or was refused to complete', async () => {
++    const id = await begin();
++    const commandId = newId();
++    expect((await save('owner', id, { complete: true }, commandId)).reason).toBe('missing');
++    await save('seller', id, { answers: [says('A'), says(null, { itemKey: 'keys' })] });
++    // It would be complete now, and it is not completed by a call from before.
++    expect(await save('owner', id, { complete: true }, commandId)).toMatchObject({
++      ...{ version: 2, complete: false, missing: [], reason: null, repeated: true },
++    });
++    expect((await rows(id)).state).toBe('draft');
++  });
++
++  it('tells a completed one, also to who may not fill in any more', async () => {
++    const id = await begin();
++    const commandId = newId();
++    const all = { answers: [says('A'), says(null, { itemKey: 'keys' })], complete: true };
++    expect((await save('viewer', id, all, commandId)).complete).toBe(true);
++    await giveTo(office.tenantId, id, null);
++    expect(await save('viewer', id, all, commandId)).toMatchObject({
++      ...{ version: 2, complete: true, missing: [], reason: null, repeated: true },
++      items: [{ outcome: 'same' }, { outcome: 'same' }],
++    });
++  });
++
++  it('is free again when the first was refused', async () => {
++    const id = await begin();
++    const commandId = newId();
++    const wrong = { answers: [says('A', { itemKey: 'no_such' })] };
++    await refusalOf(save('owner', id, wrong, commandId));
++    expect(await save('owner', id, { answers: [says('A')] }, commandId)).toMatchObject({
++      ...{ version: 2, repeated: false },
++    });
++  });
++});
++
++describe('what is refused before anything is written', () => {
++  it('is an unknown point, a value that does not fit and an unknown option, by path and code', async () => {
++    const id = await begin();
++    const secret = 'zebra crossing';
++    const wrong: [Partial<AnswerInput>, string, string][] = [
++      [{ itemKey: 'no_such', note: secret }, 'itemKey', 'unknown_item'],
++      [{ itemKey: 'fuel', state: null, value: secret }, 'value', 'unknown_option'],
++      [{ itemKey: 'keys', value: secret }, 'value', 'value_not_allowed'],
++      [{ itemKey: 'keys', state: 'not_applicable' }, 'note', 'note_needed'],
++      [{ itemKey: 'keys', note: `${secret}\0` }, 'note', 'characters'],
++      [{ itemKey: 'keys', answeredAt: new Date(Number.NaN) }, 'answeredAt', 'invalid_date'],
++      [{ itemKey: 'damage' }, 'itemKey', 'duplicate_item'],
++    ];
++    for (const [more, member, code] of wrong) {
++      const answers = [says('A'), says(null, more)];
++      const error = await refusalOf(save('owner', id, { answers }));
++      expect(error.issues.map((issue) => [issue.path, issue.code])).toEqual([
++        [`answers.1.${member}`, code],
++      ]);
++      expect(JSON.stringify([error.message, error.issues])).not.toContain(secret);
++    }
++    expect(await rows(id)).toMatchObject({ version: 1, answers: [], past: [] });
++    expect(await trail(id)).toEqual({ audit: [], events: [] });
++  });
++
++  it('is a save over the limits', async () => {
++    const id = await begin();
++    const photo = { itemKey: 'damage', takenAt: null };
++    const photos = Array.from({ length: 101 }, () => ({ ...photo, id: newId(), fileId: newId() }));
++    const answers = Array.from({ length: 101 }, () => says('A'));
++    const long = [says('x'.repeat(256 * 1024))];
++    for (const [input, path] of [
++      [{ answers }, 'answers'],
++      [{ photos }, 'photos'],
++      [{ answers: long }, 'answers'],
++    ] as const) {
++      expect(await issuesOf(save('owner', id, input))).toEqual([{ path, code: 'too_large' }]);
++    }
++  });
++
++  it('is a photo that cannot be taken, with the answers beside it', async () => {
++    useLocalStore();
++    const id = await begin();
++    const photos = [{ id: newId(), itemKey: 'damage', fileId: newId(), takenAt: null }];
++    await refusalOf(save('owner', id, { answers: [says('A')], photos }));
++    expect(await rows(id)).toMatchObject({ version: 1, answers: [] });
++  });
++});
++
++describe('who may save', () => {
++  const app = testApp();
++  const through = (who: Role, id: string) =>
++    app.as(office.sessions[who], office.host).call('checklists.save', {
++      ...{ commandId: newId(), id, photos: [] },
++      answers: [{ ...says(`from ${who}`), answeredAt: at(1).toISOString() }],
++    });
++  const canFill = async (who: Role, id: string) => {
++    const got = await app.as(office.sessions[who], office.host).call('checklists.get', { id });
++    return (got.data as { can: ChecklistCan }).can.fill;
++  };
++
++  it('is the person it was given to, without the right to change the record', async () => {
++    const id = await begin();
++    expect(await canFill('viewer', id)).toBe(true);
++    const { status, data } = await through('viewer', id);
++    expect([status, data]).toMatchObject([200, { version: 2, items: [{ outcome: 'stored' }] }]);
++    // Another reader of the same record, and one who may not read it.
++    expect((await through('buyer', id)).status).toBe(403);
++    expect((await through('nobody', id)).status).toBe(404);
++    // Given to one who may not read the record: still nothing is there.
++    await giveTo(office.tenantId, id, office.users.nobody);
++    expect((await through('nobody', id)).status).toBe(404);
++    expect((await through('viewer', id)).status).toBe(403);
++    expect(await damageOf(office.tenantId, id)).toMatchObject({ checklist: 2 });
++  });
++
++  it('is whom a holder names, only with read on the record', async () => {
++    const id = await begin();
++    await giveTo(office.tenantId, id, null);
++    expect((await through('buyer', id)).status).toBe(403);
++    undo.push(
++      registerChecklistHolder('chk_save', {
++        mayFill: async (_c, checklistId) => checklistId === id,
++        holds: async () => null,
++      }),
++    );
++    expect(await canFill('buyer', id)).toBe(true);
++    expect((await through('buyer', id)).status).toBe(200);
++    expect((await through('nobody', id)).status).toBe(404);
++  });
++
++  it('gets the errors of the module', async () => {
++    const id = await begin();
++    const buyer = { ...(await callerOf(office, 'buyer')), features: FEATURES };
++    const nobody = { ...(await callerOf(office, 'nobody')), features: FEATURES };
++    const input = { commandId: newId(), id, answers: [says('A')], photos: [] };
++    await expect(saveChecklist(buyer, input)).rejects.toThrow(ForbiddenError);
++    await expect(saveChecklist(nobody, input)).rejects.toThrow(NotFoundError);
++    await expect(saveChecklist(buyer, { ...input, id: newId() })).rejects.toThrow(NotFoundError);
++  });
++});
++
++it('no answer and no note is in an audit row, an event or an error', async () => {
++  const id = await begin();
++  const words = ['walrus', 'pelican', 'ostrich', 'ferret'];
++  const [note, other, text, third] = words as [string, string, string, string];
++  const remarks = says(null, { itemKey: 'remarks', state: null, value: text });
++  await save('owner', id, { answers: [says(note), remarks] });
++  await save('seller', id, { answers: [says(other)] });
++  await save('viewer', id, { answers: [says(third)], complete: true });
++  const { audit } = await trail(id);
++  expect(audit[1]).toEqual({
++    action: 'checklist.save',
++    detail: {
++      ...{ checklistId: id, version: 3, completed: false, photos: 0 },
++      items: [{ itemKey: 'damage', version: 3, outcome: 'rival' }],
++    },
++  });
++  const everything = await trailText(office.tenantId);
++  // It is the text the rows are in.
++  expect(everything).toContain(id);
++  for (const word of words) expect(everything).not.toContain(word);
++
++  await putInState(office.tenantId, id, 'locked');
++  const refused = await refusalOf(save('owner', id, { answers: [says(note)] }));
++  expect(JSON.stringify([refused.message, refused.issues])).not.toContain(note);
++});
+diff --git a/packages/server/test/isolation-inputs/checklists.ts b/packages/server/test/isolation-inputs/checklists.ts
+index 392fbf49a6..58538a3e2c 100644
+--- a/packages/server/test/isolation-inputs/checklists.ts
++++ b/packages/server/test/isolation-inputs/checklists.ts
+@@ -8,7 +8,8 @@
+ // world's record does not have. They swap in B's record, its own record type, its checklist and its
+ // template; the world starts a checklist on the record of each tenant (`checklistId`).
+ // `photoLinks` and `setPhotoAside` (TPREP1S07b) swap in B's checklist and B's photo; a photo of B asked
+-// for beside A's own checklist is answered with a reason, which names no id.
++// for beside A's own checklist is answered with a reason, which names no id. `save` (TPREP1S05) swaps
++// in B's checklist and answers the one point the world's template has.
+ // `takeOrigin` has no id: its valid call, made once, writes A's own copy of a neutral template.
+ import { newId } from '@erp/db/id';
+ import { checklistDocOf } from '../isolation/world.ts';
+@@ -39,7 +40,7 @@ export const procedures: ProcedureInputs = {
+     swap: { recordId: 'recordId', sharedTypeId: 'typeId' },
+   },
+   'checklists.get': {
+-    input: (t) => ({ id: t.checklistId }),
++    input: (t) => ({ id: t.checklistId, historyOf: 'damage' }),
+     swap: { checklistId: 'checklistId' },
+   },
+   'checklists.start': {
+@@ -55,6 +56,18 @@ export const procedures: ProcedureInputs = {
+       sharedTypeId: 'typeId',
+     },
+   },
++  'checklists.save': {
++    input: (t) => ({
++      ...{ commandId: newId(), id: t.checklistId, photos: [] },
++      answers: [
++        {
++          ...{ itemKey: 'damage', base: null, state: 'ok', value: null },
++          ...{ note: `${t.subdomain} looked at twice`, answeredAt: '2026-05-06T07:08:09.123Z' },
++        },
++      ],
++    }),
++    swap: { checklistId: 'checklistId' },
++  },
+   'checklists.photoLinks': {
+     input: (t) => ({ id: t.checklistId, photoIds: [t.checklistPhotoId] }),
+     swap: { checklistId: 'checklistId', checklistPhotoId: 'checklistPhotoId' },
