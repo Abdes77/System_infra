@@ -97,9 +97,12 @@ test('drag a text block above the first block of the dashboard, publish: sales s
   await page
     .locator('[data-slot="visual-editor"]')
     .evaluate((el) => el.scrollIntoView({ block: 'start' }));
-  await page.waitForTimeout(300);
+  // The list scrolls by itself: "Text", its last entry, begins below the edge of the editor.
   const item = page.getByTestId('drawer-item:text');
-  await expect(item).toBeVisible();
+  await item.scrollIntoViewIfNeeded();
+  await expect(item).toBeInViewport({ ratio: 1 });
+  await expect(first).toBeInViewport();
+  await page.waitForTimeout(300);
   const from = (await item.boundingBox()) as {
     x: number;
     y: number;

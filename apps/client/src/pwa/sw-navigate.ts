@@ -21,6 +21,17 @@ export interface NavigateDeps {
   clearTimeout?: (handle: unknown) => void;
 }
 
+/**
+ * A cached response with its whole body read, to answer a request with. Never answer with the
+ * response of the cache itself: Chromium can lose it while it streams the body to the page (a garbage
+ * collection in the worker; keeping the object in the script does not help), the file then ends as
+ * `net::ERR_ABORTED`, and a lost entry or vendor chunk leaves the page blank until it is loaded again.
+ */
+export async function wholeResponse(hit: Response): Promise<Response> {
+  const { status, statusText, headers } = hit;
+  return new Response(await hit.arrayBuffer(), { status, statusText, headers });
+}
+
 export async function navigateWithFallback(
   request: Request,
   deps: NavigateDeps,
@@ -31,7 +42,8 @@ export async function navigateWithFallback(
   // A cache that cannot be read counts as no shell: the network's answer or error stands.
   const readShell = async (): Promise<Response | undefined> => {
     try {
-      return await (await deps.caches.open(deps.cacheName)).match(deps.shell);
+      const hit = await (await deps.caches.open(deps.cacheName)).match(deps.shell);
+      return hit && (await wholeResponse(hit));
     } catch {
       return undefined;
     }

@@ -1,0 +1,88 @@
+{
+  "id": "ads.text.loop-only-wrong-asked-again",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": false,
+  "input": {
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en-US",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Fernhollow Landscapes",
+      "what": "Designs and builds patios, garden walls and planting beds.",
+      "where": "Boise, Idaho",
+      "tone": null
+    },
+    "offer": "Patio design",
+    "audience": "Home owners with a yard",
+    "keywords": [],
+    "facts": {
+      "proven": ["Licensed and insured"],
+      "brands": ["Fernhollow"],
+      "otherBrands": ["Stonequay Yards"]
+    },
+    "earlier": [],
+    "variants": 3
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["The top patio builder in Boise"],
+            "longHeadlines": [],
+            "descriptions": ["We plan the patio with you and build it."],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": ["Garden walls built to last"],
+            "longHeadlines": [],
+            "descriptions": ["Stone walls and planting beds for your yard. Licensed and insured."],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": ["Patio design from $900"],
+            "longHeadlines": [],
+            "descriptions": ["Ask us for a first drawing."],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    },
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["Patios planned with you"],
+            "longHeadlines": [],
+            "descriptions": ["We plan the patio with you and build it."],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": ["Patio design in Boise"],
+            "longHeadlines": [],
+            "descriptions": ["Ask us for a first drawing."],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": ["top patio builder", "$900"]
+  },
+  "note": "Texts 1 and 3 of 3 are wrong. The repair asks for these two only, so its answer holds two texts; a loop that asks for all three finds one missing and asks a third time, which the script does not answer."
+}

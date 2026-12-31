@@ -8,8 +8,8 @@
 // every statement `getSession` sends.
 import { createHash, randomBytes } from 'node:crypto';
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, createTestTenant, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type AuthDeps,
   authRouter,
@@ -29,6 +29,13 @@ import {
   touchIfDue,
 } from '../../src/auth/signin-session.ts';
 import { codeBox, cookieOf, sql, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What the counter saw while `on`. */
 const probe = vi.hoisted(() => ({ on: false, log: [] as string[] }));

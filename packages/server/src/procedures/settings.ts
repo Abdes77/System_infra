@@ -5,7 +5,7 @@
 // request-facing checks of the owner's `viewForUser` and `updateForUser` (unknown setting, not
 // editable, invalid value, stale version) already live in the ported store and reader of
 // ../settings-module, so no code is copied here; the agency and client-portal rules do not apply.
-import { type Json, ValidationError } from '@erp/db';
+import { ForbiddenError, type Json, ValidationError } from '@erp/db';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import {
   moduleSettingsFor,
@@ -16,7 +16,45 @@ import {
   SettingNotFoundError,
   setTenantValue,
 } from '../settings-module/index.ts';
+import { registerShellEntries } from '../shell/registry.ts';
+import { ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS } from '../voice/settings.ts';
 import { impl } from './base.ts';
+
+registerShellEntries(
+  {
+    key: 'navigation',
+    place: 'settings',
+    labelKey: 'shell:navigation.menu',
+    icon: 'panel-left',
+    opens: { route: '/settings/navigation' },
+    feature: 'settings.module',
+    right: 'customize',
+    order: 50,
+  },
+  {
+    key: 'modules',
+    place: 'settings',
+    labelKey: 'billing:links.modules',
+    icon: 'boxes',
+    opens: { route: '/settings/modules' },
+    feature: 'settings.module',
+    right: 'customize',
+    order: 55,
+    soldApart: { aboutKey: 'shell:moduleSettings.locked.what' },
+  },
+  {
+    key: 'personal',
+    place: 'settings',
+    labelKey: 'shell:personal.menu',
+    icon: 'pen-line',
+    opens: { route: '/settings/personal' },
+    // Not `personal.share`: alone it shows nothing on the page (C47-6).
+    feature: ['personal.layout', 'personal.fields', 'personal.pages'],
+    needs: 'settings.module',
+    right: 'customize',
+    order: 57,
+  },
+);
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
@@ -24,7 +62,9 @@ type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 function mapped(errors: unknown, error: unknown): unknown {
   const raise = errors as Raise;
   if (error instanceof SettingNotFoundError) return raise.NOT_FOUND?.() ?? error;
-  if (error instanceof SettingNotEditableError) return raise.FORBIDDEN?.() ?? error;
+  if (error instanceof SettingNotEditableError || error instanceof ForbiddenError) {
+    return raise.FORBIDDEN?.() ?? error;
+  }
   if (error instanceof SettingConflictError) {
     return raise.CONFLICT?.({ data: { reason: error.reason } }) ?? error;
   }
@@ -41,6 +81,15 @@ async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
   } catch (error) {
     throw mapped(errors, error);
   }
+}
+
+/**
+ * Whether voice recordings are kept is the workspace's own decision (Q46.77): staff signed in as a
+ * member may not take it, neither on nor off nor back to the default. This one key only (TAS3S08).
+ */
+function refuseStaffOnRecordings(t: TenantContext, module: string, key: string): void {
+  if (!t.session.supportStaffId) return;
+  if (module === ASSISTANT_MODULE && key === VOICE_KEEP_RECORDINGS) throw new ForbiddenError();
 }
 
 /** A field description as plain JSON (no `undefined` members). */
@@ -88,6 +137,23 @@ async function viewOf(t: TenantContext, module: string) {
 
 export const settings = {
   module: {
+    // Every registered module: a declaration names no feature key and no right of its own, so the
+    // feature and the grant checked on the request path are the whole rule here, as they are for
+    // `get`. Declarations only; no tenant row is read.
+    list: impl.settings.module.list.handler(async ({ context }) => {
+      // Refuses a context without a workspace and a member, as `get`, `set` and `reset` do.
+      tenantContext(context);
+      return {
+        modules: moduleSettingsRegistry()
+          .modules()
+          .map(({ module, settings }) => ({
+            module,
+            settings: settings.length,
+            editable: settings.filter((setting) => setting.tenantEditable).length,
+          })),
+      };
+    }),
+
     get: impl.settings.module.get.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
       return guarded(errors, () => viewOf(t, input.module));
@@ -95,25 +161,27 @@ export const settings = {
 
     set: impl.settings.module.set.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
-      return guarded(errors, () =>
-        setTenantValue(t.db, t.actor, {
+      return guarded(errors, async () => {
+        refuseStaffOnRecordings(t, input.module, input.key);
+        return setTenantValue(t.db, t.actor, {
           module: input.module,
           key: input.key,
           value: input.value,
           expectedVersion: input.expectedVersion,
-        }),
-      );
+        });
+      });
     }),
 
     reset: impl.settings.module.reset.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
-      return guarded(errors, () =>
-        resetTenantValue(t.db, t.actor, {
+      return guarded(errors, async () => {
+        refuseStaffOnRecordings(t, input.module, input.key);
+        return resetTenantValue(t.db, t.actor, {
           module: input.module,
           key: input.key,
           expectedVersion: input.expectedVersion,
-        }),
-      );
+        });
+      });
     }),
   },
 };

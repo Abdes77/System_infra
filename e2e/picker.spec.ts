@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { call, tenantHost } from './helpers';
+import { call, expectToday, tenantHost } from './helpers';
 import { signInOnPage } from './ui';
 
 const APP = 'app.localhost:3000';
@@ -18,7 +18,7 @@ test('multi@demo.test picks globex and arrives signed in', async ({ page }) => {
   await expect(page.getByRole('button', { name: /acme/i })).toBeVisible();
 
   await page.getByRole('button', { name: /globex/i }).click();
-  await expect(page).toHaveURL(`http://${GLOBEX}/`);
+  await expectToday(page, GLOBEX, 'Globex');
   await expect(page.locator('[data-slot="user-menu"]')).toContainText('multi@demo.test');
   const me = await call(page, GLOBEX, 'me.get');
   expect(me.status).toBe(200);

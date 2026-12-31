@@ -50,6 +50,7 @@ export const procedures: ProcedureInputs = {
     prepare: readVersion,
   },
   'portalUsers.resendInvitation': byId(),
+  'portalUsers.resetSignIn': byId(),
   'portalUsers.sessionsEnd': byId(),
   'portalUsers.disable': byId(),
   'portalUsers.enable': byId(),

@@ -1,0 +1,100 @@
+{
+  "id": "scan-11",
+  "group": "scan",
+  "language": "sv",
+  "format": "pdf",
+  "features": ["a week of lunches: the heading is the day", "the largest turn"],
+  "style": {
+    "look": "plain",
+    "size": "11.5pt",
+    "centred": true
+  },
+  "picture": {
+    "pages": [
+      {
+        "turn": 4
+      }
+    ],
+    "ground": {
+      "colour": [235, 235, 233],
+      "grain": 0
+    },
+    "ink": 30,
+    "paper": 232,
+    "noise": 9,
+    "specks": 80,
+    "grey": true,
+    "blur": 0.5,
+    "quality": 58
+  },
+  "tables": [
+    {
+      "name": "Veckans lunch",
+      "columns": {
+        "day": "Dag",
+        "dish": "Rätt",
+        "price": "Pris"
+      },
+      "chosen": ["Dag", "Rätt", "Pris"],
+      "rule": "Rubriken är dagen, och varje dag har två rader. Priset står med \"kr\". Klockslagen överst är inga värden."
+    }
+  ],
+  "content": [
+    {
+      "title": "Veckans lunch"
+    },
+    {
+      "text": "Serveras 11 till 14. Sallad, bröd och kaffe ingår.",
+      "align": "center"
+    },
+    {
+      "heading": "{day>|Måndag}"
+    },
+    {
+      "priced": [
+        ["{+dish|Köttbullar med gräddsås}", "{price|125 kr}"],
+        ["{+dish|Rotfruktsgratäng}", "{price|115 kr}"]
+      ]
+    },
+    {
+      "heading": "{day>|Tisdag}"
+    },
+    {
+      "priced": [
+        ["{+dish|Stekt strömming med mos}", "{price|129 kr}"],
+        ["{+dish|Linsgryta med kokos}", "{price|115 kr}"]
+      ]
+    },
+    {
+      "heading": "{day>|Onsdag}"
+    },
+    {
+      "priced": [
+        ["{+dish|Kycklingpaj}", "{price|125 kr}"],
+        ["{+dish|Svamprisotto}", "{price|119 kr}"]
+      ]
+    },
+    {
+      "heading": "{day>|Torsdag}"
+    },
+    {
+      "priced": [
+        ["{+dish|Ärtsoppa och pannkakor}", "{price|110 kr}"],
+        ["{+dish|Broccolisoppa och pannkakor}", "{price|110 kr}"]
+      ]
+    },
+    {
+      "heading": "{day>|Fredag}"
+    },
+    {
+      "priced": [
+        ["{+dish|Plankstek}", "{price|169 kr}"],
+        ["{+dish|Halloumiburgare}", "{price|145 kr}"]
+      ]
+    },
+    {
+      "small": "Restaurang Vedspisen, Hamngatan 4 i Lillvik",
+      "align": "center"
+    }
+  ]
+}

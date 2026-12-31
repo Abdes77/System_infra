@@ -1,0 +1,26 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/query/grammar",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "With the marker in the name; square brackets are written in square brackets.",
+  "context": {
+    "accountId": "9876543210",
+    "managerId": null
+  },
+  "input": {
+    "cursor": null,
+    "marker": "abcdefgh2345"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/9876543210/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.time_zone, customer_client.status, customer_client.manager, customer_client.level FROM customer_client WHERE customer_client.manager = FALSE AND customer_client.descriptive_name LIKE '%[[]abcdefgh2345[]]%' AND customer_client.id > 0 ORDER BY customer_client.id LIMIT 500"
+    }
+  }
+}

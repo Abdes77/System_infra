@@ -1,0 +1,15 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "request": {
+    "method": "GET",
+    "url": "https://api.linkedin.com/rest/posts/urn%3Ali%3Ashare%3A7000000000000000001?viewContext=AUTHOR",
+    "headers": {
+      "linkedin-version": "202611",
+      "x-restli-protocol-version": "2.0.0"
+    },
+    "account": "1000001"
+  }
+}

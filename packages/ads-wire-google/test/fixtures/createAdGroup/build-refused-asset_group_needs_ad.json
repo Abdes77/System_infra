@@ -1,0 +1,52 @@
+{
+  "page": "https://developers.google.com/google-ads/api/performance-max/asset-groups",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Performance Max takes ad group and ad in one request only (Q41.614). The harmless read of Q41.606, on the same account.",
+  "context": {},
+  "input": {
+    "campaignId": "112~778~P",
+    "name": "Roof repair [mnopqrstuvwx]",
+    "marker": "mnopqrstuvwx",
+    "status": "active",
+    "campaignKind": "performance_max",
+    "goal": "leads",
+    "dailyMinor": null,
+    "startDay": "2027-01-05",
+    "endDay": "2027-02-05",
+    "bid": {
+      "strategy": "max_conversions",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "21167",
+          "label": "New York,United States"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT customer.id FROM customer LIMIT 1"
+    }
+  }
+}

@@ -4,13 +4,16 @@
 // no other column for it). Not found, and the last time it was found (`last_checked_at`, else
 // `verified_at`) is 7 days ago or more: `verified_at = null` (`sso.domain.unverify`) and one email
 // to the tenant's admins. Not found for a shorter time: nothing changes. Domains that are not
-// verified are not rechecked. A tenant holding neither `signin.sso` nor `signin.scim` is skipped.
+// verified are not rechecked. A tenant holding neither `signin.sso` nor `signin.scim` is skipped,
+// unless its saved sign-in policy relies on company sign-on (J-3): its domains then still decide who
+// is let in.
 // The lookups run side by side (each gives up after 3 seconds, so the run stays well within the
 // job's 20 seconds); a lookup that fails counts as not found.
 import { platformApi } from '@erp/db';
 import { defineJob, defineSchedule, type JobContext, jobByName } from '@erp/jobs';
 import { sendEmail } from '../adapters/email.ts';
 import { scrubError } from '../adapters/scrub.ts';
+import { reliesOnSso, savedPolicyRow } from '../auth/index.ts';
 import { cleanName } from '../email/sender.ts';
 import { ssoDomainUnverifiedMessage } from '../emails/index.ts';
 import {
@@ -42,7 +45,9 @@ export async function ssoDomainsRecheckRun(
 ): Promise<void> {
   const now = options.now ?? new Date();
   const runtime = await platformApi().tenant_runtime(ctx.tenantId);
-  if (!runtime || !holdsAnyFeature(runtime.features)) return;
+  if (!runtime) return;
+  if (!holdsAnyFeature(runtime.features) && !reliesOnSso(await savedPolicyRow(ctx.tenantId)))
+    return;
   const verified = (await listDomains(ctx.db)).filter((d) => d.verifiedAt !== null);
   if (verified.length === 0) return;
 

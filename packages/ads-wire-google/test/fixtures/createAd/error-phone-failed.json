@@ -1,0 +1,121 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/mutating/best-practices",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The number is refused, and the link that needs it fails after it. The answer is the error of the number, not of the link. No page shows the JSON of a partial failure of `googleAds:mutate`: the empty entry and the name of the first path element are read from the definition (OP14).",
+  "context": {},
+  "input": {
+    "campaignId": "111~777~S",
+    "adGroupId": "222",
+    "name": "Roof repair ad [yz234567abcd]",
+    "marker": "yz234567abcd",
+    "status": "active",
+    "campaignKind": "search",
+    "finalUrl": "https://www.example.com/spring?city=lyon&utm_source=google&utm_medium=paid&utm_campaign=abcdefghijkl&utm_content=yz234567abcd#offer",
+    "businessName": "Example Roofs",
+    "headlines": ["Roof repair in Lyon", "Free quote in one day", "Open on Saturdays"],
+    "longHeadlines": [],
+    "descriptions": [
+      "We repair roofs in and around Lyon.",
+      "Send a photo and get a quote within one day."
+    ],
+    "primaryTexts": [],
+    "paths": ["roofs", "lyon"],
+    "callToAction": "get_quote",
+    "images": [],
+    "logos": [],
+    "videos": [],
+    "leadFormId": null,
+    "phone": "+12025550123",
+    "productIds": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00141"
+  },
+  "body": {
+    "partialFailureError": {
+      "code": 3,
+      "message": "Request contains an invalid argument.",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "assetError": "CALL_INVALID_PHONE_NUMBER"
+              },
+              "message": "The input phone number is not a valid phone number.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 1
+                  },
+                  {
+                    "fieldName": "asset_operation"
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "call_asset"
+                  },
+                  {
+                    "fieldName": "phone_number"
+                  }
+                ]
+              }
+            },
+            {
+              "errorCode": {
+                "newResourceCreationError": "TEMP_ID_RESOURCE_HAD_ERRORS"
+              },
+              "message": "Parent resource with specified temp ID failed validation, so no validation will be done for this child resource.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 2
+                  },
+                  {
+                    "fieldName": "ad_group_asset_operation"
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "asset"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00141"
+        }
+      ]
+    },
+    "mutateOperationResponses": [
+      {
+        "adGroupAdResult": {
+          "resourceName": "customers/1234567890/adGroupAds/222~444"
+        }
+      },
+      {},
+      {}
+    ]
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "assetError.CALL_INVALID_PHONE_NUMBER",
+      "message": "The input phone number is not a valid phone number.",
+      "retryAfterMs": null,
+      "field": "mutate_operations[1].asset_operation.create.call_asset.phone_number",
+      "outcome": "unknown"
+    }
+  }
+}

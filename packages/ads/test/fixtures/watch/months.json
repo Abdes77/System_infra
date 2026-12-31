@@ -1,0 +1,1475 @@
+[
+  {
+    "name": "Kiritimati leaves January, one over",
+    "why": "09:20 UTC is 23:20 on the 31st in Kiritimati and 22:20 on the 30th in Pago Pago. In 15 + 60 + 30 minutes, at 11:05, it is February in Kiritimati, and the clocks are 25 hours apart: for the total Pago Pago counts up to the last day of January (Q41.123); by then its own 31st has begun too. Known 36,000 + 22,000 = 58,000; the 30th 2,000 - 2,000, the 31st 2,000: 60,000. Over 59,999: pause; the account itself could spend the 2,000 by then. In Kiritimati nothing runs: near.",
+    "tags": ["two-months-far", "total", "month-end"],
+    "input": {
+      "now": "2027-01-31T09:20:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 59999,
+        "currency": "EUR",
+        "rates": {}
+      },
+      "funds": null,
+      "accounts": [
+        {
+          "id": "kir",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "Pacific/Kiritimati",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T09:20:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "gone",
+              "day": "2027-01-10",
+              "minor": 36000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": []
+        },
+        {
+          "id": "pag",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "Pacific/Pago_Pago",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T09:20:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "p",
+              "day": "2027-01-20",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-21",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-22",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-23",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-24",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-25",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-26",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-27",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-28",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-29",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-30",
+              "minor": 2000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "p",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": [
+      {
+        "accountId": "kir",
+        "verdict": "near",
+        "cause": null,
+        "knownMinor": 36000,
+        "couldComeMinor": 0,
+        "nextCheckMinutes": 15
+      },
+      {
+        "accountId": "pag",
+        "verdict": "pause",
+        "cause": "total",
+        "knownMinor": 22000,
+        "couldComeMinor": 2000,
+        "nextCheckMinutes": 15
+      }
+    ]
+  },
+  {
+    "name": "Kiritimati leaves January, it fits exactly",
+    "why": "09:20 UTC is 23:20 on the 31st in Kiritimati and 22:20 on the 30th in Pago Pago. In 15 + 60 + 30 minutes, at 11:05, it is February in Kiritimati, and the clocks are 25 hours apart: for the total Pago Pago counts up to the last day of January (Q41.123); by then its own 31st has begun too. Known 36,000 + 22,000 = 58,000; the 30th 2,000 - 2,000, the 31st 2,000: 60,000. Equal to the total of 60,000; near, because 58,000 is over 80 % of it.",
+    "tags": ["two-months-far", "near", "month-end"],
+    "input": {
+      "now": "2027-01-31T09:20:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 60000,
+        "currency": "EUR",
+        "rates": {}
+      },
+      "funds": null,
+      "accounts": [
+        {
+          "id": "kir",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "Pacific/Kiritimati",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T09:20:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "gone",
+              "day": "2027-01-10",
+              "minor": 36000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": []
+        },
+        {
+          "id": "pag",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "Pacific/Pago_Pago",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T09:20:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "p",
+              "day": "2027-01-20",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-21",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-22",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-23",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-24",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-25",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-26",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-27",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-28",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-29",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-30",
+              "minor": 2000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "p",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": [
+      {
+        "accountId": "kir",
+        "verdict": "near",
+        "cause": null,
+        "knownMinor": 36000,
+        "couldComeMinor": 0,
+        "nextCheckMinutes": 15
+      },
+      {
+        "accountId": "pag",
+        "verdict": "near",
+        "cause": null,
+        "knownMinor": 22000,
+        "couldComeMinor": 2000,
+        "nextCheckMinutes": 15
+      }
+    ]
+  },
+  {
+    "name": "Ten minutes before Kiritimati is looked at with February",
+    "why": "09:10 UTC and 15 + 60 + 30 minutes is 10:55: the midnight of Kiritimati, 10:00 UTC, is touched, so for the total the 31st of Pago Pago counts, where it is still the 30th then: 58,000 + 2,000 = 60,000 is over 59,999: pause (Q41.123). In Kiritimati nothing runs: near.",
+    "tags": ["two-months-far", "near"],
+    "input": {
+      "now": "2027-01-31T09:10:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 59999,
+        "currency": "EUR",
+        "rates": {}
+      },
+      "funds": null,
+      "accounts": [
+        {
+          "id": "kir",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "Pacific/Kiritimati",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T09:10:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "gone",
+              "day": "2027-01-10",
+              "minor": 36000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": []
+        },
+        {
+          "id": "pag",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "Pacific/Pago_Pago",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T09:10:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "p",
+              "day": "2027-01-20",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-21",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-22",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-23",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-24",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-25",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-26",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-27",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-28",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-29",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-30",
+              "minor": 2000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "p",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": [
+      {
+        "accountId": "kir",
+        "verdict": "near",
+        "cause": null,
+        "knownMinor": 36000,
+        "couldComeMinor": 0,
+        "nextCheckMinutes": 15
+      },
+      {
+        "accountId": "pag",
+        "verdict": "pause",
+        "cause": "total",
+        "knownMinor": 22000,
+        "couldComeMinor": 0,
+        "nextCheckMinutes": 15
+      }
+    ]
+  },
+  {
+    "name": "Kiritimati has left January and runs",
+    "why": "10:20 UTC is 00:20 on 1 February in Kiritimati and 23:20 on the 30th in Pago Pago. Worst case: February in Kiritimati up to its end day 10 x 2,000 = 20,000; January in Pago Pago 18,000 settled up to the 28th and 3 x 2,000 for the 29th to the 31st = 24,000: 44,000 over 43,999, so near. Known 22,000; what could come: Kiritimati today 2,000, Pago Pago the 30th 0 and the 31st 2,000 (00:05 is touched): 26,000 fits. For the account that has left January the days do not go on to the end of its new month: with those 10 x 2,000 it would be 44,000 and a pause.",
+    "tags": ["two-months-far", "near"],
+    "input": {
+      "now": "2027-01-31T10:20:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 43999,
+        "currency": "EUR",
+        "rates": {}
+      },
+      "funds": null,
+      "accounts": [
+        {
+          "id": "kir",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "Pacific/Kiritimati",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T10:20:00Z",
+          "from": "2027-01-31",
+          "spend": [],
+          "spentBeforeMinor": 36000,
+          "items": [
+            {
+              "id": "k",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-02-01",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "pag",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "Pacific/Pago_Pago",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T10:20:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "p",
+              "day": "2027-01-20",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-21",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-22",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-23",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-24",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-25",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-26",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-27",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-28",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-29",
+              "minor": 2000
+            },
+            {
+              "itemId": "p",
+              "day": "2027-01-30",
+              "minor": 2000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "p",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-21",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-22",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-23",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-24",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-25",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-26",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-27",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-28",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-29",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": [
+      {
+        "accountId": "kir",
+        "verdict": "near",
+        "cause": null,
+        "knownMinor": 0,
+        "couldComeMinor": 2000,
+        "nextCheckMinutes": 15
+      },
+      {
+        "accountId": "pag",
+        "verdict": "near",
+        "cause": null,
+        "knownMinor": 22000,
+        "couldComeMinor": 2000,
+        "nextCheckMinutes": 15
+      }
+    ]
+  },
+  {
+    "name": "Amsterdam leaves January, it just holds",
+    "why": "22:50 UTC is 23:50 in Amsterdam and 17:50 in New York; at 23:35 it is February in Amsterdam, but the clocks are 6 hours apart and the last day of New York has begun, so nothing is added (Q41.123). Amsterdam 30,000 known and 2,000 - 1,000 could come, New York 20,000 and 2,000 - 500: 52,500. Equal to the total; near, because 50,000 is over 80 % of it.",
+    "tags": ["two-months-near", "near", "month-end"],
+    "input": {
+      "now": "2027-01-31T22:50:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 52500,
+        "currency": "EUR",
+        "rates": {}
+      },
+      "funds": null,
+      "accounts": [
+        {
+          "id": "ams",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T22:50:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "a-old",
+              "day": "2027-01-01",
+              "minor": 29000
+            },
+            {
+              "itemId": "a",
+              "day": "2027-01-31",
+              "minor": 1000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "a",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "nyc",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "America/New_York",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T22:50:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "n-old",
+              "day": "2027-01-01",
+              "minor": 17500
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-30",
+              "minor": 2000
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-31",
+              "minor": 500
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "n",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": [
+      {
+        "accountId": "ams",
+        "verdict": "near",
+        "cause": null,
+        "knownMinor": 30000,
+        "couldComeMinor": 1000,
+        "nextCheckMinutes": 15
+      },
+      {
+        "accountId": "nyc",
+        "verdict": "near",
+        "cause": null,
+        "knownMinor": 20000,
+        "couldComeMinor": 1500,
+        "nextCheckMinutes": 15
+      }
+    ]
+  },
+  {
+    "name": "Amsterdam leaves January, one over",
+    "why": "22:50 UTC is 23:50 in Amsterdam and 17:50 in New York; at 23:35 it is February in Amsterdam, but the clocks are 6 hours apart and the last day of New York has begun, so nothing is added (Q41.123). Amsterdam 30,000 known and 2,000 - 1,000 could come, New York 20,000 and 2,000 - 500: 52,500. Over 52,499: both are paused.",
+    "tags": ["two-months-near", "total", "month-end"],
+    "input": {
+      "now": "2027-01-31T22:50:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 52499,
+        "currency": "EUR",
+        "rates": {}
+      },
+      "funds": null,
+      "accounts": [
+        {
+          "id": "ams",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T22:50:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "a-old",
+              "day": "2027-01-01",
+              "minor": 29000
+            },
+            {
+              "itemId": "a",
+              "day": "2027-01-31",
+              "minor": 1000
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "a",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "nyc",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "America/New_York",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T22:50:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "n-old",
+              "day": "2027-01-01",
+              "minor": 17500
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-30",
+              "minor": 2000
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-31",
+              "minor": 500
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "n",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": [
+      {
+        "accountId": "ams",
+        "verdict": "pause",
+        "cause": "total",
+        "knownMinor": 30000,
+        "couldComeMinor": 1000,
+        "nextCheckMinutes": 15
+      },
+      {
+        "accountId": "nyc",
+        "verdict": "pause",
+        "cause": "total",
+        "knownMinor": 20000,
+        "couldComeMinor": 1500,
+        "nextCheckMinutes": 15
+      }
+    ]
+  },
+  {
+    "name": "Amsterdam has left January, New York has not",
+    "why": "23:10 UTC is 00:10 on 1 February in Amsterdam. Each account counts with its own present month: 0 + 20,000 known is 38 % of 52,500, so 180 minutes; Amsterdam today 2,000, New York 2,000 - 500. Worst case: Amsterdam up to its end day 10 x 2,000, New York 17,500 settled and 2 x 2,000 for the 30th and the 31st: 41,500 fits. Nobody is paused because a month turns.",
+    "tags": ["two-months-near", "ok", "interval-180"],
+    "input": {
+      "now": "2027-01-31T23:10:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 52500,
+        "currency": "EUR",
+        "rates": {}
+      },
+      "funds": null,
+      "accounts": [
+        {
+          "id": "ams",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "Europe/Amsterdam",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T23:10:00Z",
+          "from": "2027-01-31",
+          "spend": [
+            {
+              "itemId": "a",
+              "day": "2027-01-31",
+              "minor": 1000
+            }
+          ],
+          "spentBeforeMinor": 29000,
+          "items": [
+            {
+              "id": "a",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-02-01",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        },
+        {
+          "id": "nyc",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "America/New_York",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": "2027-01-31T23:10:00Z",
+          "from": "2027-01-01",
+          "spend": [
+            {
+              "itemId": "n-old",
+              "day": "2027-01-01",
+              "minor": 17500
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-30",
+              "minor": 2000
+            },
+            {
+              "itemId": "n",
+              "day": "2027-01-31",
+              "minor": 500
+            }
+          ],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "n",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-30",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": [
+      {
+        "accountId": "ams",
+        "verdict": "ok",
+        "cause": null,
+        "knownMinor": 0,
+        "couldComeMinor": 2000,
+        "nextCheckMinutes": 180
+      },
+      {
+        "accountId": "nyc",
+        "verdict": "ok",
+        "cause": null,
+        "knownMinor": 20000,
+        "couldComeMinor": 1500,
+        "nextCheckMinutes": 180
+      }
+    ]
+  },
+  {
+    "name": "Never read since yesterday, one over the limit",
+    "why": "Figures were never read and it runs since yesterday, so both days can have been spent in full: 2 x 2,000 = 4,000 (Q41.123, `R` null). Over 3,999.",
+    "tags": ["never-read-first-day", "limit"],
+    "input": {
+      "now": "2027-01-20T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 1000000,
+        "currency": "EUR",
+        "rates": {}
+      },
+      "funds": null,
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 3999,
+          "figuresReadAt": null,
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": [
+      {
+        "accountId": "acc",
+        "verdict": "pause",
+        "cause": "limit",
+        "knownMinor": 0,
+        "couldComeMinor": 4000,
+        "nextCheckMinutes": 15
+      }
+    ]
+  },
+  {
+    "name": "Never read since yesterday, it fits exactly",
+    "why": "Figures were never read and it runs since yesterday, so both days can have been spent in full: 2 x 2,000 = 4,000 (Q41.123, `R` null). Equal to 4,000; near, because the worst case, 12 days and yesterday, does not fit.",
+    "tags": ["never-read-first-day", "near"],
+    "input": {
+      "now": "2027-01-20T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 1000000,
+        "currency": "EUR",
+        "rates": {}
+      },
+      "funds": null,
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 4000,
+          "figuresReadAt": null,
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-19",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": [
+      {
+        "accountId": "acc",
+        "verdict": "near",
+        "cause": null,
+        "knownMinor": 0,
+        "couldComeMinor": 4000,
+        "nextCheckMinutes": 15
+      }
+    ]
+  },
+  {
+    "name": "Never read, started today",
+    "why": "It was started today with 1,000: today is the first day touched, 2,000. Equal to the limit; near, because the worst case of 12 days does not fit.",
+    "tags": ["never-read-first-day", "near"],
+    "input": {
+      "now": "2027-01-20T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 1000000,
+        "currency": "EUR",
+        "rates": {}
+      },
+      "funds": null,
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 2000,
+          "figuresReadAt": null,
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-20",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": [
+      {
+        "accountId": "acc",
+        "verdict": "near",
+        "cause": null,
+        "knownMinor": 0,
+        "couldComeMinor": 2000,
+        "nextCheckMinutes": 15
+      }
+    ]
+  },
+  {
+    "name": "Never read, a start in flight and no row",
+    "why": "No day has a budget, so it is as with figures read now: from 09:00 to 12:45 only today is touched. The start in flight can work today: 2,000, over 1,999.",
+    "tags": ["never-read-first-day", "limit", "in-flight"],
+    "input": {
+      "now": "2027-01-20T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 1000000,
+        "currency": "EUR",
+        "rates": {}
+      },
+      "funds": null,
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "connected",
+          "currency": "EUR",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 1999,
+          "figuresReadAt": null,
+          "from": "2027-01-01",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "paused",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": [
+        {
+          "key": "d0d1bf59dcee884300923028284b84c0c936e7c89f72e299a90707b8513f3936",
+          "accountId": "acc",
+          "platform": "google",
+          "action": {
+            "kind": "set_status",
+            "objectId": "c",
+            "planKey": null,
+            "status": "active"
+          },
+          "basis": {
+            "kind": "runner",
+            "day": "2027-01-31"
+          },
+          "reason": {
+            "code": "test",
+            "figures": {}
+          }
+        }
+      ]
+    },
+    "expected": [
+      {
+        "accountId": "acc",
+        "verdict": "pause",
+        "cause": "limit",
+        "knownMinor": 0,
+        "couldComeMinor": 2000,
+        "nextCheckMinutes": 15
+      }
+    ]
+  },
+  {
+    "name": "Never read since the last day of the month before",
+    "why": "It runs since 31 January. For the month only today counts, 2,000; for the funds every touched day, 31 January too: 4,000, over 3,999.",
+    "tags": ["never-read-first-day", "funds", "funds-other-month"],
+    "input": {
+      "now": "2027-02-01T12:00:00Z",
+      "stopped": false,
+      "total": {
+        "limitMinor": 1000000,
+        "currency": "EUR",
+        "rates": {}
+      },
+      "funds": {
+        "receivedMinor": 3999,
+        "currency": "EUR"
+      },
+      "accounts": [
+        {
+          "id": "acc",
+          "platform": "google",
+          "origin": "managed",
+          "currency": "EUR",
+          "timeZone": "UTC",
+          "mode": "automatic",
+          "stopped": false,
+          "limitMinor": 10000000,
+          "figuresReadAt": null,
+          "from": "2027-01-31",
+          "spend": [],
+          "spentBeforeMinor": 0,
+          "items": [
+            {
+              "id": "c",
+              "ours": true,
+              "status": "active",
+              "dailyMinor": 1000,
+              "lifetimeLeftMinor": null,
+              "endDay": "2027-02-10",
+              "days": [
+                {
+                  "day": "2027-01-31",
+                  "maxMinor": 1000
+                },
+                {
+                  "day": "2027-02-01",
+                  "maxMinor": 1000
+                }
+              ],
+              "since": null,
+              "edits": []
+            }
+          ]
+        }
+      ],
+      "inFlight": []
+    },
+    "expected": [
+      {
+        "accountId": "acc",
+        "verdict": "pause",
+        "cause": "funds",
+        "knownMinor": 0,
+        "couldComeMinor": 2000,
+        "nextCheckMinutes": 15
+      }
+    ]
+  }
+]

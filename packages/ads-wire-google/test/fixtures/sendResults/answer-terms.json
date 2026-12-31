@@ -1,0 +1,100 @@
+{
+  "page": "https://developers.google.com/data-manager/api/reference/rpc/google.ads.datamanager.v1",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "A person must act in the account, no other value helps: `permission` for the named result (C16). No page says which field Google names, or the status.",
+  "context": {},
+  "input": {
+    "conversionId": "888",
+    "results": [
+      {
+        "key": "result-0001",
+        "kind": "qualified",
+        "at": "2026-12-20T09:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "jane@example.com",
+        "phone": null,
+        "consent": "unknown"
+      },
+      {
+        "key": "result-0002",
+        "kind": "qualified",
+        "at": "2026-12-20T09:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "gclid": "ExampleGclid-result-0002"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "unknown"
+      }
+    ]
+  },
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "There was a problem with the request.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+          "reason": "INVALID_ARGUMENT",
+          "domain": "datamanager.googleapis.com",
+          "metadata": {
+            "requestId": "t-00000000-0000-4000-8000-000000000012"
+          }
+        },
+        {
+          "@type": "type.googleapis.com/google.rpc.RequestInfo",
+          "requestId": "t-00000000-0000-4000-8000-000000000012"
+        },
+        {
+          "@type": "type.googleapis.com/google.rpc.BadRequest",
+          "fieldViolations": [
+            {
+              "field": "events.events[0].user_data",
+              "description": "The destination account is not enabled for enhanced conversions for leads.",
+              "reason": "DESTINATION_ACCOUNT_NOT_ENABLED_ENHANCED_CONVERSIONS_FOR_LEADS"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": true,
+    "value": [
+      {
+        "key": "result-0001",
+        "error": {
+          "class": "permission",
+          "code": "DESTINATION_ACCOUNT_NOT_ENABLED_ENHANCED_CONVERSIONS_FOR_LEADS",
+          "message": "The destination account is not enabled for enhanced conversions for leads.",
+          "retryAfterMs": null,
+          "field": "events.events[0].user_data",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "result-0002",
+        "error": {
+          "class": "rate",
+          "code": "not_processed",
+          "message": "Google processed none of the results, because another one of the request was wrong.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      }
+    ]
+  }
+}

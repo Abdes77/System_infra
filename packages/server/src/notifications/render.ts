@@ -1,7 +1,8 @@
 // The text of a notification, built for one reader at the moment of reading (docs/design/
 // part-07.md 2.4, 4.1). A notification stores identifiers only; its title and body come from the
 // kind's catalog text or the row's author text, with `{record}` the label the reader's record
-// store gives, `{actor}` the name of the people lookup and `{count}` from `subject.count`.
+// store gives, `{actor}` the name of the people lookup, `{count}` from `subject.count` and `{day}`
+// from `subject.day` (in the kinds' own texts only).
 // Whether the reader may read the record is decided by the reader's store alone: `getMany`
 // returns the row, or the record is not readable (a type unknown to the reader's schema
 // included). Without a readable record, or with a readable one whose label is hidden for the
@@ -43,8 +44,10 @@ export interface RecordAccess {
 export const UNKNOWN_KIND_TITLE = 'unknown.title';
 /** The name of an actor the people lookup does not know (no longer a member, or no name). */
 export const UNKNOWN_ACTOR = 'actor.unknown';
+/** A kind's text names a day, and the notification has none. */
+export const UNKNOWN_DAY = 'day.unknown';
 
-const PLACEHOLDER = /\{(record|actor|count)\}/g;
+const PLACEHOLDER = /\{(record|actor|count|day)\}/g;
 
 const isText = (v: unknown): v is LocalizedText =>
   typeof v === 'object' &&
@@ -96,6 +99,13 @@ const countOf = (subject: unknown): number | undefined => {
   return typeof count === 'number' && Number.isFinite(count) ? count : undefined;
 };
 
+/** `subject.day`: a UTC day, `2026-12-08`. */
+const dayOf = (subject: unknown): string | undefined => {
+  if (typeof subject !== 'object' || subject === null || Array.isArray(subject)) return undefined;
+  const { day } = subject as { day?: unknown };
+  return typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined;
+};
+
 const authorText = (row: RenderRow): { title?: LocalizedText; body?: LocalizedText } => {
   const t = row.text;
   if (typeof t !== 'object' || t === null || Array.isArray(t)) return {};
@@ -135,15 +145,21 @@ export function renderWithAccess(
     return { title: notificationText(UNKNOWN_KIND_TITLE, locale), body: null, hasRecord: readable };
   }
   const author = kind.authorText ? authorText(row) : {};
+  // An author's text may hold `{day}` as letters of its own: there it stays as it is.
+  const valuesFor = (template: string, authored: boolean): NotificationTextValues => {
+    if (!template.includes('{day}')) return values;
+    if (authored) return { ...values, day: '{day}' };
+    return { ...values, day: dayOf(row.subject) ?? notificationText(UNKNOWN_DAY, locale) };
+  };
 
   // Every text is taken unfilled (`notificationText` without values) and filled here, once.
   const ownTitle = neutral || !author.title ? undefined : pickText(author.title, locale);
-  const title = fillTitle(
-    ownTitle ?? notificationText(neutral ? `${kind.titleKey}.noRecord` : kind.titleKey, locale),
-    values,
-  );
+  const titleText =
+    ownTitle ?? notificationText(neutral ? `${kind.titleKey}.noRecord` : kind.titleKey, locale);
+  const title = fillTitle(titleText, valuesFor(titleText, ownTitle !== undefined));
 
   let bodyText = author.body ? pickText(author.body, locale) : undefined;
+  const ownBody = bodyText !== undefined;
   if (bodyText === undefined && kind.bodyKey) {
     const noRecordKey = `${kind.bodyKey}.noRecord`;
     bodyText = notificationText(
@@ -153,7 +169,9 @@ export function renderWithAccess(
   }
   // A body that asks for the label the reader may not see is left out.
   const body =
-    bodyText === undefined || (neutral && needsRecord(bodyText)) ? null : fill(bodyText, values);
+    bodyText === undefined || (neutral && needsRecord(bodyText))
+      ? null
+      : fill(bodyText, valuesFor(bodyText, ownBody));
   return { title, body, hasRecord: readable };
 }
 

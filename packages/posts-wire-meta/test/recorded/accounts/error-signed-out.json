@@ -1,0 +1,22 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/guides/error-handling",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The body is put together from the error page's form; the code's meaning is the page's.",
+  "answer": {
+    "status": 400,
+    "headers": {},
+    "body": {
+      "error": {
+        "message": "Invalid OAuth access token.",
+        "type": "OAuthException",
+        "code": 190
+      }
+    }
+  },
+  "error": {
+    "class": "sign_in",
+    "code": "signed_out",
+    "retryAfterMs": null
+  }
+}

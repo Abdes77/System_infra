@@ -9,7 +9,7 @@
 import { format } from 'node:util';
 import { type Actor, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
@@ -35,6 +35,15 @@ import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { ADS_KEYS, type AdsKey, adsConnector, adsFeatures, startAdsVendor } from './ads-fake.ts';
 import { formsOf, foundIn, type Needle } from './needles.ts';
 import { defineFakeOAuthConnector, type FakeVendor, startFakeVendor } from './oauth-fake.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const CONFIG_ENV = 'ADS_META_CONFIG_ID';
 /** Characters that would end the query member or the query if they were not encoded. */

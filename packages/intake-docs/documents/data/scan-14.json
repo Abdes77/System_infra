@@ -1,0 +1,89 @@
+{
+  "id": "scan-14",
+  "group": "scan",
+  "language": "de",
+  "format": "pdf",
+  "features": [
+    "price list with section headings that are the category",
+    "much turned, specks and noise"
+  ],
+  "style": {
+    "look": "plain",
+    "size": "10.5pt"
+  },
+  "picture": {
+    "pages": [
+      {
+        "turn": -3.9
+      }
+    ],
+    "ground": {
+      "colour": [180, 180, 178],
+      "grain": 0
+    },
+    "ink": 34,
+    "paper": 214,
+    "noise": 9,
+    "specks": 220,
+    "grey": true,
+    "blur": 0.4,
+    "quality": 58
+  },
+  "tables": [
+    {
+      "name": "Wäscherei Schäumchen",
+      "columns": {
+        "cat": "Kategorie",
+        "item": "Artikel",
+        "price": "Preis",
+        "note": "Hinweis"
+      },
+      "chosen": ["Kategorie", "Artikel", "Hinweis"],
+      "rule": "Die Überschrift ist die Kategorie. Die Zeile unter einem Artikel ist der Hinweis dazu. Das Angebot im letzten Satz ist keine Zeile der Liste."
+    }
+  ],
+  "content": [
+    {
+      "title": "Wäscherei Schäumchen"
+    },
+    {
+      "text": "Abgabe bis 10 Uhr, fertig am nächsten Tag."
+    },
+    {
+      "heading": "{cat>|Hemden und Blusen}"
+    },
+    {
+      "priced": [
+        ["{+item|Hemd, gewaschen und gebügelt}", "{price|2,90 €}"],
+        ["{+item|Hemd, gefaltet}", "{price|3,40 €}"],
+        ["{+item|Bluse}", "{price|4,20 €}", "{note|Seide nur auf Anfrage}"]
+      ]
+    },
+    {
+      "heading": "{cat>|Reinigung}"
+    },
+    {
+      "priced": [
+        ["{+item|Anzug, zweiteilig}", "{price|16,50 €}"],
+        ["{+item|Mantel}", "{price|19,00 €}", "{note|Daunen brauchen drei Tage}"],
+        ["{+item|Kleid, schlicht}", "{price|14,00 €}"],
+        ["{+item|Abendkleid}", "{price|ab 28,00 €}"],
+        ["{+item|Krawatte}", "{price|5,50 €}"]
+      ]
+    },
+    {
+      "heading": "{cat>|Haushalt}"
+    },
+    {
+      "priced": [
+        ["{+item|Bettwäsche, Garnitur}", "{price|9,80 €}"],
+        ["{+item|Tischdecke, bis 2 m}", "{price|8,50 €}"],
+        ["{+item|Gardinen}", "{price|7,00 €}", "{note|Preis je Kilo}"],
+        ["{+item|Schlafsack}", "{price|18,00 €}", "{note|Bitte ausschütteln}"]
+      ]
+    },
+    {
+      "text": "Für 20 Hemden im Monat zahlen Sie nur 18."
+    }
+  ]
+}

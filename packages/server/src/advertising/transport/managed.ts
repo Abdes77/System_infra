@@ -9,7 +9,7 @@
 import { platformApi } from '@erp/db';
 import { asksForPageToken, checkAccount, named } from './accounts.ts';
 import {
-  appSecretOf,
+  appSecretsOf,
   closedFor,
   LATER_MS,
   type NotSent,
@@ -79,9 +79,7 @@ function managerSource(platform: BuiltAdsPlatform, id: string): TokenSource {
     // Staff put in the credential of another manager account: what was checked holds no longer.
     if (access.externalId !== id) return notSent('paced', CHANGED_MS);
     endless = access.expiresAt === null;
-    const secret = appSecretOf(platform);
-    if (secret !== '') madeFrom.add(secret);
-    return { value: access.accessToken, madeFrom: [...madeFrom] };
+    return { value: access.accessToken, madeFrom: [...madeFrom, ...appSecretsOf(platform)] };
   };
   return {
     first: () => ask(),

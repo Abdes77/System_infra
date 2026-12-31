@@ -5,9 +5,17 @@
 // with a message clean of secrets. No database is reached: the steps for seed rows (seeds.mjs) are
 // replaced by steps that do nothing; `seeds.test.ts` and `migrate-seeds.slow.test.ts` prove those.
 import { resolve } from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import { standbyMigrate } from '../migrate.mjs';
 import { standbySync } from '../sync.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('../sync.mjs', () => ({ standbySync: vi.fn() }));
 vi.mock('../seeds.mjs', () => ({

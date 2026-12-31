@@ -2,12 +2,14 @@
 // of A's record. An id of tenant B in place of A's is answered 200 without the block that names
 // it, exactly as an unknown id is, so no id of B comes back; nothing is written either way.
 import { newId } from '@erp/db/id';
+import catalogue from '../../src/ai/block-catalogue.json' with { type: 'json' };
 import type { ProcedureInputs } from './types.ts';
 
 const block = (type: string, settings: Record<string, unknown>) => ({
   id: newId(),
   type,
-  v: 1,
+  // What a stored node of today has.
+  v: catalogue.find((e) => e.type === type)?.version ?? 1,
   settings,
 });
 

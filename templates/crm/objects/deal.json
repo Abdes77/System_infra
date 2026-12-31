@@ -168,7 +168,8 @@
         "name": {
           "en": "Owner"
         },
-        "order": 80
+        "order": 80,
+        "indexed": true
       }
     },
     {

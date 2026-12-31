@@ -607,11 +607,16 @@ describe('staffUsers through the staff API', () => {
     });
 
     /** A support link of the staff member into the tenant, as `support.start` gives it. */
-    async function supportLink(cookie: string): Promise<string> {
+    async function supportLink(staff: { cookie: string; staffId: string }): Promise<string> {
       const res = await real.call(
         'support.start',
-        { tenantId: tenant.tenantId, userId: tenant.users[memberEmail], reason: 'Ticket' },
-        cookie,
+        {
+          tenantId: tenant.tenantId,
+          userId: tenant.users[memberEmail],
+          reason: 'Ticket',
+          staffId: staff.staffId,
+        },
+        staff.cookie,
       );
       expect(res.status, JSON.stringify(res.data)).toBe(200);
       const token = new URL((res.data as { url: string }).url).searchParams.get('token');
@@ -622,13 +627,13 @@ describe('staffUsers through the staff API', () => {
     /** A staff member of `key` with an open support session and an unused hand-off. */
     async function supporter(key: string) {
       const staff = await signedIn(key);
-      const used = await redeem(await supportLink(staff.cookie));
+      const used = await redeem(await supportLink(staff));
       expect(used.status).toBe(302);
       const tenantCookie = used.headers
         .getSetCookie()
         .map((c) => c.split(';')[0])
         .join('; ');
-      const unused = await supportLink(staff.cookie);
+      const unused = await supportLink(staff);
       expect(await tenantMe(tenantCookie)).toBe(200);
       return { staff, tenantCookie, unused };
     }

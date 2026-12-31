@@ -1,0 +1,76 @@
+diff --git a/packages/server/src/connectors/oauth/flow.ts b/packages/server/src/connectors/oauth/flow.ts
+index d6081001e..974fdfa38 100644
+--- a/packages/server/src/connectors/oauth/flow.ts
++++ b/packages/server/src/connectors/oauth/flow.ts
+@@ -77,6 +77,8 @@ const VENDOR_NUMBER = /^[0-9]{1,10}$/;
+ const FORM = 'application/x-www-form-urlencoded';
+ const CONTROL = /\p{Cc}/u;
+ const VENDOR_ERROR = /^[a-z_]{1,40}$/;
++/** What the store and the table keep of a grant. */
++export const MAX_SCOPES = 100;
+ const SCOPE_TOKEN = /^[\x21\x23-\x5B\x5D-\x7E]+$/;
+ /** The largest `expires_in` taken: about 68 years, so the expiry is always a valid date. */
+ const MAX_EXPIRES_IN = 2_147_483_647;
+@@ -417,6 +419,9 @@ export function readTokenAnswer(
+     if (typeof answer.scope !== 'string' || answer.scope.length > 4096) return BAD;
+     scopes = answer.scope.split(' ').filter((s) => s !== '');
+     if (!scopes.every((s) => SCOPE_TOKEN.test(s))) return BAD;
++    const held = [answer.access_token, refresh].filter((t) => typeof t === 'string');
++    scopes = scopes.filter((s) => !held.some((t) => s === t || (t.length >= 16 && s.includes(t))));
++    scopes = [...new Set(scopes)].slice(0, MAX_SCOPES);
+   }
+   const hasRefresh = typeof refresh === 'string';
+   const seconds = lifetime ?? (hasRefresh ? DEFAULT_LIFETIME_SECONDS : null);
+diff --git a/packages/server/src/connectors/oauth/refresh.ts b/packages/server/src/connectors/oauth/refresh.ts
+index 95347ed14..a2da6c617 100644
+--- a/packages/server/src/connectors/oauth/refresh.ts
++++ b/packages/server/src/connectors/oauth/refresh.ts
+@@ -85,6 +85,14 @@ const refusal = (code: string, transient = false): RefreshResult => ({
+   transient,
+ });
+ 
++const DEAD_GRANT: Readonly<Record<string, readonly string[]>> = {
++  microsoft_ads: ['oauth_interaction_required', 'oauth_consent_required'],
++  microsoft_calendar: ['oauth_interaction_required', 'oauth_consent_required'],
++  linkedin_ads: ['oauth_invalid_request'],
++};
++const grantIsDead = (connector: string, code: string) =>
++  code === 'oauth_invalid_grant' || (DEAD_GRANT[connector]?.includes(code) ?? false);
++
+ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+ 
+ /** A token is held and runs out later than `within` seconds from now (or never). */
+@@ -227,7 +235,11 @@ export async function refreshConnection(
+     const requested =
+       flow === 'code' && now !== null && now.scopes.length > 0 ? now.scopes : granted;
+     const answer = readTokenAnswer(res, new Date(), requested);
+-    if (!answer.ok) return refused(answer.code);
++    if (!answer.ok) {
++      // Only an answer that says the grant itself is dead waits for a person.
++      if (flow === 'code' && !grantIsDead(def.key, answer.code)) return BUSY;
++      return refused(answer.code);
++    }
+ 
+     // 9. The tokens, only while this caller still holds the lease.
+     const first = flow === 'client_credentials' && (now?.connectedAt ?? null) === null;
+diff --git a/packages/server/src/connectors/oauth/store.ts b/packages/server/src/connectors/oauth/store.ts
+index b2395f512..ca9389fdc 100644
+--- a/packages/server/src/connectors/oauth/store.ts
++++ b/packages/server/src/connectors/oauth/store.ts
+@@ -38,7 +38,7 @@ import {
+   type ConnectionRow,
+   lockConnection,
+ } from '../store.ts';
+-import { MAX_TOKEN_BYTES, type OAuthTokens } from './flow.ts';
++import { MAX_SCOPES, MAX_TOKEN_BYTES, type OAuthTokens } from './flow.ts';
+ 
+ const ACCESS = 'oauthAccessToken';
+ const REFRESH = 'oauthRefreshToken';
+@@ -46,7 +46,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ const CODE = /^[a-z0-9_]{1,60}$/;
+ const CONTROL = /\p{Cc}/u;
+ /** The table's own limit of `scopes`. */
+-const MAX_SCOPES = 100;
+ /**
+  * The default length of a refresh lease, in seconds: longer than the least that must be left when
+  * the vendor is called (`REFRESH_CALL_LEASE_SECONDS` of `refresh.ts`, the call's timeout and a

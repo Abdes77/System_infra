@@ -1,0 +1,42 @@
+{
+  "page": "https://developers.google.com/google-ads/api/data/codes-formats",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "The refusal of `build-refused-amount_too_small`, whatever came back (Q41.606). Code, field and message are the wire's own.",
+  "context": {
+    "currency": "RSD",
+    "timeZone": "Europe/Belgrade"
+  },
+  "input": {
+    "kind": "campaign",
+    "id": "111~777~S",
+    "dailyMinor": 99
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00301"
+  },
+  "body": {
+    "results": [
+      {
+        "customer": {
+          "resourceName": "customers/1234567890",
+          "id": "1234567890"
+        }
+      }
+    ],
+    "fieldMask": "customer.id"
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "amount_too_small",
+      "message": "The amount is below the smallest one Google bills here.",
+      "retryAfterMs": null,
+      "field": "dailyMinor",
+      "outcome": "not_applied"
+    }
+  }
+}

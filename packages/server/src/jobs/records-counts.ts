@@ -94,5 +94,6 @@ export function registerRecordCountsJob(): void {
     name: RECORD_COUNTS_SCHEDULE,
     job,
     everySeconds: RECORD_COUNTS_EVERY_SECONDS,
+    mayWait: true,
   });
 }

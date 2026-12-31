@@ -24,7 +24,13 @@ import { performance } from 'node:perf_hooks';
 import type { Change, TenantDb, TenantReadTx, TenantWriteTx, TestTenant } from '@erp/db';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, testRecordLayout, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  testRecordLayout,
+  withConn,
+} from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { formulaHash, formulaParses, plansOf } from '../../src/formula/plans.ts';
 import {
@@ -37,6 +43,13 @@ import {
 } from '../../src/index.ts';
 import { systemPolicy } from '../../src/system.ts';
 import { sampleSchema, testRecordTable } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const rec = vi.hoisted(() => ({
   /** True while statements are recorded. */

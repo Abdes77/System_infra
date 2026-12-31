@@ -129,6 +129,16 @@ export async function setRules(t: ScheduleTenant, rules: ScheduleRulesInput) {
   return setScheduleSettings(t.db, actor, rules, version) as Promise<ScheduleSettings>;
 }
 
+/** Puts `limit` in the stored rules as `maxPerDay`, past every check: the server may not take it. */
+export async function storeDayLimit(db: TenantDb, limit: unknown): Promise<void> {
+  await inChange(db, (tx) =>
+    tx.query(
+      `update tenant.schedule_settings set rules = rules || $2::jsonb where tenant_id = $1::uuid`,
+      [tx.tenantId, JSON.stringify({ maxPerDay: limit })],
+    ),
+  );
+}
+
 export interface Member {
   store: RecordStore;
   actor: { userId: string; staffId: null; requestId: string };

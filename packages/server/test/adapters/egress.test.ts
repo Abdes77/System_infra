@@ -4,11 +4,23 @@
 import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { EgressError } from '@erp/egress';
 import { createTestEgress } from '@erp/egress/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { assertEgressConfig, egress, readFakeEgress } from '../../src/adapters/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SECRET = 'planted-secret-9b1c';
 const saved = { ...process.env };

@@ -1,0 +1,29 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Send flowers",
+        "Order online",
+        "Mother's Day bouquets",
+        "Bouquets from $45",
+        "Flowers in Savannah",
+        "Say it with petals",
+        "Weekly office flowers",
+        "Sympathy flowers"
+      ],
+      "longHeadlines": [
+        "Mother's Day bouquets, tied by hand and full of spring",
+        "Same-day delivery on orders placed before 1 pm",
+        "Voted best florist in Savannah 2023"
+      ],
+      "descriptions": [
+        "Bouquets from $45. Order online or in the shop.",
+        "Soft colors, fresh stems and a card with your own words for Mother's Day.",
+        "Wrenfield Flowers makes bouquets for weddings, offices and quiet moments."
+      ],
+      "primaryTexts": [],
+      "paths": ["bouquets", "mothers-day"],
+      "businessName": ""
+    }
+  ]
+}

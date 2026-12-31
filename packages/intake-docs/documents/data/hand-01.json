@@ -1,0 +1,83 @@
+{
+  "id": "hand-01",
+  "group": "hand",
+  "language": "en",
+  "format": "image",
+  "features": ["a ledger page in handwriting under a printed header", "a photo"],
+  "style": {
+    "look": "ledger",
+    "size": "13pt",
+    "hand": true,
+    "printedHeader": true
+  },
+  "picture": {
+    "as": "jpeg",
+    "width": 1400,
+    "height": 1860,
+    "ground": {
+      "colour": [150, 108, 70],
+      "grain": 0.12
+    },
+    "shade": 0.5,
+    "pages": [
+      {
+        "corners": [[0.05, 0.04], [0.94, 0.06], [0.97, 0.96], [0.03, 0.95]]
+      }
+    ],
+    "light": {
+      "from": [0, 0],
+      "to": [1, 1],
+      "dark": 0.22
+    },
+    "ink": 16,
+    "paper": 236,
+    "noise": 4,
+    "blur": 0.4,
+    "quality": 66
+  },
+  "content": [
+    {
+      "title": "April, repairs"
+    },
+    {
+      "table": {
+        "name": "April, repairs",
+        "columns": [
+          {
+            "name": "Date",
+            "width": "14%"
+          },
+          {
+            "name": "Customer",
+            "width": "30%"
+          },
+          {
+            "name": "Work done",
+            "width": "38%"
+          },
+          {
+            "name": "Paid",
+            "width": "18%",
+            "align": "end"
+          }
+        ],
+        "pages": [1],
+        "rows": [
+          ["2 April", "Mrs Pellew", "Kettle, new cord", "12.50"],
+          ["2 April", "Tom Birkett", "Radio, valve", "18.00"],
+          ["3 April", "Green Kettle", "Toaster, two slots", "9.75"],
+          ["7 April", "Agnes Whitlock", "Lamp, new switch", "6.40"],
+          ["8 April", "Dev Chandra", "Iron, no heat", "14.20"],
+          ["9 April", "St Aldhelm's", "Loudspeaker", "35.00"],
+          ["9 April", "Mr Bowen", "Drill, brushes", "11.80"],
+          ["14 April", "Ines Carvalho", "Mixer, gear", "22.60"],
+          ["15 April", "Hugh Emmett", "Clock, cleaned", "27.00"],
+          ["16 April", "Dora Quintero", "Electric fan", "8.30"],
+          ["17 April", "Kwame Asante", "Sewing machine", "41.50"],
+          ["22 April", "Mona Lister", "Lamp, plug", "4.00"],
+          ["24 April", "Sean Kelly", "Charger", "16.90"]
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/campaigns/budgets/restrictions-errors",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Google refuses the second operation, so the amount has not changed either. It is an ordinary error and never read as success (OP3). That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": {
+    "kind": "campaign",
+    "id": "111~777~S",
+    "dailyMinor": 6235
+  },
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00189"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "campaignError": "CANNOT_CHANGE_BUDGET_ON_CAMPAIGN_WITH_TRIALS"
+              },
+              "message": "A different budget cannot be assigned to a campaign when there are running or scheduled trials.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 1
+                  },
+                  {
+                    "fieldName": "campaign_operation"
+                  },
+                  {
+                    "fieldName": "update"
+                  },
+                  {
+                    "fieldName": "campaign_budget"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00189"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "campaignError.CANNOT_CHANGE_BUDGET_ON_CAMPAIGN_WITH_TRIALS",
+      "message": "A different budget cannot be assigned to a campaign when there are running or scheduled trials.",
+      "retryAfterMs": null,
+      "field": "mutate_operations[1].campaign_operation.update.campaign_budget",
+      "outcome": "not_applied"
+    }
+  }
+}

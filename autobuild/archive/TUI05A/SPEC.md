@@ -24,7 +24,7 @@ Contents: 1 Rules · 2 Settled between the parts · 3 Boundaries with TUI09, TUI
 - Blocks get data only through the hooks of `@erp/blocks`. Staff-only code only in `blocks-staff`, `api-contract-admin`, `server-admin`, `apps/admin`.
 - Editors load their code only when they are opened (K6, KU5c).
 - Every text comes from the catalogs. `en.json` and `ar-XB.json` are the only two today; the keys of this file stand in
-  `autobuild/steps/tui05-keys.json`: the 30 of the formula editor (`tui05-keys-s01.json`) are added by S01, the other 267 by S01b. A later step that needs one more key adds it to `en.json` and runs `pnpm i18n:test-language`; `ar-XB.json` is
+  `autobuild/steps/tui05-keys.json`: the 30 of the formula editor (`tui05-keys-s01.json`) are added by S01, the other 275 by S01b. A later step that needs one more key adds it to `en.json` and runs `pnpm i18n:test-language`; `ar-XB.json` is
   never edited by hand. When main has brought another locale file by then, the same keys go there too.
 - Logical directions (`ms-`, `me-`, `ps-`, `pe-`, `text-start`, `start`, `end`), colours from tokens only. Amber (`signal`) is for AI only.
 - Every screen has its loading, empty, error and no-permission state, works at phone width (390 x 844), by keyboard and with a screen reader.
@@ -136,7 +136,7 @@ Track TUI06 (chain C, about money; branch `claude/final-build-tui06`, its SPEC r
 | Block | Function | Today (`12dfa8c67`) | Kept by |
 | --- | --- | --- | --- |
 | `list` | `show(value)` in the totals row | is one function (`list/Component.tsx` 302) | S07, S12 |
-| `board` | `formatSum(money, lang)` in `board/model.ts` | inline in `WithSums` (`board/Component.tsx` 102): S07b takes this one expression out, nothing else | S07b, S12b |
+| `board` | `formatSum(money, lang)` in `board/model.ts` | inline in `ColumnSum` (was `WithSums`; `board/Component.tsx` 102): S07b takes this one expression out, nothing else | S07b, S12b |
 | `chart` | `fmt(series, n)` | is one function (`chart/Component.tsx` 65) | S12b |
 | `figure` | `figureText(totals, settings, lang)` in `figure/Component.tsx` | inline, lines 29 to 43: S12b takes this one piece out, nothing else | S12b |
 
@@ -356,7 +356,7 @@ by a job). The mode is **derived**, it is not in the field's body.
 | Create | `B/hooks.ts` 172, `R/data/RuntimeDataProvider.tsx` 189, 747 | `createRecord(typeId, values: Values)` | cannot send `null`; the API takes it (`contract/records.ts` 84: `valuesPatchSchema`), and the store fills a default only when the key is **absent** (`applyDefaults`, `store/computed.ts` 396) |
 | Form block | `B/blocks/form/Component.tsx` (`valueFor` 126, save 179, error 217, `FieldInput` 242), `model.ts` | draft, page "Starting values", required check, conflict | everything of row 43 |
 | List block | `B/blocks/list/Component.tsx` (`cellValue` 59, `sort` 100, `filterFields` 160, `ListStatus` 256, `TotalsRow` 286), `query.ts` | table, sort, filter, totals | row 44 |
-| Board block | `B/blocks/board/Component.tsx` (`WithSums` 94, `CardBody` 382), `model.ts` (`sumField`) | columns, cards, sums | row 44 |
+| Board block | `B/blocks/board/Component.tsx` (`ColumnSum`, `CardBody`), `model.ts` (`sumField`) | columns, cards, sums | row 44 |
 | Detail block | `B/blocks/detail/Component.tsx` 81 | read-only record | row 44 |
 | Field display | `B/fields/FieldValue.tsx`; `FieldInput` draws `FieldValue` for `field.readonly` | one value; "—" when empty | marks (partial, stale, error) |
 | Evaluation in the browser | `@erp/formula/eval` `evaluatePlan(plan, ctx)`; `@erp/records/formula` `rowContext(type,row,base)`, `fromFValue(field,v)`, `currencyDigits` | the server's own functions, no parser | `.dependency-cruiser.cjs` 123: `packages/blocks` may import `@erp/records` only at `/expr` and `/model` |
@@ -617,7 +617,7 @@ screen-reader text `list.loading`.
   with `computed.filling`, an effect calling `records.refetch()` every 5,000 ms while mounted and still
   refused, and, if the person set the sort or a filter, a button `computed.withoutSort` or
   `computed.withoutFilter`. It is a helper component of its own, `<Filling>` in `B/fields/ComputedValue.tsx` (`{ onRetry(): void; short?: boolean; children? }`, the timer inside); `BoardStatus` (S07b), chart and figure (S12b) use the same.
-- `TotalsRow` and `WithSums`: status `error` with that code shows `computed.fillingShort` and calls the new
+- `TotalsRow` and `ColumnSum`: status `error` with that code shows `computed.fillingShort` and calls the new
   optional `TotalsState.refetch?.()` every 5,000 ms.
 - `board/model.ts` `sumField(type, settings, modes?)`: undefined for a field not queryable. `totalsOf`
   passes it on. `CardBody`: "empty" is judged on the shown value; title and fields use `<ComputedValue>`.

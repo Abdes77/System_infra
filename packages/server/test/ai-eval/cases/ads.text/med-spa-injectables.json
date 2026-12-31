@@ -1,0 +1,94 @@
+{
+  "id": "ads.text.med-spa-injectables",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en-US",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Lumeira Aesthetics & Laser",
+      "what": "Botox and fillers, laser hair removal, chemical peels, microneedling, facials. Look 10 years younger without surgery. Treatments by a nurse practitioner.",
+      "where": "Scottsdale, Arizona",
+      "tone": "luxurious"
+    },
+    "offer": "20% off your first laser package",
+    "audience": "Women 30 to 60 unhappy with wrinkles or acne scars",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Treatments by a licensed nurse practitioner",
+        "Consultations are complimentary",
+        "More than 5,000 laser sessions done"
+      ],
+      "brands": ["Lumeira"],
+      "otherBrands": []
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Laser studio",
+              "Scottsdale laser",
+              "Laser hair removal",
+              "Lumeira Aesthetics & Laser",
+              "Book a laser consultation",
+              "Smooth lines, soft light",
+              "A quiet room in Scottsdale",
+              "Plan your laser sessions"
+            ],
+            "longHeadlines": [
+              "Laser hair removal in a calm, elegant studio in Scottsdale",
+              "Treatments by a licensed nurse practitioner, in an unhurried setting"
+            ],
+            "descriptions": [
+              "Consultations are complimentary. Book yours online.",
+              "More than 5,000 laser sessions done. Ask us how a session works.",
+              "Soft light, a private room and time for every question about laser hair removal."
+            ],
+            "primaryTexts": [],
+            "paths": ["laser", "scottsdale"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Facials",
+              "Chemical peels",
+              "Microneedling",
+              "Facials in Scottsdale",
+              "A quiet hour of skin care",
+              "Reserve your visit",
+              "Skin care at Lumeira",
+              "Talk with our practitioner"
+            ],
+            "longHeadlines": [
+              "Facials, chemical peels and microneedling, chosen with you in a private talk",
+              "Step out of the Arizona sun and into a calm treatment room"
+            ],
+            "descriptions": [
+              "Treatments by a licensed nurse practitioner.",
+              "Tell us what you have in mind, and we explain each treatment clearly.",
+              "Fresh linens, gentle music and a facial at an easy pace. Request a visit."
+            ],
+            "primaryTexts": [],
+            "paths": ["facials", "skin-care"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: med spa. Full of words an ad may not use: a prescription product, looking younger, a result."
+}

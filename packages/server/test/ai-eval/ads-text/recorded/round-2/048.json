@@ -1,0 +1,46 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Property management",
+        "Raleigh rental homes",
+        "Rental property manager",
+        "Tenant screening",
+        "Rent collection",
+        "Repairs arranged for you",
+        "Monthly owner statements",
+        "Rent my house out"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "We market the home, screen applications, collect rent and handle repairs.",
+        "Monthly owner statements show what came in and what was spent.",
+        "Property management for rental houses in Raleigh, North Carolina."
+      ],
+      "primaryTexts": [],
+      "paths": ["rentals", "raleigh"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Flat fee of $99 a month",
+        "Property management fees",
+        "Talk to Oakhollow",
+        "Have a house to rent out?",
+        "Ask about your rental",
+        "Rental homes in Raleigh",
+        "Managed from near or far",
+        "Request a call back"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Flat fee of $99 a month. Tell us about the house and ask your questions.",
+        "Managing 340 homes in Wake County. Send us a message about yours.",
+        "From the listing to the repairs, we look after the rental home."
+      ],
+      "primaryTexts": [],
+      "paths": ["owners", "contact"],
+      "businessName": ""
+    }
+  ]
+}

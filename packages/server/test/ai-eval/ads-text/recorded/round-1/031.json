@@ -1,0 +1,46 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Preparación de impuestos",
+        "Taxes en español",
+        "Impuestos en Charlotte",
+        "Impuestos de su negocio",
+        "Venga con sus papeles",
+        "Trabajo por cuenta propia",
+        "Declaración con calma",
+        "Monteagudo le atiende"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Declaración personal desde $75. Traiga sus documentos y la revisamos juntos.",
+        "Abierto los domingos de enero a abril. Pase por la oficina.",
+        "Le explicamos cada parte de su declaración en español y con palabras claras."
+      ],
+      "primaryTexts": [],
+      "paths": ["impuestos", "charlotte"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Trámite de ITIN",
+        "Notaría en Charlotte",
+        "Apostillas",
+        "Traducciones",
+        "Saque su ITIN",
+        "Papeles en orden",
+        "Visite nuestra oficina",
+        "Ayuda con sus trámites"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Agentes autorizados por el IRS para tramitar el ITIN. Visítenos.",
+        "Notaría, apostillas y traducciones en la misma oficina.",
+        "Pregunte qué documentos necesita para su trámite y venga a vernos."
+      ],
+      "primaryTexts": [],
+      "paths": ["itin", "notaria"],
+      "businessName": ""
+    }
+  ]
+}

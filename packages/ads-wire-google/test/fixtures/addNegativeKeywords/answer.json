@@ -1,0 +1,46 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "One entry per input, in its order.",
+  "context": {},
+  "input": {
+    "campaignId": "111~777~S",
+    "texts": ["jobs", "free", "second hand"]
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00172"
+  },
+  "body": {
+    "results": [
+      {
+        "resourceName": "customers/1234567890/campaignCriteria/111~901"
+      },
+      {
+        "resourceName": "customers/1234567890/campaignCriteria/111~902"
+      },
+      {
+        "resourceName": "customers/1234567890/campaignCriteria/111~903"
+      }
+    ]
+  },
+  "answer": {
+    "ok": true,
+    "value": [
+      {
+        "text": "jobs",
+        "error": null
+      },
+      {
+        "text": "free",
+        "error": null
+      },
+      {
+        "text": "second hand",
+        "error": null
+      }
+    ]
+  }
+}

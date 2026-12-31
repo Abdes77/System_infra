@@ -1,0 +1,27 @@
+{
+  "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "accounts/1001/locations/2002/localPosts/3004",
+      "topicType": "STANDARD",
+      "state": "LIVE",
+      "summary": "Call us for a table.",
+      "callToAction": {
+        "actionType": "CALL"
+      },
+      "searchUrl": "https://local.google.com/place?id=2"
+    }
+  },
+  "value": {
+    "state": "published",
+    "externalId": "accounts/1001/locations/2002/localPosts/3004",
+    "url": "https://local.google.com/place?id=2"
+  }
+}

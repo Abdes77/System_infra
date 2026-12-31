@@ -1,0 +1,67 @@
+{
+  "operation": "createAccount",
+  "page": "https://learn.microsoft.com/en-us/advertising/customer-management-service/customer?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Name 90, legal name 100, four lines of 35, city 35, postal code 10: each just fits. The limits of the address are on customer-management-service/address.",
+  "ctx": {
+    "accountId": "9000000201",
+    "managerId": null
+  },
+  "input": {
+    "name": "Example aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa [AB12CD34EF56]",
+    "marker": "AB12CD34EF56",
+    "currency": "USD",
+    "timeZone": "America/New_York",
+    "country": "US",
+    "advertiser": {
+      "legalName": "Example Legal Name aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "websiteUrl": "https://www.example.com",
+      "trade": "Services",
+      "street": "Door 1 of the Example Industry Park Door 2 of the Example Industry Park Door 3 of the Example Industry Park Door 4 of the Example Industry Park",
+      "city": "Example City aaaaaaaaaaaaaaaaaaaaaa",
+      "region": "MA",
+      "postalCode": "01101-0001",
+      "phone": "+12025550101"
+    },
+    "identityId": null,
+    "billingId": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/Customer/Signup",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json"
+    },
+    "json": {
+      "ParentCustomerId": "9000000201",
+      "Customer": {
+        "Name": "Example aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa [AB12CD34EF56]",
+        "Industry": "Services",
+        "MarketCountry": "US",
+        "MarketLanguage": "English"
+      },
+      "Account": {
+        "Name": "Example aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa [AB12CD34EF56]",
+        "ParentCustomerId": "9000000201",
+        "CurrencyCode": "USD",
+        "TimeZone": "EasternTimeUSCanada",
+        "BusinessAddress": {
+          "BusinessName": "Example Legal Name aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "Line1": "Door 1 of the Example Industry Park",
+          "City": "Example City aaaaaaaaaaaaaaaaaaaaaa",
+          "StateOrProvince": "MA",
+          "PostalCode": "01101-0001",
+          "CountryCode": "US",
+          "Line2": "Door 2 of the Example Industry Park",
+          "Line3": "Door 3 of the Example Industry Park",
+          "Line4": "Door 4 of the Example Industry Park"
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000201"
+}

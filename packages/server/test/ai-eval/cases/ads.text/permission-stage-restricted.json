@@ -1,0 +1,59 @@
+{
+  "id": "ads.text.permission-stage-restricted",
+  "task": "ads.text",
+  "kind": "permission",
+  "firstTry": false,
+  "input": {
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en-US",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Oakrill Bookkeeping",
+      "what": "Monthly bookkeeping and payroll for small shops.",
+      "where": "Dayton, Ohio",
+      "tone": null
+    },
+    "offer": "Monthly bookkeeping",
+    "audience": "Owners of small shops",
+    "keywords": ["bookkeeper dayton", "payroll service"],
+    "facts": {
+      "proven": ["Serving Dayton since 2009"],
+      "brands": ["Oakrill"],
+      "otherBrands": ["Ledgerly Pros"]
+    },
+    "earlier": [],
+    "variants": 1
+  },
+  "setup": "stage_restricted",
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Bookkeeping in Dayton",
+              "Payroll for small shops",
+              "Your books in good order"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Monthly bookkeeping and payroll for shops. Serving Dayton since 2009.",
+              "Send us your receipts and we sort them. Ask us how it works."
+            ],
+            "primaryTexts": [],
+            "paths": ["bookkeeping"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": false,
+    "reason": "ai_off",
+    "never": ["Bookkeeping in Dayton"]
+  },
+  "note": "The tenant did not pay and is restricted."
+}

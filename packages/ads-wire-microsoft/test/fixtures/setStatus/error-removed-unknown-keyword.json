@@ -1,0 +1,44 @@
+{
+  "operation": "setStatus",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/deletekeywords?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "kind": "keyword",
+    "id": "9000000701",
+    "parentId": "9000000401",
+    "status": "removed"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "PartialErrors": [
+        {
+          "Index": 0,
+          "Code": 1501,
+          "ErrorCode": "CampaignServiceInvalidKeywordId",
+          "Message": "The keyword identifier is not valid.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchError"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "notFound",
+      "code": "1501",
+      "message": "The keyword identifier is not valid.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

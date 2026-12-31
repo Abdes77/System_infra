@@ -17,9 +17,9 @@
 //     not ported: the automatic fallback is not used (docs/DECISIONS.md, TINB2S07).
 import { commitChange, type Json, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
 import { registerInboxJobs } from '../../../src/inbox/jobs.ts';
 import {
@@ -46,6 +46,13 @@ import {
   uniqueGraphId,
 } from '../support.ts';
 import { type FakeGraphServer, type FakeTemplate, startFakeGraph } from './fake-graph.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let fake: FakeGraphServer;
 let t: InboxTenant;
@@ -240,6 +247,8 @@ describe('templates: states, variables and rendering', () => {
     // A template without parameters takes none.
     expect(checkTemplateParams('Thanks!', undefined)).toMatchObject({ ok: true });
     expect(checkTemplateParams('Thanks!', [])).toMatchObject({ ok: true });
+    // What the form sends for a template without place holders.
+    expect(checkTemplateParams('Thanks!', {})).toMatchObject({ ok: true });
   });
 
   it('refuses parameters that do not fit: a count, a kind, a name or an empty value', () => {

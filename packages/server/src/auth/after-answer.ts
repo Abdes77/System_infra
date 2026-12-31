@@ -21,18 +21,15 @@
 //  - no HTTP server (tests that call the app's `fetch`): the turn of the event loop after the
 //    sign-in handler gave its answer.
 // So that the work is not lost: on Vercel the function is kept alive until it ends through the
-// platform's request context (`waitUntil`, the same lookup `@vercel/functions` makes), handed over
+// platform's request context (`keepAlive` of `@erp/db`, which holds the lookup), handed over
 // while the request is still open; a client API that stops waits for it (`afterAnswerDone`,
 // given to `shutdown` of ../shutdown.ts).
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { subscribe } from 'node:diagnostics_channel';
 import type { ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
+import { keepAlive } from '@erp/db';
 import { scrubError } from '../adapters/scrub.ts';
-
-type RequestContext = { get?: () => { waitUntil?: (promise: Promise<unknown>) => void } };
-
-const VERCEL_CONTEXT = Symbol.for('@vercel/request-context');
 
 /** What is read of the host's response (`req` is missing on a stand-in of a test). */
 type Outgoing = Pick<ServerResponse, 'once' | 'writableFinished' | 'destroyed'> & {
@@ -187,8 +184,7 @@ export function afterAnswer(failure: string, work: () => Promise<void>): void {
     });
   pending.add(done);
   void done.then(() => pending.delete(done));
-  const context = (globalThis as Record<symbol, RequestContext | undefined>)[VERCEL_CONTEXT];
-  context?.get?.()?.waitUntil?.(done);
+  keepAlive(done);
 }
 
 /** Resolves once no work given to `afterAnswer` waits or runs any more. */

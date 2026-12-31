@@ -8,7 +8,7 @@
 //   9 usage: one usage_add call when a request of a tenant ends (after the host stage)
 // With the option `workspace` (the staff workspace's address, design part 19, 2.36) the app serves
 // that one hostname as an alias of one tenant's host: see middleware/workspace.ts.
-import { isDbUnavailable, TenantBusyError } from '@erp/db';
+import { isDbUnavailable } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
@@ -18,6 +18,7 @@ import {
   localObjectStore,
   MAX_ATTACHMENT_BYTES,
 } from './adapters/object-store.ts';
+import { startFundsPort } from './advertising/funds/index.ts';
 import { plainAnswerStage, publicApiStage } from './api-keys/stage.ts';
 import { bindAnswer } from './auth/after-answer.ts';
 import { authRouter, authWorkspaceOf, type ClientAuth, createAuth } from './auth/index.ts';
@@ -27,6 +28,7 @@ import { workspaceResolver } from './domain.ts';
 import { type FrontDoor, frontDoor, frontDoorStage } from './limits/front-door.ts';
 import { bindRateStore, type RateStore } from './limits/rate.ts';
 import { buildCheck } from './middleware/build-check.ts';
+import { busySeconds } from './middleware/busy.ts';
 import {
   bodyLimitStage,
   ORIGIN_EXEMPT_ROUTES,
@@ -49,13 +51,16 @@ import {
   hostingRefusal,
   hostingRefusalResponse,
   logDatabaseMismatch,
+  wrongRegionRefusal,
 } from './middleware/hosting.ts';
 import { networkGate } from './middleware/network.ts';
+import { PRIVATE_PATHS, privatePathStage } from './middleware/private-paths.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
 import {
   OPEN_ROUTE_LIMITS,
   type OpenRouteLimit,
   routeLimiter,
+  signedRouteLimiter,
 } from './middleware/route-limiter.ts';
 import { type AuthorizeDeps, RPC_PREFIX, rpcStage } from './middleware/rpc.ts';
 import { type FreshRuntimeReader, runtimeReader } from './middleware/tenant-state.ts';
@@ -216,6 +221,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // The public API answers plain JSON, also what the stages below refuse.
   app.use('/api/v1/*', plainAnswerStage());
   app.use('/api/*', securityHeadersStage());
+  for (const path of PRIVATE_PATHS) app.use(path, privatePathStage());
   // No answer of a procedure is ever cached (design part 13, 4.1; the device key travels in
   // one): also a refusal written before the procedure stage (foreign origin, body too large,
   // build check, unknown host) and a 500 of `onError` for an error thrown outside a handler.
@@ -235,18 +241,22 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // Only the exact calls of these two sets are exempt; where each is named, it is said what they check
   // themselves instead.
   app.use('/api/*', originStage(new Set([...ORIGIN_CHECKED_ROUTES, ...ORIGIN_EXEMPT_ROUTES])));
+  // Meta's webhook counts only refused signatures: before any body is read (route-limiter.ts).
+  app.use('/api/*', signedRouteLimiter());
   app.use('/api/*', bodyLimitStage(bodyLimitOf, bodyTooLarge));
   // A connection failure of the database before a procedure ran (host stage, session, tenant
   // state, access) is `SERVICE_UNAVAILABLE` (design part 31, 2.10); every other error a 500.
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
     // The cap on database work refused a transaction of a route outside `/api/rpc` (design part
-    // 6, 2.9): an answer, not a failure.
-    if (error instanceof TenantBusyError) {
-      return tenantBusyResponse(error.retryAfterSeconds, requestId);
-    }
+    // 6, 2.9), or the swap of a restore held up its save: an answer, not a failure.
+    const busy = busySeconds(error);
+    if (busy !== null) return tenantBusyResponse(busy, requestId);
     // The tenant's database refuses the request (a move or restore): an answer to retry, not a failure.
     if (hostingRefusal(error)) return hostingRefusalResponse(requestId);
+    // A tenant whose database another region serves (an open webhook route, whose tenant comes from
+    // a provider's id): an unknown host.
+    if (wrongRegionRefusal(error)) return errorResponse('NOT_FOUND', undefined, requestId);
     logDatabaseMismatch(error);
     Promise.resolve(report(error, { requestId })).catch(() => {});
     return isDbUnavailable(error) ? serviceUnavailable(requestId) : internalError(requestId);
@@ -305,7 +315,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   app.all('/api/auth/*', (c) => {
     // Work kept back until the answer has left (`afterAnswer`) waits for this response.
     bindAnswer(c.req.raw, c.env);
-    return authRouter(auth, networkGate({ runtime, auth }, c.get('host'))).fetch(c.req.raw);
+    return authRouter(auth, networkGate({ auth }, c.get('host'))).fetch(c.req.raw);
   });
 
   // 5 to 7. session, membership, tenant state, feature: one set of checks
@@ -329,6 +339,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // The public API. `GET /api/v1/openapi.json` is an open route, answered above.
   app.all('/api/v1/*', publicApiStage({ router, runtime, report }));
   app.all('/api/*', (c) => fail(c, 'NOT_FOUND'));
+  startFundsPort();
   return app;
 }
 

@@ -1,0 +1,30 @@
+{
+  "page": "https://developers.google.com/data-manager/api/devguides/concepts/understand-errors",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Correction C9: a 409 is `conflict`. The page names `ABORTED` among the errors to retry after a wait, so a caller may send the same request again. No page shows this body.",
+  "context": {},
+  "input": null,
+  "status": 409,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8"
+  },
+  "body": {
+    "error": {
+      "code": 409,
+      "message": "The operation was aborted.",
+      "status": "ABORTED"
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "conflict",
+      "code": "ABORTED",
+      "message": "The operation was aborted.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "id": "ads.text.loop-repair-one-text-missing",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": false,
+  "input": {
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en-US",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Fernhollow Landscapes",
+      "what": "Designs and builds patios, garden walls and planting beds.",
+      "where": "Boise, Idaho",
+      "tone": null
+    },
+    "offer": "Patio design",
+    "audience": "Home owners with a yard",
+    "keywords": [],
+    "facts": {
+      "proven": ["Licensed and insured"],
+      "brands": ["Fernhollow"],
+      "otherBrands": ["Stonequay Yards"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["Guaranteed patios in Boise"],
+            "longHeadlines": [],
+            "descriptions": ["Stone patios for your yard."],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": ["Free garden wall quotes"],
+            "longHeadlines": [],
+            "descriptions": ["Dry stone and brick walls."],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    },
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["Stone patios in Boise"],
+            "longHeadlines": [],
+            "descriptions": ["Stone patios for your yard."],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    },
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["Garden walls in Boise"],
+            "longHeadlines": [],
+            "descriptions": ["Dry stone and brick walls."],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": ["Guaranteed", "Free garden"]
+  },
+  "note": "Two texts are asked again and the repair brings one: it is the first of the two. The other is asked once more, alone."
+}

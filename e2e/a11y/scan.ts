@@ -3,8 +3,11 @@
 // the screen, the rule, the selector and the failing markup. Nothing is left out of a scan:
 // every rule runs on the whole page. A finding is recorded with `expect.soft`, so the test goes
 // on to its next screen and fails at its end with the findings of every screen it scanned.
+// Before axe, each scan reads where the open windows and the switches' knobs stand (`placesOf`):
+// `start` turns with the direction and `translate-x` does not, so a shared part that mixes them is
+// off its place in the right-to-left language only, which no rule of axe sees.
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 const FAILING = new Set(['serious', 'critical']);
 
@@ -29,10 +32,158 @@ export async function findings(page: Page): Promise<string[]> {
   return describe(violations);
 }
 
-/** Scans the page as it is; a finding fails the test at its end, after its other screens. */
-export async function scan(page: Page, label: string): Promise<void> {
-  // Animations (a drawer sliding in, a fade) change colours while they run.
-  await page.waitForTimeout(500);
+/** The least time a page is given: a request that shows no sign has mostly come back by then. */
+const AT_LEAST_MS = 500;
+/** How long nothing may move, change or load, and how long changes alone hold a scan back. */
+const QUIET_MS = 100;
+const CHANGES_AT_MOST_MS = 1_500;
+/** A page that still loads or moves then is no page to scan: the test fails. */
+const REST_WITHIN_MS = 15_000;
+/** What a part of a page shows while its data is on the way: a mark, */
+const LOADING = '[aria-busy="true"], [data-slot="skeleton"], [data-slot$="-loading"]';
+/** or a text alone, as the catalogs have it in English and in the test language. */
+const LOADING_TEXT =
+  /^⟦?(Loading|Searching|Checking the sign-in|Reading the usual values|Ļöáðíñĝ|Šéáŕçĥíñĝ|Çĥéçķíñĝ ţĥé šíĝñ-íñ|Ŕéáðíñĝ ţĥé üšüáļ ṽáļüéš)(?=[\s.…]).*(…|\.\.\.)⟧?$/u
+    .source;
+
+/**
+ * Waits until the page has come to rest, asked frame by frame: at least `AT_LEAST_MS` have passed,
+ * and for `QUIET_MS` no animation or transition ran (a drawer sliding in or a fade changes colours
+ * while it does; one that repeats for ever, as a waiting sign does, has no end and is not waited
+ * for), no sign of loading was there, and nothing was added, removed or changed. A page that never
+ * stops changing, as one with a clock, is scanned after `CHANGES_AT_MOST_MS`. A page that goes on
+ * loading or moving is never scanned: after `REST_WITHIN_MS` this throws and names what it saw.
+ *
+ * A request on its way shows no sign of its own, so a test first waits for what it scans.
+ */
+export async function atRest(
+  page: Page,
+  { withinMs = REST_WITHIN_MS, leastMs = AT_LEAST_MS } = {},
+): Promise<void> {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const held = await page.evaluate(
+    ([least, quietMs, changesMs, mostMs, marks, text]) =>
+      new Promise<string | null>((resolve) => {
+        const started = performance.now();
+        let changed = started;
+        let busy = started;
+        const watch = new MutationObserver(() => {
+          changed = performance.now();
+        });
+        watch.observe(document, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          characterData: true,
+        });
+        const loadingText = new RegExp(text, 'u');
+        const sign = (): string | null => {
+          const moving = document
+            .getAnimations()
+            .find(
+              (a) =>
+                a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity,
+            );
+          if (moving !== undefined) return 'an animation';
+          const mark = document.querySelector(marks);
+          if (mark !== null) return mark.outerHTML.slice(0, 160);
+          const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          for (let node = texts.nextNode(); node !== null; node = texts.nextNode()) {
+            const said = node.nodeValue?.trim() ?? '';
+            if (loadingText.test(said) && node.parentElement?.checkVisibility()) return said;
+          }
+          return null;
+        };
+        const look = () => {
+          const now = performance.now();
+          const seen = sign();
+          if (seen !== null) busy = now;
+          const quiet = now - changed >= quietMs || now - started >= changesMs;
+          const rests = now - started >= least && now - busy >= quietMs && quiet;
+          if (!rests && now - started < mostMs) return void requestAnimationFrame(look);
+          watch.disconnect();
+          resolve(rests ? null : (seen ?? 'something that comes and goes'));
+        };
+        requestAnimationFrame(look);
+      }),
+    [leastMs, QUIET_MS, CHANGES_AT_MOST_MS, withinMs, LOADING, LOADING_TEXT] as const,
+  );
+  if (held !== null) throw new Error(`the page did not come to rest in ${withinMs} ms: ${held}`);
+}
+
+/** What stands on the page as it is: how many windows and switches were read, and which are off. */
+export interface Places {
+  windows: number;
+  switches: number;
+  /** One line per window or knob that is not in its place, with its numbers in CSS pixels. */
+  misses: string[];
+}
+
+/**
+ * Reads every open window (a fixed dialog that is not a drawer) and every visible switch. A
+ * window's middle lies within 2 px of the middle of the page's width and the window lies inside
+ * that width; a knob lies inside its switch.
+ */
+export async function placesOf(page: Page): Promise<Places> {
+  return page.evaluate(() => {
+    /** Layout rounds to fractions of a pixel; no more than that is let through. */
+    const ROUNDING = 0.5;
+    const px = (n: number) => Math.round(n * 10) / 10;
+    const misses: string[] = [];
+    const seen = (el: Element) => {
+      const { width, height } = el.getBoundingClientRect();
+      return width > 0 && height > 0 && getComputedStyle(el).visibility !== 'hidden';
+    };
+    const nameOf = (el: Element) => {
+      const label = el.getAttribute('aria-labelledby');
+      const text = label ? document.getElementById(label)?.textContent : undefined;
+      return el.getAttribute('aria-label') ?? text ?? el.id;
+    };
+    const width = document.documentElement.clientWidth;
+    // The phone's side menu is a drawer too: the sheet with the slot of the side menu.
+    const windows = [...document.querySelectorAll('[role="dialog"]')].filter(
+      (el) =>
+        !el.matches('[data-slot="sheet-content"], [data-slot="sidebar"]') &&
+        getComputedStyle(el).position === 'fixed' &&
+        seen(el),
+    );
+    for (const el of windows) {
+      const { left, right } = el.getBoundingClientRect();
+      const off = (left + right) / 2 - width / 2;
+      if (Math.abs(off) <= 2 && left >= -ROUNDING && right <= width + ROUNDING) continue;
+      misses.push(
+        `window "${nameOf(el)}": ${px(left)} to ${px(right)} on a page ${width} wide, its middle ${px(off)} off`,
+      );
+    }
+    const switches = [...document.querySelectorAll('[role="switch"]')].filter(seen);
+    for (const el of switches) {
+      const knob = el.querySelector('[data-slot="switch-thumb"]')?.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      if (knob && knob.left >= box.left - ROUNDING && knob.right <= box.right + ROUNDING) continue;
+      misses.push(
+        `switch "${nameOf(el)}": ${px(box.left)} to ${px(box.right)}, its knob ${
+          knob ? `${px(knob.left)} to ${px(knob.right)}` : 'missing'
+        }`,
+      );
+    }
+    return { windows: windows.length, switches: switches.length, misses };
+  });
+}
+
+/** Scans the page once it is at rest; a finding fails the test at its end, after its other screens. */
+export async function scan(
+  page: Page,
+  label: string,
+  rest: { leastMs?: number } = {},
+): Promise<void> {
+  await atRest(page, rest);
+  const { windows, switches, misses } = await placesOf(page);
+  if (windows + switches > 0) {
+    // In the report of the run: how many were read, so that a scan that read none is seen.
+    const description = `${label}: ${windows} windows, ${switches} switches`;
+    test.info().annotations.push({ type: 'places', description });
+  }
+  expect.soft(misses, `${label}: off their place\n${misses.join('\n')}`).toEqual([]);
   const found = await findings(page);
   expect.soft(found, `${label}: accessibility findings\n${found.join('\n')}`).toEqual([]);
 }

@@ -1,0 +1,16 @@
+{
+  "operation": "uploadImage",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/image?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Microsoft takes the picture itself, never an address.",
+  "input": {
+    "name": "van",
+    "mime": "image/jpeg",
+    "bytes": null,
+    "url": "https://www.example.com/van.jpg",
+    "uploadUrl": null
+  },
+  "code": "missing_field",
+  "field": "bytes"
+}

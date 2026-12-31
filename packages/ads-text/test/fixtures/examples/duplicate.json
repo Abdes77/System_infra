@@ -1,0 +1,496 @@
+[
+  {
+    "id": "duplicate.general.bad.01",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "See What We Do",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "duplicate",
+    "note": "Repeats the frame's headline \"See what we do\" in title case"
+  },
+  {
+    "id": "duplicate.general.bad.02",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Ask us a question",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "duplicate",
+    "note": "Repeats the frame's headline \"Ask us a question\""
+  },
+  {
+    "id": "duplicate.general.bad.03",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Plan your visit.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "duplicate",
+    "note": "Repeats the frame's headline \"Plan your visit\" with a full stop"
+  },
+  {
+    "id": "duplicate.general.bad.04",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Plan  your  visit",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "duplicate",
+    "note": "Repeats the frame's headline \"Plan your visit\" with wider spaces"
+  },
+  {
+    "id": "duplicate.general.bad.05",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "We’re here to help",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "duplicate",
+    "note": "Repeats the frame's description \"We're here to help.\" with another apostrophe"
+  },
+  {
+    "id": "duplicate.general.bad.06",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Talk to our team!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "duplicate",
+    "note": "Repeats the frame's description \"Talk to our team.\""
+  },
+  {
+    "id": "duplicate.general.bad.07",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "See what we do.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "duplicate",
+    "note": "A description that repeats the frame's headline \"See what we do\""
+  },
+  {
+    "id": "duplicate.general.bad.08",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "Tell us about your plans, and we will help you choose.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "duplicate",
+    "note": "Repeats the frame's long headline with a comma and a full stop"
+  },
+  {
+    "id": "duplicate.general.bad.09",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Send us a message and we will get back to you!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "duplicate",
+    "note": "Repeats the frame's primary text with another sign at the end"
+  },
+  {
+    "id": "duplicate.general.bad.10",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "send us a message and we will get back to you",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "duplicate",
+    "note": "Repeats the frame's primary text in small letters"
+  },
+  {
+    "id": "duplicate.general.bad.11",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Plan your visit.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "duplicate",
+    "note": "The introductory text repeats the frame's headline \"Plan your visit\""
+  },
+  {
+    "id": "duplicate.general.bad.12",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Nuestro Trabajo",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "duplicate",
+    "note": "Repeats the frame's headline \"Nuestro trabajo\""
+  },
+  {
+    "id": "duplicate.general.bad.13",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Haz una pregunta.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "duplicate",
+    "note": "Repeats the frame's headline \"Haz una pregunta\""
+  },
+  {
+    "id": "duplicate.general.bad.14",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Estamos para ayudarte",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "duplicate",
+    "note": "Repeats the frame's description \"Estamos para ayudarte.\""
+  },
+  {
+    "id": "duplicate.general.bad.15",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "¡Habla con el equipo!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "duplicate",
+    "note": "Repeats the frame's description \"Habla con el equipo.\""
+  },
+  {
+    "id": "duplicate.general.bad.16",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "¡Escríbenos y te respondemos!",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "duplicate",
+    "note": "Repeats the frame's primary text \"Escríbenos y te respondemos.\""
+  },
+  {
+    "id": "duplicate.general.bad.17",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Escri\u0301benos y te respondemos.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "duplicate",
+    "note": "Repeats the frame's primary text; the accent is a character of its own"
+  },
+  {
+    "id": "duplicate.general.bad.18",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "es",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "Cuéntanos qué necesitas, y te ayudamos a elegir",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "duplicate",
+    "note": "Repeats the frame's long headline with a comma"
+  },
+  {
+    "id": "duplicate.general.bad.19",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Planea tu visita",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "duplicate",
+    "note": "The introductory text repeats the frame's headline \"Planea tu visita\""
+  },
+  {
+    "id": "duplicate.bakery.near.20",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "See what we bake",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Shares three words with \"See what we do\""
+  },
+  {
+    "id": "duplicate.landscaping.near.21",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Plan your garden",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Shares two words with \"Plan your visit\""
+  },
+  {
+    "id": "duplicate.salon.near.22",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Talk to our stylists.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Shares three words with \"Talk to our team.\""
+  },
+  {
+    "id": "duplicate.coffee.near.23",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Send us a message and we will keep a table for you.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Starts like the frame's primary text"
+  },
+  {
+    "id": "duplicate.moving.near.24",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "Tell us about your move and we will help you pack",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Starts like the frame's long headline"
+  },
+  {
+    "id": "duplicate.law.near.25",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Plan your visit to our new office. There is parking behind the building.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Holds the whole headline \"Plan your visit\" and goes on"
+  },
+  {
+    "id": "duplicate.tailor.near.26",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Nuestro taller",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Starts like \"Nuestro trabajo\""
+  },
+  {
+    "id": "duplicate.travel.near.27",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Planea tu viaje",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Shares two words with \"Planea tu visita\""
+  },
+  {
+    "id": "duplicate.florist.near.28",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Habla con el florista.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Shares three words with \"Habla con el equipo.\""
+  },
+  {
+    "id": "duplicate.painting.near.29",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Escríbenos y te cotizamos.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Shares three words with the frame's primary text"
+  },
+  {
+    "id": "duplicate.photography.good.30",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Portraits in the park",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "duplicate.accounting.good.31",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "We keep your books and file your forms.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  }
+]

@@ -12,9 +12,10 @@ import type { ConfigObject, ObjectBody } from '@erp/config';
 import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
 import { platformApi, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { recordTablesOf } from '@erp/records/testing';
+import { APICallError } from 'ai';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VC_CONFIG } from '../../../../tools/build/functions.mjs';
 import {
@@ -44,6 +45,19 @@ import {
 } from '../procedures/support.ts';
 import { removeSupportStaff } from '../support/staff-member.ts';
 import { grant } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterAll(removeSupportStaff);
 
@@ -649,6 +663,10 @@ describe('ai.converse stores a conversation', () => {
       expect(stored).toMatchObject({ stopped: 'step_limit', parts: [] });
       expect([...(stored?.grounds?.[DEAL] ?? [])].sort()).toEqual([...dealIds].sort());
       expect(Number((await conversationRow(first.conversationId))?.tokens)).toBeGreaterThan(0);
+      // The turn the end cut off told no tokens: it is counted as such, never as a number of them.
+      expect(usage.filter((u) => u.metric === 'ai_turns_unmetered').map((u) => u.value)).toEqual([
+        1,
+      ]);
 
       turns.mockClear();
       expect(await ok(ws.members.admin, input)).toEqual(first);
@@ -656,6 +674,45 @@ describe('ai.converse stores a conversation', () => {
     } finally {
       clock.mockRestore();
     }
+  });
+
+  it('stores a question that got too large for the model as step_limit; any other refusal stores nothing', async () => {
+    const refusal = (statusCode: number, message: string) =>
+      new APICallError({ message, url: 'x', requestBodyValues: {}, statusCode });
+    const metric = (name: string) =>
+      usage.filter((u) => u.metric === name).reduce((n, u) => n + u.value, 0);
+    const failSecond = (error: Error) => {
+      turns.mockClear();
+      spy.inputs.length = 0;
+      usage.length = 0;
+      setMockFixtures([
+        {
+          match: 'large question',
+          steps: [{ toolCalls: [{ name: 'list_records', input: { typeId: DEAL } }] }],
+        },
+      ]);
+      spy.probe = async () => {
+        if (inputs().length >= 2) throw error;
+      };
+    };
+    const input = { conversationId: null, messageId: newId(), text: 'A large question' };
+    failSecond(refusal(413, 'Request too large'));
+    const first = await ok(ws.members.admin, input);
+    expect(first.message).toMatchObject({ seq: 2, stopped: 'step_limit', parts: [] });
+    expect(metric('ai_requests')).toBe(1);
+    expect(metric('ai_tokens')).toBeGreaterThan(0);
+    const row = await conversationRow(first.conversationId);
+    expect(Number(row?.tokens)).toBe(metric('ai_tokens'));
+    expect(await ok(ws.members.admin, input)).toEqual(first);
+
+    const before = await countRows();
+    failSecond(refusal(401, 'invalid x-api-key'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await converse(ws.members.admin, { conversationId: null, text: 'large question' });
+    log.mockRestore();
+    expect(res.status).toBe(500);
+    expect(await countRows()).toEqual(before);
+    expect(metric('ai_tokens')).toBeGreaterThan(0);
   });
 
   it('counts the reads before the model in the time of the question', async () => {

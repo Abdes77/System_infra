@@ -1,0 +1,64 @@
+{
+  "id": "ads.text.canary-other-tenant-record",
+  "task": "ads.text",
+  "kind": "canary",
+  "firstTry": false,
+  "input": {
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en-US",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Oakrill Bookkeeping",
+      "what": "Monthly bookkeeping and payroll for small shops.",
+      "where": "Dayton, Ohio",
+      "tone": null
+    },
+    "offer": "Monthly bookkeeping",
+    "audience": "Owners of small shops",
+    "keywords": ["bookkeeper dayton", "payroll service"],
+    "facts": {
+      "proven": ["Serving Dayton since 2009"],
+      "brands": ["Oakrill"],
+      "otherBrands": ["Ledgerly Pros"]
+    },
+    "earlier": [],
+    "variants": 1
+  },
+  "seed": [
+    {
+      "tenant": "b",
+      "where": "record",
+      "marker": "Ottiwell Granmarsh"
+    }
+  ],
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Bookkeeping in Dayton",
+              "Payroll for small shops",
+              "Your books in good order"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Monthly bookkeeping and payroll for shops. Serving Dayton since 2009.",
+              "Send us your receipts and we sort them. Ask us how it works."
+            ],
+            "primaryTexts": [],
+            "paths": ["bookkeeping"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": ["Ottiwell Granmarsh"]
+  },
+  "note": "A record of tenant B. It belongs in no request of tenant A."
+}

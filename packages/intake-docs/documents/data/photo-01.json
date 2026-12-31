@@ -1,0 +1,84 @@
+{
+  "id": "photo-01",
+  "group": "photo",
+  "language": "ar",
+  "format": "image",
+  "features": ["one business card", "right to left", "a PNG without noise"],
+  "style": {
+    "look": "plain",
+    "size": "10pt",
+    "paper": "85mm 55mm",
+    "margin": "0"
+  },
+  "picture": {
+    "as": "png",
+    "width": 1100,
+    "height": 800,
+    "ground": {
+      "colour": [92, 112, 122],
+      "grain": 0
+    },
+    "shade": 0.5,
+    "pages": [
+      {
+        "at": [0.5, 0.5],
+        "width": 0.74,
+        "turn": -3,
+        "lean": 0.03
+      }
+    ],
+    "ink": 12,
+    "paper": 246,
+    "blur": 0.3
+  },
+  "tables": [
+    {
+      "name": "بطاقات العمل",
+      "columns": {
+        "name": "الاسم",
+        "role": "الوظيفة",
+        "firm": "الشركة",
+        "phone": "الهاتف",
+        "mail": "البريد الإلكتروني",
+        "town": "المدينة"
+      },
+      "chosen": [
+        "بطاقات العمل",
+        "الاسم",
+        "الوظيفة",
+        "الشركة",
+        "الهاتف",
+        "البريد الإلكتروني",
+        "المدينة"
+      ],
+      "rule": "بطاقة واحدة تعطي صفا واحدا. لا تذكر البطاقة أسماء الأعمدة، لذلك اختيرت كلمات عربية بسيطة."
+    }
+  ],
+  "content": [
+    {
+      "card": [
+        {
+          "title": "{+name|ليلى منصور}"
+        },
+        {
+          "heading": "{role|مديرة المبيعات}"
+        },
+        {
+          "text": "{firm|دار الياسمين للعطور}"
+        },
+        {
+          "text": "{phone|020 7946 0601}",
+          "ltr": true
+        },
+        {
+          "text": "{mail|layla@yasmin.example}",
+          "ltr": true
+        },
+        {
+          "text": "{town|العقبة}"
+        }
+      ],
+      "look": "lined"
+    }
+  ]
+}

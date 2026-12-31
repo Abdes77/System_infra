@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { packCountry } from '../../../../../tools/finder/country-index.mjs';
 import datasets from '../../../../../tools/finder/datasets.json' with { type: 'json' };
 import { toPlace } from '../../../../../tools/finder/place.mjs';
@@ -23,6 +24,13 @@ import {
   seeded,
   seededArea,
 } from './support';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SEED = 39_090;
 const RELEASE = '2026-12-16.0';

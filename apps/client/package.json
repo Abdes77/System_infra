@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./app": "./src/app.tsx"
   },
   "scripts": {
     "dev": "vite",
@@ -20,7 +21,9 @@
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
     "@erp/i18n": "workspace:*",
+    "@erp/money": "workspace:*",
     "@erp/permissions": "workspace:*",
+    "@erp/records": "workspace:*",
     "@erp/runtime": "workspace:*",
     "@erp/server": "workspace:*",
     "@erp/ui": "workspace:*",
@@ -30,6 +33,8 @@
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
     "hono": "catalog:",
+    "lucide-react": "catalog:",
+    "qrcode-generator": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"
   },

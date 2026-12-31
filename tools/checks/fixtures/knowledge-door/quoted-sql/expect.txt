@@ -1,0 +1,1 @@
+packages/server/src/inbox/reply.ts:2: SQL names tenant.knowledge_items; read facts with readKnowledge (docs/HOWTO.md, "Read the knowledge base")

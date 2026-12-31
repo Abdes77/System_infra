@@ -9,12 +9,13 @@ import {
   conceptsOf,
   isContested,
   isPlaceholder,
+  type Known,
   MAX_NAME,
+  newKnown,
   normalizeHeader,
-  normalizeName,
   rankWith,
   resolveHeaders,
-  type TargetIndexes,
+  saysOnly,
 } from './headers.ts';
 import { jsonBytes, LIMITS, THOUSANDS } from './plan.ts';
 import { currenciesOf, headerCurrency, readDecimal, splitMark } from './shapes.ts';
@@ -166,7 +167,7 @@ function clearType(
   profiles: readonly ColumnProfile[],
   targets: readonly TargetType[],
   dictionary: Dictionary,
-  known: TargetIndexes,
+  known: Known,
 ): string | null {
   const [first, ...others] = rankWith(profiles, targets, dictionary, known);
   if (first === undefined || !isAtLeast(first.score, MIN_SCORE)) return null;
@@ -183,19 +184,19 @@ function clearType(
  */
 const BARE_NAMES: ReadonlySet<string> = new Set(['name', 'namn']);
 
-const isBareName = ({ name }: ColumnProfile, dictionary: Dictionary) =>
-  BARE_NAMES.has(normalizeName(name)) && conceptsOf(name, dictionary).has('record.name');
+const isBareName = ({ name }: ColumnProfile, dictionary: Dictionary, known: Known) =>
+  saysOnly(name, BARE_NAMES, 'record.name', dictionary, known);
 
 /** The type of a table; it must hold without the columns that only say `Name`. */
 function typeOf(
   profiles: readonly ColumnProfile[],
   targets: readonly TargetType[],
   dictionary: Dictionary,
-  known: TargetIndexes,
+  known: Known,
 ): string | null {
   const type = clearType(profiles, targets, dictionary, known);
   if (type === null) return null;
-  const others = profiles.filter((profile) => !isBareName(profile, dictionary));
+  const others = profiles.filter((profile) => !isBareName(profile, dictionary, known));
   if (others.length === profiles.length) return type;
   return clearType(others, targets, dictionary, known) === type ? type : null;
 }
@@ -539,7 +540,7 @@ function readColumns(
   profiles: readonly ColumnProfile[],
   target: TargetType,
   dictionary: Dictionary,
-  known: TargetIndexes,
+  known: Known,
 ): Column[] {
   const positions = new Map<string, number>();
   table.columns.forEach((name, at) => {
@@ -553,7 +554,7 @@ function readColumns(
     const { name, kind, index } = profile;
     const resolution = resolutions[p];
     if (kind === 'empty' || resolution === undefined || positions.get(name) !== index) return [];
-    const concepts = conceptsOf(name, dictionary);
+    const concepts = conceptsOf(name, dictionary, known);
     const column: Column = {
       position: index,
       name,
@@ -573,7 +574,7 @@ function proposeTable(
   target: TargetType,
   dictionary: Dictionary,
   hints: Hints,
-  known: TargetIndexes,
+  known: Known,
 ): Proposed {
   const cells = cellReader(table);
   const withHeader = readColumns(table, profiles, target, dictionary, known);
@@ -774,8 +775,9 @@ interface Sizes {
 }
 
 /**
- * Each field is measured once, never the plan. The names a reference repeats are those of the table
- * it refers to and count there: a table with a long name pays for it wherever it stands.
+ * Each field and each name is measured once, never the plan. The names a reference repeats are
+ * those of the table it refers to and count there: a table with a long name pays for it wherever
+ * it stands.
  */
 function measure(all: readonly Proposed[]): Sizes {
   const lengths = new Map<string, number>();
@@ -786,13 +788,16 @@ function measure(all: readonly Proposed[]): Sizes {
   };
   const bySource = new Map(all.map((one) => [one.table.name, one]));
   /** The bytes of a field and its comma, and those of them that another object pays. */
-  const sharesOf = ({ field }: Placed) => {
+  const sharesOf = ({ column, field }: Placed) => {
     const { transform } = field;
-    if (transform.kind !== 'reference') return { own: jsonBytes(field) + 1, names: 0 };
+    // The tables of a file often repeat their headers: each is measured once.
+    const own = nameBytes(column.name) + 1;
+    const rest = { ...field, from: { column: '' } };
+    if (transform.kind !== 'reference') return { own: own + jsonBytes(rest), names: 0 };
     const { object, by } = transform;
     const unnamed = { ...transform, object: '', by: by === 'sourceId' ? by : { column: '' } };
     return {
-      own: jsonBytes({ ...field, transform: unnamed }) + 1,
+      own: own + jsonBytes({ ...rest, transform: unnamed }),
       names: nameBytes(object) + (by === 'sourceId' ? 0 : nameBytes(by.column)),
       there: bySource.get(object),
     };
@@ -921,7 +926,7 @@ export function proposePlan(input: {
   const byKey = new Map(targets.map((target) => [target.key, target]));
   const names = new Set(['']); // a plan names no table without a name, and each name once
   const all: Proposed[] = [];
-  const known: TargetIndexes = new Map();
+  const known = newKnown();
   const results = tables.map(({ table, profiles }) => {
     const isNew = !names.has(table.name);
     names.add(table.name);

@@ -1,0 +1,25 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/query/grammar",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "An ad has no name; its marker stands in the suffix of its address, without brackets.",
+  "context": {},
+  "input": {
+    "kind": "ad",
+    "parentId": null,
+    "marker": "abcdefgh2345",
+    "cursor": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT campaign.id, campaign.campaign_budget, campaign.advertising_channel_type, ad_group.id, ad_group_ad.ad.id, ad_group_ad.ad.name, ad_group_ad.status, ad_group_ad.ad.final_urls, ad_group_ad.ad.final_url_suffix, ad_group_ad.policy_summary.approval_status, ad_group_ad.policy_summary.review_status, ad_group_ad.policy_summary.policy_topic_entries, ad_group.status, campaign.status FROM ad_group_ad WHERE ad_group_ad.ad.final_url_suffix LIKE '%abcdefgh2345%' AND ad_group_ad.ad.id > 0 ORDER BY ad_group_ad.ad.id LIMIT 500"
+    }
+  }
+}

@@ -6,10 +6,13 @@ import { describe, expect, it } from 'vitest';
 import {
   contract,
   contractToJson,
+  PORTAL_ACCESS,
+  type PortalProcedureMeta,
   portalContract,
   portalProfileSetInputSchema,
   portalTotalsInputSchema,
 } from '../src/index.ts';
+import { portalLinkOpenSchema } from '../src/portal/contract.ts';
 
 const write = { access: 'session', effect: 'change', feature: 'portal' };
 const read = { access: 'session-or-link', effect: 'read', feature: 'portal' };
@@ -27,6 +30,7 @@ describe('portalContract', () => {
       { path: 'portal.config', meta: read },
       { path: 'portal.files.download', meta: read },
       { path: 'portal.files.info', meta: read },
+      { path: 'portal.linkOpen', meta: { ...read, feature: 'portal.links' } },
       { path: 'portal.me', meta: read },
       { path: 'portal.profileSet', meta: write },
       { path: 'portal.records.computed', meta: read },
@@ -37,6 +41,59 @@ describe('portalContract', () => {
       { path: 'portal.records.remove', meta: write },
       { path: 'portal.records.totals', meta: read },
       { path: 'portal.records.update', meta: write },
+    ]);
+  });
+
+  // Literal lists: a new procedure fails here until someone decides who may call it.
+  it('each access value names exactly its procedures', () => {
+    const procedures = contractToJson(portalContract).procedures.map((p) => ({
+      path: p.path,
+      meta: p.meta as unknown as PortalProcedureMeta,
+    }));
+    const pathsOf = (access: string) =>
+      procedures.filter((p) => p.meta.access === access).map((p) => p.path);
+    expect({
+      'session-or-link': pathsOf('session-or-link'),
+      session: pathsOf('session'),
+      none: pathsOf('none'),
+    }).toEqual({
+      'session-or-link': [
+        'portal.config',
+        'portal.files.download',
+        'portal.files.info',
+        'portal.linkOpen',
+        'portal.me',
+        'portal.records.computed',
+        'portal.records.get',
+        'portal.records.labels',
+        'portal.records.list',
+        'portal.records.totals',
+      ],
+      session: [
+        'portal.profileSet',
+        'portal.records.create',
+        'portal.records.remove',
+        'portal.records.update',
+      ],
+      none: [],
+    });
+    expect(PORTAL_ACCESS).toHaveLength(3);
+    // A link reads and never writes.
+    for (const { path, meta } of procedures) {
+      if (meta.access === 'session-or-link') expect(meta.effect, path).toBe('read');
+    }
+  });
+
+  it('portal.linkOpen takes nothing and answers the link of the header, without its token', () => {
+    const { inputSchema } = schemasOf(portalContract.portal.linkOpen);
+    expect(inputSchema).toBeUndefined();
+    expect(Object.keys(portalLinkOpenSchema.shape.link.shape)).toEqual([
+      'id',
+      'expiresAt',
+      'typeId',
+      'recordId',
+      'pageId',
+      'paramName',
     ]);
   });
 

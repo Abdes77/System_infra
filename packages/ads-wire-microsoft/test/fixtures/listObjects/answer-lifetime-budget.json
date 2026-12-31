@@ -1,0 +1,58 @@
+{
+  "operation": "listObjects",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/campaign?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "DailyBudget holds the amount for the whole life. A campaign's own last day is not given out (Q41.809).",
+  "input": {
+    "cursor": null,
+    "kind": "campaign",
+    "parentId": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Campaigns": [
+        {
+          "Id": "9000000302",
+          "Name": "Pictures",
+          "CampaignType": "Audience",
+          "Status": "Active",
+          "BudgetType": "LifetimeBudgetStandard",
+          "DailyBudget": 300,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada",
+          "UseCampaignLevelDates": true,
+          "StartDate": "2027-01-04T00:00:00",
+          "EndDate": "2027-02-28T00:00:00"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "campaign",
+          "id": "9000000302",
+          "parentId": null,
+          "name": "Pictures",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": 30000,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

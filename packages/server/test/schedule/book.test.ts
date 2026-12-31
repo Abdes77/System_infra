@@ -6,8 +6,9 @@
 // overlap.
 import { type Actor, ForbiddenError, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { RecordStore } from '@erp/records';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ScheduleBindings } from '../../src/schedule/binding.ts';
 import {
   bookSlot,
@@ -31,8 +32,16 @@ import {
   type ScheduleTenant,
   scheduleTenant,
   setRules,
+  storeDayLimit,
   testRules,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Monday 3 March 2031, 07:00 in New York (EST, UTC-5); from Sunday 9 March EDT, UTC-4.
 const NOW = new Date('2031-03-03T12:00:00Z');
@@ -445,6 +454,40 @@ describe('the hold: lock and overlap check', () => {
       }),
     ).toEqual({ refused: 'schedule_day_full' });
     await setRules(t, testRules({ maxDaysAhead: 14 }));
+  });
+
+  it('a stored limit the server does not take still refuses: free times and the booking', async () => {
+    const own = await scheduleTenant('schlimit');
+    await setRules(own, testRules({ maxDaysAhead: 14 }));
+    const member = memberOf(own);
+    const day = '2031-03-11';
+    // 1.5 counts as 1: after one booking the day has no free time.
+    await storeDayLimit(own.db, 1.5);
+    await bookAs(own, member, `${day}T13:00Z`);
+    expect(await slotIds(own, member.store, `${day}T05:00:00Z`)).toEqual([]);
+    // 100 counts as 50. With 48 holds that have no record, 49 are there; only the hold's own
+    // count sees them.
+    await storeDayLimit(own.db, 100);
+    for (let n = 0; n < 48; n += 1) {
+      await hold(
+        own,
+        {
+          source: 'calendly',
+          state: 'confirmed',
+          startsAt: `${day}T20:00:00.000Z`,
+          endsAt: `${day}T20:30:00.000Z`,
+        },
+        { refuseOverlap: false, dayLimit: false },
+      );
+    }
+    // The 50th of the day is taken, the 51st is not.
+    await bookAs(own, member, `${day}T14:00Z`);
+    expect(await slotIds(own, member.store, `${day}T05:00:00Z`)).toContain(`${day}T15:00Z`);
+    const full = await rejection(bookAs(own, member, `${day}T15:00Z`));
+    expect(full).toBeInstanceOf(ValidationError);
+    expect((full as ValidationError).issues).toEqual([
+      { path: 'slotId', code: 'schedule_day_full' },
+    ]);
   });
 
   it('maxPerDay counts the local day, Calendly holds included', async () => {

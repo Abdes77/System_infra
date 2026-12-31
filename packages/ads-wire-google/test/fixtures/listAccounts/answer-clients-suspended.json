@@ -1,0 +1,55 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A client that cannot serve ads is listed, not usable; no ids are left, so the list ends.",
+  "context": {},
+  "input": {
+    "cursor": {
+      "$cursor": {
+        "stage": "clients",
+        "token": "9876543210:0:"
+      }
+    }
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00015"
+  },
+  "body": {
+    "results": [
+      {
+        "customerClient": {
+          "resourceName": "customers/9876543210/customerClients/1234567890",
+          "id": "1234567890",
+          "descriptiveName": "Example account",
+          "currencyCode": "USD",
+          "timeZone": "America/New_York",
+          "status": "SUSPENDED",
+          "manager": false,
+          "level": "2"
+        }
+      }
+    ],
+    "fieldMask": "customerClient.id,customerClient.descriptiveName,customerClient.currencyCode,customerClient.timeZone,customerClient.status,customerClient.manager,customerClient.level"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "accountId": "1234567890",
+          "managerId": "9876543210",
+          "name": "Example account",
+          "currency": "USD",
+          "timeZone": "America/New_York",
+          "usable": false,
+          "payable": null,
+          "cap": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

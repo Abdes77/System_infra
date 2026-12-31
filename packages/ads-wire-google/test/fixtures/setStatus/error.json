@@ -1,0 +1,67 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "There is no such campaign. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": {
+    "kind": "campaign",
+    "id": "111~777~S",
+    "parentId": null,
+    "status": "paused"
+  },
+  "status": 404,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00185"
+  },
+  "body": {
+    "error": {
+      "code": 404,
+      "message": "Requested entity was not found.",
+      "status": "NOT_FOUND",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "mutateError": "RESOURCE_NOT_FOUND"
+              },
+              "message": "Requested resource was not found.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 0
+                  },
+                  {
+                    "fieldName": "campaign_operation"
+                  },
+                  {
+                    "fieldName": "update"
+                  },
+                  {
+                    "fieldName": "resource_name"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00185"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "notFound",
+      "code": "mutateError.RESOURCE_NOT_FOUND",
+      "message": "Requested resource was not found.",
+      "retryAfterMs": null,
+      "field": "mutate_operations[0].campaign_operation.update.resource_name",
+      "outcome": "not_applied"
+    }
+  }
+}

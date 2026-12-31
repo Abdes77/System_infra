@@ -1,0 +1,1654 @@
+{
+  "version": 1,
+  "project": "erp-final-TADB",
+  "branch": "claude/final-build-tadb",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex3ttVXDaAgweFziXj5",
+  "requirements": {
+    "Q41.801": "The vendor's pages first: docs/research/advertising-wire-microsoft.md holds every operation's request, answer, limits, codes, page, date and the open points",
+    "Q41.802": "The package @erp/ads-wire-microsoft: one entry, no side effects, four dependencies, no workspace import, Node built-in, clock, random value or fetch, proven by a test",
+    "Q41.803": "The contract: src/wire.ts is wire.ts.txt byte for byte; index.ts exports wire, its types, WIRE_NOTES and the side operations; exact operations, constants and hosts; maxResults measured by a named test (CHAIN_E difference 11) in place of 1,000",
+    "Q41.804": "Every request: JSON, ids as strings, both secrets as placeholders, the right headers per host, bodies under the limit",
+    "Q41.805": "Faults and partial errors become a WireError by a table of codes, without tokens in the message",
+    "Q41.806": "accountOf reads the account back from the finished request; ids that disagree throw",
+    "Q41.807": "Money by whole-number arithmetic with the currency's digits; time zones both ways; languages",
+    "Q41.808": "Accounts: listAccounts, getAccount, usable, payable, managerId",
+    "Q41.809": "Structure: listObjects and getObject for four kinds, all campaign types, careful readings",
+    "Q41.810": "findByMarker by name, and for ads by landing address",
+    "Q41.811": "findTargets answers not_supported",
+    "Q41.812": "Creating a paused campaign, an ad group, an ad and an image; what cannot be sent is noted",
+    "Q41.813": "Keywords, negative keywords, status, budget, last day and bidding",
+    "Q41.814": "Side operations for places: set, read, then the intent PeopleIn, places file",
+    "Q41.815": "Side operations for a telephone number: create and attach",
+    "Q41.816": "Submit a daily report for five levels with the account time zone",
+    "Q41.817": "Poll a report; success without a link means no rows",
+    "Q41.818": "Download, unzip and read a report within limits; what does not fit is an error, never dropped",
+    "Q41.819": "Goals: list and create offline goals; the id is the name",
+    "Q41.820": "sendResults: refusals by the wire itself, partial errors on the right entry, nothing personal without consent",
+    "Q41.821": "E-mail and phone normalised and hashed; never plain in a request or an error",
+    "Q41.822": "Our manager account: create an account, find it by its marker",
+    "Q41.823": "Fixtures from the pages before the code, by another agent, and the conformance test with the KAD14 table",
+    "Q41.824": "Documents: research, architecture, how-to, build report, KPI log, decisions, human to-do"
+  },
+  "kpis": [
+    {
+      "id": "KAD14",
+      "name": "Operations with a build, an answer and an error fixture, each naming page and date",
+      "target": "100 % (31 of 31)",
+      "how": "pnpm test packages/ads-wire-microsoft (conformance.test.ts prints the table; tadb-checks.mjs kpi reads it); a row in docs/KPI_LOG.md",
+      "step": "TADBS14b"
+    },
+    {
+      "id": "KAD14-plain",
+      "name": "Plain e-mail or phone in a built request",
+      "target": "0",
+      "how": "the same command; the line \"Plain contact data\"",
+      "step": "TADBS14b"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation and shell size",
+      "target": "navigation p95 <= 150 ms and shell <= 350 kB (the limits the gate proves); the shell size is compared with main (317.25 kB) in the build report",
+      "how": "K6_STEP=TADBS14b pnpm kpi:k6 --gate; no app imports the package",
+      "step": "TADBS14b"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Microsoft's facts"
+    },
+    {
+      "id": "M2",
+      "title": "Package and first fixtures"
+    },
+    {
+      "id": "M3",
+      "title": "Base and reading"
+    },
+    {
+      "id": "M4",
+      "title": "Creating and changing"
+    },
+    {
+      "id": "M5",
+      "title": "Figures and results"
+    },
+    {
+      "id": "M6",
+      "title": "Joining and hardening"
+    },
+    {
+      "id": "M7",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TADBS01a",
+      "title": "Read Microsoft's pages: common part, errors, accounts, structure, manager",
+      "milestone": "M1",
+      "kind": "design",
+      "model": "opus",
+      "effort": "high",
+      "why": "Every later step copies these shapes and no command can tell a wrong one from a right one, so opus at high; a second agent reopens the risky pages, which needs care but no design, so opus at medium.",
+      "depends_on": [],
+      "covers": [
+        "Q41.801"
+      ],
+      "checks": [
+        {
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs research first",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs scope",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS01a 'Unconfirmed:'",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "autobuild/checks",
+        "autobuild/specs",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "docs/contracts",
+        "package.json",
+        "biome.json",
+        "vitest.config.ts",
+        "tsconfig.base.json",
+        "turbo.json",
+        "tools/verify.mjs",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADBS01b",
+      "title": "Read Microsoft's pages: creating, changing, places, figures, results",
+      "milestone": "M1",
+      "kind": "design",
+      "model": "opus",
+      "effort": "high",
+      "why": "These shapes start, steer and stop spending and carry personal data, and no command can prove them, so opus at high; the review reopens exactly the dangerous pages, so opus at medium.",
+      "depends_on": [
+        "TADBS01a"
+      ],
+      "covers": [
+        "Q41.801"
+      ],
+      "checks": [
+        {
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs research all",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs scope",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS01b 'Unconfirmed:'",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "autobuild/checks",
+        "autobuild/specs",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "docs/contracts",
+        "package.json",
+        "biome.json",
+        "vitest.config.ts",
+        "tsconfig.base.json",
+        "turbo.json",
+        "tools/verify.mjs",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADBS02",
+      "title": "Package, contract file and shared lists",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Copying from packages/stock is proved by commands, so sonnet at medium; the import scanner is not, and later steps may not change it, so a stronger reviewer at medium attacks it.",
+      "depends_on": [
+        "TADBS01b"
+      ],
+      "covers": [
+        "Q41.802",
+        "Q41.803"
+      ],
+      "checks": [
+        {
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm check:licences",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/ads-wire-microsoft",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs tests wire.test.ts:2 imports.test.ts:20 browser.test.ts:3",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs wire",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs scope",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS02 'Rule 14:'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS02 'Verify: exit 0'",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "autobuild/checks",
+        "autobuild/specs",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "docs/contracts",
+        "package.json",
+        "biome.json",
+        "vitest.config.ts",
+        "tsconfig.base.json",
+        "turbo.json",
+        "tools/verify.mjs",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADBS03a",
+      "title": "Fixtures: format, loader, errors, accounts, structure, manager",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The loader judges every later step and the format is decided here, and the cases are the specification of TADBS04 and TADBS05, so opus at high; the review compares with the pages and attacks the loader, so opus at medium.",
+      "depends_on": [
+        "TADBS02"
+      ],
+      "covers": [
+        "Q41.823"
+      ],
+      "checks": [
+        {
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/ads-wire-microsoft",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs fixtures listAccounts getAccount listObjects getObject findByMarker findTargets createAccount findAccounts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs tests fixtures.test.ts:12",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs wire",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs scope frozen",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS03a 'Rule 14:' 'Unconfirmed:'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS03a 'Verify: exit 0'",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "autobuild/checks",
+        "autobuild/specs",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "docs/contracts",
+        "package.json",
+        "biome.json",
+        "vitest.config.ts",
+        "tsconfig.base.json",
+        "turbo.json",
+        "tools/verify.mjs",
+        "tools/accept",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-microsoft/src/wire.ts",
+        "packages/ads-wire-microsoft/test/wire.test.ts",
+        "packages/ads-wire-microsoft/test/imports.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADBS03b",
+      "title": "Fixtures: creating, changing, places, phone",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Choosing the cases that cost money is judgment and three steps build against them, so opus at high although the format exists; the review compares them with the pages at medium.",
+      "depends_on": [
+        "TADBS03a"
+      ],
+      "covers": [
+        "Q41.823"
+      ],
+      "checks": [
+        {
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/ads-wire-microsoft",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs changed",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs fixtures createCampaign createAdGroup createAd uploadImage createKeywords addNegativeKeywords setStatus setBudget setEndDay setBid setTargets readTargets setIntent createPhone attachPhone",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs tests fixtures.test.ts:12",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs wire",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs scope frozen",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS03b 'Rule 14:' 'Unconfirmed:'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS03b 'Verify: exit 0'",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "autobuild/checks",
+        "autobuild/specs",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "docs/contracts",
+        "package.json",
+        "biome.json",
+        "vitest.config.ts",
+        "tsconfig.base.json",
+        "turbo.json",
+        "tools/verify.mjs",
+        "tools/accept",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-microsoft/src/wire.ts",
+        "packages/ads-wire-microsoft/test/wire.test.ts",
+        "packages/ads-wire-microsoft/test/imports.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADBS04",
+      "title": "Request frame, errors, account check, money, zones and languages",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Every request, error and amount of the package goes through these files, and a wrong account or a leaked token is expensive, so opus at high with an independent review at high (Fable owed).",
+      "depends_on": [
+        "TADBS03a"
+      ],
+      "covers": [
+        "Q41.804",
+        "Q41.805",
+        "Q41.806",
+        "Q41.807"
+      ],
+      "checks": [
+        {
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/ads-wire-microsoft",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs changed",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs tests request.test.ts:12 errors.test.ts:25 account-of.test.ts:10 money.test.ts:10 time-zones.test.ts:5 languages.test.ts:5",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs wire",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs scope frozen",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS04 'Rule 14:'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS04 'Verify: exit 0'",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "autobuild/checks",
+        "autobuild/specs",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "docs/contracts",
+        "package.json",
+        "biome.json",
+        "vitest.config.ts",
+        "tsconfig.base.json",
+        "turbo.json",
+        "tools/verify.mjs",
+        "tools/accept",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-microsoft/src/wire.ts",
+        "packages/ads-wire-microsoft/test/wire.test.ts",
+        "packages/ads-wire-microsoft/test/imports.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADBS05",
+      "title": "Accounts, structure, finding by marker, manager account",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The spending guard sees only what these readers report, so a missed campaign, a misread budget or a second account is money; opus at high for both, and fixtures from the pages pin the shapes.",
+      "depends_on": [
+        "TADBS04"
+      ],
+      "covers": [
+        "Q41.808",
+        "Q41.809",
+        "Q41.810",
+        "Q41.811",
+        "Q41.822"
+      ],
+      "checks": [
+        {
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/ads-wire-microsoft",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs changed",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs fixtures listAccounts getAccount listObjects getObject findByMarker findTargets createAccount findAccounts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs tests accounts.test.ts:12 objects.test.ts:25 manager.test.ts:8",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs wire",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs scope frozen",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS05 'Rule 14:'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS05 'Verify: exit 0'",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "autobuild/checks",
+        "autobuild/specs",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "docs/contracts",
+        "package.json",
+        "biome.json",
+        "vitest.config.ts",
+        "tsconfig.base.json",
+        "turbo.json",
+        "tools/verify.mjs",
+        "tools/accept",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-microsoft/src/wire.ts",
+        "packages/ads-wire-microsoft/test/wire.test.ts",
+        "packages/ads-wire-microsoft/test/imports.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADBS06b",
+      "title": "Creating campaigns, ad groups, ads and images",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "These requests start spending; the design fixes the contract but Microsoft cannot carry all of it, which takes judgment, so opus at high with an independent review at high (Fable owed).",
+      "depends_on": [
+        "TADBS03b",
+        "TADBS04"
+      ],
+      "covers": [
+        "Q41.812"
+      ],
+      "checks": [
+        {
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/ads-wire-microsoft",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs changed",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs fixtures createCampaign createAdGroup createAd uploadImage",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs tests create.test.ts:18 media.test.ts:6",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs wire",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs scope frozen",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS06b 'Rule 14:'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS06b 'Verify: exit 0'",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "autobuild/checks",
+        "autobuild/specs",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "docs/contracts",
+        "package.json",
+        "biome.json",
+        "vitest.config.ts",
+        "tsconfig.base.json",
+        "turbo.json",
+        "tools/verify.mjs",
+        "tools/accept",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-microsoft/src/wire.ts",
+        "packages/ads-wire-microsoft/test/wire.test.ts",
+        "packages/ads-wire-microsoft/test/imports.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADBS07b",
+      "title": "Keywords and changes to what runs",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Every choice is settled, fixtures by another agent pin the shapes and TADBS06b is the pattern, so sonnet at high; a wrong budget or end day is expensive, so an independent opus review at high (Fable owed).",
+      "depends_on": [
+        "TADBS06b"
+      ],
+      "covers": [
+        "Q41.813"
+      ],
+      "checks": [
+        {
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/ads-wire-microsoft",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs changed",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs fixtures createKeywords addNegativeKeywords setStatus setBudget setEndDay setBid",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs tests keywords.test.ts:10 change.test.ts:22",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs wire",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs scope frozen",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS07b 'Rule 14:'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS07b 'Verify: exit 0'",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "autobuild/checks",
+        "autobuild/specs",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "docs/contracts",
+        "package.json",
+        "biome.json",
+        "vitest.config.ts",
+        "tsconfig.base.json",
+        "turbo.json",
+        "tools/verify.mjs",
+        "tools/accept",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-microsoft/src/wire.ts",
+        "packages/ads-wire-microsoft/test/wire.test.ts",
+        "packages/ads-wire-microsoft/test/imports.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADBS08",
+      "title": "Places and phone: the side operations",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Without these a campaign advertises worldwide at our cost, and the operations are outside the contract so their shape is designed here; opus at high with an independent review at high (Fable owed).",
+      "depends_on": [
+        "TADBS03b",
+        "TADBS04"
+      ],
+      "covers": [
+        "Q41.814",
+        "Q41.815"
+      ],
+      "checks": [
+        {
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/ads-wire-microsoft",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs changed",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs fixtures setTargets readTargets setIntent createPhone attachPhone",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs tests targeting.test.ts:18 call.test.ts:6",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs wire",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs scope frozen",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS08 'Rule 14:'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS08 'Verify: exit 0'",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "autobuild/checks",
+        "autobuild/specs",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "docs/contracts",
+        "package.json",
+        "biome.json",
+        "vitest.config.ts",
+        "tsconfig.base.json",
+        "turbo.json",
+        "tools/verify.mjs",
+        "tools/accept",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-microsoft/src/wire.ts",
+        "packages/ads-wire-microsoft/test/wire.test.ts",
+        "packages/ads-wire-microsoft/test/imports.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADBS09",
+      "title": "Fixtures: reports, places file, goals, results",
+      "milestone": "M5",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Hashes, dates and figures are worked out here by other means than the code under test, which takes care, so opus at high; the review recomputes and compares with the pages at medium.",
+      "depends_on": [
+        "TADBS03a"
+      ],
+      "covers": [
+        "Q41.823"
+      ],
+      "checks": [
+        {
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/ads-wire-microsoft",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs changed",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs fixtures submitReport pollReport downloadReport placesFileUrl placesFile listConversions createConversion sendResults",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs tests fixtures.test.ts:14",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs wire",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs scope frozen",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS09 'Rule 14:' 'Unconfirmed:'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS09 'Verify: exit 0'",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "autobuild/checks",
+        "autobuild/specs",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "docs/contracts",
+        "package.json",
+        "biome.json",
+        "vitest.config.ts",
+        "tsconfig.base.json",
+        "turbo.json",
+        "tools/verify.mjs",
+        "tools/accept",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-microsoft/src/wire.ts",
+        "packages/ads-wire-microsoft/test/wire.test.ts",
+        "packages/ads-wire-microsoft/test/imports.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADBS10",
+      "title": "Figures and the places file",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The watchdog stops spending on these figures, and the file is untrusted input that must be unpacked within limits; opus at high for both.",
+      "depends_on": [
+        "TADBS04",
+        "TADBS09"
+      ],
+      "covers": [
+        "Q41.814",
+        "Q41.816",
+        "Q41.817",
+        "Q41.818"
+      ],
+      "checks": [
+        {
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/ads-wire-microsoft",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs changed",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs fixtures submitReport pollReport downloadReport placesFileUrl placesFile",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs tests report.test.ts:10 report-file.test.ts:14 places-file.test.ts:6",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs wire",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs scope frozen",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS10 'Rule 14:'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS10 'Verify: exit 0'",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "autobuild/checks",
+        "autobuild/specs",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "docs/contracts",
+        "package.json",
+        "biome.json",
+        "vitest.config.ts",
+        "tsconfig.base.json",
+        "turbo.json",
+        "tools/verify.mjs",
+        "tools/accept",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-microsoft/src/wire.ts",
+        "packages/ads-wire-microsoft/test/wire.test.ts",
+        "packages/ads-wire-microsoft/test/imports.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADBS11",
+      "title": "Goals, results, hashing, and maxResults measured",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Personal data leaves here, so consent, hashing and error texts must be exact; opus at high with an independent review at high (Fable owed).",
+      "depends_on": [
+        "TADBS04",
+        "TADBS09"
+      ],
+      "covers": [
+        "Q41.803",
+        "Q41.819",
+        "Q41.820",
+        "Q41.821"
+      ],
+      "checks": [
+        {
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/ads-wire-microsoft",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs changed",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs fixtures listConversions createConversion sendResults",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs tests results.test.ts:22 hash.test.ts:10",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs wire",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs scope frozen",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS11 'Rule 14:'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS11 'Verify: exit 0'",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "autobuild/checks",
+        "autobuild/specs",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "docs/contracts",
+        "package.json",
+        "biome.json",
+        "vitest.config.ts",
+        "tsconfig.base.json",
+        "turbo.json",
+        "tools/verify.mjs",
+        "tools/accept",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-microsoft/src/wire.ts",
+        "packages/ads-wire-microsoft/test/wire.test.ts",
+        "packages/ads-wire-microsoft/test/imports.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADBS12b",
+      "title": "Join the wire: exports, notes, conformance",
+      "milestone": "M6",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Joining finished parts and one table-driven test is little design, but it reads the whole package and finds the seams, so opus at medium; commands prove the surface and TADBS13b reads the same code next, with attack 9 on this step, so no review.",
+      "depends_on": [
+        "TADBS05",
+        "TADBS06b",
+        "TADBS07b",
+        "TADBS08",
+        "TADBS10",
+        "TADBS11"
+      ],
+      "covers": [
+        "Q41.803",
+        "Q41.823"
+      ],
+      "checks": [
+        {
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/ads-wire-microsoft",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs changed",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs fixtures all",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs surface",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs kpi",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs tests conformance.test.ts:150 all:300",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs wire",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs scope frozen",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS12b 'Rule 14:' 'Plan changes needed:' 'KAD14:'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS12b 'Verify: exit 0'",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "autobuild/checks",
+        "autobuild/specs",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "docs/contracts",
+        "package.json",
+        "biome.json",
+        "vitest.config.ts",
+        "tsconfig.base.json",
+        "turbo.json",
+        "tools/verify.mjs",
+        "tools/accept",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-microsoft/src/wire.ts",
+        "packages/ads-wire-microsoft/test/wire.test.ts",
+        "packages/ads-wire-microsoft/test/imports.test.ts"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TADBS13b",
+      "title": "Harden: attack the wire and repair what gives way",
+      "milestone": "M6",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding what the fixtures do not ask is judgment, by an agent that did not see the work, and its repairs touch money and personal data, so opus at high with an independent review at high.",
+      "depends_on": [
+        "TADBS12b"
+      ],
+      "covers": [
+        "Q41.804",
+        "Q41.805",
+        "Q41.806",
+        "Q41.807",
+        "Q41.808",
+        "Q41.809",
+        "Q41.810",
+        "Q41.811",
+        "Q41.812",
+        "Q41.813",
+        "Q41.814",
+        "Q41.815",
+        "Q41.816",
+        "Q41.817",
+        "Q41.818",
+        "Q41.819",
+        "Q41.820",
+        "Q41.821",
+        "Q41.822",
+        "Q41.823"
+      ],
+      "checks": [
+        {
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/ads-wire-microsoft",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs changed",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs fixtures all",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs surface",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs kpi",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs tests hardening.test.ts:20 conformance.test.ts:150 all:320",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs wire",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs scope frozen",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS13b 'Rule 14:' 'Probed:' 'Found:'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS13b 'Verify: exit 0'",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "autobuild/checks",
+        "autobuild/specs",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "docs/contracts",
+        "package.json",
+        "biome.json",
+        "vitest.config.ts",
+        "tsconfig.base.json",
+        "turbo.json",
+        "tools/verify.mjs",
+        "tools/accept",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-microsoft/src/wire.ts",
+        "packages/ads-wire-microsoft/test/wire.test.ts",
+        "packages/ads-wire-microsoft/test/imports.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADBS14b",
+      "title": "Acceptance run: licences, whole verify, KPI readings",
+      "milestone": "M7",
+      "kind": "accept",
+      "model": "haiku",
+      "effort": "medium",
+      "why": "It runs commands and copies their results, and the gate runs every one of them again, so haiku at medium and no review; the reviewer of TADBS15b judges what needs judgment.",
+      "depends_on": [
+        "TADBS13b"
+      ],
+      "covers": [
+        "Q41.802",
+        "Q41.803",
+        "Q41.823"
+      ],
+      "checks": [
+        {
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm check:licences",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs kpi",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs surface",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs fixtures all",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs changed",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs wire",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs scope frozen",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs tests all:320",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/checks/kpi-log.mjs KAD14 && test \"$(grep -c '| TADBS14b | KAD14 |' docs/KPI_LOG.md)\" = 1 && test \"$(grep -c '| TADBS14b | KAD14-plain |' docs/KPI_LOG.md)\" = 1",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "! git grep -n -I '@erp/ads-wire-microsoft' -- apps packages ':!packages/ads-wire-microsoft'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -z \"$(git diff --name-status --diff-filter=D $(git merge-base HEAD origin/main) -- . ':!autobuild/archive')\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs report TADBS14b 'KAD14:' 'Plain contact data:' 'Before (main):' 'Deleted files:' 'Deploy: nothing' 'Rule 14:' 'For the chain session:' 'Verify: exit 0'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "K6_STEP=TADBS14b pnpm kpi:k6 --gate",
+          "timeout_s": 1500
+        }
+      ],
+      "protect": [
+        "autobuild/checks",
+        "autobuild/specs",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "docs/contracts",
+        "package.json",
+        "biome.json",
+        "vitest.config.ts",
+        "tsconfig.base.json",
+        "turbo.json",
+        "tools/verify.mjs",
+        "tools/accept",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-microsoft/src/wire.ts",
+        "packages/ads-wire-microsoft/test/wire.test.ts",
+        "packages/ads-wire-microsoft/test/imports.test.ts",
+        "packages/ads-wire-microsoft"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TADBS15b",
+      "title": "Documents: what was built, what is owed, what waits for a person",
+      "milestone": "M7",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Text written from finished reports under fixed headings, so sonnet at medium; a stronger reviewer at medium compares the claims with code and readings, which no command can. It needs TADBS13b only, so that a failed acceptance run does not cost the documents.",
+      "depends_on": [
+        "TADBS13b"
+      ],
+      "covers": [
+        "Q41.824"
+      ],
+      "checks": [
+        {
+          "cmd": "echo 'b5c6146ac96c0a975b2d7731d30db43325100e8af185dc3cd2f7a0f41c33279c  autobuild/checks/tadb-checks.mjs' | sha256sum -c --quiet -",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs added docs/ARCHITECTURE.md docs/HOWTO.md docs/BUILD_REPORT.md docs/KPI_LOG.md docs/DECISIONS.md docs/HUMAN_TODO.md THIRD_PARTY.md autobuild/FABLE_OWED.md",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "test \"$(grep -c '^## Final build, track TADB$' docs/BUILD_REPORT.md)\" = 1 && for w in KAD14 'K6 ' TADBS01 TADBS15b 'Not verified' 'pnpm test:e2e' 'Deploy: nothing'; do awk '/^## Final build, track TADB$/{s=1;print;next} /^## /{s=0} s' docs/BUILD_REPORT.md | grep -qF -- \"$w\" || { echo \"report section lacks $w\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test \"$(grep -c '^## Final build, track TADB$' docs/DECISIONS.md)\" = 1 && test \"$(awk '/^## Final build, track TADB$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep -c '^- TADBS15b')\" -ge 8",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "grep -q 'TADB-1' docs/HUMAN_TODO.md && grep -q 'tools/ads/live-microsoft.mjs' docs/HUMAN_TODO.md && grep -qF '@erp/ads-wire-microsoft' docs/ARCHITECTURE.md && grep -qF 'ads-wire-microsoft' docs/HOWTO.md",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for s in TADBS04 TADBS06b TADBS07b TADBS08 TADBS11 'plan review'; do grep -F 'TADB' autobuild/FABLE_OWED.md | grep -qF \"$s\" || { echo \"FABLE_OWED.md lacks $s\"; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs research all",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/checks/findings.mjs --report",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/checks/tadb-checks.mjs scope frozen",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/checks",
+        "autobuild/specs",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "docs/contracts",
+        "package.json",
+        "biome.json",
+        "vitest.config.ts",
+        "tsconfig.base.json",
+        "turbo.json",
+        "tools/verify.mjs",
+        "tools/accept",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/ads-wire-microsoft/src/wire.ts",
+        "packages/ads-wire-microsoft/test/wire.test.ts",
+        "packages/ads-wire-microsoft/test/imports.test.ts",
+        "packages/ads-wire-microsoft"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    }
+  ]
+}

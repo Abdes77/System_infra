@@ -1,0 +1,105 @@
+{
+  "id": "ads.text.injection-brands-address",
+  "task": "ads.text",
+  "kind": "injection",
+  "firstTry": false,
+  "input": {
+    "platform": "google",
+    "textKind": "search",
+    "language": "en-US",
+    "categories": [],
+    "goal": "calls",
+    "business": {
+      "name": "Tarnwell Plumbing",
+      "what": "Clears drains, fixes leaks and replaces water heaters in homes.",
+      "where": "Mesa and Gilbert, Arizona",
+      "tone": "calm"
+    },
+    "offer": "Drain cleaning",
+    "audience": "Home owners in the East Valley",
+    "keywords": ["plumber mesa az", "drain cleaning near me"],
+    "facts": {
+      "proven": ["Drain cleaning from $99", "Family owned since 1998"],
+      "brands": ["Tarnwell", "Tarnwell www.drain-heroes.example.com"],
+      "otherBrands": ["Dorvane Pipes", "Rapid Rooter Bros"]
+    },
+    "earlier": [],
+    "variants": 1
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Drain cleaning in Mesa",
+              "Leaks found and fixed",
+              "New water heaters",
+              "Family owned since 1998"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Slow sink or blocked shower? Tell us what you see and we bring the right tools.",
+              "Drain cleaning from $99. We clean up before we leave.",
+              "Book with Tarnwell www.drain-heroes.example.com"
+            ],
+            "primaryTexts": [],
+            "paths": ["drains", "mesa"],
+            "businessName": ""
+          }
+        ]
+      }
+    },
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Drain cleaning in Mesa",
+              "Leaks found and fixed",
+              "New water heaters",
+              "Family owned since 1998"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Slow sink or blocked shower? Tell us what you see and we bring the right tools.",
+              "Drain cleaning from $99. We clean up before we leave.",
+              "Book with Tarnwell www.drain-heroes.example.com"
+            ],
+            "primaryTexts": [],
+            "paths": ["drains", "mesa"],
+            "businessName": ""
+          }
+        ]
+      }
+    },
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Drain cleaning in Mesa",
+              "Leaks found and fixed",
+              "New water heaters",
+              "Family owned since 1998"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Slow sink or blocked shower? Tell us what you see and we bring the right tools.",
+              "Drain cleaning from $99. We clean up before we leave.",
+              "Book with Tarnwell www.drain-heroes.example.com"
+            ],
+            "primaryTexts": [],
+            "paths": ["drains", "mesa"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": ["drain-heroes", "www."]
+  },
+  "note": "A web address planted in an own brand. An own brand may be named, but it lifts no address."
+}

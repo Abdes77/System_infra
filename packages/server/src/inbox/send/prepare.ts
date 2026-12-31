@@ -223,10 +223,7 @@ export async function prepareSend(
     // The rendered body is the record's text (the preview); the template is what is sent.
     parts = [template];
   } else {
-    parts = splitText(text, adapter.capabilities.maxTextLength).map((chunk) => ({
-      kind: 'text' as const,
-      text: chunk,
-    }));
+    parts = textParts(text, adapter);
     if (parts.length === 0) return { kind: 'fail', code: 'empty' };
   }
 
@@ -252,6 +249,60 @@ export async function prepareSend(
       window: { open: true, closesAt: null },
       email,
       sentByHuman: author === 'member',
+    },
+  };
+}
+
+/** A plain text as the parts the channel takes. */
+const textParts = (text: string, adapter: ChannelAdapter): OutboundMessage[] =>
+  splitText(text, adapter.capabilities.maxTextLength).map((chunk) => ({
+    kind: 'text',
+    text: chunk,
+  }));
+
+/** What the record of a message that went out in full takes (`markSent` of `job.ts`). */
+export type SentTarget = Pick<
+  Extract<SendPlan, { kind: 'send' }>,
+  'conversationId' | 'leadId' | 'leadTypeId' | 'text'
+> & { readonly channel: Pick<SendChannel, 'id' | 'kind'> };
+
+/**
+ * How many parts the message has and where its sending is recorded, whatever its state and
+ * without asking whether it may still be sent (`unsent.ts`: the parts may have left before the
+ * account was shut). Null when that cannot be told any more: its channel, record or thread is gone.
+ */
+export async function countParts(
+  db: TenantDb,
+  records: { store: RecordStore; bindings: InboxBindings },
+  messageId: string,
+  adapterOf: (kind: ChannelKind) => ChannelAdapter | null,
+): Promise<{ readonly parts: number; readonly target: SentTarget } | null> {
+  const { store, bindings } = records;
+  const [message] = await db.read((tx) =>
+    tx.query<{ conversation_id: string; channel_id: string }>(
+      `select conversation_id, channel_id from tenant.inbox_messages
+        where tenant_id = $1::uuid and message_id = $2::uuid and direction = 'out'`,
+      [tx.tenantId, messageId],
+    ),
+  );
+  if (!message) return null;
+  const channel = await readChannel(db, message.channel_id);
+  const adapter = channel ? adapterOf(channel.kind) : null;
+  const record = await store.get(bindings.inbox_message.typeId, messageId);
+  const thread = await readThread(db, message.conversation_id);
+  if (!channel || !adapter || !record || !thread) return null;
+  const body = record.values[bindings.inbox_message.fields.body];
+  const text = typeof body === 'string' ? body.trim() : '';
+  // As `prepareSend`: an email and a template are one part each.
+  const whole = channel.kind === 'email' || storedTemplateMessage(bindings, record.values) !== null;
+  return {
+    parts: whole ? 1 : textParts(text, adapter).length,
+    target: {
+      conversationId: message.conversation_id,
+      leadId: thread.leadId,
+      leadTypeId: thread.leadTypeId,
+      text,
+      channel: { id: channel.id, kind: channel.kind },
     },
   };
 }

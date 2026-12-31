@@ -3,8 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./markdown": "./src/blocks/text/markdown-view.tsx",
     "./blocks/text/markdown": "./src/blocks/text/markdown.ts"
   },
   "scripts": {
@@ -13,12 +15,14 @@
   "dependencies": {
     "@dnd-kit/core": "catalog:",
     "@erp/config": "workspace:*",
+    "@erp/db": "workspace:*",
     "@erp/formula": "workspace:*",
     "@erp/i18n": "workspace:*",
     "@erp/money": "workspace:*",
     "@erp/records": "workspace:*",
     "@erp/ui": "workspace:*",
     "@tanstack/react-table": "catalog:",
+    "lucide-react": "catalog:",
     "react": "catalog:",
     "react-querybuilder": "catalog:",
     "recharts": "catalog:",

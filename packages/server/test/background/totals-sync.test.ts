@@ -3,7 +3,7 @@
 // jobs run through the real runner on scratch queues, with the sample type as the schema.
 import { commitChange, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { pollUntil, withConn } from '@erp/db/testing';
+import { closeConnections, pollUntil, withConn } from '@erp/db/testing';
 import {
   drainOnce,
   type JobContext,
@@ -54,6 +54,14 @@ import {
   tenantWith,
   totalsJobs,
 } from './totals-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const POLLING_SECONDS = 2;
 /** How long a test of 60 seconds waits for the transactions of other test files to end. */

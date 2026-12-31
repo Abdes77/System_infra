@@ -63,7 +63,11 @@ export function standIns() {
 /** How many callers of this worker use the stand-ins now. */
 let users = 0;
 
-/** Defines the stand-ins and opens the gates of those that have one; answers the undo. */
+/**
+ * Defines the stand-ins and opens the gates of those that have one; answers the undo. Many files plant tests of
+ * these kinds in one database: a file that runs the step `verdicts` or `due-units` defines a platform kind of its own
+ * instead, because the steps work on every open test of a kind their process knows.
+ */
 export function useStandInKinds(): () => void {
   const all = Object.values(standIns());
   for (const kind of all) if (!testKind(kind.key)) defineTestKind(kind);

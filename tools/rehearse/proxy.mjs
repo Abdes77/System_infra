@@ -8,9 +8,10 @@
 // messages `{ type: 'use', build }` and `{ type: 'inFlight', name }` and answers each with
 // `{ type: 'ok', id, ... }`.
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { createServer, request } from 'node:http';
+import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { forwardRequest } from '../dev/forward.mjs';
 import { keepAliveAgent } from './lib.mjs';
 
 const TYPES = {
@@ -29,25 +30,6 @@ const TYPES = {
 
 /** Shorter than any server of a build keeps an idle connection (Node's default is 5 s). */
 const UPSTREAM_IDLE_MS = 4_000;
-
-// Hop-by-hop headers (RFC 9110 section 7.6.1) are not forwarded.
-const HOP = new Set([
-  'connection',
-  'keep-alive',
-  'proxy-connection',
-  'transfer-encoding',
-  'te',
-  'trailer',
-  'upgrade',
-]);
-
-function forwardable(headers) {
-  const out = {};
-  for (const [name, value] of Object.entries(headers)) {
-    if (!HOP.has(name.toLowerCase()) && value !== undefined) out[name] = value;
-  }
-  return out;
-}
 
 /** The file of `urlPath` inside `dir`, or null (no file, or a path that leaves the folder). */
 export function fileOf(dir, urlPath) {
@@ -103,43 +85,17 @@ export function createSwitchProxy() {
 
   function forward(build, req, res) {
     counts.set(build.name, (counts.get(build.name) ?? 0) + 1);
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      counts.set(build.name, (counts.get(build.name) ?? 1) - 1);
-    };
-    const upstream = request(
+    forwardRequest(
+      req,
+      res,
+      { host: '127.0.0.1', port: build.apiPort },
       {
-        host: '127.0.0.1',
-        port: build.apiPort,
-        path: req.url,
-        method: req.method,
-        headers: forwardable(req.headers),
         agent: build.agent,
-      },
-      (answer) => {
-        const headers = forwardable(answer.headers);
-        headers['x-rehearsal-build'] = build.name;
-        res.writeHead(answer.statusCode ?? 502, headers);
-        answer.pipe(res);
-        answer.on('end', finish);
-        answer.on('error', () => {
-          finish();
-          res.destroy();
-        });
+        answerHeaders: { 'x-rehearsal-build': build.name },
+        failed: (error) => `proxy: ${build.name} failed: ${error.message}`,
+        done: () => counts.set(build.name, (counts.get(build.name) ?? 1) - 1),
       },
     );
-    upstream.on('error', (error) => {
-      finish();
-      if (!res.headersSent) {
-        res.writeHead(502, { 'content-type': 'text/plain', 'x-rehearsal-build': build.name });
-        res.end(`proxy: ${build.name} failed: ${error.message}`);
-      } else {
-        res.destroy();
-      }
-    });
-    req.pipe(upstream);
   }
 
   const server = createServer((req, res) => {

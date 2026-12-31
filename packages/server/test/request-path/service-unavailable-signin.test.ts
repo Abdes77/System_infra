@@ -13,7 +13,7 @@ import {
   TenantNotHostedError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
 import { AUTH_ALLOWED, authRouter, type ClientAuth, createAuth } from '../../src/auth/index.ts';
@@ -27,6 +27,18 @@ import { type IdpMock, socialSetup } from '../auth/social-support.ts';
 import { cookieOf, get, post, unique } from '../auth/support.ts';
 import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
 import { type FencingRelay, fencingRelay } from './fencing-relay.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterAll(removeSupportStaff);
 

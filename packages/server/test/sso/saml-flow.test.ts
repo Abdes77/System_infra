@@ -6,6 +6,7 @@
 import { inflateRawSync } from 'node:zlib';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { getUserRoleIds } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -55,6 +56,15 @@ import {
   userOf,
   verifyDomain,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DOMAIN = `${unique('corp')}.test`;
 const APP = platformAppHost();

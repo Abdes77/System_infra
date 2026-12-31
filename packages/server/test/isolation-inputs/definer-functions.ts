@@ -28,6 +28,15 @@ export const definers: DefinerInputs = {
       { type: 'jsonb', value: () => ({ colors: { primary: '#123456' } }) },
     ],
   },
+  // erp_admin only (migration 4312): the entries and workspaces of the given persons and companies;
+  // both only read.
+  'platform_api.revenue_of': {
+    args: [
+      { type: 'uuid[]', value: (t) => [t.ownerId] },
+      { type: 'uuid[]', value: (t) => [t.tenantId] },
+    ],
+  },
+  'platform_api.revenue_workspaces_of': { args: [{ type: 'uuid[]', value: (t) => [t.ownerId] }] },
   // erp_admin only, in every tenant database: a tenant with no row anywhere, so nothing is deleted.
   'tenant_fn.purge_tenant': { args: [{ type: 'uuid', value: () => newTenantId() }] },
   // The batch deletion of part 11 (T11FS01, design 2.10), erp_admin only, in every tenant
@@ -135,4 +144,7 @@ export const definers: DefinerInputs = {
       { type: 'boolean', value: () => false },
     ],
   },
+  // tenant_fn.close_tenant_writes of migration 1136 (chain F, repairs 22), erp_admin only, in every tenant
+  // database: a tenant with no row anywhere; every session of the case is rolled back.
+  'tenant_fn.close_tenant_writes': { args: [{ type: 'uuid', value: () => newTenantId() }] },
 };

@@ -77,6 +77,7 @@ async function supportLink(session: StaffTestSession): Promise<{ path: string; t
     tenantId: ws.tenantId,
     userId: ws.members.sales.userId,
     reason: 'reason-kept-from-the-tenant',
+    staffId: session.staffId,
   });
   const [, host, path, token] = LINK.exec(url) ?? [];
   expect(host).toBe(ws.host);
@@ -299,7 +300,12 @@ describe('the staff-access flow, through the staff API and the tenant API', () =
     expect([res.status, res.headers.getSetCookie()]).toEqual([404, []]);
     expect(await accessOf(flora)).toEqual({ links: 0, sessions: 0, rows: 1 });
     expect((await app.as(support, ws.host).call('me.get')).status).toBe(401);
-    const start = { tenantId: ws.tenantId, userId: ws.members.sales.userId, reason: 'again' };
+    const start = {
+      tenantId: ws.tenantId,
+      userId: ws.members.sales.userId,
+      reason: 'again',
+      staffId: flora.staffId,
+    };
     expect((await staff.call('support.start', start, flora.cookie)).status).toBe(401);
   });
 
@@ -318,7 +324,12 @@ describe('the staff-access flow, through the staff API and the tenant API', () =
     expect([res.status, res.headers.getSetCookie()]).toEqual([404, []]);
     expect(await accessOf(remi)).toEqual({ links: 0, sessions: 0, rows: 0 });
     // Still signed in as staff with what the role keeps, and refused a new link.
-    const start = { tenantId: ws.tenantId, userId: ws.members.sales.userId, reason: 'again' };
+    const start = {
+      tenantId: ws.tenantId,
+      userId: ws.members.sales.userId,
+      reason: 'again',
+      staffId: remi.staffId,
+    };
     expect((await staff.call('support.start', start, remi.cookie)).status).toBe(403);
     await staffCall(remi, 'tenantConfig.draftGet', { tenantId: ws.tenantId });
 

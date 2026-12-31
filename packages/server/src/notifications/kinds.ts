@@ -185,7 +185,7 @@ export const INBOX_MESSAGE_RECEIVED = defineNotificationKind({
  * The AI handed a conversation over to the team (docs/design/part-36.md D14; QINB.47, TINB3S07):
  * raised in the change that hands over (`inbox/ai/reply/commit.ts` `handOver`: the handoff tool, a
  * failed guard, the reply limit, the last failure) and, once a UTC day (`dedupeKey`
- * `inbox.handoff:ai_limit:<day>`), when the tenant's daily AI limit stopped a turn. For the
+ * `inbox.handoff:ai_limit:<day>`), when the tenant's AI limit (day or month) stopped a turn. For the
  * conversation's assignee when they may read it now, else the members with the update right on
  * conversations who may read it. The record is the conversation; the subject holds its id, and the
  * id of a live booking the AI made for the lead when the handover told the customer nothing
@@ -252,6 +252,78 @@ export const REPORT_FAILED = defineNotificationKind({
   link: outputsLink,
 });
 
+// The kinds of prepaid advertising money (track TADY, Q41.525), for the tenant's administrators:
+// once per try or month. The notification holds the charge's id and a code, never a payment page.
+
+/** The payment for another month was made; media, fee and tax apart are author text. */
+export const ADVERTISING_FUNDS_RENEWED = defineNotificationKind({
+  key: 'advertising.funds.renewed',
+  feature: 'advertising.funds',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'advertising.funds.renewed.title',
+  bodyKey: 'advertising.funds.renewed.body',
+  authorText: true,
+});
+
+/** A payment was refused, or the payment service had trouble. */
+export const ADVERTISING_FUNDS_PAYMENT_FAILED = defineNotificationKind({
+  key: 'advertising.funds.payment_failed',
+  feature: 'advertising.funds',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'advertising.funds.payment_failed.title',
+  bodyKey: 'advertising.funds.payment_failed.body',
+});
+
+/** A payment needs a person first: to confirm it, to save a card or to complete the address. */
+export const ADVERTISING_FUNDS_ACTION_NEEDED = defineNotificationKind({
+  key: 'advertising.funds.action_needed',
+  feature: 'advertising.funds',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'advertising.funds.action_needed.title',
+  bodyKey: 'advertising.funds.action_needed.body',
+});
+
+// The kinds of tenant payments (autobuild/SPEC.md Q45.905, Q45.907), raised by the job `payments.tell`
+// (`tenant-payments/notices.ts`) for the tenant's administrators. The subject holds the payment's
+// id, the code and, for a dispute that is open, the last day to answer: no payer and no sum. Their
+// feature is `core`, because the payments of a tenant that was switched off are still worked off.
+
+/** Money came in, but not the sum or the currency that was agreed. */
+export const PAYMENTS_DIFFERS = defineNotificationKind({
+  key: 'payments.differs',
+  feature: 'core',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'payments.differs.title',
+  bodyKey: 'payments.differs.body',
+});
+
+/** A payer's bank asks for the money of a payment back. */
+export const PAYMENTS_DISPUTE = defineNotificationKind({
+  key: 'payments.dispute',
+  feature: 'core',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'payments.dispute.title',
+  bodyKey: 'payments.dispute.body',
+});
+
+/** The bank has decided. */
+export const PAYMENTS_DISPUTE_CLOSED = defineNotificationKind({
+  key: 'payments.dispute_closed',
+  feature: 'core',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'payments.dispute_closed.title',
+  bodyKey: 'payments.dispute_closed.body',
+});
+
+/** A refund did not reach the payer, or nobody can find out here whether it did (Q45.907). */
+export const PAYMENTS_REFUND_FAILED = defineNotificationKind({
+  key: 'payments.refund_failed',
+  feature: 'core',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'payments.refund_failed.title',
+  bodyKey: 'payments.refund_failed.body',
+});
+
 /**
  * A member of the platform's staff looked at the tenant's own tests (design part 43; TAB1S09a): raised
  * by `commitStaffRead` (`experiments/staff-read.ts`) for the tenant's administrators, once per staff
@@ -264,4 +336,34 @@ export const STAFF_READ_TESTS = defineNotificationKind({
   defaults: { inbox: true, email: 'digest', push: false },
   titleKey: 'staff.read_tests.title',
   bodyKey: 'staff.read_tests.body',
+});
+
+// The kinds of a shared screen (docs/design/part-46.md, track TAS5): the sender is told when the
+// job that mails a share could not do all of it. Neither names an address, a title or a reason; both
+// lead to the page of one's own shares, which lists every share with the state of each address.
+
+/** Where a notification about a share leads: one's own shares. */
+const sharedLink = (): string => '/settings/shared';
+
+/**
+ * The sender's rights or the set-up of the workspace changed since they shared a copy, so a mail
+ * that had not gone out yet was not sent; others of the same share may be out.
+ */
+export const SCREEN_SHARE_RIGHTS_CHANGED = defineNotificationKind({
+  key: 'screens.share.rights_changed',
+  feature: 'assistant.share',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'screens.share.rights_changed.title',
+  bodyKey: 'screens.share.rights_changed.body',
+  link: sharedLink,
+});
+
+/** Some or all mails of a share did not go out, or nobody knows whether they did. */
+export const SCREEN_SHARE_NOT_SENT = defineNotificationKind({
+  key: 'screens.share.not_sent',
+  feature: 'assistant.share',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'screens.share.not_sent.title',
+  bodyKey: 'screens.share.not_sent.body',
+  link: sharedLink,
 });

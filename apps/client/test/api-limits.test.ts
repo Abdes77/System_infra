@@ -10,7 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@orpc/client', () => ({ createORPCClient: () => ({}) }));
 // The link is a fake that keeps its interceptors, so a call can pass them as `api`'s calls do.
-type Interceptor = (options: { next: () => Promise<unknown> }) => Promise<unknown>;
+type Interceptor = (options: {
+  path?: readonly string[];
+  next: () => Promise<unknown>;
+}) => Promise<unknown>;
 const links = vi.hoisted(() => [] as { interceptors: Interceptor[] }[]);
 vi.mock('@orpc/client/fetch', () => ({
   RPCLink: class {
@@ -20,18 +23,26 @@ vi.mock('@orpc/client/fetch', () => ({
   },
 }));
 
-const { limitsRefusalOf, limitsTextKey, onAppEvent, queryClient } = await import('../src/api.ts');
+const client = await import('../src/api.ts');
+const { limitsRefusalOf, limitsTextKey, onAppEvent, previewApiFor, queryClient } = client;
 type Refusal = import('../src/api.ts').LimitsRefusal;
 
 /** An API error as the oRPC client throws it: a code and its data. */
 const refused = (code: string, data?: Record<string, unknown>) =>
   Object.assign(new Error(code), { code, data });
 
-/** A call of `api` that the server answers with `error`: it passes the link's interceptors. */
-const callFailing = (error: unknown): Promise<unknown> => {
-  const [interceptor] = links[0]?.interceptors ?? [];
+/**
+ * A call that the server answers with `error`: it passes the interceptors of `link` (`api`'s
+ * without one), with the procedure's `path` when it is given.
+ */
+const callFailing = (
+  error: unknown,
+  path?: readonly string[],
+  link = links[0],
+): Promise<unknown> => {
+  const [interceptor] = link?.interceptors ?? [];
   if (!interceptor) throw new Error('the API link has no interceptor');
-  return interceptor({ next: () => Promise.reject(error) });
+  return interceptor({ ...(path ? { path } : {}), next: () => Promise.reject(error) });
 };
 
 beforeEach(() => {
@@ -153,6 +164,62 @@ describe('writes refused by a limit', () => {
     expect(seen).toEqual([{ code: 'QUOTA_EXCEEDED', key: 'storage.bytes' }]);
   });
 
+  describe('by the path of the call', () => {
+    const quota = refused('QUOTA_EXCEEDED', { key: 'datasources.calls_month', used: 2, limit: 2 });
+    /** What a failing call of `path` rejects with, and the events it raised. */
+    async function call(error: unknown, path: readonly string[], link = links[0]) {
+      const seen: Refusal[] = [];
+      const stop = onAppEvent<Refusal>('limits-refused', (detail) => seen.push(detail));
+      const caught = await callFailing(error, path, link).then(
+        () => 'resolved',
+        (e: unknown) => e,
+      );
+      stop();
+      return { caught, seen };
+    }
+
+    it.each([{ path: ['dataSources', 'rows'] }, { path: ['importSchedules', 'preview'] }])(
+      'QUOTA_EXCEEDED of $path raises no event and still reaches the caller',
+      async ({ path }) => {
+        expect(await call(quota, path)).toEqual({ caught: quota, seen: [] });
+        // The preview clients pass the same interceptor: `previewApi` and one made on request.
+        const before = links.length;
+        previewApiFor({ roles: [`role-${path.join('-')}`] });
+        expect(links).toHaveLength(before + 1);
+        for (const link of links.slice(1)) {
+          expect(await call(quota, path, link)).toEqual({ caught: quota, seen: [] });
+        }
+      },
+    );
+
+    it.each([
+      { path: ['records', 'create'] },
+      { path: ['importSchedules', 'create'] },
+      { path: ['dataSources', 'rows', 'more'] },
+      { path: ['rows'] },
+      { path: ['some', 'procedure'] },
+      { path: [] },
+    ])('QUOTA_EXCEEDED of $path raises the event', async ({ path }) => {
+      for (const link of links) {
+        expect(await call(quota, path, link)).toEqual({
+          caught: quota,
+          seen: [{ code: 'QUOTA_EXCEEDED', key: 'datasources.calls_month' }],
+        });
+      }
+    });
+
+    it('a silent path still raises the events of the other codes', async () => {
+      const seen: string[] = [];
+      const stops = (['unauthenticated', 'read-only-refused'] as const).map((name) =>
+        onAppEvent(name, () => seen.push(name)),
+      );
+      await call(refused('UNAUTHENTICATED'), ['dataSources', 'rows']);
+      await call(refused('TENANT_READ_ONLY'), ['importSchedules', 'preview']);
+      for (const stop of stops) stop();
+      expect(seen).toEqual(['unauthenticated', 'read-only-refused']);
+    });
+  });
+
   it('raises nothing for any other failure', async () => {
     expect((await write(refused('FORBIDDEN'))).seen).toEqual([]);
     expect((await write(new Error('network'))).seen).toEqual([]);
@@ -190,6 +257,9 @@ describe('the texts of the refusals', () => {
     expect(i18n.t('limits:quota.records.count')).toBe(
       'This workspace has reached its record limit.',
     );
+    expect(i18n.t('limits:quota.datasources.calls_month')).toMatch(
+      /^This month's calls to outside systems are used up\. /,
+    );
     for (const key of ['quota.storage.bytes', 'quota.ai.tokens_month', 'quota.other']) {
       const text = i18n.t(`limits:${key}`);
       expect([key, text === `limits:${key}` || text === key]).toEqual([key, false]);
@@ -200,6 +270,7 @@ describe('the texts of the refusals', () => {
       { code: 'QUOTA_EXCEEDED', key: 'records.count' },
       { code: 'QUOTA_EXCEEDED', key: 'storage.bytes' },
       { code: 'QUOTA_EXCEEDED', key: 'ai.tokens_month' },
+      { code: 'QUOTA_EXCEEDED', key: 'datasources.calls_month' },
     ] as const) {
       const key = limitsTextKey(refusal);
       expect([key, i18n.exists(key)]).toEqual([key, true]);

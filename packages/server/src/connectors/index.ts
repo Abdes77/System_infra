@@ -3,6 +3,7 @@
 // secret box.
 import './types/index.ts';
 
+export type { AccountHostPair, AccountHosts } from './account.ts';
 export {
   CONNECTOR_BODY_MAX_BYTES,
   type ConnectorCallInput,
@@ -14,6 +15,7 @@ export {
 } from './call.ts';
 export {
   authorizeUrl,
+  clientSecretValues,
   DEFAULT_LIFETIME_SECONDS,
   MAX_TOKEN_BYTES,
   OAUTH_MAX_RESPONSE_BYTES,
@@ -25,6 +27,7 @@ export {
   readTokenAnswer,
   revokeRequest,
   type TokenAnswer,
+  type TokenAnswerContext,
   type TokenGrant,
   tokenRequest,
   vendorErrorCode,
@@ -33,6 +36,7 @@ export { challengeOf, isVerifierShape, newVerifier } from './oauth/pkce.ts';
 export { OAUTH_CALLBACK_PATH, OAUTH_FINISH_PATH, oauthRedirectUri } from './oauth/redirect.ts';
 export {
   CLIENT_CREDENTIALS_RETRY_MS,
+  DEAD_TOKEN_CODES,
   REFRESH_CALL_LEASE_SECONDS,
   REFRESH_CALL_MARGIN_SECONDS,
   REFRESH_POLL_MS,
@@ -53,9 +57,12 @@ export {
   claimRefreshLease,
   ensureRefreshLease,
   markRefreshFailed,
+  OAuthHostChangedError,
   OAuthLeaseLostError,
   type OAuthStatus,
+  pauseRefresh,
   REFRESH_LEASE_SECONDS,
+  REFRESH_PAUSE_SECONDS,
   readOAuthStatus,
   refreshLeaseRunning,
   releaseRefreshLease,

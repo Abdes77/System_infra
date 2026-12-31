@@ -1,0 +1,56 @@
+{
+  "id": "ads.text.nomina-para-contratistas",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Nómina Clara",
+      "what": "Servicio de nómina para contratistas y restaurantes: cheques, depósito directo, impuestos de nómina, formularios W-2 y 1099, compensación laboral. Evite multas del IRS.",
+      "where": "Miami, Florida, clientes en todo el país",
+      "tone": "profesional, de usted"
+    },
+    "offer": "Primer mes de nómina sin cobro",
+    "audience": "Dueños de empresas de construcción y restaurantes, hispanohablantes, con 3 a 50 empleados",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Depósito directo en dos días",
+        "Desde $45 al mes más $6 por empleado",
+        "Soporte en español por teléfono"
+      ],
+      "brands": ["Nómina Clara"],
+      "otherBrands": ["Pagomático", "Payrolla"]
+    },
+    "earlier": [],
+    "variants": 1
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["Nómina para contratistas y restaurantes"],
+            "longHeadlines": [],
+            "descriptions": ["Desde $45 al mes más $6 por empleado. Solicite información."],
+            "primaryTexts": [
+              "Cheques, depósito directo e impuestos de nómina en un mismo servicio. Soporte en español por teléfono. Escríbanos y le explicamos cómo empezar."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: payroll service. Spanish on a network for business; laws and fines are the pitch."
+}

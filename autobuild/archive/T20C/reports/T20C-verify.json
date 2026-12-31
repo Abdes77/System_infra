@@ -1,0 +1,125 @@
+[
+  {
+    "run": 1,
+    "step": "T20CS01",
+    "at": "2026-12-22T15:12:25.030Z",
+    "pid": 27125,
+    "seconds": 1663,
+    "exit": 1,
+    "testFiles": 1495,
+    "passed": 55611,
+    "failed": [
+      "packages/server/test/connectors/call.test.ts"
+    ],
+    "changedWhileRunning": false,
+    "code": "8a7218e2f1f163a16c6a4c33c1c72c92c4fa1fe191e260f02732d13bb2ca7117"
+  },
+  {
+    "run": 2,
+    "step": "T20CS01",
+    "at": "2026-12-22T15:40:29.199Z",
+    "pid": 20942,
+    "seconds": 1638,
+    "exit": 0,
+    "testFiles": 1495,
+    "passed": 55612,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "8a7218e2f1f163a16c6a4c33c1c72c92c4fa1fe191e260f02732d13bb2ca7117"
+  },
+  {
+    "run": 3,
+    "step": "T20CS02",
+    "at": "2026-12-22T16:33:26.738Z",
+    "pid": 30865,
+    "seconds": null,
+    "exit": null,
+    "testFiles": 0,
+    "passed": 0,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "7cb3ee4d0388298ee9ca49ce6d58dcd2dd2d59e8e5aeb99a5a086febc01ddb9e"
+  },
+  {
+    "run": 4,
+    "step": "T20CS02",
+    "at": "2026-12-22T19:06:28.938Z",
+    "pid": 14263,
+    "seconds": 1948,
+    "exit": 1,
+    "testFiles": 1525,
+    "passed": 57589,
+    "failed": [
+      "apps/client/test/page-data-settings.test.tsx"
+    ],
+    "changedWhileRunning": false,
+    "code": "4d45361c9bcb15a356e8f54ab17a131365a01d65beefade7ca45b68c01794aeb"
+  },
+  {
+    "run": 5,
+    "step": "T20CS02",
+    "at": "2026-12-22T19:39:44.768Z",
+    "pid": 9681,
+    "seconds": 1719,
+    "exit": 0,
+    "testFiles": 1525,
+    "passed": 57601,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "4d45361c9bcb15a356e8f54ab17a131365a01d65beefade7ca45b68c01794aeb"
+  },
+  {
+    "run": 6,
+    "step": "T20CS03",
+    "at": "2026-12-22T20:51:03.736Z",
+    "pid": 31673,
+    "seconds": 1815,
+    "exit": 1,
+    "testFiles": 1525,
+    "passed": 57619,
+    "failed": [
+      "tools/db/prune-test-tenants.test.ts"
+    ],
+    "changedWhileRunning": false,
+    "code": "98c166ab1145d8a6e73c63393ed58ed25ea7081c2d381847852d0762239c569d"
+  },
+  {
+    "run": 7,
+    "step": "T20CS03",
+    "at": "2026-12-22T21:22:08.951Z",
+    "pid": 29801,
+    "seconds": 1925,
+    "exit": 0,
+    "testFiles": 1525,
+    "passed": 57620,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "98c166ab1145d8a6e73c63393ed58ed25ea7081c2d381847852d0762239c569d"
+  },
+  {
+    "run": 8,
+    "step": "T20CS03",
+    "at": "2026-12-22T22:14:14.965Z",
+    "pid": 21633,
+    "seconds": 1893,
+    "exit": 0,
+    "testFiles": 1525,
+    "passed": 57621,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "71ca6eb69cebf39835868f3fa52742fb9e042bb85c1aa8169384893c1f019abb"
+  },
+  {
+    "run": 9,
+    "step": "T20CS04",
+    "at": "2026-12-22T22:57:59.865Z",
+    "pid": 9116,
+    "seconds": 1803,
+    "exit": 0,
+    "testFiles": 1525,
+    "passed": 57621,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "3662315f2827332b223d3faf64761f9c34a8c9289d8a4e7125251e82054f4b20"
+  }
+]

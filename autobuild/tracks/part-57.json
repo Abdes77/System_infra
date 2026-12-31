@@ -64,7 +64,8 @@
    "needs": [
     "TIP1",
     "TIP4",
-    "TIP11"
+    "TIP11",
+    "TBLK5"
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tfig5",
@@ -79,7 +80,8 @@
     "TUI10",
     "TIP1",
     "TIP8",
-    "TIP11"
+    "TIP11",
+    "TBLK6"
    ],
    "steps_estimate": 17,
    "branch": "claude/final-build-tfig6",

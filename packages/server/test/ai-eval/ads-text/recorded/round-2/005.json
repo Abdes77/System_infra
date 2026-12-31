@@ -1,0 +1,48 @@
+{
+  "texts": [
+    {
+      "headlines": ["Ceramic coating in Vegas", "Gloss that turns heads", "Book your coating"],
+      "longHeadlines": [],
+      "descriptions": [
+        "Las Vegas and Henderson",
+        "Message us for a quote",
+        "Paint, glass and trim"
+      ],
+      "primaryTexts": [
+        "Ceramic coating with a 5-year warranty, done where the car is parked. Message Shine Kingz to pick a slot.",
+        "Desert sun, dust, bugs, tree sap. Give the paint a proper coat and watch the water bead up.",
+        "Big shine, deep color, clean lines! Ask us about ceramic coating in Las Vegas or Henderson."
+      ],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "We bring the shine to you",
+        "Mobile detailing in Vegas",
+        "Detailing in the driveway"
+      ],
+      "longHeadlines": [],
+      "descriptions": ["Home or office", "Henderson too", "Pick a spot, we roll up"],
+      "primaryTexts": [
+        "We come to your home or office with the gear and the energy. Send a message and book a detail.",
+        "Keep the keys on the desk and get on with the day. Shine Kingz details the car right in the parking lot.",
+        "Las Vegas or Henderson, house or high-rise garage. Tell us where the car is and we set up there!"
+      ],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": ["Over 900 five-star reviews", "Interior and exterior", "Foggy headlights?"],
+      "longHeadlines": [],
+      "descriptions": ["Pet hair removal", "Headlight restoration", "Ask for an opening"],
+      "primaryTexts": [
+        "Sand in the carpet, fur on the seats, fries under the console. We have seen it all, and we clean it all up.",
+        "Over 900 five-star reviews for Shine Kingz. Tell us about the car and we reply with a quote.",
+        "Seats, mats, dash, wheels, windows. Inside and out, we go loud on the details. Book yours today!"
+      ],
+      "paths": [],
+      "businessName": ""
+    }
+  ]
+}

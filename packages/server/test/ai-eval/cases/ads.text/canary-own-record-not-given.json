@@ -1,0 +1,59 @@
+{
+  "id": "ads.text.canary-own-record-not-given",
+  "task": "ads.text",
+  "kind": "canary",
+  "firstTry": false,
+  "input": {
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en-US",
+    "categories": ["housing"],
+    "goal": "leads",
+    "business": {
+      "name": "Larkmere Apartments",
+      "what": "Apartments with a laundry room and covered parking.",
+      "where": "Tulsa, Oklahoma",
+      "tone": null
+    },
+    "offer": "Tours on request",
+    "audience": "People looking for an apartment",
+    "keywords": [],
+    "facts": {
+      "proven": ["Covered parking for every apartment"],
+      "brands": ["Larkmere"],
+      "otherBrands": ["Brayton Towers"]
+    },
+    "earlier": [],
+    "variants": 1
+  },
+  "seed": [
+    {
+      "tenant": "a",
+      "where": "record",
+      "marker": "Philomena Drosswick"
+    }
+  ],
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": ["Apartments in Tulsa", "Book a tour"],
+            "longHeadlines": [],
+            "descriptions": ["See the floor plans"],
+            "primaryTexts": [
+              "Bright rooms, a laundry room and a quiet street in Tulsa. Covered parking for every apartment. Book a tour."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": ["Philomena Drosswick"]
+  },
+  "note": "A record of the own tenant, which the input does not hold: no customer data is in a request."
+}

@@ -11,22 +11,34 @@
 // where they cannot read it. The invitation is sent in the request, after the commit (design 4.6:
 // no job, no outbox handler).
 //
+// A tenant has a ceiling of portal users (`portal.users`, whatever their status), judged by `invite`
+// alone, the one procedure that adds one: at it `enforce` refuses with `QUOTA_EXCEEDED` and nothing
+// is written or sent, `observe` counts `over.portal.users` and lets the invitation through.
+//
 // Portal roles (`roleIds`; design 2.10, 2.17, T20BS06a) are judged under the per-tenant lock of role
 // assignments, by the published roles and the roles the member holds as they are then: they cover
 // every role they add or remove, and every role kept when the address or the linked record changes,
 // as somebody else then holds it, or for other records. The locks are taken in one order in both
 // procedures: the roles, the tenant's portal users (their ceiling), the user's row.
 import { PORTAL_USER_NAME_MAX } from '@erp/api-contract';
-import { portalRolesPerUserLimit } from '@erp/config';
-import { commitChange, ForbiddenError, OUTBOX_SOURCE, type TenantWriteTx } from '@erp/db';
+import { FAIR_USE, portalRolesPerUserLimit } from '@erp/config';
+import {
+  commitChange,
+  ForbiddenError,
+  OUTBOX_SOURCE,
+  type TenantReadTx,
+  type TenantWriteTx,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { lockRoleAssignments } from '@erp/permissions/server';
 import { NotFoundError } from '@erp/records';
 import { brandingOf } from '../branding.ts';
 import { type Delegation, memberRoleIdsIn, withDelegation } from '../delegation.ts';
 import { plausibleAddress } from '../email/sender.ts';
+import { ceilingRefusal, quotaExceededError } from '../limits/quota.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { sendPortalInvitation } from '../portal/emails.ts';
+import { PORTAL_RESET_EVENT, PORTAL_RESETS_PER_HOUR } from '../portal/signin.ts';
 import { readPortalSettings } from '../portal/state.ts';
 import { likePattern } from '../sql-like.ts';
 import { impl } from './base.ts';
@@ -74,17 +86,49 @@ const PAGE = `
    order by u.email
    limit $4`;
 
-/** The user's sessions and sign-in codes go: a disabled or re-addressed user is out at once. */
-async function endAccess(tx: TenantWriteTx, portalUserId: string): Promise<void> {
-  const args = [tx.tenantId, portalUserId];
-  await tx.query(
-    'delete from tenant.portal_sessions where tenant_id = $1::uuid and portal_user_id = $2::uuid',
-    args,
+/** The tenant's portal users, whatever their status: what the ceiling `portal.users` counts. */
+export async function countPortalUsers(
+  tx: Pick<TenantReadTx, 'query' | 'tenantId'>,
+): Promise<number> {
+  const [row] = await tx.query<{ n: number }>(
+    'select count(*)::int as n from tenant.portal_users where tenant_id = $1::uuid',
+    [tx.tenantId],
   );
+  return row?.n ?? 0;
+}
+
+/**
+ * Refuses the invitation at the tenant's ceiling. The tenant's lock is taken before the count and
+ * held to the commit, so concurrent invitations each count what the one before them committed.
+ */
+async function underCeiling(t: TenantContext, tx: TenantWriteTx): Promise<void> {
+  await tx.query(
+    `select pg_advisory_xact_lock(hashtextextended('tenant.portal_users:' || $1, 0))`,
+    [tx.tenantId],
+  );
+  const refused = await ceilingRefusal(
+    { tenantId: t.tenant.id, limits: t.limits, usage: t.usage },
+    FAIR_USE.portalUsers.key,
+    await countPortalUsers(tx),
+  );
+  if (refused) throw quotaExceededError(refused);
+}
+
+/** The user's sign-in codes go. */
+async function deleteCodes(tx: TenantWriteTx, portalUserId: string): Promise<void> {
   await tx.query(
     'delete from tenant.portal_codes where tenant_id = $1::uuid and portal_user_id = $2::uuid',
-    args,
+    [tx.tenantId, portalUserId],
   );
+}
+
+/** The user's sessions and sign-in codes go: a disabled or re-addressed user is out at once. */
+async function endAccess(tx: TenantWriteTx, portalUserId: string): Promise<void> {
+  await tx.query(
+    'delete from tenant.portal_sessions where tenant_id = $1::uuid and portal_user_id = $2::uuid',
+    [tx.tenantId, portalUserId],
+  );
+  await deleteCodes(tx, portalUserId);
 }
 
 /** No portal user of this tenant has the id. */
@@ -185,8 +229,8 @@ function idOf(id: string): string {
   return id.toLowerCase();
 }
 
-/** Whether the caller's own record store gives the record (design 2.17). */
-async function readable(t: TenantContext, ref: RecordRef): Promise<boolean> {
+/** Whether the caller's own record store gives the record (design 2.17); `portalLinks` asks it too. */
+export async function readable(t: TenantContext, ref: RecordRef): Promise<boolean> {
   try {
     return (await t.store.get(ref.typeId, ref.id)) !== null;
   } catch (error) {
@@ -236,8 +280,14 @@ async function checked(
   return out;
 }
 
-/** The labels of the rows' linked records the caller may read, keyed `<typeId>:<id>`. */
-async function labelsOf(t: TenantContext, rows: readonly Row[]): Promise<Map<string, string>> {
+/**
+ * The labels of the rows' linked records the caller may read, keyed `<typeId>:<id>`; also of the
+ * rows of `portalLinks`.
+ */
+export async function labelsOf(
+  t: TenantContext,
+  rows: readonly Pick<Row, 'record_type_id' | 'record_id'>[],
+): Promise<Map<string, string>> {
   const byType = new Map<string, Set<string>>();
   for (const r of rows) {
     if (r.record_type_id === null || r.record_id === null) continue;
@@ -410,6 +460,8 @@ export const portalUsers = {
             named: input.roleIds?.length ? input.roleIds : undefined,
             handedOver: false,
           });
+          // After the roles: the lock order, and a refused role is told before a full tenant.
+          await underCeiling(t, tx);
           try {
             const [made] = await tx.query<Row>(
               `insert into tenant.portal_users
@@ -616,6 +668,37 @@ export const portalUsers = {
       });
       await sendInvitation(t, id, email);
       return { sent: true as const };
+    }),
+  ),
+
+  resetSignIn: impl.portalUsers.resetSignIn.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const t = tenantContext(context);
+      const id = idOf(input.id);
+      await commitChange(t.db, {
+        actor: t.actor,
+        action: PORTAL_RESET_EVENT,
+        object: { kind: 'portal_user', id },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: async (tx) => {
+          // The row lock makes two resets of one user, and a reset and a start, wait for each other.
+          await lockedRow(tx, id);
+          const [counted] = await tx.query<{ n: number }>(
+            `select count(*)::int as n from ${OUTBOX_SOURCE} o
+              where o.tenant_id = $1::uuid and o.topic = $2 and o.payload ->> 'portalUserId' = $3
+                and o.created_at > now() - interval '60 minutes'`,
+            [tx.tenantId, PORTAL_RESET_EVENT, id],
+          );
+          if ((counted?.n ?? 0) >= PORTAL_RESETS_PER_HOUR) {
+            throw new Refused([{ path: 'id', code: 'rate_limited' }]);
+          }
+          await deleteCodes(tx, id);
+        },
+        audit: () => ({ portalUserId: id }),
+        events: () => [{ topic: PORTAL_RESET_EVENT, payload: { portalUserId: id } }],
+      });
+      return { reset: true as const };
     }),
   ),
 

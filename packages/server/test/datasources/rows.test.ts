@@ -2,7 +2,8 @@
 // gate: the cells of JSON and CSV answers, the row limit, every code, the operations that may not
 // be called for rows, and answers made to break the reader.
 import { newId } from '@erp/db/id';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   connectionPin,
   readConnection,
@@ -18,6 +19,13 @@ import {
 } from '../../src/datasources/index.ts';
 import { parseCsv } from '../../src/procedures/csv-import.ts';
 import { FEATURES, type Outside, startOutside, tag } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let out: Outside;
 beforeAll(async () => {

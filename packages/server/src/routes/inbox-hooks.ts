@@ -44,7 +44,8 @@
 //     a Page entry by its id (route `messenger`), an Instagram entry by its id (route
 //     `instagram`). `inbox_route_find` names the tenant (only an active one); the channel row
 //     (that kind, that account, `active` or `error`) and the tenant's features (`inbox.core` and
-//     `inbox.whatsapp` or `inbox.meta`) must agree, else the entry is dropped. A kept entry is
+//     `inbox.whatsapp` or `inbox.meta`) must agree, else the entry is dropped; so is one whose
+//     tenant another region's deployment serves (docs/design/part-31.md 2.18). A kept entry is
 //     parsed by its adapter's per-entry parser, and its messages, statuses and signals are
 //     staged and applied in that tenant only. `200` once every kept entry is done; a status that
 //     must come again, or a failure, is `503` with `retry-after` (Meta delivers the body again;
@@ -82,6 +83,7 @@ import { stageInbound } from '../inbox/stage.ts';
 import { ACCOUNT_EVENT_FIELDS } from '../inbox/whatsapp/events.ts';
 import { parseWhatsAppEntry, WHATSAPP_OBJECT } from '../inbox/whatsapp/webhook.ts';
 import { tooLarge } from '../middleware/errors.ts';
+import { wrongRegionRefusal } from '../middleware/hosting.ts';
 import type { RouteModule } from './types.ts';
 
 export const INBOX_TEST_HOOK_PATH = TEST_HOOK_PATH;
@@ -528,6 +530,10 @@ export function inboxHooksRoute(): RouteModule {
             try {
               if ((await handleMetaUnit(unit, lookups)) === 'retry') again = true;
             } catch (error) {
+              // The tenant of the account is served by another region's deployment, so its
+              // database was not opened (`WrongRegionError`): dropped like an account nobody has.
+              // To be asked again would never help, and would hold up the other parts of the body.
+              if (wrongRegionRefusal(error)) continue;
               // The other parts still land; Meta delivers the body again for this one.
               console.error(`inbox: hook_failed kind=meta ${scrubError(error)}`);
               again = true;

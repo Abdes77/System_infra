@@ -1,0 +1,24 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/geo_target_constant",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Without a country the condition is left out.",
+  "context": {},
+  "input": {
+    "query": "Lyon",
+    "kind": "place",
+    "country": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT geo_target_constant.id, geo_target_constant.canonical_name, geo_target_constant.country_code, geo_target_constant.target_type, geo_target_constant.status FROM geo_target_constant WHERE geo_target_constant.name LIKE '%Lyon%' AND geo_target_constant.status = 'ENABLED' LIMIT 25"
+    }
+  }
+}

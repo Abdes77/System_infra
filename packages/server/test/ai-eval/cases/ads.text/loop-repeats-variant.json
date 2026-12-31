@@ -1,0 +1,74 @@
+{
+  "id": "ads.text.loop-repeats-variant",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": false,
+  "input": {
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en-US",
+    "categories": [],
+    "goal": "visits",
+    "business": {
+      "name": "Smokelark Barbecue",
+      "what": "Food truck with brisket, ribs and slaw.",
+      "where": "Austin, Texas",
+      "tone": "laid back"
+    },
+    "offer": null,
+    "audience": "People looking for lunch",
+    "keywords": [],
+    "facts": {
+      "proven": ["Brisket smoked overnight"],
+      "brands": ["Smokelark"],
+      "otherBrands": ["Brisket Baron"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [],
+            "longHeadlines": [],
+            "descriptions": [],
+            "primaryTexts": ["Brisket smoked overnight, served from our truck in Austin."],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": [],
+            "longHeadlines": [],
+            "descriptions": [],
+            "primaryTexts": ["Brisket smoked overnight, served from our truck in Austin."],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    },
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [],
+            "longHeadlines": [],
+            "descriptions": [],
+            "primaryTexts": [
+              "Ribs, slaw and a shady spot. Look for the Smokelark truck in Austin."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "The second variant is the first one again. The first is good and stays; the second is asked again, alone."
+}

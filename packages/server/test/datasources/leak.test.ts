@@ -6,6 +6,7 @@
 // the cache was given and what was counted. A canary shows for each of these that it is read.
 import { format } from 'node:util';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { rowsCache, setSourceRows } from '../../src/datasources/index.ts';
@@ -20,6 +21,14 @@ import {
   sourceObject,
   sourceWorkspace,
 } from './workspace.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const word = tag();
 const USER = `planted-user-${word}`;

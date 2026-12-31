@@ -5,18 +5,26 @@
 // again without a reload.
 import { expect, type Page, test } from '@playwright/test';
 import { movePastDueBack, subscriptionIdOf } from './db';
-import { call, tenantHost, unique } from './helpers';
+import { call, expectToday, tenantHost, unique } from './helpers';
 import { emailedCode } from './ui';
 
 const APP = 'app.localhost:3000';
 const MOCK = 'http://127.0.0.1:12111';
 
-async function invoice(subscriptionId: string, outcome: 'failed' | 'paid'): Promise<void> {
+/** A renewal of the subscription in the stand-in; answers the id of its invoice. */
+async function invoice(subscriptionId: string, outcome: 'failed' | 'paid'): Promise<string> {
   const res = await fetch(`${MOCK}/mock/subscriptions/${subscriptionId}/invoice`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ outcome }),
   });
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { id: string }).id;
+}
+
+/** The customer pays an invoice that failed (a later paid renewal would leave it open, as at Stripe). */
+async function pay(invoiceId: string): Promise<void> {
+  const res = await fetch(`${MOCK}/mock/invoices/${invoiceId}/pay`, { method: 'POST' });
   expect(res.status).toBe(200);
 }
 
@@ -34,9 +42,7 @@ async function newWorkspace(page: Page) {
   await page.getByLabel('Subdomain').fill(subdomain);
   await page.getByRole('button', { name: 'Continue to payment' }).click();
   await page.getByRole('button', { name: 'Pay' }).click();
-  await expect(page.getByRole('heading', { name: `Welcome to ${company}` })).toBeVisible({
-    timeout: 45_000,
-  });
+  await expectToday(page, tenantHost(subdomain), company, 45_000);
   return { email, company, subdomain, host: tenantHost(subdomain) };
 }
 
@@ -89,14 +95,12 @@ test('a failed payment warns the contact, locks after the grace period and pays 
   await page.getByLabel('Subdomain').fill(subdomain);
   await page.getByRole('button', { name: 'Continue to payment' }).click();
   await page.getByRole('button', { name: 'Pay' }).click();
-  await expect(page.getByRole('heading', { name: `Welcome to ${company}` })).toBeVisible({
-    timeout: 45_000,
-  });
+  await expectToday(page, host, company, 45_000);
   await expect(page.locator('[data-slot="billing-alert"]')).toHaveCount(0);
 
   // A renewal fails: the contact sees the alert with the days left, and dismisses it.
   const subscription = await subscriptionIdOf(subdomain);
-  await invoice(subscription, 'failed');
+  const failed = await invoice(subscription, 'failed');
   await page.reload();
   const alert = page.locator('[data-slot="billing-alert"]');
   await expect(alert).toContainText('Your last payment failed');
@@ -104,7 +108,7 @@ test('a failed payment warns the contact, locks after the grace period and pays 
   await alert.getByRole('button', { name: 'Dismiss' }).click();
   await expect(alert).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole('heading', { name: `Welcome to ${company}` })).toBeVisible();
+  await expectToday(page, host, company);
   await expect(alert).toHaveCount(0);
   expect((await call(page, host, 'me.get')).data.locked).toBe(false);
 
@@ -155,10 +159,8 @@ test('a failed payment warns the contact, locks after the grace period and pays 
   );
 
   // Paying opens the workspace again, on the page the contact is looking at.
-  await invoice(subscription, 'paid');
-  await expect(page.getByRole('heading', { name: `Welcome to ${company}` })).toBeVisible({
-    timeout: 20_000,
-  });
+  await pay(failed);
+  await expectToday(page, host, company, 20_000);
   await expect(page.getByRole('link', { name: 'Dashboard' })).toBeVisible();
   const me = await call(page, host, 'me.get');
   expect(me.data.locked).toBe(false);
@@ -178,7 +180,7 @@ test('past day 14 reads but cannot save', async ({ page }) => {
   // The banner is there, names the person responsible and, for the billing contact, links to
   // the payment page.
   await page.goto(`http://${host}/`);
-  await expect(page.getByRole('heading', { name: `Welcome to ${company}` })).toBeVisible();
+  await expectToday(page, host, company);
   const banner = page.locator('[data-slot="read-only-banner"]');
   await expect(banner).toContainText('This workspace is read-only');
   await expect(banner).toContainText('You are the person responsible for the payment.');

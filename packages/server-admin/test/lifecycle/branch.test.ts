@@ -9,7 +9,13 @@
 // production and behind a non-loopback API.
 import * as erpDb from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  restoreProcessEnv,
+  withConn,
+} from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { type NeonMock, startNeonMock } from '../../../../tools/neon-mock/server.mjs';
 import { mainTenantAt } from '../../../db/test/registry/scratch.ts';
@@ -31,6 +37,19 @@ import { neonSource } from '../../src/restore/neon.ts';
 import { RestoreSourceError, RestoreSourceNotReadyError } from '../../src/restore/source.ts';
 import { newTenant, operationRow, stubStores } from './delete-support.ts';
 import { checkTables, exportedFile, readArchive, runExport } from './export-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 // TRST1's snapshot reads, wrapped (not replaced) so the tests see that the tenant rows of a branch
 // export are read through `snapshotTenantDb` with the branch's override and its pools are closed.

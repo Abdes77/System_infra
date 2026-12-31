@@ -1,6 +1,7 @@
 // What a request answers when the tenant's database refuses it (docs/design/part-30.md 2.4, 4.1):
 // a move or restore in progress is `TENANT_MOVING` (503, `Retry-After`, never reported), a wrong
-// route (`DatabaseMismatchError`) stays the internal error and writes one log line of database ids.
+// route (`DatabaseMismatchError`) stays the internal error and writes one log line of database ids,
+// a database of another region (`WrongRegionError`, part 31, 2.18) is an unknown host.
 // The one place both APIs (client and staff) take this from.
 import { ERRORS, type TenantMovingData } from '@erp/api-contract';
 import {
@@ -8,7 +9,9 @@ import {
   TenantMovedError,
   TenantMovingError,
   TenantNotHostedError,
+  WrongRegionError,
 } from '@erp/db';
+import { misrouted } from '../regions/guard.ts';
 import { errorResponse } from './errors.ts';
 
 /** What a client waits before it asks again, in seconds (also the `Retry-After` header). */
@@ -51,6 +54,21 @@ export function logDatabaseMismatch(error: unknown): boolean {
   console.error(`db.mismatch ${JSON.stringify({ routed: found.routedId, own: found.ownId })}`);
   return true;
 }
+
+/**
+ * Whether `error` is the refusal of a database another region serves (`WrongRegionError`); logs it
+ * then as the host stage logs a tenant of another region (`region.misrouted`, ids and regions
+ * only). The caller answers `404 NOT_FOUND` as for an unknown host and reports nothing.
+ */
+export function wrongRegionRefusal(error: unknown): boolean {
+  const found = causes(error).find((e) => e instanceof WrongRegionError);
+  if (!(found instanceof WrongRegionError)) return false;
+  misrouted({ databaseId: found.databaseId, databaseRegion: found.databaseRegion });
+  return true;
+}
+
+/** The arguments of the `ORPCError` an interceptor throws for it (as `hostingRefusalError`). */
+export const WRONG_REGION_ERROR = ['NOT_FOUND', { ...ERRORS.NOT_FOUND, defined: true }] as const;
 
 /** The answer of the client and staff APIs for a hosting refusal, in the oRPC protocol's shape. */
 export function hostingRefusalResponse(requestId?: string): Response {

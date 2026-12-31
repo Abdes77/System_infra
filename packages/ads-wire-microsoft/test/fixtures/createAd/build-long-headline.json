@@ -1,0 +1,88 @@
+{
+  "operation": "createAd",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/responsivesearchad?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "32 characters where Microsoft takes 30: the length is for the text checker and for Microsoft, so it is sent as it is.",
+  "input": {
+    "campaignId": "9000000301",
+    "adGroupId": "9000000401",
+    "name": "Repairs [AB12CD34EF56]",
+    "marker": "AB12CD34EF56",
+    "status": "active",
+    "campaignKind": "search",
+    "finalUrl": "https://www.example.com/repairs?m=AB12CD34EF56",
+    "businessName": "",
+    "headlines": ["Repairs of every kind, today too", "Fair prices", "Call an expert"],
+    "longHeadlines": [],
+    "descriptions": ["We come the same day.", "Ask for a free offer."],
+    "primaryTexts": [],
+    "paths": ["repairs"],
+    "callToAction": "learn_more",
+    "images": [],
+    "logos": [],
+    "videos": [],
+    "leadFormId": null,
+    "phone": null,
+    "productIds": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/Ads",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "AdGroupId": "9000000401",
+      "Ads": [
+        {
+          "Type": "ResponsiveSearch",
+          "Status": "Active",
+          "FinalUrls": ["https://www.example.com/repairs?m=AB12CD34EF56"],
+          "Headlines": [
+            {
+              "Asset": {
+                "Type": "TextAsset",
+                "Text": "Repairs of every kind, today too"
+              }
+            },
+            {
+              "Asset": {
+                "Type": "TextAsset",
+                "Text": "Fair prices"
+              }
+            },
+            {
+              "Asset": {
+                "Type": "TextAsset",
+                "Text": "Call an expert"
+              }
+            }
+          ],
+          "Descriptions": [
+            {
+              "Asset": {
+                "Type": "TextAsset",
+                "Text": "We come the same day."
+              }
+            },
+            {
+              "Asset": {
+                "Type": "TextAsset",
+                "Text": "Ask for a free offer."
+              }
+            }
+          ],
+          "Path1": "repairs"
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000101"
+}

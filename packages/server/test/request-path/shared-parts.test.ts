@@ -4,12 +4,20 @@
 // counted.
 import { ERRORS } from '@erp/api-contract';
 import { TenantBusyError } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import { ORPCError } from '@orpc/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { baseContext, noGrants } from '../../src/middleware/context.ts';
 import { errorResponse, retryAfterOf } from '../../src/middleware/errors.ts';
 import { procedureErrors } from '../../src/middleware/procedure-errors.ts';
 import { RUNTIME_TTL_MS, runtimeReaderWith } from '../../src/middleware/runtime.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const platform = vi.hoisted(() => ({ tenant_runtime: vi.fn(), billing_state: vi.fn() }));
 

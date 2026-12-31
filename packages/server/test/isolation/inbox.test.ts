@@ -27,6 +27,8 @@
 //  13  `unreadCount` is returned only for lead ids the store returned.
 //  14  an `unreadOnly` page names no lead the store did not return, in its cursor either
 //      (TINBS14, F-19).
+// TUI18S07 adds `TUI18 attack 1`: the workspace's address in `inbox.settings.get` is the caller's
+// own, and nobody without `customize` gets one.
 // TINB3S09 adds the cases of the AI replies, titled `TINB3 attack <n>: …` (QINB.51; design 6
 // "TINB3 adds"); they are listed above their `describe` at the end of this file.
 //
@@ -54,6 +56,9 @@
 //      token or a widget signing secret;
 //  17  a widget visitor whose lead holds other channels' conversations still lists only the
 //      session's own conversation.
+//
+// TUI17S01 adds the cases of `inbox.conversations.replyOptions`, titled `TUI17 attack <n>: …`, at
+// the end of this file.
 //
 // The member of A holds `x_inbox_partial`, a role this file publishes in A: it reads leads whose
 // latest message came on the test channel, conversations that are `open` and inbound messages,
@@ -140,6 +145,7 @@ import {
   shapeOf,
   widgetApp,
 } from '../inbox/widget/http-support.ts';
+import { withoutChance } from '../without-ids.ts';
 import {
   APP_DOMAIN,
   APP_HOST,
@@ -964,7 +970,9 @@ describe('the unified inbox across tenants (design part 36, 6 and 13 L7)', () =>
         }),
       );
       answers.push(await asOwner(a, 'inbox.channels.list'));
-      answers.push(await asOwner(a, 'inbox.settings.get'));
+      const settings = await asOwner(a, 'inbox.settings.get');
+      expect(settings.data).toMatchObject({ origin: `https://${a.ids.host}` });
+      answers.push(settings);
       const list = itemsOf<{ id: string; version: number }>(answers[answers.length - 2] as Answer);
       for (const row of list.filter((r) => r.id === testRow.id || r.id === emailRow.id)) {
         answers.push(
@@ -1279,6 +1287,37 @@ describe('the unified inbox across tenants (design part 36, 6 and 13 L7)', () =>
     expect(itemsOf<{ row: RecordRow }>(owner).map((i) => i.row.id)).toEqual([made.hiddenLeadId]);
     const ownerCursor = (owner.data as { nextCursor: string | null }).nextCursor;
     expect(opened(String(ownerCursor))).toContain(made.hiddenLeadId);
+  });
+
+  it("TUI18 attack 1: inbox.settings.get answers A's administrator the address of A only, whatever the call names, and nobody else any address", async () => {
+    const { a, b } = w;
+    const addressOf = (t: Tenant) => `https://${t.ids.host}`;
+    // B named in the input: the answer comes from the caller's tenant alone.
+    for (const input of [
+      undefined,
+      { tenantId: b.ids.tenantId, origin: addressOf(b), host: b.ids.host },
+    ]) {
+      const got = await asOwner(a, 'inbox.settings.get', input);
+      expect(got.status, got.raw).toBe(200);
+      expect(got.data).toMatchObject({ origin: addressOf(a) });
+      expect(got.raw).not.toContain(b.sentinel);
+      expect(got.raw).not.toContain(b.ids.tenantId);
+      expect(got.raw).not.toContain(b.ids.host);
+    }
+    const ofB = await asOwner(b, 'inbox.settings.get');
+    expect(ofB.data).toMatchObject({ origin: addressOf(b) });
+    // A's administrator on B's host, and members of A without `customize`: no address at all.
+    for (const [who, host, label] of [
+      [a.owner, b.ids.host, "A's owner on B's host"],
+      [member, a.ids.host, 'reader'],
+      [viewer, a.ids.host, 'viewer'],
+    ] as const) {
+      const got = await call(who, host, 'inbox.settings.get');
+      expect([401, 403], `${label}: ${got.raw}`).toContain(got.status);
+      expect(JSON.stringify(got.data), label).not.toContain('origin');
+      expect(JSON.stringify(got.data), label).not.toContain(a.ids.host);
+      expect(JSON.stringify(got.data), label).not.toContain(b.ids.host);
+    }
   });
 });
 
@@ -2387,7 +2426,9 @@ describe('the new channel kinds across tenants (TINB2: design part 36, 6 "TINB2 
       answers.push({ status: session.status, data: null, raw: await session.text() });
 
       answers.push(await asOwner(a, 'inbox.channels.list'));
-      answers.push(await asOwner(a, 'inbox.settings.get'));
+      const settings = await asOwner(a, 'inbox.settings.get');
+      expect(settings.data).toMatchObject({ origin: `https://${a.ids.host}` });
+      answers.push(settings);
       const list = itemsOf<{ id: string; version: number }>(answers.at(-2) as Answer);
       for (const row of list.filter((r) => made.includes(r.id))) {
         answers.push(
@@ -3004,8 +3045,9 @@ describe('the AI replies of the inbox across tenants and leads (TINB3, QINB.51)'
       'Zed',
     ];
     for (const text of [...stored, ...events]) {
-      for (const value of found)
-        expect(text.toLowerCase(), value).not.toContain(value.toLowerCase());
+      // The ids beside them are random hex and hold a sum such as `43861` now and then.
+      const said = withoutChance(text).toLowerCase();
+      for (const value of found) expect(said, value).not.toContain(value.toLowerCase());
     }
   });
 
@@ -3107,5 +3149,99 @@ describe('the AI replies of the inbox across tenants and leads (TINB3, QINB.51)'
       [leads.x.conversationId],
     );
     expect(thread?.ai_paused_reason).toBe('member');
+  });
+});
+
+describe('what a member can answer with, across tenants (TUI17, QU17.1)', () => {
+  const PROCEDURE = 'inbox.conversations.replyOptions';
+
+  it("TUI17 attack 1: replyOptions with B's conversation, or one of A the member may not read, is NOT_FOUND and says nothing of it", async () => {
+    const { a, b } = w;
+    const beforeB = await fingerprint(b);
+    const cases: [TestSession, string, string][] = [
+      [a.owner, 'owner', b.ids.inboxConversationId],
+      [member, 'member', b.ids.inboxConversationId],
+      [viewer, 'viewer', b.ids.inboxConversationId],
+      [member, 'member', made.closedConversationId],
+      // Ids that are no conversation of A: a lead of A, B's channel.
+      [a.owner, 'owner', a.ids.inboxLeadId],
+      [a.owner, 'owner', b.ids.inboxWaChannelId],
+    ];
+    for (const [who, label, id] of cases) {
+      const res = await call(who, a.ids.host, PROCEDURE, { id });
+      expect(res.status, `${label} ${id}: ${res.raw}`).toBe(404);
+      expect(codeOf(res), `${label} ${id}`).toBe('NOT_FOUND');
+      expect(leaksOf(res.data, b, [id])).toEqual([]);
+    }
+    expect(changed(beforeB, await fingerprint(b))).toEqual([]);
+    // Control: each reads what they may, and B's owner their own.
+    for (const res of [
+      await asMember(PROCEDURE, { id: a.ids.inboxConversationId }),
+      await asOwner(a, PROCEDURE, { id: made.closedConversationId }),
+      await asOwner(b, PROCEDURE, { id: b.ids.inboxConversationId }),
+    ]) {
+      expect(res.status, res.raw).toBe(200);
+    }
+  });
+
+  it("TUI17 attack 2: another channel's and another tenant's templates never appear, nor any template to a member who may not send", async () => {
+    const { a, b } = w;
+    const wa = await channelRow(a.ids.tenantId, a.ids.inboxWaChannelId);
+    const { messageId } = await stageInbound(
+      a.db,
+      { id: wa.id, kind: 'whatsapp' },
+      { ...testMessage({ from: `k1-reply-${run}` }), channel: 'whatsapp' },
+      { requestId: 'k1-reply-options' },
+    );
+    await ingestStaged(
+      jobContext({ tenantId: a.ids.tenantId, db: a.db } as InboxTenant, messageId),
+    );
+    const [stored] = await rowsIn(
+      a.ids.tenantId,
+      `select conversation_id::text as id from tenant.inbox_messages
+        where tenant_id = $1::uuid and message_id = $2::uuid`,
+      [messageId],
+    );
+    const id = String(stored?.id);
+    const second = await addChannel(
+      { tenantId: a.ids.tenantId, db: a.db } as InboxTenant,
+      'whatsapp',
+    );
+    const template = (db: TenantDb, channelId: string, name: string) =>
+      inChange(db, (tx) =>
+        tx.query(
+          `insert into tenant.inbox_wa_templates
+             (tenant_id, channel_id, name, language, status, category, components, external_id)
+           values ($1::uuid, $2::uuid, $3, 'en_US', 'approved', 'UTILITY',
+                   jsonb_build_array(jsonb_build_object('type', 'BODY', 'text', $3::text)), $4)`,
+          [tx.tenantId, channelId, name, `${name}-meta-id`],
+        ),
+      );
+    const own = `k1_reply_own_${run}`;
+    await template(a.db, wa.id, own);
+    await template(a.db, second.id, `k1_reply_second_${run}`);
+    await template(b.db, b.ids.inboxWaChannelId, `k1_reply_b_${b.sentinel}`);
+    // A row of B that names A's very channel: the tenant must part them, not the channel id.
+    await template(b.db, wa.id, `k1_reply_b_on_a_${b.sentinel}`);
+
+    const res = await asOwner(a, PROCEDURE, { id });
+    expect(res.status, res.raw).toBe(200);
+    const options = res.data as { maySend: boolean; templates: { name: string }[] };
+    expect(options.maySend).toBe(true);
+    const names = options.templates.map((x) => x.name);
+    expect(names).toContain(own);
+    expect(names.filter((name) => name.startsWith('k1_reply_'))).toEqual([own]);
+    expect(leaksOf(res.data, b)).toEqual([]);
+    for (const hidden of [wa.id, second.id, wa.external_id, `${own}-meta-id`, 'UTILITY']) {
+      expect(res.raw, hidden).not.toContain(hidden);
+    }
+
+    // Both read the conversation and may not write messages.
+    for (const who of [member, viewer]) {
+      const refused = await call(who, a.ids.host, PROCEDURE, { id });
+      expect(refused.status, refused.raw).toBe(200);
+      expect(refused.data).toMatchObject({ maySend: false, templates: [], templatesCut: false });
+      expect(refused.raw).not.toContain('k1_reply_');
+    }
   });
 });

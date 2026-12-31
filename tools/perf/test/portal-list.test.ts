@@ -1,10 +1,16 @@
 // The portal list harness (KP7): the schema view, the customer role's policy, the statements that
 // write and remove the customer records, and the log row. It runs on a few records of a test
 // tenant, never on the K3 data set.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { newId } from '../../../packages/db/src/id.ts';
 import { getTenantDb } from '../../../packages/db/src/index.ts';
-import { createTestTenant, purgeTenant, withConn } from '../../../packages/db/src/testing.ts';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  restoreProcessEnv,
+  withConn,
+} from '../../../packages/db/src/testing.ts';
 import { createRecordStore } from '../../../packages/records/src/index.ts';
 import { tableOf } from '../../../packages/records/src/store/get.ts';
 import { systemPolicy } from '../../../packages/records/src/system.ts';
@@ -17,6 +23,17 @@ import {
   portalSchema,
   type Statement,
 } from '../portal-list-run.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const stateOf = (bigTenantId: string): PerfState => ({
   bigTenantId,

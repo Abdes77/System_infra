@@ -1,0 +1,42 @@
+{
+  "operation": "listObjects",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adapifaultdetail?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+  "input": {
+    "cursor": null,
+    "kind": "campaign",
+    "parentId": null
+  },
+  "response": {
+    "status": 500,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "TrackingId": "00000000-0000-4000-8000-000000000001",
+      "Type": "AdApiFaultDetail",
+      "Errors": [
+        {
+          "Code": 106,
+          "Detail": null,
+          "ErrorCode": "UserIsNotAuthorized",
+          "Message": "The user is not authorized to perform this action."
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "permission",
+      "code": "106",
+      "message": "The user is not authorized to perform this action.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

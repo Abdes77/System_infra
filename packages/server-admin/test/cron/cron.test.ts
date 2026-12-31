@@ -6,13 +6,15 @@
 import { newId } from '@erp/db/id';
 import type { QueueJobData } from '@erp/db/queue';
 import {
+  closeConnections,
   createTestTenant,
   purgeTenant,
   type ScratchQueue,
   scratchQueue,
   withConn,
 } from '@erp/db/testing';
-import { defineJob, type JobDef } from '@erp/jobs';
+import { configureJobs, defineJob, type JobDef } from '@erp/jobs';
+import { resetJobs } from '@erp/jobs/testing';
 import { CRON_BUDGET_MS } from '@erp/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -29,6 +31,18 @@ import {
   signInStaff,
   staffApp,
 } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts), because the
+// cron route registers the staff jobs, and with them a replay hook of the restore that stays.
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  resetJobs();
+  // the cron route hands the runner a reporter (registerStaffJobs), which resetJobs leaves
+  configureJobs({});
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SECRET = 'admin-cron-secret';
 const HOUR_AHEAD = new Date(Date.now() + 60 * 60 * 1000);

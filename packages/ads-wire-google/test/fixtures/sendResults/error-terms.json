@@ -1,0 +1,70 @@
+{
+  "page": "https://developers.google.com/data-manager/api/reference/rpc/google.ads.datamanager.v1",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Nobody has accepted the terms in the account: `permission`, although the status is 400 (C16). No page says which field Google names, or the status.",
+  "context": {},
+  "input": {
+    "conversionId": "888",
+    "results": [
+      {
+        "key": "result-0001",
+        "kind": "qualified",
+        "at": "2026-12-20T09:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": "jane@example.com",
+        "phone": null,
+        "consent": "unknown"
+      }
+    ]
+  },
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "There was a problem with the request.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+          "reason": "INVALID_ARGUMENT",
+          "domain": "datamanager.googleapis.com",
+          "metadata": {
+            "requestId": "t-00000000-0000-4000-8000-000000000012"
+          }
+        },
+        {
+          "@type": "type.googleapis.com/google.rpc.RequestInfo",
+          "requestId": "t-00000000-0000-4000-8000-000000000012"
+        },
+        {
+          "@type": "type.googleapis.com/google.rpc.BadRequest",
+          "fieldViolations": [
+            {
+              "field": "destinations[0].operating_account.account_id",
+              "description": "The destination account hasn't agreed to the terms for enhanced conversions.",
+              "reason": "DESTINATION_ACCOUNT_ENHANCED_CONVERSIONS_TERMS_NOT_SIGNED"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "permission",
+      "code": "DESTINATION_ACCOUNT_ENHANCED_CONVERSIONS_TERMS_NOT_SIGNED",
+      "message": "The destination account hasn't agreed to the terms for enhanced conversions.",
+      "retryAfterMs": null,
+      "field": "destinations[0].operating_account.account_id",
+      "outcome": "not_applied"
+    }
+  }
+}

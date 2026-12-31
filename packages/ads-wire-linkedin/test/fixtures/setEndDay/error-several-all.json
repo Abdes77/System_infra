@@ -1,0 +1,82 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "Not confirmed: the status 200, which the page does not name. The body is its example 2, a BATCH_PARTIAL_UPDATE that fails for every entry, with our ids.",
+  "ctx": {},
+  "input": {
+    "campaignId": "610000001",
+    "adGroupIds": ["140000001", "140000002"],
+    "endDay": "2027-01-10"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "results": {},
+      "errors": {
+        "140000001": {
+          "serviceErrorCode": 10007,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "errorDetailType": "com.linkedin.common.error.BadRequest",
+          "message": "/Campaign/totalBudget/amount value 31.0 cannot be lower than 100.00",
+          "status": 400,
+          "errorDetails": {
+            "inputErrors": [
+              {
+                "input": {
+                  "value": {
+                    "decimalValue": "31.0"
+                  },
+                  "inputPath": {
+                    "fieldPath": "/Campaign/totalBudget/amount"
+                  }
+                },
+                "minValue": "100.00",
+                "code": "FIELD_VALUE_TOO_LOW",
+                "description": "/Campaign/totalBudget/amount value 31.0 cannot be lower than 100.00"
+              }
+            ]
+          }
+        },
+        "140000002": {
+          "serviceErrorCode": 10007,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "errorDetailType": "com.linkedin.common.error.BadRequest",
+          "message": "/Campaign/totalBudget/amount value 31.0 cannot be lower than 100.00",
+          "status": 400,
+          "errorDetails": {
+            "inputErrors": [
+              {
+                "input": {
+                  "value": {
+                    "decimalValue": "31.0"
+                  },
+                  "inputPath": {
+                    "fieldPath": "/Campaign/totalBudget/amount"
+                  }
+                },
+                "minValue": "100.00",
+                "code": "FIELD_VALUE_TOO_LOW",
+                "description": "/Campaign/totalBudget/amount value 31.0 cannot be lower than 100.00"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "FIELD_VALUE_TOO_LOW",
+      "message": "/Campaign/totalBudget/amount value 31.0 cannot be lower than 100.00",
+      "retryAfterMs": null,
+      "field": "140000001",
+      "outcome": "unknown"
+    }
+  }
+}

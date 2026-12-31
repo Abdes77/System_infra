@@ -5,6 +5,8 @@ import type { AutomationDef } from './contract.ts';
 import { usableBy } from './limits.ts';
 
 const KEY = /^[a-z]+(\.[a-z_]+)+$/;
+/** Small letters and `_`, no digit: an id or a hash in hex does not have this form. */
+const FAILURE_CODE = /^[a-z][a-z_]{0,39}$/;
 const PART_KEY = /^[a-z][a-zA-Z0-9_]*$/;
 
 type Members = Record<string, unknown>;
@@ -161,6 +163,14 @@ export function defineAutomation(def: AutomationDef): AutomationDef {
     quiet === undefined ||
       (isTextList(quiet) && quiet.length <= 2 && new Set(quiet).size === quiet.length),
     'quietEnds are at most two different reasons',
+  );
+  const failures: unknown = copy.failureCodes;
+  need(
+    failures === undefined ||
+      (isTextList(failures) &&
+        failures.every((code) => FAILURE_CODE.test(code)) &&
+        new Set(failures).size === failures.length),
+    'failureCodes are different codes of small letters and _, at most 40 long',
   );
   checkFigures(copy.figures, copy.unit, need);
   need(copy.toolNames === undefined || isTextList(copy.toolNames), 'toolNames are a list');

@@ -31,6 +31,22 @@ describe('check:migrations', () => {
     expect(r.status).toBe(0);
   });
 
+  it('asks a no-transaction file for a statement that can run twice', () => {
+    const file = (sql: string) => `-- erp:no-transaction\n${sql}\n`;
+    const r = run({
+      'platform/0001_value.sql': file("alter type mood add value 'ok'; -- if not exists"),
+      'platform/0002_detach.sql': file('alter table a detach partition b concurrently;'),
+      'platform/0003_drop.sql': file('drop index concurrently a_idx;'),
+      'platform/0004_value.sql': file("alter type mood add value if not exists 'ok';"),
+      'platform/0005_drop.sql': file('drop index concurrently if exists a_idx;'),
+      'platform/0006_vacuum.sql': file('vacuum (analyze) a;'),
+      'platform/0007_plain.sql': "alter type mood add value 'ok';\n",
+    });
+    expect(r.status).toBe(1);
+    const refused = r.stderr.split('\n').filter((l) => l.includes('cannot run twice'));
+    expect(refused.map((l) => /000\d/.exec(l)?.[0])).toEqual(['0001', '0002', '0003']);
+  });
+
   it('rejects an index on an existing table made inside a transaction, and a plain column drop', () => {
     const r = run({
       'platform/0001_a.sql':

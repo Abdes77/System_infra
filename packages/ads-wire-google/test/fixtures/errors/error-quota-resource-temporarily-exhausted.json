@@ -1,0 +1,52 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The waiting time is a text in seconds with a fraction. The code and its text are in the definition. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": null,
+  "status": 429,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00014"
+  },
+  "body": {
+    "error": {
+      "code": 429,
+      "message": "Resource has been exhausted (e.g. check quota).",
+      "status": "RESOURCE_EXHAUSTED",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "quotaError": "RESOURCE_TEMPORARILY_EXHAUSTED"
+              },
+              "message": "Too many requests in a short amount of time.",
+              "details": {
+                "quotaErrorDetails": {
+                  "rateScope": "ACCOUNT",
+                  "rateName": "Requests per account",
+                  "retryDelay": "3.5s"
+                }
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00014"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "rate",
+      "code": "quotaError.RESOURCE_TEMPORARILY_EXHAUSTED",
+      "message": "Too many requests in a short amount of time.",
+      "retryAfterMs": 3500,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

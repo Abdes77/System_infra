@@ -136,14 +136,20 @@ export async function threadStates(
   return out;
 }
 
-/** The delivery state of each message id (ids the store returned). */
-export async function deliveryStates(
+/** What the inbox's own row says of a message. */
+interface MessageFacts {
+  delivery: DeliveryState;
+  senderProven: boolean | null;
+}
+
+/** The delivery state of each message id (ids the store returned), and its sender's proof. */
+async function messageFacts(
   db: TenantDb,
   typeId: string,
   messageIds: readonly string[],
-): Promise<Map<string, DeliveryState>> {
+): Promise<Map<string, MessageFacts>> {
   const ids = [...new Set(messageIds)].filter((id) => UUID.test(id));
-  const out = new Map<string, DeliveryState>();
+  const out = new Map<string, MessageFacts>();
   if (ids.length === 0) return out;
   const rows = await db.read((tx) =>
     tx.query<{
@@ -155,8 +161,10 @@ export async function deliveryStates(
       delivered_at: Date | null;
       read_at: Date | null;
       failed_at: Date | null;
+      sender_proven: boolean | null;
     }>(
-      `select message_id, direction, state, error_code, sent_at, delivered_at, read_at, failed_at
+      `select message_id, direction, state, error_code, sent_at, delivered_at, read_at, failed_at,
+              sender_proven
          from tenant.inbox_messages
         where tenant_id = $1::uuid and type_id = $2::uuid and message_id = any($3::uuid[])`,
       [tx.tenantId, typeId, ids],
@@ -164,13 +172,16 @@ export async function deliveryStates(
   );
   for (const r of rows) {
     out.set(r.message_id, {
-      direction: r.direction,
-      state: r.state,
-      errorCode: r.error_code,
-      sentAt: iso(r.sent_at),
-      deliveredAt: iso(r.delivered_at),
-      readAt: iso(r.read_at),
-      failedAt: iso(r.failed_at),
+      delivery: {
+        direction: r.direction,
+        state: r.state,
+        errorCode: r.error_code,
+        sentAt: iso(r.sent_at),
+        deliveredAt: iso(r.delivered_at),
+        readAt: iso(r.read_at),
+        failedAt: iso(r.failed_at),
+      },
+      senderProven: r.direction === 'in' ? r.sender_proven : null,
     });
   }
   return out;
@@ -214,6 +225,11 @@ export interface MessageItem {
   conversationId: string;
   channel: ChannelKind | null;
   deliveryState: DeliveryState | null;
+  /**
+   * Of an incoming e-mail: whether its sender is proven; null where nothing is known, and for a
+   * caller from whom the text of messages is hidden.
+   */
+  senderProven: boolean | null;
 }
 
 export interface LeadItem {
@@ -245,24 +261,55 @@ export async function conversationItems(
 }
 
 /**
+ * Whether the text of messages is hidden from the caller of `store`, judged by the message `row` it
+ * returned without one: a question about a hidden field the store refuses.
+ */
+async function hidesText(store: RecordStore, b: InboxBindings, row: RecordRow): Promise<boolean> {
+  const { typeId, fields } = b.inbox_message;
+  const filter = expr({
+    op: 'and',
+    args: [
+      eq(fields.conversation, String(row.values[fields.conversation] ?? '')),
+      { op: 'empty', arg: { field: fields.body } },
+    ],
+  });
+  try {
+    await store.list({ typeId, filter, limit: 1 });
+    return false;
+  } catch (error) {
+    if (error instanceof ForbiddenError || error instanceof ValidationError) return true;
+    throw error;
+  }
+}
+
+/**
  * Message rows the store returned, each with its conversation, that conversation's channel kind
- * (from `channels`, the threads of conversations the store returned) and its delivery state.
+ * (from `channels`, the threads of conversations the store returned) and its delivery state. What
+ * is known of the sender goes with the text: a caller from whom it is hidden does not learn it. A
+ * row without a text may be an e-mail without one, so the store is asked then.
  */
 async function messageItems(
   db: TenantDb,
+  store: RecordStore,
   b: InboxBindings,
   rows: readonly RecordRow[],
   channels: ReadonlyMap<string, ThreadState>,
 ): Promise<MessageItem[]> {
-  const states = await deliveryStates(db, b.inbox_message.typeId, idsOf(rows));
-  const field = b.inbox_message.fields.conversation;
+  const states = await messageFacts(db, b.inbox_message.typeId, idsOf(rows));
+  const { conversation: field, body } = b.inbox_message.fields;
+  const judged = rows.find((row) => (states.get(row.id)?.senderProven ?? null) !== null);
+  const tellsSender =
+    judged !== undefined &&
+    (rows.some((row) => row.values[body] !== undefined) || !(await hidesText(store, b, judged)));
   return rows.map((row) => {
     const conversationId = String(row.values[field] ?? '');
+    const known = states.get(row.id);
     return {
       row,
       conversationId,
       channel: channels.get(conversationId)?.channelKind ?? null,
-      deliveryState: states.get(row.id) ?? null,
+      deliveryState: known?.delivery ?? null,
+      senderProven: tellsSender ? (known?.senderProven ?? null) : null,
     };
   });
 }
@@ -348,7 +395,7 @@ export async function conversationMessages(
   const rows = page.rows.filter(
     (r) => r.values[b.inbox_message.fields.conversation] === conversation.id,
   );
-  return { items: await messageItems(db, b, rows, threads), nextCursor: page.nextCursor };
+  return { items: await messageItems(db, store, b, rows, threads), nextCursor: page.nextCursor };
 }
 
 /** The message rows of `ids` the caller may read, as items (after a send). */
@@ -369,7 +416,7 @@ export async function messageItemOf(
   const threads = conversation
     ? await threadStates(db, b.inbox_conversation.typeId, [conversation.id])
     : new Map<string, ThreadState>();
-  const [item] = await messageItems(db, b, [row], threads);
+  const [item] = await messageItems(db, store, b, [row], threads);
   return item as MessageItem;
 }
 
@@ -755,7 +802,7 @@ export async function leadTimeline(
   const allowed = new Set(ids);
   const rows = page.rows.filter((r) => allowed.has(String(r.values[m.conversation])));
   const threads = await threadStates(db, b.inbox_conversation.typeId, ids);
-  return { items: await messageItems(db, b, rows, threads), nextCursor: page.nextCursor };
+  return { items: await messageItems(db, store, b, rows, threads), nextCursor: page.nextCursor };
 }
 
 /**

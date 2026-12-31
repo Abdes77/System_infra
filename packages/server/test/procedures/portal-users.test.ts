@@ -191,12 +191,13 @@ const everyCall = (): [string, unknown][] => {
     ['portalUsers.enable', { id }],
     ['portalUsers.remove', { id }],
     ['portalUsers.resendInvitation', { id }],
+    ['portalUsers.resetSignIn', { id }],
     ['portalUsers.sessionsEnd', { id }],
   ];
 };
 
 describe('who may call', () => {
-  it('refuses a member without manageMembers on all eight procedures', async () => {
+  it('refuses a member without manageMembers on all nine procedures', async () => {
     for (const who of ['sales', 'viewer', 'limited'] as const) {
       for (const [path, input] of everyCall()) {
         expect([who, path, (await as(who).call(path, input)).status]).toEqual([who, path, 403]);
@@ -204,7 +205,7 @@ describe('who may call', () => {
     }
   });
 
-  it('answers NOT_FOUND on all eight while the feature portal is off', async () => {
+  it('answers NOT_FOUND on all nine while the feature portal is off', async () => {
     const client = app.as({ cookie: plain.cookie }, plain.host);
     for (const [path, input] of everyCall()) {
       expect([path, (await client.call(path, input)).status]).toEqual([path, 404]);
@@ -512,9 +513,15 @@ describe('resendInvitation under concurrent calls', () => {
 
 describe('audit and events', () => {
   it('hold the portal user id and never an address', async () => {
+    // Row security shows this tenant's rows alone; naming it too lets the database use the index in
+    // place of reading what every other test wrote.
+    const tenant = [ws.tenantId];
     const audit = await owned<{ action: string; detail: unknown }>(
-      `select action, detail from ${AUDIT_LOG_SOURCE} a where action like 'portal.user.%'`,
+      `select action, detail from ${AUDIT_LOG_SOURCE} a
+        where tenant_id = $1 and action like 'portal.user.%'`,
+      tenant,
     );
+    expect(audit.length).toBeGreaterThan(0);
     const actions = new Set(audit.map((a) => a.action));
     for (const action of [
       'portal.user.invite',
@@ -533,8 +540,11 @@ describe('audit and events', () => {
     });
     const events = await owned<{ topic: string; payload: Record<string, unknown> }>(
       `select topic, payload from ${OUTBOX_SOURCE} o
-        where topic like 'portal.user.%' or topic = 'portal.session.ended'`,
+        where tenant_id = $1
+          and (topic like 'portal.user.%' or topic = 'portal.session.ended')`,
+      tenant,
     );
+    expect(events.length).toBeGreaterThan(0);
     expect(new Set(events.map((e) => e.topic))).toEqual(
       new Set([
         'portal.user.invited',

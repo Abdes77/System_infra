@@ -52,6 +52,10 @@ export interface ReplyGate {
   botReplies: number;
 }
 
+/** What the AI does on a channel of this `ai_mode`: answer, write drafts, or nothing (null). */
+export const replyModeOf = (aiMode: string): 'draft' | 'auto' | null =>
+  aiMode === 'draft' || aiMode === 'auto' ? aiMode : null;
+
 type GateRow = {
   channel_id: string;
   channel_kind: string;
@@ -92,7 +96,7 @@ const gatesHold = (row: GateRow | undefined): row is GateRow => otherGatesHold(r
 function otherGatesHold(row: GateRow | undefined): row is GateRow {
   return (
     row !== undefined &&
-    (row.ai_mode === 'draft' || row.ai_mode === 'auto') &&
+    replyModeOf(row.ai_mode) !== null &&
     row.channel_status === 'active' &&
     row.state === 'open' &&
     !row.paused &&

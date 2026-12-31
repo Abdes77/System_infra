@@ -1,0 +1,58 @@
+{
+  "id": "text-18",
+  "group": "text",
+  "language": "en",
+  "file": "files/text-18.eml",
+  "format": "eml",
+  "hint": "eml",
+  "tables": [
+    {
+      "table": {
+        "name": "Four new pools for the route",
+        "columns": ["Name", "Address", "Phone", "Day", "Size"],
+        "rows": [
+          ["Marisol Vega", "118 Cottonwood Drive", "(316) 555-0121", "Tuesdays", "9,000 gallons"],
+          ["Lakeside Motel", "2200 Route 54", "316-555-0122", "Mondays", "42,000 gallons"],
+          ["Ed and Trudy Kessler", "9 Quail Run", null, "Tuesdays", "15,000 gallons"],
+          [
+            "Bluestem Swim School",
+            "77 Aldrich Avenue",
+            "(316) 555-0124",
+            "Fridays",
+            "60,000 gallons"
+          ]
+        ]
+      },
+      "places": [
+        [
+          { "page": 1, "line": 5, "from": 6, "to": 18 },
+          { "page": 1, "line": 5, "from": 22, "to": 42 },
+          { "page": 1, "line": 6, "from": 41, "to": 55 },
+          { "page": 1, "line": 6, "from": 19, "to": 27 },
+          { "page": 1, "line": 5, "from": 63, "to": 76 }
+        ],
+        [
+          { "page": 1, "line": 7, "from": 4, "to": 18 },
+          { "page": 1, "line": 7, "from": 22, "to": 35 },
+          { "page": 1, "line": 8, "from": 17, "to": 29 },
+          { "page": 1, "line": 8, "from": 68, "to": 75 },
+          { "page": 1, "line": 7, "from": 40, "to": 54 }
+        ],
+        [
+          { "page": 1, "line": 10, "from": 0, "to": 20 },
+          { "page": 1, "line": 10, "from": 22, "to": 33 },
+          null,
+          { "page": 1, "line": 10, "from": 57, "to": 65 },
+          { "page": 1, "line": 10, "from": 41, "to": 55 }
+        ],
+        [
+          { "page": 1, "line": 13, "from": 4, "to": 24 },
+          { "page": 1, "line": 13, "from": 26, "to": 43 },
+          { "page": 1, "line": 15, "from": 0, "to": 14 },
+          { "page": 1, "line": 14, "from": 21, "to": 28 },
+          { "page": 1, "line": 13, "from": 53, "to": 67 }
+        ]
+      ]
+    }
+  ]
+}

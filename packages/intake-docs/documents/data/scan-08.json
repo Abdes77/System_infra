@@ -1,0 +1,85 @@
+{
+  "id": "scan-08",
+  "group": "scan",
+  "language": "sv",
+  "format": "pdf",
+  "features": ["price list as a table, numbers at the end of the column", "the page lies askew"],
+  "style": {
+    "look": "ruled",
+    "size": "10pt"
+  },
+  "picture": {
+    "pages": [
+      {
+        "turn": -3.2
+      }
+    ],
+    "ground": {
+      "colour": [60, 60, 62],
+      "grain": 0
+    },
+    "ink": 24,
+    "paper": 238,
+    "noise": 6,
+    "grey": true,
+    "blur": 0.4,
+    "quality": 60
+  },
+  "content": [
+    {
+      "title": "Prislista färg och tapet"
+    },
+    {
+      "text": "Sandhamra Färghandel, Skeppargatan 8. Telefon 08-465 004 51. Priser i kronor med moms."
+    },
+    {
+      "table": {
+        "name": "Prislista färg och tapet",
+        "columns": [
+          {
+            "name": "Artikel",
+            "width": "15%"
+          },
+          {
+            "name": "Benämning",
+            "width": "45%"
+          },
+          {
+            "name": "Förpackning",
+            "width": "20%"
+          },
+          {
+            "name": "Pris",
+            "width": "20%",
+            "align": "end"
+          }
+        ],
+        "pages": [1],
+        "rows": [
+          ["F-1010", "Väggfärg, matt vit", "3 liter", "429,00"],
+          ["F-1012", "Väggfärg, matt vit", "10 liter", "1 149,00"],
+          ["F-1020", "Väggfärg, äggula", "3 liter", "479,00"],
+          ["F-1105", "Takfärg", "10 liter", "899,00"],
+          ["F-1210", "Snickerifärg, halvblank", "1 liter", "289,00"],
+          ["F-1214", "Snickerifärg, högblank", "1 liter", "299,00"],
+          ["F-1300", "Golvfärg, grå", "3 liter", "745,00"],
+          ["F-1410", "Linoljefärg, falurött", "5 liter", "1 095,00"],
+          ["F-1500", "Grundfärg", "1 liter", "215,00"],
+          ["P-2003", "Pensel, 25 mm", "styck", "39,00"],
+          ["P-2005", "Pensel, 50 mm", "styck", "59,00"],
+          ["P-2011", "Elementpensel", "styck", "65,00"],
+          ["P-2100", "Rollerset med tråg", "set", "129,00"],
+          ["T-3001", "Tapet, Björkskog", "rulle", "549,00"],
+          ["T-3004", "Tapet, Blåbärsris", "rulle", "595,00"],
+          ["T-3010", "Tapetlim", "5 liter", "185,00"],
+          ["S-4002", "Spackel, fint", "0,4 liter", "79,00"],
+          ["S-4010", "Sandpapper, blandat", "10 ark", "45,50"],
+          ["S-4015", "Maskeringstejp, 50 m", "rulle", "35,00"]
+        ]
+      }
+    },
+    {
+      "text": "Vi bryter över tusen kulörer medan du väntar."
+    }
+  ]
+}

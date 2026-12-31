@@ -1,0 +1,45 @@
+{
+  "operation": "downloadReport",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/reports?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Added up, at the place of the first row; 0.25 and 0.25 leads are rounded only after adding: 0.5 is 1. A rule of this package, no shape of Microsoft's.",
+  "input": {
+    "level": "campaign",
+    "from": "2027-01-02",
+    "to": "2027-01-04",
+    "downloadUrl": "https://example0001.blob.core.windows.net/reports/901.zip?sig=example"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-zip-compressed"
+    },
+    "base64": "UEsDBBQAAAAIAABgJF4bV2damAAAADoBAAAVAAAAMzAwMDAwMDAwMDAwMDA5MDEuY3N2lU67DsIwDNz7GZlp5aStECNi6sbrB6pikEWbRAnp9xO7QjBSD+e789myutKERwzkbmqj9sPgkn11zA/95Ht6WBEXj5Z7N/mAMZKzkSMjDU8hzs4YxD6lfqQ7IafPOKNNqAplwGxL0CU02d6BlAb9FbUIqDTktoBo037sv44YXjRVywcaYKx53lTCc4zJincMry3w+052ijdQSwECFAAUAAAACAAAYCReG1dnWpgAAAA6AQAAFQAAAAAAAAAAAAAAAAAAAAAAMzAwMDAwMDAwMDAwMDA5MDEuY3N2UEsFBgAAAAABAAEAQwAAAMsAAAAAAA=="
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "day": "2027-01-04",
+        "level": "campaign",
+        "id": "9000000301",
+        "spendMinor": 30,
+        "impressions": 30,
+        "clicks": 3,
+        "leads": 1,
+        "valueMinor": 30
+      },
+      {
+        "day": "2027-01-04",
+        "level": "campaign",
+        "id": "9000000302",
+        "spendMinor": 1250,
+        "impressions": 400,
+        "clicks": 31,
+        "leads": 4,
+        "valueMinor": 90000
+      }
+    ]
+  }
+}

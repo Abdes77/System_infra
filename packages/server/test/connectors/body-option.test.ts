@@ -4,7 +4,7 @@
 import type { Json, JsonObject } from '@erp/config';
 import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import {
   createTestEgress,
   type RecordedRequest,
@@ -12,7 +12,7 @@ import {
   type TestReply,
   type TestServer,
 } from '@erp/egress/testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
   CONNECTOR_BODY_MAX_BYTES,
@@ -29,6 +29,14 @@ import {
 import { seedTenant } from '../../src/testing.ts';
 import { formsOf, foundIn } from './needles.ts';
 import { defineFakeOAuthConnector } from './oauth-fake.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const HOST = 'body.t09fs02.example.com';
 const VENDOR = 'id.t09fs02.example.com';

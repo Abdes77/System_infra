@@ -1,0 +1,318 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-22T00:46:59Z",
+  "runner": "01Mqro97h7X2dv59y2fK62er",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TADYS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T01:52:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T02:55:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T05:21:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T07:01:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS05a": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T09:18:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS05b": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T11:06:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS06a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T12:35:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS06b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T14:27:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS07a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T15:29:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS07b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T17:24:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T21:07:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS09a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T23:14:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS09b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T17:13:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T20:42:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS11a": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T22:50:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS11b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T00:02:08Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:10:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS13a": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TADYS13b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T09:07:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS14a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T18:32:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS14b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T23:27:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS14c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T03:47:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS15": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T07:57:43Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS16": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2026-12-29T22:09:49Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TADYS17": {
+      "status": "done",
+      "attempts": 2,
+      "merge_settled_protected": [
+        "apps/admin/src/views/tenants/overview.tsx",
+        "packages/api-contract-admin/src/contract.ts",
+        "packages/api-contract-admin/src/roles.ts",
+        "packages/api-contract-admin/test/contract.test.ts",
+        "packages/api-contract/test/contract.test.ts",
+        "packages/db/src/contract.ts",
+        "packages/db/src/platform-api.ts",
+        "packages/db/src/schema/platform.ts",
+        "packages/db/src/schema/tenant.ts",
+        "packages/db/src/tenant-tables.ts",
+        "packages/db/test/client-role.extras.json",
+        "packages/db/test/platform/staff-roles.test.ts",
+        "packages/db/test/tenant-rows.ts",
+        "packages/db/test/tenant-tables.test.ts",
+        "packages/i18n/locales/ar-XB.json",
+        "packages/i18n/locales/en.json",
+        "packages/server-admin/src/app.ts",
+        "packages/server-admin/src/audit.ts",
+        "packages/server-admin/src/procedures/delete.ts",
+        "packages/server-admin/src/procedures/index.ts",
+        "packages/server-admin/test/coverage.test.ts",
+        "packages/server-admin/test/gate/gate.test.ts",
+        "packages/server-admin/test/overrides/no-record-data.test.ts",
+        "packages/server/src/app.ts",
+        "packages/server/src/billing/events.ts",
+        "packages/server/src/jobs/index.ts",
+        "packages/server/src/notifications/kinds.ts",
+        "packages/server/src/notifications/locales/en.json",
+        "packages/server/src/testing.ts",
+        "packages/server/test/billing/support.ts",
+        "packages/server/test/isolation-inputs/platform-api.ts",
+        "packages/server/test/isolation/client-functions.test.ts",
+        "tools/checks/pins.mjs",
+        "tools/stripe-mock/server.mjs"
+      ],
+      "done_at": "2026-12-30T03:43:26Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS09c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T00:10:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS09d": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:23:34Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS12b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T03:36:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS13d": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T07:16:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TADYS13c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T12:31:37Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TADYS01",
+    "TADYS02",
+    "TADYS03",
+    "TADYS04",
+    "TADYS05a",
+    "TADYS05b",
+    "TADYS06a",
+    "TADYS06b",
+    "TADYS07a",
+    "TADYS07b",
+    "TADYS08",
+    "TADYS09a",
+    "TADYS09c",
+    "TADYS09d",
+    "TADYS09b",
+    "TADYS10",
+    "TADYS11a",
+    "TADYS11b",
+    "TADYS12",
+    "TADYS12b",
+    "TADYS13d",
+    "TADYS13b",
+    "TADYS13c",
+    "TADYS14a",
+    "TADYS14b",
+    "TADYS14c",
+    "TADYS15",
+    "TADYS16",
+    "TADYS17"
+  ],
+  "watchdog": "trig_01R5dgxgQGUGmZcGt8NVMF6b",
+  "runner_started_at": "2026-12-22T00:47:01Z",
+  "taken_over_at": "2026-12-30T03:30:14Z",
+  "finished_at": "2026-12-30T03:44:39Z"
+}

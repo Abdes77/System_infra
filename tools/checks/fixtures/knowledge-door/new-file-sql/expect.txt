@@ -1,0 +1,1 @@
+packages/server/src/knowledge/export.ts:1: SQL names tenant.knowledge_items in a file of the folder that is not listed; read facts with readKnowledge (docs/HOWTO.md, "Read the knowledge base")

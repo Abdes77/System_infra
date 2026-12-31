@@ -60,7 +60,7 @@ export function lastMonth(date) {
 }
 
 /** Removes anything that looks like a Stripe key from a line before it is printed. */
-const redact = (text) => text.replace(/\b(?:sk|rk|pk|whsec)_[A-Za-z0-9_]+/g, '[redacted]');
+export const redact = (text) => text.replace(/\b(?:sk|rk|pk|whsec)_[A-Za-z0-9_]+/g, '[redacted]');
 
 /** The entries of `failed` as `{ tenantId, code }`: nothing else of them is printed. */
 const failedOf = (answer) =>

@@ -1,0 +1,92 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Shared is a budget made for sharing, also when one campaign uses it, and one that several campaigns use.",
+  "context": {},
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00029"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/116",
+          "id": "116",
+          "campaignBudget": "customers/1234567890/campaignBudgets/782",
+          "advertisingChannelType": "SEARCH",
+          "name": "Shared by intent",
+          "status": "ENABLED"
+        },
+        "campaignBudget": {
+          "resourceName": "customers/1234567890/campaignBudgets/782",
+          "amountMicros": "50000000",
+          "period": "DAILY",
+          "explicitlyShared": true,
+          "referenceCount": "1"
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/117",
+          "id": "117",
+          "campaignBudget": "customers/1234567890/campaignBudgets/783",
+          "advertisingChannelType": "SEARCH",
+          "name": "Shared in fact",
+          "status": "ENABLED"
+        },
+        "campaignBudget": {
+          "resourceName": "customers/1234567890/campaignBudgets/783",
+          "amountMicros": "50000000",
+          "period": "DAILY",
+          "explicitlyShared": false,
+          "referenceCount": "2"
+        }
+      }
+    ],
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,campaign.name,campaign.status,campaign.endDateTime,campaignBudget.amountMicros,campaignBudget.totalAmountMicros,campaignBudget.period,campaignBudget.explicitlyShared,campaignBudget.referenceCount"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "campaign",
+          "id": "116~782~S",
+          "parentId": null,
+          "name": "Shared by intent",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 5000,
+          "lifetimeMinor": null,
+          "sharedBudgetId": "782",
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "117~783~S",
+          "parentId": null,
+          "name": "Shared in fact",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 5000,
+          "lifetimeMinor": null,
+          "sharedBudgetId": "783",
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

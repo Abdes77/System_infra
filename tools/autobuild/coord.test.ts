@@ -945,6 +945,30 @@ describe('two chains on one repository', () => {
     expect(Object.keys(store(one).read().state.chains)).toEqual(['e']);
   });
 
+  it('reads and writes a board that has grown past 1 MiB', () => {
+    const { one, two } = chains();
+    expect(coord(one, 'beat', '--chain', 'a').code).toBe(0);
+    // 800 long orders in one commit, through the tool's own rule and its own push.
+    const board = store(one);
+    const { parent, state } = board.read();
+    const v = board.view(state);
+    for (let n = 1; n <= 800; n++)
+      ops.order(state, { chain: 'owner', text: `long order ${n} ${'x'.repeat(1500)}` }, v);
+    expect(board.write(parent, state, 'many orders')).toBe(true);
+    const size = () => Number(sh(two, 'cat-file', '-s', 'origin/claude/coord:state.json'));
+    sh(two, 'fetch', '--quiet', 'origin');
+    expect(size()).toBeGreaterThan(1024 * 1024);
+
+    expect(coord(two, 'board').out).toContain('Orders of the owner: 800');
+    expect(coord(two, 'beat', '--chain', 'b').code).toBe(0);
+    expect(coord(two, 'order', 'the order after the megabyte', '--chain', 'b').out).toBe(
+      'order 801 recorded for every chain',
+    );
+    const orders = coord(one, 'orders').out;
+    expect(orders).toContain('long order 1 ');
+    expect(orders).toContain('the order after the megabyte');
+  });
+
   it('refuses the second of two writes made on the same state', () => {
     const { one, two } = chains();
     expect(coord(one, 'beat', '--chain', 'a').code).toBe(0);

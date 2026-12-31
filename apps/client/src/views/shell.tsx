@@ -3,19 +3,35 @@
 // content area where the runtime's `PageView` answers `/p/<pageId>`.
 import { createRegistry, registerStandardBlocks } from '@erp/blocks';
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
-import { AppRuntime, FEED_ME_POLL_MS, onFeed, RuntimeShell, useOwnerOf } from '@erp/runtime';
-import { BrandMark, useDesign } from '@erp/ui';
+import {
+  AppRuntime,
+  FEED_ME_POLL_MS,
+  onFeed,
+  pageIdOf,
+  RuntimeShell,
+  useFeedSubject,
+  useOwnerOf,
+  useShellTexts,
+} from '@erp/runtime';
+import { BrandMark, inAppHref, PageHeader, useDesign } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
-import { Outlet, type RouterState, useRouter, useRouterState } from '@tanstack/react-router';
-import { useCallback, useEffect, useRef } from 'react';
-import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '../api';
+import {
+  Outlet,
+  type RouterState,
+  trimPathRight,
+  useRouter,
+  useRouterState,
+} from '@tanstack/react-router';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { api, brandingQuery, configQuery, meQuery, onAppEvent, queryClient, signOut } from '../api';
 import { refreshAfterStart, useDeviceBoot } from '../device';
+import { lockedModuleOf } from '../gate';
 import { useOfflineApp } from '../offline-view';
-import { holdRuntimeClient, navigateWhenLoaded, runtimeClient } from '../page-data';
+import { cachedMe, holdRuntimeClient, navigateWhenLoaded, runtimeClient } from '../page-data';
+import { AskPanel } from './ask-panel';
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
 import { ReadOnlyBanner } from './billing/read-only-banner';
-import { canOpenBuilder } from './builder-access';
 import { showSwitch } from './login';
 import { SearchBox } from './search';
 import { SupportBanner } from './support-banner';
@@ -25,15 +41,32 @@ export const registry = createRegistry();
 registerStandardBlocks(registry);
 
 /**
- * The address the content area shows: the page a runtime navigation opens once its address is
- * current (`ahead`), the current address once the router has drawn its route (the last drawn
- * match is the address's), else the last address the router finished loading. Never an address
- * whose route is still loading.
+ * Whether the page runtime itself draws `href`: a page of the company's app. Everything else a
+ * runtime navigation can open (an entry of the menu such as `/settings`, the module page in the
+ * place of a locked module's page) is drawn by its route once that has loaded its chunk.
  */
-function shownHref(s: RouterState, ahead: string | null): string {
-  if (ahead === s.location.href) return ahead;
-  if (s.matches[s.matches.length - 1]?.pathname === s.location.pathname) return s.location.href;
-  return (s.resolvedLocation ?? s.location).href;
+const drawnByRuntime = (href: string): boolean =>
+  pageIdOf(new URL(href, 'http://client').pathname) !== null &&
+  lockedModuleOf(cachedMe(), href) === undefined;
+
+/**
+ * The address the content area shows: the current address once the router has drawn its route (the
+ * last drawn match is the address's), else what is on screen (`shown`), whichever clicks and steps
+ * back or forward came before. So never an address whose route is still loading, unless the runtime
+ * itself opened and draws it.
+ *
+ * The router spells the path of a match its own way: without the slash at the end of an address,
+ * and for a path that does not exist the part that does. So the paths are compared without that
+ * slash, and an address the router is done with (`idle`, set after its route is drawn) is shown
+ * whatever its match says.
+ */
+function shownHref(s: RouterState, shown: string | null): string {
+  if (s.status === 'idle') return s.location.href;
+  const drawn = s.matches[s.matches.length - 1]?.pathname;
+  if (drawn !== undefined && trimPathRight(drawn) === trimPathRight(s.location.pathname)) {
+    return s.location.href;
+  }
+  return shown ?? (s.resolvedLocation ?? s.location).href;
 }
 
 /** How often the shell asks who the user is and what they may do (permissions.md §7.5). */
@@ -72,8 +105,67 @@ function useMe() {
   return me;
 }
 
+type Me = NonNullable<ReturnType<typeof useMe>['data']>;
+
+/** The feed subject that a change of the personal layer's settings is told under (part 47). */
+const PERSONAL_SUBJECT = 'personal';
+/** What the feature keys of the personal layer start with. */
+const PERSONAL_FEATURES = 'personal.';
+
+/** Reads the configuration again where it is shown; `join` is content with a reading under way. */
+function readConfigAgain({ join = false } = {}): void {
+  void queryClient.invalidateQueries(
+    { queryKey: configQuery().queryKey },
+    { cancelRefetch: !join },
+  );
+}
+
+/**
+ * Reads the resolved configuration again when what it depends on changed:
+ *
+ * - `me` carries another `permissionsVersion` (another role, another published version): buttons and
+ *   fields follow within a poll; another non-payment stage (in `restricted` the server sends the
+ *   configuration as read-only, so the save buttons go, and come back when paid); or other features
+ *   of the personal layer (a feature taken away or given, the stop for everyone). Several of them in
+ *   one answer lead to one reading.
+ * - The change feed names the subject of the personal layer: a setting of it changed.
+ * - A call of the personal layer was refused.
+ */
+function useConfigFollows(me: Me | undefined): void {
+  const userId = me?.user.id;
+  const permissionsVersion = me?.permissionsVersion;
+  const stage = me?.stage;
+  const personal = me?.features
+    .filter((key) => key.startsWith(PERSONAL_FEATURES))
+    .sort()
+    .join(' ');
+  const seen = useRef({ userId, permissionsVersion, stage, personal });
+  useEffect(() => {
+    if (userId === undefined) return;
+    const was = seen.current;
+    seen.current = { userId, permissionsVersion, stage: stage ?? was.stage, personal };
+    // The first `me`, or another user's: `meQuery` dropped the configuration held before it.
+    if (was.userId !== userId) return;
+    const otherStage = stage !== undefined && was.stage !== undefined && was.stage !== stage;
+    if (was.permissionsVersion !== permissionsVersion || otherStage || was.personal !== personal) {
+      readConfigAgain();
+    }
+  }, [userId, permissionsVersion, stage, personal]);
+
+  // Without a feature of the personal layer its settings change nothing here, and an answer of the
+  // feed that re-reads everything costs such a workspace no request more.
+  const tenantId = me?.tenant.id;
+  const follows = me?.features.includes(FEED_FEATURE) === true && personal !== '';
+  useFeedSubject(follows ? PERSONAL_SUBJECT : null, (_answer, feedTenantId) => {
+    if (feedTenantId === tenantId) readConfigAgain();
+  });
+
+  // Several calls of one page are refused together: one reading answers them all.
+  useEffect(() => onAppEvent('personal-refused', () => readConfigAgain({ join: true })), []);
+}
+
 export function TenantShell() {
-  const { t } = useTranslation(['shell', 'auth', 'connectors', 'device']);
+  const { t } = useTranslation(['shell', 'auth']);
   const router = useRouter();
   // The layout of the design pack `Root` applies (QDSN.4); a new pack changes it in place.
   const { layout, sidebarVariant } = useDesign();
@@ -82,6 +174,8 @@ export function TenantShell() {
   // Another user is drawn in the tick in which the client learns of them, not one frame later.
   useOwnerOf(queryClient);
   const me = useMe();
+  // The words of the entries in the user menu, also of a namespace the app did not load.
+  const texts = useShellTexts(me.data?.shell);
   // The start from the device copy (or the profile opened in the background), for the runtime;
   // only while the signed-in user is the copy's.
   const device = useDeviceBoot(me.data);
@@ -91,36 +185,20 @@ export function TenantShell() {
   // A locked workspace answers 402 to everything but billing and `me.get`: nothing else is asked.
   const open = me.data?.locked === false;
   const config = useQuery({ ...configQuery(), enabled: open });
-  // A new `permissionsVersion` (another role, another published version) changes what the user
-  // may do: the resolved configuration is read again, so buttons and fields follow within a poll.
-  const permissionsVersion = me.data?.permissionsVersion;
-  const seenVersion = useRef(permissionsVersion);
-  useEffect(() => {
-    if (permissionsVersion === undefined) return;
-    if (seenVersion.current !== undefined && seenVersion.current !== permissionsVersion) {
-      void queryClient.invalidateQueries({ queryKey: configQuery().queryKey });
-    }
-    seenVersion.current = permissionsVersion;
-  }, [permissionsVersion]);
-  // The same for the non-payment stage: in `restricted` the server sends the configuration as
-  // read-only, so the save buttons go (and come back when paid) within a poll.
-  const stage = me.data?.stage;
-  const seenStage = useRef(stage);
-  useEffect(() => {
-    if (stage === undefined) return;
-    if (seenStage.current !== undefined && seenStage.current !== stage) {
-      void queryClient.invalidateQueries({ queryKey: configQuery().queryKey });
-    }
-    seenStage.current = stage;
-  }, [stage]);
+  useConfigFollows(me.data);
   const branding = useQuery({ ...brandingQuery(), enabled: open });
   // The runtime follows the address whose route the router has finished loading and drawn: while
-  // the next page's route loads its data, the open page stays on screen (QDSN.8). The runtime's own
-  // navigations load the next page first; the page they open (`ahead`) is drawn with the new
-  // address at once, in the same render.
-  const ahead = useRef<string | null>(null);
-  useEffect(() => router.subscribe('onResolved', () => (ahead.current = null)), [router]);
-  const href = useRouterState({ select: (s) => shownHref(s, ahead.current) });
+  // the next page's route loads its data, the open page stays on screen (QDSN.8). `shown` is the
+  // address drawn last; the router's resolved address is not that, because a navigation that another
+  // one replaces before it has loaded never resolves. The runtime's own navigations load the next
+  // page first and set `shown` to it, so it is drawn with the new address at once, in the same
+  // render. An address another route draws is never set: the runtime has no page for it and would
+  // say "Page not found" until that route's chunk is there.
+  const shown = useRef<string | null>(null);
+  const href = useRouterState({ select: (s) => shownHref(s, shown.current) });
+  useLayoutEffect(() => {
+    shown.current = href;
+  });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useCallback(
     (to: string) =>
@@ -128,7 +206,7 @@ export function TenantShell() {
         registry,
         to,
         (next) => {
-          ahead.current = next;
+          if (drawnByRuntime(next)) shown.current = next;
           router.history.push(next);
           // The address in the browser before the page is drawn, not a moment after.
           router.history.flush();
@@ -159,6 +237,9 @@ export function TenantShell() {
       if (pathname === '/billing') void router.navigate({ to: '/' });
     }
   }, [me.data, pathname, router]);
+
+  // The panel of "Ask": not there before the first press, kept (closed) after it.
+  const [asking, setAsking] = useState<'never' | 'open' | 'closed'>('never');
 
   if (!me.data || waiting) return null;
   // A staff member signed in as this user: said on every page, with a way to end it.
@@ -221,94 +302,16 @@ export function TenantShell() {
           </div>
         }
         user={{ name: me.data.user.name || me.data.user.email, email: me.data.user.email }}
+        {...(me.data.shell ? { shell: me.data.shell } : {})}
+        {...(me.data.shell?.ask
+          ? { ask: { label: t('shell:ask'), onSelect: () => setAsking('open') } }
+          : {})}
         userMenu={[
-          ...(me.data.features.includes('builder') && canOpenBuilder(me.data.grants)
-            ? [
-                {
-                  key: 'builder',
-                  label: t('shell:builder'),
-                  onSelect: () => router.navigate({ to: '/builder' }),
-                },
-              ]
-            : []),
-          ...(me.data.grants.manageMembers === true
-            ? [
-                {
-                  key: 'members',
-                  label: t('shell:members.menu'),
-                  onSelect: () => router.navigate({ to: '/settings/members' }),
-                },
-              ]
-            : []),
-          ...(me.data.features.includes('org.units') && me.data.grants.manageMembers === true
-            ? [
-                {
-                  key: 'organisation',
-                  label: t('shell:organisation.menu'),
-                  onSelect: () => router.navigate({ to: '/settings/organisation' }),
-                },
-                {
-                  key: 'groups',
-                  label: t('shell:userGroups.menu'),
-                  onSelect: () => router.navigate({ to: '/settings/groups' }),
-                },
-              ]
-            : []),
-          ...(me.data.features.includes('settings.module') && me.data.grants.customize === true
-            ? [
-                {
-                  key: 'navigation',
-                  label: t('shell:navigation.menu'),
-                  onSelect: () => router.navigate({ to: '/settings/navigation' }),
-                },
-              ]
-            : []),
-          ...(me.data.features.includes('design.packs') && me.data.grants.customize === true
-            ? [
-                {
-                  key: 'design',
-                  label: t('shell:design.menu'),
-                  onSelect: () => router.navigate({ to: '/settings/design' }),
-                },
-              ]
-            : []),
-          ...(me.data.features.includes('domains.custom') && me.data.grants.customize === true
-            ? [
-                {
-                  key: 'domain',
-                  label: t('shell:domain.menu'),
-                  onSelect: () => router.navigate({ to: '/settings/domain' }),
-                },
-              ]
-            : []),
-          ...(me.data.features.includes('email.domains') && me.data.grants.customize === true
-            ? [
-                {
-                  key: 'email',
-                  label: t('shell:email.menu'),
-                  onSelect: () => router.navigate({ to: '/settings/email' }),
-                },
-              ]
-            : []),
-          ...(me.data.features.includes('connectors.core') &&
-          me.data.grants['config.edit.workflows'] === true
-            ? [
-                {
-                  key: 'connections',
-                  label: t('connectors:menu'),
-                  onSelect: () => router.navigate({ to: '/settings/connections' }),
-                },
-              ]
-            : []),
-          ...(me.data.features.includes('device.copy') && me.data.grants.customize === true
-            ? [
-                {
-                  key: 'device',
-                  label: t('device:menu'),
-                  onSelect: () => router.navigate({ to: '/settings/device' }),
-                },
-              ]
-            : []),
+          ...(me.data.shell?.user ?? []).filter(texts.ready).map(({ key, labelKey, to }) => ({
+            key,
+            label: texts.t(labelKey),
+            onSelect: () => router.history.push(to),
+          })),
           {
             key: 'sign-out',
             label: t('auth:signOut'),
@@ -328,6 +331,20 @@ export function TenantShell() {
         }
       >
         {supportBanner}
+        {href.startsWith('/settings/') && me.data.shell && me.data.shell.settings.length > 0 ? (
+          <a
+            href="/settings"
+            data-slot="settings-back"
+            className="mb-4 inline-flex min-h-[2.75rem] items-center text-sm underline underline-offset-4"
+            onClick={(event) => {
+              if (inAppHref(event) === null) return;
+              event.preventDefault();
+              router.history.push('/settings');
+            }}
+          >
+            {t('shell:settings.menu')}
+          </a>
+        ) : null}
         {me.data.stage === 'restricted' ? (
           <ReadOnlyBanner shutAt={me.data.shutAt ?? null} onBillingPage={pathname === '/billing'} />
         ) : null}
@@ -336,13 +353,25 @@ export function TenantShell() {
         ) : null}
         <Outlet />
       </RuntimeShell>
+      {me.data.shell?.ask && asking !== 'never' ? (
+        <AskPanel
+          registry={registry}
+          open={asking === 'open'}
+          onClose={() => setAsking('closed')}
+        />
+      ) : null}
     </AppRuntime>
   );
 }
 
-/** `/` of a workspace. */
+/** `/` of a workspace for a user for whom no page opens. */
 export function Welcome() {
   const { t } = useTranslation('shell');
   const me = useQuery(meQuery());
-  return <h1 className="text-xl font-semibold">{t('welcome', { name: me.data?.tenant.name })}</h1>;
+  return (
+    <section data-slot="no-page" className="flex flex-col gap-2">
+      <PageHeader title={t('welcome', { name: me.data?.tenant.name })} />
+      <p className="text-muted-foreground">{t('nothingSetUp')}</p>
+    </section>
+  );
 }

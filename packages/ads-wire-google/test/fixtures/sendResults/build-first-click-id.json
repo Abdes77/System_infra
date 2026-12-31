@@ -1,0 +1,63 @@
+{
+  "page": "https://developers.google.com/data-manager/api/devguides/events/google-ads/offline/upgrade/field-mappings",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Everything is there: only the `gclid` is sent, no e-mail and no phone. Click ids of other platforms and the platform's lead id are left out.",
+  "context": {},
+  "input": {
+    "conversionId": "888",
+    "results": [
+      {
+        "key": "result-0001",
+        "kind": "qualified",
+        "at": "2026-12-20T09:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "fbclid": "ExampleFbclid0001",
+          "wbraid": "ExampleWbraid0001",
+          "gbraid": "ExampleGbraid0001",
+          "gclid": "ExampleGclid0001"
+        },
+        "platformLeadId": "ExampleLeadId0001",
+        "email": "jane@example.com",
+        "phone": "+12025550123",
+        "consent": "unknown"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://datamanager.googleapis.com/v1/events:ingest",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "destinations": [
+        {
+          "operatingAccount": {
+            "accountType": "GOOGLE_ADS",
+            "accountId": "1234567890"
+          },
+          "loginAccount": {
+            "accountType": "GOOGLE_ADS",
+            "accountId": "9876543210"
+          },
+          "productDestinationId": "888"
+        }
+      ],
+      "encoding": "HEX",
+      "events": [
+        {
+          "transactionId": "result-0001",
+          "eventTimestamp": "2026-12-20T09:30:00.000Z",
+          "eventSource": "WEB",
+          "adIdentifiers": {
+            "gclid": "ExampleGclid0001"
+          }
+        }
+      ]
+    }
+  }
+}

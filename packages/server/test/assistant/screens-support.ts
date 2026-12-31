@@ -29,10 +29,15 @@ import {
 import type { Expr } from '@erp/records/expr';
 import { effectivePolicy, type FieldTypeKey } from '@erp/records/model';
 import { deepFreeze } from '../../../config/test/gen.ts';
+import catalogue from '../../src/ai/block-catalogue.json' with { type: 'json' };
 import type { ScreenContext } from '../../src/assistant/screens.ts';
 import { accessFor } from '../../src/context.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import type { Workspace } from '../procedures/support.ts';
+
+/** The version of a block in the catalogue, which a stored node of today has; 1 for no block. */
+export const versionOf = (type: string): number =>
+  catalogue.find((e) => e.type === type)?.version ?? 1;
 
 // ---------- ids (each made once with `newId`; the fixture files name them too) ----------
 

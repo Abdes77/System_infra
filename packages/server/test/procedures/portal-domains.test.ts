@@ -10,8 +10,8 @@
 // here as well, the provider stubbed. Tenants and names of this file only; the hosting mock is
 // driven by HOSTING_MOCK_VERIFIED (stubbed, undone after each case), never reset.
 import { getTenantDb, PlatformApiError } from '@erp/db';
-import { grantTenantFeature, withConn } from '@erp/db/testing';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, grantTenantFeature, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   addDomain,
   checkDomain,
@@ -35,6 +35,13 @@ import {
 } from '../../src/testing.ts';
 import { unique } from '../request-path/support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();

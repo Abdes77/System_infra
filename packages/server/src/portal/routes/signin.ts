@@ -17,6 +17,7 @@
 // clears the cookie and answers `200 { ok: true }` in every case.
 import { commitChange, getTenantDb, type TenantDb } from '@erp/db';
 import { errorResponse } from '../../middleware/errors.ts';
+import { countedNetwork } from '../client-network.ts';
 import {
   expirePortalCookie,
   portalCookieOf,
@@ -68,6 +69,7 @@ export const portalSignInStartRoute: PortalRouteModule = {
         db: getTenantDb(tenant.id),
         requestId,
         email,
+        network: countedNetwork(c.req.raw, tenant.id),
         began,
         minMs: deps.startMinMs,
         sleep: deps.sleep,

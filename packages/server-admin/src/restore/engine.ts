@@ -40,16 +40,29 @@ import {
   snapshotTenantDb,
   TENANT_TABLES,
   type TenantDb,
+  TenantMovingError,
   type TenantTableInfo,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { rebuildPointers } from '@erp/jobs';
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
+import {
+  lifecycleOperationGuard,
+  OTHER_REGION,
+  removalBegunSql,
+  servedElsewhere,
+} from '../lifecycle/operations.ts';
+import { lockTenant } from '../tenant-lock.ts';
 import { authPhase, noOwnerAfter } from './access.ts';
 import { COUNT_PAGE_KEYS, countingPhase } from './count.ts';
+import { type DeletedChoice, deletedChoice, dropDeletedIndex } from './deleted.ts';
 import { failureCode, REFUSAL_CODE, RestoreError, RestoreRefusal } from './errors.ts';
+// Registers the replay hook `intake.stop`: every way into a restore passes this file.
+import './intake.ts';
+import './knowledge-replay.ts';
 import { checkRestoreGuards } from './replay.ts';
+import { accessToReview } from './review.ts';
 import {
   PLATFORM_DATABASE,
   type RestoreSource,
@@ -78,6 +91,8 @@ export type RestoreRunState =
   | 'cancelled';
 
 const TERMINAL: ReadonlySet<RestoreRunState> = new Set(['done', 'failed', 'cancelled']);
+/** How many unconfirmed changes a failed run's report names. */
+const NOT_CONFIRMED_MAX = 200;
 /** The states of the swap: a failure there that changed nothing ends the run `failed`. */
 const SWAP_STATES: readonly RestoreRunState[] = ['swapping', 'needs_command'];
 /** The states a run can still be cancelled in, and a failure ends it `failed` in. */
@@ -120,7 +135,7 @@ export interface DryRunRequest {
 }
 
 /** A real run of a finished dry run (`tenantRestore.start`). */
-export interface RealRunRequest {
+export interface RealRunRequest extends DeletedChoice {
   previewRunId: string;
   confirmSubdomain: string;
   restoreRemovedAccess?: boolean;
@@ -210,9 +225,17 @@ export async function loadRestoreRun(runId: string): Promise<RestoreRun | null> 
   return row ? runOf(row) : null;
 }
 
-/** The totals of a run's report the audit rows carry: counts only. */
-export function reportTotals(report: JsonObject): JsonObject {
-  const totals = {
+/**
+ * The totals of a run's report the audit rows carry: counts only. `forTenant`: for the row in the
+ * tenant's own log, whose readers must not learn how much their colleagues made for themselves
+ * (autobuild/SPEC.md Q47.14). The rows of the tables `personal_*` and the events `personal.*` are
+ * not in its sums, which no reader could cut later; `tables` still counts every table.
+ */
+export function reportTotals(
+  report: JsonObject,
+  { forTenant = false }: { forTenant?: boolean } = {},
+): JsonObject {
+  const totals: Record<string, number> & JsonObject = {
     tables: 0,
     removed: 0,
     added: 0,
@@ -221,18 +244,40 @@ export function reportTotals(report: JsonObject): JsonObject {
     objectsMissing: 0,
     objectsNewer: 0,
     usersChanged: 0,
+    rolesChanged: 0,
   };
   const tables = asObject(report.tables);
-  for (const value of Object.values(tables)) {
+  for (const [name, value] of Object.entries(tables)) {
     const t = asObject(value);
-    totals.tables += 1;
+    totals.tables = Number(totals.tables) + 1;
+    if (forTenant && name.startsWith('personal_')) continue;
     for (const key of ['removed', 'added', 'kept'] as const) {
       const n = Number(t[key]);
-      if (Number.isFinite(n)) totals[key] += n;
+      if (Number.isFinite(n)) totals[key] = Number(totals[key]) + n;
     }
   }
-  const setAside = Number(asObject(report.outbox).setAside);
+  const outbox = asObject(report.outbox);
+  const setAside = Number(outbox.setAside);
   if (Number.isFinite(setAside)) totals.setAside = setAside;
+  const links = Number(asObject(report.links).revoked);
+  if (links > 0) totals.linksRevoked = links;
+  if (forTenant) {
+    for (const [topic, value] of Object.entries(asObject(outbox.byTopic))) {
+      const n = Number(value);
+      if (topic.startsWith('personal.') && Number.isFinite(n)) {
+        totals.setAside = Number(totals.setAside) - n;
+      }
+    }
+  }
+  const deleted = Number(asObject(report.deleted).total);
+  if (deleted > 0) totals.deletedBack = deleted;
+  for (const [key, name] of [
+    ['comments', 'commentsBack'],
+    ['files', 'filesBack'],
+  ] as const) {
+    const back = Number(asObject(asObject(report.deleted)[key]).total);
+    if (back > 0) totals[name] = back;
+  }
   const objects = asObject(report.objects);
   for (const [key, field] of [
     ['objectsMissing', 'missing'],
@@ -243,6 +288,8 @@ export function reportTotals(report: JsonObject): JsonObject {
   }
   const changed = asObject(report.access).tenantRolesChanged;
   if (Array.isArray(changed)) totals.usersChanged = changed.length;
+  const roles = asObject(report.access).roleDefinitionsChanged;
+  if (Array.isArray(roles)) totals.rolesChanged = roles.length;
   return totals;
 }
 
@@ -351,19 +398,21 @@ function timeOf(value: unknown): Date {
 interface TenantRow {
   id: string;
   subdomain: string;
+  region: string;
   createdAt: Date;
   databaseId: string;
 }
 
 async function tenantOf(tenantId: string): Promise<TenantRow | null> {
   const [row] = await platform().query(
-    'select id, subdomain, created_at, database_id from platform.tenants where id = $1::uuid',
+    'select id, subdomain, region, created_at, database_id from platform.tenants where id = $1::uuid',
     [tenantId],
   );
   if (!row) return null;
   return {
     id: String(row.id),
     subdomain: String(row.subdomain),
+    region: String(row.region),
     createdAt: asDate(row.created_at) as Date,
     databaseId: String(row.database_id).toLowerCase(),
   };
@@ -371,6 +420,16 @@ async function tenantOf(tenantId: string): Promise<TenantRow | null> {
 
 const isRealRequest = (input: DryRunRequest | RealRunRequest): input is RealRunRequest =>
   typeof input === 'object' && input !== null && 'previewRunId' in input;
+
+/** Whether a deletion of the tenant, not cancelled, began to remove its data. */
+async function deletionBegun(tenantId: string): Promise<boolean> {
+  const rows = await platform().query(
+    `select 1 as one from platform.tenant_operations o
+      where o.tenant_id = $1::uuid and ${removalBegunSql('o')} limit 1`,
+    [tenantId],
+  );
+  return rows.length > 0;
+}
 
 /**
  * Requests a dry run (`{ tenantId, at, reason }`) or a real run of a finished dry run
@@ -407,14 +466,17 @@ export async function requestRun(
     if (confirm.trim().toLowerCase() !== tenant.subdomain.toLowerCase()) {
       throw refuse('subdomain_mismatch');
     }
-    const changed = asObject(preview.report.access).tenantRolesChanged;
-    if (Array.isArray(changed) && changed.length > 0 && input.confirmAccessChanges !== true) {
+    const changed = accessToReview(asObject(preview.report.access));
+    if (changed.length > 0 && input.confirmAccessChanges !== true) {
       throw refuse('access_review_required');
     }
     at = preview.at;
     reason = preview.reason;
     previewId = preview.id;
+    const choice = deletedChoice(preview.report, input);
+    if ('refuse' in choice) throw refuse(choice.refuse);
     options = {
+      ...choice.options,
       restoreRemovedAccess: input.restoreRemovedAccess === true,
       confirmAccessChanges: input.confirmAccessChanges === true,
     };
@@ -432,6 +494,9 @@ export async function requestRun(
     tenant = await tenantOf(input.tenantId);
     if (!tenant) throw new RestoreError('NOT_FOUND', 'tenant_not_found');
   }
+  // Its files are in its own region's object store, which this server does not reach: a run would
+  // count every one of them as missing (finding TS7B-F4).
+  if (servedElsewhere(tenant.region)) throw new RestoreError('CONFLICT', OTHER_REGION);
   if (at.getTime() < tenant.createdAt.getTime()) throw refuse('at_too_old');
 
   const source = opts.source ?? restoreSource();
@@ -448,22 +513,46 @@ export async function requestRun(
   const runId = newId();
   const dryRun = previewId === null;
   try {
-    await platform().query(
-      `insert into platform.tenant_restore_runs
+    await authDb('admin').transaction(async (tx) => {
+      // The tenant's row first (../tenant-lock.ts): a deletion of the tenant that is under way ends
+      // before this run exists, and one that comes now finds the run.
+      if (!(await lockTenant(tx, tenant.id))) {
+        throw new RestoreError('NOT_FOUND', 'tenant_not_found');
+      }
+      if (previewId !== null) {
+        // A restore made from the preview has undone what it counted; all work since is in no
+        // preview. One whose run changed nothing can be started again.
+        // Any restore of the tenant counts: one made from another preview undid the same work.
+        const used = await tx.query(
+          `select 1 as one
+             from platform.tenant_restore_runs p
+             join platform.tenant_restore_runs r on r.tenant_id = p.tenant_id
+            where p.id = $1::uuid and r.swapped_at > p.created_at limit 1`,
+          [previewId],
+        );
+        if (used.length > 0) throw refuse('preview_used');
+        // An export that reads, or a deletion, does not end up around the swap (F12-19). Those
+        // that begin later take the same lock and find the run.
+        const open = await lifecycleOperationGuard({ tenantId: tenant.id, livePlatform: tx });
+        if (open !== null) throw new RestoreError('CONFLICT', open);
+      }
+      await tx.query(
+        `insert into platform.tenant_restore_runs
          (id, tenant_id, at, dry_run, preview_id, reason, options, requested_by, via)
        values ($1::uuid, $2::uuid, $3::timestamptz, $4, $5::uuid, $6, $7::text::jsonb, $8::uuid, $9)`,
-      [
-        runId,
-        tenant.id,
-        at.toISOString(),
-        dryRun,
-        previewId,
-        reason,
-        JSON.stringify(options),
-        actor.staffId,
-        actor.via,
-      ],
-    );
+        [
+          runId,
+          tenant.id,
+          at.toISOString(),
+          dryRun,
+          previewId,
+          reason,
+          JSON.stringify(options),
+          actor.staffId,
+          actor.via,
+        ],
+      );
+    });
   } catch (error) {
     if ((error as { code?: unknown }).code === '23505') {
       throw new RestoreError('CONFLICT', 'run_open');
@@ -481,14 +570,21 @@ export async function requestRun(
       { userId: null, staffId: actor.staffId, requestId: actor.requestId },
       more,
     );
-  } catch (error) {
+  } catch (caught) {
+    // The database takes no write any more because a deletion began to remove the tenant's data:
+    // said as such, for "being moved, try again" would never come true.
+    const error =
+      caught instanceof TenantMovingError && (await deletionBegun(tenant.id).catch(() => false))
+        ? new RestoreError('CONFLICT', 'deletion_begun')
+        : caught;
+    const code = error === caught ? 'internal' : 'deletion_begun';
     // No run is left open without its entry.
     const [ended] = await platform().query(
       `update platform.tenant_restore_runs
-          set state = 'failed', error_code = 'internal', finished_at = $2::timestamptz
+          set state = 'failed', error_code = $3, finished_at = $2::timestamptz
         where id = $1::uuid and state = 'requested'
         returning ${COLUMNS}`,
-      [runId, now.toISOString()],
+      [runId, now.toISOString(), code],
     );
     // A run that ends here still leaves its end in both logs (design 4.4), as every failed run
     // does: the tenant's `tenant.restore.failed` entry when its database takes it (the request's
@@ -496,13 +592,10 @@ export async function requestRun(
     // error the request answers with.
     if (ended) {
       const run = runOf(ended);
-      await tenantEntry(
-        run,
-        'tenant.restore.failed',
-        { runId, code: 'internal' },
-        requesterOf(run),
-      ).catch(() => {});
-      await finishedRow(run, newId(), 'failed', 'internal').catch(() => {});
+      await tenantEntry(run, 'tenant.restore.failed', { runId, code }, requesterOf(run)).catch(
+        () => {},
+      );
+      await finishedRow(run, newId(), 'failed', code).catch(() => {});
     }
     throw error;
   }
@@ -524,6 +617,8 @@ export interface PhaseContext {
   readonly replayRequired: Readonly<Record<string, string>> | undefined;
   /** The bookkeeping schema (`meta` unless given). */
   readonly metaSchema: string | undefined;
+  /** The code an unapplied swap is refused with (`AdvanceOptions.refuseSwap`). */
+  refuseSwap?: string;
   /** Keys per page of the counting phase (`COUNT_PAGE_KEYS` unless given). */
   readonly countPageKeys: number;
   /** The object store the counting phase checks files in; null when none is configured. */
@@ -604,14 +699,28 @@ const finishingPhase: RestorePhase = async (ctx) => {
     await ctx.saveCursor({ ...run.phaseCursor, pointers: true });
     if (ctx.outOfTime()) return { again: true };
   }
-  await ctx.closeSnapshot();
+  if (run.dryRun) {
+    await ctx.closeSnapshot();
+  } else {
+    // The rows are swapped and the access is applied: a copy that cannot be removed (or is gone)
+    // must not keep the run open, which would hold off the tenant's deletion and every later
+    // restore. `sweep` and the copy's own end remove it.
+    try {
+      await ctx.closeSnapshot();
+    } catch {
+      run.report = { ...run.report, snapshotLeft: true };
+    }
+    const { accessPoint: _used, ...ref } = run.sourceRef;
+    run.sourceRef = ref;
+  }
   // The swap deleted the run's pages; a stage left by a stop is cleared all the same.
   if (!run.dryRun) await restoreStageClear(run.tenantId, run.id);
+  if (Number(run.report.keptDeleted) > 0) await dropDeletedIndex(run);
   if (run.dryRun) {
     await tenantEntry(
       run,
       'tenant.restore.previewed',
-      { runId: run.id, totals: reportTotals(run.report) },
+      { runId: run.id, totals: reportTotals(run.report, { forTenant: true }) },
       requesterOf(run),
     );
   }
@@ -659,6 +768,11 @@ export interface AdvanceOptions extends EngineOptions {
   leaseOwner: string;
   /** How long this call works at most; at least one step is done. */
   budgetMs?: number;
+  /**
+   * The code the swap is refused with unless it was applied already (the tenant's feature is off).
+   * The swap asks it in its own transaction, so of a swap under way and this refusal only one holds.
+   */
+  refuseSwap?: string;
   /** Stops the call after its current step, as the budget does (the staff job's `ctx.signal`). */
   signal?: AbortSignal;
 }
@@ -674,6 +788,7 @@ class Worker {
   readonly opts: EngineOptions;
   readonly deadline: number;
   readonly signal: AbortSignal | undefined;
+  readonly refuseSwap: string | undefined;
   private overrides: Record<string, SnapshotOverride> | null = null;
   /** A ref this call opened: closed again when the run ends under it before the ref was kept. */
   private opened: RestoreSourceRef | null = null;
@@ -686,6 +801,7 @@ class Worker {
     this.opts = opts;
     this.deadline = Date.now() + Math.max(0, opts.budgetMs ?? DEFAULT_BUDGET_MS);
     this.signal = opts.signal;
+    this.refuseSwap = opts.refuseSwap;
   }
 
   /** The budget is spent or the caller asked to stop. */
@@ -790,6 +906,7 @@ class Worker {
       manifest: this.opts.manifest ?? TENANT_TABLES,
       replayRequired: this.opts.replayRequired,
       metaSchema: this.opts.metaSchema,
+      refuseSwap: this.refuseSwap,
       countPageKeys:
         Number.isSafeInteger(this.opts.countPageKeys) && (this.opts.countPageKeys as number) > 0
           ? (this.opts.countPageKeys as number)
@@ -933,6 +1050,11 @@ export async function advanceRun(
           throw error instanceof RestoreRefusal ? error : new RestoreRefusal(failureCode(error));
         }
         worker.addDuration(state, performance.now() - started);
+        if (error instanceof RestoreRefusal && error.changed.length > 0) {
+          // For the staff: which users, roles and units the preview did not show (ids and prints).
+          const notConfirmed = error.changed.slice(0, NOT_CONFIRMED_MAX);
+          worker.run.report = { ...worker.run.report, notConfirmed };
+        }
         await worker.fail(failureCode(error));
         break;
       }
@@ -1007,6 +1129,28 @@ export async function failRun(
     throw error;
   }
   return { state: worker.run.state, done: TERMINAL.has(worker.run.state) };
+}
+
+// ---- stages left behind ----
+
+/**
+ * Clears the staged copies of record data of runs that have ended (docs/DECISIONS.md F12-12): a
+ * worker that wrote a page just as its run was cancelled, or a clear that failed, leaves them until
+ * the tenant's next real restore. `sweep` calls it; answers how many pages it removed.
+ */
+export async function clearEndedStages(since: Date): Promise<number> {
+  const rows = await platform().query(
+    `select r.id::text as id, r.tenant_id::text as tenant_id
+       from platform.tenant_restore_runs r join platform.tenants t on t.id = r.tenant_id
+      where not r.dry_run and r.state in ('done', 'failed', 'cancelled')
+        and r.finished_at > $1::timestamptz
+        and r.finished_at < now() - make_interval(secs => 2 * ${LEASE_SECONDS})
+      order by r.finished_at`,
+    [since.toISOString()],
+  );
+  let cleared = 0;
+  for (const row of rows) cleared += await restoreStageClear(String(row.tenant_id), String(row.id));
+  return cleared;
 }
 
 // ---- cancelRun ----

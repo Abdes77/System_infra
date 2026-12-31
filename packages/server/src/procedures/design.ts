@@ -7,7 +7,19 @@ import { designPackList, isDesignPackKey } from '@erp/config/design';
 import { commitChange } from '@erp/db';
 import { type DesignModeChoice, platformDesignPack, tenantDesign } from '../design.ts';
 import { tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
+
+registerShellEntries({
+  key: 'design',
+  place: 'settings',
+  labelKey: 'shell:design.menu',
+  icon: 'palette',
+  opens: { route: '/settings/design' },
+  feature: 'design.packs',
+  right: 'customize',
+  order: 60,
+});
 
 /** The answer of both procedures for a stored choice (`null`: none). */
 async function settings(pack: string | null, mode: DesignModeChoice) {

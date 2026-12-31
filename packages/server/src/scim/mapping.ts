@@ -11,7 +11,7 @@
 // The directory's rows, the roles, and the units and groups are written in transactions of their own.
 // So nothing is taken as done when it was written: a recomputation reads again until it finds what
 // the directory says, and whichever of two at once writes last sees the other's work.
-import { effectiveConfig, isMemberRole } from '@erp/config';
+import { effectiveConfig, isMemberRole, limitOr } from '@erp/config';
 import { loadConfigInput } from '@erp/config/server';
 import {
   type Actor,
@@ -174,8 +174,8 @@ interface Limits {
 function limitsOf(limits: Readonly<Record<string, number>>): Limits {
   return {
     roles: rolesPerUserLimit(limits),
-    units: limits['org.unitsPerUser'] ?? ORG_LIMIT_DEFAULTS['org.unitsPerUser'],
-    groups: limits['org.groupsMax'] ?? ORG_LIMIT_DEFAULTS['org.groupsMax'],
+    units: limitOr(limits['org.unitsPerUser'], ORG_LIMIT_DEFAULTS['org.unitsPerUser']),
+    groups: limitOr(limits['org.groupsMax'], ORG_LIMIT_DEFAULTS['org.groupsMax']),
   };
 }
 

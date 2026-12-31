@@ -5,7 +5,7 @@
 // transaction to the layers preset (platform data, through `platformApi()`) and tenant (through
 // the request's `TenantDb`), and from "nothing is cached" to rows cached for one reader's
 // lifetime: one reader per request or job run, never shared between tenants.
-import { type ModuleSettingPresetRow, platformApi, type TenantDb } from '@erp/db';
+import { platformApi, type TenantDb } from '@erp/db';
 import {
   type ModuleSettings,
   moduleView,
@@ -17,28 +17,11 @@ import {
   type StoredValue,
 } from '@erp/settings-registry';
 import { SettingNotFoundError } from './errors.ts';
+import { type PresetSource, presetNameOf } from './preset.ts';
 import { moduleSettingsRegistry } from './registry.ts';
 import { readTenantValues } from './store.ts';
 
-/** The two platform functions the reader calls; `platformApi()` unless a test passes its own. */
-export interface PresetSource {
-  module_setting_preset_name(tenantId: string): Promise<string | null>;
-  module_setting_presets_of(preset: string): Promise<ModuleSettingPresetRow[]>;
-}
-
-/**
- * The preset that applies to a tenant: the named one staff assigned
- * (`tenant_overrides.setting_preset`), else its plan's, `plan:<planKey>`. The plan key comes from
- * the tenant runtime the caller holds (`ctx.runtime.planKey` in a request,
- * `platformApi().tenant_runtime(tenantId)` in a job).
- */
-export async function presetNameOf(
-  tenantId: string,
-  planKey: string,
-  platform: PresetSource = platformApi(),
-): Promise<string> {
-  return (await platform.module_setting_preset_name(tenantId)) ?? `plan:${planKey}`;
-}
+export { type PresetSource, presetNameOf };
 
 /** What `settings.module.get` answers of one module: `moduleView` of the package. */
 export interface ModuleSettingsView {

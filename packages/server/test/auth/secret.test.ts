@@ -1,8 +1,14 @@
 // The signing secret of the client instance: a fixed local secret only on a developer's machine
 // or in CI; every hosted environment must set AUTH_SECRET (docs/DECISIONS.md, S038).
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { createAuth } from '../../src/auth/index.ts';
 import { authSecret } from '../../src/auth/instance.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();

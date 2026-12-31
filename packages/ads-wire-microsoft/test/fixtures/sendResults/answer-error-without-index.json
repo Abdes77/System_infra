@@ -1,0 +1,112 @@
+{
+  "operation": "sendResults",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/applyofflineconversions?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "It stands on every entry that was sent, with the outcome unknown: it may mean one of them, and the other may be applied. A rule of this package, no shape of Microsoft's.",
+  "input": {
+    "conversionId": "Won deals",
+    "results": [
+      {
+        "key": "result-1",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a01"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result-2",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a02"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "unknown"
+      },
+      {
+        "key": "result-3",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a03"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "PartialErrors": [
+        {
+          "Index": null,
+          "Code": 5615,
+          "ErrorCode": "OfflineConversionNotAcceptedForGoal",
+          "Message": "Offline conversions cannot be accepted for the conversion goal at this time.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchError"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "key": "result-1",
+        "error": {
+          "class": "invalid",
+          "code": "5615",
+          "message": "Offline conversions cannot be accepted for the conversion goal at this time.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "unknown"
+        }
+      },
+      {
+        "key": "result-2",
+        "error": {
+          "class": "invalid",
+          "code": "no_consent",
+          "retryAfterMs": null,
+          "field": "consent",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "result-3",
+        "error": {
+          "class": "invalid",
+          "code": "5615",
+          "message": "Offline conversions cannot be accepted for the conversion goal at this time.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "unknown"
+        }
+      }
+    ]
+  }
+}

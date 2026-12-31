@@ -7,6 +7,7 @@
 // names it as it is read at that moment.
 import { commitChange, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import type { RecordStore } from '@erp/records';
@@ -81,6 +82,14 @@ import {
   setRules,
   testRules,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // The real booking code; `lost.cancels` cancels in a row lose the connection before they write.
 const lost = vi.hoisted(() => ({ cancels: 0 }));

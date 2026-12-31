@@ -1,0 +1,149 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/campaign",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "All kinds, also one we never make (`O`): the guard must see all spending. More pages: the cursor holds Google's token.",
+  "context": {},
+  "input": {
+    "level": "campaign",
+    "from": "2026-12-01",
+    "to": "2026-12-21",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00199"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "metrics": {
+          "costMicros": "25000000",
+          "impressions": "900",
+          "clicks": "31",
+          "conversions": 2,
+          "conversionsValue": 0
+        },
+        "segments": {
+          "date": "2026-12-01"
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/112",
+          "id": "112",
+          "campaignBudget": "customers/1234567890/campaignBudgets/778",
+          "advertisingChannelType": "PERFORMANCE_MAX"
+        },
+        "metrics": {
+          "costMicros": "5500000",
+          "impressions": "2100",
+          "clicks": "18",
+          "conversions": 1,
+          "conversionsValue": 80
+        },
+        "segments": {
+          "date": "2026-12-01"
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/113",
+          "id": "113",
+          "campaignBudget": "customers/1234567890/campaignBudgets/779",
+          "advertisingChannelType": "DEMAND_GEN"
+        },
+        "metrics": {
+          "costMicros": "1000000",
+          "impressions": "640",
+          "clicks": "9",
+          "conversions": 0,
+          "conversionsValue": 0
+        },
+        "segments": {
+          "date": "2026-12-01"
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/114",
+          "id": "114",
+          "campaignBudget": "customers/1234567890/campaignBudgets/780",
+          "advertisingChannelType": "VIDEO"
+        },
+        "metrics": {
+          "costMicros": "990000",
+          "impressions": "5200",
+          "clicks": "4",
+          "conversions": 0,
+          "conversionsValue": 0
+        },
+        "segments": {
+          "date": "2026-12-01"
+        }
+      }
+    ],
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,segments.date,metrics.costMicros,metrics.impressions,metrics.clicks,metrics.conversions,metrics.conversionsValue",
+    "nextPageToken": "ExamplePageToken0002"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "day": "2026-12-01",
+          "level": "campaign",
+          "id": "111~777~S",
+          "spendMinor": 2500,
+          "impressions": 900,
+          "clicks": 31,
+          "leads": 2,
+          "valueMinor": 0
+        },
+        {
+          "day": "2026-12-01",
+          "level": "campaign",
+          "id": "112~778~P",
+          "spendMinor": 550,
+          "impressions": 2100,
+          "clicks": 18,
+          "leads": 1,
+          "valueMinor": 8000
+        },
+        {
+          "day": "2026-12-01",
+          "level": "campaign",
+          "id": "113~779~D",
+          "spendMinor": 100,
+          "impressions": 640,
+          "clicks": 9,
+          "leads": 0,
+          "valueMinor": 0
+        },
+        {
+          "day": "2026-12-01",
+          "level": "campaign",
+          "id": "114~780~O",
+          "spendMinor": 99,
+          "impressions": 5200,
+          "clicks": 4,
+          "leads": 0,
+          "valueMinor": 0
+        }
+      ],
+      "nextCursor": {
+        "$cursor": {
+          "stage": "campaign",
+          "token": "ExamplePageToken0002"
+        }
+      }
+    }
+  }
+}

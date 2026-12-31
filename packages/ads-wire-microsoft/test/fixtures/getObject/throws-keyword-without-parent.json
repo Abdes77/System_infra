@@ -1,0 +1,13 @@
+{
+  "operation": "getObject",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getkeywordsbyids?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "kind": "keyword",
+    "id": "9000000701",
+    "parentId": null
+  },
+  "code": "missing_field",
+  "field": "parentId"
+}

@@ -19,12 +19,31 @@ import {
   commitChange,
   currentTenantStorage,
   getTenantDb,
+  isWriteHeldUp,
   setTransactionLimitMs,
   TransactionTimeoutError,
 } from '../src/index.ts';
 import { recordStorageDefault, setRecordStorage } from '../src/storage.ts';
-import { createTestTenant, purgeTenant, tenantDatabases, withConn } from '../src/testing.ts';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  restoreProcessEnv,
+  tenantDatabases,
+  withConn,
+} from '../src/testing.ts';
 import { DENIED, inTenant } from './contract/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const STATES: RecordStorage[] = ['legacy', 'copying', 'split'];
 const ROLES: Exclude<DbRole, 'dispatch'>[] = ['client', 'admin', 'migrator'];
@@ -373,6 +392,7 @@ describe('the shared records lock of a write (§4.1, design 2.15)', () => {
       const { failure, ran, waited, waiting } = await blockedWrite();
       expect(waited).toBe(true);
       expect(failure).toBeInstanceOf(TransactionTimeoutError);
+      expect(isWriteHeldUp(failure)).toBe(true);
       expect(ran).toBe(false);
       expect(waiting).toBe(0);
     });
@@ -387,8 +407,25 @@ describe('the shared records lock of a write (§4.1, design 2.15)', () => {
       expect(failure === 'accepted' || failure === 'still waiting' ? failure : failure.code).toBe(
         '57014',
       );
+      expect(isWriteHeldUp(failure)).toBe(true);
       expect(ran).toBe(false);
       expect(waiting).toBe(0);
+    });
+
+    it('a write that got the lock and ran out of time in its own work is not marked as held up', async () => {
+      delete process.env.TENANT_TX_LIMIT_MS;
+      delete process.env.TENANT_STATEMENT_TIMEOUT_MS;
+      setTransactionLimitMs(300);
+      const failure = await errorOf(
+        commitChange(
+          getTenantDb(t.tenantId, 'client'),
+          change(async (tx) => {
+            await tx.query('select pg_sleep(2)');
+          }),
+        ),
+      );
+      expect(failure).toBeInstanceOf(TransactionTimeoutError);
+      expect(isWriteHeldUp(failure)).toBe(false);
     });
 
     it('goes on once the lock is free, with its tenant and its limits set', async () => {

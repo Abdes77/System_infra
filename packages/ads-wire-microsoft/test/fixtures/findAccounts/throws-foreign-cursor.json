@@ -1,0 +1,17 @@
+{
+  "operation": "findAccounts",
+  "page": "https://learn.microsoft.com/en-us/advertising/customer-management-service/searchaccounts?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "That is a cursor of listAccounts. A rule of this package, no shape of Microsoft's.",
+  "ctx": {
+    "accountId": "9000000201",
+    "managerId": null
+  },
+  "input": {
+    "cursor": "9000000901:0",
+    "marker": "AB12CD34EF56"
+  },
+  "code": "bad_cursor",
+  "field": "cursor"
+}

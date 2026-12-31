@@ -1,0 +1,40 @@
+{
+  "operation": "listAccounts",
+  "page": "https://learn.microsoft.com/en-us/advertising/customer-management-service/adapifaultdetail?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+  "input": {
+    "cursor": null
+  },
+  "response": {
+    "status": 500,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "TrackingId": "00000000-0000-4000-8000-000000000001",
+      "Type": "AdApiFaultDetail",
+      "Errors": [
+        {
+          "Code": 109,
+          "Detail": null,
+          "ErrorCode": "AuthenticationTokenExpired",
+          "Message": "Authentication token expired. Please renew it or obtain a new token."
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "auth",
+      "code": "109",
+      "message": "Authentication token expired. Please renew it or obtain a new token.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

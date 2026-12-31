@@ -1,0 +1,1 @@
+things/ask.ts no longer asks a model

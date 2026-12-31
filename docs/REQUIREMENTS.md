@@ -41,9 +41,9 @@ Terms used below: a **tenant** is a client company using the platform. A **templ
 - One multi-tenant deployment. No separate deployment per client.
 - Three ways to reach it, all working at the same time, per tenant:
   1. **Shared address**, `app.<domain>`. The tenant is resolved after login from the user's membership. A user who belongs to several tenants sees a picker.
-  2. **Subdomain**, `acme.vanyreapp.com`. The tenant is resolved from the hostname before login, so the login page can be branded. Tenant subdomains live on their own domain name, separate from the platform's own (D6), so that browsers treat a tenant's address and the platform's sign-in and staff addresses as unrelated sites.
+  2. **Subdomain**, `acme.vanyre.app`. The tenant is resolved from the hostname before login, so the login page can be branded. Tenant subdomains live on their own domain name, separate from the platform's own (D6), so that browsers treat a tenant's address and the platform's sign-in and staff addresses as unrelated sites.
   3. **Custom domain**, `erp.acme.com`. The client points DNS at the platform. Premium option. Sometimes set up by the tenant in self-service, sometimes by staff.
-- Domain names (D5, D6): **`vanyretechnologies.com`** is the main domain, for the platform's own addresses (the website, the shared address `app.`, the staff console `admin.`); **`vanyreapp.com`** holds every tenant subdomain. Two more names are bought now and used when the work that needs them is built: one for fallback email (sent for tenants whose own email domain is not connected yet) and one for downloads of uploaded files. The main and tenant names appear in every tenant's DNS records and links, so they never change.
+- Domain names (D5, D6): **`vanyre.ai`** is the main domain, for the platform's own addresses (the website, the shared address `app.`, the staff console `admin.`); **`vanyre.app`** holds every tenant subdomain. Two more names are bought now and used when the work that needs them is built: one for fallback email (sent for tenants whose own email domain is not connected yet) and one for downloads of uploaded files. The main and tenant names appear in every tenant's DNS records and links, so they never change.
 - White-labelling (C7): the app, the sign-in page on the tenant's own address (logo and colours), emails (once the tenant's own sending domain is verified) and the welcome page carry the tenant's brand. A small platform name stays on screens where people type credentials, so users can tell a real sign-in page from a fake one, and on the fallback email sender. Passkey prompts always show the platform's domain; that cannot be avoided.
 - A session does not need to carry across hosts. Logging in again after changing host is acceptable.
 - Data: one shared database with `tenant_id` is the default. A dedicated database must be possible for tenants that require it.
@@ -75,6 +75,20 @@ Terms used below: a **tenant** is a client company using the platform. A **templ
 - A user can hold several roles; what they see is the combination of their roles.
 - Roles are never hard-coded (section 6). Customizing a role's app uses the same builder, draft, preview, publish and rollback as any other configuration (section 5).
 - On top of the role's app, every user arranges their own (section 21).
+
+### 4.2 Blocks first (added 25 December 2026)
+
+The owner's words, after an audit of what was built: "building everything with highly customizable building blocks so new features don't have to be coded but using a same reusable block everywhere it is needed and customize them through settings". Order 935 of the board; the audit's figures are in `docs/design/part-60.md`.
+
+- **The build's own screens follow the same road as a tenant's admin.** A module's lists, forms, record pages and settings pages are configured pages made of the general blocks. They are not code written for one screen.
+- **The order, before a screen or a part of one is coded:**
+  1. an existing block with its settings, placed on a configured page;
+  2. the existing block with one more setting, added to the block itself so that every screen can use it;
+  3. a new block, only where 1 and 2 cannot do it, and then a general one: named for what it does and never for its module (`lines`, not `invoicing.lines`), with settings for everything that differs between its uses (the record type or source, the columns, the totals, the actions), and offered in the builder;
+  4. a hand-coded page, only for what cannot be a block (the builder itself, signing in, the editors of workflows, formulas and translations, and the like), with its reason written down.
+- **A module's settings are values of the settings registry**, shown by the one block that draws their form. No module gets its own settings table or its own settings form for values the registry can hold.
+- **A module's own data and operations reach the blocks by name.** A module registers the views of its data and the operations a person may run; a page chooses among them in its configuration. Configuration never names a procedure and never carries code.
+- **The screens coded by hand although blocks could make them are counted, and that number may only go down.** A screen that cannot be a block is listed with its reason. The screens coded before this rule are converted (part 60). Nothing that works is dropped: a converted screen keeps its address and does what it did.
 
 ## 5. Versions and rollout
 
@@ -218,7 +232,7 @@ Asked and answered by the owner on 21 December 2026, in the conversation "SMB ad
 - **Record.** Every change the automation makes is recorded with its reason and the figures behind it, and can be undone.
 - **AI.** The AI writes plans and ad texts. Budgets and bids are moved by arithmetic rules over measured figures, never by the AI's judgement alone. Every ad text is checked against the platform's length limits and advertising rules before it is sent. Advertising for housing, jobs and credit, which the platforms restrict by law, is declared as such and never targeted in ways those rules forbid.
 - **Only the front door.** The automation uses the platforms' official programming interfaces with the access each platform grants, and follows their terms for companies that advertise on behalf of others (each tenant is told what was spent with the platform and what the fee was, and can get its account's figures). It does not drive the platforms' websites and does not evade ad review. Where a platform grants no access for a function, the automation does not offer it and says so.
-- **No screens yet** (the owner's rule of 9 December 2026): the automation, its API procedures and its background work are built and tested; the tenant's two or three screens and the staff screens wait for the owner's mockups.
+- **Screens** (changed 25 December 2026 to follow section 23; the rule of 9 December 2026, no screens before the mock-ups, ended on 22 and 23 December): the tenant's screens and the staff screens are built now, in the design of the mock-ups, by tracks of their own (TADU1 to TADU5); the automation, its API procedures and its background work are built and tested by the server tracks.
 - **Who has it.** Its feature keys start off. Staff put the module into plans and templates, like any other feature (section 1).
 - **Measures** (each with its target):
   - Spending limits: with generated histories of changes, retries, crashes in the middle of a change, month ends, time zones, currencies and failed charges, 0 times a limit is exceeded and 0 times spending goes past the money received.
@@ -304,7 +318,7 @@ The owner: "An ordinary user can change their own app to display information in 
 ## 23. Screens (9 December, 22 and 23 December 2026)
 
 - **Screens are built now** (owner, 22 December 2026: "use the mockups as reference for the design, and you can build the screens"; asked whether that covers every screen postponed since 9 December: "B"; 23 December 2026: "just confirm all the screens even the ones I didn't see and tell the coordinator it is ok to build the screens now"). This ends the rule of 9 December 2026 that no new screen is built before a mock-up. Every screen that was put off (`autobuild/UI_DEFERRED.md`, part 59) and every screen of a new part is built with its feature.
-- **The design is his mock-ups**: `autobuild/designs/vanyre/` (shell, navigation, blocks, list, detail, form, sign-in, colours, type). A screen with no matching mock-up is built from the same parts and tokens; nothing new is invented for one screen.
+- **The design is his mock-ups**: `autobuild/designs/vanyre/` (shell, navigation, blocks, list, detail, form, sign-in, colours, type). A screen with no matching mock-up is built from the same parts and tokens; nothing new is invented for one screen. What a screen is made of is section 4.2: existing blocks with their settings first.
 - **He is shown, not asked** ("make sure you ask me questions or explain from time to time how things will be so I can correct"): pictures of the screens that were built are put on a page for him from time to time; nothing waits for his answer, and what he corrects is changed.
 - **Settled as defaults** from the first seven screens he was shown (`https://claude.ai/artifact/EjyEpMS6K9nfapzbAcXVag`); he confirmed them without choosing between the alternatives:
   - After sign-in a user lands on a Today page made of blocks, with the Ask button on it as on every screen; the Assistant item of the menu opens the assistant as a conversation. The home page stays a setting of the role's app (section 4.1) and of the user (section 21).

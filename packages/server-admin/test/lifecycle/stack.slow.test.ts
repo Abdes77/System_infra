@@ -19,7 +19,9 @@
 // A slow test: it runs only with ERP_SLOW_TESTS=1. The time of the ticks is the real one plus an
 // offset the test moves forward (days, never slept). It starts at the real time, not in a year of
 // its own: which months are old is compared with the parts the owner run makes from the database's
-// time, and no other file reads the scratch database. The one seam in the staff API's way: the
+// time, and no other file reads the scratch database. The owner run gets the moved time as well: in
+// the last days of a month the moved ticks copy the next month too, which the real time would refuse
+// (`too_recent`). The one seam in the staff API's way: the
 // deletion and the export get INLINE_MS in the request instead of 8 seconds.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, rmSync } from 'node:fs';
@@ -62,8 +64,10 @@ import {
   operationRow,
   registered,
   retainedLines,
+  setAutoDelete,
   stubStores,
   unique,
+  useFakeInbox,
 } from './delete-support.ts';
 import { checkTables, exportedCounts, readArchive } from './export-support.ts';
 
@@ -75,6 +79,8 @@ vi.mock('../../src/lifecycle/tick.ts', async (original) => {
     real.runOperationInline(id, Math.min(budgetMs, INLINE_MS), options);
   return { ...real, runOperationInline };
 });
+
+useFakeInbox();
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -142,7 +148,8 @@ describe.each([
       const summary = await runLifecycleTick({
         budgetMs: Math.min(options.budgetMs, tickMs),
         now,
-        seams: { cursorPrefix: prefix },
+        // The database's time moves with the test's.
+        seams: { cursorPrefix: prefix, databaseNow: async () => clock() },
       });
       runs.push({ by, hour: hourOf(now), summary });
       return summary;
@@ -278,6 +285,7 @@ describe.each([
        on conflict (tenant_id) do update set billing_user_id = excluded.billing_user_id`,
       [c.tenantId, billingUser],
     );
+    await setAutoDelete(c.tenantId);
     const inOldMonth = new Date(old.getTime() + 9 * DAY);
     for (const [t, rows] of [
       [a, 7],
@@ -423,7 +431,7 @@ describe.each([
     expect(wait).toBeGreaterThanOrEqual(30 * DAY);
     expect(wait).toBeLessThan(30 * DAY + HOUR);
 
-    expect(await finishArchiveRuns({ env: db.env })).toEqual([
+    expect(await finishArchiveRuns({ env: db.env, now: clock() })).toEqual([
       { databaseId: 'main', part, outcome: 'waits', for: 'deletion' },
     ]);
 
@@ -475,11 +483,31 @@ describe.each([
   }, 120_000);
 
   it('drops the old month with finishArchiveRuns once C is gone', async () => {
-    expect(await finishArchiveRuns({ env: db.env })).toEqual([
-      { databaseId: 'main', part, outcome: 'dropped', rows: 7 },
-    ]);
+    // The month after the old one holds no row; the moved time makes it due when 13 months have
+    // passed since its end.
+    const [y, m] = month.split('-').map(Number) as [number, number];
+    const next = new Date(Date.UTC(y, m, 1));
+    const nextPart = `tenant_time.audit_log_v2_y${next.toISOString().slice(0, 7).replace('-', 'm')}`;
+    const nextDue = Date.UTC(y, m + 1 + 13, 1) < clock().getTime();
+    const due = nextDue ? [part, nextPart] : [part];
+    const copied = async () =>
+      (
+        await sql<{ part: string }>(
+          `select part from platform.archive_runs where state = 'copied' order by part`,
+        )
+      ).map((x) => x.part);
+    await until(`the copy of ${due.join(', ')}`, async () => (await copied()).length >= due.length);
+    expect(await copied()).toEqual(due);
+    expect(await finishArchiveRuns({ env: db.env, now: clock() })).toEqual(
+      due.map((x) => ({
+        databaseId: 'main',
+        part: x,
+        outcome: 'dropped',
+        rows: x === part ? 7 : 0,
+      })),
+    );
     expect(await runRow()).toMatchObject({ state: 'done', error_code: null });
-    expect(db.psql(`select to_regclass('${part}') is null`)).toBe('t');
+    for (const x of due) expect(db.psql(`select to_regclass('${x}') is null`)).toBe('t');
     // Staff read the month from its file: the rows the database held.
     const { items } = await call<{ items: { id: string; source: string; rows: number }[] }>(
       'lifecycle.archives',
@@ -538,7 +566,13 @@ describe.each([
     const retained = await sql<{ key: string }>(
       'select object_key as key from platform.retained_archives where removed_at is null order by 1',
     );
-    expect(filesUnder(stores.opsDir)).toEqual(retained.map((r) => r.key).sort());
+    // Beside them only the entry of each deletion on the list outside the databases.
+    const entries = await sql<{ key: string }>(
+      `select 'deletions/' || tenant_id || '/' || operation_id || '.json.gz' as key
+         from platform.deletion_certificates`,
+    );
+    expect(entries).toHaveLength(2);
+    expect(filesUnder(stores.opsDir)).toEqual([...entries, ...retained].map((r) => r.key).sort());
     const keys = retained.map((r) => r.key);
     // B may have been deleted before the copy reached it; its deletion kept the month as well.
     for (const t of [a, c]) {

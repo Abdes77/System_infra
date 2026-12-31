@@ -33,6 +33,7 @@ import { config as configProcedures } from '../../src/procedures/config.ts';
 import { csvProcedures, parseCsv } from '../../src/procedures/csv.ts';
 import { records as recordProcedures } from '../../src/procedures/records.ts';
 import { searchProcedures } from '../../src/procedures/search.ts';
+import { withoutChance } from '../without-ids.ts';
 
 const STORAGES = ['json', 'table'] as const;
 type Storage = (typeof STORAGES)[number];
@@ -214,7 +215,9 @@ describe.each(STORAGES)('number patterns over hidden fields on %s storage', (sto
     for (const r of rows) {
       for (const id of c.gone()) expect(Object.hasOwn(r?.values ?? {}, id), id).toBe(false);
     }
-    expect(JSON.stringify(rows)).not.toContain(numberField === f.byIssued ? '2019' : BY_REGION);
+    expect(withoutChance(JSON.stringify(rows))).not.toContain(
+      numberField === f.byIssued ? '2019' : BY_REGION,
+    );
     // A filter on the number is refused like one on an unknown field.
     const refused = await person
       .call(recordProcedures.list, {
@@ -245,7 +248,7 @@ describe.each(STORAGES)('number patterns over hidden fields on %s storage', (sto
       expect(header).not.toContain(keyOf(hiddenField as string));
       expect(header).not.toContain(keyOf(numberField as string));
       expect(lines.find((l) => l[0] === recordId)?.[header.indexOf('np_title')]).toBe('first');
-      expect(csv).not.toContain(numberField === f.byIssued ? '2019' : BY_REGION);
+      expect(withoutChance(csv)).not.toContain(numberField === f.byIssued ? '2019' : BY_REGION);
     },
   );
 

@@ -1,0 +1,42 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/account_budget",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A budget without a limit: `INFINITE` stands in the other member of the pair, and `limitMinor` is null. Spent is the amount served.",
+  "context": {},
+  "input": {},
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00293"
+  },
+  "body": {
+    "results": [
+      {
+        "accountBudget": {
+          "resourceName": "customers/1234567890/accountBudgets/999",
+          "id": "999",
+          "status": "APPROVED",
+          "billingSetup": "customers/1234567890/billingSetups/555",
+          "approvedStartDateTime": "2026-12-01 00:00:00",
+          "proposedStartDateTime": "2026-12-01 00:00:00",
+          "approvedEndTimeType": "FOREVER",
+          "amountServedMicros": "100000000",
+          "approvedSpendingLimitType": "INFINITE",
+          "adjustedSpendingLimitType": "INFINITE"
+        }
+      }
+    ],
+    "fieldMask": "accountBudget.id,accountBudget.status,accountBudget.billingSetup,accountBudget.approvedStartDateTime,accountBudget.proposedStartDateTime,accountBudget.approvedEndDateTime,accountBudget.approvedEndTimeType,accountBudget.approvedSpendingLimitMicros,accountBudget.approvedSpendingLimitType,accountBudget.adjustedSpendingLimitMicros,accountBudget.adjustedSpendingLimitType,accountBudget.amountServedMicros,accountBudget.pendingProposal.accountBudgetProposal"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "accountBudgetId": "999",
+      "billingSetupId": "555",
+      "limitMinor": null,
+      "spentMinor": 10000,
+      "pending": false
+    }
+  }
+}

@@ -3,6 +3,7 @@
 // needed, the limit of 20, and that no name or line reaches an audit row or an event.
 import { readFileSync } from 'node:fs';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ObjectStore } from '../../src/adapters/object-store.ts';
 import {
@@ -33,6 +34,14 @@ import {
   upload,
   written,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterAll(removeSupportStaff);
 

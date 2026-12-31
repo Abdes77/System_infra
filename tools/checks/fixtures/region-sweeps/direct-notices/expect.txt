@@ -1,0 +1,1 @@
+packages/server/src/notices.ts:3: billing_notices_claim reaches the tenants of every region (use billing_notices_claim_region with appRegion(); a loop over tenants uses sweepLocalTenants of @erp/db)

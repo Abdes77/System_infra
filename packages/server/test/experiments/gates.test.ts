@@ -1,5 +1,6 @@
 // The two gates, and who moves a test.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { byOfActor } from '../../src/experiments/by.ts';
 import {
   type GateTest,
@@ -8,6 +9,14 @@ import {
   startGate,
 } from '../../src/experiments/gates.ts';
 import { standIns, useStandInKinds } from './stand-in-kinds.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const test = (kind: string): GateTest => ({
   id: 'id',

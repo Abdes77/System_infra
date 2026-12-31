@@ -38,7 +38,15 @@ export interface ProviderMessage {
   headers: Record<string, string>;
   idempotencyKey: string;
   tags: Record<string, string>;
+  /** Ends the call; whether the provider has the mail is then unknown. The fake never waits. */
+  signal?: AbortSignal | undefined;
 }
+
+/**
+ * What the provider said of an idempotency key it already holds: it was used with another
+ * payload (that message is out), or a call with it is under way (nobody knows yet).
+ */
+export type EmailKeyConflict = 'other_payload' | 'in_flight';
 
 export type ProviderDomainStatus = 'pending' | 'verified' | 'failed';
 export type ProviderEventStatus = 'sent' | 'delayed' | 'delivered' | 'bounced' | 'complained';
@@ -71,6 +79,8 @@ export class EmailProviderError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** Of a 409 only, and only when the provider named the conflict. */
+    readonly keyConflict?: EmailKeyConflict | undefined,
   ) {
     super(message);
     this.name = 'EmailProviderError';
@@ -81,6 +91,13 @@ export class EmailProviderError extends Error {
 export function emailRegion(): string {
   return process.env.EMAIL_REGION?.trim() || 'eu-west-1';
 }
+
+/**
+ * Whether an email can leave this process: a Resend key or a fake inbox that was asked for. Without
+ * either, `emailProvider()` still answers "sent" while the mail only lands in a local folder.
+ */
+export const canSendEmail = (): boolean =>
+  Boolean(process.env.RESEND_API_KEY || process.env.FAKE_INBOX_DIR);
 
 /** Resend when RESEND_API_KEY is set, else the fake. */
 export function emailProvider(): EmailProvider {
@@ -161,6 +178,9 @@ export interface ResendProviderOptions {
 const RESEND_URL = 'https://api.resend.com';
 const LIST_PAGE_SIZE = 100;
 const MAX_LIST_PAGES = 1000;
+/** What is read of a 409's body at most, and for how long: a longer or slower one names nothing. */
+const CONFLICT_BODY_BYTES = 4096;
+const CONFLICT_BODY_MS = 2000;
 
 /** Resend's domain status in the three the platform keeps. */
 function domainStatus(status: unknown): ProviderDomainStatus {
@@ -200,6 +220,36 @@ function domainRecords(records: unknown, domain: string | undefined): ProviderDo
   return out;
 }
 
+/** The conflict the body of a 409 names, by its member `name`; nothing else of it is kept. */
+async function keyConflictOf(response: Response): Promise<EmailKeyConflict | undefined> {
+  const reader = response.body?.getReader();
+  if (!reader) return undefined;
+  // A cancelled reader answers `done`, so a body that never ends holds no caller up.
+  const timer = setTimeout(() => void reader.cancel().catch(() => {}), CONFLICT_BODY_MS);
+  try {
+    const chunks: Uint8Array[] = [];
+    let bytes = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > CONFLICT_BODY_BYTES) return undefined;
+      chunks.push(value);
+    }
+    const name = (JSON.parse(Buffer.concat(chunks).toString('utf8')) as { name?: unknown } | null)
+      ?.name;
+    if (name === 'invalid_idempotent_request') return 'other_payload';
+    if (name === 'concurrent_idempotent_requests') return 'in_flight';
+    return undefined;
+  } catch {
+    // Cut off, or not JSON.
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+    await reader.cancel().catch(() => {});
+  }
+}
+
 /** The Resend driver. Every non-ok answer throws `EmailProviderError` with the status. */
 export function resendEmailProvider(options: ResendProviderOptions): EmailProvider {
   const base = (options.baseUrl ?? RESEND_URL).replace(/\/+$/, '');
@@ -207,7 +257,12 @@ export function resendEmailProvider(options: ResendProviderOptions): EmailProvid
   async function call(
     method: 'GET' | 'POST' | 'DELETE',
     path: string,
-    init: { body?: unknown; headers?: Record<string, string>; allow404?: boolean } = {},
+    init: {
+      body?: unknown;
+      headers?: Record<string, string>;
+      allow404?: boolean;
+      signal?: AbortSignal | undefined;
+    } = {},
   ): Promise<Record<string, unknown> | null> {
     const doFetch = options.fetch ?? globalThis.fetch;
     const response = await doFetch(`${base}${path}`, {
@@ -218,15 +273,23 @@ export function resendEmailProvider(options: ResendProviderOptions): EmailProvid
         ...init.headers,
       },
       ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+      ...(init.signal ? { signal: init.signal } : {}),
     });
     if (init.allow404 && response.status === 404) {
       await response.body?.cancel().catch(() => {});
       return null;
     }
     if (!response.ok) {
-      await response.body?.cancel().catch(() => {});
-      throw new EmailProviderError(`email: Resend answered ${response.status}`, response.status);
+      let keyConflict: EmailKeyConflict | undefined;
+      if (response.status === 409) keyConflict = await keyConflictOf(response);
+      else await response.body?.cancel().catch(() => {});
+      throw new EmailProviderError(
+        `email: Resend answered ${response.status}`,
+        response.status,
+        keyConflict,
+      );
     }
+    // The request was accepted: a body that is cut off (an abort included) only loses its members.
     const json = (await response.json().catch(() => null)) as unknown;
     return json && typeof json === 'object' ? (json as Record<string, unknown>) : {};
   }
@@ -262,6 +325,7 @@ export function resendEmailProvider(options: ResendProviderOptions): EmailProvid
       const answer = await call('POST', '/emails', {
         body,
         headers: m.idempotencyKey ? { 'Idempotency-Key': m.idempotencyKey } : {},
+        signal: m.signal,
       });
       const id = answer?.id;
       return { providerId: typeof id === 'string' && id !== '' ? id : null };
@@ -388,6 +452,17 @@ async function pruneKeys(dir: string): Promise<void> {
 /** The inbox file name of a stored message: the `Date.now()` it was sent at, then its id. */
 const messageName = (id: string, sentAt: string): string => `${Date.parse(sentAt)}-${id}.json`;
 
+let lastSend = 0;
+/**
+ * Now, or the millisecond after the last message of this process when that was sent in this one: the
+ * inbox is read in the order of these times. A clock that a test moved further back is taken as it is.
+ */
+function momentOfSend(): number {
+  const now = Date.now();
+  lastSend = now <= lastSend && lastSend - now < 100 ? lastSend + 1 : now;
+  return lastSend;
+}
+
 /** Puts `file` (a whole message) into the inbox under `name`; one that is there already stays. */
 async function place(file: string, dir: string, name: string): Promise<void> {
   try {
@@ -447,7 +522,7 @@ export function fakeEmailProvider(options: FakeProviderOptions = {}): EmailProvi
         subject: m.subject,
         html: m.html,
         text: m.text,
-        sentAt: new Date().toISOString(),
+        sentAt: new Date(momentOfSend()).toISOString(),
         from: m.from,
         replyTo: m.replyTo ?? null,
         attachments: (m.attachments ?? []).map((a) => a.filename),
