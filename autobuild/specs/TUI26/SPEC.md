@@ -272,7 +272,7 @@ Who reads it: TWS1's gate, only where the stage is `shut` and the choice `keep`:
 
 **D14. Prepaid advertising money (track TADY) of an ended workspace** (chain session, 30 December 2026). TADY ends collection and pays back after 7 days only in a workspace whose
 status is `closed`; ours stays `active` for 90 days. In our merge of main after TADY landed, two places of `packages/server/src/advertising/funds/` change and nothing else of it: `runCloseout`
-(`job.ts`), before it asks for the feature, and `endAfterClosing` (`closing.ts`) take `gone_at` not null for "closed". `gone_at` alone: a workspace with an open debt, cancelled or not, stays
+(`job.ts`), before it asks for the feature, and `endAfterClosing` (`closing.ts`) take `gone_at` not null for "closed". A workspace of status `closed` is still told by `tenant_runtime`, asked first as TADY does, and only an `active` one is asked for `gone_at`, because one closed without a date has none and `workspace_end` raises for one that has no row. `gone_at` alone: a workspace with an open debt, cancelled or not, stays
 as TADY built it; the owner is asked about that one. Tests: cancelled with unspent money, back 7 days after the end; the same without the key in the plan; shut for a debt, as TADY built it; bought again
 within the 90 days, a refund under way goes on and none is paid twice; the deletion waits while money is open. The deletion (D8) keeps TADY's settling in `check` and before the line for a workspace that is only shut,
 and what holds it for that money takes the closing back as the other holds do (D8.6). The money review of this track reads these files too.

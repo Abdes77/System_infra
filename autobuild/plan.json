@@ -1293,6 +1293,10 @@
      "timeout_s": 600
     },
     {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/lifecycle/advertising.test.ts packages/server-admin/test/lifecycle/refunds.test.ts packages/server-admin/test/revenue/deletion.test.ts",
+     "timeout_s": 600
+    },
+    {
      "cmd": "node tools/verify.mjs --only typecheck",
      "timeout_s": 600
     },
@@ -1305,7 +1309,7 @@
      "timeout_s": 900
     },
     "f=autobuild/reports/TUI26S04a.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
-    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S03: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S03: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; r=$(git log -1 --format=%H -E --grep='^TUI26S03r?: review$'); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no 'its head lacks the review of the step'"
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S03: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S03: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; for s in 'TUI26S03r?' TUI26S03a; do r=$(git log -1 --format=%H -E --grep=\"^$s: review\\$\"); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no \"its head lacks the review of $s\"; done"
    ],
    "review": {
     "model": "opus",
@@ -1332,6 +1336,7 @@
     "packages/blocks/test/contract",
     "packages/config/src/features.ts",
     "packages/config/test/contract",
+    "packages/db/migrations",
     "packages/db/migrations/platform/0641_billing_state.sql",
     "packages/db/migrations/platform/0642_billing_offers.sql",
     "packages/db/migrations/platform/0644_billing_notices.sql",
@@ -1408,7 +1413,7 @@
      "timeout_s": 900
     },
     "f=autobuild/reports/TUI26S05.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
-    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S03: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S03: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; r=$(git log -1 --format=%H -E --grep='^TUI26S03r?: review$'); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no 'its head lacks the review of the step'"
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S03: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S03: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; for s in 'TUI26S03r?' TUI26S03a; do r=$(git log -1 --format=%H -E --grep=\"^$s: review\\$\"); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no \"its head lacks the review of $s\"; done"
    ],
    "review": {
     "model": "opus",
@@ -1500,7 +1505,7 @@
      "timeout_s": 900
     },
     "f=autobuild/reports/TUI26S06.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
-    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S03: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S03: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; r=$(git log -1 --format=%H -E --grep='^TUI26S03r?: review$'); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no 'its head lacks the review of the step'"
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S03: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S03: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; for s in 'TUI26S03r?' TUI26S03a; do r=$(git log -1 --format=%H -E --grep=\"^$s: review\\$\"); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no \"its head lacks the review of $s\"; done"
    ],
    "review": {
     "model": "opus",
@@ -1587,7 +1592,7 @@
      "timeout_s": 900
     },
     "f=autobuild/reports/TUI26S04c.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
-    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S03: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S03: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; r=$(git log -1 --format=%H -E --grep='^TUI26S03r?: review$'); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no 'its head lacks the review of the step'"
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S03: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S03: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; for s in 'TUI26S03r?' TUI26S03a; do r=$(git log -1 --format=%H -E --grep=\"^$s: review\\$\"); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no \"its head lacks the review of $s\"; done"
    ],
    "review": {
     "model": "opus",
@@ -1638,6 +1643,46 @@
     "packages/records/test/contract",
     "packages/server-admin/src",
     "packages/server-admin/test/contract",
+    "packages/server/src/advertising/funds-port.ts",
+    "packages/server/src/advertising/funds/agreement.ts",
+    "packages/server/src/advertising/funds/alarm.ts",
+    "packages/server/src/advertising/funds/alarmed.ts",
+    "packages/server/src/advertising/funds/amounts.ts",
+    "packages/server/src/advertising/funds/attempt.ts",
+    "packages/server/src/advertising/funds/book.ts",
+    "packages/server/src/advertising/funds/charges.ts",
+    "packages/server/src/advertising/funds/coverage.ts",
+    "packages/server/src/advertising/funds/currencies.ts",
+    "packages/server/src/advertising/funds/customer.ts",
+    "packages/server/src/advertising/funds/deletion.ts",
+    "packages/server/src/advertising/funds/deps.ts",
+    "packages/server/src/advertising/funds/dispute.ts",
+    "packages/server/src/advertising/funds/events.ts",
+    "packages/server/src/advertising/funds/failure.ts",
+    "packages/server/src/advertising/funds/fee.ts",
+    "packages/server/src/advertising/funds/index.ts",
+    "packages/server/src/advertising/funds/invoice.ts",
+    "packages/server/src/advertising/funds/key-off.ts",
+    "packages/server/src/advertising/funds/ledger.ts",
+    "packages/server/src/advertising/funds/locales",
+    "packages/server/src/advertising/funds/loss.ts",
+    "packages/server/src/advertising/funds/port.ts",
+    "packages/server/src/advertising/funds/refund-rows.ts",
+    "packages/server/src/advertising/funds/refund.ts",
+    "packages/server/src/advertising/funds/renewal.ts",
+    "packages/server/src/advertising/funds/set-budget.ts",
+    "packages/server/src/advertising/funds/share.ts",
+    "packages/server/src/advertising/funds/spend.ts",
+    "packages/server/src/advertising/funds/staff.ts",
+    "packages/server/src/advertising/funds/stop.ts",
+    "packages/server/src/advertising/funds/sync.ts",
+    "packages/server/src/advertising/funds/tell-staff.ts",
+    "packages/server/src/advertising/funds/tell.ts",
+    "packages/server/src/advertising/funds/text.ts",
+    "packages/server/src/advertising/funds/types.ts",
+    "packages/server/src/advertising/platforms",
+    "packages/server/src/advertising/share-port.ts",
+    "packages/server/src/advertising/transport",
     "packages/server/src/billing",
     "packages/server/src/emails",
     "packages/server/src/jobs",
@@ -1705,6 +1750,14 @@
      "timeout_s": 1200
     },
     {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/lifecycle/advertising.test.ts packages/server-admin/test/export-delete/delete-advertising.test.ts packages/server-admin/test/export-delete/delete-cancels.test.ts",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/revenue/deletion.test.ts packages/server-admin/test/payments-cancel.test.ts packages/server/test/billing/procedures.test.ts",
+     "timeout_s": 600
+    },
+    {
      "cmd": "node tools/verify.mjs --only typecheck",
      "timeout_s": 600
     },
@@ -1717,7 +1770,7 @@
      "timeout_s": 900
     },
     "f=autobuild/reports/TUI26S04b.md; for l in '^Verify: ' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
-    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S03: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S03: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; r=$(git log -1 --format=%H -E --grep='^TUI26S03r?: review$'); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no 'its head lacks the review of the step'"
+    "l=autobuild/reports/TUI26-whole-runs.md; no() { echo \"whole run of TUI26S03: $1 (autobuild/handoff/TUI26/WHOLE_RUNS.md; the track session writes the line)\"; exit 1; }; sha=$(grep -E '^TUI26S03: GitHub run [0-9]+, every job green at [0-9a-f]{40}$' $l 2>/dev/null | tail -1 | grep -oE '[0-9a-f]{40}$'); [ -n \"$sha\" ] || no 'no line'; git merge-base --is-ancestor $sha HEAD || no 'its head is not in this branch'; for s in 'TUI26S03r?' TUI26S03a; do r=$(git log -1 --format=%H -E --grep=\"^$s: review\\$\"); [ -n \"$r\" ] && git merge-base --is-ancestor $r $sha || no \"its head lacks the review of $s\"; done"
    ],
    "review": {
     "model": "opus",
@@ -1745,6 +1798,7 @@
     "packages/blocks/test/contract",
     "packages/config/src/features.ts",
     "packages/config/test/contract",
+    "packages/db/migrations",
     "packages/db/migrations/platform/0641_billing_state.sql",
     "packages/db/migrations/platform/0642_billing_offers.sql",
     "packages/db/migrations/platform/0644_billing_notices.sql",
@@ -1765,6 +1819,7 @@
     "packages/permissions/test/contract",
     "packages/records/test/contract",
     "packages/server-admin/test/contract",
+    "packages/server/src/advertising",
     "packages/server/src/billing/events.ts",
     "packages/server/test/billing/clock-model.test.ts",
     "packages/server/test/contract",
