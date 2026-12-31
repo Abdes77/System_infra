@@ -1712,11 +1712,14 @@
         "Q30.63"
       ],
       "checks": [
+        "for i in TS6DS14a TS6DS14; do [ \"$(head -n 1 autobuild/reports/$i.md 2>/dev/null)\" = 'STATUS: DONE' ] || { echo \"autobuild/reports/$i.md is missing or does not begin with STATUS: DONE\"; exit 1; }; done",
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS14.md || { echo 'autobuild/reports/TS6DS14.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
         "f=autobuild/reports/TS6DS14.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
         "node tools/checks/frozen.mjs",
         "node tools/checks/frozen.mjs --reviewed",
-        "git diff --quiet $(git log -1 --format=%H --grep '^TS6DS13c: ') -- packages/db/src/copy || node -e \"const k=require('./autobuild/kpi.json');const base=Number(require('child_process').execSync(process.argv[1]).toString())*1000;const bad=['KDB5','KDB6','KDB7'].filter((i)=>{const d=/^([0-9,]+) records, measured ([0-9TZ:.-]+)/.exec(k[i]?.detail??'');return !d||k[i].pass!==true||Number(d[1].replaceAll(',',''))<1000000||Date.parse(d[2])<base});if(!base||bad.length){console.error('no passing full-size reading since the step began: '+bad.join(', '));process.exit(1)}\" \"git log -1 --format=%ct --grep '^TS6DS13c: '\"",
+        "h=$(git log -1 --format=%H --grep '^TS6DS13c: 13b built'); [ -n \"$h\" ] || { echo 'no commit \"TS6DS13c: 13b built\" in this clone (shallow? git fetch --unshallow origin)'; exit 1; }; { git diff --quiet \"$h\" -- packages/db/src/copy && [ -z \"$(git ls-files --others --exclude-standard -- packages/db/src/copy)\" ]; } || node -e \"const k=require('./autobuild/kpi.json');const base=Number(require('child_process').execSync(process.argv[1]).toString())*1000;const bad=['KDB5','KDB6','KDB7'].filter((i)=>{const d=/^([0-9,]+) records, measured ([0-9TZ:.-]+)/.exec(k[i]?.detail??'');return !d||k[i].pass!==true||Number(d[1].replaceAll(',',''))<1000000||Date.parse(d[2])<base});if(!base||bad.length){console.error('no passing full-size reading since the step began: '+bad.join(', '));process.exit(1)}\" \"git log -1 --format=%ct --grep '^TS6DS13c: 13b built'\"",
+        "node tools/checks/kpi-log.mjs KDB5 && node tools/checks/kpi-log.mjs KDB6 && node tools/checks/kpi-log.mjs KDB7",
+        "node -e \"const d=require('./autobuild/kpi.json').KDB7?.detail??'';if(!/other tenants inside the window: median [0-9.,]+ ms, slowest [0-9.,]+ ms of [0-9,]+ answers/.test(d)){console.error('KDB7 does not say how late the other tenants were answered inside the window');process.exit(1)}\"",
         {
           "cmd": "node tools/verify.mjs --only lint",
           "timeout_s": 900
@@ -1730,8 +1733,12 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/db/test/hosting tools/db/test/move.test.ts packages/jobs packages/server/test/hosting packages/server/test/isolation/hosting-move.test.ts packages/server-admin/test/moves.test.ts packages/server-admin/test/databases packages/server-admin/test/lifecycle/beside-move.test.ts packages/server-admin/test/experiments/tick.test.ts",
-          "timeout_s": 1500
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/db/test/hosting tools/db/test/move.test.ts tools/db/test/migrator-writers.test.ts tools/portal tools/config tools/money tools/kpi/test packages/server-admin/test/moves.test.ts packages/server-admin/test/databases packages/server-admin/test/tenant-access packages/server/test/regions",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/jobs packages/server/test/hosting packages/server/test/isolation/hosting-move.test.ts packages/server/test/share packages/server/test/auth packages/server/test/sso packages/server/test/scim packages/server/test/procedures/members packages/server/test/advertising/funds packages/server/test/automations packages/server/test/personal packages/server/test/connectors packages/server/test/webhooks packages/server/test/schedule packages/server/test/import-schedules packages/server/test/tenant-payments packages/server/test/jobs packages/server-admin/test/lifecycle/beside-move.test.ts packages/server-admin/test/lifecycle/archive.test.ts packages/server-admin/test/lifecycle/advertising.test.ts packages/server-admin/test/experiments/tick.test.ts",
+          "timeout_s": 1800
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",

@@ -4,7 +4,14 @@
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "016RdqYj7m955MHwJ6vxZmVa",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS6DS14",
+    "phase": "build",
+    "attempt": 1,
+    "base": "b63101ff0682d1c0955e2e271014a6d6f919f69a",
+    "issued": true,
+    "issued_at": "2026-12-31T19:30:10Z"
+  },
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -199,7 +206,7 @@
     },
     "TS6DS14": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS6DS15": {
       "status": "todo",
