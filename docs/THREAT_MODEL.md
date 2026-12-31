@@ -1828,8 +1828,8 @@ What remains:
 - **Invoices a customer keeps as ordinary records of a type of its own are deleted with the account**, although they
   must be kept for at least 7 years: the app does not recognise them. Only a person's check before a deletion prevents it (`docs/RUNBOOK.md`,
   "Automatic deletion of closed tenants, and how to hold it"; `docs/OPEN_QUESTIONS.md`, C11F-1).
-- **Copies of posted documents outlive a deletion that does not end.** One that is cancelled, fails before its line or
-  writes the documents a second time leaves whole copies, with the names of buyers, in the storage for retained files
+- **Copies of posted documents, and of the payments of invoices, outlive a deletion that does not end.** One that is
+  cancelled, fails before its line or writes them a second time leaves whole copies, with the names of buyers, in the storage for retained files
   until their years are over (up to 9 years after the posting), also when the account is reopened. They are registered,
   and only staff reach them.
 - **A bucket that is there, but is the wrong one, looks like one that lost every file.** The deletion then says that all
