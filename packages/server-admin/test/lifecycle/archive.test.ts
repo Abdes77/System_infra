@@ -84,7 +84,15 @@ vi.mock('@erp/db', async (original) => {
 const LABEL = `t11fa_${newId().replaceAll('-', '').slice(-10)}`;
 const PREFIX = `t11f_arch${newId().replaceAll('-', '').slice(-10)}`;
 const HOUR = 3_600_000;
-const NOW = new Date();
+/**
+ * Now, but in the last hours of a month the time those hours began: the cases go on to `later(…)`,
+ * and past the end of the month one more month of the log would be due.
+ */
+const NOW = (() => {
+  const now = new Date();
+  const monthEnds = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
+  return new Date(Math.min(now.getTime(), monthEnds - 12 * HOUR));
+})();
 const month = (k: number) => new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth() + k, 1));
 const NAME = month(-16).toISOString().slice(0, 7);
 

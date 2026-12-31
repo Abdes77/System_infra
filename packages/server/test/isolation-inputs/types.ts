@@ -140,8 +140,14 @@ export interface TenantIds {
   checklistTemplateVersion: number;
   /** A checklist of the owner on `recordId`, a draft; its title carries the sentinel. */
   checklistId: string;
+  /** Read again before every call: the `version` of `checklistId`. */
+  checklistVersion: number;
+  /** Read again before every call: the `version` of the answer to its one point, which has two. */
+  checklistAnswerVersion: number;
   /** A photo of `checklistId` that can be shown. */
   checklistPhotoId: string;
+  /** Another draft of the owner on `recordId`, answered by them alone; its answer names the tenant. */
+  checklistDraftId: string;
   /** A published configuration version; tenant B has versions tenant A does not have. */
   version: number;
   /** Read again before every call: the open draft's `rev`. */

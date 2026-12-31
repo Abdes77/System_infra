@@ -30,6 +30,7 @@ const REPLACED = [
   'checklist_answer_history',
   'checklist_answers',
   'checklist_photos',
+  'checklist_reopenings',
   'checklist_reports',
   'checklist_subjects',
   'checklist_template_versions',
@@ -106,6 +107,13 @@ async function checklist(
     added_by: newId(),
   });
   await put(q, 'checklist_subjects', { type_id: newId(), record_id: newId(), checklist_id: id });
+  await put(q, 'checklist_reopenings', {
+    id: newId(),
+    checklist_id: id,
+    checklist_version: version - 1,
+    reason: 'The tyres were measured again',
+    reopened_by: newId(),
+  });
   await put(q, 'checklist_reports', {
     id: newId(),
     checklist_id: id,
@@ -247,6 +255,7 @@ describe('a published version and a locked checklist', () => {
     }
     // The history keeps the numbers its answers had, and what was erased stays on record.
     expect(after.checklist_answer_history?.map((r) => r.answer_version).sort()).toEqual([2, 4]);
+    expect(after.checklist_reopenings?.map((r) => r.checklist_version).sort()).toEqual([2, 4]);
     expect(await rowsOf([KEPT])).toEqual(kept);
   });
 

@@ -29,8 +29,11 @@ export const LOCK_WRITERS = `select pg_advisory_xact_lock(hashtextextended('erp.
  * The tables of `versionedTables` whose rows the product deletes for good, and the audit action of
  * the change that does it. Its entry carries the row's last version as `detail.version`. A project of
  * the intake is deleted by a sweep, some time after the change named here, which ends its versions.
+ * A checklist goes with its answers in one change, whose entry names the greatest version of them all.
  */
 export const REMOVALS: Readonly<Record<string, string>> = {
+  checklist_answers: 'checklist.remove',
+  checklists: 'checklist.remove',
   import_schedules: 'import_schedule.remove',
   intake_projects: 'intake.project.remove',
   knowledge_playbook_overrides: 'knowledge.playbook.reset',

@@ -8,11 +8,11 @@
 // An id of another workspace is `NOT_FOUND`, a stale `expectedVersion` `CONFLICT` with the reason
 // `version`: the client reads the template again. No answer holds a person's id.
 //
-// `checklists.on`, `.get`, `.start`, `.save`, `.photoLinks` and `.setPhotoAside` go by the rights on
-// the records a checklist hangs on: whoever may read one of them reads the checklist, whoever may
-// change one changes it; to fill it in (`.save`) read is enough for whom it was given to. A record or
-// checklist one may not read is `NOT_FOUND`, as one that is not there; `FORBIDDEN` comes only to who
-// may read. `can` says what the caller may do; a client works out no right of its own.
+// Everything else (`checklists.on` to `.removeDraft`) goes by the rights on the records a checklist
+// hangs on: whoever may read one of them reads the checklist, whoever may change one changes it; to
+// fill it in (`.save`) read is enough for whom it was given to. A record or checklist one may not
+// read is `NOT_FOUND`, as one that is not there; `FORBIDDEN` comes only to who may read. `can`
+// says what the caller may do; a client works out no right of its own.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import { jsonObjectSchema, localizedTextSchema } from '../schemas/config.ts';
@@ -169,8 +169,9 @@ export const checklists = {
     ),
 
   /**
-   * One checklist; with `historyOf`, the key of a point, also the earlier answers of that point, the
-   * newest 100 (`unknown_item` for a key that is none).
+   * One checklist, and why it was opened again (`reopenings`, the newest 100, the newest first; `by` is
+   * a name, null for who is no member any more); with `historyOf`, the key of a point, also the
+   * earlier answers of that point, the newest 100 (`unknown_item` for a key that is none).
    */
   get: procedure({ ...member, effect: 'read' })
     .input(z.object({ id: z.string(), historyOf: z.string().optional() }))
@@ -183,6 +184,9 @@ export const checklists = {
         history: z
           .array(answerSchema.extend({ why: z.enum(['replaced', 'not_chosen', 'third']) }))
           .nullable(),
+        reopenings: z.array(
+          z.object({ reason: z.string(), by: z.string().nullable(), at: z.string() }),
+        ),
       }),
     ),
 
@@ -314,6 +318,61 @@ export const checklists = {
       }),
     )
     .output(z.object({ photoId: z.string(), setAside: z.string() })),
+
+  /**
+   * Decides between the two answers of a point: `take` is the one that stands from then on, the other
+   * is an earlier answer. For who may change the checklist, while it is a draft (`complete`,
+   * `locked`). `expectedVersion` is the version of the answer as it was shown: `CONFLICT` with the
+   * reason `version` when either of the two is another one by now, `no_second_answer` for a point
+   * without two. Answers the version of the checklist and of the answer, as `.save` does; a
+   * repeated command those of now.
+   */
+  choose: procedure({ ...member, effect: 'change' })
+    .input(
+      z.object({
+        commandId: z.string(),
+        id: z.string(),
+        itemKey: z.string(),
+        take: z.enum(['stored', 'rival']),
+        expectedVersion: z.number().int().min(1),
+      }),
+    )
+    .output(
+      z.object({
+        version: z.number().int(),
+        itemKey: z.string(),
+        answerVersion: z.number().int(),
+      }),
+    ),
+
+  /**
+   * Opens a complete checklist again, with a reason of 1 to 500 characters (`empty`, `too_long`,
+   * `characters`), which `.get` answers from then on: it is a draft then. For
+   * a person who may change it, never for an API key (`FORBIDDEN`). `expectedVersion` is the version
+   * of the checklist, a stale one is `CONFLICT` with the reason `version`. Refused with `locked`,
+   * `draft`, and `belongs_to_step` while what was finished with it is not opened itself. A repeated
+   * command answers the state of now.
+   */
+  reopen: procedure({ ...member, effect: 'change' })
+    .input(
+      z.object({
+        commandId: z.string(),
+        id: z.string(),
+        reason: z.string(),
+        expectedVersion: z.number().int().min(1),
+      }),
+    )
+    .output(z.object({ version: z.number().int(), complete: z.boolean() })),
+
+  /**
+   * Removes a draft with its answers and photos, for good. For who may change it, while everything on
+   * it is from themself (`not_only_yours`: an answer or photo of somebody else, of a link or of an
+   * API key, or somebody else's reason) and nothing that runs or is finished has it (`belongs_to_step`). `complete` and
+   * `locked` for one that is no draft.
+   */
+  removeDraft: procedure({ ...member, effect: 'change' })
+    .input(z.object({ commandId: z.string(), id: z.string() }))
+    .output(z.object({ id: z.string() })),
 
   templates: {
     /**

@@ -255,6 +255,13 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
     return shown;
   }
 
+  interface AnswerNow {
+    state: string | null;
+    value: string | null;
+    note: string | null;
+    by: string | null;
+    at: string;
+  }
   interface ChecklistNow {
     title: string;
     subjects: { typeId: string; id: string }[];
@@ -262,6 +269,7 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
       items: {
         key: string;
         label: Record<string, string>;
+        answer: (AnswerNow & { rival: AnswerNow | null }) | null;
         photos: { id: string; addedAt: string }[];
       }[];
     }[];
@@ -378,6 +386,33 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
       const point = byId(await pointsNow(), String(itemKey), 'key');
       const found = byId(point?.options ?? [], key, 'key');
       return found ? nameOf(text(found.label)) : null;
+    },
+    // What it says and who gave it when; the other one too, which will not stand any more.
+    checklistAnswer: async (take, { id, itemKey }) => {
+      const { sections, doc } = await checklistNow(id);
+      const key = String(itemKey);
+      const items = sections.flatMap((section) => section.items);
+      const stored = byId(items, key, 'key')?.answer ?? null;
+      const rival = stored?.rival ?? null;
+      if (stored === null || rival === null || !['stored', 'rival'].includes(take)) return null;
+      const points = doc.sections.flatMap((section) => section.items);
+      const options = byId(points, key, 'key')?.options ?? [];
+      const inWords = ({ state, value, note }: AnswerNow): string => {
+        const option = value === null ? undefined : byId(options, value, 'key');
+        const said = [
+          state === null ? null : own(`checklistStates.${state}`),
+          option === undefined ? value : text(option.label),
+          note,
+        ];
+        return said.filter((part) => part !== null && part !== '').join(', ');
+      };
+      const [taken, other] = take === 'stored' ? [stored, rival] : [rival, stored];
+      return nameOf(inWords(taken), [
+        row('which', own(`takes.${take}`)),
+        row('author', taken.by ?? own('unknown')),
+        row('answeredAt', taken.at, 'dateTime'),
+        row('notTaken', oneLine(inWords(other))),
+      ]);
     },
     fact: async (id) => {
       const all = { includeArchived: true };

@@ -26,6 +26,7 @@ import {
 } from './access.ts';
 import { blockedFor, type ChecklistBlocked, type ChecklistCan, canOf, canStart } from './can.ts';
 import { historyRows, type WhyPast } from './history.ts';
+import { reopeningRows } from './reopenings.ts';
 
 export interface ChecklistReader extends ChecklistCaller {
   /** The names of those of `ids` who are members of the workspace now. */
@@ -233,17 +234,28 @@ async function earlierAnswers(
   return rows.map(({ why, ...answer }) => ({ ...shownAnswer(answer, names), why }));
 }
 
+/** Why the checklist was opened again; `by` is a name as in `AnswerView`. */
+export type ReopeningView = { reason: string; by: string | null; at: string };
+
+async function reopeningsOf(c: ChecklistReader, id: string): Promise<ReopeningView[]> {
+  const rows = await c.db.read((tx) => reopeningRows(tx, id));
+  const names = await c.people([...new Set(rows.map(({ by }) => by))]);
+  return rows.map(({ reason, by, at }) => ({ reason, by: names.get(by) ?? null, at }));
+}
+
 export interface OpenedChecklist {
   checklist: ChecklistView;
   can: ChecklistCan;
   blocked: ChecklistBlocked;
   /** The earlier answers of the point asked for; null when none was. */
   history: EarlierAnswerView[] | null;
+  /** Every time it was opened again, the newest first, at most 100. */
+  reopenings: ReopeningView[];
 }
 
 /**
- * `checklists.get`: the checklist and what the person may do with it; with `historyOf` also the
- * earlier answers of that point.
+ * `checklists.get`: the checklist, what the person may do with it and why it was opened again; with
+ * `historyOf` also the earlier answers of that point.
  */
 export async function openChecklist(
   c: ChecklistReader,
@@ -257,9 +269,10 @@ export async function openChecklist(
   const history = historyOf === undefined ? null : await earlierAnswers(c, view, historyOf);
   return {
     checklist: view,
-    can: canOf({ rights, checklist }),
+    can: canOf({ rights, checklist, actor: c.actor }),
     blocked: blockedFor(c.actor),
     history,
+    reopenings: await reopeningsOf(c, view.id),
   };
 }
 
@@ -340,7 +353,8 @@ export async function openRecord(c: ChecklistReader, subject: Subject): Promise<
   return {
     checklists: rows.flatMap(({ head }) => {
       const mine = rights.get(head.id);
-      return mine === undefined ? [] : [{ ...head, can: canOf({ rights: mine, checklist: head }) }];
+      if (mine === undefined) return [];
+      return [{ ...head, can: canOf({ rights: mine, checklist: head, actor: c.actor }) }];
     }),
     can: { start: canStart(await mayChangeSubject(c, own)) },
     blocked: blockedFor(c.actor),

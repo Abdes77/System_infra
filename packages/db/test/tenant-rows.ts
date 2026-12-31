@@ -1421,7 +1421,7 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   }),
   // A user with a layer of their own (TUP5, migration 4700); every mark has its default.
   personal_users: (tenantId) => ({ row: { tenant_id: tenantId, user_id: newId() } }),
-  // Checklists on any record (TPREP1, migrations 5000 to 5008): a draft version, an open checklist.
+  // Checklists on any record (TPREP1, migrations 5000 to 5009): a draft version, an open checklist.
   checklist_templates: (tenantId) => ({ row: checklistRows(tenantId).template }),
   checklist_template_versions: (tenantId) => {
     const { template, version } = checklistRows(tenantId);
@@ -1473,6 +1473,13 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       perm_version: 1,
       lang: 'en',
       expires_at: '2030-01-01T00:00:00Z',
+    }),
+  checklist_reopenings: (tenantId) =>
+    ofChecklist(tenantId, {
+      id: newId(),
+      checklist_version: 2,
+      reason: 'A tyre was left out',
+      reopened_by: newId(),
     }),
   preparation_erasures: (tenantId) => ({
     row: { tenant_id: tenantId, kind: 'checklist', key: newId(), at: '2026-12-30T09:00:00Z' },

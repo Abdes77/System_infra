@@ -10,6 +10,9 @@
 // `photoLinks` and `setPhotoAside` (TPREP1S07b) swap in B's checklist and B's photo; a photo of B asked
 // for beside A's own checklist is answered with a reason, which names no id. `save` (TPREP1S05) swaps
 // in B's checklist and answers the one point the world's template has.
+// `choose`, `reopen` and `removeDraft` (TPREP1S06) swap in B's checklist, whose point has two answers
+// and B's own draft. The order matters: `choose` decides between the two answers, so `reopen` can
+// complete the checklist before it opens it again.
 // `takeOrigin` has no id: its valid call, made once, writes A's own copy of a neutral template.
 import { newId } from '@erp/db/id';
 import { checklistDocOf } from '../isolation/world.ts';
@@ -78,6 +81,29 @@ export const procedures: ProcedureInputs = {
       reason: `${t.subdomain} blurred`,
     }),
     swap: { checklistId: 'checklistId', checklistPhotoId: 'checklistPhotoId' },
+  },
+  'checklists.choose': {
+    input: (t) => ({
+      ...{ commandId: newId(), id: t.checklistId, itemKey: 'damage', take: 'stored' },
+      expectedVersion: t.checklistAnswerVersion,
+    }),
+    swap: { checklistId: 'checklistId' },
+  },
+  'checklists.reopen': {
+    input: (t) => ({
+      ...{ commandId: newId(), id: t.checklistId, reason: `${t.subdomain} forgot a point` },
+      expectedVersion: t.checklistVersion,
+    }),
+    swap: { checklistId: 'checklistId' },
+    prepare: async (call, t) => {
+      const save = { commandId: newId(), id: t.checklistId, answers: [], photos: [] };
+      const { status } = await call('checklists.save', { ...save, complete: true });
+      if (status !== 200) throw new Error(`checklists.reopen: the save answered ${status}`);
+    },
+  },
+  'checklists.removeDraft': {
+    input: (t) => ({ commandId: newId(), id: t.checklistDraftId }),
+    swap: { checklistDraftId: 'checklistDraftId' },
   },
   'checklists.templates.save': {
     ...change((t) => ({

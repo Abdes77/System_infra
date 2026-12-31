@@ -34,6 +34,7 @@ import {
   type ChecklistDoc,
   type ChecklistPhoto,
   checkAnswer,
+  type ItemAnswer,
   incomplete,
   type Missing,
 } from '@erp/preparation';
@@ -151,7 +152,8 @@ function checkedAnswers(doc: ChecklistDoc, answers: readonly AnswerInput[]): Ans
 // ---------- what is stored ----------
 
 type Rival = GivenAnswer & { version: number };
-type StoredAnswer = GivenAnswer & { version: number; rival: Rival | null };
+/** The answer of a point as its row holds it, with the one that stands beside it. */
+export type StoredAnswer = GivenAnswer & { version: number; rival: Rival | null };
 
 /** The document of the version the checklist was started from. */
 async function docOf(tx: Runner, versionId: string): Promise<ChecklistDoc> {
@@ -165,7 +167,10 @@ async function docOf(tx: Runner, versionId: string): Promise<ChecklistDoc> {
 }
 
 /** The answers of the checklist by the key of their point. */
-async function answersOf(tx: Runner, checklistId: string): Promise<Map<string, StoredAnswer>> {
+export async function answersOf(
+  tx: Runner,
+  checklistId: string,
+): Promise<Map<string, StoredAnswer>> {
   const rows = await tx.query<StoredAnswer & { itemKey: string }>(
     `select item_key as "itemKey", state, value, note, answered_by::text as "by",
             link_id::text as "linkId", version, rival,
@@ -182,12 +187,56 @@ export const openPoints = async (
   checklist: Pick<ChecklistRow, 'id' | 'templateVersionId'>,
 ): Promise<Missing[]> => openIn(c, checklist.id, await docOf(c.tx, checklist.templateVersionId));
 
-async function openIn(
+const openIn = async (
   c: PhotoContext & { tx: Runner },
   checklistId: string,
   doc: ChecklistDoc,
-): Promise<Missing[]> {
-  const { tx } = c;
+): Promise<Missing[]> => {
+  const { answers, photos } = await givenTo(c.tx, checklistId);
+  return incomplete(doc, answers, photos, { photosPossible: photosPossible(c) });
+};
+
+/** An open point at the lock: also one whose photo the virus check has not judged yet. */
+export type OpenAtLock = Omit<Missing, 'missing'> & {
+  missing: Missing['missing'] | 'photo_not_checked';
+};
+
+/**
+ * What stands between a checklist and its lock: what `openPoints` says, and each point that the
+ * virus check can still open. A save counts a photo that is being checked, because it can be repaired;
+ * after the lock nothing can. So the points must hold however the check decides: when it refuses all
+ * of them, and when one of a point passes alone, which can ask for more photos than none at all.
+ */
+export async function openAtLock(
+  c: PhotoContext & { tx: Runner },
+  { id, templateVersionId }: Pick<ChecklistRow, 'id' | 'templateVersionId'>,
+): Promise<OpenAtLock[]> {
+  const doc = await docOf(c.tx, templateVersionId);
+  const { answers, photos } = await givenTo(c.tx, id);
+  const openWith = (as: readonly ChecklistPhoto[]) =>
+    incomplete(doc, answers, as, { photosPossible: photosPossible(c) });
+  const waits = ({ scan, setAside }: ChecklistPhoto) =>
+    setAside === null && (scan === 'scanning' || scan === 'uploading');
+  const judged = photos.filter((photo) => !waits(photo));
+  const waiting = new Map(photos.filter(waits).map((photo) => [photo.itemKey, photo]));
+  const open = openWith(photos);
+  const known = new Set(open.filter((p) => p.missing === 'photo').map((p) => p.itemKey));
+  const unchecked = new Set(
+    [...openWith(judged), ...openWith([...judged, ...waiting.values()])].flatMap(
+      ({ itemKey, missing }) => (missing === 'photo' && !known.has(itemKey) ? [itemKey] : []),
+    ),
+  );
+  return [
+    ...open,
+    ...[...unchecked].map((itemKey) => ({ itemKey, missing: 'photo_not_checked' as const })),
+  ];
+}
+
+/** The answers and all photos of the checklist, as `incomplete` takes them. */
+async function givenTo(
+  tx: Runner,
+  checklistId: string,
+): Promise<{ answers: ItemAnswer[]; photos: ChecklistPhoto[] }> {
   const answers = await answersOf(tx, checklistId);
   // A photo whose file is gone counts as one that failed, as everywhere.
   const photos = await tx.query<Pick<ChecklistPhoto, keyof ChecklistPhoto>>(
@@ -202,7 +251,7 @@ async function openIn(
     ...{ itemKey, state, value, note },
     rival: rival !== null,
   }));
-  return incomplete(doc, given, photos, { photosPossible: photosPossible(c) });
+  return { answers: given, photos };
 }
 
 const notCompleteFor = (missing: readonly Missing[]): NotComplete => {
@@ -305,7 +354,17 @@ const WRITE = `insert into tenant.checklist_answers
         answered_by = excluded.answered_by, link_id = excluded.link_id,
         answered_at = excluded.answered_at, rival = excluded.rival, version = excluded.version`;
 
-async function raise(
+/** Writes these answers in the place of those that are there. The checklist is held. */
+export async function writeAnswers(
+  tx: TenantWriteTx,
+  checklistId: string,
+  rows: readonly (StoredAnswer & { itemKey: string })[],
+): Promise<void> {
+  if (rows.length > 0) await tx.query(WRITE, [tx.tenantId, checklistId, JSON.stringify(rows)]);
+}
+
+/** Raises the number of the checklist by one, and makes it complete with `completed`. */
+export async function raise(
   tx: TenantWriteTx,
   checklistId: string,
   completed: { by: string | null } | null,
@@ -380,7 +439,7 @@ export async function saveIn(
     const { version } = ruling.next ?? before ?? { version: 0 };
     items.push({ itemKey, version, outcome: ruling.outcome });
   }
-  if (rows.length > 0) await tx.query(WRITE, [tx.tenantId, id, JSON.stringify(rows)]);
+  await writeAnswers(tx, id, rows);
   await keepInHistory(tx, id, past);
   if (added.length > 0) await writeEvent(tx, { topic: CHECKLIST_PHOTOS_ADDED, payload: { id } });
 

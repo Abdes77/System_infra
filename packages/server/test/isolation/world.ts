@@ -38,8 +38,9 @@
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
 // and a paused one with a held delivery (T09ES04). Each tenant's owner shared two
 // screens as links nobody was mailed (TAS5S05). Each tenant has a checklist template of its own with
-// a published version and a draft (TPREP1S03), and a checklist with one photo and an answer that was
-// changed once (TPREP1S04, S05, S07b).
+// a published version and a draft (TPREP1S03), a checklist with one photo and an answer that was
+// changed once and has a second one beside it (TPREP1S04 to S06, S07b), and a draft of the owner's
+// own (TPREP1S06).
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -1418,18 +1419,24 @@ async function buildTenant(
 
   // A checklist of the owner on the tenant's record (TPREP1S04), started as the product starts one;
   // its title and its points carry the sentinel.
-  const checklistId = newId();
-  const begun = await as.call('checklists.start', {
-    commandId: newId(),
-    id: checklistId,
-    template: { templateId: checklist.templateId },
-    subject: { typeId: shared.sharedTypeId, id: recordId },
-  });
-  if (begun.status !== 200) throw new Error(`world: checklists.start answered ${begun.status}`);
+  // The second is a draft that is only the owner's (TPREP1S06), for `checklists.removeDraft`.
+  const [checklistId, checklistDraftId] = [newId(), newId()];
+  for (const id of [checklistId, checklistDraftId]) {
+    const begun = await as.call('checklists.start', {
+      ...{ commandId: newId(), id },
+      template: { templateId: checklist.templateId },
+      subject: { typeId: shared.sharedTypeId, id: recordId },
+    });
+    if (begun.status !== 200) throw new Error(`world: checklists.start answered ${begun.status}`);
+  }
   // Two answers to its point (TPREP1S05), so that it has a present one and an earlier one.
-  for (const note of [`${sentinel} looked at once`, `${sentinel} looked at again`]) {
+  for (const [id, note] of [
+    [checklistId, `${sentinel} looked at once`],
+    [checklistId, `${sentinel} looked at again`],
+    [checklistDraftId, `${sentinel} looked at by mistake`],
+  ]) {
     const saved = await as.call('checklists.save', {
-      ...{ commandId: newId(), id: checklistId, photos: [] },
+      ...{ commandId: newId(), id, photos: [] },
       answers: [
         {
           ...{ itemKey: 'damage', base: null, state: 'ok', value: null, note },
@@ -1439,6 +1446,7 @@ async function buildTenant(
     });
     if (saved.status !== 200) throw new Error(`world: checklists.save answered ${saved.status}`);
   }
+  await seedSecondAnswer(seeded.tenantId, checklistId, sentinel);
   const checklistPhoto = await seedChecklistPhoto(seeded.tenantId, checklistId, sentinel);
 
   const versions = await listVersions(db);
@@ -1919,7 +1927,10 @@ async function buildTenant(
     checklistTemplateId: checklist.templateId,
     checklistTemplateVersion: 1,
     checklistId,
+    checklistVersion: 1,
+    checklistAnswerVersion: 1,
     checklistPhotoId: checklistPhoto.id,
+    checklistDraftId,
     version: Math.max(...versions.map((v) => v.version)),
     draftRev: 0,
     latestVersion: 0,
@@ -2040,6 +2051,7 @@ async function buildTenant(
       ids.checklistId,
       ids.checklistPhotoId,
       checklistPhoto.fileId,
+      ids.checklistDraftId,
       draftType.id,
       ids.orgUnitId,
       ids.groupId,
@@ -2285,6 +2297,44 @@ export const checklistDocOf = (sentinel: string, point: string) => ({
     },
   ],
 });
+
+/**
+ * A second answer beside the one to the point of a checklist (TPREP1S06), as one through a link
+ * stands there: `checklists.choose` decides between the two. As a save does, it raises the number of
+ * the checklist, and the answer takes it.
+ */
+async function seedSecondAnswer(
+  tenantId: string,
+  checklistId: string,
+  sentinel: string,
+): Promise<void> {
+  await asBuildOwner(
+    tenantId,
+    `update tenant.checklists set version = version + 1
+      where tenant_id = $1::uuid and id = $2::uuid`,
+    [tenantId, checklistId],
+  );
+  await asBuildOwner(
+    tenantId,
+    `update tenant.checklist_answers a
+        set version = c.version,
+            rival = jsonb_build_object('state', 'fail', 'value', null, 'note', $3::text, 'by', null,
+                                       'linkId', $4::text, 'at', '2026-05-06T08:08:09.123Z',
+                                       'version', c.version)
+       from tenant.checklists c
+      where c.tenant_id = a.tenant_id and c.id = a.checklist_id
+        and a.tenant_id = $1::uuid and a.checklist_id = $2::uuid`,
+    [tenantId, checklistId, `${sentinel} looked at by another`, newId()],
+  );
+  // And one reason for which it was opened again, as `checklists.reopen` keeps it.
+  await asBuildOwner(
+    tenantId,
+    `insert into tenant.checklist_reopenings
+       (tenant_id, id, checklist_id, checklist_version, reason, reopened_by)
+     values ($1::uuid, $2::uuid, $3::uuid, 1, $4, $5::uuid)`,
+    [tenantId, newId(), checklistId, `${sentinel} forgot a corner`, newId()],
+  );
+}
 
 /**
  * A photo of the one point of a checklist (TPREP1S07b): its row, and the row of its file as the
@@ -2672,6 +2722,9 @@ export async function refresh(t: Tenant): Promise<void> {
                 as "knowledgeItemVersion",
               (select version from tenant.checklist_templates where id = $9::uuid)
                 as "checklistTemplateVersion",
+              (select version from tenant.checklists where id = $10::uuid) as "checklistVersion",
+              (select version from tenant.checklist_answers where checklist_id = $10::uuid)
+                as "checklistAnswerVersion",
               (select version from tenant.inbox_channels where id = $7::uuid) as "widgetVersion",
               (select version from tenant.import_schedules where id = $8::uuid)
                 as "importScheduleVersion",
@@ -2687,6 +2740,7 @@ export async function refresh(t: Tenant): Promise<void> {
         t.ids.inboxWidgetChannelId,
         t.ids.importScheduleId,
         t.ids.checklistTemplateId,
+        t.ids.checklistId,
       ],
     );
     await c.query('commit');
@@ -2706,6 +2760,8 @@ export async function refresh(t: Tenant): Promise<void> {
   t.ids.knowledgeSourceVersion = Number(row.knowledgeSourceVersion ?? 1);
   t.ids.knowledgeItemVersion = Number(row.knowledgeItemVersion ?? 1);
   t.ids.checklistTemplateVersion = Number(row.checklistTemplateVersion ?? 1);
+  t.ids.checklistVersion = Number(row.checklistVersion ?? 1);
+  t.ids.checklistAnswerVersion = Number(row.checklistAnswerVersion ?? 1);
   t.ids.importScheduleVersion = Number(row.importScheduleVersion ?? 1);
   const unit = units.find((u) => u.id === t.ids.orgUnitId);
   const group = groups.find((g) => g.id === t.ids.groupId);

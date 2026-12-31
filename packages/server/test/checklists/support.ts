@@ -439,6 +439,26 @@ export const putInState = (
       where tenant_id = $1::uuid and id = $2::uuid`,
     [checklistId, state],
   );
+/**
+ * Two answers to `damage` side by side, as the test's own rows: `ok` of nobody who is a member and
+ * `fail` beside it. The checklist and the answer have version 2 afterwards.
+ */
+export async function disagreeOn(tenantId: string, checklistId: string): Promise<void> {
+  const at = '2026-05-06T07:08:09.123Z';
+  const rival = { state: 'fail', value: null, note: null, by: newId(), linkId: null };
+  await stored(
+    tenantId,
+    `update tenant.checklists set version = 2 where tenant_id = $1::uuid and id = $2::uuid`,
+    [checklistId],
+  );
+  await stored(
+    tenantId,
+    `insert into tenant.checklist_answers
+       (tenant_id, checklist_id, item_key, state, answered_by, answered_at, rival, version)
+     values ($1::uuid, $2::uuid, 'damage', 'ok', $3::uuid, $4::timestamptz, $5::text::jsonb, 2)`,
+    [checklistId, newId(), at, JSON.stringify({ ...rival, at, version: 2 })],
+  );
+}
 /** Gives a checklist to a person to fill in. */
 export const giveTo = (tenantId: string, checklistId: string, userId: string | null) =>
   stored(

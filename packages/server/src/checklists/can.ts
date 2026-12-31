@@ -29,19 +29,27 @@ export type ChecklistBlocked = 'support' | null;
 export interface AskedOf {
   rights: Pick<ChecklistRights, 'change' | 'fill'>;
   checklist: Pick<ChecklistRow, 'state' | 'locked'>;
+  actor: Pick<Actor, 'userId'>;
 }
 
 const nobody = () => false;
+const isDraft = ({ checklist }: AskedOf) => checklist.state === 'draft' && !checklist.locked;
 
 const RULES: Readonly<Record<ChecklistAction, (of: AskedOf) => boolean>> = {
   // A complete one is opened again first; a locked one never changes.
-  fill: ({ rights, checklist }) => rights.fill && checklist.state === 'draft' && !checklist.locked,
-  choose: nobody,
-  complete: nobody,
-  reopen: nobody,
+  fill: (of) => of.rights.fill && isDraft(of),
+  // Two people disagree: who may change it decides, not everybody who may fill it in.
+  choose: (of) => of.rights.change && isDraft(of),
+  // Part of filling in; what is missing is said by the save.
+  complete: (of) => of.rights.fill && isDraft(of),
+  // A person answers for the reason, so no API key. That a holder has finished with it is said by
+  // the procedure.
+  reopen: ({ rights, checklist, actor }) =>
+    rights.change && checklist.state === 'complete' && !checklist.locked && actor.userId !== null,
   // Also of a complete one, whose refused or wrong photo is found later.
   setPhotoAside: ({ rights, checklist }) => rights.change && !checklist.locked,
-  removeDraft: nobody,
+  // Whether all of it is their own, and nobody holds it, is said by the procedure.
+  removeDraft: (of) => of.rights.change && isDraft(of),
   erase: nobody,
   report: nobody,
   // Another one, on the record through which this one may be changed.

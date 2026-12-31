@@ -99,6 +99,8 @@ export type IdKind =
   | 'checklistPoint'
   /** An option, by its key, of the point in `itemKey` beside it. */
   | 'checklistOption'
+  /** Which of two answers, `stored` or `rival`, to the point in `itemKey` of the checklist in `id`. */
+  | 'checklistAnswer'
   /** An id in the blocks of a screen: only `CardTools.screen` names it, so a card without is hidden. */
   | 'block'
   /** What a filter on the type in `typeId` compares: a field, a record, a person, a unit. */

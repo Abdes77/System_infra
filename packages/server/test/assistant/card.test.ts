@@ -1002,6 +1002,41 @@ describe('what a card never leaves out', () => {
     expect(JSON.stringify(withPhoto)).toContain('IMG 1.jpg');
   });
 
+  it('the choice between two answers of a checklist by what each says, and none without two', async () => {
+    const path = 'checklists.choose';
+    const { sentinel } = w.a;
+    const input = { ...(inputs.get(path) as Obj), take: 'rival' };
+    const card = await cardOf(owner, path, input);
+    expect(shownAt(card, 'checklist')).toContain(sentinel);
+    expect(shownAt(card, 'key')).toBe('damage');
+    // Not that it is the second one: what it says, and what the other says.
+    expect(shownAt(card, 'take')).toBe(`failed, ${sentinel} looked at by another`);
+    expect(shownAt(card, 'notTaken')).toBe(`ok, ${sentinel} looked at again`);
+    // It came through a link: no member gave it.
+    expect(shownAt(card, 'author')).toBe('not known');
+    expect(shownAt(card, 'answeredAt')).toBe('2026-05-06T08:08:09.123Z');
+    const first = await cardOf(owner, path, { ...input, take: 'stored' });
+    expect(shownAt(first, 'take')).toBe(shownAt(card, 'notTaken'));
+    // A checklist whose point has one answer, an answer that is neither, a point it has not.
+    for (const wrong of [
+      { id: w.a.ids.checklistDraftId },
+      { take: 'both' },
+      { itemKey: 'no_such' },
+    ]) {
+      expect(await cardOf(owner, path, { ...input, ...wrong })).toEqual(HIDDEN);
+    }
+  });
+
+  it('a checklist that is opened again or removed by its title and its record', async () => {
+    for (const path of ['checklists.reopen', 'checklists.removeDraft']) {
+      const input = inputs.get(path) as Obj;
+      const card = await cardOf(owner, path, input);
+      expect(shownAt(card, 'checklist'), path).toContain(w.a.sentinel);
+      expect(shownAt(card, 'record'), path).toMatch(/\S/);
+      expect(shownAt(card, 'reason'), path).toBe(input.reason);
+    }
+  });
+
   // Without one the reply goes to the conversation the lead wrote in last when it is sent.
   it('F-65: a reply to a lead has a card only when it names its conversation', async () => {
     const { conversationId, ...without } = inputs.get('inbox.messages.send') as Obj;

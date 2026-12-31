@@ -8623,6 +8623,9 @@
         "start": "Start a checklist on a record",
         "save": "Save answers of a checklist",
         "setPhotoAside": "Set a photo of a checklist aside",
+        "choose": "Decide between two answers of a checklist",
+        "reopen": "Open a completed checklist again",
+        "removeDraft": "Remove a draft of a checklist",
         "templates": {
           "list": "List the checklists that can be started",
           "get": "Show a checklist and its points",
@@ -8919,6 +8922,13 @@
         "not_applicable": "does not apply"
       },
       "answeredAt": "Answered",
+      "take": "Answer that stands from now on",
+      "which": "Which of the two",
+      "takes": {
+        "stored": "the one stored first",
+        "rival": "the one given beside it"
+      },
+      "notTaken": "Answer that becomes an earlier one",
       "photos": "Photos",
       "file": "File",
       "takenAt": "Taken",

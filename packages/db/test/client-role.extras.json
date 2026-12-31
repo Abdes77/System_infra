@@ -314,5 +314,6 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.checklist_photos",
   "SELECT, INSERT, DELETE on tenant.checklist_answer_history",
   "SELECT, INSERT, UPDATE, DELETE on tenant.checklist_reports",
+  "SELECT, INSERT, DELETE on tenant.checklist_reopenings",
   "SELECT, INSERT on tenant.preparation_erasures"
 ]

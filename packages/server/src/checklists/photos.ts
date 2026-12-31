@@ -347,9 +347,13 @@ class SetAsideBefore extends Error {
   }
 }
 
-function checkedReason(reason: string): string {
+/**
+ * A reason a person gives, 1 to `most` characters (2,000) that can be stored; it is kept as it was
+ * typed.
+ */
+export function checkedReason(reason: string, most: number = noteChars): string {
   if (reason.trim() === '') throw refuse('reason', 'empty');
-  if (reason.length > noteChars * 2 || [...reason].length > noteChars) {
+  if (reason.length > most * 2 || [...reason].length > most) {
     throw refuse('reason', 'too_long');
   }
   if (unstorableText(reason)) throw refuse('reason', 'characters');

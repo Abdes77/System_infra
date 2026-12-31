@@ -1,4 +1,4 @@
-// The permission matrix of checklists (track TPREP1, steps TPREP1S03 to S05 and S07b; KPI K2): the six
+// The permission matrix of checklists (track TPREP1, steps TPREP1S03 to S06 and S07b; KPI K2): the six
 // procedures `checklists.templates.*` as each of three roles, in a member's and in a support session, with the
 // feature on and off, in each stage of a workspace that does not pay the platform. What each must
 // answer is ./part-50-oracle.ts. The calls go through the whole client app with real sessions.
@@ -12,7 +12,9 @@
 // their own with a role for each right on its cars; every start has an id of its own, and the table
 // shows afterwards whether there is a checklist with it. So do `.photoLinks` and `.setPhotoAside`:
 // each case of the second has a photo to itself, and the table shows whether it is set aside. Every
-// `.save` has a note of its own, which is afterwards the answer, the rival or in the history.
+// `.save` has a note of its own, which is afterwards the answer, the rival or in the history. Each
+// case of `.choose`, `.reopen` and `.removeDraft` has a checklist to itself on the same car, in the
+// state the procedure needs: afterwards it has another version or is gone.
 import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -28,6 +30,7 @@ import {
   checklistOffice,
   docOf,
   giveTo,
+  hangOn,
   newTemplate,
   photoOf,
   point,
@@ -181,16 +184,43 @@ describe('the checklists of a record', () => {
     await giveTo(cars.tenantId, checklistId, cars.users.given);
   }, 60_000);
 
-  it('has at least 288 cases', () => {
+  /** A checklist of version 1 for one case, like the first one, in the state its procedure needs. */
+  async function ownChecklist(procedure: 'choose' | 'reopen' | 'removeDraft'): Promise<string> {
+    const id = newId();
+    await stored(
+      cars.tenantId,
+      `insert into tenant.checklists
+         (tenant_id, id, template_version_id, title, filler_id, state, completed_at)
+       select tenant_id, $3::uuid, template_version_id, title, filler_id,
+              case when $4::boolean then 'complete' else 'draft' end,
+              case when $4::boolean then now() end
+         from tenant.checklists where tenant_id = $1::uuid and id = $2::uuid`,
+      [checklistId, id, procedure === 'reopen'],
+    );
+    await hangOn(cars.tenantId, id, subject);
+    if (procedure !== 'choose') return id;
+    const at = '2026-05-06T07:08:09.123Z';
+    const other = { state: 'fail', value: null, note: null, by: newId(), linkId: null };
+    await stored(
+      cars.tenantId,
+      `insert into tenant.checklist_answers
+         (tenant_id, checklist_id, item_key, state, answered_by, answered_at, rival, version)
+       values ($1::uuid, $2::uuid, 'damage', 'ok', $3::uuid, $4::timestamptz, $5::text::jsonb, 1)`,
+      [id, newId(), at, JSON.stringify({ ...other, at, version: 1 })],
+    );
+    return id;
+  }
+
+  it('has at least 432 cases', () => {
     const all = SETTINGS.flatMap(recordCasesOf);
-    expect(all.length).toBeGreaterThanOrEqual(288);
+    expect(all.length).toBeGreaterThanOrEqual(432);
     expect(new Set(all.map(expectedOnRecord)).size).toBe(5);
   });
 
   describe.each(SETTINGS)('stage $stage, feature $feature', (setting) => {
     const cases = recordCasesOf(setting);
     const answers = new Map<string, string>();
-    /** The cases that left something: a checklist that was started, an answer, a photo set aside. */
+    /** The cases that changed something: a checklist that was started, an answer, a photo set aside. */
     const made = new Set<string>();
 
     beforeAll(async () => {
@@ -204,6 +234,10 @@ describe('the checklists of a record', () => {
             ? await photoOf(cars.tenantId, checklistId, 'damage')
             : null;
         const photoId = photo?.id;
+        const own =
+          c.procedure === 'choose' || c.procedure === 'reopen' || c.procedure === 'removeDraft'
+            ? await ownChecklist(c.procedure)
+            : null;
         const input = {
           on: { subject },
           get: { id: checklistId },
@@ -219,6 +253,12 @@ describe('the checklists of a record', () => {
             ],
           },
           setPhotoAside: { commandId: newId(), id: checklistId, photoId, reason: 'Blurred' },
+          choose: {
+            ...{ commandId: newId(), id: own, itemKey: 'damage', take: 'rival' },
+            expectedVersion: 1,
+          },
+          reopen: { commandId: newId(), id: own, reason: 'A mistake', expectedVersion: 1 },
+          removeDraft: { commandId: newId(), id: own },
         }[c.procedure];
         const session = c.session === 'member' ? cars.sessions[c.right] : supportOf[c.right];
         const res = await app.as(session, cars.host).call(`checklists.${c.procedure}`, input);
@@ -235,8 +275,12 @@ describe('the checklists of a record', () => {
             where tenant_id = $1::uuid and $2::text in (note, rival ->> 'note')
            union all
            select 1 from tenant.checklist_answer_history
-            where tenant_id = $1::uuid and note = $2::text`,
-          [id, photoId ?? null],
+            where tenant_id = $1::uuid and note = $2::text
+           union all
+           select 1 where $4::uuid is not null and not exists (
+             select 1 from tenant.checklists
+              where tenant_id = $1::uuid and id = $4::uuid and version = 1)`,
+          [id, photoId ?? null, own],
         );
         if (rows.length > 0) made.add(nameOf(c));
       }

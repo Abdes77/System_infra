@@ -3160,7 +3160,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `notifications` (feature `notifications.inbox`, grant `customize`) | `defaultsGet`, `defaultsSet` (the workspace defaults per kind, the kind's own default where none is set; `locked` makes them apply to everyone) |
 | `push` (feature `notifications.push`) | `subscribe`, `unsubscribe` (the caller's own devices only; an endpoint is stored only on a host of `PUSH_HOSTS` whose addresses are public, else `VALIDATION` code `push_host`, and only with the VAPID variables set, else `push_off`; an endpoint another member registered moves to the caller; a support session is refused with `FORBIDDEN`) |
 | `comments` (feature `records.comments`) | `list`, `create`, `edit`, `remove` (only when the record store's `get` answers the record for the caller, else `NOT_FOUND`; `edit` by the author, `remove` by the author or grant `customize`; a support session writes nothing) |
-| `checklists` (feature `checklists.core`) | `on`, `get`, `start`, `save`, `photoLinks`, `setPhotoAside` (track TPREP1, docs/design/part-50.md 6.1: the checklists of a record, by the rights on the records a checklist hangs on: whoever may read one of them reads it, whoever may change one changes it, else `NOT_FOUND`, and `FORBIDDEN` only for who may read. `on` takes `{ subject }`, `get` `{ id }`; both answer `can`, what the caller may do. Records one may not read are only counted (`hiddenSubjects`). `start` takes an `id` the client made: the same id with the same record and template answers `repeated`; a template by id or origin must be offered for the record, else `not_offered`; an exact published version may always be started. `get` with `historyOf`, the key of a point, also answers that point's earlier answers. `save` takes `commandId`, answers with the `base` each was made on, photos and `complete`, at most 100 of each and 256 kB, for who may change the record or was given the checklist; a repeated command writes nothing and answers the state now (`packages/server/src/checklists/save.ts`; through a link `saveChecklistAnswers` in `save-link.ts`). `photoLinks` takes `{ id, photoIds }`, at most 60, and answers for each, in that order, an address of 60 seconds or the `reason` why there is none (`unknown`, `scanning`, `refused`, `no_photos_here`). `setPhotoAside` marks a photo with a reason, for who may change the checklist, until it is locked (`locked`)) |
+| `checklists` (feature `checklists.core`) | `on`, `get`, `start`, `save`, `photoLinks`, `setPhotoAside`, `choose`, `reopen`, `removeDraft` (track TPREP1, docs/design/part-50.md 6.1: the checklists of a record, by the rights on the records a checklist hangs on: whoever may read one of them reads it, whoever may change one changes it, else `NOT_FOUND`, and `FORBIDDEN` only for who may read. `on` takes `{ subject }`, `get` `{ id }`; both answer `can`, what the caller may do. Records one may not read are only counted (`hiddenSubjects`). `start` takes an `id` the client made: the same id with the same record and template answers `repeated`; a template by id or origin must be offered for the record, else `not_offered`; an exact published version may always be started. `get` with `historyOf`, the key of a point, also answers that point's earlier answers. `save` takes `commandId`, answers with the `base` each was made on, photos and `complete`, at most 100 of each and 256 kB, for who may change the record or was given the checklist; a repeated command writes nothing and answers the state now (`packages/server/src/checklists/save.ts`; through a link `saveChecklistAnswers` in `save-link.ts`). `photoLinks` takes `{ id, photoIds }`, at most 60, and answers for each, in that order, an address of 60 seconds or the `reason` why there is none (`unknown`, `scanning`, `refused`, `no_photos_here`). `setPhotoAside` marks a photo with a reason, for who may change the checklist, until it is locked (`locked`). `choose` decides between two answers of a point (`take`: `stored` or `rival`; `expectedVersion` is the answer's, a stale one `CONFLICT` with the reason `version`; `no_second_answer`); the other one becomes an earlier answer. `reopen` makes a complete one a draft again, with a reason (`get` answers them as `reopenings`) and the checklist's `expectedVersion`, by a person and never an API key; `belongs_to_step` while a holder has finished with it. `removeDraft` removes a draft on which everything is the caller's own (`not_only_yours`) and which no holder has. All three ask for the right to change a record, and none works on a locked checklist; the section "Checklists on any record" has the rest) |
 | `checklists.templates` (feature `checklists.core`) | `list`, `get` (track TPREP1, docs/design/part-50.md 6.1: the templates a checklist is started from, archived ones too, and those of the registered origins that have no row yet (`id` null, `originKey` set); any member; `get` takes `{ id }` or `{ originKey }` and answers the live document and the draft) |
 | `checklists.templates` (feature `checklists.core`, grant `customize`) | `save`, `publish`, `archive`, `takeOrigin` (each with a `commandId` and `expectedVersion`, a stale one `CONFLICT` with the reason `version`; `save` writes the one draft, `publish` a version that never changes, `keys_changed` for a key with another meaning; at most `checklists.templates` not archived, 200, else `too_large`) |
 | `billing` (lock-exempt) | `status`, `portal`, `checkout` |
@@ -17083,3 +17083,44 @@ histories with faults and kills (`test/pretended.test.ts`).
 
 **Live check.** `tools/posts/live-linkedin.mjs` asks the questions marked `(live tool)` of "For the live check"; it is
 written, not run (`docs/HUMAN_TODO.md`, 12.TPO-8).
+
+## Checklists on any record (track TPREP1)
+
+The design is `docs/design/part-50.md` (sections 4 to 6), the code `packages/server/src/checklists/` with the rules of a
+document in `packages/preparation`. A checklist is made from one published version of a template and hangs on 1 to 10
+records of any type; no record table knows of it.
+
+**Tables** (migrations 5000 to 5009, all in the tenant schema):
+
+| Table | Holds |
+| --- | --- |
+| `checklist_templates`, `checklist_template_versions` | a template and its documents; a published version never changes |
+| `checklists` | one per checklist: its version of the template, `draft` or `complete`, who fills it in, the lock, `version` |
+| `checklist_subjects` | the records it hangs on |
+| `checklist_answers` | one row per point that is answered, with the second answer (`rival`) while two people disagree |
+| `checklist_answer_history` | every answer that is no longer, or never was, the present one |
+| `checklist_photos` | the photos; the files are held by the checklist (`files/take.ts`) |
+| `checklist_reports` | reports asked for before the lock |
+| `checklist_reopenings` | why a complete checklist was opened again, one row each time; only ever added |
+| `preparation_erasures` | what was erased for good, which a restore keeps |
+
+`checklists.version` is the one counter: each change raises it by one, and an answer that is new or changed takes the
+number. After the lock the triggers of 5002 and 5004 refuse every change of the checklist, its answers, its photos and
+its reopenings.
+Whole checklists go only through `erase.ts`, which alone sets the mark these triggers let pass; each removal writes the
+audit action `checklist.remove` with the last `version`, which a restore reads (`REMOVALS`).
+
+**Access** (`access.ts`): a checklist has no rights of its own. Who may read one of its records reads all of it, and of
+the others learns only how many there are; who may change one changes it; who may only read fills it in when it was given
+to them or a holder says so (`registerChecklistHolder`). `can.ts` says the same to the screens. `lockChecklist` and
+`attachChecklists` are for the code of modules inside their own change: they ask for no right and no procedure offers them.
+
+**Order of locks**, for this code and for every module that calls it in its own change: (1) the command, (2) rows of
+records by type and id, (3) checklists by id, (4) files by id. Nothing takes a row that comes before one it holds. A
+holder is asked under these locks and takes none.
+
+**The end.** A complete checklist can be opened again until a module locks it, with a reason that `checklists.get`
+answers and the audit log does not hold. The lock asks once more what is missing, because a photo can be refused after
+completing, and nothing repairs it afterwards; a photo a point needs that the virus check has not judged yet is refused
+as `photo_not_checked`, and the module tries again. The number `lockChecklist` answers may
+be a higher one after a restore: it is stored to be shown, never to compare content.

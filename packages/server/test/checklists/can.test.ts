@@ -26,6 +26,7 @@ import {
   blockedBy,
   CAR,
   callerOf,
+  disagreeOn,
   giveTo,
   hangOn,
   inChange,
@@ -238,7 +239,7 @@ describe('who fills it in without the right to change the record', () => {
     expect(await heldRights('viewer', id)).toEqual({
       ...{ read: 'ok', change: 'forbidden', fill: 'ok' },
     });
-    expect(yes((await openChecklist(callers.viewer, id)).can)).toEqual(['fill']);
+    expect(yes((await openChecklist(callers.viewer, id)).can)).toEqual(['fill', 'complete']);
     // Another reader of the car has nothing of it.
     expect(await heldRights('buyer', id)).toEqual({
       ...{ read: 'ok', change: 'forbidden', fill: 'forbidden' },
@@ -270,7 +271,7 @@ describe('who fills it in without the right to change the record', () => {
     expect((await accessTo(callers.viewer, mine)).rights).toMatchObject({
       ...{ change: false, fill: true },
     });
-    expect(yes((await openChecklist(callers.viewer, mine)).can)).toEqual(['fill']);
+    expect(yes((await openChecklist(callers.viewer, mine)).can)).toEqual(['fill', 'complete']);
     expect(await heldRights('viewer', mine)).toEqual({
       ...{ read: 'ok', change: 'forbidden', fill: 'ok' },
     });
@@ -298,22 +299,28 @@ describe('who fills it in without the right to change the record', () => {
 describe('`can`', () => {
   it('lets nobody fill in a complete or a locked one', () => {
     const rights = { change: true, fill: true };
+    const actor = { userId: newId() };
     const fill = (state: 'draft' | 'complete', locked: boolean) =>
-      canOf({ rights, checklist: { state, locked } }).fill;
+      canOf({ rights, actor, checklist: { state, locked } }).fill;
     expect(fill('draft', false)).toBe(true);
     expect(fill('complete', false)).toBe(false);
     expect(fill('complete', true)).toBe(false);
     // A photo may be set aside until the lock, by who may change the checklist.
     const setAside = (change: boolean, locked: boolean) =>
-      canOf({ rights: { change, fill: true }, checklist: { state: 'complete', locked } })
+      canOf({ rights: { change, fill: true }, actor, checklist: { state: 'complete', locked } })
         .setPhotoAside;
     expect([setAside(true, false), setAside(true, true), setAside(false, false)]).toEqual([
       ...[true, false, false],
     ]);
     const none = canOf({
       ...{ rights: { change: false, fill: false }, checklist: { state: 'draft', locked: false } },
+      actor,
     });
     expect(yes(none)).toEqual([]);
+    // Opening one again needs a person: an API key with the same rights is nobody.
+    const reopen = (userId: string | null) =>
+      canOf({ rights, actor: { userId }, checklist: { state: 'complete', locked: false } }).reopen;
+    expect([reopen(actor.userId), reopen(null)]).toEqual([true, false]);
   });
 
   it('says for a support session why something is not there', async () => {
@@ -357,10 +364,32 @@ describe('`can`', () => {
         },
       ],
     });
+    // The end of a checklist, each on one of its own in the same state.
+    const own = async (rival: boolean) => {
+      const other = await begin(subject);
+      if (rival) await disagreeOn(office.tenantId, other);
+      await putInState(office.tenantId, other, state);
+      return other;
+    };
+    const chosen = await as.call('checklists.choose', {
+      ...{ commandId: newId(), id: await own(true), itemKey: 'damage', take: 'stored' },
+      expectedVersion: 2,
+    });
+    const completed = await as.call('checklists.save', {
+      ...{ commandId: newId(), id: await own(false), photos: [], complete: true },
+      answers: [],
+    });
+    const reopened = await as.call('checklists.reopen', {
+      ...{ commandId: newId(), id: await own(false), reason: 'A mistake', expectedVersion: 1 },
+    });
+    const removed = await as.call('checklists.removeDraft', {
+      ...{ commandId: newId(), id: await own(false) },
+    });
+    const ends = [chosen, completed, reopened, removed];
     if (right === 'none') {
-      expect([got, listed, begun, setAside, saved].map(({ status }) => status)).toEqual([
-        ...[404, 404, 404, 404, 404],
-      ]);
+      for (const { status } of [got, listed, begun, setAside, saved, ...ends]) {
+        expect(status).toBe(404);
+      }
       return;
     }
     expect([got.status, listed.status]).toEqual([200, 200]);
@@ -378,9 +407,12 @@ describe('`can`', () => {
     const refused = right === 'read' ? 403 : 422;
     expect(setAside.status).toBe(can.setPhotoAside ? 200 : refused);
     expect(saved.status).toBe(can.fill ? 200 : refused);
+    expect(ends.map(({ status }) => status)).toEqual(
+      [can.choose, can.complete, can.reopen, can.removeDraft].map((may) => (may ? 200 : refused)),
+    );
     const allowed = {
-      draft: ['fill', 'setPhotoAside', 'start'],
-      complete: ['setPhotoAside', 'start'],
+      draft: ['fill', 'choose', 'complete', 'setPhotoAside', 'removeDraft', 'start'],
+      complete: ['reopen', 'setPhotoAside', 'start'],
       locked: ['start'],
     }[state];
     expect(yes(can)).toEqual(right === 'read' ? [] : allowed);

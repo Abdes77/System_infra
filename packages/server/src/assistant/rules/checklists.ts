@@ -116,6 +116,28 @@ defineRules('checklists', {
     repeat: 'command',
     ids: { id: 'checklist', photoId: 'checklistPhoto' },
   },
+  choose: {
+    class: 'always',
+    about:
+      'Decides which of two different answers to a point of a checklist stands. Read the checklist first.',
+    words: ['checklist', 'inspection', 'conflict', 'disagree', 'answer', 'pick'],
+    repeat: 'command',
+    ids: { id: 'checklist', itemKey: 'checklistPoint', take: 'checklistAnswer' },
+  },
+  reopen: {
+    class: 'always',
+    about: 'Opens a complete checklist again with a reason, so that its answers can be changed.',
+    words: ['checklist', 'inspection', 'correct', 'undo', 'complete'],
+    repeat: 'command',
+    ids: { id: 'checklist' },
+  },
+  removeDraft: {
+    class: 'always',
+    about: 'Removes a draft of a checklist for good, when only the user filled it in.',
+    words: ['checklist', 'inspection', 'delete', 'discard', 'mistake'],
+    repeat: 'command',
+    ids: { id: 'checklist' },
+  },
   'templates.list': {
     class: 'read',
     about: 'Lists the checklist templates: name, where each is offered, version, draft, archived.',

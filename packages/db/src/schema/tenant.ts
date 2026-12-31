@@ -4850,3 +4850,31 @@ export const checklistReports = tenantSchema.table(
     index('checklist_reports_expiry_idx').on(t.tenantId, t.expiresAt),
   ],
 );
+
+/**
+ * Why a complete checklist was opened again (migration 5009), only ever added. `checklistVersion` is
+ * the number the checklist had after it; it is not called `version`, which a restore raises.
+ */
+export const checklistReopenings = tenantSchema.table(
+  'checklist_reopenings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    checklistId: uuid('checklist_id').notNull(),
+    checklistVersion: integer('checklist_version').notNull(),
+    reason: text('reason').notNull(),
+    reopenedBy: uuid('reopened_by').notNull(),
+    reopenedAt: at('reopened_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'checklist_reopenings_checklist_fkey',
+      columns: [t.tenantId, t.checklistId],
+      foreignColumns: [checklists.tenantId, checklists.id],
+    }),
+    check('checklist_reopenings_checklist_version_min', sql`${t.checklistVersion} >= 1`),
+    check('checklist_reopenings_reason_len', sql`char_length(${t.reason}) between 1 and 500`),
+    index('checklist_reopenings_checklist_idx').on(t.tenantId, t.checklistId, t.checklistVersion),
+  ],
+);

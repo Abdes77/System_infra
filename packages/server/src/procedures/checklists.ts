@@ -11,6 +11,7 @@ import {
   archiveTemplate,
   ChecklistConflictError,
   type ChecklistReader,
+  chooseAnswer,
   listTemplates,
   openChecklist,
   openRecord,
@@ -18,6 +19,8 @@ import {
   photoLinks,
   publishTemplate,
   readTemplate,
+  removeDraft,
+  reopenChecklist,
   saveChecklist,
   saveTemplate,
   setPhotoAside,
@@ -31,7 +34,7 @@ import { impl } from './base.ts';
 import { callerOf } from './comments.ts';
 import { mapped as mappedByStore } from './records.ts';
 
-/** As `mapped` of the record store, and a stale version of a template as `CONFLICT`. */
+/** As `mapped` of the record store, and a stale version of what is changed as `CONFLICT`. */
 const mapped = <T>(errors: Record<string, unknown>, run: () => Promise<T>): Promise<T> =>
   mappedByStore(errors, async () => {
     try {
@@ -106,6 +109,18 @@ export const checklists = {
 
   setPhotoAside: impl.checklists.setPhotoAside.handler(({ input, context, errors }) =>
     mapped(errors, () => setPhotoAside(readerOf(context), input)),
+  ),
+
+  choose: impl.checklists.choose.handler(({ input, context, errors }) =>
+    mapped(errors, () => chooseAnswer(readerOf(context), input)),
+  ),
+
+  reopen: impl.checklists.reopen.handler(({ input, context, errors }) =>
+    mapped(errors, () => reopenChecklist(readerOf(context), input)),
+  ),
+
+  removeDraft: impl.checklists.removeDraft.handler(({ input, context, errors }) =>
+    mapped(errors, () => removeDraft(readerOf(context), input)),
   ),
 
   templates: {

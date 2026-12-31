@@ -1,7 +1,7 @@
-// The tables of checklists (TPREP1S02, migrations 5000 to 5008; docs/design/part-50.md section 4),
+// The tables of checklists (TPREP1S02, migrations 5000 to 5009; docs/design/part-50.md section 4),
 // written by plain SQL as the two app roles inside a tenant context. The checks refuse a bad value;
 // the triggers refuse every change of a published version and of a locked checklist with its answers,
-// photos and earlier answers, but for the removal, the two file ids that are set once and the
+// photos, earlier answers and reopenings, but for the removal, the two file ids that are set once and the
 // version raise of a restore; a lock and a save at once never leave an answer written after the
 // lock. A refusal of a trigger is its code; every other one is its SQLSTATE. The swap of a restore
 // with the raise behind it is packages/server-admin/test/restore/checklists.test.ts.
@@ -13,6 +13,8 @@ import { DENIED, insertSql, inTenant } from './contract/support.ts';
 import { must, OK, outcome, put, setTenant } from './documents/support.ts';
 import { tenantRows } from './tenant-rows.ts';
 
+/** The first of `TABLES`: what belongs to a checklist, by its `checklist_id`. */
+const PARTS = 6;
 const CHECK = '23514';
 const UNIQUE = '23505';
 const NOT_NULL = '23502';
@@ -27,6 +29,7 @@ const TABLES = [
   'checklist_answers',
   'checklist_answer_history',
   'checklist_photos',
+  'checklist_reopenings',
   'checklist_reports',
   'checklists',
   'checklist_template_versions',
@@ -83,6 +86,7 @@ interface Seeded {
   checklist: string;
   photo: string;
   earlier: string;
+  reopening: string;
 }
 const LOCK = `update tenant.checklists
    set state = 'complete', completed_at = now(), locked_at = now(),
@@ -124,10 +128,18 @@ const earlierRow = (tenant: string, checklist: string): JsonObject => ({
   answered_at: AT,
   why: 'replaced',
 });
+const reopeningRow = (tenant: string, checklist: string): JsonObject => ({
+  tenant_id: tenant,
+  id: newId(),
+  checklist_id: checklist,
+  checklist_version: 3,
+  reason: 'A tyre was left out',
+  reopened_by: newId(),
+});
 
 /**
  * A published version and a checklist of it, version 4, with two answers, an earlier answer, a photo,
- * a subject and a report. It is locked afterwards unless `open`.
+ * a reopening, a subject and a report. It is locked afterwards unless `open`.
  */
 async function seed(c: SqlRunner, tenant: string, open = false): Promise<Seeded> {
   const template = newId();
@@ -172,6 +184,8 @@ async function seed(c: SqlRunner, tenant: string, open = false): Promise<Seeded>
   await put(c, 'checklist_photos', photo);
   const earlier = earlierRow(tenant, checklist);
   await put(c, 'checklist_answer_history', earlier);
+  const reopening = reopeningRow(tenant, checklist);
+  await put(c, 'checklist_reopenings', reopening);
   await put(c, 'checklist_subjects', {
     tenant_id: tenant,
     type_id: newId(),
@@ -189,7 +203,10 @@ async function seed(c: SqlRunner, tenant: string, open = false): Promise<Seeded>
     expires_at: '2030-01-01T00:00:00Z',
   });
   if (!open) await must(c, LOCK, [checklist]);
-  return { template, version, checklist, photo: String(photo.id), earlier: String(earlier.id) };
+  return {
+    ...{ template, version, checklist, photo: String(photo.id) },
+    ...{ earlier: String(earlier.id), reopening: String(reopening.id) },
+  };
 }
 
 /** The setting of a removal, for the rest of the transaction. */
@@ -251,6 +268,8 @@ function partWrites(tenant: string, s: Seeded): Statement[] {
       'delete from tenant.checklist_answer_history where id = $1',
       [s.earlier],
     ],
+    inserting('a reopening added', 'checklist_reopenings', reopeningRow(tenant, s.checklist)),
+    ['a reopening gone', 'delete from tenant.checklist_reopenings where id = $1', [s.reopening]],
   ];
 }
 
@@ -318,6 +337,9 @@ describe('the rows of the checklist tables', () => {
     ['checklist_answer_history', 'note_len', { note: 'n'.repeat(2001) }],
     ['checklist_answer_history', 'by_check', { link_id: newId() }],
     ['checklist_answer_history', 'why_check', { why: 'other' }],
+    ['checklist_reopenings', 'checklist_version_min', { checklist_version: 0 }],
+    ['checklist_reopenings', 'reason_len', { reason: '' }],
+    ['checklist_reopenings', 'reason_len', { reason: 'r'.repeat(501) }],
     ['checklist_reports', 'checklist_version_min', { checklist_version: 0 }],
     ['checklist_reports', 'lang_len', { lang: '' }],
     ['checklist_reports', 'state_check', { state: 'queued' }],
@@ -369,6 +391,7 @@ describe('the rows of the checklist tables', () => {
         'checklist_answer_history',
         { why },
       ]),
+      ['checklist_reopenings', { reason: 'é'.repeat(500) }],
       ...['making', 'done', 'failed'].map((state): [string, JsonObject] => [
         'checklist_reports',
         { state, error: 'e'.repeat(60), size: 0 },
@@ -435,7 +458,7 @@ describe('the rows of the checklist tables', () => {
 
   it('belong to a checklist that is there', async () => {
     await everywhere('client', async (c, tenant) => {
-      for (const table of TABLES.slice(0, 5)) {
+      for (const table of TABLES.slice(0, PARTS)) {
         const row = await withParents(c, table, tenant, { checklist_id: newId() });
         expect(await tryPut(c, table, row), table).toBe(FOREIGN);
       }
@@ -466,6 +489,7 @@ describe('the catalog of the checklist tables', () => {
           'checklist_answer_history_checklist_fkey',
           'checklist_answers_checklist_fkey',
           'checklist_photos_checklist_fkey',
+          'checklist_reopenings_checklist_fkey',
           'checklist_reports_checklist_fkey',
           'checklist_subjects_checklist_fkey',
           'checklist_template_versions_template_fkey',
@@ -503,6 +527,8 @@ describe('the catalog of the checklist tables', () => {
         checklist_photos_checklist_idx: 'btree (tenant_id, checklist_id, "position", id)',
         checklist_answer_history_pkey: 'btree (tenant_id, id)',
         checklist_answer_history_item_idx: 'btree (tenant_id, checklist_id, item_key, at, id)',
+        checklist_reopenings_pkey: 'btree (tenant_id, id)',
+        checklist_reopenings_checklist_idx: 'btree (tenant_id, checklist_id, checklist_version)',
         checklist_reports_pkey: 'btree (tenant_id, id)',
         checklist_reports_checklist_idx: 'btree (tenant_id, checklist_id)',
         checklist_reports_expiry_idx: 'btree (tenant_id, expires_at)',
@@ -700,7 +726,7 @@ describe.each(APP_ROLES)('a locked checklist, as %s', (role) => {
       }
       const title = `update tenant.checklists set title = 'x' where id = $1`;
       expect(await outcome(c, title, [s.checklist])).toBe(LOCKED);
-      for (const table of TABLES.slice(0, 5)) {
+      for (const table of TABLES.slice(0, PARTS)) {
         await must(c, `delete from tenant.${table} where checklist_id = $1`, [s.checklist]);
       }
       await must(c, 'delete from tenant.checklists where id = $1', [s.checklist]);
@@ -915,12 +941,14 @@ describe('a lock and a save at once', () => {
 
 describe('what the app roles may do', () => {
   it.each(APP_ROLES)(
-    'only add and read what was erased and earlier answers, as %s',
+    'only add and read what was erased, earlier answers and reopenings, as %s',
     async (role) => {
       await everywhere(role, async (c, tenant) => {
         const s = await seed(c, tenant, true);
         const history = `update tenant.checklist_answer_history set note = 'x' where id = $1`;
         expect(await outcome(c, history, [s.earlier])).toBe(DENIED);
+        const reopening = `update tenant.checklist_reopenings set reason = 'x' where id = $1`;
+        expect(await outcome(c, reopening, [s.reopening])).toBe(DENIED);
         const table = 'preparation_erasures';
         const key = `k1:${HASH}`;
         const row = { tenant_id: tenant, kind: 'address', key, at: AT, by: newId() };

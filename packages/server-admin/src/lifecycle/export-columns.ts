@@ -54,6 +54,8 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id checklist_id item_key state value note answered_by link_id answered_at rival version',
   checklist_photos:
     'tenant_id id checklist_id item_key file_id small_file_id position taken_at added_at added_by link_id set_aside_by set_aside_at set_aside_reason',
+  checklist_reopenings:
+    'tenant_id id checklist_id checklist_version reason reopened_by reopened_at',
   checklist_reports:
     'tenant_id id checklist_id checklist_version user_id perm_version lang state error file_id size created_at finished_at expires_at',
   checklist_subjects: 'tenant_id type_id record_id checklist_id attached_at attached_by',

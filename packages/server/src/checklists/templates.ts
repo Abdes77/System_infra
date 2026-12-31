@@ -44,11 +44,11 @@ export const CHECKLIST_TEMPLATE_CHANGED = 'checklist.template.changed';
 /** The object kind of the audit rows about a template. */
 export const TEMPLATE_KIND = 'checklist_template';
 
-/** Somebody changed the template meanwhile; `version` is the one it has now. */
+/** Somebody changed the template, the checklist or its answer meanwhile; `version` is that of now. */
 export class ChecklistConflictError extends Error {
   readonly reason = 'version';
   constructor(readonly version: number) {
-    super('checklist template conflict: version');
+    super('checklist conflict: version');
     this.name = 'ChecklistConflictError';
   }
 }

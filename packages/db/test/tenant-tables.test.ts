@@ -165,8 +165,8 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(81);
   });
 
-  it('has 74 restore, 76 keep, two counters, nine transient and seven guard', () => {
-    expect(of('restore')).toHaveLength(74);
+  it('has 75 restore, 76 keep, two counters, nine transient and seven guard', () => {
+    expect(of('restore')).toHaveLength(75);
     expect(TENANT_TABLES.personal_users).toEqual({ restore: 'restore' });
     // T06A's two tables and TWS9's three are counted by the cases before this one.
     const others = [...FEED_KEEP, ...PAYMENTS_KEEP];
@@ -225,8 +225,9 @@ describe('the kinds of design part 38, 2.4', () => {
         'checklist_photos',
         'checklist_answer_history',
         'checklist_reports',
+        'checklist_reopenings',
       ].map((t) => TENANT_TABLES[t]?.restore),
-    ).toEqual(Array(8).fill('restore'));
+    ).toEqual(Array(9).fill('restore'));
     expect(TENANT_TABLES.preparation_erasures?.restore).toBe('keep');
     expect(of('counter')).toEqual(['record_counters', 'record_counter_scopes']);
     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);

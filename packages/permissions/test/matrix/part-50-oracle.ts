@@ -16,7 +16,10 @@
 //   - so with its photos (autobuild/SPEC.md Q50.108): who may read looks at them (`photoLinks`),
 //     who may change sets one aside (`setPhotoAside`);
 //   - whoever may change the record fills a checklist in (`save`), and so does whoever may only read
-//     it when the checklist was given to them. That gives them nothing else.
+//     it when the checklist was given to them. That gives them nothing else;
+//   - so only who may change the record decides between two answers (`choose`), opens a complete
+//     checklist again (`reopen`) and removes a draft (`removeDraft`; SPEC Q50.106, Q50.109). A
+//     support session is a person here, so it opens one again as its person does.
 export const READS = ['list', 'get'] as const;
 export const CHANGES = ['save', 'publish', 'archive', 'takeOrigin'] as const;
 export type TemplateRead = (typeof READS)[number];
@@ -74,10 +77,11 @@ export function expectedAnswer(c: TemplateCase): TemplateOutcome {
 
 export const RECORD_PROCEDURES = [
   ...(['on', 'get', 'photoLinks', 'start', 'save', 'setPhotoAside'] as const),
+  ...(['choose', 'reopen', 'removeDraft'] as const),
 ] as const;
 export type RecordProcedure = (typeof RECORD_PROCEDURES)[number];
 export const changesRecord = (procedure: RecordProcedure): boolean =>
-  procedure === 'start' || procedure === 'save' || procedure === 'setPhotoAside';
+  !(['on', 'get', 'photoLinks'] as RecordProcedure[]).includes(procedure);
 /**
  * What the role may do with the record: change it (and read it), read it, or neither. `given` reads
  * it and is the person the checklist was given to.

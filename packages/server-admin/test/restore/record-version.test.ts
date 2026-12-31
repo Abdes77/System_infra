@@ -17,7 +17,8 @@
 //   without a restore (the control) and refused after one: what it was based on is gone;
 // - W: a write is under way when the swap begins; its version counts too;
 // - G: rows the product deletes for good (a schedule of imports, a project of the intake, a section
-//   of the playbook, a website source), which leave no version in their table: they come back above it too.
+//   of the playbook, a website source, a checklist with its answers), which leave no version in their
+//   table: they come back above it too.
 // - S: settings rows with a fixed key, made after the point, which the restore takes away and
 //   somebody makes again; and a website source whose removal named no version.
 // Three captures (tag `admin-restore-record-version`), dropped in `afterAll`.
@@ -37,6 +38,7 @@ import {
 import { systemPolicy } from '@erp/records/system';
 import { sampleSchema } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { removeDraft } from '../../../server/src/checklists/index.ts';
 import { removeRegistration } from '../../../server/src/finance/registrations.ts';
 import { taxSettingsIn, writeTaxSettings } from '../../../server/src/finance/tax-settings.ts';
 import { removeSchedule } from '../../../server/src/import-schedules/store.ts';
@@ -245,6 +247,7 @@ let s: RestoreTestTenant;
 const oldSource = newId();
 const [scheduleId, sourceId, registrationId, entityOfG] = [newId(), newId(), newId(), newId()];
 const projectId = newId();
+const checklistId = newId();
 /** G's rows as a client may hold them: table, version and content. */
 const removable = (): Promise<Record<string, unknown>[]> =>
   onTenant(g.tenantId, (q) =>
@@ -259,11 +262,57 @@ const removable = (): Promise<Record<string, unknown>[]> =>
          from tenant.knowledge_sources where tenant_id = $1::uuid
        union all select 'tax_registrations', version::int, vat_number
          from tenant.tax_registrations where tenant_id = $1::uuid
+       union all select 'checklists', version::int, title
+         from tenant.checklists where tenant_id = $1::uuid
+       union all select 'checklist_answers', version::int, note
+         from tenant.checklist_answers where tenant_id = $1::uuid
        order by 1`,
       [g.tenantId],
     ),
   );
+/** Who removes G's checklist: its owner, with the record store of a request. */
+const inspectorOfG = () => {
+  const db = getTenantDb(g.tenantId);
+  const actor = { userId: g.ownerId, staffId: null, requestId: newId() };
+  const access = { schema, policy: systemPolicy() };
+  return { db, actor, access, store: createRecordStore({ db, actor, ...access }) };
+};
+/** A draft of a checklist on a record of G, answered by its owner. */
+async function seedChecklist(): Promise<void> {
+  const { store } = inspectorOfG();
+  const inspected = await store.create(type.id, { values: { [TEXT]: 'inspected' } });
+  const [templateId, versionId] = [newId(), newId()];
+  await onTenant(g.tenantId, async (q) => {
+    await q(
+      `insert into tenant.checklist_templates (tenant_id, id, name)
+       values ($1::uuid, $2::uuid, '{"en":"Arrival"}')`,
+      [g.tenantId, templateId],
+    );
+    await q(
+      `insert into tenant.checklist_template_versions (tenant_id, id, template_id, doc)
+       values ($1::uuid, $2::uuid, $3::uuid, '{"format":1,"sections":[]}')`,
+      [g.tenantId, versionId, templateId],
+    );
+    await q(
+      `insert into tenant.checklists (tenant_id, id, template_version_id, title)
+       values ($1::uuid, $2::uuid, $3::uuid, 'at the point')`,
+      [g.tenantId, checklistId, versionId],
+    );
+    await q(
+      `insert into tenant.checklist_subjects (tenant_id, type_id, record_id, checklist_id)
+       values ($1::uuid, $2::uuid, $3::uuid, $4::uuid)`,
+      [g.tenantId, type.id, inspected.id, checklistId],
+    );
+    await q(
+      `insert into tenant.checklist_answers
+         (tenant_id, checklist_id, item_key, state, note, answered_by, answered_at, version)
+       values ($1::uuid, $2::uuid, 'damage', 'ok', 'at the point', $3::uuid, now(), 1)`,
+      [g.tenantId, checklistId, g.ownerId],
+    );
+  });
+}
 async function seedRemovable(): Promise<void> {
+  await seedChecklist();
   await onTenant(g.tenantId, async (q) => {
     await q(
       `insert into tenant.import_schedules (tenant_id, id, name, connection_id, connection_pin,
@@ -329,6 +378,7 @@ async function changeAndRemove(): Promise<void> {
     { db, actor, tenant: { id: g.tenantId, name: 'G' }, limits: {} },
     { id: registrationId },
   );
+  await removeDraft(inspectorOfG(), { commandId: newId(), id: checklistId });
 }
 
 /** One change of S's website source with its audit entry, as the product writes them. */

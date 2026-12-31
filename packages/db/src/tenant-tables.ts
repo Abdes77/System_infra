@@ -130,6 +130,7 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   checklist_photos: { restore: 'restore' },
   checklist_answer_history: { restore: 'restore', pageRows: 200 },
   checklist_reports: { restore: 'restore' },
+  checklist_reopenings: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
