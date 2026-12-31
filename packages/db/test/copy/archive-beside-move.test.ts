@@ -5,7 +5,11 @@
 // the two waits for ever. Each case has a month of its own, 14 months old or older; after it every audit
 // row that was planted is in one live table or in a retained file, once.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createArchiveSlice } from '../../../server-admin/src/lifecycle/archive.ts';
+import { DATABASE_MOVE_FAILED_RULE } from '../../../server-admin/src/databases/alert-rules.ts';
+import {
+  createArchiveSlice,
+  createRetainedExpiry,
+} from '../../../server-admin/src/lifecycle/archive.ts';
 import {
   createDeleteRunner,
   DELETE_MOVE_WAIT_MS,
@@ -20,7 +24,7 @@ import {
   setStatus,
   stubStores,
 } from '../../../server-admin/test/lifecycle/delete-support.ts';
-import { finishArchiveRuns } from '../../src/archive-drop.ts';
+import { finishArchiveRuns, retryArchiveRun } from '../../src/archive-drop.ts';
 import type { MoveState, SqlRunner } from '../../src/contract.ts';
 import { abortMove, type MoveDeps, type MoveRun, runMove } from '../../src/copy/index.ts';
 import { writeTenant } from '../../src/copy/session.ts';
@@ -67,7 +71,7 @@ beforeAll(async () => {
       `insert into jobs.workers (id, kind, queues, started_at, seen_at)
        values ('${newId()}', 'worker', '{}', now(), now() + interval '1 day')`,
     );
-    await maintainDatedPartsOn(multi[db].connect(), { from: monthStart(-70) });
+    await maintainDatedPartsOn(multi[db].connect(), { from: monthStart(-90) });
   }
 }, SCRATCH_TIMEOUT_MS);
 
@@ -484,6 +488,168 @@ describe('no wait in a circle', () => {
     await setMove(multi.env, cleaning, `state = 'done'`);
     expect(await finish()).toEqual([dropped('main', 3)]);
   });
+});
+
+describe('a move of another tenant', () => {
+  /** What the count of a run meets: a reader holds the drop back from it until `meanwhile` is over. */
+  const finishAround = async (meanwhile: () => Promise<unknown>) => {
+    const answer = await multi.main.connect().begin(async (reader) => {
+      await reader.unsafe(`lock table ${part} in access share mode`);
+      const finished = finish();
+      await pollUntil(async () => 'dropping' in (runOf('main').cursor as object));
+      return { finished, after: meanwhile() };
+    });
+    await answer.after;
+    return answer.finished;
+  };
+
+  it.each([
+    ['cleaned from its database', 'done', false],
+    ['given up on its way there', 'aborted', true],
+  ])(
+    'that was %s while the run counted (%s) explains other rows, once',
+    async (_, end, back) => {
+      const [named, other] = [await tenantIn('main'), await tenantIn(back ? 'b' : 'main')];
+      await plant('main', named, 3);
+      // Without a switched tenant that needs it the run would not come to its count at all.
+      await planMove(named, false, 'switched');
+      plantRun('main', 'copied', { [named]: 3 });
+      // Its rows are committed only while the count waits for them: they are there, and then the move is over.
+      const answers = await finishAround(async () => {
+        await plant('main', other, 1);
+        await planMove(other, back, end);
+      });
+      expect(answers).toEqual([waits('main')]);
+      expect(runOf('main')).toMatchObject({ state: 'copied', cursor: {}, free: true });
+      // Rows that are still there after that end are no longer explained by it.
+      expect(await finish()).toMatchObject([{ outcome: 'refused', code: 'unexpected_rows' }]);
+      expect(live('main', named)).toHaveLength(3);
+      expect(live('main', other)).toHaveLength(1);
+    },
+    15_000,
+  );
+
+  it('that needs a person holds a run and the cleaning that waits for it, until it is ended; staff see both', async () => {
+    const { moving, id } = await plannedCopy();
+    const ids = await plant('main', moving, 3);
+    plantRun('main');
+    expect(await slice()).toMatchObject({ detail: { copied: 1 } });
+    await begin(id);
+    await switchNow(id);
+    await cleanupDue(id);
+    const stuck = await planMove(await tenantIn('main'), false, 'ready');
+    await setMove(multi.env, stuck, `error = 'verify_failed'`);
+    expect(await finish()).toEqual([waits('main')]);
+    expect(await drive(id)).toMatchObject(HELD);
+    const told = await DATABASE_MOVE_FAILED_RULE.evaluate({ now: new Date() });
+    expect(told.map((one) => one.key).sort()).toEqual(
+      [id, stuck].map((move) => `database_move_failed:${move}`).sort(),
+    );
+    expect(live('main', moving)).toHaveLength(3);
+
+    expect(await abortMove(stuck, depsOf({}))).toMatchObject({ state: 'aborted' });
+    expect(await finish()).toEqual([dropped('main', 3)]);
+    expect(await drive(id)).toMatchObject(DONE);
+    expect((await retained(moving)).sort()).toEqual([...ids].sort());
+  }, 15_000);
+});
+
+describe('two moves that are given up towards each other', () => {
+  it('end, also with a run of each target that was put back after they had begun', async () => {
+    const [there, back] = [await tenantIn('main'), await tenantIn('b')];
+    const [thereIds, backIds] = [await plant('main', there, 3), await plant('b', back, 2)];
+    const moves = [await planMove(there), await planMove(back, true)];
+    for (const id of moves) await driveTo(id, 'ready');
+    expect([live('b', there), live('main', back)].map((ids) => ids.length)).toEqual([3, 2]);
+    // The worst that could be left: each run once named the tenant that is on its way to its database.
+    plantRun('b', 'failed', { [there]: 3 });
+    plantRun('main', 'failed', { [back]: 2 });
+    for (const db of DBS) {
+      expect(await retryArchiveRun({ env: multi.env, databaseId: db, part })).toBe(true);
+      expect(runOf(db)).toMatchObject({ state: 'queued', expected: {}, cursor: {} });
+    }
+    // Neither begins beside them, so neither names a tenant again: before the aborts are asked for, and
+    // after a runner that ended right then.
+    expect(await slice()).toEqual(NOTHING);
+    for (const id of moves) await setMove(multi.env, id, `cursor = '{"abort_requested": true}'`);
+    expect(await slice()).toEqual(NOTHING);
+    for (const id of moves) {
+      expect(await drive(id)).toMatchObject({ state: 'aborted', error: null });
+    }
+    for (const _ of DBS) expect(await slice()).toMatchObject({ detail: { copied: 1 } });
+    expect(runOf('b')).toMatchObject({ expected: { [back]: 2 } });
+    expect(runOf('main')).toMatchObject({ expected: { [there]: 3 } });
+    expect(await finish()).toEqual([dropped('b', 2), dropped('main', 3)]);
+    await expectOnce(there, thereIds, 'retained');
+    await expectOnce(back, backIds, 'retained');
+  }, 15_000);
+});
+
+describe('a tenant deleted between the run of the source and the one of the target', () => {
+  it('has the month in both files, whole, and each goes by its own time', async () => {
+    const { moving, id } = await plannedCopy();
+    const ids = await plant('main', moving, 3);
+    plantRun('main');
+    expect(await slice()).toMatchObject({ detail: { copied: 1 } });
+    await begin(id);
+    await switchNow(id);
+    expect(await finish()).toEqual([dropped('main', 3)]);
+    await cleanupDue(id);
+    expect(await drive(id)).toMatchObject(DONE);
+    // The run of the target is made, and has not looked yet.
+    plantRun('b');
+    await setStatus(moving, 'closed');
+    const op = await createOperation(moving, 'delete');
+    const runner = createDeleteRunner({ onlyTables: ['user_roles'], cancelSubscriptions: false });
+    expect(
+      await runOperationInline(op.id, MINUTE, {
+        clock: () => 0,
+        seams: { runners: { delete: runner } },
+      }),
+    ).toBe('done');
+    const files = async () => {
+      const out: Record<string, string[]> = {};
+      const removed = multi.platform.psql(
+        `select object_key from platform.retained_archives
+          where tenant_id = '${moving}' and removed_at is not null`,
+      );
+      for (const file of await registered(moving)) {
+        if (removed.includes(file.object_key)) continue;
+        const rows = (await retainedLines(file.object_key)).map((line) => String(line.id));
+        const old = rows.filter((row) => ids.includes(row)).sort();
+        if (old.length > 0) out[file.source] = [...(out[file.source] ?? []), ...old];
+      }
+      return out;
+    };
+    const whole = [...ids].sort();
+    expect(await files()).toEqual({ archive: whole, deletion: whole });
+    for (const db of DBS) expect(live(db, moving)).toEqual([]);
+
+    // The run of the target finds nobody, writes no file over the archive's, and drops the empty part.
+    expect(await slice()).toMatchObject({ detail: { copied: 1 } });
+    expect(runOf('b')).toMatchObject({ state: 'copied', expected: {} });
+    expect(await finish()).toEqual([dropped('b', 0)]);
+    expect(await files()).toEqual({ archive: whole, deletion: whole });
+
+    const expire = () =>
+      createRetainedExpiry()({
+        now: new Date(),
+        left: () => MINUTE,
+        cursorPrefix: 'archive_move',
+        tenantIds: [moving],
+      });
+    for (const [source, stays] of [
+      ['archive', { deletion: whole }],
+      ['deletion', {}],
+    ] as const) {
+      multi.platform.psql(
+        `update platform.retained_archives set expires_at = now() - interval '1 minute'
+          where tenant_id = '${moving}' and source = '${source}'`,
+      );
+      expect(await expire()).toMatchObject({ ran: true });
+      expect(await files()).toEqual(stays);
+    }
+  }, 15_000);
 });
 
 describe('a cleaning and an abort', () => {

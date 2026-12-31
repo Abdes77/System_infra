@@ -106,7 +106,9 @@ export async function forgetBatches(who: PersonalUser, run: ForgetRun): Promise<
 /**
  * Deletes everything `userId` made for themselves in `tenantId`, now, in changes of its own; a
  * caller with a transaction open uses `forgetPersonalIn`. Safe to run again: also after a run that
- * was killed or threw, whose finished batches stay deleted.
+ * was killed or threw, whose finished batches stay deleted. While the workspace moves to another
+ * database every batch is refused (`hostingRefusal`), also halfway: the caller repeats the call until it
+ * returns, as a job does that throws the refusal on, and only then has the person been erased.
  */
 export async function forgetPersonal(
   tenantId: string,
