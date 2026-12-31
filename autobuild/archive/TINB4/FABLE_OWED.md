@@ -1,4 +1,15 @@
-# Fable reviews owed by track TINB4
+# Fable reviews of track TINB4: none is owed
+
+**Closed on 31 December 2026.** The one review on Fable that the rules require before the merge was done on the whole
+track: every line of `packages`, `apps`, `templates` and `tools` against main ac70546ee, read at 575e3fa900 by an agent
+that did not see the work, for tenant isolation and permissions. No way across a tenant; two findings of medium weight
+(F-TINB4-14 and F-TINB4-15) and lower ones. What was repaired is in `reports/TINB4closing-repairs.md`; the repairs were
+read three times on Opus by one fresh agent (its findings M1 and N1, both on F-TINB4-14, were repaired too; last word: PASS).
+It covers every step in the table below, and also these, which the table never had: TINB4S06, S06b, S06c, S06d, S08e,
+S08f, S08g, S08h, S08i and the merge of main ac70546ee. The plan review is closed as done on Opus. The merges of main
+833fdb67bb and ebb138158a came later and were read on Opus, which the rule of 22 December 2026 takes as sufficient.
+
+The list as it stood before:
 
 Fable reviews wait for the owner (autobuild/CHAIN.md, "Fable reviews wait for the owner"). Each
 review below was done on Opus at high effort, by an agent that did not see the work; the Fable

@@ -10093,13 +10093,12 @@ its set of 300 people, and the six of KINB1 are TINB4S10's.
 Not verified: no live model call. There is no Anthropic key in the build, so every turn ran on the AI SDK's mock
 model; the quality of the facts a real model records, its latency and its cost per assessment are unmeasured.
 
-Reviews: the plan gave the reviews of TINB4S08e and TINB4S08f to Fable, and they are not listed as owed; their reports name no model. The other reviews ran on Opus. A Fable second look
-is owed for those `autobuild/archive/TINB4/FABLE_OWED.md` lists: the plan review, TINB4S01, S03, S04, S07a, S07b, S08,
-S08b, S08c, S08d, S08j, S09 and the merges with TINB2, `main` and `main` b7b7de539b (some of them had read the
-builder's report first; the file says which). Open findings of the track stand in `autobuild/FINDINGS.md`.
-Owed too, by the same file: the merges of main c504fa1d67, ce3475a2dd and 44b7b2e62c. The merge of main ac70546ee was
-reviewed blind as well (`autobuild/archive/TINB4/reports/TINB4mergemain8.review.md`); that report names no model, and the file has no
-row for it.
+Reviews: each step was reviewed by another agent, on Opus; some of them had read the builder's report first
+(`autobuild/archive/TINB4/FABLE_OWED.md` says which). The review on Fable that the rules require before the merge was
+done on 31 December 2026 on the whole track, blind: no way across a tenant, two findings of medium weight, F-TINB4-14
+(the rights of a member who merges two leads) and F-TINB4-15 (the mark of not being a fit), both repaired. A fresh agent
+on Opus read the repairs three times and found two more ways into F-TINB4-14, repaired as well; its last word is PASS.
+No review is owed. Open findings of the track stand in `autobuild/FINDINGS.md`.
 
 ### Screens still open
 
