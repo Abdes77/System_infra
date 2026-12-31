@@ -75,3 +75,27 @@ describe('the schema of personal', () => {
     expect(publicPaths(contract)).not.toContain('config.resolved');
   });
 });
+
+describe('own fields and own values', () => {
+  // Whose things they are is the session's. The matrix sends the inputs of today, so it would not see
+  // a member through which somebody could name a user.
+  it('personal schema: no input names a user, and none can be sent with an API key', () => {
+    const { fields, values } = contract.personal;
+    const inputs = Object.entries({ ...fields, ...values }).map(([name, procedure]) => {
+      const { inputSchema } = (
+        procedure as unknown as { '~orpc': { inputSchema: { shape: Record<string, unknown> } } }
+      )['~orpc'];
+      return [name, Object.keys(inputSchema.shape)];
+    });
+    expect(Object.fromEntries(inputs)).toEqual({
+      list: ['typeId', 'removed'],
+      create: ['typeId', 'label', 'type', 'options', 'commandId'],
+      update: ['id', 'label', 'options', 'position'],
+      remove: ['id'],
+      restore: ['id'],
+      get: ['typeId', 'recordIds'],
+      set: ['typeId', 'recordId', 'values'],
+    });
+    expect(publicPaths(contract).filter((path) => path.startsWith('personal.'))).toEqual([]);
+  });
+});

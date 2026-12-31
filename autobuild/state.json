@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T13:50:52Z",
   "runner": "016RdqYjt2vHSekhMn2ZYt3L",
   "lean": true,
-  "current": {
-    "id": "TUP2S04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "0bcb4c71db253828f7e653e441edf93f3ae75121",
-    "issued": false,
-    "issued_at": "2026-12-31T18:47:36Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUP2S01": {
       "status": "done",
@@ -40,9 +31,13 @@
       "review": "applied"
     },
     "TUP2S04": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-31T19:37:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUP2S05": {
       "status": "todo",
@@ -83,12 +78,5 @@
   ],
   "watchdog": "trig_016izmm377Asfz9MqCFQZdcw",
   "runner_started_at": "2026-12-31T13:50:55Z",
-  "last_failure": {
-    "id": "TUP2S04",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUP2S04.md) says:\nOne \"Done when\" item cannot hold as the plan stands: the second asks for five cases `matrix coverage: ...`, and\n`packages/server/test/personal/matrix.test.ts` has four. The count is wrong in the plan, not the file: all four pass,\nand so does every other case of it. The rest of the step is built and every other item holds.\n\nThe file is on this step's protected list, the brief says it is not edited, and `tup2-checks.mjs cases` counts only\ntitles inside it. It has had four such cases since the commit that made it (445777d808), and it is unchanged here. None\nof the four depends on which rows exist, so no row of this step could add one, and no case was added elsewhere to reach\nthe number.\n\nWhat unblocks it: `matrix coverage:=4` in `autobuild/plan.json` (the checks of TUP2S04) and in\n`autobuild/steps/TUP2S04.md`. No code has to change: with `:=4` the command passes (item 2).\n\n## Done when\n\n1. Named tests: holds. `pnpm test packages/server/test/personal packages/api-contract/test packages/server/test/assistant packages/server/test/billing-stage packages/i18n/test/i18n.test.ts tools/checks/test`: `Test Files 90 passed (90)`, `Tests 2905 passed (2905)`, exit 0. `node autobuild/steps/tup2-ch",
-    "log": null,
-    "at": "2026-12-31T18:47:35Z"
-  }
+  "reason": "review notes into the briefs of TUP2S05 and TUP2S06"
 }

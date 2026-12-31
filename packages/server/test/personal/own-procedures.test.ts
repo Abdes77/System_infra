@@ -9,7 +9,7 @@ import { commitVersion } from '@erp/config/server';
 import { registerPreCommitCheck, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { saveOrgUnit, setMembership, setUserRoles } from '@erp/permissions/server';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { accessDigest } from '../../src/ai/access.ts';
 import { accessFor, permissionsVersion } from '../../src/context.ts';
 import { PERSONAL_FIELDS } from '../../src/personal/settings.ts';
@@ -39,6 +39,18 @@ import {
   setPersonal,
   type WireAnswer,
 } from './support.ts';
+
+/** Fails the loading of a member's access outside the request path, while `fails` is set. */
+const access = vi.hoisted(() => ({ fails: false, failed: 0 }));
+vi.mock('../../src/context.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/context.ts')>();
+  const accessFor: typeof real.accessFor = async (...args) => {
+    if (!access.fails) return real.accessFor(...args);
+    access.failed += 1;
+    throw new Error('the access is away');
+  };
+  return { ...real, accessFor };
+});
 
 const CASE_MS = 60_000;
 const actor = { userId: null, staffId: null, requestId: 'own-procedures' };
@@ -853,6 +865,24 @@ describe('own procedures: while a value is written', () => {
     for (const said of [log, JSON.stringify(refusals), await logText(deskOf(me).t)]) {
       expect(said).not.toContain(mark);
     }
+  });
+
+  it('own procedures 28: an access that cannot be loaded behind the commit is an error, and the value stays', async () => {
+    const recordId = await deal();
+    const { id } = await create(me);
+    await ok(set(me, recordId, { [id]: 'before' }));
+    const drop = atNextChange(me, () => {
+      access.fails = true;
+    });
+    try {
+      // Neither "still in reach" nor "out of reach": nobody knows.
+      expect((await set(me, recordId, { [id]: 'after' })).status).toBe(500);
+    } finally {
+      drop();
+      access.fails = false;
+    }
+    expect(access.failed).toBe(1);
+    expect(await get(me, [recordId])).toEqual({ [recordId]: { [id]: 'after' } });
   });
 
   // matrix.test.ts cannot judge an exception by itself: one that always holds would pass there.

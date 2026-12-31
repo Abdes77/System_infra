@@ -29,6 +29,7 @@ import { signInAs, testApp } from '../../src/testing.ts';
 import { callAs } from '../isolation/api.ts';
 import { entryOf } from '../isolation/registry.ts';
 import { createWorld, refresh, type World } from '../isolation/world.ts';
+import { addField, member } from '../personal/own-support.ts';
 import { AMOUNT, COMPANY, DEAL, NAME, objectOf, ROLE_IDS, STAGE } from '../procedures/support.ts';
 import { contextOf } from './support.ts';
 
@@ -745,6 +746,16 @@ describe('the card of the own fields', () => {
     expect(rowsOf(back as ActionCard)).toEqual([
       { labelKey: 'assistant:card.ownField', value: 'How urgent' },
       { labelKey: 'assistant:card.type', value: 'Deal' },
+    ]);
+  });
+
+  // It counts for the limits, so its owner has to be able to take it away.
+  it('names a field whose type is gone, and says nothing of the type', async () => {
+    const { ids, db } = w.a;
+    const desk = member({ tenantId: ids.tenantId, db }, ids.ownerId);
+    const { id } = await addField(desk, { typeId: newId(), label: 'Of old' });
+    expect(rowsOf(await cardOf(owner, 'personal.fields.remove', { id }))).toEqual([
+      { labelKey: 'assistant:card.ownField', value: 'Of old' },
     ]);
   });
 });
