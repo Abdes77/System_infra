@@ -1,5 +1,9 @@
 # TUI10: hand-over, renewed after each piece (the account may stop at any time)
 
+**Closed on 31 December 2026 by chain F's track session** (`claude/final-build-tui10-f`, pull request 339): 24 of 24 steps, the rights
+review on Fable, the merges of main and of bundle 21. Everything below is history; its paths under `autobuild/reports`, `steps` and
+`handoff` are in this archive now.
+
 ## STATE NOW: stopped 30 December 2026, 17:40 UTC (board order 1206)
 
 Chain A's session `session_016VpDmoiV9WXAGkFCbtHTZn` stopped in the middle of S18; its check-in is deleted. Branch

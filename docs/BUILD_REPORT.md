@@ -10265,9 +10265,9 @@ Part 59, documents and reports: the screens over tracks T10A and T10B. No migrat
 | KU10c document, PDF, report page | 2,000, 5,000 and 2,000 ms | 651, 4,462 and 1,158 ms | met in the last reading; the first PDF after a start was missed once before the queue change (5,382 ms) and now takes 4,462 to 4,539 ms |
 | KU10d traces of a hidden field | 0 | 0 | met |
 
-The browser suite had 290 tests in 1,998.4 s of 2,400 and the accessibility suite 80, all passed (step TUI10S19, `autobuild/reports/TUI10S19.md`). The readings are of the track's code with main `ebb138158a`.
+The browser suite had 290 tests in 1,998.4 s of 2,400 and the accessibility suite 80, all passed (step TUI10S19, `autobuild/archive/TUI10/reports/TUI10S19.md`). The readings are of the track's code with main `ebb138158a`.
 
-**Not met, or open** (as of this section; `autobuild/reports/TUI10S19.md` and its review):
+**Not met, or open** (as of this section; `autobuild/archive/TUI10/reports/TUI10S19.md` and its review):
 
 - A very long word without a space is slow in the browser's own layout (100,000 characters 3.7 to 3.9 s), over KU10c when several such fields stand in one document. Left, because the repair would change how every document looks.
 - A colleague without a name shows as an id in the report page's person filter, and a grouping by unit shows the unit's id, on the page as on paper.
