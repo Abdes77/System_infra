@@ -1563,6 +1563,44 @@
       "skip_verify": true
     },
     {
+      "id": "TS10BS28e",
+      "title": "A part of the lifecycle tick counts its time from its own start",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Leases of two workers over one run, so opus at high for build and review; found by the session after TS10BS28d.",
+      "depends_on": [
+        "TS10BS26"
+      ],
+      "covers": [
+        "Q33.66"
+      ],
+      "checks": [
+        "test -d autobuild/archive/TS10A || { echo 'autobuild/archive/TS10A is missing: merge claude/final-build-ts10a (or a main that has it) first'; exit 1; }; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS28e --min=40 packages/server-admin/test/lifecycle -- 'a slice of the archive that starts late in a tick holds its run for the whole lease' 'a worker of the archive that stood still before its claim saves before it writes' 'every part of a tick is given the time at which it starts'",
+          "timeout_s": 2400
+        },
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo '022f64ae7b588569d9c42f369c14ddc7dec353dcb66ccd3f973f1248c95e8950  autobuild/steps/ts10b-suites.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-suites.mjs TS10BS28e",
+          "timeout_s": 7200
+        }
+      ],
+      "protect": [
+        "autobuild/steps/ts10b-tests.mjs",
+        "autobuild/steps/ts10b-suites.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TS10BS27",
       "title": "After TS10A is merged: the job recordTypeMoves.run, which moves types slice by slice",
       "milestone": "M4",
@@ -1571,8 +1609,9 @@
       "effort": "high",
       "why": "The driver of the state machine in the worker, with stops, repeats and staff requests arriving at any time, so opus at high for build and review; TS10BS34 is its independent isolation review.",
       "depends_on": [
+        "TS10BS25",
         "TS10BS26",
-        "TS10BS25"
+        "TS10BS28e"
       ],
       "covers": [
         "Q33.47",
