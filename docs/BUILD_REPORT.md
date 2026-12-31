@@ -84,7 +84,10 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
+| test:portal | `pnpm test:portal` | pass | 267.9 | track TUI23: the portal in the browser, 61 passed, 0 failed, 0 flaky, 0 skipped, its database made included; the gate's reading of 2026-12-31T20:02:10Z (TUI23S21); the builder's, 2026-12-31T19:41:54Z, was 247.4 s. `docs/acceptance/suites.json` holds the last reading: a later run of the gate replaces it |
+| test:pwa | `pnpm test:pwa` | fail | 60 | quoted from `docs/acceptance/suites.json` (2026-12-30T12:38:38Z, main's entry, not run by track TUI23; added by TUI23S21 so that the first row of this id says what the file says): stopped at its limit of 60 s; the older rows of this id below stay |
 | kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | reading of `docs/acceptance/suites.json` of 2026-12-31T19:33:48Z, acceptance run of track T15I: stopped at its 240 s limit, on time only (see "Final build, track T15I"); the older rows of this id below stay |
+| kpi:k1 | `pnpm kpi:k1` | pass | 236.8 | quoted from `docs/acceptance/suites.json` (2026-12-31T17:29:36Z, main's entry since bundle 20, not run by track TUI23; row added by TUI23S21 so that the first row of this id says what the file says): 0 leaks of 4,908 cases; this track's own K1 reading is the row TUI23S21 of `docs/KPI_LOG.md`; the older rows of this id below stay |
 | kpi:k1 | `pnpm kpi:k1` | pass | 221 | 30 December 2026, closing of track T20D on main 13d894911: 0 leaks of 4,678 cases, the reading of `docs/acceptance/suites.json` of 2026-12-30T00:44:50.539Z. Before it: main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06"). 29 December 2026 (T20DS07), the reading of the acceptance run of track T20D of 2026-12-29T22:12:44Z: pass, 227.3 s; `suites.json` keeps main's entry |
 | kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06") |
 | kpi:k1 | `pnpm kpi:k1` | pass | 195.5 | quoted from `docs/acceptance/suites.json` (2026-12-29T19:58:44Z, track TUI18, TUI18S24): 0 leaks, 4,547 cases. The builder of S24 saw the suite run stop at 240 s (missed on time) and its complete run `pnpm kpi:k1 --gate` pass in 243 s; the older rows of this id below stay |
@@ -102,6 +105,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | verify | `pnpm verify` | fail | 1001.1 | timed out at the 1,000 s limit after the merge of main a4b11da4; run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
 | verify | `pnpm verify` | pass | 967.2 | reading of `docs/acceptance/suites.json` of 2026-12-18T08:29:46Z (main's entry, kept at the T15V closing merge); earlier it timed out at the 1,000 s limit after the merge of main a4b11da4, while run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
 | test:e2e | `pnpm test:e2e` | pass | 2374 | reading of `docs/acceptance/suites.json` of 2026-12-31T20:33:01Z, track T15I: 275 passed, 0 failed, 0 skipped; the older rows of this id below stay |
+| test:e2e | `pnpm test:e2e` | pass | 2235.8 | quoted from `docs/acceptance/suites.json` (2026-12-31T17:17:15Z, main's entry since bundle 20, not run by track TUI23; row added by TUI23S21 so that the first row of this id says what the file says): 275 passed, none failed (at least 269 asked for); the older rows of this id below stay |
 | test:e2e | `pnpm test:e2e` | fail | 2400 | the entry of `docs/acceptance/suites.json` (2026-12-31T15:41:14Z, track TINB4, TINB4S10): stopped at its limit of 2,400 s, no result. Run once to its end in 2,544 s: 274 passed, 1 failed (`e2e/admin/tenants.spec.ts:65`, main's own, board order 1255). GitHub on the same commit: 275 passed in three parts; the older rows of this id below stay |
 | test:e2e | `pnpm test:e2e` | pass | 2105.7 | main's entry of `docs/acceptance/suites.json` (2026-12-30T00:19:52Z): 237 passed, none failed, flaky or skipped. Before it: main's entry of `docs/acceptance/suites.json` (2026-12-25T20:20:08Z), kept at the second closing merge of track TS9C: stopped at its limit of 2,400 s, no result. GitHub runs the same tests in three parts on the pull request; the older row of this id below stays |
 | test:e2e | `pnpm test:e2e` | fail | 2400.1 | main's entry of `docs/acceptance/suites.json` (2026-12-25T20:20:08Z), kept at the second closing merge of track TS9C: stopped at its limit of 2,400 s, no result. GitHub runs the same tests in three parts on the pull request; the older row of this id below stays |
@@ -126,6 +130,8 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | rehearse:restore | `pnpm rehearse:restore` | pass | 48.5 | dump, restore as a copy, compare row counts, export and delete one tenant (R52); 29 December 2026 |
 | rehearse:recovery | `pnpm rehearse:recovery` | pass | 12.7 | track T01C, run again after merging `main` with T00: nightly copy to the `file` store, restore into a second database, row counts of all 42 tables equal, the API answers from the copy, health turns 503 once the database is gone |
 | kpi:k1 | `pnpm kpi:k1` | fail | 240 | the closing of TWS5, 2026-12-25T03:04:37Z, on main fccd63fb6: stopped on the runner's 240 s limit, not passed; run directly with `--gate` right after, 0 leaks of 3,858 cases in 260 s. Before it: pass, 191.2 s, the reading of `docs/acceptance/suites.json` of 2026-12-23T23:22:43Z. The reading before it, of 2026-12-23T12:41:19Z at the closing of TKNW2, was ended by the runner's 240 s limit without a result; run directly afterwards it passed, 0 leaks of 2,548 cases (TKNW2-09-5) |
+| kpi:k2 | `pnpm kpi:k2` | pass | 90.3 | reading of `docs/acceptance/suites.json` of 2026-12-31T19:29:48Z, acceptance run of track T15I; the older rows of this id stay |
+| kpi:k2 | `pnpm kpi:k2` | pass | 61 | quoted from `docs/acceptance/suites.json` (2026-12-31T17:30:37Z, main's entry since bundle 20, not run by track TUI23; row added by TUI23S21 so that the first row of this id says what the file says): 26,275 of 26,275 matrix cases; this track's own K2 reading is the row TUI23S21 of `docs/KPI_LOG.md`; the older rows of this id below stay |
 | kpi:k2 | `pnpm kpi:k2` | pass | 66.4 | 30 December 2026, closing of track T20D on main 13d894911: 26,275 of 26,275 matrix cases, the reading of `docs/acceptance/suites.json` of 2026-12-30T00:45:56.917Z. Before it: main's entry of `docs/acceptance/suites.json` (2026-12-29T16:31:55Z, bundle 10), kept at the merge of 217c2c8a into track TS7B: stopped at its limit of 100 s, no result; not measured again at this merge. The older rows of this id below stay |
 | kpi:k2 | `pnpm kpi:k2` | pass | 90.8 | the closing of TWS5, 2026-12-25T03:06:08Z, on main fccd63fb6: 23,830 of 23,830. In the acceptance of TWS5 (2026-12-24T21:52:10Z) it was stopped on the runner's 100 s limit and not passed; run directly right after, 19,584 of 19,584 in 138 s |
 | kpi:k1 | `pnpm kpi:k1` | fail | 240 | track TS9C (TS9CS11, 25 December 2026): ended on its limit of 240 s with no failing test; `pnpm kpi:k1 --gate` run to its end took 250 s with 0 leaks (finding TS9C-11-1) |
@@ -10042,6 +10048,68 @@ migration, variable or online step); the workspace app needs its own project (`d
 
 Not verified: nothing was deployed; the workspace app ran only locally; no hosting project or domain exists.
 
+## Final build, track TOF2, first part
+
+**TOF2S01 (31 December 2026): a change of seats keeps the company's price** (Q42.207). A company that adds or
+removes users on its own plan keeps the price it pays, in the preview, in the charge and at Stripe, whatever
+the plan is sold at now and also when its price is archived or has no lookup key. Another plan costs that
+plan's price in use, as before. Code: `packages/server/src/billing/change.ts` and `changeParams` in
+`stripe.ts`; tests: `packages/server/test/billing/seats-keep-price.test.ts`.
+
+S02 to S10: not built. Until they are, a plan has one price per user (`docs/HUMAN_TODO.md` 5.3, item 2), and
+`billing.plans` still shows the price of now for the company's own plan (S08).
+
+Deploy: nothing (no migration, variable or online step).
+
+Not verified: that Stripe itself takes a change of quantity on an archived price; only the stand-in was asked.
+
+## Final build, track TUI23
+
+Track TUI23 (31 December 2026) built the screens of the customer portal and of the company's side of it. How it
+works: `docs/ARCHITECTURE.md`, "The portal's screens (track TUI23)"; switching on: `docs/RUNBOOK.md`, "The portal
+project"; a new screen: `docs/HOWTO.md`, "Add a screen to the portal". No migration and no online step.
+
+**The portal's screens reach nobody until the owner has made the hosting project `portal` and it is deployed**
+(`docs/HUMAN_TODO.md`, "Portals", item 1). `ci.yml` has no step for it.
+
+**For whom:**
+
+- A company's customers: sign-in by a mailed code, their profile, the pages and records their portal role gives
+  them, changes and files, and the page behind a public link.
+- A company's admins: Settings, Portal (switch, people, address, public links).
+- The company's builder: a role for the portal, with its marks, notes and warnings.
+
+**Figures** (rows `TUI23S21` of `docs/KPI_LOG.md`; 31 December 2026):
+
+| Figure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KU23.1 portal's first load | at most 250 kB gzip | 194.9 kB | met |
+| KU23.2 with the page runtime | at most 330 kB | 320.59 kB | met |
+| KU23.3 client's first load | at most main + 0.2 kB, at most 350 kB | 341.66 kB, main 341.94 kB | met |
+| KU23.4 `test:portal` | all passed, at most 300 s | 61 of 61 twice, 247.4 s (builder) and 267.9 s (gate) | met; the aim of 230 s was not reached |
+| KU23.5 added to `test:e2e`, `test:a11y` | 0 tests, stack start within 2 s | 0; 10.3 s before, 9.7 s after (S03) | met |
+| KU23.6 accessibility | 0 serious or critical on at least 28 states | 0 on 44 states, en and ar-XB | met |
+| KU23.7 a link's token elsewhere | 0 | 0 where the link tests search | met |
+| KU23.8 requests of a quiet link page, 5 minutes | 0 | 0 (fake clock) | met |
+| KU23.9 blank frames in 20 changes of page | 0 | 0 | met |
+| K1, K2, K6 | 0 leaks; 100 %; p95 at most 150 ms, at most 350 kB | the rows `TUI23S21` of `docs/KPI_LOG.md` and `autobuild/kpi.json`, written by the step's gate | see those rows; K1 is met by content, its 310 s are over the 240 s of its acceptance entry (`kpi:k1`), and no limit was raised |
+
+**Not in it** (`autobuild/archive/TUI23/SPEC.md` section 7): "Pay" on an invoice (needs a portal procedure, track TFIN10);
+*Offers* and *Requests*, uploads and public forms, a record's PDF through a link, passkeys, a portal user's own
+language, portal content in the CRM template; values calculated while a customer types and fields shown by a
+formula; other pages of the role editor (TUI02); a link made from a record's own page; the hosting project.
+
+**Not verified:** no real mail was sent (the code and the link were read from the local test setup); no real DNS
+name was checked; nothing was deployed; browsers other than Chromium were not tried. A link's token (KU23.7) is
+searched for by the link tests, not over the traffic of the whole suite. `pnpm verify` has no whole green run on the
+final content (`autobuild/archive/TUI23/reports/TUI23-verify.md`): the last whole local one, on 080a5d3677 (before the repairs of
+the independent review and the last merge of main), was red by six tests of
+`packages/server/test/advertising/funds/dodges.test.ts`, a file of main this track does not touch. `pnpm test:e2e`
+and `pnpm test:a11y` were not run whole on the final content either; main's last readings of them, 275 and 69 passed,
+come with bundle 20, and with them `node tools/accept/run.mjs --floor` passes. The whole run on GitHub is that of the
+bundle this track lands with. `autobuild/kpi.json` holds the readings of bundle 20 since that merge; this track's own
+are the rows TUI23S21 of `docs/KPI_LOG.md`.
+
 ## Final build, track TBLK1
 
 Track TBLK1 built what the later tracks of part 60 stand on: the check that counts hand-coded screens, shared parts
@@ -10252,7 +10320,7 @@ The frozen `packages/db/test/contract/sql-isolation.test.ts` was taken over in s
 
 **Independent reviews.** The rows T15I of `autobuild/FABLE_OWED.md`, all done: T15IS06 (`T15IS06.review.md`), T15IS07 and T15IS14 (`T15I-final.review.md`), T15IS09, 10 and 12 (`T15I-owed-09-10-12.review.md`), T15IS16b, 17, 17a and 17b (their own reports). Each step has a report `autobuild/reports/<step>.review.md` where a review ran. The required review of the whole (`T15I-final.review.md`) approved with two low findings, T15I-R1 and T15I-R2 (`autobuild/FINDINGS.md`).
 
-**Merges** of other work into the track: 1 (T15K), 2a and 2b (T15D, then T15D with main), 3 (`86dcb299c`, T15D with main), 4 and 5 (T15D with main), 6 to 16 (main, last `2efc83bb8f`). Reviews: `T15Imerge1`, `2a`, `2b`, `4`, `5`, `6` (also merge 7), `8` to `13` (13 also 14), `15`, `16` and `merge3.review.md`.
+**Merges** of other work into the track: 1 (T15K), 2a and 2b (T15D, then T15D with main), 3 (`86dcb299c`, T15D with main), 4 and 5 (T15D with main), 6 to 17 (main, last `76bcacd23a`). Reviews: `T15Imerge1`, `2a`, `2b`, `4`, `5`, `6` (also merge 7), `8` to `13` (13 also 14), `15` to `17` and `merge3.review.md`.
 
 **Not verified:**
 

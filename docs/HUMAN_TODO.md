@@ -387,6 +387,10 @@ explains each one in one line. Make each secret fresh, for example with
       `standard` (Prices, the price, "Lookup key"). The server finds the price by that key,
       because the client database role cannot read `platform.plans`. Store the same price id in
       `platform.plans.stripe_price_id` of plan `standard` (staff database role) for the records.
+      - (from TOF2S01) Until TOF2S02 to S10 are in `main`, each plan has one price per user. Set its
+        tax behaviour before the first sale (below). From the first sale on, do not change that price,
+        do not archive it, do not make a second price per user for the plan, and do not move its lookup
+        key. The metered price `<plan key>.ai` for AI use (below) is a price of its own and is not meant.
    3. Webhook: Developers, Webhooks, add the endpoint
       `https://app.<domain>/api/auth/stripe/webhook` with the events
       `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`,
@@ -1381,10 +1385,15 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
    Set `TRUSTED_PROXY_HOPS` and `CLIENT_IP_HEADER` as on the client project: the portal limits sign-in
    codes by network, and a wrong value makes all visitors one network.
    - Confirm: `https://acme.portal.<tenant-domain>/api/health` answers 200.
+   - For the screens (track TUI23): the project is made from `apps/portal` with the settings above and builds
+     as `apps/portal/vercel.json` says; the screens need no new variable. It then has to be deployed, which
+     `ci.yml` does not do today: a task of Claude, once the project exists, is to add a job step like those of
+     the client and the staff console, with the project's id as a secret. Until then nobody outside sees a
+     portal, whatever a company switches on.
 2. **Add the wildcard domain `*.portal.<tenant-domain>`** to that project (DNS of the tenant domain
    must allow it; not verified).
    - Confirm: `https://acme.portal.<tenant-domain>/api/portal/bootstrap` answers 200 once tenant
-     one's portal is on (there is no sign-in page until the screens are built).
+     one's portal is on, and `https://acme.portal.<tenant-domain>/` shows the sign-in page.
 3. **Set `PORTAL_DOMAIN` on the client project too** (invitation links), to the same value.
 4. **T20E: set `HOSTING_PORTAL_PROJECT_ID`** (the portal project's id) on the client project. A custom
    portal name is a custom domain of the portal project (a name on a second project of the same team: not
@@ -1394,8 +1403,8 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
      the portal project's domains.
 5. **Switch on for tenant one first**: the features `portal`, then `portal.links`, then `portal.domains`
    (`overrides.setFeature`); add them to a plan when ready (prices are the owner's, C10).
-   - Confirm: `portalSettings.set` with `enabled: true` then works for tenant one's admin, and
-     `portalLinks.options` for tenant one no longer answers `NOT_FOUND`.
+   - Confirm: tenant one's admin can switch the portal on at Settings, "Customer portal" (`/settings/portal`),
+     and sees "Public links" (`/settings/portal/links`) and "Portal address" (`/settings/portal/domain`).
 6. **Live check:** `LIVE_EMAIL_TO=<your address> RESEND_API_KEY=… pnpm test:live portal` sends one real
    code email.
    - Confirm: the test passes and the email arrives.

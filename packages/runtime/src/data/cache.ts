@@ -38,8 +38,11 @@ type QueryDefaults = NonNullable<ReturnType<QueryClient['getDefaultOptions']>['q
 type IntervalOption = QueryDefaults['refetchInterval'];
 type FocusOption = QueryDefaults['refetchOnWindowFocus'];
 
-/** Clients whose defaults ask `feedPolling` before polling or re-reading on focus. */
-const gated = new WeakSet<QueryClient>();
+/**
+ * Clients whose defaults ask `feedPolling` before polling or re-reading on focus; `false` for one that
+ * asks on no clock (`RuntimeQueryClientOptions.poll`).
+ */
+const gated = new WeakMap<QueryClient, false | undefined>();
 /** Clients of a tenant whose change feed runs: no 30-second polling, no re-read on focus. */
 const feedOn = new WeakSet<QueryClient>();
 
@@ -60,11 +63,12 @@ const fromStoredTotals = (query: Query): boolean =>
  * Puts the polling switch into `client`'s defaults: its `refetchInterval` and
  * `refetchOnWindowFocus` stay what they were and become `false` while the feed runs, except that
  * a total from stored totals is then asked every `POLL_MS`, until an answer is not from them.
+ * `pollEvery` has the last word on every period: none with `poll: false`, none while offline.
  * Queries mounted from then on get the switch, so the provider calls it before anything is mounted.
  */
-export function gateFeedPolling(client: QueryClient): void {
+export function gateFeedPolling(client: QueryClient, poll?: false): void {
   if (gated.has(client)) return;
-  gated.add(client);
+  gated.set(client, poll);
   const defaults = client.getDefaultOptions();
   const queries: QueryDefaults = defaults.queries ?? {};
   const interval: IntervalOption = queries.refetchInterval;
@@ -74,8 +78,12 @@ export function gateFeedPolling(client: QueryClient): void {
     queries: {
       ...queries,
       refetchInterval: (query) => {
-        if (feedOn.has(client)) return fromStoredTotals(query) ? POLL_MS : false;
-        return typeof interval === 'function' ? interval(query) : interval;
+        const every = feedOn.has(client)
+          ? fromStoredTotals(query) && POLL_MS
+          : typeof interval === 'function'
+            ? interval(query)
+            : interval;
+        return every && pollEvery(client, every);
       },
       refetchOnWindowFocus: (query) => {
         if (feedOn.has(client)) return false;
@@ -114,19 +122,25 @@ export interface RuntimeQueryClientOptions {
   feed?: boolean;
   /** Whose client it is, for a client that is read into before `me` is in it. */
   owner?: Me;
+  /**
+   * `false`: nothing is asked again on a clock, neither by the defaults nor by the reads that bring
+   * a period of their own (`pollEvery`). Reads on focus and after a refusal stay.
+   */
+  poll?: false;
 }
 
 /**
- * A client for the runtime: polls every 30 seconds and refetches on focus, only while a query has
- * observers; neither while the change feed runs (`feed`, or `setFeedPolling` later).
+ * A client for the runtime: polls every 30 seconds (unless `poll` is `false`) and refetches on
+ * focus, only while a query has observers; neither while the change feed runs (`feed`, or
+ * `setFeedPolling` later).
  */
 export function createRuntimeQueryClient(options: RuntimeQueryClientOptions = {}): QueryClient {
   const client = new QueryClient({
     defaultOptions: {
       queries: {
+        // Not in a hidden window: `refetchIntervalInBackground` is off by itself.
         refetchInterval: POLL_MS,
         refetchOnWindowFocus: true,
-        refetchIntervalInBackground: false,
         staleTime: 0,
         retry: false,
       },
@@ -136,7 +150,7 @@ export function createRuntimeQueryClient(options: RuntimeQueryClientOptions = {}
       mutations: { retry: false, networkMode: 'always' },
     },
   });
-  gateFeedPolling(client);
+  gateFeedPolling(client, options.poll);
   followOwner(client, options);
   followRefusals(client);
   if (options.feed) feedOn.add(client);
@@ -161,15 +175,18 @@ export const hasEnded = (offline: OfflineRuntime): boolean => ended.has(offline)
 export const offlineOf = (client: QueryClient): OfflineRuntime | undefined =>
   served.get(client)?.offline;
 
-/** The poll period `interval`, or no polling while `client` has offline use and no connection. */
+/**
+ * The poll period `interval`, or no polling: for a client made with `poll: false`, and while `client`
+ * has offline use and no connection.
+ */
 export const pollEvery = (client: QueryClient, interval: number): number | false =>
-  offlineOf(client)?.connection.state() === 'offline' ? false : interval;
+  gated.get(client) ?? (offlineOf(client)?.connection.state() === 'offline' ? false : interval);
 
 /**
  * Gives `client` offline use (design 2.14), or takes it away (`undefined`): its queries run
  * whatever the browser says of the network, so that their query functions can answer from this
- * device; they do not poll while the connection is `offline`, and they are read again when it
- * returns. Safe to call on every render. Call `gateFeedPolling` before it.
+ * device; they do not poll while the connection is `offline` (`gateFeedPolling`, which must have
+ * been called before), and they are read again when it returns. Safe to call on every render.
  */
 export function serveOffline(client: QueryClient, offline: OfflineRuntime | undefined): void {
   const held = served.get(client);
@@ -187,7 +204,6 @@ export function serveOffline(client: QueryClient, offline: OfflineRuntime | unde
   }
   if (!offline) return;
   const before = client.getDefaultOptions();
-  const interval: IntervalOption = before.queries?.refetchInterval;
   client.setDefaultOptions({
     ...before,
     queries: {
@@ -195,10 +211,6 @@ export function serveOffline(client: QueryClient, offline: OfflineRuntime | unde
       networkMode: 'always',
       // TanStack Query turns this off by itself for `networkMode: 'always'`.
       refetchOnReconnect: before.queries?.refetchOnReconnect ?? true,
-      refetchInterval: (query) => {
-        if (offlineOf(client)?.connection.state() === 'offline') return false;
-        return typeof interval === 'function' ? interval(query) : interval;
-      },
     },
   });
   const stop = client.getQueryCache().subscribe((event) => {

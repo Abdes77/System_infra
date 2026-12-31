@@ -19,6 +19,8 @@ export {
   formatDate,
   formatMoney,
   hasTwoReadings,
+  instantToLocalInput,
+  localInputToInstant,
   majorToMinor,
   minorToMajor,
   moneyWithTwoReadings,
@@ -28,3 +30,4 @@ export { DEFAULT_CURRENCY } from './MoneyControl.tsx';
 export { type ComputedModes, modesOf, queryable } from './modes.ts';
 export { named } from './named.tsx';
 export { printValue } from './printValue.ts';
+export { RecordPicker, type RecordPickerProps } from './RecordPicker.tsx';
