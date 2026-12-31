@@ -43,3 +43,7 @@ The page of a customer or a person has the tab "Checklists": what there is, how 
 ## Out of scope
 
 - Pages of units, purchases and work orders (parts 48, 49, 54 bring them), a list over all records, the assistant's screens (`SCREEN_BLOCKS`).
+
+## Added on 31 December 2026
+
+- S06 keeps the reason of every reopening: `.get` answers `reopenings`. `ChecklistView` shows them (reason, who, when) below the state.

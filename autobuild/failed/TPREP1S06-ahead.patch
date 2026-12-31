@@ -1,0 +1,2983 @@
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 71c8355777..b923859bd2 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -3160,7 +3160,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `notifications` (feature `notifications.inbox`, grant `customize`) | `defaultsGet`, `defaultsSet` (the workspace defaults per kind, the kind's own default where none is set; `locked` makes them apply to everyone) |
+ | `push` (feature `notifications.push`) | `subscribe`, `unsubscribe` (the caller's own devices only; an endpoint is stored only on a host of `PUSH_HOSTS` whose addresses are public, else `VALIDATION` code `push_host`, and only with the VAPID variables set, else `push_off`; an endpoint another member registered moves to the caller; a support session is refused with `FORBIDDEN`) |
+ | `comments` (feature `records.comments`) | `list`, `create`, `edit`, `remove` (only when the record store's `get` answers the record for the caller, else `NOT_FOUND`; `edit` by the author, `remove` by the author or grant `customize`; a support session writes nothing) |
+-| `checklists` (feature `checklists.core`) | `on`, `get`, `start`, `save`, `photoLinks`, `setPhotoAside` (track TPREP1, docs/design/part-50.md 6.1: the checklists of a record, by the rights on the records a checklist hangs on: whoever may read one of them reads it, whoever may change one changes it, else `NOT_FOUND`, and `FORBIDDEN` only for who may read. `on` takes `{ subject }`, `get` `{ id }`; both answer `can`, what the caller may do. Records one may not read are only counted (`hiddenSubjects`). `start` takes an `id` the client made: the same id with the same record and template answers `repeated`; a template by id or origin must be offered for the record, else `not_offered`; an exact published version may always be started. `get` with `historyOf`, the key of a point, also answers that point's earlier answers. `save` takes `commandId`, answers with the `base` each was made on, photos and `complete`, at most 100 of each and 256 kB, for who may change the record or was given the checklist; a repeated command writes nothing and answers the state now (`packages/server/src/checklists/save.ts`; through a link `saveChecklistAnswers` in `save-link.ts`). `photoLinks` takes `{ id, photoIds }`, at most 60, and answers for each, in that order, an address of 60 seconds or the `reason` why there is none (`unknown`, `scanning`, `refused`, `no_photos_here`). `setPhotoAside` marks a photo with a reason, for who may change the checklist, until it is locked (`locked`)) |
++| `checklists` (feature `checklists.core`) | `on`, `get`, `start`, `save`, `photoLinks`, `setPhotoAside`, `choose`, `reopen`, `removeDraft` (track TPREP1, docs/design/part-50.md 6.1: the checklists of a record, by the rights on the records a checklist hangs on: whoever may read one of them reads it, whoever may change one changes it, else `NOT_FOUND`, and `FORBIDDEN` only for who may read. `on` takes `{ subject }`, `get` `{ id }`; both answer `can`, what the caller may do. Records one may not read are only counted (`hiddenSubjects`). `start` takes an `id` the client made: the same id with the same record and template answers `repeated`; a template by id or origin must be offered for the record, else `not_offered`; an exact published version may always be started. `get` with `historyOf`, the key of a point, also answers that point's earlier answers. `save` takes `commandId`, answers with the `base` each was made on, photos and `complete`, at most 100 of each and 256 kB, for who may change the record or was given the checklist; a repeated command writes nothing and answers the state now (`packages/server/src/checklists/save.ts`; through a link `saveChecklistAnswers` in `save-link.ts`). `photoLinks` takes `{ id, photoIds }`, at most 60, and answers for each, in that order, an address of 60 seconds or the `reason` why there is none (`unknown`, `scanning`, `refused`, `no_photos_here`). `setPhotoAside` marks a photo with a reason, for who may change the checklist, until it is locked (`locked`). `choose` decides between two answers of a point (`take`: `stored` or `rival`; `expectedVersion` is the answer's, a stale one `CONFLICT` with the reason `version`; `no_second_answer`); the other one becomes an earlier answer. `reopen` makes a complete one a draft again, with a reason and the checklist's `expectedVersion`, by a person and never an API key; `belongs_to_step` while a holder has finished with it. `removeDraft` removes a draft on which everything is the caller's own (`not_only_yours`) and which no holder has. All three ask for the right to change a record, and none works on a locked checklist; the section "Checklists on any record" has the rest) |
+ | `checklists.templates` (feature `checklists.core`) | `list`, `get` (track TPREP1, docs/design/part-50.md 6.1: the templates a checklist is started from, archived ones too, and those of the registered origins that have no row yet (`id` null, `originKey` set); any member; `get` takes `{ id }` or `{ originKey }` and answers the live document and the draft) |
+ | `checklists.templates` (feature `checklists.core`, grant `customize`) | `save`, `publish`, `archive`, `takeOrigin` (each with a `commandId` and `expectedVersion`, a stale one `CONFLICT` with the reason `version`; `save` writes the one draft, `publish` a version that never changes, `keys_changed` for a key with another meaning; at most `checklists.templates` not archived, 200, else `too_large`) |
+ | `billing` (lock-exempt) | `status`, `portal`, `checkout` |
+@@ -17083,3 +17083,39 @@ histories with faults and kills (`test/pretended.test.ts`).
+ 
+ **Live check.** `tools/posts/live-linkedin.mjs` asks the questions marked `(live tool)` of "For the live check"; it is
+ written, not run (`docs/HUMAN_TODO.md`, 12.TPO-8).
++
++## Checklists on any record (track TPREP1)
++
++The design is `docs/design/part-50.md` (sections 4 to 6), the code `packages/server/src/checklists/` with the rules of a
++document in `packages/preparation`. A checklist is made from one published version of a template and hangs on 1 to 10
++records of any type; no record table knows of it.
++
++**Tables** (migrations 5000 to 5008, all in the tenant schema):
++
++| Table | Holds |
++| --- | --- |
++| `checklist_templates`, `checklist_template_versions` | a template and its documents; a published version never changes |
++| `checklists` | one per checklist: its version of the template, `draft` or `complete`, who fills it in, the lock, `version` |
++| `checklist_subjects` | the records it hangs on |
++| `checklist_answers` | one row per point that is answered, with the second answer (`rival`) while two people disagree |
++| `checklist_answer_history` | every answer that is no longer, or never was, the present one |
++| `checklist_photos` | the photos; the files are held by the checklist (`files/take.ts`) |
++| `checklist_reports` | reports asked for before the lock |
++
++`checklists.version` is the one counter: each change raises it by one, and an answer that is new or changed takes the
++number. After the lock the triggers of 5002 and 5004 refuse every change of the checklist, its answers and its photos.
++Whole checklists go only through `erase.ts`, which alone sets the mark these triggers let pass; each removal writes the
++audit action `checklist.remove` with the last `version`, which a restore reads (`REMOVALS`).
++
++**Access** (`access.ts`): a checklist has no rights of its own. Who may read one of its records reads all of it, and of
++the others learns only how many there are; who may change one changes it; who may only read fills it in when it was given
++to them or a holder says so (`registerChecklistHolder`). `can.ts` says the same to the screens. `lockChecklist` and
++`attachChecklists` are for the code of modules inside their own change: they ask for no right and no procedure offers them.
++
++**Order of locks**, for this code and for every module that calls it in its own change: (1) the command, (2) rows of
++records by type and id, (3) checklists by id, (4) files by id. Nothing takes a row that comes before one it holds. A
++holder is asked under these locks and takes none.
++
++**The end.** A complete checklist can be opened again until a module locks it. The lock asks once more what is missing,
++because a photo can be refused after completing, and nothing repairs it afterwards. The number `lockChecklist` answers may
++be a higher one after a restore: it is stored to be shown, never to compare content.
+diff --git a/packages/api-contract/src/contract/checklists.ts b/packages/api-contract/src/contract/checklists.ts
+index fe8caa9c3e..6916d82c6e 100644
+--- a/packages/api-contract/src/contract/checklists.ts
++++ b/packages/api-contract/src/contract/checklists.ts
+@@ -8,11 +8,11 @@
+ // An id of another workspace is `NOT_FOUND`, a stale `expectedVersion` `CONFLICT` with the reason
+ // `version`: the client reads the template again. No answer holds a person's id.
+ //
+-// `checklists.on`, `.get`, `.start`, `.save`, `.photoLinks` and `.setPhotoAside` go by the rights on
+-// the records a checklist hangs on: whoever may read one of them reads the checklist, whoever may
+-// change one changes it; to fill it in (`.save`) read is enough for whom it was given to. A record or
+-// checklist one may not read is `NOT_FOUND`, as one that is not there; `FORBIDDEN` comes only to who
+-// may read. `can` says what the caller may do; a client works out no right of its own.
++// Everything else (`checklists.on` to `.removeDraft`) goes by the rights on the records a checklist
++// hangs on: whoever may read one of them reads the checklist, whoever may change one changes it; to
++// fill it in (`.save`) read is enough for whom it was given to. A record or checklist one may not
++// read is `NOT_FOUND`, as one that is not there; `FORBIDDEN` comes only to who may read. `can`
++// says what the caller may do; a client works out no right of its own.
+ import { z } from 'zod';
+ import { procedure } from '../meta.ts';
+ import { jsonObjectSchema, localizedTextSchema } from '../schemas/config.ts';
+@@ -314,6 +314,60 @@ export const checklists = {
+     )
+     .output(z.object({ photoId: z.string(), setAside: z.string() })),
+ 
++  /**
++   * Decides between the two answers of a point: `take` is the one that stands from then on, the other
++   * is an earlier answer. For who may change the checklist, while it is a draft (`complete`,
++   * `locked`). `expectedVersion` is the version of the answer as it was shown: `CONFLICT` with the
++   * reason `version` when either of the two is another one by now, `no_second_answer` for a point
++   * without two. Answers the version of the checklist and of the answer, as `.save` does; a
++   * repeated command those of now.
++   */
++  choose: procedure({ ...member, effect: 'change' })
++    .input(
++      z.object({
++        commandId: z.string(),
++        id: z.string(),
++        itemKey: z.string(),
++        take: z.enum(['stored', 'rival']),
++        expectedVersion: z.number().int().min(1),
++      }),
++    )
++    .output(
++      z.object({
++        version: z.number().int(),
++        itemKey: z.string(),
++        answerVersion: z.number().int(),
++      }),
++    ),
++
++  /**
++   * Opens a complete checklist again, with a reason of 1 to 2,000 characters: it is a draft then. For
++   * a person who may change it, never for an API key (`FORBIDDEN`). `expectedVersion` is the version
++   * of the checklist, a stale one is `CONFLICT` with the reason `version`. Refused with `locked`,
++   * `draft`, and `belongs_to_step` while what was finished with it is not opened itself. A repeated
++   * command answers the state of now.
++   */
++  reopen: procedure({ ...member, effect: 'change' })
++    .input(
++      z.object({
++        commandId: z.string(),
++        id: z.string(),
++        reason: z.string(),
++        expectedVersion: z.number().int().min(1),
++      }),
++    )
++    .output(z.object({ version: z.number().int(), complete: z.boolean() })),
++
++  /**
++   * Removes a draft with its answers and photos, for good. For who may change it, while everything on
++   * it is from themself (`not_only_yours`: an answer or photo of somebody else, of a link or of an
++   * API key) and nothing that runs or is finished has it (`belongs_to_step`). `complete` and
++   * `locked` for one that is no draft.
++   */
++  removeDraft: procedure({ ...member, effect: 'change' })
++    .input(z.object({ commandId: z.string(), id: z.string() }))
++    .output(z.object({ id: z.string() })),
++
+   templates: {
+     /**
+      * Every template of the workspace, archived ones too, and those of the origins that are not
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index ca0f6f13ec..70adf3d140 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -8623,6 +8623,9 @@
+         "start": "Start a checklist on a record",
+         "save": "Save answers of a checklist",
+         "setPhotoAside": "Set a photo of a checklist aside",
++        "choose": "Decide between two answers of a checklist",
++        "reopen": "Open a completed checklist again",
++        "removeDraft": "Remove a draft of a checklist",
+         "templates": {
+           "list": "List the checklists that can be started",
+           "get": "Show a checklist and its points",
+@@ -8919,6 +8922,13 @@
+         "not_applicable": "does not apply"
+       },
+       "answeredAt": "Answered",
++      "take": "Answer that stands from now on",
++      "which": "Which of the two",
++      "takes": {
++        "stored": "the one stored first",
++        "rival": "the one given beside it"
++      },
++      "notTaken": "Answer that becomes an earlier one",
+       "photos": "Photos",
+       "file": "File",
+       "takenAt": "Taken",
+diff --git a/packages/permissions/test/matrix/part-50-oracle.ts b/packages/permissions/test/matrix/part-50-oracle.ts
+index 124b448b2b..04d817b30a 100644
+--- a/packages/permissions/test/matrix/part-50-oracle.ts
++++ b/packages/permissions/test/matrix/part-50-oracle.ts
+@@ -16,7 +16,10 @@
+ //   - so with its photos (autobuild/SPEC.md Q50.108): who may read looks at them (`photoLinks`),
+ //     who may change sets one aside (`setPhotoAside`);
+ //   - whoever may change the record fills a checklist in (`save`), and so does whoever may only read
+-//     it when the checklist was given to them. That gives them nothing else.
++//     it when the checklist was given to them. That gives them nothing else;
++//   - so only who may change the record decides between two answers (`choose`), opens a complete
++//     checklist again (`reopen`) and removes a draft (`removeDraft`; SPEC Q50.106, Q50.109). A
++//     support session is a person here, so it opens one again as its person does.
+ export const READS = ['list', 'get'] as const;
+ export const CHANGES = ['save', 'publish', 'archive', 'takeOrigin'] as const;
+ export type TemplateRead = (typeof READS)[number];
+@@ -74,10 +77,11 @@ export function expectedAnswer(c: TemplateCase): TemplateOutcome {
+ 
+ export const RECORD_PROCEDURES = [
+   ...(['on', 'get', 'photoLinks', 'start', 'save', 'setPhotoAside'] as const),
++  ...(['choose', 'reopen', 'removeDraft'] as const),
+ ] as const;
+ export type RecordProcedure = (typeof RECORD_PROCEDURES)[number];
+ export const changesRecord = (procedure: RecordProcedure): boolean =>
+-  procedure === 'start' || procedure === 'save' || procedure === 'setPhotoAside';
++  !(['on', 'get', 'photoLinks'] as RecordProcedure[]).includes(procedure);
+ /**
+  * What the role may do with the record: change it (and read it), read it, or neither. `given` reads
+  * it and is the person the checklist was given to.
+diff --git a/packages/permissions/test/matrix/part-50.test.ts b/packages/permissions/test/matrix/part-50.test.ts
+index 08b4f3b66b..d50abcb767 100644
+--- a/packages/permissions/test/matrix/part-50.test.ts
++++ b/packages/permissions/test/matrix/part-50.test.ts
+@@ -1,4 +1,4 @@
+-// The permission matrix of checklists (track TPREP1, steps TPREP1S03 to S05 and S07b; KPI K2): the six
++// The permission matrix of checklists (track TPREP1, steps TPREP1S03 to S06 and S07b; KPI K2): the six
+ // procedures `checklists.templates.*` as each of three roles, in a member's and in a support session, with the
+ // feature on and off, in each stage of a workspace that does not pay the platform. What each must
+ // answer is ./part-50-oracle.ts. The calls go through the whole client app with real sessions.
+@@ -12,7 +12,9 @@
+ // their own with a role for each right on its cars; every start has an id of its own, and the table
+ // shows afterwards whether there is a checklist with it. So do `.photoLinks` and `.setPhotoAside`:
+ // each case of the second has a photo to itself, and the table shows whether it is set aside. Every
+-// `.save` has a note of its own, which is afterwards the answer, the rival or in the history.
++// `.save` has a note of its own, which is afterwards the answer, the rival or in the history. Each
++// case of `.choose`, `.reopen` and `.removeDraft` has a checklist to itself on the same car, in the
++// state the procedure needs: afterwards it has another version or is gone.
+ import { newId } from '@erp/db/id';
+ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+ import {
+@@ -28,6 +30,7 @@ import {
+   checklistOffice,
+   docOf,
+   giveTo,
++  hangOn,
+   newTemplate,
+   photoOf,
+   point,
+@@ -181,16 +184,43 @@ describe('the checklists of a record', () => {
+     await giveTo(cars.tenantId, checklistId, cars.users.given);
+   }, 60_000);
+ 
+-  it('has at least 288 cases', () => {
++  /** A checklist of version 1 for one case, like the first one, in the state its procedure needs. */
++  async function ownChecklist(procedure: 'choose' | 'reopen' | 'removeDraft'): Promise<string> {
++    const id = newId();
++    await stored(
++      cars.tenantId,
++      `insert into tenant.checklists
++         (tenant_id, id, template_version_id, title, filler_id, state, completed_at)
++       select tenant_id, $3::uuid, template_version_id, title, filler_id,
++              case when $4::boolean then 'complete' else 'draft' end,
++              case when $4::boolean then now() end
++         from tenant.checklists where tenant_id = $1::uuid and id = $2::uuid`,
++      [checklistId, id, procedure === 'reopen'],
++    );
++    await hangOn(cars.tenantId, id, subject);
++    if (procedure !== 'choose') return id;
++    const at = '2026-05-06T07:08:09.123Z';
++    const other = { state: 'fail', value: null, note: null, by: newId(), linkId: null };
++    await stored(
++      cars.tenantId,
++      `insert into tenant.checklist_answers
++         (tenant_id, checklist_id, item_key, state, answered_by, answered_at, rival, version)
++       values ($1::uuid, $2::uuid, 'damage', 'ok', $3::uuid, $4::timestamptz, $5::text::jsonb, 1)`,
++      [id, newId(), at, JSON.stringify({ ...other, at, version: 1 })],
++    );
++    return id;
++  }
++
++  it('has at least 432 cases', () => {
+     const all = SETTINGS.flatMap(recordCasesOf);
+-    expect(all.length).toBeGreaterThanOrEqual(288);
++    expect(all.length).toBeGreaterThanOrEqual(432);
+     expect(new Set(all.map(expectedOnRecord)).size).toBe(5);
+   });
+ 
+   describe.each(SETTINGS)('stage $stage, feature $feature', (setting) => {
+     const cases = recordCasesOf(setting);
+     const answers = new Map<string, string>();
+-    /** The cases that left something: a checklist that was started, an answer, a photo set aside. */
++    /** The cases that changed something: a checklist that was started, an answer, a photo set aside. */
+     const made = new Set<string>();
+ 
+     beforeAll(async () => {
+@@ -204,6 +234,10 @@ describe('the checklists of a record', () => {
+             ? await photoOf(cars.tenantId, checklistId, 'damage')
+             : null;
+         const photoId = photo?.id;
++        const own =
++          c.procedure === 'choose' || c.procedure === 'reopen' || c.procedure === 'removeDraft'
++            ? await ownChecklist(c.procedure)
++            : null;
+         const input = {
+           on: { subject },
+           get: { id: checklistId },
+@@ -219,6 +253,12 @@ describe('the checklists of a record', () => {
+             ],
+           },
+           setPhotoAside: { commandId: newId(), id: checklistId, photoId, reason: 'Blurred' },
++          choose: {
++            ...{ commandId: newId(), id: own, itemKey: 'damage', take: 'rival' },
++            expectedVersion: 1,
++          },
++          reopen: { commandId: newId(), id: own, reason: 'A mistake', expectedVersion: 1 },
++          removeDraft: { commandId: newId(), id: own },
+         }[c.procedure];
+         const session = c.session === 'member' ? cars.sessions[c.right] : supportOf[c.right];
+         const res = await app.as(session, cars.host).call(`checklists.${c.procedure}`, input);
+@@ -235,8 +275,12 @@ describe('the checklists of a record', () => {
+             where tenant_id = $1::uuid and $2::text in (note, rival ->> 'note')
+            union all
+            select 1 from tenant.checklist_answer_history
+-            where tenant_id = $1::uuid and note = $2::text`,
+-          [id, photoId ?? null],
++            where tenant_id = $1::uuid and note = $2::text
++           union all
++           select 1 where $4::uuid is not null and not exists (
++             select 1 from tenant.checklists
++              where tenant_id = $1::uuid and id = $4::uuid and version = 1)`,
++          [id, photoId ?? null, own],
+         );
+         if (rows.length > 0) made.add(nameOf(c));
+       }
+diff --git a/packages/server-admin/src/restore/versions.ts b/packages/server-admin/src/restore/versions.ts
+index 1ffbe64d2e..d345ed0bbd 100644
+--- a/packages/server-admin/src/restore/versions.ts
++++ b/packages/server-admin/src/restore/versions.ts
+@@ -29,8 +29,11 @@ export const LOCK_WRITERS = `select pg_advisory_xact_lock(hashtextextended('erp.
+  * The tables of `versionedTables` whose rows the product deletes for good, and the audit action of
+  * the change that does it. Its entry carries the row's last version as `detail.version`. A project of
+  * the intake is deleted by a sweep, some time after the change named here, which ends its versions.
++ * A checklist goes with its answers in one change, whose entry names the greatest version of them all.
+  */
+ export const REMOVALS: Readonly<Record<string, string>> = {
++  checklist_answers: 'checklist.remove',
++  checklists: 'checklist.remove',
+   import_schedules: 'import_schedule.remove',
+   intake_projects: 'intake.project.remove',
+   knowledge_playbook_overrides: 'knowledge.playbook.reset',
+diff --git a/packages/server-admin/test/restore/record-version.test.ts b/packages/server-admin/test/restore/record-version.test.ts
+index 8cd953a257..833a65c0ba 100644
+--- a/packages/server-admin/test/restore/record-version.test.ts
++++ b/packages/server-admin/test/restore/record-version.test.ts
+@@ -17,7 +17,8 @@
+ //   without a restore (the control) and refused after one: what it was based on is gone;
+ // - W: a write is under way when the swap begins; its version counts too;
+ // - G: rows the product deletes for good (a schedule of imports, a project of the intake, a section
+-//   of the playbook, a website source), which leave no version in their table: they come back above it too.
++//   of the playbook, a website source, a checklist with its answers), which leave no version in their
++//   table: they come back above it too.
+ // - S: settings rows with a fixed key, made after the point, which the restore takes away and
+ //   somebody makes again; and a website source whose removal named no version.
+ // Three captures (tag `admin-restore-record-version`), dropped in `afterAll`.
+@@ -37,6 +38,7 @@ import {
+ import { systemPolicy } from '@erp/records/system';
+ import { sampleSchema } from '@erp/records/testing';
+ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { removeDraft } from '../../../server/src/checklists/index.ts';
+ import { removeRegistration } from '../../../server/src/finance/registrations.ts';
+ import { taxSettingsIn, writeTaxSettings } from '../../../server/src/finance/tax-settings.ts';
+ import { removeSchedule } from '../../../server/src/import-schedules/store.ts';
+@@ -245,6 +247,7 @@ let s: RestoreTestTenant;
+ const oldSource = newId();
+ const [scheduleId, sourceId, registrationId, entityOfG] = [newId(), newId(), newId(), newId()];
+ const projectId = newId();
++const checklistId = newId();
+ /** G's rows as a client may hold them: table, version and content. */
+ const removable = (): Promise<Record<string, unknown>[]> =>
+   onTenant(g.tenantId, (q) =>
+@@ -259,11 +262,57 @@ const removable = (): Promise<Record<string, unknown>[]> =>
+          from tenant.knowledge_sources where tenant_id = $1::uuid
+        union all select 'tax_registrations', version::int, vat_number
+          from tenant.tax_registrations where tenant_id = $1::uuid
++       union all select 'checklists', version::int, title
++         from tenant.checklists where tenant_id = $1::uuid
++       union all select 'checklist_answers', version::int, note
++         from tenant.checklist_answers where tenant_id = $1::uuid
+        order by 1`,
+       [g.tenantId],
+     ),
+   );
++/** Who removes G's checklist: its owner, with the record store of a request. */
++const inspectorOfG = () => {
++  const db = getTenantDb(g.tenantId);
++  const actor = { userId: g.ownerId, staffId: null, requestId: newId() };
++  const access = { schema, policy: systemPolicy() };
++  return { db, actor, access, store: createRecordStore({ db, actor, ...access }) };
++};
++/** A draft of a checklist on a record of G, answered by its owner. */
++async function seedChecklist(): Promise<void> {
++  const { store } = inspectorOfG();
++  const inspected = await store.create(type.id, { values: { [TEXT]: 'inspected' } });
++  const [templateId, versionId] = [newId(), newId()];
++  await onTenant(g.tenantId, async (q) => {
++    await q(
++      `insert into tenant.checklist_templates (tenant_id, id, name)
++       values ($1::uuid, $2::uuid, '{"en":"Arrival"}')`,
++      [g.tenantId, templateId],
++    );
++    await q(
++      `insert into tenant.checklist_template_versions (tenant_id, id, template_id, doc)
++       values ($1::uuid, $2::uuid, $3::uuid, '{"format":1,"sections":[]}')`,
++      [g.tenantId, versionId, templateId],
++    );
++    await q(
++      `insert into tenant.checklists (tenant_id, id, template_version_id, title)
++       values ($1::uuid, $2::uuid, $3::uuid, 'at the point')`,
++      [g.tenantId, checklistId, versionId],
++    );
++    await q(
++      `insert into tenant.checklist_subjects (tenant_id, type_id, record_id, checklist_id)
++       values ($1::uuid, $2::uuid, $3::uuid, $4::uuid)`,
++      [g.tenantId, type.id, inspected.id, checklistId],
++    );
++    await q(
++      `insert into tenant.checklist_answers
++         (tenant_id, checklist_id, item_key, state, note, answered_by, answered_at, version)
++       values ($1::uuid, $2::uuid, 'damage', 'ok', 'at the point', $3::uuid, now(), 1)`,
++      [g.tenantId, checklistId, g.ownerId],
++    );
++  });
++}
+ async function seedRemovable(): Promise<void> {
++  await seedChecklist();
+   await onTenant(g.tenantId, async (q) => {
+     await q(
+       `insert into tenant.import_schedules (tenant_id, id, name, connection_id, connection_pin,
+@@ -329,6 +378,7 @@ async function changeAndRemove(): Promise<void> {
+     { db, actor, tenant: { id: g.tenantId, name: 'G' }, limits: {} },
+     { id: registrationId },
+   );
++  await removeDraft(inspectorOfG(), { commandId: newId(), id: checklistId });
+ }
+ 
+ /** One change of S's website source with its audit entry, as the product writes them. */
+diff --git a/packages/server/src/assistant/locales/en.json b/packages/server/src/assistant/locales/en.json
+index 3d8d9ab68b..6f7c5ffd97 100644
+--- a/packages/server/src/assistant/locales/en.json
++++ b/packages/server/src/assistant/locales/en.json
+@@ -386,6 +386,9 @@
+         "start": "Start a checklist on a record",
+         "save": "Save answers of a checklist",
+         "setPhotoAside": "Set a photo of a checklist aside",
++        "choose": "Decide between two answers of a checklist",
++        "reopen": "Open a completed checklist again",
++        "removeDraft": "Remove a draft of a checklist",
+         "templates": {
+           "list": "List the checklists that can be started",
+           "get": "Show a checklist and its points",
+@@ -682,6 +685,13 @@
+         "not_applicable": "does not apply"
+       },
+       "answeredAt": "Answered",
++      "take": "Answer that stands from now on",
++      "which": "Which of the two",
++      "takes": {
++        "stored": "the one stored first",
++        "rival": "the one given beside it"
++      },
++      "notTaken": "Answer that becomes an earlier one",
+       "photos": "Photos",
+       "file": "File",
+       "takenAt": "Taken",
+diff --git a/packages/server/src/assistant/names.ts b/packages/server/src/assistant/names.ts
+index 73070d6e51..e83a6f25cf 100644
+--- a/packages/server/src/assistant/names.ts
++++ b/packages/server/src/assistant/names.ts
+@@ -255,6 +255,13 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
+     return shown;
+   }
+ 
++  interface AnswerNow {
++    state: string | null;
++    value: string | null;
++    note: string | null;
++    by: string | null;
++    at: string;
++  }
+   interface ChecklistNow {
+     title: string;
+     subjects: { typeId: string; id: string }[];
+@@ -262,6 +269,7 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
+       items: {
+         key: string;
+         label: Record<string, string>;
++        answer: (AnswerNow & { rival: AnswerNow | null }) | null;
+         photos: { id: string; addedAt: string }[];
+       }[];
+     }[];
+@@ -379,6 +387,33 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
+       const found = byId(point?.options ?? [], key, 'key');
+       return found ? nameOf(text(found.label)) : null;
+     },
++    // What it says and who gave it when; the other one too, which will not stand any more.
++    checklistAnswer: async (take, { id, itemKey }) => {
++      const { sections, doc } = await checklistNow(id);
++      const key = String(itemKey);
++      const items = sections.flatMap((section) => section.items);
++      const stored = byId(items, key, 'key')?.answer ?? null;
++      const rival = stored?.rival ?? null;
++      if (stored === null || rival === null || !['stored', 'rival'].includes(take)) return null;
++      const points = doc.sections.flatMap((section) => section.items);
++      const options = byId(points, key, 'key')?.options ?? [];
++      const inWords = ({ state, value, note }: AnswerNow): string => {
++        const option = value === null ? undefined : byId(options, value, 'key');
++        const said = [
++          state === null ? null : own(`checklistStates.${state}`),
++          option === undefined ? value : text(option.label),
++          note,
++        ];
++        return said.filter((part) => part !== null && part !== '').join(', ');
++      };
++      const [taken, other] = take === 'stored' ? [stored, rival] : [rival, stored];
++      return nameOf(inWords(taken), [
++        row('which', own(`takes.${take}`)),
++        row('author', taken.by ?? own('unknown')),
++        row('answeredAt', taken.at, 'dateTime'),
++        row('notTaken', oneLine(inWords(other))),
++      ]);
++    },
+     fact: async (id) => {
+       const all = { includeArchived: true };
+       const { items } = await call<{ items: Listed[] }>('knowledge.items.list', all);
+diff --git a/packages/server/src/assistant/rules/checklists.ts b/packages/server/src/assistant/rules/checklists.ts
+index 7667d6c8e5..b4f581e152 100644
+--- a/packages/server/src/assistant/rules/checklists.ts
++++ b/packages/server/src/assistant/rules/checklists.ts
+@@ -116,6 +116,28 @@ defineRules('checklists', {
+     repeat: 'command',
+     ids: { id: 'checklist', photoId: 'checklistPhoto' },
+   },
++  choose: {
++    class: 'always',
++    about:
++      'Decides which of two different answers to a point of a checklist stands. Read the checklist first.',
++    words: ['checklist', 'inspection', 'conflict', 'disagree', 'answer', 'pick'],
++    repeat: 'command',
++    ids: { id: 'checklist', itemKey: 'checklistPoint', take: 'checklistAnswer' },
++  },
++  reopen: {
++    class: 'always',
++    about: 'Opens a complete checklist again with a reason, so that its answers can be changed.',
++    words: ['checklist', 'inspection', 'correct', 'undo', 'complete'],
++    repeat: 'command',
++    ids: { id: 'checklist' },
++  },
++  removeDraft: {
++    class: 'always',
++    about: 'Removes a draft of a checklist for good, when only the user filled it in.',
++    words: ['checklist', 'inspection', 'delete', 'discard', 'mistake'],
++    repeat: 'command',
++    ids: { id: 'checklist' },
++  },
+   'templates.list': {
+     class: 'read',
+     about: 'Lists the checklist templates: name, where each is offered, version, draft, archived.',
+diff --git a/packages/server/src/assistant/rules/types.ts b/packages/server/src/assistant/rules/types.ts
+index 118a9bbe83..38b2a7786a 100644
+--- a/packages/server/src/assistant/rules/types.ts
++++ b/packages/server/src/assistant/rules/types.ts
+@@ -99,6 +99,8 @@ export type IdKind =
+   | 'checklistPoint'
+   /** An option, by its key, of the point in `itemKey` beside it. */
+   | 'checklistOption'
++  /** Which of two answers, `stored` or `rival`, to the point in `itemKey` of the checklist in `id`. */
++  | 'checklistAnswer'
+   /** An id in the blocks of a screen: only `CardTools.screen` names it, so a card without is hidden. */
+   | 'block'
+   /** What a filter on the type in `typeId` compares: a field, a record, a person, a unit. */
+diff --git a/packages/server/src/checklists/attach.ts b/packages/server/src/checklists/attach.ts
+new file mode 100644
+index 0000000000..7bef08e1c0
+--- /dev/null
++++ b/packages/server/src/checklists/attach.ts
+@@ -0,0 +1,90 @@
++// A checklist on a second record (docs/design/part-50.md 5.1; autobuild/SPEC.md Q50.106): what was
++// inspected in a purchase is then read on the unit too, by whoever may read one of the two. For the
++// code of modules only, inside their own change: no procedure offers it, and no right is asked here,
++// because the module decides which of its records belong together.
++//
++// Order of locks: the caller holds the rows of its records already. Here come the checklists in the
++// order of their ids and nothing else, so two changes that attach at once wait for each other and
++// never in a circle. A locked checklist may be attached as well: nothing on it changes.
++import { type TenantWriteTx, ValidationError, writeAuditEntry } from '@erp/db';
++import { CHECKLIST_LIMITS } from '@erp/preparation';
++import { NotFoundError } from '@erp/records';
++import { type Subject, storedId, subjectsOf } from './access.ts';
++import type { ChecklistChange } from './origins.ts';
++import { CHECKLIST_KIND } from './start.ts';
++
++/** The action of the audit row; its detail names the checklist and the record. */
++const ATTACH = 'checklist.attach';
++
++/** The ids of a record as they are stored. */
++export function subjectIds({ typeId, id }: Subject): Subject {
++  const [type, record] = [storedId(typeId), storedId(id)];
++  if (type === null || record === null) throw new NotFoundError();
++  return { typeId: type, id: record };
++}
++
++/** Holds these checklists of the record in the order of their ids; one that is gone is left out. */
++async function holdThoseOf(
++  tx: TenantWriteTx,
++  { typeId, id }: Subject,
++): Promise<string[]> {
++  const rows = await tx.query<{ id: string }>(
++    `select c.id::text as id from tenant.checklists c
++      where c.tenant_id = $1::uuid
++        and c.id in (select s.checklist_id from tenant.checklist_subjects s
++                      where s.tenant_id = $1::uuid and s.type_id = $2::uuid
++                        and s.record_id = $3::uuid)
++      order by c.id for update of c`,
++    [tx.tenantId, typeId, id],
++  );
++  return rows.map((row) => row.id);
++}
++
++/**
++ * Hangs checklists whose rows the caller holds on the record `to`, and writes one audit row for each
++ * that was not there yet; answers how many. More than 10 records on one: `too_many_records`, and
++ * nothing is attached.
++ */
++export async function attachHeld(
++  { tx, actor }: ChecklistChange,
++  checklistIds: readonly string[],
++  to: Subject,
++): Promise<number> {
++  // Read under the locks: nobody attaches without them.
++  const subjects = await subjectsOf(tx, checklistIds);
++  const missing = checklistIds.filter((id) => {
++    const there = subjects.get(id) ?? [];
++    if (there.some((s) => s.typeId === to.typeId && s.id === to.id)) return false;
++    if (there.length >= CHECKLIST_LIMITS.subjects) {
++      throw new ValidationError([{ path: 'to', code: 'too_many_records' }]);
++    }
++    return true;
++  });
++  if (missing.length === 0) return 0;
++  await tx.query(
++    `insert into tenant.checklist_subjects
++       (tenant_id, type_id, record_id, checklist_id, attached_by)
++     select $1::uuid, $2::uuid, $3::uuid, n.id, $5::uuid from unnest($4::uuid[]) as n(id)`,
++    [tx.tenantId, to.typeId, to.id, missing, actor.userId],
++  );
++  for (const id of missing) {
++    const detail = { checklistId: id, typeId: to.typeId, recordId: to.id };
++    const object = { kind: CHECKLIST_KIND, id };
++    await writeAuditEntry(tx, { actor, action: ATTACH, object, detail });
++  }
++  return missing.length;
++}
++
++/**
++ * Hangs every checklist of the record `from` on the record `to` as well. Called inside the change of
++ * a module that holds the rows of its records already and no file. Asked again it attaches only what
++ * is new; `count` is how many that were.
++ */
++export async function attachChecklists(
++  c: ChecklistChange,
++  i: { from: Subject; to: Subject },
++): Promise<{ count: number }> {
++  const [from, to] = [subjectIds(i.from), subjectIds(i.to)];
++  const held = await holdThoseOf(c.tx, from);
++  return { count: await attachHeld(c, held, to) };
++}
+diff --git a/packages/server/src/checklists/can.ts b/packages/server/src/checklists/can.ts
+index 20bd57b710..74200b0a24 100644
+--- a/packages/server/src/checklists/can.ts
++++ b/packages/server/src/checklists/can.ts
+@@ -29,19 +29,27 @@ export type ChecklistBlocked = 'support' | null;
+ export interface AskedOf {
+   rights: Pick<ChecklistRights, 'change' | 'fill'>;
+   checklist: Pick<ChecklistRow, 'state' | 'locked'>;
++  actor: Pick<Actor, 'userId'>;
+ }
+ 
+ const nobody = () => false;
++const isDraft = ({ checklist }: AskedOf) => checklist.state === 'draft' && !checklist.locked;
+ 
+ const RULES: Readonly<Record<ChecklistAction, (of: AskedOf) => boolean>> = {
+   // A complete one is opened again first; a locked one never changes.
+-  fill: ({ rights, checklist }) => rights.fill && checklist.state === 'draft' && !checklist.locked,
+-  choose: nobody,
+-  complete: nobody,
+-  reopen: nobody,
++  fill: (of) => of.rights.fill && isDraft(of),
++  // Two people disagree: who may change it decides, not everybody who may fill it in.
++  choose: (of) => of.rights.change && isDraft(of),
++  // Part of filling in; what is missing is said by the save.
++  complete: (of) => of.rights.fill && isDraft(of),
++  // A person answers for the reason, so no API key. That a holder has finished with it is said by
++  // the procedure.
++  reopen: ({ rights, checklist, actor }) =>
++    rights.change && checklist.state === 'complete' && !checklist.locked && actor.userId !== null,
+   // Also of a complete one, whose refused or wrong photo is found later.
+   setPhotoAside: ({ rights, checklist }) => rights.change && !checklist.locked,
+-  removeDraft: nobody,
++  // Whether all of it is their own, and nobody holds it, is said by the procedure.
++  removeDraft: (of) => of.rights.change && isDraft(of),
+   erase: nobody,
+   report: nobody,
+   // Another one, on the record through which this one may be changed.
+diff --git a/packages/server/src/checklists/choose.ts b/packages/server/src/checklists/choose.ts
+new file mode 100644
+index 0000000000..ad1be1d86b
+--- /dev/null
++++ b/packages/server/src/checklists/choose.ts
+@@ -0,0 +1,110 @@
++// Deciding between two answers (docs/design/part-50.md 6.1 and 6.2, point 5; autobuild/SPEC.md
++// Q50.106). Two people who disagreed stand side by side at a point (`save.ts`), and the checklist is
++// not complete before somebody who may change it takes one of the two. The other one goes to the
++// history as `not_chosen`: nothing is lost here either.
++//
++// The choice is a change like a save: it raises the number of the checklist, and the answer takes
++// it. So an answer that was typed while both were shown does not write over the decision unseen.
++//
++// `expectedVersion` is the version of the answer as it was shown. A second answer that came or
++// changed since raised it, so nobody decides between two they did not see.
++import {
++  type Change,
++  claimCommand,
++  commitChange,
++  completeCommand,
++  type TenantWriteTx,
++  ValidationError,
++} from '@erp/db';
++import { accessTo, type ChecklistCaller, holdChecklist } from './access.ts';
++import { keepInHistory } from './history.ts';
++import { answersOf, CHECKLIST_SAVED, raise, writeAnswers } from './save.ts';
++import { CHECKLIST_KIND } from './start.ts';
++import { ChecklistConflictError } from './templates.ts';
++
++const CHOOSE = 'checklist.choose';
++
++/** `stored`: the answer that stands; `rival`: the one beside it. */
++export type AnswerTaken = 'stored' | 'rival';
++export interface ChooseInput {
++  commandId: string;
++  id: string;
++  itemKey: string;
++  take: AnswerTaken;
++  /** The version of the answer as it was shown. */
++  expectedVersion: number;
++}
++/** `version`: the checklist's; `answerVersion`: of the answer that stands now, 0 without one. */
++export type Chosen = { version: number; itemKey: string; answerVersion: number };
++
++/** Ends a change that has nothing to write: the transaction rolls back and the state is answered. */
++class ChosenBefore extends Error {
++  constructor(readonly answer: Chosen) {
++    super('the choice was carried out before');
++    this.name = 'ChosenBefore';
++  }
++}
++
++const refuse = (path: string, code: string): ValidationError =>
++  new ValidationError([{ path, code }]);
++
++/** The choice itself; the row of the checklist is held. */
++async function takeOne(tx: TenantWriteTx, i: ChooseInput, id: string): Promise<Chosen> {
++  const { itemKey } = i;
++  const answer = (await answersOf(tx, id)).get(itemKey);
++  if (answer === undefined) throw refuse('itemKey', 'no_second_answer');
++  if (Number(answer.version) !== i.expectedVersion) {
++    throw new ChecklistConflictError(Number(answer.version));
++  }
++  const { rival, ...present } = answer;
++  if (rival === null) throw refuse('itemKey', 'no_second_answer');
++  const [taken, other] = i.take === 'stored' ? [present, rival] : [rival, present];
++  const version = await raise(tx, id, null);
++  await writeAnswers(tx, id, [{ itemKey, ...taken, version, rival: null }]);
++  await keepInHistory(tx, id, [{ itemKey, ...other, why: 'not_chosen' }]);
++  return { version, itemKey, answerVersion: version };
++}
++
++/**
++ * `checklists.choose`: until the checklist is complete, by who may change it, not by who may only
++ * fill it in. A repeated command writes nothing and answers the state as it is now, to whoever may
++ * read the checklist.
++ */
++export async function chooseAnswer(c: ChecklistCaller, i: ChooseInput): Promise<Chosen> {
++  const { id } = (await accessTo(c, i.id)).checklist;
++  const { actor, access } = c;
++  const { commandId, itemKey } = i;
++  const object = { kind: CHECKLIST_KIND, id };
++  let carriedOut = false;
++  const change: Change<Chosen> = {
++    ...{ actor, action: CHOOSE, object },
++    // The right is asked in `apply`, with the rows it hangs on held.
++    authorize: async () => {},
++    validate: async (tx) => {
++      carriedOut = (await claimCommand(tx, { commandId, actor, action: CHOOSE, object })).replay;
++    },
++    apply: async (tx) => {
++      const right = carriedOut ? 'read' : 'change';
++      const held = await holdChecklist(tx, { actor, access }, id, right);
++      if (carriedOut) {
++        const now = (await answersOf(tx, id)).get(itemKey);
++        const answerVersion = Number(now?.version ?? 0);
++        throw new ChosenBefore({ version: Number(held.version), itemKey, answerVersion });
++      }
++      if (held.locked) throw refuse('id', 'locked');
++      if (held.state === 'complete') throw refuse('id', 'complete');
++      const chosen = await takeOne(tx, i, id);
++      const { version } = chosen;
++      await completeCommand(tx, commandId, { typeId: held.through.typeId, id, version });
++      return chosen;
++    },
++    audit: ({ version }) => ({ checklistId: id, itemKey, take: i.take, version }),
++    events: () => [{ topic: CHECKLIST_SAVED, payload: { id } }],
++  };
++  try {
++    return await commitChange(c.db, change);
++  } catch (error) {
++    if (error instanceof ChosenBefore) return error.answer;
++    throw error;
++  }
++}
+diff --git a/packages/server/src/checklists/erase.ts b/packages/server/src/checklists/erase.ts
+new file mode 100644
+index 0000000000..b53c64fe26
+--- /dev/null
++++ b/packages/server/src/checklists/erase.ts
+@@ -0,0 +1,91 @@
++// Removing whole checklists (docs/design/part-50.md 4 and 5.1; autobuild/SPEC.md Q50.122): the only
++// file that deletes the row of a checklist or any row that belongs to one, and the only one that sets
++// `erp.checklist_removal`, the mark that lets the rows of a locked checklist go (migration 5002). The
++// mark lets nothing be changed.
++//
++// `tenant.checklists` and `tenant.checklist_answers` are tables with a version: a restore must know
++// the last number of what is gone (`REMOVALS` in `packages/server-admin/src/restore/versions.ts`). So
++// every way a checklist goes writes an audit row with the action `CHECKLIST_REMOVE`, and in its
++// detail `version`, the number answered here, and `why`.
++import type { TenantWriteTx } from '@erp/db';
++import { releaseFiles } from '../files/take.ts';
++
++/** The action of the audit row of every removal, whoever asked for it. */
++export const CHECKLIST_REMOVE = 'checklist.remove';
++
++/** What went with one checklist; `version` is the greatest it or one of its answers had. */
++export type RemovedChecklist = { id: string; version: number; answers: number; photos: number };
++
++/** The mark of a removal, for this transaction alone. */
++const mark = (tx: TenantWriteTx, on: boolean) =>
++  tx.query(`select set_config('erp.checklist_removal', $1, true)`, [on ? 'on' : 'off']);
++
++/**
++ * Removes these checklists with their answers, earlier answers, photos, reports and places on
++ * records, and lets go of every file of them: its bytes go with the next sweep. The caller holds
++ * the rows of the checklists, taken in the order of their ids, has asked everything there is to ask,
++ * and writes the audit row of each. One that is not there is not in the answer.
++ */
++export async function removeChecklistRows(
++  tx: TenantWriteTx,
++  ids: readonly string[],
++): Promise<RemovedChecklist[]> {
++  if (ids.length === 0) return [];
++  const params = [tx.tenantId, [...ids]];
++  const removed = await tx.query<RemovedChecklist>(
++    `select c.id::text as id,
++            greatest(c.version, coalesce(max(a.version), 0))::int as version,
++            count(a.item_key)::int as answers,
++            (select count(*)::int from tenant.checklist_photos p
++              where p.tenant_id = c.tenant_id and p.checklist_id = c.id) as photos
++       from tenant.checklists c
++       left join tenant.checklist_answers a on a.tenant_id = c.tenant_id and a.checklist_id = c.id
++      where c.tenant_id = $1::uuid and c.id = any($2::uuid[])
++      group by c.tenant_id, c.id order by c.id`,
++    params,
++  );
++
++  await mark(tx, true);
++  const reports = await tx.query<{ fileId: string | null }>(
++    `delete from tenant.checklist_reports
++      where tenant_id = $1::uuid and checklist_id = any($2::uuid[])
++      returning file_id::text as "fileId"`,
++    params,
++  );
++  await tx.query(
++    `delete from tenant.checklist_subjects
++      where tenant_id = $1::uuid and checklist_id = any($2::uuid[])`,
++    params,
++  );
++  await tx.query(
++    `delete from tenant.checklist_answer_history
++      where tenant_id = $1::uuid and checklist_id = any($2::uuid[])`,
++    params,
++  );
++  await tx.query(
++    `delete from tenant.checklist_answers
++      where tenant_id = $1::uuid and checklist_id = any($2::uuid[])`,
++    params,
++  );
++  const photos = await tx.query<{ fileId: string; smallFileId: string | null }>(
++    `delete from tenant.checklist_photos
++      where tenant_id = $1::uuid and checklist_id = any($2::uuid[])
++      returning file_id::text as "fileId", small_file_id::text as "smallFileId"`,
++    params,
++  );
++  const checklists = await tx.query<{ fileId: string | null }>(
++    `delete from tenant.checklists where tenant_id = $1::uuid and id = any($2::uuid[])
++      returning report_file_id::text as "fileId"`,
++    params,
++  );
++  // What else the caller does in this change has no mark.
++  await mark(tx, false);
++
++  const files = [
++    ...[...reports, ...checklists].map(({ fileId }) => fileId),
++    ...photos.flatMap(({ fileId, smallFileId }) => [fileId, smallFileId]),
++  ];
++  // All in one call, which takes their rows in the order of the ids.
++  await releaseFiles({ tx }, { fileIds: files.filter((id) => id !== null) });
++  return removed;
++}
+diff --git a/packages/server/src/checklists/finish.ts b/packages/server/src/checklists/finish.ts
+new file mode 100644
+index 0000000000..14bf9cf6c2
+--- /dev/null
++++ b/packages/server/src/checklists/finish.ts
+@@ -0,0 +1,261 @@
++// The end of a checklist (docs/design/part-50.md 5.1 and 6.1; autobuild/SPEC.md Q50.106, Q50.109,
++// Q50.117): a complete one is opened again, a module locks it for good, or a draft that is only
++// one's own is removed. Completing is part of a save (`save.ts`).
++//
++// - Opening again asks for a reason and for a person, and is over with the lock. While a holder says
++//   `finished` it is refused: what was finished with the checklist is opened first.
++// - The lock is a module's, for one of its records, and nothing undoes it: from then on no answer
++//   and no photo changes. So what is missing is asked once more under it: a photo the virus check
++//   refused after completing could never be repaired afterwards.
++// - A draft goes only while nothing on it is from anybody else and no holder has it.
++//
++// Order of locks: the command, the record, the checklist, the files (`access.ts`). A holder is asked
++// after the checklist is held and takes no lock. It holds its own row and then the checklist when it
++// takes one, so one of the two sees the other. Audit rows, events and refusals hold ids, the keys of
++// points, versions, codes and counts: never the reason.
++import {
++  type Change,
++  claimCommand,
++  commitChange,
++  completeCommand,
++  ForbiddenError,
++  type TenantWriteTx,
++  ValidationError,
++  writeAuditEntry,
++  writeEvent,
++} from '@erp/db';
++import { NotFoundError } from '@erp/records';
++import {
++  accessTo,
++  type ChecklistCaller,
++  checklistRow,
++  holdChecklist,
++  type Subject,
++  storedId,
++} from './access.ts';
++import { attachHeld, subjectIds } from './attach.ts';
++import { CHECKLIST_REMOVE, type RemovedChecklist, removeChecklistRows } from './erase.ts';
++import { heldBy } from './holders.ts';
++import type { ChecklistChange } from './origins.ts';
++import { checkedReason, type PhotoContext } from './photos.ts';
++import { openPoints } from './save.ts';
++import { CHECKLIST_KIND } from './start.ts';
++import { ChecklistConflictError } from './templates.ts';
++
++/** The topics; the payload of each is `{ id }`, the checklist's. */
++export const CHECKLIST_REOPENED = 'checklist.reopened';
++export const CHECKLIST_LOCKED = 'checklist.locked';
++export const CHECKLIST_REMOVED = 'checklist.removed';
++
++const REOPEN = 'checklist.reopen';
++const LOCK = 'checklist.lock';
++
++const refuse = (path: string, code: string): ValidationError =>
++  new ValidationError([{ path, code }]);
++
++// ---------- opening again ----------
++
++export interface ReopenInput {
++  commandId: string;
++  id: string;
++  reason: string;
++  /** The version of the checklist as it was shown. */
++  expectedVersion: number;
++}
++/** The checklist as it is now; of a repeated command it may be complete again. */
++export type Reopened = { version: number; complete: boolean };
++
++/** Ends a change that has nothing to write: the transaction rolls back and the state is answered. */
++class ReopenedBefore extends Error {
++  constructor(readonly answer: Reopened) {
++    super('the checklist was opened again before');
++    this.name = 'ReopenedBefore';
++  }
++}
++
++async function openAgain(tx: TenantWriteTx, id: string): Promise<number> {
++  const [row] = await tx.query<{ version: number }>(
++    `update tenant.checklists
++        set state = 'draft', completed_by = null, completed_at = null, version = version + 1
++      where tenant_id = $1::uuid and id = $2::uuid returning version`,
++    [tx.tenantId, id],
++  );
++  if (row === undefined) throw new Error('checklist: the row that is held is not there');
++  return Number(row.version);
++}
++
++/**
++ * `checklists.reopen`: a complete checklist is a draft again, by a person who may change it. A
++ * repeated command writes nothing and answers the state as it is now, to whoever may read it.
++ */
++export async function reopenChecklist(c: ChecklistCaller, i: ReopenInput): Promise<Reopened> {
++  const { id } = (await accessTo(c, i.id)).checklist;
++  const { actor, access } = c;
++  // An API key is nobody who could answer for the reason.
++  if (actor.userId === null) throw new ForbiddenError();
++  checkedReason(i.reason);
++  const { commandId } = i;
++  const object = { kind: CHECKLIST_KIND, id };
++  let carriedOut = false;
++  const change: Change<number> = {
++    ...{ actor, action: REOPEN, object },
++    // The right is asked in `apply`, with the rows it hangs on held.
++    authorize: async () => {},
++    validate: async (tx) => {
++      carriedOut = (await claimCommand(tx, { commandId, actor, action: REOPEN, object })).replay;
++    },
++    apply: async (tx) => {
++      const right = carriedOut ? 'read' : 'change';
++      const held = await holdChecklist(tx, { actor, access }, id, right);
++      const present = Number(held.version);
++      if (carriedOut) {
++        throw new ReopenedBefore({ version: present, complete: held.state === 'complete' });
++      }
++      if (held.locked) throw refuse('id', 'locked');
++      if (held.state !== 'complete') throw refuse('id', 'draft');
++      if (present !== i.expectedVersion) throw new ChecklistConflictError(present);
++      if ((await heldBy(tx, id)) === 'finished') throw refuse('id', 'belongs_to_step');
++      const version = await openAgain(tx, id);
++      await completeCommand(tx, commandId, { typeId: held.through.typeId, id, version });
++      return version;
++    },
++    audit: (version) => ({ checklistId: id, version }),
++    events: () => [{ topic: CHECKLIST_REOPENED, payload: { id } }],
++  };
++  try {
++    return { version: await commitChange(c.db, change), complete: false };
++  } catch (error) {
++    if (error instanceof ReopenedBefore) return error.answer;
++    throw error;
++  }
++}
++
++// ---------- the lock ----------
++
++/**
++ * Locks a complete checklist for good, for the record `by` of the calling module, and hangs it on
++ * that record. For the code of modules only, inside their own change, which holds the rows of its
++ * records already: no procedure offers it, and no right is asked here.
++ *
++ * `not_complete`, with an issue `items.<key>` for each point that is open, for a draft and for one
++ * whose photo was refused since. Called again it changes nothing; for another record it hangs the
++ * checklist on that one too, and the first stays the one it is locked by.
++ *
++ * It answers the version of what was locked, to be stored and shown. The number may be a higher one
++ * after a restore of the workspace, with the same answers: never compare content by it.
++ */
++export async function lockChecklist(
++  c: ChecklistChange & PhotoContext,
++  i: { id: string; by: Subject },
++): Promise<{ version: number }> {
++  const { tx, actor, features } = c;
++  const by = subjectIds(i.by);
++  const id = storedId(i.id);
++  const held = id === null ? null : await checklistRow(tx, id, true);
++  if (id === null || held === null) throw new NotFoundError();
++  const version = Number(held.version);
++  if (held.locked) {
++    await attachHeld(c, [id], by);
++    return { version };
++  }
++  const open = await openPoints({ tx, features }, held);
++  if (held.state !== 'complete' || open.length > 0) {
++    throw new ValidationError([
++      { path: 'id', code: 'not_complete' },
++      ...open.map(({ itemKey, missing }) => ({ path: `items.${itemKey}`, code: missing })),
++    ]);
++  }
++  await attachHeld(c, [id], by);
++  await tx.query(
++    `update tenant.checklists
++        set locked_at = now(), locked_by_type = $3::uuid, locked_by_id = $4::uuid
++      where tenant_id = $1::uuid and id = $2::uuid`,
++    [tx.tenantId, id, by.typeId, by.id],
++  );
++  const detail = { checklistId: id, version, typeId: by.typeId, recordId: by.id };
++  await writeAuditEntry(tx, { actor, action: LOCK, object: { kind: CHECKLIST_KIND, id }, detail });
++  await writeEvent(tx, { topic: CHECKLIST_LOCKED, payload: { id } });
++  return { version };
++}
++
++// ---------- removing a draft ----------
++
++/** Ends a change that has nothing to write: the transaction rolls back. */
++class RemovedBefore extends Error {
++  constructor() {
++    super('the draft was removed before');
++    this.name = 'RemovedBefore';
++  }
++}
++
++/**
++ * Whether anything on the checklist is from somebody else than this person: an answer, the one
++ * beside it, an earlier answer or a photo. What came through a link or an API key is nobody's own.
++ */
++async function hasOthers(tx: TenantWriteTx, id: string, userId: string | null): Promise<boolean> {
++  const [row] = await tx.query<{ others: boolean }>(
++    `select exists (select 1 from tenant.checklist_answers a
++                     where a.tenant_id = $1::uuid and a.checklist_id = $2::uuid
++                       and ((a.answered_by = $3::uuid) is not true
++                            or (a.rival is not null
++                                and ((a.rival ->> 'by')::uuid = $3::uuid) is not true)))
++         or exists (select 1 from tenant.checklist_answer_history h
++                     where h.tenant_id = $1::uuid and h.checklist_id = $2::uuid
++                       and (h.answered_by = $3::uuid) is not true)
++         or exists (select 1 from tenant.checklist_photos p
++                     where p.tenant_id = $1::uuid and p.checklist_id = $2::uuid
++                       and (p.added_by = $3::uuid) is not true) as others`,
++    [tx.tenantId, id, userId],
++  );
++  return row?.others !== false;
++}
++
++/**
++ * `checklists.removeDraft`: the draft goes with its rows, and its files with the next sweep. By who
++ * may change it, while nothing on it is from anybody else (`not_only_yours`) and no holder has it
++ * (`belongs_to_step`). A repeated command answers the same, although the checklist is gone.
++ */
++export async function removeDraft(
++  c: ChecklistCaller,
++  i: { commandId: string; id: string },
++): Promise<{ id: string }> {
++  const id = storedId(i.id);
++  if (id === null) throw new NotFoundError();
++  const { actor, access } = c;
++  const { commandId } = i;
++  const object = { kind: CHECKLIST_KIND, id };
++  let carriedOut = false;
++  const change: Change<RemovedChecklist> = {
++    ...{ actor, action: CHECKLIST_REMOVE, object },
++    // The right is asked in `apply`, with the rows it hangs on held.
++    authorize: async () => {},
++    validate: async (tx) => {
++      const claim = { commandId, actor, action: CHECKLIST_REMOVE, object };
++      carriedOut = (await claimCommand(tx, claim)).replay;
++    },
++    apply: async (tx) => {
++      // Whoever sent the command removed it then; there is no right left to ask.
++      if (carriedOut) throw new RemovedBefore();
++      const held = await holdChecklist(tx, { actor, access }, id, 'change');
++      if (held.locked) throw refuse('id', 'locked');
++      if (held.state !== 'draft') throw refuse('id', 'complete');
++      if (await hasOthers(tx, id, actor.userId)) throw refuse('id', 'not_only_yours');
++      if ((await heldBy(tx, id)) !== null) throw refuse('id', 'belongs_to_step');
++      const [removed] = await removeChecklistRows(tx, [id]);
++      if (removed === undefined) throw new Error('checklist: the row that is held is not there');
++      const { version } = removed;
++      await completeCommand(tx, commandId, { typeId: held.through.typeId, id, version });
++      return removed;
++    },
++    audit: ({ version, answers, photos }) => ({
++      ...{ checklistId: id, why: 'draft', version, answers, photos },
++    }),
++    events: () => [{ topic: CHECKLIST_REMOVED, payload: { id } }],
++  };
++  try {
++    await commitChange(c.db, change);
++  } catch (error) {
++    if (!(error instanceof RemovedBefore)) throw error;
++  }
++  return { id };
++}
+diff --git a/packages/server/src/checklists/index.ts b/packages/server/src/checklists/index.ts
+index a1de0ad243..f9be200dbc 100644
+--- a/packages/server/src/checklists/index.ts
++++ b/packages/server/src/checklists/index.ts
+@@ -1,5 +1,15 @@
+ // Checklists on any record (docs/design/part-50.md 5.1, track TPREP1): what other modules and the
+ // procedures use.
++//
++// The order of locks, for everything here and for every module that calls it inside its own change:
++//   1. the command (`claimCommand`);
++//   2. the rows of records, by type and id;
++//   3. the rows of checklists, by id;
++//   4. the rows of files, by id.
++// Nothing takes a row that comes before one it holds. A module that locks or attaches a checklist
++// (`lockChecklist`, `attachChecklists`) holds the rows of its records before it calls, takes none
++// afterwards, and goes through several checklists in the order of their ids. A holder
++// (`holders.ts`) is asked under these locks and takes none.
+ export {
+   accessTo,
+   type ChecklistCaller,
+@@ -9,7 +19,19 @@ export {
+   holdChecklist,
+   type Subject,
+ } from './access.ts';
++export { attachChecklists } from './attach.ts';
+ export { type ChecklistBlocked, type ChecklistCan, canOf } from './can.ts';
++export { type AnswerTaken, type ChooseInput, type Chosen, chooseAnswer } from './choose.ts';
++export {
++  CHECKLIST_LOCKED,
++  CHECKLIST_REMOVED,
++  CHECKLIST_REOPENED,
++  lockChecklist,
++  type Reopened,
++  type ReopenInput,
++  removeDraft,
++  reopenChecklist,
++} from './finish.ts';
+ export { type ChecklistHolder, type HolderContext, registerChecklistHolder } from './holders.ts';
+ export {
+   type ChecklistChange,
+diff --git a/packages/server/src/checklists/photos.ts b/packages/server/src/checklists/photos.ts
+index e6ac0da2db..a23cfd43ae 100644
+--- a/packages/server/src/checklists/photos.ts
++++ b/packages/server/src/checklists/photos.ts
+@@ -347,7 +347,8 @@ class SetAsideBefore extends Error {
+   }
+ }
+ 
+-function checkedReason(reason: string): string {
++/** A reason a person gives, 1 to 2,000 characters that can be stored; it is kept as it was typed. */
++export function checkedReason(reason: string): string {
+   if (reason.trim() === '') throw refuse('reason', 'empty');
+   if (reason.length > noteChars * 2 || [...reason].length > noteChars) {
+     throw refuse('reason', 'too_long');
+diff --git a/packages/server/src/checklists/read.ts b/packages/server/src/checklists/read.ts
+index 956a8e3f9b..79f3823c12 100644
+--- a/packages/server/src/checklists/read.ts
++++ b/packages/server/src/checklists/read.ts
+@@ -257,7 +257,7 @@ export async function openChecklist(
+   const history = historyOf === undefined ? null : await earlierAnswers(c, view, historyOf);
+   return {
+     checklist: view,
+-    can: canOf({ rights, checklist }),
++    can: canOf({ rights, checklist, actor: c.actor }),
+     blocked: blockedFor(c.actor),
+     history,
+   };
+@@ -340,7 +340,8 @@ export async function openRecord(c: ChecklistReader, subject: Subject): Promise<
+   return {
+     checklists: rows.flatMap(({ head }) => {
+       const mine = rights.get(head.id);
+-      return mine === undefined ? [] : [{ ...head, can: canOf({ rights: mine, checklist: head }) }];
++      if (mine === undefined) return [];
++      return [{ ...head, can: canOf({ rights: mine, checklist: head, actor: c.actor }) }];
+     }),
+     can: { start: canStart(await mayChangeSubject(c, own)) },
+     blocked: blockedFor(c.actor),
+diff --git a/packages/server/src/checklists/save.ts b/packages/server/src/checklists/save.ts
+index be7cc6d52a..3f7bc627a3 100644
+--- a/packages/server/src/checklists/save.ts
++++ b/packages/server/src/checklists/save.ts
+@@ -150,7 +150,8 @@ function checkedAnswers(doc: ChecklistDoc, answers: readonly AnswerInput[]): Ans
+ // ---------- what is stored ----------
+ 
+ type Rival = GivenAnswer & { version: number };
+-type StoredAnswer = GivenAnswer & { version: number; rival: Rival | null };
++/** The answer of a point as its row holds it, with the one that stands beside it. */
++export type StoredAnswer = GivenAnswer & { version: number; rival: Rival | null };
+ 
+ /** The document of the version the checklist was started from. */
+ async function docOf(tx: Runner, versionId: string): Promise<ChecklistDoc> {
+@@ -164,7 +165,10 @@ async function docOf(tx: Runner, versionId: string): Promise<ChecklistDoc> {
+ }
+ 
+ /** The answers of the checklist by the key of their point. */
+-async function answersOf(tx: Runner, checklistId: string): Promise<Map<string, StoredAnswer>> {
++export async function answersOf(
++  tx: Runner,
++  checklistId: string,
++): Promise<Map<string, StoredAnswer>> {
+   const rows = await tx.query<StoredAnswer & { itemKey: string }>(
+     `select item_key as "itemKey", state, value, note, answered_by::text as "by",
+             link_id::text as "linkId", version, rival,
+@@ -300,7 +304,17 @@ const WRITE = `insert into tenant.checklist_answers
+         answered_by = excluded.answered_by, link_id = excluded.link_id,
+         answered_at = excluded.answered_at, rival = excluded.rival, version = excluded.version`;
+ 
+-async function raise(
++/** Writes these answers in the place of those that are there. The checklist is held. */
++export async function writeAnswers(
++  tx: TenantWriteTx,
++  checklistId: string,
++  rows: readonly (StoredAnswer & { itemKey: string })[],
++): Promise<void> {
++  if (rows.length > 0) await tx.query(WRITE, [tx.tenantId, checklistId, JSON.stringify(rows)]);
++}
++
++/** Raises the number of the checklist by one, and makes it complete with `completed`. */
++export async function raise(
+   tx: TenantWriteTx,
+   checklistId: string,
+   completed: { by: string | null } | null,
+@@ -375,7 +389,7 @@ export async function saveIn(
+     const { version } = ruling.next ?? before ?? { version: 0 };
+     items.push({ itemKey, version, outcome: ruling.outcome });
+   }
+-  if (rows.length > 0) await tx.query(WRITE, [tx.tenantId, id, JSON.stringify(rows)]);
++  await writeAnswers(tx, id, rows);
+   await keepInHistory(tx, id, past);
+   if (added.length > 0) await writeEvent(tx, { topic: CHECKLIST_PHOTOS_ADDED, payload: { id } });
+ 
+diff --git a/packages/server/src/procedures/checklists.ts b/packages/server/src/procedures/checklists.ts
+index 249ebb58fa..f287aa4459 100644
+--- a/packages/server/src/procedures/checklists.ts
++++ b/packages/server/src/procedures/checklists.ts
+@@ -11,6 +11,7 @@ import {
+   archiveTemplate,
+   ChecklistConflictError,
+   type ChecklistReader,
++  chooseAnswer,
+   listTemplates,
+   openChecklist,
+   openRecord,
+@@ -18,6 +19,8 @@ import {
+   photoLinks,
+   publishTemplate,
+   readTemplate,
++  removeDraft,
++  reopenChecklist,
+   saveChecklist,
+   saveTemplate,
+   setPhotoAside,
+@@ -31,7 +34,7 @@ import { impl } from './base.ts';
+ import { callerOf } from './comments.ts';
+ import { mapped as mappedByStore } from './records.ts';
+ 
+-/** As `mapped` of the record store, and a stale version of a template as `CONFLICT`. */
++/** As `mapped` of the record store, and a stale version of what is changed as `CONFLICT`. */
+ const mapped = <T>(errors: Record<string, unknown>, run: () => Promise<T>): Promise<T> =>
+   mappedByStore(errors, async () => {
+     try {
+@@ -106,6 +109,18 @@ export const checklists = {
+     mapped(errors, () => setPhotoAside(readerOf(context), input)),
+   ),
+ 
++  choose: impl.checklists.choose.handler(({ input, context, errors }) =>
++    mapped(errors, () => chooseAnswer(readerOf(context), input)),
++  ),
++
++  reopen: impl.checklists.reopen.handler(({ input, context, errors }) =>
++    mapped(errors, () => reopenChecklist(readerOf(context), input)),
++  ),
++
++  removeDraft: impl.checklists.removeDraft.handler(({ input, context, errors }) =>
++    mapped(errors, () => removeDraft(readerOf(context), input)),
++  ),
++
+   templates: {
+     list: impl.checklists.templates.list.handler(({ context, errors }) =>
+       mapped(errors, async () => ({ templates: await listTemplates(tenantContext(context).db) })),
+diff --git a/packages/server/test/assistant/card.test.ts b/packages/server/test/assistant/card.test.ts
+index fbdbcf209a..dbe484018c 100644
+--- a/packages/server/test/assistant/card.test.ts
++++ b/packages/server/test/assistant/card.test.ts
+@@ -1002,6 +1002,41 @@ describe('what a card never leaves out', () => {
+     expect(JSON.stringify(withPhoto)).toContain('IMG 1.jpg');
+   });
+ 
++  it('the choice between two answers of a checklist by what each says, and none without two', async () => {
++    const path = 'checklists.choose';
++    const { sentinel } = w.a;
++    const input = { ...(inputs.get(path) as Obj), take: 'rival' };
++    const card = await cardOf(owner, path, input);
++    expect(shownAt(card, 'checklist')).toContain(sentinel);
++    expect(shownAt(card, 'key')).toBe('damage');
++    // Not that it is the second one: what it says, and what the other says.
++    expect(shownAt(card, 'take')).toBe(`failed, ${sentinel} looked at by another`);
++    expect(shownAt(card, 'notTaken')).toBe(`ok, ${sentinel} looked at again`);
++    // It came through a link: no member gave it.
++    expect(shownAt(card, 'author')).toBe('not known');
++    expect(shownAt(card, 'answeredAt')).toBe('2026-05-06T08:08:09.123Z');
++    const first = await cardOf(owner, path, { ...input, take: 'stored' });
++    expect(shownAt(first, 'take')).toBe(shownAt(card, 'notTaken'));
++    // A checklist whose point has one answer, an answer that is neither, a point it has not.
++    for (const wrong of [
++      { id: w.a.ids.checklistDraftId },
++      { take: 'both' },
++      { itemKey: 'no_such' },
++    ]) {
++      expect(await cardOf(owner, path, { ...input, ...wrong })).toEqual(HIDDEN);
++    }
++  });
++
++  it('a checklist that is opened again or removed by its title and its record', async () => {
++    for (const path of ['checklists.reopen', 'checklists.removeDraft']) {
++      const input = inputs.get(path) as Obj;
++      const card = await cardOf(owner, path, input);
++      expect(shownAt(card, 'checklist'), path).toContain(w.a.sentinel);
++      expect(shownAt(card, 'record'), path).toMatch(/\S/);
++      expect(shownAt(card, 'reason'), path).toBe(input.reason);
++    }
++  });
++
+   // Without one the reply goes to the conversation the lead wrote in last when it is sent.
+   it('F-65: a reply to a lead has a card only when it names its conversation', async () => {
+     const { conversationId, ...without } = inputs.get('inbox.messages.send') as Obj;
+diff --git a/packages/server/test/checklists/attach.test.ts b/packages/server/test/checklists/attach.test.ts
+new file mode 100644
+index 0000000000..b0c6ec982e
+--- /dev/null
++++ b/packages/server/test/checklists/attach.test.ts
+@@ -0,0 +1,275 @@
++// Checklists on a second record (step TPREP1S06; docs/design/part-50.md 5.1; autobuild/SPEC.md
++// Q50.106): what is attached and to how many, and the order of locks with real ones: inside a change
++// that holds other rows, two at once in opposite order, and against a save of the same checklist.
++import { AUDIT_LOG_SOURCE, type TenantWriteTx } from '@erp/db';
++import { closeConnections } from '@erp/db/testing';
++import { NotFoundError } from '@erp/records';
++import { testRecordTable } from '@erp/records/testing';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++import {
++  accessTo,
++  attachChecklists,
++  lockChecklist,
++  type Subject,
++} from '../../src/checklists/index.ts';
++import {
++  FEATURES,
++  issuesOf,
++  rowsOf,
++  type SaveOffice,
++  saveAs,
++  saveOffice,
++  says,
++} from './save-support.ts';
++import {
++  blockedBy,
++  hangOn,
++  inChange,
++  newCar,
++  newDeal,
++  publishedTemplate,
++  putInState,
++  started,
++  stored,
++} from './support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  await closeConnections();
++  vi.resetModules();
++});
++
++let office: SaveOffice;
++let templateId: string;
++beforeAll(async () => {
++  office = await saveOffice();
++  templateId = await publishedTemplate(office);
++}, 60_000);
++
++/** A car with this many checklists, by their ids in order. */
++async function carWith(count: number): Promise<{ car: Subject; ids: string[] }> {
++  const { owner } = office.callers;
++  const car = await newCar(owner);
++  const ids: string[] = [];
++  for (let n = 0; n < count; n += 1) ids.push(await started(owner, { templateId }, car));
++  return { car, ids: ids.sort() };
++}
++const attach = (from: Subject, to: Subject) =>
++  inChange(office.callers.owner, (change) => attachChecklists(change, { from, to }));
++const on = async ({ typeId, id }: Subject): Promise<string[]> =>
++  (
++    await stored<{ id: string }>(
++      office.tenantId,
++      `select checklist_id::text as id from tenant.checklist_subjects
++        where tenant_id = $1::uuid and type_id = $2::uuid and record_id = $3::uuid
++        order by checklist_id`,
++      [typeId, id],
++    )
++  ).map((row) => row.id);
++/** Its one point is answered, as the test's own row. */
++const answered = (id: string) =>
++  stored(
++    office.tenantId,
++    `insert into tenant.checklist_answers
++       (tenant_id, checklist_id, item_key, state, answered_at, version)
++     values ($1::uuid, $2::uuid, 'damage', 'ok', now(), 1)`,
++    [id],
++  );
++/** As a module holds the row of its record before it calls. */
++const holdRecord = (tx: TenantWriteTx, id: string) =>
++  tx.query(
++    `select 1 from ${testRecordTable()} where tenant_id = $1::uuid and id = $2::uuid for update`,
++    [tx.tenantId, id],
++  );
++/** Something two changes can wait for together. */
++function gate() {
++  let open = () => {};
++  const opened = new Promise<void>((resolve) => {
++    open = resolve;
++  });
++  return { open, opened };
++}
++
++describe('the checklists of one record on a second', () => {
++  it('are all of them, whatever their state, once', async () => {
++    const { owner, seller } = office.callers;
++    const { car, ids } = await carWith(3);
++    await putInState(office.tenantId, ids[0] as string, 'locked');
++    const deal = await newDeal(owner);
++    const [away, there] = await Promise.all([carWith(1), newDeal(owner)]);
++    await hangOn(office.tenantId, ids[1] as string, deal);
++
++    expect(await attach(car, deal)).toEqual({ count: 2 });
++    expect(await on(deal)).toEqual(ids);
++    expect(await on(car)).toEqual(ids);
++    expect(await attach(car, deal)).toEqual({ count: 0 });
++    // From a record without any there is nothing to do.
++    expect(await attach(there, deal)).toEqual({ count: 0 });
++    expect(await on(away.car)).toEqual(away.ids);
++
++    // One row in the log for each that was attached, of ids alone.
++    const audit = await stored<{ object: string; detail: unknown }>(
++      office.tenantId,
++      `select object_id as object, detail from ${AUDIT_LOG_SOURCE} a
++        where tenant_id = $1::uuid and action = 'checklist.attach'
++          and detail ->> 'recordId' = $2::text order by object_id`,
++      [deal.id],
++    );
++    expect(audit).toEqual(
++      [ids[0], ids[2]].map((id) => ({
++        object: id,
++        detail: { checklistId: id, typeId: deal.typeId, recordId: deal.id },
++      })),
++    );
++
++    // Who reads the car alone learns that there is one more record, and not which.
++    const { rights } = await accessTo(seller, ids[0] as string);
++    expect(rights).toMatchObject({ subjects: [car], hiddenSubjects: 1 });
++  });
++
++  it('are at most on ten: the eleventh is refused and none is attached', async () => {
++    const { owner } = office.callers;
++    const { car, ids } = await carWith(2);
++    const full = ids[1] as string;
++    for (let n = 0; n < 9; n += 1) await hangOn(office.tenantId, full, await newDeal(owner));
++    const deal = await newDeal(owner);
++    const refused = [{ path: 'to', code: 'too_many_records' }];
++    expect(await issuesOf(attach(car, deal))).toEqual(refused);
++    expect(await on(deal)).toEqual([]);
++
++    // A lock attaches the same way.
++    await putInState(office.tenantId, full, 'complete');
++    await answered(full);
++    const lock = (by: Subject) =>
++      inChange(owner, (change) =>
++        lockChecklist({ ...change, features: FEATURES }, { id: full, by }),
++      );
++    expect(await issuesOf(lock(deal))).toEqual(refused);
++    // One of the ten is no eleventh.
++    expect(await lock(car)).toMatchObject({ version: expect.any(Number) });
++  });
++
++  it('are asked for with ids', async () => {
++    const { car } = await carWith(1);
++    await expect(attach(car, { typeId: car.typeId, id: 'x' })).rejects.toThrow(NotFoundError);
++    await expect(attach({ typeId: 'x', id: car.id }, car)).rejects.toThrow(NotFoundError);
++  });
++
++  it('two at once count together: ten and not eleven', async () => {
++    const { owner } = office.callers;
++    const { car, ids } = await carWith(1);
++    const [only] = ids as [string];
++    for (let n = 0; n < 8; n += 1) await hangOn(office.tenantId, only, await newDeal(owner));
++    const deals = [await newDeal(owner), await newDeal(owner)] as const;
++    let second: Promise<unknown> | undefined;
++    await inChange(owner, async (change) => {
++      expect(await attachChecklists(change, { from: car, to: deals[0] })).toEqual({ count: 1 });
++      second = attach(car, deals[1]);
++      second.catch(() => {});
++      await blockedBy(change.tx);
++    });
++    expect(await issuesOf(second as Promise<unknown>)).toEqual([
++      { path: 'to', code: 'too_many_records' },
++    ]);
++  });
++});
++
++describe('the order of locks', () => {
++  it('two changes that hold other rows attach in opposite order without a circle', async () => {
++    const { owner } = office.callers;
++    // Both have the same three checklists, on two records.
++    const { car, ids } = await carWith(3);
++    const deal = await newDeal(owner);
++    await attach(car, deal);
++    const targets = [await newDeal(owner), await newDeal(owner)] as const;
++    const [first, second] = [gate(), gate()];
++    const change = (
++      own: { open: () => void },
++      other: { opened: Promise<void> },
++      from: Subject,
++      to: Subject,
++    ) =>
++      inChange(owner, async (c) => {
++        // The row of its own record is held already when the other change has its own too.
++        await holdRecord(c.tx, to.id);
++        own.open();
++        await other.opened;
++        return attachChecklists(c, { from, to });
++      });
++    const both = await Promise.all([
++      change(first, second, car, targets[0]),
++      change(second, first, deal, targets[1]),
++    ]);
++    expect(both).toEqual([{ count: 3 }, { count: 3 }]);
++    for (const target of targets) expect(await on(target)).toEqual(ids);
++  });
++
++  it.each(['lock', 'attach'] as const)(
++    'a save waits for a module that holds the record and then comes to %s',
++    async (what) => {
++      const { owner } = office.callers;
++      const id = await office.begin();
++      const answers = [says('A'), says(null, { itemKey: 'keys' })];
++      await saveAs(office, 'owner', id, { answers, complete: what === 'lock' });
++      const [car] = (await accessTo(owner, id)).rights.subjects as [Subject];
++      const deal = await newDeal(owner);
++      let save: Promise<unknown> | undefined;
++      await inChange(owner, async (change) => {
++        await holdRecord(change.tx, car.id);
++        save = saveAs(office, 'seller', id, { answers: [says('S')] });
++        save.catch(() => {});
++        // The save waits for the record and has no checklist yet, so the module gets it.
++        await blockedBy(change.tx);
++        if (what === 'lock') {
++          await lockChecklist({ ...change, features: FEATURES }, { id, by: deal });
++        } else {
++          await attachChecklists(change, { from: car, to: deal });
++        }
++      });
++      if (what === 'lock') {
++        expect(await issuesOf(save as Promise<unknown>)).toEqual([{ path: 'id', code: 'locked' }]);
++      } else {
++        expect(await save).toMatchObject({ items: [{ outcome: 'rival' }] });
++      }
++      expect(await on(deal)).toEqual([id]);
++    },
++  );
++
++  it.each(['lock', 'attach'] as const)(
++    'a module that comes to %s waits for a save under way, and neither fails',
++    async (what) => {
++      const { owner, seller } = office.callers;
++      const id = await office.begin();
++      const answers = [says('A'), says(null, { itemKey: 'keys' })];
++      await saveAs(office, 'owner', id, { answers, complete: true });
++      const [car] = (await accessTo(owner, id)).rights.subjects as [Subject];
++      const deal = await newDeal(owner);
++      let theirs: Promise<unknown> | undefined;
++      // The locks of a save: the record for reading, then the checklist.
++      await inChange(seller, async ({ tx }) => {
++        await tx.query(
++          `select 1 from ${testRecordTable()} where tenant_id = $1::uuid and id = $2::uuid
++            for key share`,
++          [tx.tenantId, car.id],
++        );
++        theirs = inChange(owner, async (change) => {
++          await holdRecord(change.tx, car.id);
++          return what === 'lock'
++            ? lockChecklist({ ...change, features: FEATURES }, { id, by: deal })
++            : attachChecklists(change, { from: car, to: deal });
++        });
++        theirs.catch(() => {});
++        await blockedBy(tx);
++        await tx.query(
++          `select 1 from tenant.checklists where tenant_id = $1::uuid and id = $2::uuid
++            for update`,
++          [tx.tenantId, id],
++        );
++      });
++      const { version } = await rowsOf(office.tenantId, id);
++      expect(await theirs).toEqual(what === 'lock' ? { version } : { count: 1 });
++      expect(await on(deal)).toEqual([id]);
++    },
++  );
++});
+diff --git a/packages/server/test/checklists/can.test.ts b/packages/server/test/checklists/can.test.ts
+index 62004a8a6c..d5a300b42f 100644
+--- a/packages/server/test/checklists/can.test.ts
++++ b/packages/server/test/checklists/can.test.ts
+@@ -26,6 +26,7 @@ import {
+   blockedBy,
+   CAR,
+   callerOf,
++  disagreeOn,
+   giveTo,
+   hangOn,
+   inChange,
+@@ -238,7 +239,7 @@ describe('who fills it in without the right to change the record', () => {
+     expect(await heldRights('viewer', id)).toEqual({
+       ...{ read: 'ok', change: 'forbidden', fill: 'ok' },
+     });
+-    expect(yes((await openChecklist(callers.viewer, id)).can)).toEqual(['fill']);
++    expect(yes((await openChecklist(callers.viewer, id)).can)).toEqual(['fill', 'complete']);
+     // Another reader of the car has nothing of it.
+     expect(await heldRights('buyer', id)).toEqual({
+       ...{ read: 'ok', change: 'forbidden', fill: 'forbidden' },
+@@ -270,7 +271,7 @@ describe('who fills it in without the right to change the record', () => {
+     expect((await accessTo(callers.viewer, mine)).rights).toMatchObject({
+       ...{ change: false, fill: true },
+     });
+-    expect(yes((await openChecklist(callers.viewer, mine)).can)).toEqual(['fill']);
++    expect(yes((await openChecklist(callers.viewer, mine)).can)).toEqual(['fill', 'complete']);
+     expect(await heldRights('viewer', mine)).toEqual({
+       ...{ read: 'ok', change: 'forbidden', fill: 'ok' },
+     });
+@@ -298,22 +299,28 @@ describe('who fills it in without the right to change the record', () => {
+ describe('`can`', () => {
+   it('lets nobody fill in a complete or a locked one', () => {
+     const rights = { change: true, fill: true };
++    const actor = { userId: newId() };
+     const fill = (state: 'draft' | 'complete', locked: boolean) =>
+-      canOf({ rights, checklist: { state, locked } }).fill;
++      canOf({ rights, actor, checklist: { state, locked } }).fill;
+     expect(fill('draft', false)).toBe(true);
+     expect(fill('complete', false)).toBe(false);
+     expect(fill('complete', true)).toBe(false);
+     // A photo may be set aside until the lock, by who may change the checklist.
+     const setAside = (change: boolean, locked: boolean) =>
+-      canOf({ rights: { change, fill: true }, checklist: { state: 'complete', locked } })
++      canOf({ rights: { change, fill: true }, actor, checklist: { state: 'complete', locked } })
+         .setPhotoAside;
+     expect([setAside(true, false), setAside(true, true), setAside(false, false)]).toEqual([
+       ...[true, false, false],
+     ]);
+     const none = canOf({
+       ...{ rights: { change: false, fill: false }, checklist: { state: 'draft', locked: false } },
++      actor,
+     });
+     expect(yes(none)).toEqual([]);
++    // Opening one again needs a person: an API key with the same rights is nobody.
++    const reopen = (userId: string | null) =>
++      canOf({ rights, actor: { userId }, checklist: { state: 'complete', locked: false } }).reopen;
++    expect([reopen(actor.userId), reopen(null)]).toEqual([true, false]);
+   });
+ 
+   it('says for a support session why something is not there', async () => {
+@@ -357,10 +364,32 @@ describe('`can`', () => {
+         },
+       ],
+     });
++    // The end of a checklist, each on one of its own in the same state.
++    const own = async (rival: boolean) => {
++      const other = await begin(subject);
++      if (rival) await disagreeOn(office.tenantId, other);
++      await putInState(office.tenantId, other, state);
++      return other;
++    };
++    const chosen = await as.call('checklists.choose', {
++      ...{ commandId: newId(), id: await own(true), itemKey: 'damage', take: 'stored' },
++      expectedVersion: 2,
++    });
++    const completed = await as.call('checklists.save', {
++      ...{ commandId: newId(), id: await own(false), photos: [], complete: true },
++      answers: [],
++    });
++    const reopened = await as.call('checklists.reopen', {
++      ...{ commandId: newId(), id: await own(false), reason: 'A mistake', expectedVersion: 1 },
++    });
++    const removed = await as.call('checklists.removeDraft', {
++      ...{ commandId: newId(), id: await own(false) },
++    });
++    const ends = [chosen, completed, reopened, removed];
+     if (right === 'none') {
+-      expect([got, listed, begun, setAside, saved].map(({ status }) => status)).toEqual([
+-        ...[404, 404, 404, 404, 404],
+-      ]);
++      for (const { status } of [got, listed, begun, setAside, saved, ...ends]) {
++        expect(status).toBe(404);
++      }
+       return;
+     }
+     expect([got.status, listed.status]).toEqual([200, 200]);
+@@ -378,9 +407,12 @@ describe('`can`', () => {
+     const refused = right === 'read' ? 403 : 422;
+     expect(setAside.status).toBe(can.setPhotoAside ? 200 : refused);
+     expect(saved.status).toBe(can.fill ? 200 : refused);
++    expect(ends.map(({ status }) => status)).toEqual(
++      [can.choose, can.complete, can.reopen, can.removeDraft].map((may) => (may ? 200 : refused)),
++    );
+     const allowed = {
+-      draft: ['fill', 'setPhotoAside', 'start'],
+-      complete: ['setPhotoAside', 'start'],
++      draft: ['fill', 'choose', 'complete', 'setPhotoAside', 'removeDraft', 'start'],
++      complete: ['reopen', 'setPhotoAside', 'start'],
+       locked: ['start'],
+     }[state];
+     expect(yes(can)).toEqual(right === 'read' ? [] : allowed);
+diff --git a/packages/server/test/checklists/finish.test.ts b/packages/server/test/checklists/finish.test.ts
+new file mode 100644
+index 0000000000..99c941e401
+--- /dev/null
++++ b/packages/server/test/checklists/finish.test.ts
+@@ -0,0 +1,722 @@
++// The end of a checklist (step TPREP1S06; docs/design/part-50.md 5.1; autobuild/SPEC.md Q50.106,
++// Q50.109, Q50.117): deciding between two answers, opening a complete one again, the lock of a module
++// and removing a draft, each also at the same time as a save or a holder that changes its mind.
++import {
++  AUDIT_LOG_SOURCE,
++  ForbiddenError,
++  OUTBOX_SOURCE,
++  type TenantWriteTx,
++  ValidationError,
++} from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import { NotFoundError } from '@erp/records';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { type ObjectStore, objectStore } from '../../src/adapters/object-store.ts';
++import {
++  ChecklistConflictError,
++  type ChecklistHolder,
++  type ChooseInput,
++  chooseAnswer,
++  holdChecklist,
++  lockChecklist,
++  registerChecklistHolder,
++  removeDraft,
++  reopenChecklist,
++  type Subject,
++  saveChecklistAnswers,
++} from '../../src/checklists/index.ts';
++import { sweepFiles } from '../../src/jobs/file-jobs.ts';
++import { contextOf } from '../files/jobs-support.ts';
++import { bytesOf, useLocalStore } from '../files/support.ts';
++import {
++  at,
++  damageOf,
++  FEATURES,
++  issuesOf,
++  type Person,
++  rowsOf,
++  type SaveOffice,
++  saveAs,
++  saveByLink,
++  saveOffice,
++  says,
++  trailText,
++  upload,
++} from './save-support.ts';
++import {
++  blockedBy,
++  callerOf,
++  docOf,
++  hangOn,
++  inChange,
++  newCar,
++  newDeal,
++  photoOf,
++  point,
++  publishedTemplate,
++  started,
++  stored,
++} from './support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  await closeConnections();
++  vi.resetModules();
++});
++
++const undo: (() => void)[] = [];
++beforeEach(() => {
++  useLocalStore();
++});
++afterEach(() => {
++  for (const remove of undo.splice(0)) remove();
++  vi.unstubAllEnvs();
++});
++const holds = (answer: ChecklistHolder['holds']): void => {
++  undo.push(registerChecklistHolder('chk_step', { mayFill: async () => false, holds: answer }));
++};
++
++let office: SaveOffice;
++beforeAll(async () => {
++  office = await saveOffice();
++}, 60_000);
++
++// ---------- what the tests do ----------
++
++const ALL = [says('A'), says(null, { itemKey: 'keys' })];
++/** A checklist the owner completed. */
++async function completed(): Promise<{ id: string; version: number }> {
++  const id = await office.begin();
++  const { version, complete } = await saveAs(office, 'owner', id, { answers: ALL, complete: true });
++  expect(complete).toBe(true);
++  return { id, version };
++}
++const reopen = (id: string, expectedVersion: number, who: Person = 'owner', commandId = newId()) =>
++  reopenChecklist(office.callers[who], { commandId, id, reason: 'secret slip', expectedVersion });
++const lock = (id: string, by: Subject) =>
++  inChange(office.callers.owner, (change) =>
++    lockChecklist({ ...change, features: FEATURES }, { id, by }),
++  );
++const remove = (id: string, who: Person = 'owner', commandId = newId()) =>
++  removeDraft(office.callers[who], { commandId, id });
++const choose = (id: string, more: Partial<ChooseInput>, who: Person = 'owner') =>
++  chooseAnswer(office.callers[who], {
++    ...{ commandId: newId(), id, itemKey: 'damage', take: 'stored', expectedVersion: 3 },
++    ...more,
++  });
++/** A checklist on which the owner said `mine` (version 2) and the seller `other` (version 3). */
++async function disagreed(): Promise<string> {
++  const id = await office.begin();
++  await saveAs(office, 'owner', id, { answers: [says('mine')] });
++  await saveAs(office, 'seller', id, { answers: [says('other', { answeredAt: at(2) })] });
++  return id;
++}
++
++const lockOf = async (id: string) => {
++  const [row] = await stored<{ typeId: string | null; id: string | null }>(
++    office.tenantId,
++    `select locked_by_type::text as "typeId", locked_by_id::text as id from tenant.checklists
++      where tenant_id = $1::uuid and id = $2::uuid`,
++    [id],
++  );
++  return row;
++};
++const subjectsOf = (id: string) =>
++  stored<Subject>(
++    office.tenantId,
++    `select type_id::text as "typeId", record_id::text as id from tenant.checklist_subjects
++      where tenant_id = $1::uuid and checklist_id = $2::uuid order by type_id, record_id`,
++    [id],
++  );
++/** The rows of the audit log with this action about the checklist. */
++const auditOf = (id: string, action: string) =>
++  stored<{ detail: Record<string, unknown> }>(
++    office.tenantId,
++    `select detail from ${AUDIT_LOG_SOURCE} a where tenant_id = $1::uuid and action = $3::text
++        and detail ->> 'checklistId' = $2::text order by id`,
++    [id, action],
++  );
++const eventsOf = async (id: string, topic: string) =>
++  (
++    await stored<{ payload: unknown }>(
++      office.tenantId,
++      `select payload from ${OUTBOX_SOURCE} o where tenant_id = $1::uuid and topic = $3::text
++          and payload ->> 'id' = $2::text order by id`,
++      [id, topic],
++    )
++  ).map(({ payload }) => payload);
++
++/** Runs `first` in a change, starts `second`, and commits once `second` waits for it. */
++async function whileFirst<T>(
++  first: (tx: TenantWriteTx) => Promise<unknown>,
++  second: () => Promise<T>,
++): Promise<T> {
++  let waiting: Promise<T> | undefined;
++  await inChange(office.callers.owner, async ({ tx }) => {
++    await first(tx);
++    waiting = second();
++    // A refusal is looked at by the test, after the change.
++    waiting.catch(() => {});
++    await blockedBy(tx);
++  });
++  return waiting as Promise<T>;
++}
++
++// ---------- the cases ----------
++
++describe('two answers', () => {
++  it.each([
++    ['stored', 'mine', 'other', 'seller'],
++    ['rival', 'other', 'mine', 'owner'],
++  ] as const)('are decided for the %s one, the other is kept', async (take, now, gone, who) => {
++    const id = await disagreed();
++    expect(await choose(id, { take })).toEqual({ version: 4, itemKey: 'damage', answerVersion: 4 });
++    const after = await damageOf(office.tenantId, id);
++    expect(after).toMatchObject({ checklist: 4, version: 4, rival: null });
++    expect(after.stored?.[0]).toBe(now);
++    expect(after.past).toEqual([[gone, office.users[who], 'not_chosen']]);
++    expect(await auditOf(id, 'checklist.choose')).toEqual([
++      { detail: { checklistId: id, itemKey: 'damage', take, version: 4 } },
++    ]);
++    expect(await eventsOf(id, 'checklist.saved')).toHaveLength(3);
++    // Nothing is left to decide.
++    expect(await issuesOf(choose(id, { expectedVersion: 4 }))).toEqual([
++      { path: 'itemKey', code: 'no_second_answer' },
++    ]);
++  });
++
++  it('that changed since they were shown are not decided', async () => {
++    const id = await disagreed();
++    await saveAs(office, 'seller', id, { answers: [says('other now', { answeredAt: at(3) })] });
++    const before = await rowsOf(office.tenantId, id);
++    await expect(choose(id, { take: 'rival' })).rejects.toThrow(ChecklistConflictError);
++    expect(await rowsOf(office.tenantId, id)).toEqual(before);
++    expect(await choose(id, { take: 'rival', expectedVersion: 4 })).toMatchObject({ version: 5 });
++    expect(await damageOf(office.tenantId, id)).toMatchObject({
++      stored: ['other now', office.users.seller],
++    });
++  });
++
++  it('are decided by who may change the checklist, not by who may only fill it in', async () => {
++    const id = await disagreed();
++    await expect(choose(id, {}, 'viewer')).rejects.toThrow(ForbiddenError);
++    expect(await choose(id, {}, 'seller')).toMatchObject({ version: 4 });
++  });
++
++  it('are decided once per command, which tells the state of now when it comes again', async () => {
++    const id = await disagreed();
++    const command = { commandId: newId(), take: 'rival' as const };
++    await choose(id, command);
++    await saveAs(office, 'owner', id, { answers: [says('later', { base: 4 })] });
++    const before = await rowsOf(office.tenantId, id);
++    const again = await choose(id, command);
++    expect(again).toEqual({ version: 5, itemKey: 'damage', answerVersion: 5 });
++    expect(await rowsOf(office.tenantId, id)).toEqual(before);
++  });
++
++  it('are left on a complete or a locked one, and a point without two has no choice', async () => {
++    const { id } = await completed();
++    const at2 = { expectedVersion: 2 };
++    expect(await issuesOf(choose(id, at2))).toEqual([{ path: 'id', code: 'complete' }]);
++    await lock(id, await newDeal(office.callers.owner));
++    expect(await issuesOf(choose(id, at2))).toEqual([{ path: 'id', code: 'locked' }]);
++    const draft = await office.begin();
++    for (const itemKey of ['damage', 'no_such']) {
++      expect(await issuesOf(choose(draft, { itemKey }))).toEqual([
++        { path: 'itemKey', code: 'no_second_answer' },
++      ]);
++    }
++  });
++
++  it('two choices at once: the second is told that it did not see the first', async () => {
++    const id = await disagreed();
++    const { owner } = office.callers;
++    const both = await whileFirst(
++      (tx) => holdChecklist(tx, { actor: owner.actor, access: owner.access }, id, 'change'),
++      () =>
++        Promise.allSettled([choose(id, { take: 'stored' }), choose(id, { take: 'rival' }, 'seller')]),
++    );
++    expect(both.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
++    const [refused] = both.flatMap((one) => (one.status === 'rejected' ? [one.reason] : []));
++    expect(refused).toBeInstanceOf(ChecklistConflictError);
++    expect((await damageOf(office.tenantId, id)).past).toHaveLength(1);
++  });
++});
++
++describe('opening again', () => {
++  it('makes a complete one a draft, which can be answered and completed again', async () => {
++    const { id, version } = await completed();
++    expect(await reopen(id, version)).toEqual({ version: version + 1, complete: false });
++    expect(await rowsOf(office.tenantId, id)).toMatchObject({
++      ...{ state: 'draft', by: null, version: version + 1 },
++    });
++    expect(await eventsOf(id, 'checklist.reopened')).toEqual([{ id }]);
++    expect(await auditOf(id, 'checklist.reopen')).toEqual([
++      { detail: { checklistId: id, version: version + 1 } },
++    ]);
++    const answers = [says('A better one', { base: 2 })];
++    expect(await saveAs(office, 'owner', id, { answers, complete: true })).toMatchObject({
++      ...{ complete: true, version: version + 2 },
++    });
++    expect(await trailText(office.tenantId)).not.toContain('secret slip');
++  });
++
++  it('asks for a reason, a person, the right to change it and the version that was shown', async () => {
++    const { id, version } = await completed();
++    const { owner } = office.callers;
++    for (const [reason, code] of [
++      [' \n', 'empty'],
++      ['x'.repeat(2001), 'too_long'],
++      ['a\u0000b', 'characters'],
++    ] as const) {
++      const input = { commandId: newId(), id, reason, expectedVersion: version };
++      expect(await issuesOf(reopenChecklist(owner, input))).toEqual([{ path: 'reason', code }]);
++    }
++    const key = await callerOf(office, 'owner', { userId: null });
++    const input = { commandId: newId(), id, reason: 'x', expectedVersion: version };
++    await expect(reopenChecklist(key, input)).rejects.toThrow(ForbiddenError);
++    // It was given to them to fill in, which is not enough.
++    await expect(reopen(id, version, 'viewer')).rejects.toThrow(ForbiddenError);
++    await expect(reopen(id, version - 1)).rejects.toThrow(ChecklistConflictError);
++    await expect(reopen(newId(), 1)).rejects.toThrow(NotFoundError);
++    expect(await rowsOf(office.tenantId, id)).toMatchObject({ state: 'complete', version });
++  });
++
++  it('is done once per command, also when it was completed again since', async () => {
++    const { id, version } = await completed();
++    const commandId = newId();
++    await reopen(id, version, 'owner', commandId);
++    expect(await reopen(id, version, 'owner', commandId)).toEqual({
++      ...{ version: version + 1, complete: false },
++    });
++    await saveAs(office, 'owner', id, { complete: true });
++    expect(await reopen(id, version, 'owner', commandId)).toEqual({
++      ...{ version: version + 2, complete: true },
++    });
++    expect(await eventsOf(id, 'checklist.reopened')).toHaveLength(1);
++  });
++
++  it('is not there for a draft, and never for a locked one', async () => {
++    const draft = await office.begin();
++    expect(await issuesOf(reopen(draft, 1))).toEqual([{ path: 'id', code: 'draft' }]);
++    const { id, version } = await completed();
++    await lock(id, await newDeal(office.callers.owner));
++    expect(await issuesOf(reopen(id, version))).toEqual([{ path: 'id', code: 'locked' }]);
++    expect((await rowsOf(office.tenantId, id)).state).toBe('complete');
++  });
++
++  it('waits for a lock under way, and is refused', async () => {
++    const { id, version } = await completed();
++    const by = await newDeal(office.callers.owner);
++    const { actor } = office.callers.owner;
++    const late = whileFirst(
++      (tx) => lockChecklist({ tx, actor, features: FEATURES }, { id, by }),
++      () => reopen(id, version),
++    );
++    expect(await issuesOf(late)).toEqual([{ path: 'id', code: 'locked' }]);
++  });
++
++  it('is refused while a holder has finished with it, and not while it is open', async () => {
++    const { id, version } = await completed();
++    let answer: 'open' | 'finished' = 'finished';
++    holds(async (_tx, asked) => (asked === id ? answer : null));
++    expect(await issuesOf(reopen(id, version))).toEqual([{ path: 'id', code: 'belongs_to_step' }]);
++    answer = 'open';
++    expect(await reopen(id, version)).toMatchObject({ complete: false });
++  });
++
++  // The step of the holder is a row of its own here: another checklist, by its title.
++  const stepSays = async () => {
++    const step = await office.begin();
++    holds(async (tx) => {
++      const [row] = await tx.query<{ title: string }>(
++        'select title from tenant.checklists where tenant_id = $1::uuid and id = $2::uuid',
++        [tx.tenantId, step],
++      );
++      return row?.title === 'finished' ? 'finished' : 'open';
++    });
++    /** As a module finishes a step: its own row, then the checklist `for share`. */
++    return async (tx: TenantWriteTx, id: string) => {
++      await tx.query(
++        `update tenant.checklists set title = 'finished'
++          where tenant_id = $1::uuid and id = $2::uuid`,
++        [tx.tenantId, step],
++      );
++      const [row] = await tx.query<{ state: string }>(
++        `select state from tenant.checklists where tenant_id = $1::uuid and id = $2::uuid
++          for share`,
++        [tx.tenantId, id],
++      );
++      return row?.state;
++    };
++  };
++
++  it('sees a holder that finishes at the same moment', async () => {
++    const { id, version } = await completed();
++    const finish = await stepSays();
++    const late = whileFirst(
++      (tx) => finish(tx, id),
++      () => reopen(id, version),
++    );
++    expect(await issuesOf(late)).toEqual([{ path: 'id', code: 'belongs_to_step' }]);
++    expect(await rowsOf(office.tenantId, id)).toMatchObject({ state: 'complete', version });
++  });
++
++  it('is seen by a holder that comes to finish after it', async () => {
++    const { id, version } = await completed();
++    const finish = await stepSays();
++    let finishing: Promise<string | undefined> | undefined;
++    // Asked under the lock on the checklist: from here on the holder waits for the reopening.
++    undo.push(
++      registerChecklistHolder('chk_waits', {
++        mayFill: async () => false,
++        holds: async (tx) => {
++          finishing = inChange(office.callers.owner, (change) => finish(change.tx, id));
++          finishing.catch(() => {});
++          await blockedBy(tx as TenantWriteTx);
++          return null;
++        },
++      }),
++    );
++    expect(await reopen(id, version)).toMatchObject({ complete: false });
++    expect(await finishing).toBe('draft');
++  });
++});
++
++describe('the lock', () => {
++  it('ends every change and hangs the checklist on the record it is for', async () => {
++    const { id, version } = await completed();
++    const { owner } = office.callers;
++    const deal = await newDeal(owner);
++    expect(await lock(id, deal)).toEqual({ version });
++    expect(await lockOf(id)).toEqual(deal);
++    expect(await subjectsOf(id)).toContainEqual(deal);
++    expect(await eventsOf(id, 'checklist.locked')).toEqual([{ id }]);
++    expect(await auditOf(id, 'checklist.lock')).toEqual([
++      { detail: { checklistId: id, version, typeId: deal.typeId, recordId: deal.id } },
++    ]);
++    const before = await rowsOf(office.tenantId, id);
++    const locked = [{ path: 'id', code: 'locked' }];
++    expect(await issuesOf(saveAs(office, 'owner', id, { answers: [says('late')] }))).toEqual(locked);
++    expect(await issuesOf(remove(id))).toEqual(locked);
++    expect(await saveByLink(office, newId(), id, { answers: [says('late')] })).toMatchObject({
++      reason: 'locked',
++    });
++    expect(await rowsOf(office.tenantId, id)).toEqual(before);
++  });
++
++  it('answers the same when it is asked again, and hangs it on a second record too', async () => {
++    const { id, version } = await completed();
++    const { owner } = office.callers;
++    const [deal, other] = [await newDeal(owner), await newDeal(owner)];
++    await lock(id, deal);
++    expect(await lock(id, deal)).toEqual({ version });
++    expect(await lock(id, other)).toEqual({ version });
++    expect(await lockOf(id)).toEqual(deal);
++    const subjects = await subjectsOf(id);
++    expect(subjects).toHaveLength(3);
++    expect(subjects).toEqual(expect.arrayContaining([deal, other]));
++    expect(await eventsOf(id, 'checklist.locked')).toHaveLength(1);
++    expect(await auditOf(id, 'checklist.lock')).toHaveLength(1);
++  });
++
++  it('is refused for a draft, with what is missing, and for one that is not there', async () => {
++    const deal = await newDeal(office.callers.owner);
++    const id = await office.begin();
++    await saveAs(office, 'owner', id, { answers: [says('A')] });
++    expect(await issuesOf(lock(id, deal))).toEqual([
++      { path: 'id', code: 'not_complete' },
++      { path: 'items.keys', code: 'answer' },
++    ]);
++    // Every point is answered, and nobody completed it.
++    await saveAs(office, 'owner', id, { answers: [says(null, { itemKey: 'keys' })] });
++    expect(await issuesOf(lock(id, deal))).toEqual([{ path: 'id', code: 'not_complete' }]);
++    expect(await subjectsOf(id)).toHaveLength(1);
++    await expect(lock(newId(), deal)).rejects.toThrow(NotFoundError);
++    await expect(lock('x', deal)).rejects.toThrow(NotFoundError);
++  });
++
++  it('is refused for a photo the virus check refused since, until it is repaired', async () => {
++    const { owner } = office.callers;
++    const templateId = await publishedTemplate(office, {
++      doc: docOf(point('damage'), point('front', 'The front', { kind: 'photo' })),
++    });
++    const id = await started(owner, { templateId }, await newCar(owner));
++    const deal = await newDeal(owner);
++    const { tenantId, users } = office;
++    const picture = async () => ({
++      ...{ id: newId(), itemKey: 'front', takenAt: null },
++      fileId: await upload(tenantId, users.owner),
++    });
++    const first = await picture();
++    const save = { answers: [says('A')], photos: [first], complete: true };
++    const { version, complete } = await saveAs(office, 'owner', id, save);
++    expect(complete).toBe(true);
++    await stored(
++      tenantId,
++      `update tenant.file_objects set status = 'infected' where tenant_id = $1::uuid
++          and id = $2::uuid`,
++      [first.fileId],
++    );
++    expect(await issuesOf(lock(id, deal))).toEqual([
++      { path: 'id', code: 'not_complete' },
++      { path: 'items.front', code: 'photo' },
++    ]);
++    expect(await lockOf(id)).toEqual({ typeId: null, id: null });
++
++    const reopened = await reopen(id, version);
++    const repaired = await saveAs(office, 'owner', id, {
++      ...{ photos: [await picture()], complete: true },
++    });
++    expect(repaired).toMatchObject({ complete: true, version: reopened.version + 1 });
++    expect(await lock(id, deal)).toEqual({ version: repaired.version });
++  });
++});
++
++describe('at the same time as a save', () => {
++  it('a save that waits for the completion is refused', async () => {
++    const id = await office.begin();
++    const { actor } = office.callers.owner;
++    const link = { id, linkId: newId(), photos: [] };
++    const late = whileFirst(
++      (tx) =>
++        saveChecklistAnswers(
++          { tx, actor, features: FEATURES },
++          { ...link, answers: ALL, complete: true },
++        ),
++      () => saveAs(office, 'seller', id, { answers: [says('late')] }),
++    );
++    expect(await issuesOf(late)).toEqual([{ path: 'id', code: 'complete' }]);
++    expect(JSON.stringify(await rowsOf(office.tenantId, id))).not.toContain('late');
++  });
++
++  it('a completion that waits for a save has it, or says what it left open', async () => {
++    const id = await office.begin();
++    await saveAs(office, 'owner', id, { answers: ALL });
++    const { actor } = office.callers.owner;
++    const link = { id, linkId: newId(), photos: [] };
++    const late = await whileFirst(
++      (tx) =>
++        saveChecklistAnswers({ tx, actor, features: FEATURES }, { ...link, answers: [says('B')] }),
++      () => saveAs(office, 'owner', id, { complete: true }),
++    );
++    expect(late).toMatchObject({ complete: false, reason: 'two_answers' });
++    const { answers, state } = await rowsOf(office.tenantId, id);
++    expect(state).toBe('draft');
++    expect(JSON.stringify(answers)).toContain('"B"');
++  });
++
++  it('a save that waits for the lock is refused, by a person as through a link', async () => {
++    const { actor } = office.callers.owner;
++    for (const through of ['person', 'link'] as const) {
++      const { id } = await completed();
++      const by = await newDeal(office.callers.owner);
++      const before = await rowsOf(office.tenantId, id);
++      const answers = [says('late')];
++      const late = whileFirst(
++        (tx) => lockChecklist({ tx, actor, features: FEATURES }, { id, by }),
++        (): Promise<unknown> =>
++          through === 'person'
++            ? saveAs(office, 'seller', id, { answers })
++            : saveByLink(office, newId(), id, { answers }),
++      );
++      if (through === 'person') {
++        expect(await issuesOf(late)).toEqual([{ path: 'id', code: 'locked' }]);
++      } else {
++        expect(await late).toMatchObject({ reason: 'locked' });
++      }
++      expect(await rowsOf(office.tenantId, id)).toEqual(before);
++    }
++  });
++
++  it('a lock that waits for the save that completes it has all of it', async () => {
++    const id = await office.begin();
++    const by = await newDeal(office.callers.owner);
++    const { actor } = office.callers.owner;
++    const link = { id, linkId: newId(), photos: [] };
++    const locked = await whileFirst(
++      (tx) =>
++        saveChecklistAnswers(
++          { tx, actor, features: FEATURES },
++          { ...link, answers: ALL, complete: true },
++        ),
++      () => lock(id, by),
++    );
++    const { version, answers } = await rowsOf(office.tenantId, id);
++    expect(locked).toEqual({ version });
++    expect(answers.map(({ itemKey }) => itemKey)).toEqual(['damage', 'keys']);
++  });
++});
++
++describe('removing a draft', () => {
++  /** How many rows of the checklist every table has. */
++  const left = async (id: string) => {
++    const [row] = await stored<Record<string, number>>(
++      office.tenantId,
++      `select (select count(*)::int from tenant.checklists
++                where tenant_id = $1::uuid and id = $2::uuid) as checklists,
++              (select count(*)::int from tenant.checklist_subjects
++                where tenant_id = $1::uuid and checklist_id = $2::uuid) as subjects,
++              (select count(*)::int from tenant.checklist_answers
++                where tenant_id = $1::uuid and checklist_id = $2::uuid) as answers,
++              (select count(*)::int from tenant.checklist_answer_history
++                where tenant_id = $1::uuid and checklist_id = $2::uuid) as history,
++              (select count(*)::int from tenant.checklist_photos
++                where tenant_id = $1::uuid and checklist_id = $2::uuid) as photos,
++              (select count(*)::int from tenant.checklist_reports
++                where tenant_id = $1::uuid and checklist_id = $2::uuid) as reports`,
++      [id],
++    );
++    return row;
++  };
++  const NOTHING = { checklists: 0, subjects: 0, answers: 0, history: 0, photos: 0, reports: 0 };
++
++  it('takes all of it, and its files with the next sweep', async () => {
++    const { tenantId, users, db } = office;
++    const store = objectStore() as ObjectStore;
++    const id = await office.begin();
++    const files: string[] = [];
++    for (let n = 0; n < 3; n += 1) {
++      const fileId = await upload(tenantId, users.owner);
++      files.push(fileId);
++      await store.write({ tenantId, fileId, contentType: 'image/jpeg', bytes: bytesOf(`${n}`) });
++    }
++    const [photo, small, report] = files as [string, string, string];
++    await saveAs(office, 'owner', id, {
++      answers: [says('A')],
++      photos: [{ id: newId(), itemKey: 'damage', fileId: photo, takenAt: null }],
++    });
++    await saveAs(office, 'owner', id, { answers: [says('B', { answeredAt: at(2) })] });
++    // A small picture and a report, as later steps make them, and files older than their links.
++    await stored(
++      tenantId,
++      `update tenant.checklist_photos set small_file_id = $3::uuid
++        where tenant_id = $1::uuid and checklist_id = $2::uuid`,
++      [id, small],
++    );
++    await stored(
++      tenantId,
++      `insert into tenant.checklist_reports
++         (tenant_id, id, checklist_id, checklist_version, user_id, perm_version, lang, state,
++          file_id, expires_at)
++       values ($1::uuid, $2::uuid, $3::uuid, 3, $4::uuid, 1, 'en', 'done', $5::uuid,
++               now() + interval '1 day')`,
++      [newId(), id, users.owner, report],
++    );
++    await stored(
++      tenantId,
++      `update tenant.file_objects
++          set created_at = now() - interval '2 days', uploaded_by = null,
++              attached_at = coalesce(attached_at, now())
++        where tenant_id = $1::uuid and id = any($2::uuid[])`,
++      [files],
++    );
++    expect(await left(id)).toEqual({
++      ...{ checklists: 1, subjects: 1, answers: 1, history: 1, photos: 1, reports: 1 },
++    });
++    const held = await Promise.all(files.map((fileId) => store.stat({ tenantId, fileId })));
++    expect(held).not.toContain(null);
++
++    expect(await remove(id)).toEqual({ id });
++    expect(await left(id)).toEqual(NOTHING);
++    expect(await eventsOf(id, 'checklist.removed')).toEqual([{ id }]);
++    // The greatest number of the checklist and its answers, for a restore.
++    expect(await auditOf(id, 'checklist.remove')).toEqual([
++      { detail: { checklistId: id, why: 'draft', version: 3, answers: 1, photos: 1 } },
++    ]);
++    await sweepFiles(contextOf('files.sweep', db, undefined));
++    const after = await Promise.all(files.map((fileId) => store.stat({ tenantId, fileId })));
++    expect(after).toEqual([null, null, null]);
++  });
++
++  it('is refused for what is from anybody else', async () => {
++    const theirs: [string, (id: string) => Promise<unknown>][] = [
++      ['an answer', (id) => saveAs(office, 'seller', id, { answers: [says('S')] })],
++      [
++        'the second answer',
++        async (id) => {
++          await saveAs(office, 'owner', id, { answers: [says('A')] });
++          await saveAs(office, 'seller', id, { answers: [says('S')] });
++        },
++      ],
++      [
++        'an earlier answer',
++        async (id) => {
++          await saveAs(office, 'seller', id, { answers: [says('S')] });
++          await saveAs(office, 'owner', id, { answers: [says('A', { base: 2 })] });
++        },
++      ],
++      ['an answer of a link', (id) => saveByLink(office, newId(), id, { answers: [says('L')] })],
++      ['a photo of a link', (id) => photoOf(office.tenantId, id, 'damage', { link: newId() })],
++      ['a photo of nobody', (id) => photoOf(office.tenantId, id, 'damage')],
++    ];
++    for (const [what, given] of theirs) {
++      const id = await office.begin();
++      await given(id);
++      const before = await left(id);
++      expect(await issuesOf(remove(id)), what).toEqual([{ path: 'id', code: 'not_only_yours' }]);
++      expect(await left(id), what).toEqual(before);
++    }
++  });
++
++  it('is refused while a holder has it, for a complete one and to who may only fill it in', async () => {
++    const id = await office.begin();
++    let answer: 'open' | 'finished' | null = 'open';
++    holds(async (_tx, asked) => (asked === id ? answer : null));
++    for (const held of ['open', 'finished'] as const) {
++      answer = held;
++      expect(await issuesOf(remove(id))).toEqual([{ path: 'id', code: 'belongs_to_step' }]);
++    }
++    answer = null;
++    await expect(remove(id, 'viewer')).rejects.toThrow(ForbiddenError);
++    const done = await completed();
++    expect(await issuesOf(remove(done.id))).toEqual([{ path: 'id', code: 'complete' }]);
++    await expect(remove(newId())).rejects.toThrow(NotFoundError);
++    await expect(remove('x')).rejects.toThrow(NotFoundError);
++    expect(await remove(id)).toEqual({ id });
++  });
++
++  it('answers a command that comes again, although the checklist is gone', async () => {
++    const id = await office.begin();
++    const commandId = newId();
++    await remove(id, 'owner', commandId);
++    expect(await remove(id, 'owner', commandId)).toEqual({ id });
++    expect(await auditOf(id, 'checklist.remove')).toHaveLength(1);
++    // Only that command: another one, and that of another person, finds nothing.
++    await expect(remove(id)).rejects.toThrow(NotFoundError);
++    await expect(remove(id, 'seller', commandId)).rejects.toThrow(ValidationError);
++  });
++
++  it('is off its other record as well', async () => {
++    const id = await office.begin();
++    await hangOn(office.tenantId, id, await newDeal(office.callers.owner));
++    await remove(id);
++    expect(await subjectsOf(id)).toEqual([]);
++  });
++
++  it('a save that waits for it finds nothing, and one it waited for keeps the draft', async () => {
++    const id = await office.begin();
++    const { actor } = office.callers.owner;
++    const saved = await whileFirst(
++      (tx) =>
++        saveChecklistAnswers(
++          { tx, actor, features: FEATURES },
++          { id, linkId: newId(), photos: [], answers: [says('L')] },
++        ),
++      () => remove(id).catch((error: unknown) => error),
++    );
++    expect(saved).toBeInstanceOf(ValidationError);
++    expect(await left(id)).toMatchObject({ checklists: 1, answers: 1 });
++
++    const other = await office.begin();
++    const [removed, late] = await Promise.allSettled([
++      remove(other),
++      saveAs(office, 'seller', other, { answers: [says('S')] }),
++    ]);
++    // Whichever came first, the other one was told.
++    expect([removed.status, late.status].sort()).toEqual(['fulfilled', 'rejected']);
++    expect((await left(other))?.checklists).toBe(removed.status === 'fulfilled' ? 0 : 1);
++  });
++});
+diff --git a/packages/server/test/checklists/support.ts b/packages/server/test/checklists/support.ts
+index 6fc4715dfe..103ba937dd 100644
+--- a/packages/server/test/checklists/support.ts
++++ b/packages/server/test/checklists/support.ts
+@@ -439,6 +439,26 @@ export const putInState = (
+       where tenant_id = $1::uuid and id = $2::uuid`,
+     [checklistId, state],
+   );
++/**
++ * Two answers to `damage` side by side, as the test's own rows: `ok` of nobody who is a member and
++ * `fail` beside it. The checklist and the answer have version 2 afterwards.
++ */
++export async function disagreeOn(tenantId: string, checklistId: string): Promise<void> {
++  const at = '2026-05-06T07:08:09.123Z';
++  const rival = { state: 'fail', value: null, note: null, by: newId(), linkId: null };
++  await stored(
++    tenantId,
++    `update tenant.checklists set version = 2 where tenant_id = $1::uuid and id = $2::uuid`,
++    [checklistId],
++  );
++  await stored(
++    tenantId,
++    `insert into tenant.checklist_answers
++       (tenant_id, checklist_id, item_key, state, answered_by, answered_at, rival, version)
++     values ($1::uuid, $2::uuid, 'damage', 'ok', $3::uuid, $4::timestamptz, $5::text::jsonb, 2)`,
++    [checklistId, newId(), at, JSON.stringify({ ...rival, at, version: 2 })],
++  );
++}
+ /** Gives a checklist to a person to fill in. */
+ export const giveTo = (tenantId: string, checklistId: string, userId: string | null) =>
+   stored(
+diff --git a/packages/server/test/checklists/whole.test.ts b/packages/server/test/checklists/whole.test.ts
+new file mode 100644
+index 0000000000..1af4468812
+--- /dev/null
++++ b/packages/server/test/checklists/whole.test.ts
+@@ -0,0 +1,228 @@
++// A checklist from its template to the lock (step TPREP1S06; docs/design/part-50.md 5.1 and 6),
++// through the procedures alone, as a client calls them. Only what no procedure offers comes from
++// elsewhere: the job that scans an upload, and the module that attaches and locks.
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
++import {
++  attachChecklists,
++  type ChecklistView,
++  lockChecklist,
++  type SaveAnswer,
++  type Subject,
++} from '../../src/checklists/index.ts';
++import { scanUpload } from '../../src/jobs/file-jobs.ts';
++import { testApp } from '../../src/testing.ts';
++import { contextOf } from '../files/jobs-support.ts';
++import { sha256Hex, useLocalStore } from '../files/support.ts';
++import { FEATURES, trailText } from './save-support.ts';
++import {
++  CAR,
++  CAR_NAME,
++  type ChecklistOffice,
++  checklistOffice,
++  DEAL,
++  DEAL_NAME,
++  docOf,
++  inChange,
++  point,
++  setFeature,
++  trailOf,
++} from './support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  await closeConnections();
++  vi.resetModules();
++});
++beforeEach(() => {
++  useLocalStore();
++});
++afterEach(() => {
++  vi.unstubAllEnvs();
++});
++
++/** `lead` writes the template and changes everything, `second` changes cars, `reader` reads deals. */
++type Who = 'lead' | 'second' | 'reader';
++let office: ChecklistOffice<Who>;
++beforeAll(async () => {
++  office = await checklistOffice<Who>(
++    { lead: { customize: true }, second: {}, reader: {} },
++    {
++      lead: { car: 'change', deal: 'change' },
++      second: { car: 'change', deal: 'none' },
++      reader: { car: 'none', deal: 'read' },
++    },
++  );
++  await setFeature(office.tenantId, 'files.attachments', true);
++}, 60_000);
++
++const app = testApp();
++const ask = (who: Who, path: string, input: unknown) =>
++  app.as(office.sessions[who], office.host).call(path, input);
++/** The answer of a call that works. */
++async function call<T>(who: Who, path: string, input: unknown): Promise<T> {
++  const { status, data } = await ask(who, path, input);
++  expect(status, `${path} ${JSON.stringify(data)}`).toBe(200);
++  return data as T;
++}
++/** A call as every change has it: with a command of its own. */
++const change = <T>(who: Who, procedure: string, input: Record<string, unknown>): Promise<T> =>
++  call<T>(who, `checklists.${procedure}`, { commandId: newId(), ...input });
++
++const PNG = new Uint8Array([
++  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
++  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
++  0x89,
++]);
++/** A picture sent and scanned as a browser and the worker do it; answers the id of its file. */
++async function picture(who: Who): Promise<string> {
++  const { fileId, upload } = await call<{
++    fileId: string;
++    upload: { url: string; method: string; headers: Record<string, string> };
++  }>(who, 'files.uploadStart', {
++    ...{ name: 'front.png', size: PNG.byteLength, contentType: 'image/png' },
++    sha256: sha256Hex(PNG),
++  });
++  const { method, headers } = upload;
++  const sent = await app.fetch(
++    new Request(new URL(upload.url, `https://${office.host}`), {
++      ...{ method, headers },
++      body: PNG as BodyInit,
++    }),
++  );
++  expect(sent.status).toBe(200);
++  await call(who, 'files.uploadComplete', { fileId });
++  await scanUpload(contextOf('files.scan', office.db, { fileId }));
++  return fileId;
++}
++const record = async (typeId: string, field: string, name: string): Promise<Subject> => {
++  const { id } = await call<{ id: string }>('lead', 'records.create', {
++    ...{ typeId, values: { [field]: name } },
++  });
++  return { typeId, id };
++};
++const answer = (itemKey: string, state: string, note: string, base: number | null = null) => ({
++  ...{ itemKey, base, state, value: null, note },
++  answeredAt: '2026-05-06T07:08:09.123Z',
++});
++
++const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
++/** Every text in a JSON value. */
++function textsIn(value: unknown): string[] {
++  if (typeof value === 'string') return [value];
++  return typeof value === 'object' && value !== null ? Object.values(value).flatMap(textsIn) : [];
++}
++
++it('goes from the template to the lock, and is read from its second record', async () => {
++  // The template.
++  const templateId = newId();
++  await change('lead', 'templates.save', {
++    ...{ id: templateId, expectedVersion: null, name: { en: 'Arrival' } },
++    ...{ typeIds: [CAR], classKeys: [] },
++    doc: docOf(point('damage'), point('keys'), point('front', 'The front', { kind: 'photo' })),
++  });
++  await change('lead', 'templates.publish', { id: templateId, expectedVersion: 1 });
++
++  // The start, a photo and an answer of each of two people.
++  const car = await record(CAR, CAR_NAME, 'Red');
++  const deal = await record(DEAL, DEAL_NAME, 'Sale');
++  const id = newId();
++  await change('lead', 'start', { id, template: { templateId }, subject: car });
++  const photoId = newId();
++  const photo = { id: photoId, itemKey: 'front', fileId: await picture('lead'), takenAt: null };
++  await change('lead', 'save', {
++    ...{ id, photos: [photo] },
++    answers: [answer('damage', 'ok', 'note one'), answer('keys', 'ok', 'note two')],
++  });
++  const second = await change<SaveAnswer>('second', 'save', {
++    ...{ id, photos: [], complete: true },
++    answers: [answer('damage', 'fail', 'note three')],
++  });
++  expect(second).toMatchObject({
++    ...{ complete: false, reason: 'two_answers', items: [{ outcome: 'rival' }] },
++  });
++
++  // Decided, completed, opened again, corrected and completed.
++  const chosen = await change<{ answerVersion: number }>('lead', 'choose', {
++    ...{ id, itemKey: 'damage', take: 'rival', expectedVersion: second.items[0]?.version },
++  });
++  const complete = () =>
++    change<SaveAnswer>('lead', 'save', { id, answers: [], photos: [], complete: true });
++  const first = await complete();
++  expect(first).toMatchObject({ complete: true, missing: [] });
++  const reopened = await change<{ version: number }>('second', 'reopen', {
++    ...{ id, reason: 'note four', expectedVersion: first.version },
++  });
++  expect(reopened.version).toBe(first.version + 1);
++  await change('second', 'save', {
++    ...{ id, photos: [] },
++    answers: [answer('damage', 'remark', 'note five', chosen.answerVersion)],
++  });
++  const done = await complete();
++  expect(done.complete).toBe(true);
++
++  // The module: the checklists of the car are on the deal too, and this one is locked for it.
++  const actor = { userId: office.users.lead, staffId: null, requestId: 'whole-test' };
++  const locked = await inChange({ db: office.db, actor }, async (c) => {
++    expect(await attachChecklists(c, { from: car, to: deal })).toEqual({ count: 1 });
++    return lockChecklist({ ...c, features: FEATURES }, { id, by: deal });
++  });
++  expect(locked).toEqual({ version: done.version });
++
++  // Who reads one of the two records reads all of it, and learns only that there is another.
++  const read = await call<{
++    checklist: ChecklistView;
++    can: Record<string, boolean>;
++    history: { note: string | null; why: string }[] | null;
++  }>('reader', 'checklists.get', { id, historyOf: 'damage' });
++  expect(read.checklist).toMatchObject({
++    ...{ complete: true, locked: true, version: done.version, subjects: [deal], hiddenSubjects: 1 },
++  });
++  expect(JSON.stringify(read)).not.toContain(car.id);
++  const items = read.checklist.sections.flatMap((section) => section.items);
++  const itemOf = (key: string) => items.find((item) => item.key === key);
++  expect(itemOf('damage')?.answer).toMatchObject({ state: 'remark', note: 'note five', rival: null });
++  expect(itemOf('keys')?.answer).toMatchObject({ state: 'ok', note: 'note two' });
++  expect(itemOf('front')?.photos).toMatchObject([{ id: photoId, scan: 'clean', setAside: null }]);
++  expect(Object.values(read.can)).not.toContain(true);
++  expect(read.history?.map(({ note, why }) => [note, why]).sort()).toEqual([
++    ['note one', 'not_chosen'],
++    ['note three', 'replaced'],
++  ]);
++  const { photos } = await call<{ photos: unknown }>('reader', 'checklists.photoLinks', {
++    ...{ id, photoIds: [photoId] },
++  });
++  expect(JSON.stringify(photos)).toContain('"url"');
++
++  // Nothing changes it any more.
++  for (const [who, procedure, input, status] of [
++    ['lead', 'save', { photos: [], answers: [answer('keys', 'fail', 'note six')] }, 422],
++    ['lead', 'reopen', { reason: 'note six', expectedVersion: done.version }, 422],
++    ['lead', 'removeDraft', {}, 422],
++    ['lead', 'setPhotoAside', { photoId, reason: 'note six' }, 422],
++    ['reader', 'save', { photos: [], answers: [answer('keys', 'fail', 'note six')] }, 403],
++  ] as const) {
++    const refused = await ask(who, `checklists.${procedure}`, {
++      ...{ commandId: newId(), id, ...input },
++    });
++    expect(refused.status, `${who} ${procedure}`).toBe(status);
++  }
++
++  // What it left in the log: ids, keys, codes and numbers, and nothing anybody typed.
++  const { audit } = await trailOf(office.tenantId);
++  const own = audit.filter(({ detail }) => detail.checklistId === id);
++  expect(new Set(own.map(({ action }) => action))).toEqual(
++    new Set([
++      ...['checklist.start', 'checklist.save', 'checklist.choose', 'checklist.reopen'],
++      ...['checklist.attach', 'checklist.lock'],
++    ]),
++  );
++  for (const { action, detail } of own) {
++    for (const text of textsIn(detail)) {
++      expect(UUID.test(text) || /^[a-z][a-z_]*$/.test(text), `${action}: ${text}`).toBe(true);
++    }
++  }
++  expect(await trailText(office.tenantId)).not.toMatch(/note (one|two|three|four|five|six)/);
++});
+diff --git a/packages/server/test/isolation-inputs/checklists.ts b/packages/server/test/isolation-inputs/checklists.ts
+index 58538a3e2c..619a799d9a 100644
+--- a/packages/server/test/isolation-inputs/checklists.ts
++++ b/packages/server/test/isolation-inputs/checklists.ts
+@@ -10,6 +10,9 @@
+ // `photoLinks` and `setPhotoAside` (TPREP1S07b) swap in B's checklist and B's photo; a photo of B asked
+ // for beside A's own checklist is answered with a reason, which names no id. `save` (TPREP1S05) swaps
+ // in B's checklist and answers the one point the world's template has.
++// `choose`, `reopen` and `removeDraft` (TPREP1S06) swap in B's checklist, whose point has two answers
++// and B's own draft. The order matters: `choose` decides between the two answers, so `reopen` can
++// complete the checklist before it opens it again.
+ // `takeOrigin` has no id: its valid call, made once, writes A's own copy of a neutral template.
+ import { newId } from '@erp/db/id';
+ import { checklistDocOf } from '../isolation/world.ts';
+@@ -79,6 +82,29 @@ export const procedures: ProcedureInputs = {
+     }),
+     swap: { checklistId: 'checklistId', checklistPhotoId: 'checklistPhotoId' },
+   },
++  'checklists.choose': {
++    input: (t) => ({
++      ...{ commandId: newId(), id: t.checklistId, itemKey: 'damage', take: 'stored' },
++      expectedVersion: t.checklistAnswerVersion,
++    }),
++    swap: { checklistId: 'checklistId' },
++  },
++  'checklists.reopen': {
++    input: (t) => ({
++      ...{ commandId: newId(), id: t.checklistId, reason: `${t.subdomain} forgot a point` },
++      expectedVersion: t.checklistVersion,
++    }),
++    swap: { checklistId: 'checklistId' },
++    prepare: async (call, t) => {
++      const save = { commandId: newId(), id: t.checklistId, answers: [], photos: [] };
++      const { status } = await call('checklists.save', { ...save, complete: true });
++      if (status !== 200) throw new Error(`checklists.reopen: the save answered ${status}`);
++    },
++  },
++  'checklists.removeDraft': {
++    input: (t) => ({ commandId: newId(), id: t.checklistDraftId }),
++    swap: { checklistDraftId: 'checklistDraftId' },
++  },
+   'checklists.templates.save': {
+     ...change((t) => ({
+       name: { en: `${t.subdomain} delivery check` },
+diff --git a/packages/server/test/isolation-inputs/types.ts b/packages/server/test/isolation-inputs/types.ts
+index 093169c7d0..b832053e86 100644
+--- a/packages/server/test/isolation-inputs/types.ts
++++ b/packages/server/test/isolation-inputs/types.ts
+@@ -140,8 +140,14 @@ export interface TenantIds {
+   checklistTemplateVersion: number;
+   /** A checklist of the owner on `recordId`, a draft; its title carries the sentinel. */
+   checklistId: string;
++  /** Read again before every call: the `version` of `checklistId`. */
++  checklistVersion: number;
++  /** Read again before every call: the `version` of the answer to its one point, which has two. */
++  checklistAnswerVersion: number;
+   /** A photo of `checklistId` that can be shown. */
+   checklistPhotoId: string;
++  /** Another draft of the owner on `recordId`, answered by them alone; its answer names the tenant. */
++  checklistDraftId: string;
+   /** A published configuration version; tenant B has versions tenant A does not have. */
+   version: number;
+   /** Read again before every call: the open draft's `rev`. */
+diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
+index a5c72d7551..5c6f56d7f9 100644
+--- a/packages/server/test/isolation/world.ts
++++ b/packages/server/test/isolation/world.ts
+@@ -38,8 +38,9 @@
+ // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
+ // and a paused one with a held delivery (T09ES04). Each tenant's owner shared two
+ // screens as links nobody was mailed (TAS5S05). Each tenant has a checklist template of its own with
+-// a published version and a draft (TPREP1S03), and a checklist with one photo and an answer that was
+-// changed once (TPREP1S04, S05, S07b).
++// a published version and a draft (TPREP1S03), a checklist with one photo and an answer that was
++// changed once and has a second one beside it (TPREP1S04 to S06, S07b), and a draft of the owner's
++// own (TPREP1S06).
+ import { createHash } from 'node:crypto';
+ import { mkdtempSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+@@ -1418,18 +1419,24 @@ async function buildTenant(
+ 
+   // A checklist of the owner on the tenant's record (TPREP1S04), started as the product starts one;
+   // its title and its points carry the sentinel.
+-  const checklistId = newId();
+-  const begun = await as.call('checklists.start', {
+-    commandId: newId(),
+-    id: checklistId,
+-    template: { templateId: checklist.templateId },
+-    subject: { typeId: shared.sharedTypeId, id: recordId },
+-  });
+-  if (begun.status !== 200) throw new Error(`world: checklists.start answered ${begun.status}`);
++  // The second is a draft that is only the owner's (TPREP1S06), for `checklists.removeDraft`.
++  const [checklistId, checklistDraftId] = [newId(), newId()];
++  for (const id of [checklistId, checklistDraftId]) {
++    const begun = await as.call('checklists.start', {
++      ...{ commandId: newId(), id },
++      template: { templateId: checklist.templateId },
++      subject: { typeId: shared.sharedTypeId, id: recordId },
++    });
++    if (begun.status !== 200) throw new Error(`world: checklists.start answered ${begun.status}`);
++  }
+   // Two answers to its point (TPREP1S05), so that it has a present one and an earlier one.
+-  for (const note of [`${sentinel} looked at once`, `${sentinel} looked at again`]) {
++  for (const [id, note] of [
++    [checklistId, `${sentinel} looked at once`],
++    [checklistId, `${sentinel} looked at again`],
++    [checklistDraftId, `${sentinel} looked at by mistake`],
++  ]) {
+     const saved = await as.call('checklists.save', {
+-      ...{ commandId: newId(), id: checklistId, photos: [] },
++      ...{ commandId: newId(), id, photos: [] },
+       answers: [
+         {
+           ...{ itemKey: 'damage', base: null, state: 'ok', value: null, note },
+@@ -1439,6 +1446,7 @@ async function buildTenant(
+     });
+     if (saved.status !== 200) throw new Error(`world: checklists.save answered ${saved.status}`);
+   }
++  await seedSecondAnswer(seeded.tenantId, checklistId, sentinel);
+   const checklistPhoto = await seedChecklistPhoto(seeded.tenantId, checklistId, sentinel);
+ 
+   const versions = await listVersions(db);
+@@ -1919,7 +1927,10 @@ async function buildTenant(
+     checklistTemplateId: checklist.templateId,
+     checklistTemplateVersion: 1,
+     checklistId,
++    checklistVersion: 1,
++    checklistAnswerVersion: 1,
+     checklistPhotoId: checklistPhoto.id,
++    checklistDraftId,
+     version: Math.max(...versions.map((v) => v.version)),
+     draftRev: 0,
+     latestVersion: 0,
+@@ -2040,6 +2051,7 @@ async function buildTenant(
+       ids.checklistId,
+       ids.checklistPhotoId,
+       checklistPhoto.fileId,
++      ids.checklistDraftId,
+       draftType.id,
+       ids.orgUnitId,
+       ids.groupId,
+@@ -2286,6 +2298,36 @@ export const checklistDocOf = (sentinel: string, point: string) => ({
+   ],
+ });
+ 
++/**
++ * A second answer beside the one to the point of a checklist (TPREP1S06), as one through a link
++ * stands there: `checklists.choose` decides between the two. As a save does, it raises the number of
++ * the checklist, and the answer takes it.
++ */
++async function seedSecondAnswer(
++  tenantId: string,
++  checklistId: string,
++  sentinel: string,
++): Promise<void> {
++  await asBuildOwner(
++    tenantId,
++    `update tenant.checklists set version = version + 1
++      where tenant_id = $1::uuid and id = $2::uuid`,
++    [tenantId, checklistId],
++  );
++  await asBuildOwner(
++    tenantId,
++    `update tenant.checklist_answers a
++        set version = c.version,
++            rival = jsonb_build_object('state', 'fail', 'value', null, 'note', $3::text, 'by', null,
++                                       'linkId', $4::text, 'at', '2026-05-06T08:08:09.123Z',
++                                       'version', c.version)
++       from tenant.checklists c
++      where c.tenant_id = a.tenant_id and c.id = a.checklist_id
++        and a.tenant_id = $1::uuid and a.checklist_id = $2::uuid`,
++    [tenantId, checklistId, `${sentinel} looked at by another`, newId()],
++  );
++}
++
+ /**
+  * A photo of the one point of a checklist (TPREP1S07b): its row, and the row of its file as the
+  * checklist keeps it, clean and named after the tenant. No bytes are stored: signing asks for none.
+@@ -2672,6 +2714,9 @@ export async function refresh(t: Tenant): Promise<void> {
+                 as "knowledgeItemVersion",
+               (select version from tenant.checklist_templates where id = $9::uuid)
+                 as "checklistTemplateVersion",
++              (select version from tenant.checklists where id = $10::uuid) as "checklistVersion",
++              (select version from tenant.checklist_answers where checklist_id = $10::uuid)
++                as "checklistAnswerVersion",
+               (select version from tenant.inbox_channels where id = $7::uuid) as "widgetVersion",
+               (select version from tenant.import_schedules where id = $8::uuid)
+                 as "importScheduleVersion",
+@@ -2687,6 +2732,7 @@ export async function refresh(t: Tenant): Promise<void> {
+         t.ids.inboxWidgetChannelId,
+         t.ids.importScheduleId,
+         t.ids.checklistTemplateId,
++        t.ids.checklistId,
+       ],
+     );
+     await c.query('commit');
+@@ -2706,6 +2752,8 @@ export async function refresh(t: Tenant): Promise<void> {
+   t.ids.knowledgeSourceVersion = Number(row.knowledgeSourceVersion ?? 1);
+   t.ids.knowledgeItemVersion = Number(row.knowledgeItemVersion ?? 1);
+   t.ids.checklistTemplateVersion = Number(row.checklistTemplateVersion ?? 1);
++  t.ids.checklistVersion = Number(row.checklistVersion ?? 1);
++  t.ids.checklistAnswerVersion = Number(row.checklistAnswerVersion ?? 1);
+   t.ids.importScheduleVersion = Number(row.importScheduleVersion ?? 1);
+   const unit = units.find((u) => u.id === t.ids.orgUnitId);
+   const group = groups.find((g) => g.id === t.ids.groupId);

@@ -17,9 +17,9 @@ Merging `main`: both sides kept in `docs/DECISIONS.md`; `node autobuild/handoff/
 
 ## Where it stands (31 December 2026)
 
-- **Closed:** S01 to S04, S07b and S07 (its review repaired the rule `DETACHED` of the sweep). `main` 3156157e46 is merged; typecheck, lint and check are green on it. The new `ab.mjs` came with it.
-- **Next:** S05, from its draft. The briefs from S07b to S11 end with a section "Corrections after the merge of main".
-- **Drafts, never run:** S05 and S08, `autobuild/failed/TPREP1<step>-ahead.patch`; each brief says how to begin.
+- **Closed:** S01 to S05, S07b and S07 (its review repaired the rule `DETACHED` of the sweep). `main` 3156157e46 is merged; typecheck, lint and check are green on it. The new `ab.mjs` came with it.
+- **Next:** S06, from its draft; its brief has two decisions of the track session (the table `checklist_reopenings`, 5009). The briefs from S07b to S11 end with a section "Corrections after the merge of main".
+- **Drafts, never run:** S06 and S08, `autobuild/failed/TPREP1<step>-ahead.patch`; each brief says how to begin.
 - **Reds that can come back, main's:** `packages/server/test/share/wired.test.ts` (5,000 ms); `packages/server/test/scim/harden.test.ts`, "T12E harden 10" (401 for 429; once on 31 December, cause not found, for the keeper); `packages/server-admin/test/lifecycle/export-moved.test.ts` (the export stays `running`; once on 31 December, cause not found).
 - Open for S05 and later: no checklist procedure is marked `publicApi`, so an API key does not reach them yet; there is no setting for a company's language, so a title is the template's `en` name.
 - For S14, only if the step writes a module file or layer (chain session, 30 December): TIP8's `composeStack` (`@erp/config/testing`, samples in `packages/config/fixtures/modules`) comes with TIP8's merge. Its rules: every record type of the layer stands in its types; the root of a page is no key of `when`; no grants on a role; a page text over 200 characters holds no word of the pack.

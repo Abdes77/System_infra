@@ -4,6 +4,49 @@
 
 A checklist can be brought to its end: two answers are decided, it is completed, opened again with a reason, locked for good by a module, hung on a second record, or removed while it is only one's own draft. With it the server side of filling in is whole, and this step runs it from beginning to end.
 
+## Begin here: a draft exists, nothing of it was ever run
+
+Another agent wrote this step ahead in a second work copy, by reading only, on S05 as built: `git apply --3way autobuild/failed/TPREP1S06-ahead.patch`. It is a draft, not a finished step. Read it against this brief and the design, repair it, run everything the brief names, and judge its decisions: those you keep become `Decision:` lines. S05's review may have changed the code since: the code in the tree wins.
+
+**Two points are decided by the track session (31 December 2026) and are not in the draft:**
+
+1. **The reason of a reopening is kept.** A person types it, and nothing typed is lost. Migration `5009_checklist_reopenings.sql`, table `tenant.checklist_reopenings`: `tenant_id`, `id`, `checklist_id`, `version` (the checklist's number after it), `reason` (1 to 500 characters), `reopened_by`, `reopened_at`; primary key from `tenant_id`, `tenant_fn.protect`, foreign key to the checklist, class `restore`. Rows are only added; they go with the checklist in `removeChecklistRows`, and a trigger or the write path keeps them unchanged as S02 does for the history. It gets everything the common page asks of a new table, and the counts of tables that tests pin. `.get` answers them to whoever reads the checklist, `reopenings: { reason, by, at }[]`, newest first, at most 100. The reason stands in no audit row, event, log or error (D32). One `Decision:` line for the table the design does not have.
+2. **A needed photo that is still being scanned at the lock.** After the lock nobody could repair a refusal, so `lockChecklist` treats it as not there yet: `not_complete`, with an issue of its own (`photo_not_checked`) that tells the calling module to try again. `.save` with `complete` stays as S05 built it. If the design or the code says plainly otherwise (a company without a scanner, for example), follow that and say so under `Decision:`. A test for each way.
+
+Its notes, as written then:
+
+> ### State
+> - A draft on S05 as built (`f20055effb`). Nothing was run: no test, typecheck, lint, format, check or database. Every SQL statement, type and test expectation is unproven.
+> - Patch: `TPREP1S06-ahead.patch`. `ar-XB.json` is not in it.
+>
+> ### Decide first: the reason of `reopen` is stored nowhere
+> - The brief asks for a reason, but no column of 5000 to 5008 holds one, and audit rows hold ids only. The code requires it, checks it (`empty`, `too_long`, `characters`) and drops it.
+> - To keep it: a column or small table (number 5009 is still free in SPEC), kept out of the audit row, and removed in `erase.ts`. This belongs under `Plan changes needed:`.
+>
+> ### Decisions I took
+> - `choose`: right to change, not only to fill in. Answers `{ version, itemKey, answerVersion }`. Codes `no_second_answer` (also for an unknown point), `complete`, `locked`; stale is `CONFLICT` `version`. Event `checklist.saved`, audit `checklist.choose`.
+> - `reopen`: answers `{ version, complete }`. Code `draft` for one that is not complete. A support session may reopen (it has a user id), an API key gets `FORBIDDEN`.
+> - `removeDraft`: a repeated command answers `{ id }` although the checklist is gone. What an API key gave counts as not one's own. New event `checklist.removed`.
+> - `lockChecklist` also takes `features` (`openPoints` needs it). `not_complete` comes with an issue `items.<key>` per open point. A second record is attached; `locked_by_*` stays the first.
+> - `attachChecklists` writes one audit row `checklist.attach` per checklist, answers `{ count }`, refuses all when one is full (`too_many_records`), and takes locked ones too.
+> - `can.ts`: `AskedOf` got `actor`, so `can.reopen` is false for an API key. "Somebody else's answer" and "a holder has it" are not in `can`; the procedure says them.
+> - Assistant: all three are `always`. New id kind `checklistAnswer` shows what both answers say, by whom and when.
+>
+> ### Unsure of
+> - A photo still `scanning` counts as present in `incomplete`, so a checklist can be locked and the photo refused after it. The brief covers only a refusal before the lock.
+> - `finish.test.ts`: the sweep case makes its files 2 days old, so that upload links are over; check it against the rule in `file-jobs.ts`.
+> - `finish.test.ts`: "is seen by a holder that comes to finish after it" starts a second change from inside `holds`.
+> - `record-version.test.ts`: G now has a record and a checklist, removed with `removeDraft` through a store with `systemPolicy()`.
+> - K1: `choose` must stand before `reopen` in the inputs file, because `prepare` of `reopen` completes the checklist.
+> - `ChecklistConflictError` says "template" in its message and is now used for checklists too.
+> - Line breaks and import order are by hand: the formatter will change some.
+>
+> ### Commands to run
+> - `pnpm i18n:test-language`, then the formatter.
+> - `pnpm test packages/server/test/checklists packages/server-admin/test/restore packages/server/test/isolation packages/permissions/test/matrix/part-50.test.ts packages/server/test/assistant`
+> - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, then `pnpm verify`.
+> - An independent review: the step touches permissions and the K1 and K2 cases.
+
 ## Read
 
 - `autobuild/steps/TPREP1-common.md`; `docs/design/part-50.md` 5.1 (code block, the points on `attachChecklists`, on a finished step, on photos of a link), attack 6 in 13; `autobuild/SPEC.md` Q50.106, Q50.109, Q50.110, Q50.117, Q50.122
