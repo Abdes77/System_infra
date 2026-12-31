@@ -1320,6 +1320,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Who builds what
 
+- T12H: chain e, since 2026-12-31T21:13Z
 - T15I: chain c, since 2026-12-30T18:08Z
 - T16C: chain c, since 2026-12-23T02:14Z
 - T17O: chain c, since 2026-12-23T02:14Z
