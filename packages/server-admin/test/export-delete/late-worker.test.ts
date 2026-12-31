@@ -190,7 +190,12 @@ const expire = (store: OpsStore, days: number) =>
   });
 
 describe.each(['local', 's3'] as const)('a late worker of the same rule, %s store', (kind) => {
-  it.each(['the open of the writer', 'a later unit', 'the finish'] as const)(
+  it.each([
+    'the start of its slice',
+    'the open of the writer',
+    'a later unit',
+    'the finish',
+  ] as const)(
     'a late worker of an export leaves the unfinished file of the next holder as it is: at %s',
     async (point) => {
       const { store, s3 } = make(kind);
@@ -200,11 +205,17 @@ describe.each(['local', 's3'] as const)('a late worker of the same rule, %s stor
         throw new Error('test stop');
       };
       let from = 0;
-      if (point === 'the open of the writer') {
-        // An earlier slice left an unfinished file, which the late worker goes on with.
+      if (point === 'the start of its slice' || point === 'the open of the writer') {
+        // An earlier slice left an unfinished file, which the late worker goes on with; at the start of
+        // its slice with a unit that has rows, so nothing is kept before it writes.
+        let pages = 0;
         const first = runnerOf({
           store: () => store,
+          source: watched((page) => {
+            pages = page;
+          }),
           afterAppend: async () => {
+            if (point === 'the start of its slice' && pages < 2) return;
             if (await writerOf(id)) stop();
           },
         });
@@ -260,16 +271,20 @@ describe.each(['local', 's3'] as const)('a late worker of the same rule, %s stor
         ]),
       ) as unknown as OpsStore;
       const late = runnerOf({
-        store: () => ({
-          ...noting,
-          async stat(name: string) {
-            const there = await store.stat(name);
-            if (point === 'the finish' && name === key) await standStill();
-            return there;
-          },
-        }),
+        store: () => {
+          // Its lease ends while it still asks whether the tenant may be exported.
+          if (point === 'the start of its slice') clock = LEASE_MS + 1_000;
+          return {
+            ...noting,
+            async stat(name: string) {
+              const there = await store.stat(name);
+              if (point === 'the finish' && name === key) await standStill();
+              return there;
+            },
+          };
+        },
         source: watched(async (page) => {
-          if (point === 'the open of the writer' && page === 1) await standStill();
+          if (point !== 'a later unit' && point !== 'the finish' && page === 1) await standStill();
           if (point === 'a later unit' && page === 3) await standStill();
         }),
       });

@@ -18462,6 +18462,7 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TS10BS28d: the file of an export is `<operation>.r<rule>.tar.gz`. The old name `<operation>.tar.gz` stays a key of the store: an operation of the present rule that has it goes on, is linked and expires under it. Any rule number is a key, so the expiry and the deletion of a workspace find what a newer release left.
 - TS10BS28d: `removeExport(tenant, operation, keep)` of the ops store removes all files of one export by a list of its prefix, because a release cannot know the rules of others. It runs after the own file is finished, at the cleanup and at the expiry; the expiry goes by the ids of the operation alone and no longer looks at the noted key, so a noted key still removes nothing of anybody else.
 - TS10BS28d: a finished file under the name of the present rule, met by a cursor of another rule, is still removed at the start over, behind a checkpoint (TS10BS28c and its tests): it can only be there when the releases changed twice under one operation, and it is not this export's.
+- TS10BS28d (review): the runner starts its clock before its first wait, not after the questions about the tenant: a worker that stood still while those were answered took its lease for young and cut the file of the next holder.
 
 ## TUI05: merge of main 5067f0a71 (29 December 2026)
 

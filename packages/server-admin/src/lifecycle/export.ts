@@ -757,6 +757,10 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
   }
 
   async function run(operation: ClaimedOperation, ctx: SliceContext): Promise<SliceAnswer> {
+    // The tick's time moves with its budget. Taken before the first wait: `ctx.now` is the time of the
+    // call, and a stop while the questions below are answered counts too.
+    const startLeft = ctx.left();
+    const at = () => ctx.now.getTime() + Math.max(0, startLeft - ctx.left());
     const tenantId = operation.tenantId;
     const store = storeOf();
     if (!store) return { failed: 'no_store' };
@@ -767,9 +771,6 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
     // export does not read a tenant while it is being deleted.
     if (await deletionRunning(tenantId)) return { failed: 'deletion_running' };
 
-    // The tick's time moves with its budget.
-    const startLeft = ctx.left();
-    const at = () => ctx.now.getTime() + Math.max(0, startLeft - ctx.left());
     let leaseUntil = Date.parse(operation.leaseUntil);
     /** What the operation's row holds: the position after the last whole unit. */
     let kept = { cursor: operation.cursor, progress: operation.progress };

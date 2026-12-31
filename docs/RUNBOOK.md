@@ -364,7 +364,8 @@ before its first deploy command, and the newest one names the live commit, also 
 stopped half-way. A deployment made by hand on Vercel is not noted there: use the ways below.
 
 **To an earlier commit, in minutes.** Migrations are not undone; they are additive, so the earlier code
-runs on the newer database.
+runs on the newer database. When the earlier commit is from before step TS10BS28d, remove the export files it does
+not know afterwards, or the data of a workspace deleted there stays in the bucket ("Export a tenant (track T11F)").
 
 1. On GitHub, under Settings, Secrets and variables, Actions, Variables: set the repository variable
    `RELEASE_ROLLBACK_TO` to the full id (40 characters) of the commit to go back to.
@@ -4702,6 +4703,21 @@ A tenant whose database was already `read_only` before (an earlier deletion of i
 ## Export a tenant (track T11F)
 
 `tenants.export { tenantId }` (the Export button on the Overview tab) starts an operation and answers `{ operationId }`. When it is `done`, `lifecycle.exportLink { operationId }` gives a download link of 15 minutes, the size and the file name; before that it answers `not_ready`, after a failure `export_failed` with the code. The file is removed 7 days after it finished (`export_expired`): export again. The same answer comes for a file made before a release that took something out of the archive (`EXPORT_RULE`; first the release that left out the hashes of keys and tokens): it is not handed over. The archive is a `.tar.gz` of format 2; its `manifest.json` says `snapshot: branch` (read from a temporary copy of the database, one moment) or `live` (the live database in pages, so changes made meanwhile may be in part). It holds the customer's rows, but no secret, no hash of a token or code and no id of a staff member (the word `staff` stands there): `leftOut` in `manifest.json` names every table and column of the workspace's own tables (schema `tenant`) that the file has not, and the columns of its platform rows held back (the bytes of files are entries of their own, `files/<id>`), `replaced` the columns with values that were changed. A connection, an API key or a webhook read from an export therefore has to get its secret again. One export per tenant at a time, and none while the tenant is being deleted. A running export can be cancelled with `lifecycle.cancel`. A download link opens record data; it is audited.
+
+**After going back to a release from before the rule was in the name of the file** ("Roll a release back"). Since step TS10BS28d an export's file is `exports/<tenant>/<operation>.r<rule>.tar.gz` in the bucket `OPS_S3_BUCKET`; before, it was `<operation>.tar.gz`. An older release does not know the new name, and so:
+
+- An export whose file was begun under the new name ends `failed` after its fifth try. Wait for that or cancel it (`lifecycle.cancel`), then export again.
+- A finished one answers `export_expired`: export again.
+- **Its files stay in the bucket.** The older release removes neither the finished file nor the unfinished one (`.pending`): not at the end of a failed or cancelled export, not after 7 days, and **not when the workspace is deleted**. The deletion still ends `done`, with its certificate, while the workspace's data is in the bucket. Going forward again does not mend it: the newer release does not look again at an export or a workspace the older one has dealt with.
+
+So remove these files by hand once no server or worker of the newer release runs any more, and before a workspace is deleted; when one was deleted meanwhile, the same command takes its files too. The older release can use none of them and writes none, so once is enough. With the keys of the bucket in the shell (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`), look first, then run the second line again without `--dryrun`; the first must then print nothing:
+
+```sh
+aws s3 ls "s3://$OPS_S3_BUCKET/exports/" --recursive | grep -E '\.r[0-9]+\.tar\.gz(\.pending)?$'
+aws s3 rm "s3://$OPS_S3_BUCKET/exports/" --recursive --exclude "*" --include "*.r*.tar.gz*" --dryrun
+```
+
+Unfinished uploads are in neither list; the bucket's rule "abort incomplete multipart uploads after 1 day" ends them (`docs/HUMAN_TODO.md`, 2.T11F-1).
 
 ## Archive runs of old audit months
 
