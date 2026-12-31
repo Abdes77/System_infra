@@ -1457,15 +1457,15 @@ Use this when someone says a PDF "never came", a file is missing from their list
 | Code | What the person reads |
 | --- | --- |
 | `print_stale` | "My files" and the export block: "This file no longer fits what you may see. Make it again." The print dialog: "The record changed while the document was being made. Try again." |
-| `print_not_ready` | "The document is not ready yet." (also a file whose seven days have ended) |
+| `print_not_ready` | "The document is not ready yet." (also a file whose seven days have ended); the export block: "The file could not be downloaded. Try again." |
 | `print_unavailable` | "Printing is not available." A report export: "Exporting is not available." |
 | `too_many` | "Too many documents are waiting. Try again later." A report export: "Too many exports are waiting. Try again later." |
 | `FORBIDDEN` at a print | "You may not export this record.", without "Try again" |
-| `FORBIDDEN` or `NOT_FOUND` at a download | "This file is not available." |
+| `FORBIDDEN` or `NOT_FOUND` at a download | "My files" and the export block: "This file is not available." The print dialog has no words of its own for a download: it says the text of the code as at a print |
 | `print_not_for_person` | "This document cannot be made for you. Ask an administrator of your workspace." (a holder of `config.edit.pages` reads that a hidden field is needed, `print_hidden_field`) |
 | `print_template_missing`, `print_record_missing`, `print_member_missing` | the print template, the record or the person's access is not there any more; a report says "This page is not available." for its page |
 | `renderer_failed`, `renderer_timeout`, `print_timeout`, `report_too_large` and the other codes of a failed row | the text of `print:error.<code>` or `reports:error.<code>`; an unknown code reads "The document could not be made. Try again." (report: "The report could not be made. Try again.") |
-| another failure of a download | "The file could not be downloaded. Try again." |
+| another failure of a download | "My files" and the export block: "The file could not be downloaded. Try again." The print dialog: "The document could not be made. Try again." |
 | a refused "Attach to record" | in its dialog, the text of `print:files.refusal.<code>` (record changed, may not change, not available, field full, read only), else "The file could not be attached. Try again." |
 
 ## Report exports: failures and report_too_large

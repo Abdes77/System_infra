@@ -78,7 +78,6 @@ Where the definitions live now (track T10A): the pure halves are in `packages/pr
 4. If its printed HTML writes a new element, attribute, CSS function or at-rule, allow it in `packages/blocks/src/document/allow.ts`, else the preview refuses the whole document.
 5. If it has a list that hidden fields can empty, or settings that name another element by its key, add its line to `packages/config/src/setting-ties.ts`.
 
-
 ## How to print from a job
 
 Use this when a background job or a part of the server needs a PDF or an e-mail made from a template, as the person it is for (part 15's invoices and e-mails).
@@ -101,13 +100,13 @@ A report is an ordinary page with `report.*` blocks; there is no report object (
 5. **Export block.** `report.export` lists `formats` (`pdf`, `xlsx`) and the paper of the PDF (`A4` by default, or `Letter`; `orientation`). It prints nothing; it is what the screen offers, and the export reads the page's paper from it.
 6. **Export from code.** Call the procedure `reports.export` with `{ pageId, vars, format }` (feature `reports.export`); it queues the job `reports.export.pdf` or `reports.export.xlsx` and answers `{ outputId }`; the file holds the page as the person sees it (`reportPageOf`), so what names a field hidden from them is not in it and nothing says so; the person is told by the notification `report.ready` or `report.failed` and finds the file in their files. From a block use `useReports().exportPage({ format })`. From server code you may create the output row (`source = 'report'`) and queue the job in your own change, as part 8 may; never write `tenant.print_outputs` any other way, and never call `exportReport` as the system.
 7. **Texts.** The words a report prints come from the paper catalog (`reports` in `packages/server/src/print/locales/en.json`) and its settings labels, notices and errors from the screen catalog (`reports` and `records:report.<name>.settings.<key>` under `records.report` of `packages/i18n/locales/en.json`); add both for a new setting. `packages/print/test/report/labels.test.ts` fails on a missing one.
+8. **Tests to copy.** `packages/print/test/report/table.test.ts` (settings, needs, print, sheet, hidden column), `range.test.ts`, `calc.test.ts` and `sheets.test.ts`, built on the fake context of `packages/print/test/blocks/fake-ctx.ts` and `packages/print/test/report/fixtures.ts`; for the server side `packages/server/test/reports/export.test.ts` and `support.ts`. Then run `pnpm verify`.
 
 **A report block on screen** (track TUI10; `report.table` is the exemplar). First the definition in `@erp/print/report` (settings half in `settings/`, `print` and `sheet`), and its needs and model exported by `screen-entry.ts`. Then:
 
 1. `packages/blocks/src/blocks/report.<name>/`: `settings.ts` (re-export of the settings half), `definition.ts` (the settings definition, the feature as a literal, `component` and `lazyData` as one `import()`), `query.ts` (what it reads, keyed the same for the component and the prefetch; nothing when the person does not see a type or field it names), `Component.tsx`. Register it in `standard.ts`. The definition imports nothing but settings, so that the first load does not grow (`pnpm bundle:report`).
 2. Read through `Load`, draw in `ReportFrame` (loading, empty, error, "As of") with the printed model; see `docs/BLOCKS.md`, "Report blocks". Texts of the screen are under `reports:screen` and errors come from `report/errors.ts`, by code.
 3. Add it to the tables of `packages/config/src/setting-ties.ts` and `page-rest.ts` as far as they apply, and give it a sample in `packages/builder/test/forms/settings-form.test.tsx`, a line in `packages/blocks/test/page-rest.test.ts` and in the list of `tools/ai/test/block-catalogue.test.ts`; run `pnpm ai:catalogue`.
-8. **Tests to copy.** `packages/print/test/report/table.test.ts` (settings, needs, print, sheet, hidden column), `range.test.ts`, `calc.test.ts` and `sheets.test.ts`, built on the fake context of `packages/print/test/blocks/fake-ctx.ts` and `packages/print/test/report/fixtures.ts`; for the server side `packages/server/test/reports/export.test.ts` and `support.ts`. Then run `pnpm verify`.
 
 ## Add a record type to the CRM template
 

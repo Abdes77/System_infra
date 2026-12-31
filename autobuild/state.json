@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T22:11:03Z",
   "runner": "016RdqYkToRUbjLJ6QoxYN1f",
   "lean": true,
-  "current": {
-    "id": "TUI10S20",
-    "phase": "review",
-    "attempt": 1,
-    "base": "026a2346825411972199f89bd18e4a12fc43170a",
-    "issued": false,
-    "issued_at": "2026-12-31T21:42:33Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI10S01": {
       "status": "done",
@@ -178,8 +169,12 @@
       "review": "applied"
     },
     "TUI10S20": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T21:54:49Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TUI10S06a": {
       "status": "done",

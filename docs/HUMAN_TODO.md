@@ -2223,12 +2223,13 @@ as for `portal`, 9.TS7A-9).
 ## Documents and reports on screen (track TUI10)
 
 TUI10-1 (**owner** decides which plans get them) **The four feature keys of documents and reports are in no
-plan.** `print.templates` and `print.emails` (item 11.3), `reports.pages` and `reports.export`. Until staff
-give them to a plan or a customer in the admin app, people see no print button, no document, e-mail or
-report page, no export and no menu entry "My files". "Attach to record" also needs `files.attachments`.
+plan.** `print.templates` (documents and their PDF) and `print.emails` (e-mail templates), both of item 11.3,
+`reports.pages` (report pages) and `reports.export` (a report page as PDF or spreadsheet; only useful together
+with `reports.pages`). Until staff give them to a plan or a customer in the admin app, people see no print
+button, no document, e-mail or report page, no export and no menu entry "My files". "Attach to record" also needs `files.attachments`.
    - Confirm: the plans or customers that should have them do.
 
 TUI10-2 (no new item) **The hosted app needs the file store and the PDF renderer**, or files and exports
-say "not available": `FILES_S3_BUCKET` is asked for in item 9.T03-1, `PDF_RENDERER_URL` in item 2.9.
-Set up what those two items say; there is nothing more to do for this track.
-   - Confirm: items 2.9 and 9.T03-1 are done.
+say "not available": `FILES_S3_BUCKET` is asked for in items 5.T03-1 and 9.T03-1, `PDF_RENDERER_URL` in item 2.9.
+Set up what those items say; there is nothing more to do for this track.
+   - Confirm: items 2.9, 5.T03-1 and 9.T03-1 are done.
