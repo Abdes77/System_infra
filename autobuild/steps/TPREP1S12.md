@@ -41,3 +41,7 @@ Blocks and other modules' screens get checklists through one hook of `@erp/block
 ## Out of scope
 
 - Any screen (S12b, S13), keeping answers on the device (TPREP6).
+
+## Added on 31 December 2026
+
+- From S06's report: the type of `.get` has `reopenings`; `choose` takes the version of the answer, `reopen` that of the checklist. There is no free migration number left in this track.

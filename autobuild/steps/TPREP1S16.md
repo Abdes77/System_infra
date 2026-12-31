@@ -37,3 +37,7 @@ The documents say how the track is built and what it does not solve, and tell th
 ## Out of scope
 
 - Measuring (S16b), merging main, the archive, the "ready" message (the session writes it from the Deploy paragraph).
+
+## Added on 31 December 2026
+
+- From S06's report (HOWTO, "Use a checklist from a module"): `lockChecklist` takes `features`, and a module tries again on `photo_not_checked`. `docs/DECISIONS.md` takes the `Decision:` lines of the reviews before those of the builders where they differ (S05).

@@ -1,0 +1,2089 @@
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 11ae520f01..737d2b6a0d 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -3160,7 +3160,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `notifications` (feature `notifications.inbox`, grant `customize`) | `defaultsGet`, `defaultsSet` (the workspace defaults per kind, the kind's own default where none is set; `locked` makes them apply to everyone) |
+ | `push` (feature `notifications.push`) | `subscribe`, `unsubscribe` (the caller's own devices only; an endpoint is stored only on a host of `PUSH_HOSTS` whose addresses are public, else `VALIDATION` code `push_host`, and only with the VAPID variables set, else `push_off`; an endpoint another member registered moves to the caller; a support session is refused with `FORBIDDEN`) |
+ | `comments` (feature `records.comments`) | `list`, `create`, `edit`, `remove` (only when the record store's `get` answers the record for the caller, else `NOT_FOUND`; `edit` by the author, `remove` by the author or grant `customize`; a support session writes nothing) |
+-| `checklists` (feature `checklists.core`) | `on`, `get`, `start`, `save`, `photoLinks`, `setPhotoAside`, `choose`, `reopen`, `removeDraft` (track TPREP1, docs/design/part-50.md 6.1: the checklists of a record, by the rights on the records a checklist hangs on: whoever may read one of them reads it, whoever may change one changes it, else `NOT_FOUND`, and `FORBIDDEN` only for who may read. `on` takes `{ subject }`, `get` `{ id }`; both answer `can`, what the caller may do. Records one may not read are only counted (`hiddenSubjects`). `start` takes an `id` the client made: the same id with the same record and template answers `repeated`; a template by id or origin must be offered for the record, else `not_offered`; an exact published version may always be started. `get` with `historyOf`, the key of a point, also answers that point's earlier answers. `save` takes `commandId`, answers with the `base` each was made on, photos and `complete`, at most 100 of each and 256 kB, for who may change the record or was given the checklist; a repeated command writes nothing and answers the state now (`packages/server/src/checklists/save.ts`; through a link `saveChecklistAnswers` in `save-link.ts`). `photoLinks` takes `{ id, photoIds }`, at most 60, and answers for each, in that order, an address of 60 seconds or the `reason` why there is none (`unknown`, `scanning`, `refused`, `no_photos_here`). `setPhotoAside` marks a photo with a reason, for who may change the checklist, until it is locked (`locked`). `choose` decides between two answers of a point (`take`: `stored` or `rival`; `expectedVersion` is the answer's, a stale one `CONFLICT` with the reason `version`; `no_second_answer`); the other one becomes an earlier answer. `reopen` makes a complete one a draft again, with a reason (`get` answers them as `reopenings`) and the checklist's `expectedVersion`, by a person and never an API key; `belongs_to_step` while a holder has finished with it. `removeDraft` removes a draft on which everything is the caller's own (`not_only_yours`) and which no holder has. All three ask for the right to change a record, and none works on a locked checklist; the section "Checklists on any record" has the rest) |
++| `checklists` (feature `checklists.core`) | `on`, `get`, `start`, `save`, `photoLinks`, `setPhotoAside`, `choose`, `reopen`, `removeDraft`, and with the grant `manageMembers` `erase` (track TPREP1, docs/design/part-50.md 6.1: the checklists of a record, by the rights on the records a checklist hangs on: whoever may read one of them reads it, whoever may change one changes it, else `NOT_FOUND`, and `FORBIDDEN` only for who may read. `on` takes `{ subject }`, `get` `{ id }`; both answer `can`, what the caller may do. Records one may not read are only counted (`hiddenSubjects`). `start` takes an `id` the client made: the same id with the same record and template answers `repeated`; a template by id or origin must be offered for the record, else `not_offered`; an exact published version may always be started. `get` with `historyOf`, the key of a point, also answers that point's earlier answers. `save` takes `commandId`, answers with the `base` each was made on, photos and `complete`, at most 100 of each and 256 kB, for who may change the record or was given the checklist; a repeated command writes nothing and answers the state now (`packages/server/src/checklists/save.ts`; through a link `saveChecklistAnswers` in `save-link.ts`). `photoLinks` takes `{ id, photoIds }`, at most 60, and answers for each, in that order, an address of 60 seconds or the `reason` why there is none (`unknown`, `scanning`, `refused`, `no_photos_here`). `setPhotoAside` marks a photo with a reason, for who may change the checklist, until it is locked (`locked`). `choose` decides between two answers of a point (`take`: `stored` or `rival`; `expectedVersion` is the answer's, a stale one `CONFLICT` with the reason `version`; `no_second_answer`); the other one becomes an earlier answer. `reopen` makes a complete one a draft again, with a reason (`get` answers them as `reopenings`) and the checklist's `expectedVersion`, by a person and never an API key; `belongs_to_step` while a holder has finished with it. `removeDraft` removes a draft on which everything is the caller's own (`not_only_yours`) and which no holder has. All three ask for the right to change a record, and none works on a locked checklist; the section "Checklists on any record" has the rest) |
+ | `checklists.templates` (feature `checklists.core`) | `list`, `get` (track TPREP1, docs/design/part-50.md 6.1: the templates a checklist is started from, archived ones too, and those of the registered origins that have no row yet (`id` null, `originKey` set); any member; `get` takes `{ id }` or `{ originKey }` and answers the live document and the draft) |
+ | `checklists.templates` (feature `checklists.core`, grant `customize`) | `save`, `publish`, `archive`, `takeOrigin` (each with a `commandId` and `expectedVersion`, a stale one `CONFLICT` with the reason `version`; `save` writes the one draft, `publish` a version that never changes, `keys_changed` for a key with another meaning; at most `checklists.templates` not archived, 200, else `too_large`) |
+ | `billing` (lock-exempt) | `status`, `portal`, `checkout` |
+@@ -14809,6 +14809,7 @@ moment, and is never stored; an input naming something the caller cannot read gi
+ | --- | --- | --- |
+ | `access` | `assistant/access.ts` | a role rule reads a field of the save, or a computed field decides access |
+ | `api.keys` | `assistant/api-keys.ts` | a working API key can read the type |
++| `checklists.subject_gone` | `jobs/checklists-gone.ts` | never (takes deletions only and changes no record) |
+ | `formula.recompute` | `jobs/formula-recompute.ts` | never (writes computed values only) |
+ | `inbox` | `inbox/sweep.ts` | for the types the inbox is bound to |
+ | `records.links.apply` | `jobs/record-jobs.ts` | never |
+@@ -17108,7 +17109,8 @@ records of any type; no record table knows of it.
+ number. After the lock the triggers of 5002 and 5004 refuse every change of the checklist, its answers, its photos and
+ its reopenings.
+ Whole checklists go only through `erase.ts`, which alone sets the mark these triggers let pass; each removal writes the
+-audit action `checklist.remove` with the last `version`, which a restore reads (`REMOVALS`).
++audit action `checklist.remove` with the last `version`, which a restore reads (`REMOVALS`), and `why`: `draft`,
++`subject_gone` or `erased`. The check `checklist-erase-mark` refuses the name of the mark in any other file.
+ 
+ **Access** (`access.ts`): a checklist has no rights of its own. Who may read one of its records reads all of it, and of
+ the others learns only how many there are; who may change one changes it; who may only read fills it in when it was given
+@@ -17124,3 +17126,17 @@ answers and the audit log does not hold. The lock asks once more what is missing
+ completing, and nothing repairs it afterwards; a photo a point needs that the virus check has not judged yet is refused
+ as `photo_not_checked`, and the module tries again. The number `lockChecklist` answers may
+ be a higher one after a restore: it is stored to be shown, never to compare content.
++
++**When its records go** (`jobs/checklists-gone.ts`). The job `checklists.subject_gone` (queue `bulk`, feature `core`,
++account `records`) takes `record.deleted` and queues itself for 30 days later when a checklist hangs on the record. Then,
++one transaction per checklist, it holds the rows of every record the checklist hangs on (`recordsGone` of
++`@erp/records`), then the checklist, and removes it only when all are gone and the latest deletion is 30 days old by the
++database's clock. Otherwise it ends, for the record deleted last has a job of its own; less than a day is waited out. It
++runs with `checklists.core` off. The event that waits keeps its part of the outbox (one day) for up to 30 days.
++
++**Erasing at once** (`erase.ts`, `erasure.ts`). `eraseChecklists` for a module inside its change, by record or by id, and
++`checklists.erase` for a person with the grant `manageMembers` and read, with a reason, never an API key. The whole
++checklist goes, locked or not, whatever else it hangs on and whoever holds it; the answer says on how many records it
++was. Both end in the rows `eraseChecklistsCore` writes, which takes a transaction and nothing else: beside the audit row
++(`why` `erased`, with the reason) and the event `checklist.erased`, a row in `preparation_erasures`, which a restore
++keeps. The 30 days write no such row: a restore to a day on which the record was there brings its checklist back.
+diff --git a/package.json b/package.json
+index 1245c6ae2a..eec0243d49 100644
+--- a/package.json
++++ b/package.json
+@@ -55,6 +55,7 @@
+     "check:no-crm-code": "node tools/checks/no-crm-code.mjs",
+     "check:record-tables": "node tools/checks/record-tables.mjs",
+     "check:log-tables": "node tools/checks/log-tables.mjs",
++    "check:checklist-erase-mark": "node tools/checks/checklist-erase-mark.mjs",
+     "check:json-types": "node tools/checks/json-types.mjs",
+     "check:logical-css": "node tools/checks/logical-css.mjs",
+     "check:design-colors": "node tools/checks/design-colors.mjs",
+diff --git a/packages/api-contract/src/contract/checklists.ts b/packages/api-contract/src/contract/checklists.ts
+index 1c4e4a6614..80623afc28 100644
+--- a/packages/api-contract/src/contract/checklists.ts
++++ b/packages/api-contract/src/contract/checklists.ts
+@@ -8,7 +8,7 @@
+ // An id of another workspace is `NOT_FOUND`, a stale `expectedVersion` `CONFLICT` with the reason
+ // `version`: the client reads the template again. No answer holds a person's id.
+ //
+-// Everything else (`checklists.on` to `.removeDraft`) goes by the rights on the records a checklist
++// Everything else (`checklists.on` to `.erase`) goes by the rights on the records a checklist
+ // hangs on: whoever may read one of them reads the checklist, whoever may change one changes it; to
+ // fill it in (`.save`) read is enough for whom it was given to. A record or checklist one may not
+ // read is `NOT_FOUND`, as one that is not there; `FORBIDDEN` comes only to who may read. `can`
+@@ -374,6 +374,17 @@ export const checklists = {
+     .input(z.object({ commandId: z.string(), id: z.string() }))
+     .output(z.object({ id: z.string() })),
+ 
++  /**
++   * Erases a checklist at once with its answers, earlier answers, photos and reports, a complete and a
++   * locked one too, whatever else it hangs on. For who manages the members and may read it, and for a
++   * person only; the reason, at most 500 characters, stands in the audit log for good. `records` is
++   * how many records referred to it, those the caller may not read included; 0 for a command that was
++   * carried out before.
++   */
++  erase: procedure({ ...member, grant: 'manageMembers', effect: 'change' })
++    .input(z.object({ commandId: z.string(), id: z.string(), reason: z.string() }))
++    .output(z.object({ id: z.string(), records: z.number().int().min(0) })),
++
+   templates: {
+     /**
+      * Every template of the workspace, archived ones too, and those of the origins that are not
+diff --git a/packages/permissions/test/matrix/part-50-oracle.ts b/packages/permissions/test/matrix/part-50-oracle.ts
+index 04d817b30a..54bace4585 100644
+--- a/packages/permissions/test/matrix/part-50-oracle.ts
++++ b/packages/permissions/test/matrix/part-50-oracle.ts
+@@ -19,7 +19,10 @@
+ //     it when the checklist was given to them. That gives them nothing else;
+ //   - so only who may change the record decides between two answers (`choose`), opens a complete
+ //     checklist again (`reopen`) and removes a draft (`removeDraft`; SPEC Q50.106, Q50.109). A
+-//     support session is a person here, so it opens one again as its person does.
++//     support session is a person here, so it opens one again as its person does;
++//   - whoever manages the members (the grant `manageMembers`) and may read one of its records erases a
++//     checklist (`erase`), a locked one too (SPEC Q50.111). To change the record is not asked for and
++//     does not replace the grant; without the grant they are refused before the checklist is looked at.
+ export const READS = ['list', 'get'] as const;
+ export const CHANGES = ['save', 'publish', 'archive', 'takeOrigin'] as const;
+ export type TemplateRead = (typeof READS)[number];
+@@ -109,3 +112,29 @@ export function expectedOnRecord(c: RecordCase): TemplateOutcome {
+   if (changesRecord(c.procedure) && c.right !== 'change') return 'FORBIDDEN';
+   return 'ok';
+ }
++
++// ---------- erasing ----------
++
++/** The grant and the right on the record: `manager_…` has `manageMembers`. */
++export const ERASERS = ['manager_change', 'manager_read', 'manager_none', 'change'] as const;
++export type EraserOf = (typeof ERASERS)[number];
++export interface EraseCase extends Setting {
++  who: EraserOf;
++  locked: boolean;
++  session: SessionKind;
++}
++
++export const eraseCasesOf = (setting: Setting): EraseCase[] =>
++  ERASERS.flatMap((who) =>
++    [false, true].flatMap((locked) =>
++      SESSIONS.map((session) => ({ ...setting, who, locked, session })),
++    ),
++  );
++
++export function expectedErase(c: EraseCase): TemplateOutcome {
++  if (c.stage === 'shut') return 'TENANT_LOCKED';
++  if (c.stage === 'restricted') return 'TENANT_READ_ONLY';
++  if (c.feature === 'off') return 'NOT_FOUND';
++  if (c.who === 'change') return 'FORBIDDEN';
++  return c.who === 'manager_none' ? 'NOT_FOUND' : 'ok';
++}
+diff --git a/packages/permissions/test/matrix/part-50.test.ts b/packages/permissions/test/matrix/part-50.test.ts
+index d50abcb767..fb3790c9db 100644
+--- a/packages/permissions/test/matrix/part-50.test.ts
++++ b/packages/permissions/test/matrix/part-50.test.ts
+@@ -1,4 +1,4 @@
+-// The permission matrix of checklists (track TPREP1, steps TPREP1S03 to S06 and S07b; KPI K2): the six
++// The permission matrix of checklists (track TPREP1, steps TPREP1S03 to S07b and S09; KPI K2): the six
+ // procedures `checklists.templates.*` as each of three roles, in a member's and in a support session, with the
+ // feature on and off, in each stage of a workspace that does not pay the platform. What each must
+ // answer is ./part-50-oracle.ts. The calls go through the whole client app with real sessions.
+@@ -15,6 +15,9 @@
+ // `.save` has a note of its own, which is afterwards the answer, the rival or in the history. Each
+ // case of `.choose`, `.reopen` and `.removeDraft` has a checklist to itself on the same car, in the
+ // state the procedure needs: afterwards it has another version or is gone.
++//
++// `checklists.erase` goes by a grant and by read, so it has a third workspace; every case has a
++// checklist to itself, half of them locked.
+ import { newId } from '@erp/db/id';
+ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+ import {
+@@ -34,6 +37,7 @@ import {
+   newTemplate,
+   photoOf,
+   point,
++  putInState,
+   setChecklists,
+   stored,
+ } from '../../../server/test/checklists/support.ts';
+@@ -45,7 +49,12 @@ import { GRANT_KEYS } from '../../src/index.ts';
+ import {
+   casesOf,
+   changesRecord,
++  ERASERS,
++  type EraseCase,
++  type EraserOf,
++  eraseCasesOf,
+   expectedAnswer,
++  expectedErase,
+   expectedOnRecord,
+   GRANTS,
+   type GrantOf,
+@@ -292,3 +301,86 @@ describe('the checklists of a record', () => {
+     });
+   });
+ });
++
++describe('erasing a checklist', () => {
++  let cars: ChecklistOffice<EraserOf>;
++  const supportOf = {} as Record<EraserOf, { cookie: string }>;
++  let templateId: string;
++  let subject: { typeId: string; id: string };
++  const nameOf = (c: EraseCase) => `${c.who} ${c.locked} ${c.session}`;
++
++  beforeAll(async () => {
++    const manages = { manageMembers: true };
++    cars = await checklistOffice(
++      { manager_change: manages, manager_read: manages, manager_none: manages, change: {} },
++      {
++        manager_change: { car: 'change', deal: 'none' },
++        manager_read: { car: 'read', deal: 'none' },
++        manager_none: { car: 'none', deal: 'none' },
++        change: { car: 'change', deal: 'none' },
++      },
++    );
++    const app = testApp();
++    for (const who of ERASERS) {
++      supportOf[who] = await supportSession(app, cars.users[who], cars as unknown as Workspace);
++    }
++    const input = newTemplate();
++    templateId = input.id;
++    await saveTemplate(admin(cars), input);
++    await publishTemplate(admin(cars), { commandId: newId(), id: templateId, expectedVersion: 1 });
++    const as = app.as(cars.sessions.change, cars.host);
++    const made = await as.call('records.create', { typeId: CAR, values: { [CAR_NAME]: 'Red' } });
++    subject = { typeId: CAR, id: (made.data as { id: string }).id };
++  }, 60_000);
++
++  async function ownChecklist(locked: boolean): Promise<string> {
++    const id = newId();
++    await stored(
++      cars.tenantId,
++      `insert into tenant.checklists (tenant_id, id, template_version_id, title)
++       select tenant_id, $2::uuid, id, 'Arrival' from tenant.checklist_template_versions
++        where tenant_id = $1::uuid and template_id = $3::uuid and published_at is not null`,
++      [id, templateId],
++    );
++    await hangOn(cars.tenantId, id, subject);
++    if (locked) await putInState(cars.tenantId, id, 'locked');
++    return id;
++  }
++
++  it('has at least 96 cases', () => {
++    const all = SETTINGS.flatMap(eraseCasesOf);
++    expect(all.length).toBeGreaterThanOrEqual(96);
++    expect(new Set(all.map(expectedErase)).size).toBe(5);
++  });
++
++  describe.each(SETTINGS)('stage $stage, feature $feature', (setting) => {
++    const cases = eraseCasesOf(setting);
++    const answers = new Map<string, string>();
++    const erased = new Set<string>();
++
++    beforeAll(async () => {
++      await setChecklists(cars.tenantId, setting.feature === 'on');
++      await setStage(cars.tenantId, setting.stage === 'open' ? 'ok' : setting.stage);
++      const app = testApp();
++      for (const c of cases) {
++        const id = await ownChecklist(c.locked);
++        const session = c.session === 'member' ? cars.sessions[c.who] : supportOf[c.who];
++        const input = { commandId: newId(), id, reason: 'Asked to be forgotten' };
++        const res = await app.as(session, cars.host).call('checklists.erase', input);
++        const { code } = (res.data ?? {}) as { code?: string };
++        answers.set(nameOf(c), res.status === 200 ? 'ok' : (code ?? String(res.status)));
++        const rows = await stored(
++          cars.tenantId,
++          'select 1 from tenant.checklists where tenant_id = $1::uuid and id = $2::uuid',
++          [id],
++        );
++        if (rows.length === 0) erased.add(nameOf(c));
++      }
++    }, 60_000);
++
++    it.each(cases)('as $who, locked: $locked, in a $session session', (c) => {
++      expect(answers.get(nameOf(c))).toBe(expectedErase(c));
++      expect(erased.has(nameOf(c))).toBe(expectedErase(c) === 'ok');
++    });
++  });
++});
+diff --git a/packages/records/src/index.ts b/packages/records/src/index.ts
+index f5742dc7dc..5bfceede80 100644
+--- a/packages/records/src/index.ts
++++ b/packages/records/src/index.ts
+@@ -201,4 +201,10 @@ export {
+   uniqueHash,
+   wantsKeys,
+ } from './store/unique.ts';
+-export { recordTables, untouchedSince, WRITTEN_BY_MAX, writtenBy } from './store/written.ts';
++export {
++  recordsGone,
++  recordTables,
++  untouchedSince,
++  WRITTEN_BY_MAX,
++  writtenBy,
++} from './store/written.ts';
+diff --git a/packages/records/src/store/written.ts b/packages/records/src/store/written.ts
+index 39c8226937..2ba408f6e5 100644
+--- a/packages/records/src/store/written.ts
++++ b/packages/records/src/store/written.ts
+@@ -6,7 +6,9 @@
+ // And whether a record is still as a write left it. A tenant restore gives every record a new, higher
+ // version and no history row for it (docs/DECISIONS.md KR3-2, KR3-17), so a version that is greater
+ // than the write's proves no change; a later row of the history does, for every write leaves one.
+-import { type SqlRunner, TENANT_TABLES, type TenantDb } from '@erp/db';
++//
++// And whether records are gone (docs/design/part-50.md 4), for a job that removes what hung on them.
++import { type SqlRunner, TENANT_TABLES, type TenantDb, type TenantWriteTx } from '@erp/db';
+ import { jsonRecordTable, UUID } from './get.ts';
+ 
+ /** The most writes one call of `writtenBy` answers for. */
+@@ -97,3 +99,53 @@ export async function untouchedSince(
+   const found = new Map(rows.map((row) => [row.n, row.version]));
+   return writes.map((_, i) => found.get(i + 1) ?? null);
+ }
++
++/**
++ * For each of `refs`, in their order: null for a record that is there, the time of its deletion, or
++ * `'no_row'` for one without a row, as after the deletion of its type. The rows that are found are
++ * held `for key share`, by type and id, until the transaction ends: a restore or a deletion waits, so
++ * the answer stays true. So the caller holds no row that comes later in the order of locks. Ids and
++ * times only, and it asks nothing about who may see the records: for jobs, as `writtenBy`.
++ */
++export async function recordsGone(
++  tx: TenantWriteTx,
++  refs: readonly { typeId: string; recordId: string }[],
++): Promise<(Date | 'no_row' | null)[]> {
++  if (refs.length === 0) return [];
++  const tables = recordTables();
++  const places = tables
++    .map(
++      (table, n) => `select ${n} as place from ${table} r
++                      where r.tenant_id = $1::uuid and r.id = w.record_id and r.type_id = w.type_id`,
++    )
++    .join(' union all ');
++  const found = await tx.query<{ typeId: string; id: string; place: number }>(
++    `select distinct w.type_id::text as "typeId", w.record_id::text as id, t.place
++       from unnest($2::uuid[], $3::uuid[]) as w(type_id, record_id)
++       cross join lateral (${places}) t
++      order by 1, 2, 3`,
++    [tx.tenantId, refs.map((ref) => ref.typeId), refs.map((ref) => ref.recordId)],
++  );
++  // A type stands in one table, so a statement for each type takes the rows in the order.
++  const groups = new Map<string, { typeId: string; table: string; ids: string[] }>();
++  for (const { typeId, id, place } of found) {
++    const key = `${typeId} ${place}`;
++    const group = groups.get(key) ?? { typeId, table: tables[Number(place)] as string, ids: [] };
++    group.ids.push(id);
++    groups.set(key, group);
++  }
++  const now = new Map<string, Date | null>();
++  for (const { typeId, table, ids } of groups.values()) {
++    const rows = await tx.query<{ id: string; at: Date | string | null }>(
++      `select r.id::text as id, r.deleted_at as at from ${table} r
++        where r.tenant_id = $1::uuid and r.type_id = $2::uuid and r.id = any($3::uuid[])
++        order by r.id for key share`,
++      [tx.tenantId, typeId, ids],
++    );
++    for (const { id, at } of rows) now.set(`${typeId} ${id}`, at === null ? null : new Date(at));
++  }
++  return refs.map(({ typeId, recordId }) => {
++    const at = now.get(`${typeId} ${recordId}`.toLowerCase());
++    return at === undefined ? 'no_row' : at;
++  });
++}
+diff --git a/packages/records/test/written.test.ts b/packages/records/test/written.test.ts
+index 301ef17a66..ad0904845c 100644
+--- a/packages/records/test/written.test.ts
++++ b/packages/records/test/written.test.ts
+@@ -2,15 +2,17 @@
+ // list of writes became, by command id, from the history of the records alone. Every case runs in a
+ // workspace of each record layout and on both kinds of storage; the records are written by the store.
+ // And `untouchedSince` (TIMPS1S11b): whether a record is still as a write left it, after a restore
+-// raised its version too.
+-import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
++// raised its version too. And `recordsGone` (TPREP1S09): whether records are gone and since when, with
++// their rows held.
++import { type Actor, commitChange, getTenantDb, type TenantDb } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { setRecordStorage } from '@erp/db/storage';
+-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
++import { createTestTenant, pollUntil, purgeTenant, withConn } from '@erp/db/testing';
+ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+ import {
+   createRecordStore,
+   type RecordStore,
++  recordsGone,
+   recordTables,
+   untouchedSince,
+   WRITTEN_BY_MAX,
+@@ -268,6 +270,79 @@ describe.each(CASES)('untouchedSince: $layout layout, $storage storage', ({ layo
+   });
+ });
+ 
++/** Asks in a write transaction, as a job does; `then` runs while the rows are held. */
++const goneIn = <T>(
++  db: TenantDb,
++  refs: Parameters<typeof recordsGone>[1],
++  then: (answer: Awaited<ReturnType<typeof recordsGone>>, pid: number) => Promise<T>,
++): Promise<T> =>
++  commitChange(db, {
++    actor: ACTOR,
++    action: 'written_test.gone',
++    object: { kind: 'test', id: newId() },
++    authorize: async () => {},
++    validate: async () => {},
++    apply: async (tx) => {
++      const answer = await recordsGone(tx, refs);
++      const [own] = await tx.query<{ pid: number }>('select pg_backend_pid() as pid');
++      return then(answer, Number(own?.pid));
++    },
++    audit: () => ({}),
++    events: () => [{ topic: 'written_test.noise', payload: {} }],
++  });
++
++describe.each(CASES)('recordsGone: $layout layout, $storage storage', ({ layout, storage }) => {
++  const type = typeIn(schema, storage);
++  const otherType = typeIn(schema, storage === 'json' ? 'table' : 'json');
++  const made = async (of = type) =>
++    (await spaces[layout].store.create(of.id, { values: byId(of, { text: 'x' }) })).id;
++  const ref = (recordId: string, of = type) => ({ typeId: of.id, recordId });
++  const asked = (refs: Parameters<typeof recordsGone>[1], db = spaces[layout].db) =>
++    goneIn(db, refs, async (answer) => answer);
++
++  it('answers in the order asked: there, deleted and when, or without a row', async () => {
++    const { store } = spaces[layout];
++    const [here, gone, other] = [await made(), await made(), await made(otherType)];
++    const before = Date.now();
++    await store.remove(type.id, gone, { expectedVersion: 1 });
++    const answer = await asked([
++      ...[ref(gone), ref(newId()), ref(here), ref(other, otherType)],
++      // The record of another type, and one asked for twice.
++      ...[ref(here, otherType), ref(gone)],
++    ]);
++    const at = answer[0];
++    expect(answer).toEqual([expect.any(Date), 'no_row', null, null, 'no_row', at]);
++    // Both clocks are this machine's; a minute is far more than they differ.
++    expect(Math.abs((at as Date).getTime() - before)).toBeLessThan(60_000);
++    const elsewhere = spaces[layout === 'legacy' ? 'split' : 'legacy'].db;
++    expect(await asked([ref(here)], elsewhere)).toEqual(['no_row']);
++    expect(await asked([])).toEqual([]);
++  });
++
++  it('holds the rows, so that a deletion waits', async () => {
++    const { store, db } = spaces[layout];
++    const id = await made();
++    let removal: Promise<void> | undefined;
++    await goneIn(db, [ref(id)], async (answer, pid) => {
++      expect(answer).toEqual([null]);
++      removal = store.remove(type.id, id, { expectedVersion: 1 });
++      removal.catch(() => {});
++      await withConn('migrator', 'tenant', (c) =>
++        pollUntil(async () => {
++          const [row] = await c.query<{ waits: boolean }>(
++            `select exists (select 1 from pg_stat_activity a
++                             where $1::int = any(pg_blocking_pids(a.pid))) as waits`,
++            [pid],
++          );
++          return row?.waits === true;
++        }),
++      );
++    });
++    await removal;
++    expect(await asked([ref(id)])).toEqual([expect.any(Date)]);
++  });
++});
++
+ it('recordTables: the record table of the layout and every typed table there is', async () => {
+   const typed = await asMigrator<{ name: string }>(
+     spaces.split.tenantId,
+diff --git a/packages/server/src/assistant/index.ts b/packages/server/src/assistant/index.ts
+index e95ced090c..86082c9aeb 100644
+--- a/packages/server/src/assistant/index.ts
++++ b/packages/server/src/assistant/index.ts
+@@ -4,6 +4,7 @@
+ // What acts on saved records registers itself when it is loaded (`reactions.ts`). Without these
+ // imports a process that runs no job would answer that nothing reacts.
+ import '../inbox/sweep.ts';
++import '../jobs/checklists-gone.ts';
+ import '../jobs/formula-recompute.ts';
+ import '../jobs/record-jobs.ts';
+ import '../jobs/totals-check.ts';
+diff --git a/packages/server/src/assistant/reactions.ts b/packages/server/src/assistant/reactions.ts
+index a18b34c910..7791575315 100644
+--- a/packages/server/src/assistant/reactions.ts
++++ b/packages/server/src/assistant/reactions.ts
+@@ -30,6 +30,7 @@ export type RecordReaction = (
+ export const REACTION_NAMES = [
+   'access',
+   'api.keys',
++  'checklists.subject_gone',
+   'formula.recompute',
+   'inbox',
+   'records.links.apply',
+diff --git a/packages/server/src/assistant/rules/checklists.ts b/packages/server/src/assistant/rules/checklists.ts
+index b4f581e152..d6fd61b47c 100644
+--- a/packages/server/src/assistant/rules/checklists.ts
++++ b/packages/server/src/assistant/rules/checklists.ts
+@@ -138,6 +138,10 @@ defineRules('checklists', {
+     repeat: 'command',
+     ids: { id: 'checklist' },
+   },
++  erase: {
++    class: 'never',
++    why: 'It erases a checklist for good, a locked one too: a person decides that by hand.',
++  },
+   'templates.list': {
+     class: 'read',
+     about: 'Lists the checklist templates: name, where each is offered, version, draft, archived.',
+diff --git a/packages/server/src/checklists/attach.ts b/packages/server/src/checklists/attach.ts
+index 94ff29214a..0ab9233fe5 100644
+--- a/packages/server/src/checklists/attach.ts
++++ b/packages/server/src/checklists/attach.ts
+@@ -23,8 +23,8 @@ export function subjectIds({ typeId, id }: Subject): Subject {
+   return { typeId: type, id: record };
+ }
+ 
+-/** Holds these checklists of the record in the order of their ids; one that is gone is left out. */
+-async function holdThoseOf(tx: TenantWriteTx, { typeId, id }: Subject): Promise<string[]> {
++/** Holds the checklists of the record in the order of their ids; one that is gone is left out. */
++export async function holdThoseOf(tx: TenantWriteTx, { typeId, id }: Subject): Promise<string[]> {
+   const rows = await tx.query<{ id: string }>(
+     `select c.id::text as id from tenant.checklists c
+       where c.tenant_id = $1::uuid
+diff --git a/packages/server/src/checklists/can.ts b/packages/server/src/checklists/can.ts
+index 74200b0a24..7540620436 100644
+--- a/packages/server/src/checklists/can.ts
++++ b/packages/server/src/checklists/can.ts
+@@ -30,6 +30,8 @@ export interface AskedOf {
+   rights: Pick<ChecklistRights, 'change' | 'fill'>;
+   checklist: Pick<ChecklistRow, 'state' | 'locked'>;
+   actor: Pick<Actor, 'userId'>;
++  /** The person has the grant `manageMembers`. */
++  manages?: boolean;
+ }
+ 
+ const nobody = () => false;
+@@ -50,7 +52,8 @@ const RULES: Readonly<Record<ChecklistAction, (of: AskedOf) => boolean>> = {
+   setPhotoAside: ({ rights, checklist }) => rights.change && !checklist.locked,
+   // Whether all of it is their own, and nobody holds it, is said by the procedure.
+   removeDraft: (of) => of.rights.change && isDraft(of),
+-  erase: nobody,
++  // Locked or not, with read, which who asks has: the grant of whoever manages people, and a person.
++  erase: ({ manages, actor }) => manages === true && actor.userId !== null,
+   report: nobody,
+   // Another one, on the record through which this one may be changed.
+   start: ({ rights }) => canStart(rights.change),
+diff --git a/packages/server/src/checklists/erase.ts b/packages/server/src/checklists/erase.ts
+index a7dbde67b0..1c4a4df74b 100644
+--- a/packages/server/src/checklists/erase.ts
++++ b/packages/server/src/checklists/erase.ts
+@@ -6,12 +6,23 @@
+ // `tenant.checklists` and `tenant.checklist_answers` are tables with a version: a restore must know
+ // the last number of what is gone (`REMOVALS` in `packages/server-admin/src/restore/versions.ts`). So
+ // every way a checklist goes writes an audit row with the action `CHECKLIST_REMOVE`, and in its
+-// detail `version`, the number answered here, and `why`.
+-import type { TenantWriteTx } from '@erp/db';
++// detail `version`, the number answered here, and `why`: `draft` (`finish.ts`), `subject_gone`
++// (`../jobs/checklists-gone.ts`) or `erased`.
++//
++// `eraseChecklistsCore` is the erasure itself: a person must be forgotten, so the whole checklist goes
++// at once, locked or not. The restore of a workspace does it again for what was erased since, on the
++// staff side: this file imports nothing of sign-in, of React or of the environment, and nothing that
++// does. Who may ask for it and which rows are held first is `erasure.ts`.
++import { type Actor, type TenantWriteTx, writeAuditEntry, writeEvent } from '@erp/db';
+ import { releaseFiles } from '../files/take.ts';
+ 
+ /** The action of the audit row of every removal, whoever asked for it. */
+ export const CHECKLIST_REMOVE = 'checklist.remove';
++/** The topic of an erasure; its payload is `{ id }`, the checklist's. */
++export const CHECKLIST_ERASED = 'checklist.erased';
++
++/** `CHECKLIST_KIND` of `start.ts`, which this file does not load; also the kind of the erasure. */
++const KIND = 'checklist';
+ 
+ /** What went with one checklist; `version` is the greatest it or one of its answers had. */
+ export type RemovedChecklist = { id: string; version: number; answers: number; photos: number };
+@@ -94,3 +105,68 @@ export async function removeChecklistRows(
+   await releaseFiles({ tx }, { fileIds: files.filter((id) => id !== null) });
+   return removed;
+ }
++
++/** Which checklists: every one of a record, or one. */
++export type ErasedWhich = { subject: { typeId: string; id: string } } | { id: string };
++
++export interface Erasure {
++  /** Who asked for it: a person, or nobody for a module or a restore. */
++  by: Actor;
++  /** Why; it stands in the audit log, which nobody can change. */
++  reason: string;
++  /** When it was erased, for one that is done again after a restore; default now. */
++  at?: Date | string;
++}
++
++/**
++ * Erases these checklists, whose rows the caller holds: the rows and files, one row each in
++ * `tenant.preparation_erasures`, which a restore keeps, one audit row and one event.
++ */
++export async function eraseRows(
++  tx: TenantWriteTx,
++  ids: readonly string[],
++  { by, reason, at }: Erasure,
++): Promise<{ count: number }> {
++  const removed = await removeChecklistRows(tx, ids);
++  if (removed.length === 0) return { count: 0 };
++  await tx.query(
++    `insert into tenant.preparation_erasures (tenant_id, kind, key, at, by)
++     select $1::uuid, $2::text, n.id, coalesce($4::timestamptz, now()), $5::uuid
++       from unnest($3::text[]) as n(id)
++     on conflict do nothing`,
++    [tx.tenantId, KIND, removed.map(({ id }) => id), at ?? null, by.userId],
++  );
++  for (const { id, version, answers, photos } of removed) {
++    await writeAuditEntry(tx, {
++      ...{ actor: by, action: CHECKLIST_REMOVE, object: { kind: KIND, id } },
++      detail: { checklistId: id, why: 'erased', reason, version, answers, photos },
++    });
++    await writeEvent(tx, { topic: CHECKLIST_ERASED, payload: { id } });
++  }
++  return { count: removed.length };
++}
++
++/**
++ * The erasure in a transaction that is open, and nothing else: it takes no lock of its own, asks for
++ * no right and no feature, and a record or checklist that is not there is no error. `count` is how
++ * many checklists went; asked again it is 0 and nothing is written.
++ */
++export async function eraseChecklistsCore(
++  tx: TenantWriteTx,
++  which: ErasedWhich,
++  erasure: Erasure,
++): Promise<{ count: number }> {
++  if ('id' in which) return eraseRows(tx, [which.id], erasure);
++  const { typeId, id } = which.subject;
++  const rows = await tx.query<{ id: string }>(
++    `select checklist_id::text as id from tenant.checklist_subjects
++      where tenant_id = $1::uuid and type_id = $2::uuid and record_id = $3::uuid
++      order by checklist_id`,
++    [tx.tenantId, typeId, id],
++  );
++  return eraseRows(
++    tx,
++    rows.map((row) => row.id),
++    erasure,
++  );
++}
+diff --git a/packages/server/src/checklists/erasure.ts b/packages/server/src/checklists/erasure.ts
+new file mode 100644
+index 0000000000..3d6e4c558d
+--- /dev/null
++++ b/packages/server/src/checklists/erasure.ts
+@@ -0,0 +1,112 @@
++// Erasing checklists at once (docs/design/part-50.md 4 and 5.1; autobuild/SPEC.md Q50.111): who may
++// ask for it, and the rows that are held before the core of `erase.ts` works.
++//
++// - A module erases every checklist of one of its records, or one, inside its own change. It holds the
++//   rows of its records already, and no right is asked here.
++// - A person does it with the grant `manageMembers`, which the request path asks for, and read on one
++//   of the records. No holder is asked and the lock does not matter: a person who must be forgotten is
++//   forgotten also where something was finished with the checklist.
++//
++// The whole checklist goes, whatever else it hangs on. So the answer says how many records that were.
++import {
++  type Change,
++  claimCommand,
++  commitChange,
++  completeCommand,
++  ForbiddenError,
++  type TenantWriteTx,
++} from '@erp/db';
++import { NotFoundError } from '@erp/records';
++import {
++  type ChecklistCaller,
++  checklistRow,
++  holdChecklist,
++  type Subject,
++  storedId,
++  subjectsOf,
++} from './access.ts';
++import { holdThoseOf, subjectIds } from './attach.ts';
++import { eraseRows } from './erase.ts';
++import { CHECKLIST_REMOVED } from './finish.ts';
++import type { ChecklistChange } from './origins.ts';
++import { checkedReason } from './photos.ts';
++import { CHECKLIST_KIND } from './start.ts';
++
++/** Characters of the reason for an erasure. */
++export const ERASE_REASON_MAX = 500;
++/** The action of a person's change; each checklist has its own row `checklist.remove` beside it. */
++const ERASE = 'checklist.erase';
++
++async function holdOne(tx: TenantWriteTx, asked: string): Promise<string[]> {
++  const id = storedId(asked);
++  return id !== null && (await checklistRow(tx, id, true)) !== null ? [id] : [];
++}
++
++/**
++ * Erases every checklist of the record `subject`, or the one with `id`, for a module and inside its
++ * change. `count` is how many went: 0 when there was none, also the second time.
++ */
++export async function eraseChecklists(
++  { tx, actor }: ChecklistChange,
++  i: ({ subject: Subject } | { id: string }) & { reason: string },
++): Promise<{ count: number }> {
++  const reason = checkedReason(i.reason, ERASE_REASON_MAX);
++  const held =
++    'subject' in i ? await holdThoseOf(tx, subjectIds(i.subject)) : await holdOne(tx, i.id);
++  return eraseRows(tx, held, { by: actor, reason });
++}
++
++/** Ends a change that has nothing to write: the transaction rolls back. */
++class ErasedBefore extends Error {
++  constructor() {
++    super('the checklist was erased before');
++    this.name = 'ErasedBefore';
++  }
++}
++
++/**
++ * `checklists.erase`: the checklist goes at once with everything on it, locked or not. `records` is
++ * how many records it hung on, those the person may not read included. A repeated command writes
++ * nothing and answers 0, for nothing refers to it any more.
++ */
++export async function eraseChecklist(
++  c: ChecklistCaller,
++  i: { commandId: string; id: string; reason: string },
++): Promise<{ id: string; records: number }> {
++  const { actor, access } = c;
++  // An API key is nobody who could answer for it. Nothing of the checklist is said before.
++  if (actor.userId === null) throw new ForbiddenError();
++  const reason = checkedReason(i.reason, ERASE_REASON_MAX);
++  const id = storedId(i.id);
++  if (id === null) throw new NotFoundError();
++  const { commandId } = i;
++  const object = { kind: CHECKLIST_KIND, id };
++  let carriedOut = false;
++  const change: Change<number> = {
++    ...{ actor, action: ERASE, object },
++    // The right is asked in `apply`, with the rows it hangs on held.
++    authorize: async () => {},
++    validate: async (tx) => {
++      carriedOut = (await claimCommand(tx, { commandId, actor, action: ERASE, object })).replay;
++    },
++    apply: async (tx) => {
++      // Whoever sent the command erased it then; there is no right left to ask.
++      if (carriedOut) throw new ErasedBefore();
++      const held = await holdChecklist(tx, { actor, access }, id, 'read');
++      const records = ((await subjectsOf(tx, [id])).get(id) ?? []).length;
++      const { count } = await eraseRows(tx, [id], { by: actor, reason });
++      if (count !== 1) throw new Error('checklist: the row that is held is not there');
++      const { typeId } = held.through;
++      await completeCommand(tx, commandId, { typeId, id, version: Number(held.version) });
++      return records;
++    },
++    audit: (records) => ({ checklistId: id, records }),
++    events: () => [{ topic: CHECKLIST_REMOVED, payload: { id } }],
++  };
++  try {
++    return { id, records: await commitChange(c.db, change) };
++  } catch (error) {
++    if (error instanceof ErasedBefore) return { id, records: 0 };
++    throw error;
++  }
++}
+diff --git a/packages/server/src/checklists/index.ts b/packages/server/src/checklists/index.ts
+index 7333cd5264..4bfa5a37ca 100644
+--- a/packages/server/src/checklists/index.ts
++++ b/packages/server/src/checklists/index.ts
+@@ -22,6 +22,8 @@ export {
+ export { attachChecklists } from './attach.ts';
+ export { type ChecklistBlocked, type ChecklistCan, canOf } from './can.ts';
+ export { type AnswerTaken, type ChooseInput, type Chosen, chooseAnswer } from './choose.ts';
++export { CHECKLIST_ERASED, type ErasedWhich, type Erasure, eraseChecklistsCore } from './erase.ts';
++export { ERASE_REASON_MAX, eraseChecklist, eraseChecklists } from './erasure.ts';
+ export {
+   CHECKLIST_LOCKED,
+   CHECKLIST_REMOVED,
+diff --git a/packages/server/src/checklists/read.ts b/packages/server/src/checklists/read.ts
+index 62d920da64..462b4580c7 100644
+--- a/packages/server/src/checklists/read.ts
++++ b/packages/server/src/checklists/read.ts
+@@ -31,6 +31,8 @@ import { reopeningRows } from './reopenings.ts';
+ export interface ChecklistReader extends ChecklistCaller {
+   /** The names of those of `ids` who are members of the workspace now. */
+   people(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
++  /** They have the grant `manageMembers`; for `can.erase` alone. */
++  manages?: boolean;
+ }
+ 
+ export interface AnswerView {
+@@ -269,7 +271,7 @@ export async function openChecklist(
+   const history = historyOf === undefined ? null : await earlierAnswers(c, view, historyOf);
+   return {
+     checklist: view,
+-    can: canOf({ rights, checklist, actor: c.actor }),
++    can: canOf({ rights, checklist, actor: c.actor, manages: c.manages }),
+     blocked: blockedFor(c.actor),
+     history,
+     reopenings: await reopeningsOf(c, view.id),
+@@ -354,7 +356,8 @@ export async function openRecord(c: ChecklistReader, subject: Subject): Promise<
+     checklists: rows.flatMap(({ head }) => {
+       const mine = rights.get(head.id);
+       if (mine === undefined) return [];
+-      return [{ ...head, can: canOf({ rights: mine, checklist: head, actor: c.actor }) }];
++      const { actor, manages } = c;
++      return [{ ...head, can: canOf({ rights: mine, checklist: head, actor, manages }) }];
+     }),
+     can: { start: canStart(await mayChangeSubject(c, own)) },
+     blocked: blockedFor(c.actor),
+diff --git a/packages/server/src/jobs/checklists-gone.ts b/packages/server/src/jobs/checklists-gone.ts
+new file mode 100644
+index 0000000000..e1b4c98c98
+--- /dev/null
++++ b/packages/server/src/jobs/checklists-gone.ts
+@@ -0,0 +1,226 @@
++// The job `checklists.subject_gone` (docs/design/part-50.md 4 and 14; autobuild/SPEC.md Q50.111): thirty
++// days after the last record a checklist hung on was deleted, the checklist goes with everything on it.
++//
++// On `record.deleted` it queues itself for 30 days later. Then each checklist of the record is one
++// transaction, in the order of locks of `../checklists/index.ts`: the rows of every record it hangs on
++// (`recordsGone`), then the checklist. It goes only when all of them are gone and the latest deletion is
++// 30 days old by the clock of the database. Otherwise it stays, and the job of the record that was
++// deleted last looks again; a record that came back starts anew with its next deletion.
++//
++// It asks for no key: with `checklists.core` off the records go all the same, and so must this. It
++// keeps no person's erasure (`tenant.preparation_erasures`): a restore of the workspace to a day on
++// which the record was there brings the checklist back with it.
++import { type Change, commitChange, type TenantWriteTx } from '@erp/db';
++import {
++  defineJob,
++  type JobContext,
++  type JobResult,
++  jobByName,
++  jobEvent,
++  onEvent,
++} from '@erp/jobs';
++import { recordsGone } from '@erp/records';
++import { registerRecordReaction } from '../assistant/reactions.ts';
++import { checklistRow, type Subject, storedId, subjectsOf } from '../checklists/access.ts';
++import {
++  CHECKLIST_REMOVE,
++  type RemovedChecklist,
++  removeChecklistRows,
++} from '../checklists/erase.ts';
++import { CHECKLIST_REMOVED } from '../checklists/finish.ts';
++
++export const CHECKLISTS_GONE_JOB = 'checklists.subject_gone';
++// Never a reason to ask before a save: the job takes `record.deleted` only, which no save writes, and
++// changes no record.
++registerRecordReaction(CHECKLISTS_GONE_JOB, async () => false);
++
++/** How long a checklist outlives the last of its records. */
++export const CHECKLISTS_GONE_DAYS = 30;
++/** The work of one run: well within the runner's time limit of 20 seconds. */
++export const CHECKLISTS_GONE_SLICE_MS = 10_000;
++
++const DAY_SECONDS = 86_400;
++const KEEP_SECONDS = CHECKLISTS_GONE_DAYS * DAY_SECONDS;
++/** Checklists read at a time. */
++const PAGE = 200;
++
++export interface ChecklistsGoneOptions {
++  /** The work of one run in milliseconds before it goes on with `again`; default 10,000. */
++  sliceMs?: number;
++  /** The clock the slice is measured with, in milliseconds; default `Date.now` (tests). */
++  clock?: () => number;
++}
++
++/** Ends a change that has nothing to write: the transaction rolls back. */
++class NothingToDo extends Error {
++  constructor(
++    /** The checklist hangs on another record since it was looked at: once more. */
++    readonly changed = false,
++    /** Seconds until it may go, when that is less than a day. */
++    readonly wait: number | null = null,
++  ) {
++    super('checklists.subject_gone: nothing to do');
++    this.name = 'NothingToDo';
++  }
++}
++
++/** The record an event names, or null. */
++function subjectOf(ctx: JobContext): Subject | null {
++  const payload = ctx.event?.payload;
++  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
++  const typeId = storedId(payload.typeId);
++  const id = storedId(payload.id);
++  return typeId === null || id === null ? null : { typeId, id };
++}
++
++const goneOf = (tx: TenantWriteTx, subjects: readonly Subject[]) =>
++  recordsGone(
++    tx,
++    subjects.map(({ typeId, id }) => ({ typeId, recordId: id })),
++  );
++
++/** The next checklists of the record after `after`, by id. */
++const checklistsAfter = (ctx: JobContext, { typeId, id }: Subject, after: string | null) =>
++  ctx.db.read(async (tx) => {
++    const rows = await tx.query<{ id: string }>(
++      `select checklist_id::text as id from tenant.checklist_subjects
++        where tenant_id = $1::uuid and type_id = $2::uuid and record_id = $3::uuid
++          and ($4::uuid is null or checklist_id > $4::uuid)
++        order by checklist_id limit ${PAGE}`,
++      [tx.tenantId, typeId, id, after],
++    );
++    return rows.map((row) => row.id);
++  });
++
++/**
++ * Queues the job for 30 days after the deletion, in the change that records the event done. Nothing is
++ * queued for a record without a checklist: nobody can start one on a record that is gone.
++ */
++async function queueForLater(ctx: JobContext, subject: Subject): Promise<void> {
++  if ((await checklistsAfter(ctx, subject, null)).length === 0) return;
++  const change: Change<Date | undefined> = {
++    actor: ctx.actor,
++    action: 'checklist.subject_gone',
++    object: { kind: 'checklist_subject', id: subject.id },
++    authorize: async () => {},
++    validate: async () => {},
++    apply: async (tx) => {
++      const [gone] = await goneOf(tx, [subject]);
++      // It is there again: its next deletion has an event of its own.
++      if (gone === null || gone === undefined) throw new NothingToDo();
++      // The database keeps the time finer than a `Date`, which cuts it off: one millisecond more.
++      return gone === 'no_row' ? undefined : new Date(gone.getTime() + KEEP_SECONDS * 1000 + 1);
++    },
++    audit: () => ({ typeId: subject.typeId, recordId: subject.id }),
++    events: (runAt) => [jobEvent(CHECKLISTS_GONE_JOB, { ...subject }, { runAt })],
++  };
++  try {
++    await ctx.commit(change);
++  } catch (error) {
++    if (!(error instanceof NothingToDo)) throw error;
++  }
++}
++
++const keysOf = (subjects: readonly Subject[]) =>
++  subjects.map(({ typeId, id }) => `${typeId} ${id}`).join(',');
++
++/** Holds the records and the checklist, and removes it when it may go; else `NothingToDo`. */
++async function removeIfDue(tx: TenantWriteTx, id: string): Promise<RemovedChecklist> {
++  const subjects = (await subjectsOf(tx, [id])).get(id) ?? [];
++  const gone = await goneOf(tx, subjects);
++  if (gone.length === 0 || gone.includes(null)) throw new NothingToDo();
++  if ((await checklistRow(tx, id, true)) === null) throw new NothingToDo();
++  // Nobody hangs it on a record without its row, so from here on these are all.
++  const still = (await subjectsOf(tx, [id])).get(id) ?? [];
++  if (keysOf(still) !== keysOf(subjects)) throw new NothingToDo(true);
++
++  // One without a row is gone for long.
++  const times = gone.flatMap((at) => (at instanceof Date ? [at.getTime()] : []));
++  if (times.length > 0) {
++    const [row] = await tx.query<{ rest: number }>(
++      `select ceil(extract(epoch from $1::timestamptz - now()) + $2::int)::int as rest`,
++      [new Date(Math.max(...times)).toISOString(), KEEP_SECONDS],
++    );
++    const rest = Number(row?.rest);
++    // A day or more: the record that was deleted last has a job of its own for its day.
++    if (!(rest <= 0)) throw new NothingToDo(false, rest < DAY_SECONDS ? rest : null);
++  }
++  const [removed] = await removeChecklistRows(tx, [id]);
++  if (removed === undefined) throw new Error('checklist: the row that is held is not there');
++  return removed;
++}
++
++type Looked = { removed: boolean; wait: number | null };
++
++async function lookAt(ctx: JobContext, id: string): Promise<Looked> {
++  const change: Change<RemovedChecklist> = {
++    actor: ctx.actor,
++    action: CHECKLIST_REMOVE,
++    object: { kind: 'checklist', id },
++    authorize: async () => {},
++    validate: async () => {},
++    apply: (tx) => removeIfDue(tx, id),
++    audit: ({ version, answers, photos }) => ({
++      ...{ checklistId: id, why: 'subject_gone', version, answers, photos },
++    }),
++    events: () => [{ topic: CHECKLIST_REMOVED, payload: { id } }],
++  };
++  for (;;) {
++    // A run that was cut off writes nothing more; the retry goes on with what is left.
++    if (ctx.signal.aborted) throw new Error(`${CHECKLISTS_GONE_JOB}: run cut off`);
++    try {
++      // Not `ctx.commit`, which records the event done with the first checklist of many.
++      await commitChange(ctx.db, change);
++      return { removed: true, wait: null };
++    } catch (error) {
++      if (!(error instanceof NothingToDo)) throw error;
++      if (!error.changed) return { removed: false, wait: error.wait };
++    }
++  }
++}
++
++/**
++ * The handler. The rows that are left are the cursor: a run that was killed, and the same event once
++ * more, go on with them and do nothing twice. It ends with `again` only after a removal, so
++ * checklists that stay never keep it going, or to wait out less than a day.
++ */
++export async function checklistsGone(
++  ctx: JobContext,
++  options: ChecklistsGoneOptions = {},
++): Promise<JobResult> {
++  const subject = subjectOf(ctx);
++  if (subject === null) return;
++  if (ctx.event?.topic === 'record.deleted') return queueForLater(ctx, subject);
++
++  const clock = options.clock ?? Date.now;
++  const until = clock() + (options.sliceMs ?? CHECKLISTS_GONE_SLICE_MS);
++  let removed = false;
++  let wait: number | null = null;
++  let after: string | null = null;
++  for (;;) {
++    const page: string[] = await checklistsAfter(ctx, subject, after);
++    if (page.length === 0) break;
++    for (const id of page) {
++      if (removed && clock() >= until) return { again: { afterSeconds: 0 } };
++      const looked = await lookAt(ctx, id);
++      removed ||= looked.removed;
++      if (looked.wait !== null) wait = Math.min(wait ?? looked.wait, looked.wait);
++      after = id;
++    }
++  }
++  if (wait !== null) return { again: { afterSeconds: wait } };
++}
++
++/** Defines the job, unless this process knows it already. */
++export function registerChecklistsGoneJob(options: ChecklistsGoneOptions = {}): void {
++  if (jobByName(CHECKLISTS_GONE_JOB)) return;
++  const job = defineJob({
++    name: CHECKLISTS_GONE_JOB,
++    queue: 'bulk',
++    feature: 'core',
++    // It follows the records, whose deletion goes on for an account that does not pay.
++    account: 'records',
++    handler: (ctx) => checklistsGone(ctx, options),
++  });
++  onEvent('record.deleted', job);
++}
+diff --git a/packages/server/src/jobs/index.ts b/packages/server/src/jobs/index.ts
+index 1b4ce76055..fb8213ca68 100644
+--- a/packages/server/src/jobs/index.ts
++++ b/packages/server/src/jobs/index.ts
+@@ -26,6 +26,7 @@ import { registerAiConversationsExpireJob } from './ai-conversations-expire.ts';
+ import { registerApiKeysAuditJob } from './api-keys-audit.ts';
+ import { registerAssistantFilesSweepJob } from './assistant-files-sweep.ts';
+ import { registerBillingNoticeJob } from './billing-notice.ts';
++import { registerChecklistsGoneJob } from './checklists-gone.ts';
+ import { registerCommentsNotifyJob } from './comments-notify.ts';
+ import { registerConnectionsOAuthRefreshJob } from './connections-oauth-refresh.ts';
+ import { registerFileJobs } from './file-jobs.ts';
+@@ -110,6 +111,7 @@ export function registerServerJobs(): void {
+   registerScheduleJobs();
+   registerKnowledgeJobs();
+   registerCommentsNotifyJob();
++  registerChecklistsGoneJob();
+   registerFormulaReconcileJob();
+   registerFormulaRecalcJob();
+   registerFormulaRecomputeJob();
+diff --git a/packages/server/src/procedures/checklists.ts b/packages/server/src/procedures/checklists.ts
+index 942828aa96..a1aaecd1b4 100644
+--- a/packages/server/src/procedures/checklists.ts
++++ b/packages/server/src/procedures/checklists.ts
+@@ -1,6 +1,7 @@
+ // `checklists`: checklists and their templates over the tenant API (docs/design/part-50.md 6.1, track
+ // TPREP1). The request path has checked the feature `checklists.core` (else NOT_FOUND) and, for
+-// every change of a template, the grant `customize` (else FORBIDDEN) before a handler runs. The
++// every change of a template, the grant `customize`, for `erase` the grant `manageMembers` (else
++// FORBIDDEN) before a handler runs. The
+ // handlers are thin: `../checklists/` works in the caller's workspace only, so an id of another one
+ // is NOT_FOUND. Each change answers the template as it is afterwards, a repeated command the
+ // template as it is now. Who may read, change, fill in and start a checklist is judged in
+@@ -12,6 +13,7 @@ import {
+   ChecklistConflictError,
+   type ChecklistReader,
+   chooseAnswer,
++  eraseChecklist,
+   listTemplates,
+   openChecklist,
+   openRecord,
+@@ -54,7 +56,8 @@ const adminOf = (context: RequestContext): TemplateAdmin => {
+ /** The caller with their record store and the names of members, as the comments have them. */
+ const readerOf = (context: RequestContext): ChecklistReader & PhotoContext => {
+   const { db, store, access, actor, people, features } = callerOf(context);
+-  return { db, store, access, actor, people, features };
++  const manages = tenantContext(context).grants.manageMembers === true;
++  return { db, store, access, actor, people, features, manages };
+ };
+ 
+ /** Runs a change and answers the template it left. */
+@@ -123,6 +126,10 @@ export const checklists = {
+     mapped(errors, () => removeDraft(readerOf(context), input)),
+   ),
+ 
++  erase: impl.checklists.erase.handler(({ input, context, errors }) =>
++    mapped(errors, () => eraseChecklist(readerOf(context), input)),
++  ),
++
+   templates: {
+     list: impl.checklists.templates.list.handler(({ context, errors }) =>
+       mapped(errors, async () => ({ templates: await listTemplates(tenantContext(context).db) })),
+diff --git a/packages/server/test/assistant/reactions.test.ts b/packages/server/test/assistant/reactions.test.ts
+index 5bb4d39044..d4000c6124 100644
+--- a/packages/server/test/assistant/reactions.test.ts
++++ b/packages/server/test/assistant/reactions.test.ts
+@@ -198,6 +198,14 @@ describe('workflows', () => {
+   }, 30_000);
+ });
+ 
++describe('checklists', () => {
++  it('that go after their records react to no save', async () => {
++    expect(reactionNames()).toContain('checklists.subject_gone');
++    // Nothing else acts on a saved contact here, so a yes of theirs would be the whole answer.
++    expect(await answers(ctx, CONTACT)).toEqual(NOBODY);
++  });
++});
++
+ describe('schedule and inbox', () => {
+   const INBOX_TYPES = [CONVERSATION, MESSAGE, LEAD];
+ 
+diff --git a/packages/server/test/checklists/erase.test.ts b/packages/server/test/checklists/erase.test.ts
+new file mode 100644
+index 0000000000..5d3ee5e087
+--- /dev/null
++++ b/packages/server/test/checklists/erase.test.ts
+@@ -0,0 +1,232 @@
++// Erasing a checklist at once (step TPREP1S09; docs/design/part-50.md 4; autobuild/SPEC.md Q50.111):
++// everything of it goes, locked or not and whatever else it hangs on; by a module, by a person, and by
++// the core alone as the restore of a workspace calls it. Who may do it over the API is
++// packages/permissions/test/matrix/part-50.test.ts.
++import { ForbiddenError, ValidationError } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import { NotFoundError } from '@erp/records';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  canOf,
++  ERASE_REASON_MAX,
++  type ErasedWhich,
++  eraseChecklist,
++  eraseChecklists,
++  eraseChecklistsCore,
++  openRecord,
++  registerChecklistHolder,
++  removeDraft,
++  type Subject,
++} from '../../src/checklists/index.ts';
++import { useLocalStore } from '../files/support.ts';
++import {
++  auditAbout,
++  erasuresOf,
++  FULL,
++  filesAfterSweep,
++  fullOne,
++  goneEvents,
++  leftOf,
++  NOTHING,
++  SECRET,
++  subjectsIn,
++} from './gone-support.ts';
++import { issuesOf, type SaveOffice, saveOffice, trailText } from './save-support.ts';
++import { callerOf, hangOn, inChange, newDeal, putInState } from './support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  await closeConnections();
++  vi.resetModules();
++});
++beforeEach(() => {
++  useLocalStore();
++});
++afterEach(() => {
++  vi.unstubAllEnvs();
++});
++
++let office: SaveOffice;
++beforeAll(async () => {
++  office = await saveOffice();
++}, 60_000);
++
++const left = (id: string) => leftOf(office.tenantId, id);
++const reason = 'Asked to be forgotten';
++const byModule = (which: ErasedWhich) =>
++  inChange(office.callers.owner, (change) => eraseChecklists(change, { ...which, reason }));
++const core = (which: ErasedWhich, more: { at?: Date } = {}) =>
++  inChange(office.callers.owner, ({ tx, actor }) =>
++    eraseChecklistsCore(tx, which, { by: actor, reason, ...more }),
++  );
++const byPerson = (id: string, commandId = newId()) =>
++  eraseChecklist(office.callers.owner, { commandId, id, reason });
++
++/** A locked checklist with everything on it, on a car and on a deal. */
++async function onTwo() {
++  const one = await fullOne(office, 'locked');
++  const [car] = (await subjectsIn(office.tenantId, one.id)) as [Subject];
++  const deal = await newDeal(office.callers.owner);
++  await hangOn(office.tenantId, one.id, deal);
++  expect(await left(one.id)).toEqual({ ...FULL, subjects: 2 });
++  return { ...one, car, deal };
++}
++
++describe('an erasure', () => {
++  const ways: [string, (one: { id: string; car: Subject }) => Promise<unknown>, string[]][] = [
++    ['of a module, by one of its records', ({ car }) => byModule({ subject: car }), []],
++    ['of a module, by its id', ({ id }) => byModule({ id }), []],
++    ['of the core alone', ({ car }) => core({ subject: car }), []],
++    ['of a person', ({ id }) => byPerson(id), ['checklist.removed']],
++  ];
++  it.each(ways)('%s takes a locked one off both records with all it has', async (_, erase, too) => {
++    const { tenantId, callers, users } = office;
++    const { id, files, car, deal } = await onTwo();
++    await erase({ id, car });
++
++    expect(await left(id)).toEqual(NOTHING);
++    for (const subject of [car, deal]) {
++      expect((await openRecord(callers.owner, subject)).checklists).toEqual([]);
++    }
++    expect(await filesAfterSweep(office, files)).toEqual([]);
++    expect(await auditAbout(tenantId, id, 'checklist.remove')).toEqual([
++      { checklistId: id, why: 'erased', reason, version: 3, answers: 1, photos: 1 },
++    ]);
++    expect(await goneEvents(tenantId, id)).toEqual(['checklist.erased', ...too]);
++    expect(await erasuresOf(tenantId, id)).toEqual([
++      { kind: 'checklist', by: users.owner, at: expect.anything() },
++    ]);
++    expect(await trailText(tenantId)).not.toContain(SECRET);
++  });
++
++  it('takes every checklist of the record and none of another', async () => {
++    const { callers, tenantId } = office;
++    const deal = await newDeal(callers.owner);
++    const ids = [await office.begin(), await office.begin(), await office.begin()] as const;
++    for (const id of ids.slice(0, 2)) await hangOn(tenantId, id, deal);
++    await putInState(tenantId, ids[0], 'locked');
++    expect(await byModule({ subject: deal })).toEqual({ count: 2 });
++    expect((await Promise.all(ids.map(left))).map((row) => row?.checklists)).toEqual([0, 0, 1]);
++  });
++
++  it('that finds nothing changes nothing and is no error', async () => {
++    const { callers, tenantId } = office;
++    const { id, car } = await onTwo();
++    await core({ subject: car });
++    const before = await erasuresOf(tenantId, id);
++    const others: ErasedWhich[] = [
++      { subject: car },
++      { id },
++      { id: newId() },
++      { subject: await newDeal(callers.owner) },
++      // A record of a type nobody here knows.
++      { subject: { typeId: newId(), id: newId() } },
++    ];
++    for (const which of others) {
++      expect(await core(which)).toEqual({ count: 0 });
++      expect(await byModule(which)).toEqual({ count: 0 });
++    }
++    expect(await erasuresOf(tenantId, id)).toEqual(before);
++    expect(await auditAbout(tenantId, id, 'checklist.remove')).toHaveLength(1);
++    expect(await goneEvents(tenantId, id)).toHaveLength(1);
++  });
++
++  it('done again after a restore keeps the time it had', async () => {
++    const id = await office.begin();
++    const then = new Date('2026-05-06T07:08:09.123Z');
++    expect(await core({ id }, { at: then })).toEqual({ count: 1 });
++    const [row] = await erasuresOf(office.tenantId, id);
++    expect(new Date(row?.at as string)).toEqual(then);
++  });
++});
++
++describe('a person who erases', () => {
++  it('is told how many records referred to it, those they may not read too', async () => {
++    const { id } = await onTwo();
++    // The seller reads no deal.
++    const input = { commandId: newId(), id, reason };
++    expect(await eraseChecklist(office.callers.seller, input)).toEqual({ id, records: 2 });
++    expect(await auditAbout(office.tenantId, id, 'checklist.erase')).toEqual([
++      { checklistId: id, records: 2 },
++    ]);
++  });
++
++  it('needs read, and is a person', async () => {
++    const id = await office.begin();
++    const input = { commandId: newId(), id, reason };
++    const key = await callerOf(office, 'owner', { userId: null });
++    await expect(eraseChecklist(key, input)).rejects.toThrow(ForbiddenError);
++    const nobody = await callerOf(office, 'nobody');
++    await expect(eraseChecklist(nobody, input)).rejects.toThrow(NotFoundError);
++    await expect(byPerson(newId())).rejects.toThrow(NotFoundError);
++    await expect(byPerson('x')).rejects.toThrow(NotFoundError);
++    expect((await left(id))?.checklists).toBe(1);
++  });
++
++  it('gives a reason that can be kept', async () => {
++    const id = await office.begin();
++    for (const [given, code] of [
++      [' \n', 'empty'],
++      ['x'.repeat(ERASE_REASON_MAX + 1), 'too_long'],
++      ['a\u0000b', 'characters'],
++    ] as const) {
++      const input = { commandId: newId(), id, reason: given };
++      expect(await issuesOf(eraseChecklist(office.callers.owner, input))).toEqual([
++        { path: 'reason', code },
++      ]);
++    }
++    expect((await left(id))?.checklists).toBe(1);
++  });
++
++  it('is answered the same command again, although nothing is left', async () => {
++    const id = await office.begin();
++    const commandId = newId();
++    expect(await byPerson(id, commandId)).toEqual({ id, records: 1 });
++    expect(await byPerson(id, commandId)).toEqual({ id, records: 0 });
++    expect(await auditAbout(office.tenantId, id, 'checklist.erase')).toHaveLength(1);
++    await expect(byPerson(id)).rejects.toThrow(NotFoundError);
++    // The command of somebody else is none of theirs.
++    const theirs = eraseChecklist(office.callers.seller, { commandId, id, reason });
++    await expect(theirs).rejects.toThrow(ValidationError);
++  });
++
++  it('is not stopped by a holder that has finished with it', async () => {
++    const id = await office.begin();
++    const remove = registerChecklistHolder('chk_erase', {
++      mayFill: async () => false,
++      holds: async (_tx, asked) => (asked === id ? 'finished' : null),
++    });
++    try {
++      expect(await byPerson(id)).toEqual({ id, records: 1 });
++    } finally {
++      remove();
++    }
++  });
++
++  it('is told by `can` that they may: with the grant, and as a person', () => {
++    const may = (manages: boolean | undefined, userId: string | null) =>
++      canOf({
++        rights: { change: false, fill: false },
++        checklist: { state: 'complete', locked: true },
++        actor: { userId },
++        manages,
++      }).erase;
++    expect([may(true, newId()), may(false, newId()), may(undefined, newId())]).toEqual([
++      ...[true, false, false],
++    ]);
++    expect(may(true, null)).toBe(false);
++  });
++});
++
++it('a draft that is removed takes the report under way and its file along too', async () => {
++  const { id, files } = await fullOne(office, 'draft');
++  expect(await left(id)).toEqual(FULL);
++  await removeDraft(office.callers.owner, { commandId: newId(), id });
++  expect(await left(id)).toEqual(NOTHING);
++  expect(await filesAfterSweep(office, files)).toEqual([]);
++  // Nobody was forgotten: a restore may bring it back.
++  expect(await erasuresOf(office.tenantId, id)).toEqual([]);
++  expect(await trailText(office.tenantId)).not.toContain(SECRET);
++});
+diff --git a/packages/server/test/checklists/finish.test.ts b/packages/server/test/checklists/finish.test.ts
+index c560747583..39af550bf2 100644
+--- a/packages/server/test/checklists/finish.test.ts
++++ b/packages/server/test/checklists/finish.test.ts
+@@ -31,6 +31,7 @@ import {
+ import { sweepFiles } from '../../src/jobs/file-jobs.ts';
+ import { contextOf } from '../files/jobs-support.ts';
+ import { bytesOf, useLocalStore } from '../files/support.ts';
++import { leftOf, NOTHING } from './gone-support.ts';
+ import {
+   at,
+   damageOf,
+@@ -690,32 +691,7 @@ describe('at the same time as a save', () => {
+ });
+ 
+ describe('removing a draft', () => {
+-  /** How many rows of the checklist every table has. */
+-  const left = async (id: string) => {
+-    const [row] = await stored<Record<string, number>>(
+-      office.tenantId,
+-      `select (select count(*)::int from tenant.checklists
+-                where tenant_id = $1::uuid and id = $2::uuid) as checklists,
+-              (select count(*)::int from tenant.checklist_subjects
+-                where tenant_id = $1::uuid and checklist_id = $2::uuid) as subjects,
+-              (select count(*)::int from tenant.checklist_answers
+-                where tenant_id = $1::uuid and checklist_id = $2::uuid) as answers,
+-              (select count(*)::int from tenant.checklist_answer_history
+-                where tenant_id = $1::uuid and checklist_id = $2::uuid) as history,
+-              (select count(*)::int from tenant.checklist_photos
+-                where tenant_id = $1::uuid and checklist_id = $2::uuid) as photos,
+-              (select count(*)::int from tenant.checklist_reports
+-                where tenant_id = $1::uuid and checklist_id = $2::uuid) as reports,
+-              (select count(*)::int from tenant.checklist_reopenings
+-                where tenant_id = $1::uuid and checklist_id = $2::uuid) as reopenings`,
+-      [id],
+-    );
+-    return row;
+-  };
+-  const NOTHING = {
+-    ...{ checklists: 0, subjects: 0, answers: 0, history: 0, photos: 0, reports: 0 },
+-    reopenings: 0,
+-  };
++  const left = (id: string) => leftOf(office.tenantId, id);
+   /** A reason for which it was opened again, as the test's own row. */
+   const reopenedBy = (id: string, userId: string) =>
+     stored(
+diff --git a/packages/server/test/checklists/gone-support.ts b/packages/server/test/checklists/gone-support.ts
+new file mode 100644
+index 0000000000..5eef0a372e
+--- /dev/null
++++ b/packages/server/test/checklists/gone-support.ts
+@@ -0,0 +1,178 @@
++// Test support of checklists that go (steps TPREP1S06 and TPREP1S09): a checklist with everything one
++// can have, what every table and the object store still hold of it, and records deleted long ago.
++import { AUDIT_LOG_SOURCE, OUTBOX_SOURCE } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { testRecordTable } from '@erp/records/testing';
++import { type ObjectStore, objectStore } from '../../src/adapters/object-store.ts';
++import type { Subject } from '../../src/checklists/index.ts';
++import { sweepFiles } from '../../src/jobs/file-jobs.ts';
++import { contextOf } from '../files/jobs-support.ts';
++import { bytesOf } from '../files/support.ts';
++import { at, type SaveOffice, saveAs, says, upload } from './save-support.ts';
++import { putInState, stored } from './support.ts';
++
++/** What stands in the answers of a full one: it must stand nowhere else. */
++export const SECRET = 'secret scratch';
++
++/** How many rows of the checklist every table has. */
++export async function leftOf(tenantId: string, id: string) {
++  const [row] = await stored<Record<string, number>>(
++    tenantId,
++    `select (select count(*)::int from tenant.checklists
++              where tenant_id = $1::uuid and id = $2::uuid) as checklists,
++            (select count(*)::int from tenant.checklist_subjects
++              where tenant_id = $1::uuid and checklist_id = $2::uuid) as subjects,
++            (select count(*)::int from tenant.checklist_answers
++              where tenant_id = $1::uuid and checklist_id = $2::uuid) as answers,
++            (select count(*)::int from tenant.checklist_answer_history
++              where tenant_id = $1::uuid and checklist_id = $2::uuid) as history,
++            (select count(*)::int from tenant.checklist_photos
++              where tenant_id = $1::uuid and checklist_id = $2::uuid) as photos,
++            (select count(*)::int from tenant.checklist_reports
++              where tenant_id = $1::uuid and checklist_id = $2::uuid) as reports,
++            (select count(*)::int from tenant.checklist_reopenings
++              where tenant_id = $1::uuid and checklist_id = $2::uuid) as reopenings`,
++    [id],
++  );
++  return row;
++}
++export const NOTHING = {
++  ...{ checklists: 0, subjects: 0, answers: 0, history: 0, photos: 0, reports: 0 },
++  reopenings: 0,
++};
++
++/**
++ * A checklist of the owner alone, version 3: an answer and an earlier one, a photo with its small
++ * picture, a reason to open it again, a report somebody made and one under way that has a file
++ * already; a locked one also has its stored report. The bytes of each file are in the store, and the
++ * files are older than their links, so that the next sweep takes what nobody holds.
++ */
++export async function fullOne(
++  office: SaveOffice,
++  state: 'draft' | 'locked',
++): Promise<{ id: string; files: string[] }> {
++  const { tenantId, users } = office;
++  const store = objectStore() as ObjectStore;
++  const id = await office.begin();
++  const file = async () => {
++    const fileId = await upload(tenantId, users.owner);
++    await store.write({ tenantId, fileId, contentType: 'image/jpeg', bytes: bytesOf(fileId) });
++    return fileId;
++  };
++  const [photo, small, done, making] = [await file(), await file(), await file(), await file()];
++  const files = [photo, small, done, making];
++  await saveAs(office, 'owner', id, {
++    answers: [says(SECRET)],
++    photos: [{ id: newId(), itemKey: 'damage', fileId: photo, takenAt: null }],
++  });
++  await saveAs(office, 'owner', id, {
++    answers: [says(`${SECRET} again`, { answeredAt: at(2) })],
++  });
++  await stored(
++    tenantId,
++    `update tenant.checklist_photos set small_file_id = $3::uuid
++      where tenant_id = $1::uuid and checklist_id = $2::uuid`,
++    [id, small],
++  );
++  await stored(
++    tenantId,
++    `insert into tenant.checklist_reports
++       (tenant_id, id, checklist_id, checklist_version, user_id, perm_version, lang, state,
++        file_id, expires_at)
++     select $1::uuid, n.id, $2::uuid, 3, $3::uuid, 1, 'en', n.state, n.file_id,
++            now() + interval '1 day'
++       from unnest($4::uuid[], $5::text[], $6::uuid[]) as n(id, state, file_id)`,
++    [id, users.owner, [newId(), newId()], ['done', 'making'], [done, making]],
++  );
++  await stored(
++    tenantId,
++    `insert into tenant.checklist_reopenings
++       (tenant_id, id, checklist_id, checklist_version, reason, reopened_by)
++     values ($1::uuid, $3::uuid, $2::uuid, 2, 'A slip', $4::uuid)`,
++    [id, newId(), users.owner],
++  );
++  if (state === 'locked') {
++    const report = await file();
++    files.push(report);
++    await putInState(tenantId, id, 'locked');
++    await stored(
++      tenantId,
++      `update tenant.checklists set report_file_id = $3::uuid
++        where tenant_id = $1::uuid and id = $2::uuid`,
++      [id, report],
++    );
++  }
++  await stored(
++    tenantId,
++    `update tenant.file_objects
++        set created_at = now() - interval '2 days', uploaded_by = null,
++            attached_at = coalesce(attached_at, now())
++      where tenant_id = $1::uuid and id = any($2::uuid[])`,
++    [files],
++  );
++  return { id, files };
++}
++/** The rows of `fullOne`. */
++export const FULL = {
++  ...{ checklists: 1, subjects: 1, answers: 1, history: 1, photos: 1, reports: 2 },
++  reopenings: 1,
++};
++
++/** Which of these files the store still has after the next sweep. */
++export async function filesAfterSweep(
++  { tenantId, db }: SaveOffice,
++  files: readonly string[],
++): Promise<string[]> {
++  await sweepFiles(contextOf('files.sweep', db, undefined));
++  const store = objectStore() as ObjectStore;
++  const there = await Promise.all(files.map((fileId) => store.stat({ tenantId, fileId })));
++  return files.filter((_, n) => there[n] !== null);
++}
++
++/** The records a checklist hangs on. */
++export const subjectsIn = (tenantId: string, id: string): Promise<Subject[]> =>
++  stored(
++    tenantId,
++    `select type_id::text as "typeId", record_id::text as id from tenant.checklist_subjects
++      where tenant_id = $1::uuid and checklist_id = $2::uuid order by type_id, record_id`,
++    [id],
++  );
++
++/** Sets when a record was deleted: `ago` before now (an SQL interval), or not at all. */
++export const deletedAgo = (tenantId: string, { typeId, id }: Subject, ago: string | null) =>
++  stored(
++    tenantId,
++    `update ${testRecordTable()} set deleted_at = now() - $4::text::interval
++      where tenant_id = $1::uuid and type_id = $2::uuid and id = $3::uuid`,
++    [typeId, id, ago],
++  );
++
++/** The details of the audit rows about a checklist, by action. */
++export const auditAbout = async (tenantId: string, id: string, action: string) =>
++  (
++    await stored<{ detail: Record<string, unknown> }>(
++      tenantId,
++      `select detail from ${AUDIT_LOG_SOURCE} a where tenant_id = $1::uuid and action = $3::text
++          and detail ->> 'checklistId' = $2::text order by id`,
++      [id, action],
++    )
++  ).map(({ detail }) => detail);
++/** The topics of the events about it that say it went. */
++export const goneEvents = async (tenantId: string, id: string) =>
++  (
++    await stored<{ topic: string }>(
++      tenantId,
++      `select topic from ${OUTBOX_SOURCE} o where tenant_id = $1::uuid
++          and topic in ('checklist.erased', 'checklist.removed')
++          and payload = jsonb_build_object('id', $2::text) order by topic`,
++      [id],
++    )
++  ).map(({ topic }) => topic);
++/** The rows a restore keeps. */
++export const erasuresOf = (tenantId: string, id: string) =>
++  stored<{ kind: string; by: string | null; at: Date | string }>(
++    tenantId,
++    `select kind, by::text as "by", at from tenant.preparation_erasures
++      where tenant_id = $1::uuid and key = $2::text order by at`,
++    [id],
++  );
+diff --git a/packages/server/test/checklists/gone.test.ts b/packages/server/test/checklists/gone.test.ts
+new file mode 100644
+index 0000000000..9ec17e2423
+--- /dev/null
++++ b/packages/server/test/checklists/gone.test.ts
+@@ -0,0 +1,282 @@
++// The job `checklists.subject_gone` (step TPREP1S09; docs/design/part-50.md 4 and 14; autobuild/SPEC.md
++// Q50.111): a checklist goes 30 days after the last of its records was deleted, and not before. The
++// times are set back in the rows of the records; the clock is the database's.
++import { OUTBOX_SOURCE } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import { jobByName, type JobContext, subscribersOf } from '@erp/jobs';
++import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
++import { testRecordTable } from '@erp/records/testing';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import type { Subject } from '../../src/checklists/index.ts';
++import {
++  CHECKLISTS_GONE_JOB,
++  type ChecklistsGoneOptions,
++  checklistsGone,
++  registerChecklistsGoneJob,
++} from '../../src/jobs/checklists-gone.ts';
++import { contextOf } from '../files/jobs-support.ts';
++import { useLocalStore } from '../files/support.ts';
++import {
++  auditAbout,
++  deletedAgo,
++  erasuresOf,
++  FULL,
++  filesAfterSweep,
++  fullOne,
++  goneEvents,
++  leftOf,
++  NOTHING,
++  SECRET,
++  subjectsIn,
++} from './gone-support.ts';
++import { type SaveOffice, saveOffice, trailText } from './save-support.ts';
++import { blockedBy, hangOn, inChange, newCar, newDeal, setChecklists, stored } from './support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  await closeJobsHarness();
++  resetJobs();
++  await closeConnections();
++  vi.resetModules();
++});
++beforeEach(() => {
++  useLocalStore();
++});
++afterEach(() => {
++  vi.unstubAllEnvs();
++});
++
++let office: SaveOffice;
++beforeAll(async () => {
++  office = await saveOffice();
++}, 60_000);
++
++const run = (subject: Subject, options?: ChecklistsGoneOptions, signal?: AbortSignal) =>
++  checklistsGone(
++    contextOf(CHECKLISTS_GONE_JOB, office.db, { ...subject }, signal ? { signal } : {}),
++    options,
++  );
++const onDeleted = (subject: Subject) => {
++  const ctx = contextOf(CHECKLISTS_GONE_JOB, office.db, { ...subject, version: 2 });
++  const event = { ...(ctx.event as NonNullable<JobContext['event']>), topic: 'record.deleted' };
++  return checklistsGone({ ...ctx, event });
++};
++const remove = ({ typeId, id }: Subject) =>
++  office.callers.owner.store.remove(typeId, id, { expectedVersion: 1 });
++const gone = (subject: Subject, ago: string | null) => deletedAgo(office.tenantId, subject, ago);
++const isThere = async (id: string) => (await leftOf(office.tenantId, id))?.checklists === 1;
++
++/** A new checklist on a new car. */
++async function onCar(): Promise<{ id: string; car: Subject }> {
++  const id = await office.begin();
++  const [car] = (await subjectsIn(office.tenantId, id)) as [Subject];
++  return { id, car };
++}
++async function onTwo() {
++  const one = await onCar();
++  const deal = await newDeal(office.callers.owner);
++  await hangOn(office.tenantId, one.id, deal);
++  return { ...one, deal };
++}
++/** The runs of the job that wait for this record. */
++const waitingFor = ({ id }: Subject) =>
++  stored<{ payload: unknown; days: number }>(
++    office.tenantId,
++    `select o.payload, extract(epoch from o.available_at - r.deleted_at)::float8 / 86400 as days
++       from ${OUTBOX_SOURCE} o
++       left join ${testRecordTable()} r on r.tenant_id = o.tenant_id and r.id = $2::uuid
++      where o.tenant_id = $1::uuid and o.topic = $3::text and o.payload ->> 'id' = $2::text
++        and o.processed_at is null`,
++    [id, `job.${CHECKLISTS_GONE_JOB}`],
++  );
++
++describe('a record that is deleted', () => {
++  it('has the job queued for 30 days after its deletion', async () => {
++    const { id, car } = await onCar();
++    await remove(car);
++    await onDeleted(car);
++    const waiting = await waitingFor(car);
++    expect(waiting).toEqual([{ payload: car, days: expect.closeTo(30, 4) }]);
++    expect(await isThere(id)).toBe(true);
++  });
++
++  it('has none queued without a checklist, nor when it is there again', async () => {
++    const plain = await newCar(office.callers.owner);
++    await remove(plain);
++    await onDeleted(plain);
++    expect(await waitingFor(plain)).toEqual([]);
++    const { car } = await onCar();
++    await onDeleted(car);
++    expect(await waitingFor(car)).toEqual([]);
++  });
++});
++
++describe('after 30 days', () => {
++  it('a locked checklist goes with everything on it, and nobody was forgotten', async () => {
++    const { tenantId } = office;
++    const { id, files } = await fullOne(office, 'locked');
++    expect(await leftOf(tenantId, id)).toEqual(FULL);
++    const [car] = (await subjectsIn(tenantId, id)) as [Subject];
++    await remove(car);
++    await gone(car, '30 days');
++    expect(await run(car)).toBeUndefined();
++
++    expect(await leftOf(tenantId, id)).toEqual(NOTHING);
++    expect(await filesAfterSweep(office, files)).toEqual([]);
++    expect(await auditAbout(tenantId, id, 'checklist.remove')).toEqual([
++      { checklistId: id, why: 'subject_gone', version: 3, answers: 1, photos: 1 },
++    ]);
++    expect(await goneEvents(tenantId, id)).toEqual(['checklist.removed']);
++    expect(await erasuresOf(tenantId, id)).toEqual([]);
++    expect(await trailText(tenantId)).not.toContain(SECRET);
++    // The same event once more.
++    expect(await run(car)).toBeUndefined();
++    expect(await goneEvents(tenantId, id)).toHaveLength(1);
++  });
++
++  it('it stays on a record that was restored in time', async () => {
++    const { id, car } = await onCar();
++    await remove(car);
++    await gone(car, null);
++    expect(await run(car)).toBeUndefined();
++    expect(await isThere(id)).toBe(true);
++  });
++
++  it('it stays while one of its records is there', async () => {
++    const { id, car } = await onTwo();
++    await remove(car);
++    await gone(car, '90 days');
++    expect(await run(car)).toBeUndefined();
++    expect(await isThere(id)).toBe(true);
++  });
++
++  it('one record deleted on day 0 and the other on day 29: nothing goes before day 59', async () => {
++    const { id, car, deal } = await onTwo();
++    await remove(car);
++    await remove(deal);
++    // Day 30, the job of the first: the other one has a job of its own.
++    await gone(car, '30 days');
++    await gone(deal, '1 day');
++    expect(await run(car)).toBeUndefined();
++    // An hour before day 59, the job of the second is early and waits the rest.
++    await gone(car, '58 days 23 hours');
++    await gone(deal, '29 days 23 hours');
++    const early = (await run(deal)) as { again: { afterSeconds: number } };
++    expect(early.again.afterSeconds).toBeGreaterThan(3500);
++    expect(early.again.afterSeconds).toBeLessThanOrEqual(3600);
++    expect(await isThere(id)).toBe(true);
++    await gone(car, '59 days');
++    await gone(deal, '30 days');
++    expect(await run(deal)).toBeUndefined();
++    expect(await isThere(id)).toBe(false);
++  });
++
++  it('deleted on day 0, restored on day 5, deleted on day 10: nothing goes before day 40', async () => {
++    const { id, car } = await onCar();
++    await remove(car);
++    // Day 30, the job of the first deletion.
++    await gone(car, '20 days');
++    expect(await run(car)).toBeUndefined();
++    expect(await isThere(id)).toBe(true);
++    // Day 40, that of the second.
++    await gone(car, '30 days');
++    await run(car);
++    expect(await isThere(id)).toBe(false);
++  });
++
++  it('a record without a row is gone for long', async () => {
++    const { id, car } = await onCar();
++    const lost = { typeId: newId(), id: newId() };
++    await hangOn(office.tenantId, id, lost);
++    await run(lost);
++    expect(await isThere(id)).toBe(true);
++    await remove(car);
++    await gone(car, '31 days');
++    await run(lost);
++    expect(await isThere(id)).toBe(false);
++  });
++
++  it('it stays when the record is restored while the job looks', async () => {
++    const { id, car } = await onCar();
++    await remove(car);
++    await gone(car, '40 days');
++    let job: ReturnType<typeof run> | undefined;
++    await inChange(office.callers.owner, async ({ tx }) => {
++      const row = 'where tenant_id = $1::uuid and type_id = $2::uuid and id = $3::uuid';
++      const ids = [tx.tenantId, car.typeId, car.id];
++      // As the record store does, whoever writes a record holds its row first.
++      await tx.query(`select 1 from ${testRecordTable()} ${row} for update`, ids);
++      await tx.query(`update ${testRecordTable()} set deleted_at = null ${row}`, ids);
++      job = run(car);
++      job.catch(() => {});
++      await blockedBy(tx);
++    });
++    expect(await job).toBeUndefined();
++    expect(await isThere(id)).toBe(true);
++  });
++});
++
++describe('a record with many', () => {
++  /** A car deleted long ago with three checklists. */
++  async function three() {
++    const { id, car } = await onCar();
++    const ids = [id, await office.begin(), await office.begin()];
++    for (const other of ids.slice(1)) {
++      await stored(
++        office.tenantId,
++        `update tenant.checklist_subjects set record_id = $3::uuid
++          where tenant_id = $1::uuid and checklist_id = $2::uuid`,
++        [other, car.id],
++      );
++    }
++    await remove(car);
++    await gone(car, '40 days');
++    const there = async () => (await Promise.all(ids.map(isThere))).filter(Boolean).length;
++    return { car, ids, there };
++  }
++
++  it('goes on after a run that was killed half-way, and does nothing twice', async () => {
++    const { car, ids, there } = await three();
++    const killed = new AbortController();
++    let looks = 0;
++    const clock = () => {
++      looks += 1;
++      // Asked at the start, and again before the second one.
++      if (looks === 2) killed.abort();
++      return 0;
++    };
++    await expect(run(car, { clock }, killed.signal)).rejects.toThrow('run cut off');
++    expect(await there()).toBe(2);
++    await run(car);
++    await run(car);
++    expect(await there()).toBe(0);
++    for (const id of ids) {
++      expect(await auditAbout(office.tenantId, id, 'checklist.remove')).toHaveLength(1);
++    }
++  });
++
++  it('is worked off in slices by the queue, also with the feature off', async () => {
++    const { tenantId } = office;
++    resetJobs();
++    registerChecklistsGoneJob({ sliceMs: 0 });
++    registerChecklistsGoneJob();
++    const job = jobByName(CHECKLISTS_GONE_JOB);
++    expect(job).toMatchObject({ queue: 'bulk', feature: 'core', account: 'records' });
++    expect(subscribersOf('record.deleted')).toEqual([job]);
++    // What the cases above deleted is taken first.
++    await runJobsUntilIdle({ tenantIds: [tenantId] });
++    const { there } = await three();
++    await setChecklists(tenantId, false);
++    try {
++      const ran = await runJobsUntilIdle({ tenantIds: [tenantId] });
++      const outcomes = ran.flatMap((r) => (r.job === CHECKLISTS_GONE_JOB ? [r.outcome] : []));
++      // The deletion queues the run that was due ten days ago; it takes one checklist at a time.
++      expect(outcomes).toEqual(['done', 'again', 'again', 'done']);
++    } finally {
++      await setChecklists(tenantId, true);
++    }
++    expect(await there()).toBe(0);
++  }, 60_000);
++});
+diff --git a/packages/server/test/health/queue-lag.test.ts b/packages/server/test/health/queue-lag.test.ts
+index 650178c1f0..5c15486fe4 100644
+--- a/packages/server/test/health/queue-lag.test.ts
++++ b/packages/server/test/health/queue-lag.test.ts
+@@ -69,6 +69,11 @@ describe('GET /api/health/ready and the pointers of the queue', { timeout: 30_00
+     expect(await ready()).toEqual(READY);
+   });
+ 
++  it('stays 200 with the removal of checklists queued for 30 days later', async () => {
++    pointer('27 days', 'job.checklists.subject_gone');
++    expect(await ready()).toEqual(READY);
++  });
++
+   it('answers 503 queue-lag with a pointer due 11 minutes ago, and 200 once it is planned for later', async () => {
+     pointer('-11 minutes');
+     expect(await ready()).toEqual(LAGS);
+diff --git a/packages/server/test/isolation-inputs/checklists.ts b/packages/server/test/isolation-inputs/checklists.ts
+index 619a799d9a..6901e227a0 100644
+--- a/packages/server/test/isolation-inputs/checklists.ts
++++ b/packages/server/test/isolation-inputs/checklists.ts
+@@ -12,7 +12,8 @@
+ // in B's checklist and answers the one point the world's template has.
+ // `choose`, `reopen` and `removeDraft` (TPREP1S06) swap in B's checklist, whose point has two answers
+ // and B's own draft. The order matters: `choose` decides between the two answers, so `reopen` can
+-// complete the checklist before it opens it again.
++// complete the checklist before it opens it again. `erase` (TPREP1S09) swaps in B's checklist and comes
++// after everything that uses A's, which its valid call erases.
+ // `takeOrigin` has no id: its valid call, made once, writes A's own copy of a neutral template.
+ import { newId } from '@erp/db/id';
+ import { checklistDocOf } from '../isolation/world.ts';
+@@ -105,6 +106,13 @@ export const procedures: ProcedureInputs = {
+     input: (t) => ({ commandId: newId(), id: t.checklistDraftId }),
+     swap: { checklistDraftId: 'checklistDraftId' },
+   },
++  'checklists.erase': {
++    input: (t) => ({
++      ...{ commandId: newId(), id: t.checklistId },
++      reason: `${t.subdomain} asked to be forgotten`,
++    }),
++    swap: { checklistId: 'checklistId' },
++  },
+   'checklists.templates.save': {
+     ...change((t) => ({
+       name: { en: `${t.subdomain} delivery check` },
+diff --git a/packages/server/test/isolation-jobs/checklists.ts b/packages/server/test/isolation-jobs/checklists.ts
+new file mode 100644
+index 0000000000..2bf7760fb5
+--- /dev/null
++++ b/packages/server/test/isolation-jobs/checklists.ts
+@@ -0,0 +1,68 @@
++// The isolation entry of `checklists.subject_gone` (TPREP1S09; see README.md), which takes
++// `record.deleted` and queues itself for 30 days later. Tenants A and B each have a checklist on a
++// record with the same type and the same id, of which no row is left, so it is gone for long: A's run
++// comes at once and removes A's. B's stays as it is, although a statement without the tenant would hit
++// it; so do B's checklist on B's own record and what the ids of C name. `produced` proves that A's went
++// and that A's record which is there kept its own.
++import { newId } from '@erp/db/id';
++import type { TenantIds } from '../isolation-inputs/types.ts';
++import { asTableOwner } from '../isolation/world.ts';
++import type { JobInputs } from './types.ts';
++
++/** The record: the same id in A and B. */
++const GONE = newId();
++/** A's checklist on it. */
++const OF_A = newId();
++
++/** A checklist like the tenant's first one, on `GONE`. */
++async function seed(
++  t: Pick<TenantIds, 'tenantId' | 'checklistId' | 'sharedTypeId'>,
++  id: string,
++): Promise<void> {
++  await asTableOwner(
++    t.tenantId,
++    `insert into tenant.checklists (tenant_id, id, template_version_id, title)
++     select tenant_id, $3::uuid, template_version_id, title from tenant.checklists
++      where tenant_id = $1::uuid and id = $2::uuid`,
++    [t.tenantId, t.checklistId, id],
++  );
++  await asTableOwner(
++    t.tenantId,
++    `insert into tenant.checklist_subjects (tenant_id, type_id, record_id, checklist_id)
++     values ($1::uuid, $2::uuid, $3::uuid, $4::uuid)`,
++    [t.tenantId, t.sharedTypeId, GONE, id],
++  );
++}
++
++export const jobs: JobInputs = {
++  'checklists.subject_gone': {
++    setup: ({ b }) => seed(b, newId()),
++    prepare: ({ a }) => seed(a, OF_A),
++    events: ({ a, b, c }) => {
++      const subjects = [
++        { typeId: a.sharedTypeId, id: GONE },
++        // There: its checklists stay.
++        { typeId: a.sharedTypeId, id: a.recordId },
++        { typeId: b.sharedTypeId, id: b.recordId },
++        { typeId: b.typeId, id: b.recordId },
++        { typeId: c.tenantId, id: c.ownerId },
++      ];
++      return ['record.deleted', 'job.checklists.subject_gone'].flatMap((topic) =>
++        subjects.map((payload) => ({ topic, payload })),
++      );
++    },
++    produced: async ({ a }) => {
++      const left = await asTableOwner(
++        a.tenantId,
++        `select checklist_id::text as id, record_id::text as "recordId"
++           from tenant.checklist_subjects where record_id = any($1::uuid[])`,
++        [[GONE, a.recordId]],
++      );
++      if (left.some(({ id }) => id === OF_A)) throw new Error("A's checklist was not removed");
++      if (!left.some(({ id }) => id === a.checklistId)) {
++        throw new Error("the checklist on A's record that is there was removed");
++      }
++      return left;
++    },
++  },
++};
+diff --git a/tools/checks/assistant-actions.mjs b/tools/checks/assistant-actions.mjs
+index 3a35abd6d7..56b23992ca 100644
+--- a/tools/checks/assistant-actions.mjs
++++ b/tools/checks/assistant-actions.mjs
+@@ -68,6 +68,8 @@ const READER_DIRS = ['packages/server/src', 'packages/server-admin/src'];
+  * per reader. A new line or topic needs an independent review of what the reader does.
+  */
+ const NEVER_REACTS = {
++  // Removes checklists 30 days after their last record was deleted; it changes no record.
++  'packages/server/src/jobs/checklists-gone.ts': ['record.deleted'],
+   // Writes the links of a deleted record; a deletion is never saved without asking.
+   'packages/server/src/jobs/record-jobs.ts': ['record.deleted'],
+   // Write computed values and totals, which nobody is told of, without a version or a record event.
+diff --git a/tools/checks/checklist-erase-mark.mjs b/tools/checks/checklist-erase-mark.mjs
+new file mode 100644
+index 0000000000..c1dd7ff98f
+--- /dev/null
++++ b/tools/checks/checklist-erase-mark.mjs
+@@ -0,0 +1,47 @@
++// Fails when a file names the mark `erp.checklist_removal` in code. The mark lets the rows of a locked
++// checklist go (migrations 5002 and 5004), so only one file sets it:
++// packages/server/src/checklists/erase.ts, which also lets go of the files, and whose callers write the
++// audit row a restore needs. In TypeScript and JavaScript only strings are read (comments are not
++// code), in SQL the text without `--` comments. Tests may set the mark, for they prove what it does.
++import {
++  codeExtensions,
++  finish,
++  isTestPath,
++  lineOf,
++  read,
++  rootFromArgs,
++  sourceFiles,
++  tokens,
++} from './lib.mjs';
++
++const root = rootFromArgs();
++const MARK = /\bchecklist_removal\b/g;
++const HOME = 'packages/server/src/checklists/erase.ts';
++const ALLOWED = new Set([
++  HOME,
++  'packages/db/migrations/tenant/5002_checklists.sql',
++  'packages/db/migrations/tenant/5004_checklist_answers.sql',
++]);
++const allowed = (rel) => ALLOWED.has(rel) || isTestPath(rel) || rel.startsWith('tools/checks/');
++
++/** The offsets in `text` at which the mark is named. */
++function hits(rel, text) {
++  const parts = rel.endsWith('.sql')
++    ? [{ at: 0, text: text.replace(/--[^\n]*/g, (m) => ' '.repeat(m.length)) }]
++    : tokens(text).filter((t) => t.string);
++  return parts.flatMap((part) => [...part.text.matchAll(MARK)].map((m) => part.at + m.index));
++}
++
++const errors = [];
++const files = sourceFiles(root, {
++  extensions: [...codeExtensions, '.sql'],
++  folders: ['apps', 'packages', 'tools', 'templates'],
++});
++for (const rel of files) {
++  if (allowed(rel)) continue;
++  const text = read(root, rel);
++  for (const at of hits(rel, text)) {
++    errors.push(`${rel}:${lineOf(text, at)}: names the mark of a removal; only ${HOME} sets it`);
++  }
++}
++finish('checklist-erase-mark', errors, `${files.length} files`);
+diff --git a/tools/checks/fixtures/checklist-erase-mark/migration/expect.txt b/tools/checks/fixtures/checklist-erase-mark/migration/expect.txt
+new file mode 100644
+index 0000000000..bce90a5dff
+--- /dev/null
++++ b/tools/checks/fixtures/checklist-erase-mark/migration/expect.txt
+@@ -0,0 +1 @@
++packages/db/migrations/tenant/5990_past_the_lock.sql:2: names the mark of a removal; only packages/server/src/checklists/erase.ts sets it
+diff --git a/tools/checks/fixtures/checklist-erase-mark/migration/packages/db/migrations/tenant/5990_past_the_lock.sql b/tools/checks/fixtures/checklist-erase-mark/migration/packages/db/migrations/tenant/5990_past_the_lock.sql
+new file mode 100644
+index 0000000000..77d8d09d4d
+--- /dev/null
++++ b/tools/checks/fixtures/checklist-erase-mark/migration/packages/db/migrations/tenant/5990_past_the_lock.sql
+@@ -0,0 +1,2 @@
++-- A comment may name erp.checklist_removal.
++select set_config('erp.checklist_removal', 'on', true);
+diff --git a/tools/checks/fixtures/checklist-erase-mark/server/expect.txt b/tools/checks/fixtures/checklist-erase-mark/server/expect.txt
+new file mode 100644
+index 0000000000..33e131b972
+--- /dev/null
++++ b/tools/checks/fixtures/checklist-erase-mark/server/expect.txt
+@@ -0,0 +1 @@
++packages/server/src/checklists/finish.ts:2: names the mark of a removal; only packages/server/src/checklists/erase.ts sets it
+diff --git a/tools/checks/fixtures/checklist-erase-mark/server/packages/server/src/checklists/finish.ts b/tools/checks/fixtures/checklist-erase-mark/server/packages/server/src/checklists/finish.ts
+new file mode 100644
+index 0000000000..cf4455d0b8
+--- /dev/null
++++ b/tools/checks/fixtures/checklist-erase-mark/server/packages/server/src/checklists/finish.ts
+@@ -0,0 +1,2 @@
++// A comment may name erp.checklist_removal.
++export const past = `select set_config('erp.checklist_removal', 'on', true)`;
+diff --git a/tools/checks/index.json b/tools/checks/index.json
+index db4efda9d1..a581ae46de 100644
+--- a/tools/checks/index.json
++++ b/tools/checks/index.json
+@@ -48,5 +48,6 @@
+   "automations-registered",
+   "neutral-words",
+   "personal-tables",
++  "checklist-erase-mark",
+   "selftest"
+ ]

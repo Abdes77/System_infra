@@ -40,3 +40,7 @@ Two commands say whether the promises hold: nothing typed is lost and nothing ch
 ## Out of scope
 
 - K4 (S16b), KPIs of the other tracks of part 50.
+
+## Added on 31 December 2026
+
+- From S06's report (KPREP1): a history that locks lets the scan judge its needed photos first, else the lock is refused with `photo_not_checked`.

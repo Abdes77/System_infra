@@ -44,3 +44,7 @@ A person fills in a checklist on a phone with one hand or at a desk, section by 
 ## Out of scope
 
 - The list and looking at one (S13), settings (S14), photos through a link (TPREP4), without a connection (TPREP6).
+
+## Added on 31 December 2026
+
+- From S06's report: texts for the refusals `no_second_answer`, `not_only_yours`, `belongs_to_step` and `draft`.

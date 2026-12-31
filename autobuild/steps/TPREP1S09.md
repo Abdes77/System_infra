@@ -4,6 +4,47 @@
 
 Thirty days after the last record a checklist hung on was removed, the checklist goes with everything on it. Whoever manages the members, or a module, can erase a checklist at once, locked or not, with its earlier answers, photos and stored report, and nobody but that one file can get past the lock.
 
+## Begin here: a draft exists, nothing of it was ever run
+
+Another agent wrote this step ahead in a second work copy, by reading only, on S06 as built: `git apply --3way autobuild/failed/TPREP1S09-ahead.patch`. It is a draft, not a finished step. Read it against this brief and the design, repair it, run everything the brief names, and judge its decisions: those you keep become `Decision:` lines. S06's review may have changed the code since: the code in the tree wins.
+
+**Decided by the track session (31 December 2026), and different in the draft or in the brief:**
+
+1. **The reason of an erasure is a choice, never typed text.** The audit log can never be erased and holds ids, keys and versions only (D32, Q50.118), while design section 4 wants the reason in the audit row: a code satisfies both. `checklists.erase` takes `reason: 'person_asked' | 'by_mistake' | 'not_needed' | 'other'`; the core takes a code of its caller (lower case, `_`, at most 40 characters; a module gives its own, as `reopenStep` does in design 5.1) and refuses anything else before it writes. The four get their texts in the catalog for the assistant's card and the screen of S13. One `Decision:` line.
+2. **The job queues its 30 days only when a checklist hangs on the deleted record**, as the draft does, where the brief says always. Prove that nothing is missed by it: a checklist attached at the same moment as the deletion, and a record restored, given a checklist and deleted again.
+3. **A record with very many checklists that stay** must not run into the job's 20 seconds: a case with 500 that all stay (each hangs on a second, living record). If the draft's way does not end there, work in pages that go on by the checklist's id.
+
+Its notes, as written then ("Needs a decision" is point 1 above):
+
+> Nothing was run: no test, typecheck, lint, check or database command. Based on de138d21d5 (S06 as built).
+>
+> ### Needs a decision
+> - The reason of an erasure stands in the audit row `checklist.remove` (design part 50, section 4: "with id, reason and counts"). The brief's list for that row omits it, and `reopen` keeps its reason out of the log. Audit rows cannot be erased, so a name typed there stays. To leave it out: drop `reason` from the detail in `eraseRows` (`erase.ts`), two `reason` in `erase.test.ts`, the contract's comment and ARCHITECTURE. If it stays, S13 must say "write no name here".
+>
+> ### Decisions taken
+> - The core writes with `writeAuditEntry` and `writeEvent` of `@erp/db`; `by` is an `Actor` (its `userId` goes into `preparation_erasures.by`), `at` a Date or text. `eraseRows` is its half for ids that are held already.
+> - The thin `eraseChecklists` and the procedure are in a new file, `erasure.ts`, so that `erase.ts` stays light. `holdThoseOf` of `attach.ts` is exported for it.
+> - `checklists.erase` answers `{ id, records }`; a repeated command answers `records: 0`, because the count is stored nowhere. It writes its own audit row `checklist.erase` and event `checklist.removed` beside those of the core. A holder is not asked. A support session counts as a person.
+> - `can.erase` comes from a new optional `manages` of the reader (grant `manageMembers`).
+> - The job queues nothing for a deleted record without a checklist (the brief says it queues always): else every deletion keeps a waiting event for 30 days.
+> - `again` comes only after a removal, or to wait less than a day, so checklists that stay cannot loop. Very many that stay on one record would run into the 20 seconds and fail visibly.
+> - `finish.test.ts` now takes its row counts from the new `gone-support.ts`; no case was weakened. The readiness case is in `packages/server/test/health/queue-lag.test.ts`.
+>
+> ### Unsure
+> - `erase.ts` loads `files/take.ts`, `files/detect.ts` and `adapters/object-store.ts` (AWS SDK; reads the environment in functions only). S06 made it so; S10 loads it on the staff side.
+> - `for key share` waits only for `for update`, which the store takes; a plain update of `deleted_at` would not wait.
+> - Import order and line breaks may differ from Biome's; exact slice outcomes (`done, again, again, done`) in `gone.test.ts`.
+> - Rows in docs/DECISIONS.md are not written; the brief leaves them to the report.
+>
+> ### The builder must run
+> - `pnpm exec biome check --write` on the changed files; no en.json changed, so `pnpm i18n:test-language` is not needed.
+> - The test command of the brief, plus `packages/server/test/health/queue-lag.test.ts packages/server/test/api-keys/access.test.ts`.
+> - `node tools/checks/checklist-erase-mark.mjs`, `node tools/checks/assistant-actions.mjs`, `pnpm check:selftest`.
+> - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, then the full verify.
+>
+> ### Independent review, by name
+> - The line `packages/server/src/jobs/checklists-gone.ts` in `NEVER_REACTS`; the way past the lock (`erase.ts`, `erasure.ts`, the check); what is left after an erasure; the grant and read of `.erase`.
+
 ## Read
 
 - `autobuild/steps/TPREP1-common.md`; `docs/design/part-50.md` section 4 ("When a subject is removed", "When a person must be forgotten"), 6.6 (first row), 14 (the table, row "It runs all the same"); `autobuild/SPEC.md` Q50.111, Q50.121

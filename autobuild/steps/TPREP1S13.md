@@ -47,3 +47,5 @@ The page of a customer or a person has the tab "Checklists": what there is, how 
 ## Added on 31 December 2026
 
 - S06 keeps the reason of every reopening: `.get` answers `reopenings`. `ChecklistView` shows them (reason, who, when) below the state.
+- S09 takes the reason of *Erase …* as a choice of four codes with catalog texts, never as typed text: the screen shows a choice, no text field.
+- From S06's report: texts for the refusals `no_second_answer`, `not_only_yours`, `belongs_to_step` and `draft`, where S12b has not made them; the reason of *Open again …* takes 500 characters, that of *Set aside …* 2,000.
