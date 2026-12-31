@@ -177,7 +177,7 @@ export function printPivot(settings: PivotSettings, ctx: PrintCtx): DocNode {
     fieldHeading(ctx, model.rowField),
     ...model.columnKeys.map((k) => keyText(ctx, model.columnField, settings.columns.period, k)),
     ...(model.hasOther ? [ctx.t('reports:other')] : []),
-    ...(settings.rowTotals ? [ctx.t('reports:total')] : []),
+    ...(settings.rowTotals ? [ctx.t('reports:grandTotal')] : []),
   ];
   const footRows = model.foot ? 1 : 0;
   // A printed table holds at most `PRINT_LIMITS.tableRows` rows, its foot included.
@@ -198,7 +198,7 @@ export function printPivot(settings: PivotSettings, ctx: PrintCtx): DocNode {
   if (model.foot) {
     table.foot = [
       [
-        ctx.t('reports:total'),
+        ctx.t('reports:grandTotal'),
         ...model.foot.columns.map(text),
         ...(model.hasOther ? [text(model.foot.other)] : []),
         ...(settings.rowTotals ? [text(model.foot.total)] : []),
@@ -233,7 +233,7 @@ function pivotSheet(settings: PivotSettings, ctx: PrintCtx): XlsxSheet {
       title: keyText(ctx, model.columnField, settings.columns.period, k),
     })),
     ...(model.hasOther ? [{ title: ctx.t('reports:other') }] : []),
-    ...(settings.rowTotals ? [{ title: ctx.t('reports:total') }] : []),
+    ...(settings.rowTotals ? [{ title: ctx.t('reports:grandTotal') }] : []),
   ];
   // Every row: a sheet has room for more than a total has groups.
   const rows: XlsxCell[][] = model.rowKeys.map((r) => [
@@ -244,7 +244,7 @@ function pivotSheet(settings: PivotSettings, ctx: PrintCtx): XlsxSheet {
   ]);
   if (model.foot) {
     rows.push([
-      ctx.t('reports:total'),
+      ctx.t('reports:grandTotal'),
       ...model.foot.columns.map(cell),
       ...(model.hasOther ? [cell(model.foot.other)] : []),
       ...(settings.rowTotals ? [cell(model.foot.total)] : []),

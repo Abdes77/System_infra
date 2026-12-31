@@ -8271,7 +8271,7 @@
   },
   "reports": {
     "other": "Other",
-    "total": "Total",
+    "grandTotal": "Total",
     "notAvailable": "Not available",
     "asOf": "Figures as of {{time}}",
     "measure": {

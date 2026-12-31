@@ -20,6 +20,10 @@ const i18n = await initI18n({
   fetcher: async () => ({ ok: true, json: async () => ({}) }),
 });
 
+// The members of `print` are loaded when something first uses one (`data/print.ts`), which takes the
+// machine's time and not the test's clock: they are here before the first test begins.
+await import('../src/data/print/access.ts');
+
 /** The word of every answer, by the id it is about. */
 const wordOf = (id: string) => `Secret of ${id}`;
 type Fake = ReturnType<typeof fakePrintApi>;

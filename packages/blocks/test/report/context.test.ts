@@ -43,9 +43,9 @@ describe('the words', () => {
     const screen = reportContext(page, NO_ANSWERS);
     const paper = reportCtx();
     for (const [key, vars] of [
-      ['reports:measure.sum', { field: 'Fee & <b>tax</b> {{x}} $t(reports:total)' }],
+      ['reports:measure.sum', { field: 'Fee & <b>tax</b> {{x}} $t(reports:grandTotal)' }],
       ['reports:period.quarter', { quarter: 2, year: '2026' }],
-      ['reports:total', undefined],
+      ['reports:grandTotal', undefined],
     ] as const) {
       expect(screen.t(key, vars)).toBe(paper.t(key, vars));
     }
