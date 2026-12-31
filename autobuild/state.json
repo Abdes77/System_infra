@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T16:59:50Z",
-  "runner": "01Mqro99hSRPHaixRZornZFd",
-  "lean": true,
+  "runner": "016RdqYizru3kdeZwgj8SwFE",
+  "lean": false,
   "current": null,
   "steps": {
     "TWS11S01a": {
@@ -226,8 +226,8 @@
     "TWS11S11a",
     "TWS11S11b"
   ],
-  "watchdog": "trig_01S4T34iqwUC896pmya7MYak",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T16:59:53Z",
-  "taken_over_at": "2026-12-30T08:52:00Z",
+  "taken_over_at": "2026-12-31T13:20:23Z",
   "reason": "Usage of the week at 94 percent: rest until the chain session wakes the track, Tuesday 5 January 2027, 21:03 UTC. Next: S08"
 }
