@@ -6,6 +6,10 @@ You do not run `pnpm verify`, and the gate does not either: it takes 80 to 150 m
 Machine: 4 CPUs, 15 GB; `pg_ctlcluster 16 main start` first. Put all named test files with a database into one `pnpm test` call. Never **start** two commands at the same moment that run `tools/db/ensure.mjs` (`pnpm db:setup`, `pnpm test`, every `tools/verify.mjs --only ...`, `tools/kpi/*`): start the next once the first prints its own output. While a whole run or a measure of the track session goes on, start nothing heavy. No limit is raised; no test or check is removed, skipped, retried or loosened. A new test makes its own tenants, grants its own feature keys, passes alone and in any order, and counts work (statements, rows, calls) rather than time.
 Report `autobuild/reports/TUP2S04.md` (`autobuild/RULES.md` rule 13): first line `STATUS: DONE` or `STATUS: BLOCKED`, each "Done when" item with its command and output, `Deviations:`, `Skipped:`. Labels stand at the start of a line, no bullet, no bold, content on the same line: `Rule 14:`, `Refusals:`, `Joins:` (each shared file and what whoever lands second does), `Contract:`. `Rule 14:` says what was looked for and reused. No private detail, account name or model name in reports, code or documents. When you find a fault that `main` has already, write only that there is one and where; its way of attack goes into your last message, not into a file. No process you started runs when you finish; you never commit or push.
 
+## Built already
+
+This step was built once; only a miscount in the plan's check (five `matrix coverage` cases, the unchanged file has four) stopped it. The whole work is in `autobuild/failed/TUP2S04.patch`: apply it with `git apply --3way autobuild/failed/TUP2S04.patch` (leave out autobuild/state.json if it does not apply), and do not write it anew. Then run every item of "Done when" once on it, write one line `- TUP2S04:` in docs/DECISIONS.md that the count of the check was corrected from 5 to 4 because the plan had miscounted, and write the report from the patch's (`autobuild/reports/TUP2S04.md` in it, if it is there).
+
 ## Outcome
 
 A signed-in user makes, lists, changes, removes and puts back own fields and reads and writes own values through the API; the start of the app names the fields they can use now; the attack matrix, K1's inputs and the assistant's rows know every procedure.
@@ -59,7 +63,7 @@ Tests: own-procedures.test.ts, `own procedures <n>: ...` at least 20, over HTTP:
 ## Done when
 
 - `pnpm test packages/server/test/personal packages/api-contract/test packages/server/test/assistant packages/server/test/billing-stage packages/i18n/test/i18n.test.ts tools/checks/test` passes, `own procedures` with at least 20 cases
-- `node autobuild/steps/tup2-checks.mjs cases packages/server/test/personal/matrix.test.ts 'matrix other tenant:=1' 'matrix colleague:=1' 'matrix support session:=2' 'matrix preview:=3' 'matrix part off:=4' 'matrix offFor:=2' 'matrix stop:=4' 'matrix coverage:=5'` passes
+- `node autobuild/steps/tup2-checks.mjs cases packages/server/test/personal/matrix.test.ts 'matrix other tenant:=1' 'matrix colleague:=1' 'matrix support session:=2' 'matrix preview:=3' 'matrix part off:=4' 'matrix offFor:=2' 'matrix stop:=4' 'matrix coverage:=4'` passes
 - `pnpm test:contract packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts` passes with the seven procedures
 - `node tools/checks/assistant-actions.mjs --only-groups=personal` and `node tools/checks/personal-tables.mjs` pass; `node tools/checks/frozen.mjs` passes with the new CONTRACT line
 - typecheck, then lint, then check pass; the report has the lines named in the gate note

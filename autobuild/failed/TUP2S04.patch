@@ -1,0 +1,2538 @@
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index bbf0a03d0b..845099025a 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -3162,6 +3162,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `notifications` (feature `notifications.inbox`, grant `customize`) | `defaultsGet`, `defaultsSet` (the workspace defaults per kind, the kind's own default where none is set; `locked` makes them apply to everyone) |
+ | `push` (feature `notifications.push`) | `subscribe`, `unsubscribe` (the caller's own devices only; an endpoint is stored only on a host of `PUSH_HOSTS` whose addresses are public, else `VALIDATION` code `push_host`, and only with the VAPID variables set, else `push_off`; an endpoint another member registered moves to the caller; a support session is refused with `FORBIDDEN`) |
+ | `comments` (feature `records.comments`) | `list`, `create`, `edit`, `remove` (only when the record store's `get` answers the record for the caller, else `NOT_FOUND`; `edit` by the author, `remove` by the author or grant `customize`; a support session writes nothing) |
++| `personal` (feature `personal.fields`; every member, for themselves alone) | `fields.list`, `fields.create`, `fields.update`, `fields.remove`, `fields.restore`, `values.get`, `values.set` (own fields and own values, "The personal layer"; no input names a user, and a field of somebody else answers as one that never was: `NOT_FOUND`, in `values.set` `VALIDATION` `unknown_field` at `values`; a record out of reach is left out of `values.get` and `NOT_FOUND` in `values.set`; `list` answers a field whose type is gone or not readable now with `usable: false` and the bare type id; a support session reads and changes nothing) |
+ | `billing` (lock-exempt) | `status`, `portal`, `checkout` |
+ | `billing` (lock-exempt, feature `billing.self_service`) | `plans`, `preview`, `change` |
+ | `changes` (feature `changes.feed`, no grant) | `since` (track T06A, docs/design/part-06.md 2.2, 2.5, 4.1: `{ cursor }`, at most 120 characters; answers `cursor`, `reset`, `all`, `types` (per record type the caller may read, the changed ids `getMany` of the caller's own store returned, at most 200, with `partial`), `subjects`, `permissionsVersion`, `configVersion` and `pollSeconds`; `packages/server/src/feed/`) |
+@@ -16514,10 +16515,10 @@ changed: `docs/HOWTO.md`, "Move the posting wire of Meta to a new API version".
+ ## The personal layer (track TUP5; docs/design/part-47.md)
+ 
+ The base on which a member of a workspace may make their own version of their role's app: an order and hidden
+-entries, own fields, own pages, and showing an own page to colleagues. TUP1 to TUP4 build those four parts. In this
+-track they are empty (`packages/server/src/personal/parts/`), and **people using the app see nothing yet**: the
+-features `personal.layout`, `personal.fields`, `personal.pages` and `personal.share` start off, and no role's app
+-changes. How a track adds its part: `docs/HOWTO.md`, "Add a part of the personal layer".
++entries, own fields, own pages, and showing an own page to colleagues. TUP1 to TUP4 build those four parts
++(`packages/server/src/personal/parts/`). TUP5 left them empty; own fields have their procedures since TUP2. **People
++using the app see nothing yet**: the features `personal.layout`, `personal.fields`, `personal.pages` and
++`personal.share` start off, and no role's app changes. How a track adds its part: `docs/HOWTO.md`, "Add a part of the personal layer".
+ 
+ ### Whose rows
+ 
+@@ -16532,7 +16533,7 @@ The database separates tenants, not the users of one tenant. Between two colleag
+ 
+ | Maker | Why it exists | Importer |
+ | --- | --- | --- |
+-| `personalCaller` | a request: the signed-in user | each `personal.` procedure (none yet) |
++| `personalCaller` | a request: the signed-in user | each `personal.` procedure |
+ | `personalReader` | the answer of `config.resolved` | `load.ts` |
+ | `sweepUser` | the daily sweep goes through a tenant's users | `sweep.ts` |
+ | `forgetUser` | a person who left or is erased | `forget.ts` |
+@@ -16575,6 +16576,14 @@ are on (`fields`, `pages`, then `layout`, which is given what the two answered).
+ `keepVisible` that stand in this user's app. `loadOwn` answers the user's own field and page ids exactly as the
+ part `layout` gets them, for TUP1's change procedure.
+ 
++The part `fields` (TUP2, `packages/server/src/personal/parts/fields.ts`) answers the user's own fields in use, without a
++value, of the types they can read now: one statement, and none for the question which types those are
++(`readableTypes` asks `allows` of the request's record store). An own option is `{ id, label }` with one text as its
++label, as the field's own label is. The procedures are `packages/server/src/procedures/personal/fields.ts`; those of
++values go through `createPersonalValues` (`docs/contracts/records.md` §6.18). `values.set` asks twice whether the record
++is in reach, and for the second time, behind the commit, loads the caller's access anew with caches of that question
++alone: the caches of the process keep roles and attributes for up to 30 seconds.
++
+ `personal` is absent when none of the four features is on, for a preview, for whoever is no member, for a member in
+ `offFor`, when nothing is on, and when loading fails (logged as `personal.load_failed` or `personal.reader_failed`;
+ the app opens). A member without a row gets `can` and `keep`, and nothing in the other three. The KUP4 reading of 30 December 2026: a warm call
+diff --git a/docs/HOWTO.md b/docs/HOWTO.md
+index 2e63a577d2..72b505d1e3 100644
+--- a/docs/HOWTO.md
++++ b/docs/HOWTO.md
+@@ -2173,7 +2173,8 @@ Every procedure of `packages/api-contract` has one row that says how the assista
+    `write` is a closed list, because such a row can be saved without a question: `records.create`,
+    `records.update`, `print.render`, `print.outputAttach`, `reports.export`,
+    `notifications.archive`, `notifications.markRead`, `notifications.prefsSet`,
+-   `inbox.leads.markRead`. A new one is added to `WRITE_ROWS` of
++   `inbox.leads.markRead`, `personal.fields.create`, `personal.fields.update`,
++   `personal.fields.restore`, `personal.values.set`. A new one is added to `WRITE_ROWS` of
+    `tools/checks/assistant-actions.mjs` and here, with an independent review. A procedure that
+    spends money, has a grant and changes something, or whose last name part starts with `remove`,
+    `delete`, `send`, `publish`, `rollback`, `invite`, `pay` or `post` is `always` or `never`.
+diff --git a/docs/contracts/records.md b/docs/contracts/records.md
+index d29433e957..ff1e6dc5ec 100644
+--- a/docs/contracts/records.md
++++ b/docs/contracts/records.md
+@@ -220,6 +220,7 @@ In a transaction of a tenant in the `split` layout, a `longText` field of a `jso
+   - It is repeat-safe with `commandId` (§6.14; the action is `record.owner`, the object the record). A repeat writes nothing and gives the record as `get` finds it for the caller now, `NotFoundError` when it is gone or the giver may no longer read it. It is answered before its other input is looked at, so a repeat with another `ownerId` is no error: the answer holds the first new owner (when that was the giver, whoever they gave it to since), not the one just sent, and the caller compares `ownerId` in the answer with the one it wanted.
+   - Every rule that asks for the owner follows the new one, for everybody and not only for the new owner. The new owner gets what their role gives on records they own. A third person gets, or loses, what their role gives on the records of that owner (`user.colleagues`, permissions.md §1.5). The giver loses what is for the owner, keeps what is for the maker (`createdBy` never changes), and gets what their role gives on records somebody else owns (`ne` or `not` on `ownerId`); a rule that is to keep people from their own work therefore asks for `createdBy`. None of them can hand the record on unless they made it and own it.
+   - A rule with `via` (permissions.md §3.2, §4.3), for reading and for writing, follows the new owner in the same way: a hand-over can open to these persons, and close to the giver, other records that point at this one, also records that third persons made and own.
++- **6.18** Own values of a member (design part 47, sections 4 and 9). A member of a workspace can have fields of their own on a record type and write values in them. Neither is record data: the fields stand in `tenant.personal_fields` and the values in `tenant.personal_values`, beside the record tables, and are never in a row, its `data`, its history, its index or a total. `createPersonalValues` of `@erp/records` alone reads and writes the values, always for one member: `get` first asks `getMany` (permissions.md §5.1) of that member's store which of the records they may read now, and answers the member's own values on those and nothing for any other id; `set` asks the same before it writes and again behind its commit, then with the member's access loaded anew where the caller hands that in. Nobody but their owner is answered a value, whatever a policy allows. The id of an own field is unknown to every method of 6.1 to 6.17, for its owner too: it names no field of a type, and `validateValues` goes on refusing it as `unknown_field`.
+ 
+ ## 7. Test helpers (`@erp/records/testing`)
+ 
+diff --git a/packages/api-contract/src/contract/index.ts b/packages/api-contract/src/contract/index.ts
+index 2940a9c267..a159dbb454 100644
+--- a/packages/api-contract/src/contract/index.ts
++++ b/packages/api-contract/src/contract/index.ts
+@@ -37,6 +37,7 @@ import { offline } from './offline.ts';
+ import { org } from './org.ts';
+ import { payments } from './payments.ts';
+ import { people } from './people.ts';
++import { ownFieldProcedures, ownValueProcedures } from './personal/fields.ts';
+ import { portalDomains } from './portal-domains.ts';
+ import { portalLinks } from './portal-links.ts';
+ import { portalSettings, portalUsers } from './portal-users.ts';
+@@ -80,6 +81,7 @@ export const contract = {
+   screens: { ...screens, ...sharedScreens },
+   domains,
+   people,
++  personal: { fields: ownFieldProcedures, values: ownValueProcedures },
+   notifications,
+   push,
+   comments,
+diff --git a/packages/api-contract/src/contract/personal/fields.ts b/packages/api-contract/src/contract/personal/fields.ts
+new file mode 100644
+index 0000000000..b439d7ac68
+--- /dev/null
++++ b/packages/api-contract/src/contract/personal/fields.ts
+@@ -0,0 +1,109 @@
++// `personal.fields` and `personal.values`: the fields one member adds for themselves and what they
++// write in them (autobuild/SPEC.md Q47.204; docs/design/part-47.md section 4). Everything here is the
++// signed-in member's own: no input names a user, and an id of a colleague's field, of another
++// workspace's and one that nobody has are answered in the same way. The rules of a label, an option
++// and a value are the server's (`personalLabel`, `normalizePersonalValue` of `@erp/records/model`).
++// Never `publicApi`: an API key is no member and has nothing of its own.
++import { PERSONAL_FIELD_TYPES } from '@erp/records/model';
++import { z } from 'zod';
++import { procedure } from '../../meta.ts';
++import { personalOptionSchema } from '../../schemas/personal.ts';
++import { valuesPatchSchema, valuesSchema } from '../../schemas/records.ts';
++
++const meta = { feature: 'personal.fields', scope: 'tenant' } as const;
++
++/** One own field as its owner is answered it. */
++export const ownFieldSchema = z.object({
++  id: z.string(),
++  typeId: z.string(),
++  /** The owner's own words, in no language. */
++  label: z.string(),
++  type: z.enum(PERSONAL_FIELD_TYPES),
++  options: z.array(personalOptionSchema),
++  /** The place among the owner's fields of the type, from 0. */
++  position: z.number(),
++  /**
++   * Whether the owner can read the type now. False for a type that is gone or was taken from them:
++   * nothing more is said of it, the field counts for the limits and can be removed.
++   */
++  usable: z.boolean(),
++  /** When it was taken away (UTC); null for a field in use. */
++  removedAt: z.string().nullable(),
++});
++export type OwnFieldOutput = z.output<typeof ownFieldSchema>;
++
++const oneField = z.object({ field: ownFieldSchema });
++const done = z.object({ ok: z.literal(true) });
++const byId = z.object({ id: z.string() });
++
++export const ownFieldProcedures = {
++  /**
++   * The caller's fields in use, of one type or of all, by type and place; with `removed` those taken
++   * away instead, which can be taken back for 30 days.
++   */
++  list: procedure({ ...meta, effect: 'read' })
++    .input(z.object({ typeId: z.string().optional(), removed: z.boolean().optional() }))
++    .output(z.object({ fields: z.array(ownFieldSchema) })),
++
++  /**
++   * Adds a field to a type the caller can read, the last of the type. A `commandId` seen before from
++   * the caller answers the field it made and writes nothing.
++   */
++  create: procedure({ ...meta, effect: 'change' })
++    .input(
++      z.object({
++        typeId: z.string(),
++        label: z.string(),
++        type: z.enum(PERSONAL_FIELD_TYPES),
++        /** For `choice` and `multiChoice` only, and needed there. */
++        options: z.array(z.object({ label: z.string() })).optional(),
++        commandId: z.string().uuid(),
++      }),
++    )
++    .output(oneField),
++
++  /**
++   * Changes the label, the options or the place of a field in use; its type never changes. `options`
++   * is the whole list: an option keeps its id, one without an id is new, and one that is left out is
++   * taken away, so the values that name it are no longer shown.
++   */
++  update: procedure({ ...meta, effect: 'change' })
++    .input(
++      z.object({
++        id: z.string(),
++        label: z.string().optional(),
++        options: z.array(z.object({ id: z.string().optional(), label: z.string() })).optional(),
++        /** 0 is the first of the type; a place past the end is the last. */
++        position: z.number().optional(),
++      }),
++    )
++    .output(oneField),
++
++  /** Takes a field away; it and its values are kept, unshown, for 30 days. */
++  remove: procedure({ ...meta, effect: 'change' })
++    .input(byId)
++    .output(done),
++
++  /** Takes a field back that was removed less than 30 days ago, as the last of its type. */
++  restore: procedure({ ...meta, effect: 'change' })
++    .input(byId)
++    .output(oneField),
++};
++
++export const ownValueProcedures = {
++  /**
++   * The caller's own values on at most 200 records of a type, by record and by field. Only records
++   * that have one are named: one without, one out of reach and one that never was look the same.
++   */
++  get: procedure({ ...meta, effect: 'read' })
++    .input(z.object({ typeId: z.string(), recordIds: z.array(z.string()) }))
++    .output(z.object({ values: z.record(z.string(), valuesSchema) })),
++
++  /**
++   * Writes 1 to 100 own values on a record the caller can read, by the id of the field; null removes
++   * one, and those not named stay. `NOT_FOUND` for every record out of reach.
++   */
++  set: procedure({ ...meta, effect: 'change' })
++    .input(z.object({ typeId: z.string(), recordId: z.string(), values: valuesPatchSchema }))
++    .output(done),
++};
+diff --git a/packages/api-contract/src/index.ts b/packages/api-contract/src/index.ts
+index 39fa47234f..584b88ea2d 100644
+--- a/packages/api-contract/src/index.ts
++++ b/packages/api-contract/src/index.ts
+@@ -53,6 +53,7 @@ export {
+ export { contract, type TenantContract } from './contract/index.ts';
+ export { INTAKE_PLAN_OBJECTS_MAX, type IntakePlanIssue } from './contract/intake/plan.ts';
+ export { type MeShell, shellSchema } from './contract/me.ts';
++export { type OwnFieldOutput, ownFieldSchema } from './contract/personal/fields.ts';
+ export {
+   PORTAL_USER_NAME_MAX,
+   PORTAL_USER_STATUSES,
+@@ -103,7 +104,7 @@ export {
+ } from './public.ts';
+ export { QUOTA_KEYS, QUOTA_SITES, type QuotaKey } from './quota.ts';
+ export * as schemas from './schemas/index.ts';
+-export { type PersonalAnswer, personalSchema } from './schemas/personal.ts';
++export { type PersonalAnswer, personalOptionSchema, personalSchema } from './schemas/personal.ts';
+ export {
+   SCREEN_LIMITS,
+   type ScreenDoc,
+diff --git a/packages/api-contract/src/schemas/personal.ts b/packages/api-contract/src/schemas/personal.ts
+index 6c54cb7cc5..e486323f26 100644
+--- a/packages/api-contract/src/schemas/personal.ts
++++ b/packages/api-contract/src/schemas/personal.ts
+@@ -4,12 +4,14 @@
+ // ids may be named is judged by the server. The user's own names are the text they typed, in no
+ // language.
+ import { z } from 'zod';
+-import { fieldOptionSchema } from './config.ts';
+ import { fieldTypeKeySchema } from './records.ts';
+ 
+ /** The order and what is left out of one list of the app (a menu, the children of a block). */
+ const personalListSchema = z.object({ order: z.array(z.string()), hidden: z.array(z.string()) });
+ 
++/** An option of an own field: its label is one text, the owner's words, as the field's label is. */
++export const personalOptionSchema = z.object({ id: z.string(), label: z.string() });
++
+ export const personalSchema = z.object({
+   /** What the features, the workspace's settings and the stop for all let this user do. */
+   can: z.object({
+@@ -28,7 +30,7 @@ export const personalSchema = z.object({
+       typeId: z.string(),
+       label: z.string(),
+       type: fieldTypeKeySchema,
+-      options: z.array(fieldOptionSchema),
++      options: z.array(personalOptionSchema),
+       position: z.number(),
+     }),
+   ),
+diff --git a/packages/api-contract/test/personal-schema.test.ts b/packages/api-contract/test/personal-schema.test.ts
+index ddc5326951..de291f25a1 100644
+--- a/packages/api-contract/test/personal-schema.test.ts
++++ b/packages/api-contract/test/personal-schema.test.ts
+@@ -15,7 +15,7 @@ const whole: PersonalAnswer = {
+   fields: [
+     {
+       ...{ id: `${ID}6`, typeId: `${ID}7`, label: 'My mark', type: 'choice', position: 2 },
+-      options: [{ id: `${ID}8`, label: { en: 'Later' } }],
++      options: [{ id: `${ID}8`, label: 'Later' }],
+     },
+   ],
+   pages: [{ id: `${ID}9`, title: 'My week', position: 1 }],
+@@ -43,6 +43,9 @@ describe('the schema of personal', () => {
+       mark: { can: { ...whole.can, layout: 'yes' } },
+       type: { fields: [{ ...field, type: 'colour' }] },
+       options: { fields: [{ ...field, options: ['Later'] }] },
++      'a language map as the label of an option': {
++        fields: [{ ...field, options: [{ id: `${ID}8`, label: { en: 'Later' } }] }],
++      },
+       layout: { layouts: { navigation: { root: { order: [] } } } },
+       keep: { keep: [1] },
+     })) {
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 0f1234be21..f98e82e957 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -8615,6 +8615,18 @@
+           "get": "⟦Šĥöŵ ţĥé šţáţé öƒ ţĥé Šţŕíþé áççöüñţ⟧",
+           "disconnect": "⟦Ðíšçöññéçţ ţĥé Šţŕíþé áççöüñţ⟧"
+         }
++      },
++      "personal": {
++        "fields": {
++          "list": "⟦Ļíšţ ýöüŕ öŵñ ƒíéļðš⟧",
++          "create": "⟦Åðð áñ öŵñ ƒíéļð⟧",
++          "update": "⟦Çĥáñĝé áñ öŵñ ƒíéļð⟧",
++          "remove": "⟦Ŕéɱöṽé áñ öŵñ ƒíéļð⟧",
++          "restore": "⟦Þüţ ƀáçķ áñ öŵñ ƒíéļð⟧"
++        },
++        "values": {
++          "set": "⟦Ŵŕíţé íñ ýöüŕ öŵñ ƒíéļðš⟧"
++        }
+       }
+     },
+     "card": {
+@@ -8888,7 +8900,12 @@
+       "screen": "⟦Šçŕééñ⟧",
+       "to": "⟦Šĥáŕéð ƀý⟧",
+       "emails": "⟦Éɱáíļ áððŕéššéš⟧",
+-      "createdAt": "⟦Çŕéáţéð⟧"
++      "createdAt": "⟦Çŕéáţéð⟧",
++      "ownField": "⟦Öŵñ ƒíéļð⟧",
++      "label": "⟦Ñáɱé⟧",
++      "fieldType": "⟦Ķíñð öƒ ƒíéļð⟧",
++      "options": "⟦Çĥöíçéš⟧",
++      "option": "⟦Çĥöíçé⟧"
+     },
+     "statement": {
+       "create": "⟦Ţö ƀé çŕéáţéð: {{what}}.⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 124a605160..d0b04cd5c3 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -8615,6 +8615,18 @@
+           "get": "Show the state of the Stripe account",
+           "disconnect": "Disconnect the Stripe account"
+         }
++      },
++      "personal": {
++        "fields": {
++          "list": "List your own fields",
++          "create": "Add an own field",
++          "update": "Change an own field",
++          "remove": "Remove an own field",
++          "restore": "Put back an own field"
++        },
++        "values": {
++          "set": "Write in your own fields"
++        }
+       }
+     },
+     "card": {
+@@ -8888,7 +8900,12 @@
+       "screen": "Screen",
+       "to": "Shared by",
+       "emails": "Email addresses",
+-      "createdAt": "Created"
++      "createdAt": "Created",
++      "ownField": "Own field",
++      "label": "Name",
++      "fieldType": "Kind of field",
++      "options": "Choices",
++      "option": "Choice"
+     },
+     "statement": {
+       "create": "To be created: {{what}}.",
+diff --git a/packages/records/src/personal/values.ts b/packages/records/src/personal/values.ts
+index 75d7711a11..e9ee89d1c9 100644
+--- a/packages/records/src/personal/values.ts
++++ b/packages/records/src/personal/values.ts
+@@ -49,6 +49,12 @@ export interface PersonalValuesDeps {
+   db: TenantDb;
+   /** The store of the caller: what it answers is what `who` can read now. */
+   store: Pick<RecordStore, 'getMany'>;
++  /**
++   * The store with the access of the caller loaded anew, for the second question of `set` alone:
++   * `store` keeps the rights of when it was made, so a role taken away since would be missed.
++   * `store` is asked again when absent. What it throws is thrown on, never taken for an answer.
++   */
++  storeNow?: () => Promise<Pick<RecordStore, 'getMany'>>;
+   who: PersonalUser;
+   actor: Actor;
+   limits: PersonalValueLimits;
+@@ -297,19 +303,23 @@ const isSame = (a: Kept | null, b: Kept): boolean =>
+   a !== null && a.at === b.at && JSON.stringify(a.data) === JSON.stringify(b.data);
+ 
+ export function createPersonalValues(deps: PersonalValuesDeps): PersonalValues {
+-  const { db, store, who, actor, limits, now } = deps;
++  const { db, store, storeNow, who, actor, limits, now } = deps;
+ 
+   /** The ids of the records the caller can read now; none for a type there is not. */
+-  async function reachable(typeId: string, recordIds: readonly string[]): Promise<string[]> {
++  async function reachable(
++    typeId: string,
++    recordIds: readonly string[],
++    asked: Pick<RecordStore, 'getMany'> = store,
++  ): Promise<string[]> {
+     try {
+-      return (await store.getMany(typeId, [...recordIds])).map((record) => record.id);
++      return (await asked.getMany(typeId, [...recordIds])).map((record) => record.id);
+     } catch (error) {
+       if (error instanceof NotFoundError) return [];
+       throw error;
+     }
+   }
+-  const inReach = async (typeId: string, recordId: string) =>
+-    (await reachable(typeId, [recordId])).length > 0;
++  const inReach = async (typeId: string, recordId: string, asked = store) =>
++    (await reachable(typeId, [recordId], asked)).length > 0;
+ 
+   /** The change of `set`: the row as it was, and as it is now. */
+   async function write(
+@@ -407,8 +417,9 @@ export function createPersonalValues(deps: PersonalValuesDeps): PersonalValues {
+         write(tx, typeId, recordId, given),
+       );
+       // A role can be taken away between the first question and the write. An error of this second
+-      // one never means "out of reach": it is thrown on and the value stays.
+-      if (await inReach(typeId, recordId)) return;
++      // one, also of loading the access for it, never means "out of reach": it is thrown on and the
++      // value stays.
++      if (await inReach(typeId, recordId, await storeNow?.())) return;
+       await takeBack(typeId, recordId, written);
+       throw new NotFoundError();
+     },
+diff --git a/packages/server/src/assistant/card.ts b/packages/server/src/assistant/card.ts
+index 80d417870b..cee20b1eb6 100644
+--- a/packages/server/src/assistant/card.ts
++++ b/packages/server/src/assistant/card.ts
+@@ -40,6 +40,8 @@ export const IDS_SHOWN: Readonly<Record<string, string>> = {
+   'emailSenders.create.id': 'the id the new sender address will have; no sender has it yet',
+   'screens.share.screen.root.id':
+     'the id of a block of the screen: it names nothing, the screen is kept with new ones, and the row leaves it out',
++  'personal.fields.update.options[].id':
++    'the id of a choice the field has: its row says what the choice is called, now and then, and leaves the id out',
+   'builder.draftApply.ops':
+     'inside the body of an object only: the id of a part (a block, a step, an option, a rule) that this same body brings with it',
+ };
+diff --git a/packages/server/src/assistant/locales/en.json b/packages/server/src/assistant/locales/en.json
+index d40127e233..f7d85a474b 100644
+--- a/packages/server/src/assistant/locales/en.json
++++ b/packages/server/src/assistant/locales/en.json
+@@ -379,6 +379,18 @@
+           "get": "Show the state of the Stripe account",
+           "disconnect": "Disconnect the Stripe account"
+         }
++      },
++      "personal": {
++        "fields": {
++          "list": "List your own fields",
++          "create": "Add an own field",
++          "update": "Change an own field",
++          "remove": "Remove an own field",
++          "restore": "Put back an own field"
++        },
++        "values": {
++          "set": "Write in your own fields"
++        }
+       }
+     },
+     "card": {
+@@ -652,7 +664,12 @@
+       "screen": "Screen",
+       "to": "Shared by",
+       "emails": "Email addresses",
+-      "createdAt": "Created"
++      "createdAt": "Created",
++      "ownField": "Own field",
++      "label": "Name",
++      "fieldType": "Kind of field",
++      "options": "Choices",
++      "option": "Choice"
+     },
+     "statement": {
+       "create": "To be created: {{what}}.",
+diff --git a/packages/server/src/assistant/names.ts b/packages/server/src/assistant/names.ts
+index 559ded3233..866d395765 100644
+--- a/packages/server/src/assistant/names.ts
++++ b/packages/server/src/assistant/names.ts
+@@ -29,7 +29,14 @@ import { readDelivery } from '../webhooks/store.ts';
+ import { webhookText } from '../webhooks/text.ts';
+ import { listHooks } from '../workflows/hooks.ts';
+ import { textIn } from '../workflows/render.ts';
+-import type { CardRow, CardTools, CardType, CardValue, IdKind } from './rules/index.ts';
++import type {
++  CardOwnField,
++  CardRow,
++  CardTools,
++  CardType,
++  CardValue,
++  IdKind,
++} from './rules/index.ts';
+ import { callAsUser, contractProcedures, GateRefusedError } from './run.ts';
+ import { screenRows } from './screen-rows.ts';
+ import { type SettingNow, settingRows } from './setting-rows.ts';
+@@ -174,6 +181,27 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
+     return null;
+   };
+ 
++  // ---------- the caller's own fields ----------
++
++  type OwnListed = {
++    id: string;
++    typeId: string;
++    label: string;
++    type: string;
++    options: { id: string; label: string }[];
++    usable: boolean;
++  };
++  const ownFields = async (given: { removed?: true }) =>
++    (await call<{ fields: OwnListed[] }>('personal.fields.list', given)).fields;
++  async function ownField(id: unknown): Promise<CardOwnField> {
++    const found = byId(await ownFields({}), String(id).toLowerCase()) ?? hide();
++    const { label, options } = found;
++    return {
++      ...{ id: found.id, typeId: found.typeId, type: found.type, name: { en: label } },
++      options: options.map((option) => ({ id: option.id, label: { en: option.label } })),
++    };
++  }
++
+   // ---------- the objects of the draft ----------
+ 
+   /** The objects by id: of the layers, as published, in the draft, and those this input adds. */
+@@ -477,6 +505,13 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
+     },
+     // Its own rows name it (`screenRows`); an id that comes here is one they left out.
+     block: async () => null,
++    ownField: async (id) => {
++      const inUse = byId(await ownFields({}), id);
++      const found = inUse ?? byId(await ownFields({ removed: true }), id);
++      if (!found) return null;
++      const on = found.usable ? [row('type', text(type(found.typeId).name))] : [];
++      return nameOf(found.label, on);
++    },
+     filter: async (id, beside) => {
+       const field = fieldOf(String(beside.typeId), id);
+       if (field) return field;
+@@ -506,6 +541,7 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
+     lang,
+     named,
+     type,
++    ownField,
+     values,
+     text,
+     own,
+diff --git a/packages/server/src/assistant/rules/index.ts b/packages/server/src/assistant/rules/index.ts
+index b43a57fbaa..08832c2de0 100644
+--- a/packages/server/src/assistant/rules/index.ts
++++ b/packages/server/src/assistant/rules/index.ts
+@@ -40,6 +40,7 @@ import './offline.ts';
+ import './org.ts';
+ import './payments.ts';
+ import './people.ts';
++import './personal.ts';
+ import './portalDomains.ts';
+ import './portalLinks.ts';
+ import './portalSettings.ts';
+@@ -67,6 +68,7 @@ export type {
+   ActionClass,
+   ActionRule,
+   CardOf,
++  CardOwnField,
+   CardRow,
+   CardTools,
+   CardType,
+diff --git a/packages/server/src/assistant/rules/personal.ts b/packages/server/src/assistant/rules/personal.ts
+new file mode 100644
+index 0000000000..b110377e79
+--- /dev/null
++++ b/packages/server/src/assistant/rules/personal.ts
+@@ -0,0 +1,164 @@
++// The rows of `personal` (packages/api-contract/src/contract/personal). All of it is the user's own
++// and seen by nobody else. No row has `covers`, so none is saved without a question.
++import { shownValue } from './records.ts';
++import { defineRules } from './registry.ts';
++import type { CardOf, CardRow, CardTools } from './types.ts';
++
++type Members = Record<string, unknown>;
++
++const isMembers = (value: unknown): value is Members =>
++  typeof value === 'object' && value !== null && !Array.isArray(value);
++const textOf = (value: unknown, tools: CardTools): string =>
++  typeof value === 'string' ? value : tools.hide();
++
++const row = (key: string, value: CardRow['value'], old?: CardRow['old']): CardRow => ({
++  labelKey: `assistant:card.${key}`,
++  value,
++  ...(old === undefined ? {} : { old }),
++});
++
++/** The choices sent, each with what it is called; the card ends for anything else. */
++const choicesOf = (options: unknown, tools: CardTools): { id: unknown; label: string }[] =>
++  Array.isArray(options)
++    ? options.map((option) =>
++        isMembers(option) ? { id: option.id, label: textOf(option.label, tools) } : tools.hide(),
++      )
++    : tools.hide();
++
++/** A new own field: "Type" is the record type, so what kind of field it is has a word of its own. */
++const newFieldCard: CardOf = async (_ctx, input, tools) => {
++  const { typeId, label, type, options } = input as Members;
++  const rows = [
++    row('type', tools.text(tools.type(typeId).name)),
++    row('label', textOf(label, tools)),
++    row('fieldType', textOf(type, tools)),
++  ];
++  if (options !== undefined) {
++    rows.push(
++      row(
++        'options',
++        choicesOf(options, tools).map((choice) => choice.label),
++      ),
++    );
++  }
++  return { rows, used: ['typeId', 'label', 'type', 'options'] };
++};
++
++/**
++ * A change of an own field: what it is called now, then what is changed beside what it is now. The
++ * list of choices is the whole one, so the old list beside it shows which are taken away; a choice
++ * that gets another name has a row of its own, since what was written under it changes with it.
++ */
++const fieldCard: CardOf = async (_ctx, input, tools) => {
++  const { id, label, options } = input as Members;
++  const field = await tools.ownField(id);
++  const now = tools.text(field.name);
++  const rows = [row('ownField', now)];
++  if (label !== undefined) rows.push(row('label', textOf(label, tools), now));
++  if (options !== undefined) {
++    const choices = choicesOf(options, tools);
++    rows.push(
++      row(
++        'options',
++        choices.map((choice) => choice.label),
++        field.options.map((option) => tools.text(option.label)),
++      ),
++    );
++    for (const choice of choices) {
++      if (choice.id === undefined) continue;
++      const held = field.options.find((option) => option.id === choice.id) ?? tools.hide();
++      const before = tools.text(held.label);
++      if (choice.label !== before) rows.push(row('option', choice.label, before));
++    }
++  }
++  return { rows, used: ['id', 'label', 'options'] };
++};
++
++/**
++ * What is written in own fields of a record: the record, and each field by its name with the new
++ * value. The value that is there now is not shown and not read: the assistant reads no own value.
++ */
++const valuesCard: CardOf = async (_ctx, input, tools) => {
++  const { typeId, recordId, values } = input as Members;
++  const type = tools.type(typeId);
++  const rows = [
++    row('type', tools.text(type.name)),
++    row('record', await tools.name('record', recordId, { typeId: type.id })),
++  ];
++  if (!isMembers(values)) return 'hidden';
++  for (const [id, value] of Object.entries(values)) {
++    const field = await tools.ownField(id);
++    if (field.typeId !== type.id) return 'hidden';
++    rows.push({
++      label: field.name,
++      type: field.type,
++      value: await shownValue(field, value, tools, {}),
++    });
++  }
++  return { rows, used: ['typeId', 'recordId', 'values'] };
++};
++
++defineRules('personal', {
++  // The labels are the user's own words, which can name a record.
++  'fields.list': {
++    class: 'read',
++    about:
++      'Lists the fields the user added for themselves, by record type. Nobody else sees them. Their values are not read.',
++    words: ['own fields', 'my fields', 'private', 'personal'],
++    grounds: 'overflow',
++  },
++  // Seen in the list of own fields and on each record of the type; changed back with `fields.remove`.
++  'fields.create': {
++    class: 'write',
++    about:
++      'Adds a field to a record type for the user alone, such as a private note. Nobody else sees it.',
++    words: ['own field', 'my field', 'private', 'note', 'personal', 'add'],
++    repeat: 'command',
++    ids: { typeId: 'type' },
++    card: newFieldCard,
++  },
++  // Seen in the list of own fields; a name, a place and a new choice are changed back with a second
++  // change. A choice that was left out comes back as a new one: what was written under it stays
++  // unshown, so the card names the choices before and after. `once`: a second call would make the
++  // new choices again, with other ids.
++  'fields.update': {
++    class: 'write',
++    about:
++      "Changes the name, choices or place of one of the user's own fields. Choices left out are taken away.",
++    words: ['own field', 'my field', 'rename', 'choices', 'options', 'order', 'personal'],
++    repeat: 'once',
++    ids: { id: 'ownField' },
++    card: fieldCard,
++  },
++  'fields.remove': {
++    class: 'always',
++    about:
++      "Removes one of the user's own fields with what they wrote in it. It can be put back for 30 days.",
++    words: ['own field', 'my field', 'delete', 'personal'],
++    repeat: 'safe',
++    ids: { id: 'ownField' },
++  },
++  // Seen in the list of own fields; changed back with `fields.remove`, which loses nothing.
++  'fields.restore': {
++    class: 'write',
++    about: "Puts back one of the user's own fields that was removed less than 30 days ago.",
++    words: ['own field', 'my field', 'undo', 'undelete', 'bring back', 'personal'],
++    repeat: 'safe',
++    ids: { id: 'ownField' },
++  },
++  'values.get': {
++    class: 'never',
++    why: 'What a person writes in their own fields is for them alone; the assistant does not read it.',
++  },
++  // Seen on the record, by the user alone; changed back by writing again. What stood there is not
++  // kept, and the card cannot show it, as the assistant does not read own values.
++  'values.set': {
++    class: 'write',
++    about:
++      "Writes in the user's own fields on one record, over what is there; null empties a field. Nobody else sees it.",
++    words: ['own field', 'my note', 'private', 'fill in', 'personal'],
++    repeat: 'safe',
++    ids: { typeId: 'type', recordId: 'record' },
++    card: valuesCard,
++  },
++});
+diff --git a/packages/server/src/assistant/rules/records.ts b/packages/server/src/assistant/rules/records.ts
+index 4c89151fc2..69e09b6c7c 100644
+--- a/packages/server/src/assistant/rules/records.ts
++++ b/packages/server/src/assistant/rules/records.ts
+@@ -10,7 +10,7 @@ type Field = CardType['fields'][number];
+ type Members = Record<string, unknown>;
+ 
+ /** The value of a field as people read it: whatever stands for something else by its name. */
+-async function shownValue(
++export async function shownValue(
+   field: Field,
+   value: unknown,
+   tools: CardTools,
+diff --git a/packages/server/src/assistant/rules/types.ts b/packages/server/src/assistant/rules/types.ts
+index 7255c46c60..74b76bd9c1 100644
+--- a/packages/server/src/assistant/rules/types.ts
++++ b/packages/server/src/assistant/rules/types.ts
+@@ -92,6 +92,8 @@ export type IdKind =
+   | 'share'
+   /** An id in the blocks of a screen: only `CardTools.screen` names it, so a card without is hidden. */
+   | 'block'
++  /** A field the caller added for themselves, in use or taken away. */
++  | 'ownField'
+   /** What a filter on the type in `typeId` compares: a field, a record, a person, a unit. */
+   | 'filter';
+ 
+@@ -118,6 +120,12 @@ export interface CardType {
+   }[];
+ }
+ 
++/** An own field of the caller, in the form of a type's field; its labels are in no language. */
++export type CardOwnField = CardType['fields'][number] & {
++  typeId: string;
++  options: { id: string; label: Record<string, string> }[];
++};
++
+ /**
+  * What a row's own `card` reads names with, always with the caller's rights and at the moment of
+  * the call. What cannot be read ends the card: it is `hidden`, and the function need not look.
+@@ -125,6 +133,8 @@ export interface CardType {
+ export interface CardTools {
+   /** The type; ends the card for one the caller may not read. */
+   type(id: unknown): CardType;
++  /** A field in use that the caller added for themselves; ends the card for any other id. */
++  ownField(id: unknown): Promise<CardOwnField>;
+   /** The values of a record by field id, without hidden ones; ends the card without the record. */
+   values(typeId: string, id: unknown): Promise<Record<string, unknown>>;
+   /** The name of an id; `beside` holds the members next to it. Without a name: `otherwise`, or the end. */
+diff --git a/packages/server/src/personal/fields.ts b/packages/server/src/personal/fields.ts
+index fc21b611d1..2814726fb1 100644
+--- a/packages/server/src/personal/fields.ts
++++ b/packages/server/src/personal/fields.ts
+@@ -30,6 +30,7 @@ import {
+   OWN_FIELD_COLUMNS,
+   type OwnFieldRow,
+   ownFieldOf,
++  type RecordStore,
+   writeOwnRow,
+ } from '@erp/records';
+ import {
+@@ -106,6 +107,25 @@ export async function ownFields(
+   return rows.map((row) => fieldOf(row, tx.tenantId)).filter((field) => field !== null);
+ }
+ 
++/**
++ * The types among those of `things` whose records the caller can read now. A type there is not is
++ * left out like one they cannot read. It asks what `store` holds in memory, never the database.
++ */
++export async function readableTypes(
++  store: Pick<RecordStore, 'allows'>,
++  things: readonly { typeId: string }[],
++): Promise<Set<string>> {
++  const readable = new Set<string>();
++  for (const typeId of new Set(things.map((thing) => thing.typeId))) {
++    try {
++      if (await store.allows(typeId, 'read')) readable.add(typeId);
++    } catch (error) {
++      if (!(error instanceof NotFoundError)) throw error;
++    }
++  }
++  return readable;
++}
++
+ /**
+  * Whether `fieldId` is a field in use of the person who makes this request. False, without a
+  * reason, for every other id and for whoever may not use own fields; what cannot be read is thrown.
+diff --git a/packages/server/src/personal/parts/fields.ts b/packages/server/src/personal/parts/fields.ts
+index e88ea584bd..5132c45dbc 100644
+--- a/packages/server/src/personal/parts/fields.ts
++++ b/packages/server/src/personal/parts/fields.ts
+@@ -1,9 +1,23 @@
+-// The part `fields` of the personal layer: a user's own fields and their values. It holds nothing yet, so
+-// there is nothing to load, sweep or forget; track TUP2 replaces this file and no other.
++// The part `fields` of the personal layer (track TUP2; autobuild/SPEC.md Q47.205): a user's own
++// fields and their values. `config.resolved` names the fields the user can use now, never a value;
++// `../fields.ts` holds the statements. It has no sweep yet.
++import type { PersonalAnswer } from '@erp/api-contract';
++import { forgetFields, ownFields, readableTypes } from '../fields.ts';
+ import type { PersonalPartEntry } from '../parts.ts';
+ 
++type Loaded = PersonalAnswer['fields'];
++
+ export const fieldsPart: PersonalPartEntry = {
+   key: 'fields',
+   feature: 'personal.fields',
+-  forget: async () => ({ read: 0, deleted: 0 }),
++  /** Without a field whose type is gone or taken from the user: `personal.fields.list` tells of it. */
++  async load(tx, who, ctx): Promise<Loaded> {
++    const fields = await ownFields(tx, who);
++    const readable = await readableTypes(ctx.store, fields);
++    return fields
++      .filter((field) => readable.has(field.typeId))
++      .map(({ removedAt: _, ...field }) => field);
++  },
++  own: (loaded) => ({ fields: (loaded as Loaded).map(({ id, typeId }) => ({ id, typeId })) }),
++  forget: forgetFields,
+ };
+diff --git a/packages/server/src/procedures/index.ts b/packages/server/src/procedures/index.ts
+index a50b535ea8..cab1c0e4d2 100644
+--- a/packages/server/src/procedures/index.ts
++++ b/packages/server/src/procedures/index.ts
+@@ -36,6 +36,7 @@ import { offline } from './offline.ts';
+ import { org } from './org.ts';
+ import { payments } from './payments.ts';
+ import { people } from './people.ts';
++import { ownFieldProcedures, ownValueProcedures } from './personal/fields.ts';
+ import { portalDomains } from './portal-domains.ts';
+ import { portalLinks } from './portal-links.ts';
+ import { portalSettings } from './portal-settings.ts';
+@@ -108,6 +109,7 @@ export const procedures = {
+   org,
+   payments,
+   people,
++  personal: { fields: ownFieldProcedures, values: ownValueProcedures },
+   portalDomains,
+   portalLinks,
+   portalSettings,
+diff --git a/packages/server/src/procedures/personal/fields.ts b/packages/server/src/procedures/personal/fields.ts
+new file mode 100644
+index 0000000000..6b6787c526
+--- /dev/null
++++ b/packages/server/src/procedures/personal/fields.ts
+@@ -0,0 +1,132 @@
++// `personal.fields` and `personal.values` (track TUP2; autobuild/SPEC.md Q47.204, docs/design/
++// part-47.md sections 4 and 9): own fields and own values over the tenant API. The request path has
++// checked the feature `personal.fields`; the first line of each handler asks `personalCaller` whose
++// things these are and whether they may be used, and no input names a user. The rules stand in
++// `../../personal/fields.ts` and in `createPersonalValues` of `@erp/records`; here their refusals
++// become NOT_FOUND and VALIDATION, which hold no id, label or value of anybody else.
++import type { OwnFieldOutput } from '@erp/api-contract';
++import { PERSONAL_LIMITS } from '@erp/config';
++import type { PersonalUser } from '@erp/db';
++import { createAttributeCache, createRoleCache } from '@erp/permissions/server';
++import { createPersonalValues, type RecordStore } from '@erp/records';
++import { accessFor } from '../../context.ts';
++import { type TenantContext, tenantContext } from '../../middleware/context.ts';
++import {
++  createField,
++  type OwnField,
++  ownFields,
++  readableTypes,
++  removeField,
++  restoreField,
++  updateField,
++} from '../../personal/fields.ts';
++import { personalCaller } from '../../personal/makers.ts';
++import { mapped } from '../../store-errors.ts';
++import { impl } from '../base.ts';
++
++/** The fields as their owner is answered them. */
++async function answered(
++  store: RecordStore,
++  fields: readonly OwnField[],
++): Promise<OwnFieldOutput[]> {
++  const readable = await readableTypes(store, fields);
++  return fields.map((field) => ({
++    ...field,
++    usable: readable.has(field.typeId),
++    removedAt: field.removedAt?.toISOString() ?? null,
++  }));
++}
++async function one(store: RecordStore, field: OwnField): Promise<{ field: OwnFieldOutput }> {
++  const [answer] = await answered(store, [field]);
++  return { field: answer as OwnFieldOutput };
++}
++
++/**
++ * The caller's record store with the rights of this moment. The caches are of this question alone:
++ * the shared ones keep roles and attributes for up to 30 seconds.
++ */
++async function storeNow(t: TenantContext): Promise<RecordStore> {
++  const { store } = await accessFor(
++    {
++      tenantId: t.tenant.id,
++      user: { id: t.user.id },
++      features: t.features,
++      db: t.db,
++      actor: t.actor,
++    },
++    { roles: createRoleCache(), attributes: createAttributeCache() },
++  );
++  return store;
++}
++
++const valuesOf = (t: TenantContext, who: PersonalUser) =>
++  createPersonalValues({
++    db: t.db,
++    store: t.store,
++    storeNow: () => storeNow(t),
++    who,
++    actor: t.actor,
++    limits: PERSONAL_LIMITS,
++  });
++
++export const ownFieldProcedures = {
++  list: impl.personal.fields.list.handler(async ({ input, context, errors }) => {
++    const who = await personalCaller(context, 'read', 'fields');
++    return mapped(errors, async () => {
++      const { db, store } = tenantContext(context);
++      return { fields: await answered(store, await db.read((tx) => ownFields(tx, who, input))) };
++    });
++  }),
++
++  create: impl.personal.fields.create.handler(async ({ input, context, errors }) => {
++    const who = await personalCaller(context, 'change', 'fields');
++    return mapped(errors, async () => {
++      const { db, store, actor } = tenantContext(context);
++      const readable = (await readableTypes(store, [input])).has(input.typeId);
++      return one(store, await createField(db, actor, who, input, readable));
++    });
++  }),
++
++  update: impl.personal.fields.update.handler(async ({ input, context, errors }) => {
++    const who = await personalCaller(context, 'change', 'fields');
++    return mapped(errors, async () => {
++      const { db, store, actor } = tenantContext(context);
++      return one(store, await updateField(db, actor, who, input));
++    });
++  }),
++
++  remove: impl.personal.fields.remove.handler(async ({ input, context, errors }) => {
++    const who = await personalCaller(context, 'change', 'fields');
++    return mapped(errors, async () => {
++      const { db, actor } = tenantContext(context);
++      await removeField(db, actor, who, input);
++      return { ok: true as const };
++    });
++  }),
++
++  restore: impl.personal.fields.restore.handler(async ({ input, context, errors }) => {
++    const who = await personalCaller(context, 'change', 'fields');
++    return mapped(errors, async () => {
++      const { db, store, actor } = tenantContext(context);
++      return one(store, await restoreField(db, actor, who, input));
++    });
++  }),
++};
++
++export const ownValueProcedures = {
++  get: impl.personal.values.get.handler(async ({ input, context, errors }) => {
++    const who = await personalCaller(context, 'read', 'fields');
++    return mapped(errors, async () => ({
++      values: await valuesOf(tenantContext(context), who).get(input.typeId, input.recordIds),
++    }));
++  }),
++
++  set: impl.personal.values.set.handler(async ({ input, context, errors }) => {
++    const who = await personalCaller(context, 'change', 'fields');
++    return mapped(errors, async () => {
++      const { typeId, recordId, values } = input;
++      await valuesOf(tenantContext(context), who).set(typeId, recordId, values);
++      return { ok: true as const };
++    });
++  }),
++};
+diff --git a/packages/server/test/assistant/card.test.ts b/packages/server/test/assistant/card.test.ts
+index bb60bd6aec..2982d5b6bb 100644
+--- a/packages/server/test/assistant/card.test.ts
++++ b/packages/server/test/assistant/card.test.ts
+@@ -625,6 +625,130 @@ describe('the card of a screen to share', () => {
+   });
+ });
+ 
++describe('the card of the own fields', () => {
++  const make = async (over: Obj = {}) => {
++    const input = { typeId: DEAL, label: 'How urgent', type: 'text', commandId: newId(), ...over };
++    return (await call('personal.fields.create', input)).field as {
++      id: string;
++      options: { id: string; label: string }[];
++    };
++  };
++
++  it('shows a new field with its type, name, kind and choices', async () => {
++    const input = {
++      ...{ typeId: DEAL, label: 'How urgent', type: 'choice', commandId: newId() },
++      options: [{ label: 'Now' }, { label: 'Later' }],
++    };
++    const card = await cardOf(owner, 'personal.fields.create', input);
++    expect(rowsOf(card)).toEqual([
++      { labelKey: 'assistant:card.type', value: 'Deal' },
++      { labelKey: 'assistant:card.label', value: 'How urgent' },
++      { labelKey: 'assistant:card.fieldType', value: 'choice' },
++      { labelKey: 'assistant:card.options', value: ['Now', 'Later'] },
++    ]);
++    expect(statementOf(card, 'en')).toBe(
++      'To be done: Add an own field: Type Deal, Name “How urgent”, Kind of field choice, Choices Now, Later.',
++    );
++    // A type the caller cannot read has no card.
++    const company = { ...input, typeId: COMPANY };
++    expect((await cardOf(owner, 'personal.fields.create', company)).kind).toBe('card');
++    expect(await cardOf(limited, 'personal.fields.create', company)).toEqual(HIDDEN);
++  });
++
++  it('shows what a change leaves out and what gets another name, and no id of a choice', async () => {
++    const field = await make({
++      type: 'choice',
++      options: [{ label: 'Now' }, { label: 'Later' }],
++    });
++    const [now, later] = field.options;
++    const change = {
++      ...{ id: field.id, label: 'Urgency' },
++      options: [{ id: later?.id, label: 'Some day' }, { label: 'Never' }],
++    };
++    const card = await cardOf(owner, 'personal.fields.update', change);
++    expect(rowsOf(card)).toEqual([
++      { labelKey: 'assistant:card.ownField', value: 'How urgent' },
++      { labelKey: 'assistant:card.label', value: 'Urgency', old: 'How urgent' },
++      {
++        ...{ labelKey: 'assistant:card.options', value: ['Some day', 'Never'] },
++        old: ['Now', 'Later'],
++      },
++      { labelKey: 'assistant:card.option', value: 'Some day', old: 'Later' },
++    ]);
++    // Two choices that change places by name: each has its row.
++    const swapped = await cardOf(owner, 'personal.fields.update', {
++      id: field.id,
++      options: [
++        { id: now?.id, label: 'Later' },
++        { id: later?.id, label: 'Now' },
++      ],
++    });
++    expect(rowsOf(swapped).slice(2)).toEqual([
++      { labelKey: 'assistant:card.option', value: 'Later', old: 'Now' },
++      { labelKey: 'assistant:card.option', value: 'Now', old: 'Later' },
++    ]);
++    for (const options of [[{ id: newId(), label: 'x' }], [{ label: 5 }], ['x'], 'x']) {
++      expect(await cardOf(owner, 'personal.fields.update', { id: field.id, options })).toEqual(
++        HIDDEN,
++      );
++    }
++  });
++
++  it('shows the new value of an own field by the name of the field, and never reads the old one', async () => {
++    const text = await make({ label: 'My note', type: 'longText' });
++    const choice = await make({ type: 'choice', options: [{ label: 'Now' }] });
++    const write = (values: Obj, recordId = deal.id, typeId = DEAL) => ({
++      ...{ typeId, recordId, values },
++    });
++    await call('personal.values.set', write({ [text.id]: 'OLD-WORDS' }));
++    const values = { [text.id]: 'New words', [choice.id]: choice.options[0]?.id };
++    const card = await cardOf(owner, 'personal.values.set', write(values));
++    expect(rowsOf(card)).toEqual([
++      { labelKey: 'assistant:card.type', value: 'Deal' },
++      { labelKey: 'assistant:card.record', value: 'Acme' },
++      { label: { en: 'My note' }, type: 'longText', value: 'New words' },
++      { label: { en: 'How urgent' }, type: 'choice', value: 'Now' },
++    ]);
++    expect(JSON.stringify(card)).not.toContain('OLD-WORDS');
++    const emptied = await cardOf(owner, 'personal.values.set', write({ [text.id]: null }));
++    expect(rowsOf(emptied).at(-1)).toEqual({
++      ...{ label: { en: 'My note' }, type: 'longText', value: null },
++    });
++    for (const input of [
++      // No own field, an option nobody has, a record nobody has, a field of another type.
++      write({ [NAME]: 'x' }),
++      write({ [choice.id]: newId() }),
++      write({ [text.id]: 'x' }, newId()),
++      write({ [text.id]: 'x' }, acme, COMPANY),
++    ]) {
++      expect(await cardOf(owner, 'personal.values.set', input)).toEqual(HIDDEN);
++    }
++  });
++
++  it('is hidden for a colleague’s field, and names one that is taken away to put it back', async () => {
++    const field = await make();
++    const { id } = field;
++    const cards = (ctx: TenantContext) =>
++      Promise.all([
++        cardOf(ctx, 'personal.fields.update', { id, label: 'x' }),
++        cardOf(ctx, 'personal.fields.remove', { id }),
++        cardOf(ctx, 'personal.fields.restore', { id }),
++        cardOf(ctx, 'personal.values.set', {
++          ...{ typeId: DEAL, recordId: deal.id, values: { [id]: 'x' } },
++        }),
++      ]);
++    expect((await cards(owner)).map(({ kind }) => kind)).toEqual(Array(4).fill('card'));
++    expect(await cards(limited)).toEqual(Array(4).fill(HIDDEN));
++    await call('personal.fields.remove', { id });
++    const [change, , back, write] = await cards(owner);
++    expect([change, write]).toEqual([HIDDEN, HIDDEN]);
++    expect(rowsOf(back as ActionCard)).toEqual([
++      { labelKey: 'assistant:card.ownField', value: 'How urgent' },
++      { labelKey: 'assistant:card.type', value: 'Deal' },
++    ]);
++  });
++});
++
+ describe('what a card never leaves out', () => {
+   // The action never gets it, so its name and its value would be the model's words and no more.
+   it('F-64: an unknown member hides the card, for every row', async () => {
+diff --git a/packages/server/test/assistant/rules.test.ts b/packages/server/test/assistant/rules.test.ts
+index 3dc2729736..0de5e40cf7 100644
+--- a/packages/server/test/assistant/rules.test.ts
++++ b/packages/server/test/assistant/rules.test.ts
+@@ -142,6 +142,10 @@ describe('the rows', () => {
+       'notifications.archive',
+       'notifications.markRead',
+       'notifications.prefsSet',
++      'personal.fields.create',
++      'personal.fields.restore',
++      'personal.fields.update',
++      'personal.values.set',
+       'print.outputAttach',
+       'print.render',
+       'records.create',
+@@ -428,6 +432,8 @@ describe('the rows whose second call does more than the first', () => {
+       'knowledge.sources.crawl',
+       // names no account: again it would close one connected after the first call
+       'payments.account.disconnect',
++      // makes the new choices of an own field again, with other ids
++      'personal.fields.update',
+       // every notification of the caller, also one that came after the first call
+       'notifications.markRead',
+       'notifications.test',
+@@ -484,6 +490,19 @@ describe('the rows whose second call does more than the first', () => {
+     for (const path of never) expect(ruleOf(path)?.class, path).toBe('never');
+   });
+ 
++  // What a member writes for themselves alone is not read to a model; their own words for a field
++  // can name a record.
++  it('leave the own values of a member unread, and name no record for the own fields', () => {
++    expect(ruleOf('personal.values.get')?.class).toBe('never');
++    expect(ruleOf('personal.fields.remove')?.class).toBe('always');
++    const list = ruleOf('personal.fields.list');
++    expect(list?.class === 'read' && list.grounds).toBe('overflow');
++    // None of them runs without a question.
++    for (const [path, rule] of rules.filter(([path]) => path.startsWith('personal.'))) {
++      expect('covers' in rule && rule.covers, path).toBeFalsy();
++    }
++  });
++
+   // Money of the workspace's customers: a link into its Stripe account, and money given back.
+   it('leave the paying of customers to people, and what is part of the assistant itself', () => {
+     for (const path of [
+diff --git a/packages/server/test/assistant/run.test.ts b/packages/server/test/assistant/run.test.ts
+index 77dcd1f121..bc8bb48f15 100644
+--- a/packages/server/test/assistant/run.test.ts
++++ b/packages/server/test/assistant/run.test.ts
+@@ -396,8 +396,8 @@ describe('point 4: the approval', () => {
+   it('F-45: a permit allows no write row that has no way to be covered', async () => {
+     const writes = [...allRules()].filter(([, rule]) => rule.class === 'write');
+     const uncovered = writes.filter(([, rule]) => !('covers' in rule)).map(([path]) => path);
+-    expect(writes).toHaveLength(9);
+-    expect(uncovered).toHaveLength(7);
++    expect(writes).toHaveLength(13);
++    expect(uncovered).toHaveLength(11);
+     const holdsGrant = vi.fn(async () => true);
+     for (const path of uncovered) {
+       const result = await runAction(contexts.admin, path, {}, 'permit', { holdsGrant });
+diff --git a/packages/server/test/billing-stage/matrix.test.ts b/packages/server/test/billing-stage/matrix.test.ts
+index 320b8b143e..82fe684b43 100644
+--- a/packages/server/test/billing-stage/matrix.test.ts
++++ b/packages/server/test/billing-stage/matrix.test.ts
+@@ -175,6 +175,7 @@ describe('the classification of the contract', () => {
+       finance.periods.list
+       voice.recordingList
+       payments.account.get
++      personal.fields.list personal.values.get
+       screens.sharedGet screens.sharedList`.split(/\s+/);
+     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
+     // 4.3), a crawl of a website (it reads pages and asks the model), and speech.
+diff --git a/packages/server/test/isolation-inputs/personal.ts b/packages/server/test/isolation-inputs/personal.ts
+new file mode 100644
+index 0000000000..fc6dcf4a24
+--- /dev/null
++++ b/packages/server/test/isolation-inputs/personal.ts
+@@ -0,0 +1,48 @@
++// Isolation inputs of `personal.*` (K1, docs/design/part-47.md section 9, row 1): the own fields and
++// own values of A's owner, with an id of B in place of A's: B's field and B's record are NOT_FOUND
++// or an unknown field, B's own type is an unknown type. A colleague of the same workspace is the
++// matter of `../personal/matrix.test.ts`. `restore` comes behind `remove`, so in registry order it
++// takes back what that call took away.
++import { newId } from '@erp/db/id';
++import type { ProcedureInputs } from './types.ts';
++
++export const procedures: ProcedureInputs = {
++  'personal.fields.list': {
++    input: (t) => ({ typeId: t.sharedTypeId }),
++    swap: {},
++  },
++  'personal.fields.create': {
++    input: (t) => ({
++      typeId: t.typeId,
++      label: `${t.subdomain} mark`,
++      type: 'choice',
++      options: [{ label: `${t.subdomain} now` }, { label: `${t.subdomain} later` }],
++      commandId: newId(),
++    }),
++    swap: { typeId: 'typeId' },
++  },
++  'personal.fields.update': {
++    input: (t) => ({ id: t.personalFieldId, label: `${t.subdomain} renamed`, position: 1 }),
++    swap: { personalFieldId: 'personalFieldId' },
++  },
++  'personal.fields.remove': {
++    input: (t) => ({ id: t.sparePersonalFieldId }),
++    swap: { sparePersonalFieldId: 'sparePersonalFieldId' },
++  },
++  'personal.fields.restore': {
++    input: (t) => ({ id: t.sparePersonalFieldId }),
++    swap: { sparePersonalFieldId: 'sparePersonalFieldId' },
++  },
++  'personal.values.get': {
++    input: (t) => ({ typeId: t.sharedTypeId, recordIds: [t.recordId] }),
++    swap: { recordId: 'recordId' },
++  },
++  'personal.values.set': {
++    input: (t) => ({
++      typeId: t.sharedTypeId,
++      recordId: t.recordId,
++      values: { [t.personalFieldId]: `${t.subdomain} written` },
++    }),
++    swap: { recordId: 'recordId', personalFieldId: 'personalFieldId' },
++  },
++};
+diff --git a/packages/server/test/personal/load.test.ts b/packages/server/test/personal/load.test.ts
+index 49cad4370b..57c0f0a312 100644
+--- a/packages/server/test/personal/load.test.ts
++++ b/packages/server/test/personal/load.test.ts
+@@ -8,7 +8,9 @@ import { ownRows, type PersonalUser, personalUser, type TenantDb } from '@erp/db
+ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { accessFor } from '../../src/context.ts';
+ import type { RequestContext, TenantContext } from '../../src/middleware/context.ts';
++import { forgetFields, type OwnField, removeField } from '../../src/personal/fields.ts';
+ import { type LoadPersonalOptions, loadOwn, loadPersonal } from '../../src/personal/load.ts';
+ import { personalCaller } from '../../src/personal/makers.ts';
+ import { PERSONAL_PARTS, type PersonalPartEntry } from '../../src/personal/parts.ts';
+@@ -25,8 +27,10 @@ import * as switchModule from '../../src/personal/switch.ts';
+ import { config as configProcedures, readOnlyView } from '../../src/procedures/config.ts';
+ import { moduleSettingsFor } from '../../src/settings-module/resolver.ts';
+ import { usePersonalSwitch } from '../../src/testing.ts';
++import { COMPANY, DEAL } from '../procedures/support.ts';
+ import { removeSupportStaff } from '../support/staff-member.ts';
+ import { countStatements } from '../support/statements.ts';
++import { addField, dropOwn, member } from './own-support.ts';
+ import {
+   ALL_ON,
+   createPersonalWorld,
+@@ -157,6 +161,8 @@ async function asProduct(parts: readonly PersonalPartEntry[], run: () => Promise
+   }
+ }
+ 
++/** The order in which own fields are answered: by the id of their type. */
++const byType = (a: { typeId: string }, b: { typeId: string }) => (a.typeId < b.typeId ? -1 : 1);
+ const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {});
+ 
+ describe('config.resolved and what the user made of the app', () => {
+@@ -662,6 +668,83 @@ describe('config.resolved and what the user made of the app', () => {
+   });
+ });
+ 
++describe('the part fields', () => {
++  const partOf = PERSONAL_PARTS.find(({ key }) => key === 'fields') as Required<PersonalPartEntry>;
++  const desk = () => member({ tenantId: w.a.tenantId, db: w.a.db }, w.owner.userId);
++  const three = async () => {
++    await dropOwn(desk());
++    const [deal, removed, company, gone] = [
++      await addField(desk(), {
++        ...{ typeId: DEAL, label: 'Urgent', type: 'choice', options: [{ label: 'Now' }] },
++      }),
++      await addField(desk(), { typeId: DEAL }),
++      await addField(desk(), { typeId: COMPANY }),
++      await addField(desk(), { typeId: newId() }),
++    ];
++    await removeField(w.a.db, desk().actor, desk().who, removed);
++    return { deal, company, gone };
++  };
++
++  it('load: the own fields in use of the types the user can read now, in the form of the contract', async () => {
++    const { deal, company, gone } = await three();
++    const ctx = await w.contextOf(w.owner);
++    const shown = ({ removedAt: _, ...field }: OwnField) => field;
++    const both = await load(ctx);
++    expect(both?.fields).toEqual([shown(deal), shown(company)].sort(byType));
++    expect(JSON.stringify(both)).not.toContain(gone.typeId);
++    // Without the companies: a role that never had them is asked, not the list of before.
++    const { [COMPANY]: _, ...types } = ctx.policy.types;
++    const { store } = await accessFor({
++      ...{ tenantId: ctx.tenant.id, user: { id: viewer.userId }, features: ctx.features },
++      ...{ db: ctx.db, actor: ctx.actor },
++    });
++    const narrow = {
++      ...store,
++      allows: async (typeId: string, action: string) =>
++        typeId in types && (await store.allows(typeId, action)),
++    };
++    expect((await load(like(ctx, { store: narrow })))?.fields).toEqual([shown(deal)]);
++  });
++
++  it('load: one statement for the fields and none for the question which types can be read', async () => {
++    const { deal, company } = await three();
++    const ctx = await w.contextOf(w.owner);
++    const who = await personalCaller(ctx, 'read', 'fields');
++    const own = { fields: [], pages: [] };
++    let loaded: unknown;
++    const asked = await ctx.db.read(async (tx) => {
++      const texts: string[] = [];
++      const query: typeof tx.query = (text, params) => {
++        texts.push(text);
++        return tx.query(text, params);
++      };
++      // Every statement of the process, so also one that goes past `tx`.
++      const sent = await countStatements(async () => {
++        loaded = await partOf.load({ ...tx, query }, who, ctx, own);
++      });
++      return { texts: texts.length, sent };
++    });
++    expect(asked).toEqual({ texts: 1, sent: 1 });
++    expect((loaded as unknown[]).length).toBe(2);
++    const ids = [deal, company].sort(byType).map(({ id, typeId }) => ({ id, typeId }));
++    expect(partOf.own(loaded)).toEqual({ fields: ids });
++    // What a change of the layout is given is the same.
++    expect(await ctx.db.read((tx) => loadOwn(tx, who, ctx))).toEqual({ fields: ids, pages: [] });
++  });
++
++  it('load: an error of the question is no "cannot read", and forgetting takes the fields', async () => {
++    await three();
++    const ctx = await w.contextOf(w.owner);
++    const failing = { ...ctx.store, allows: () => Promise.reject(new Error('away')) };
++    quiet();
++    expect(await load(like(ctx, { store: failing }), { report: () => {} })).toBeUndefined();
++    expect(partOf.forget).toBe(forgetFields);
++    expect((await load(ctx))?.fields).toHaveLength(2);
++    await dropOwn(desk());
++    expect((await load(ctx))?.fields).toEqual([]);
++  });
++});
++
+ describe('loadOwn', () => {
+   it('load: a change of the layout is given the same as the loader gives the part', async () => {
+     const { db } = w.a;
+diff --git a/packages/server/test/personal/own-procedures.test.ts b/packages/server/test/personal/own-procedures.test.ts
+new file mode 100644
+index 0000000000..b661e3c315
+--- /dev/null
++++ b/packages/server/test/personal/own-procedures.test.ts
+@@ -0,0 +1,879 @@
++// The seven procedures of own fields and own values over HTTP (track TUP2S04; autobuild/SPEC.md
++// Q47.204 and Q47.205, docs/design/part-47.md section 9, rows 1, 2, 6, 13, 15 and 16): each refusal
++// word for word, what is out of reach answered like what never was, and the start of the app, which
++// names the fields a member can use now. The matrix (`matrix.test.ts`) holds the callers against each
++// other; the rules of the store stand in own-fields.test.ts and own-values.test.ts.
++import { ERRORS } from '@erp/api-contract';
++import type { ConfigObject } from '@erp/config';
++import { commitVersion } from '@erp/config/server';
++import { registerPreCommitCheck, type TenantWriteTx } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { saveOrgUnit, setMembership, setUserRoles } from '@erp/permissions/server';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
++import { accessDigest } from '../../src/ai/access.ts';
++import { accessFor, permissionsVersion } from '../../src/context.ts';
++import { PERSONAL_FIELDS } from '../../src/personal/settings.ts';
++import { usePersonalSwitch } from '../../src/testing.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import { COMPANY, DEAL, NAME, objectOf, ROLE_IDS, STAGE } from '../procedures/support.ts';
++import { removeSupportStaff } from '../support/staff-member.ts';
++import { countStatements } from '../support/statements.ts';
++import {
++  type Desk,
++  dropOwn,
++  fieldRows,
++  logged,
++  logText,
++  member,
++  seedFields,
++  sql,
++  valueRows,
++  valuesOf,
++} from './own-support.ts';
++import { rows as matrixRows } from './rows/tup2.ts';
++import {
++  ALL_ON,
++  createPersonalWorld,
++  type Person,
++  type PersonalWorld,
++  setPersonal,
++  type WireAnswer,
++} from './support.ts';
++
++const CASE_MS = 60_000;
++const actor = { userId: null, staffId: null, requestId: 'own-procedures' };
++const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
++
++// ---------- the world: roles that differ in what they reach ----------
++
++/** The unit of a deal. */
++const BRANCH = newId();
++const allow = { allow: true };
++const writes = { create: allow, update: allow, delete: allow };
++const role = (id: string, key: string, rules: object): ConfigObject =>
++  ({ id, kind: 'role', key, rev: 1, body: { name: { en: key }, grants: {}, rules } }) as never;
++const ROLES = {
++  /** Every deal that is not lost, and no other type. */
++  deals: newId(),
++  /** The same, and companies. */
++  both: newId(),
++  /** The deals of the member's own unit. */
++  unit: newId(),
++};
++const notLost = { v: 1, root: { op: 'ne', left: { field: STAGE }, right: { value: 'lost' } } };
++const ofUnit = {
++  v: 1,
++  root: { op: 'in', left: { field: BRANCH }, right: [{ var: 'user.orgUnitsBelow' }] },
++};
++const objects: ConfigObject[] = [
++  {
++    ...{ id: BRANCH, kind: 'field', key: 'x_own_branch', rev: 1 },
++    body: { typeId: DEAL, type: 'orgUnit', name: { en: 'Branch' }, order: 200 },
++  } as never,
++  role(ROLES.deals, 'x_own_deals', { [DEAL]: { ...writes, read: { ...allow, when: notLost } } }),
++  role(ROLES.both, 'x_own_both', {
++    [DEAL]: { ...writes, read: { ...allow, when: notLost } },
++    [COMPANY]: { ...writes, read: allow },
++  }),
++  role(ROLES.unit, 'x_own_unit', { [DEAL]: { ...writes, read: { ...allow, when: ofUnit } } }),
++];
++
++let w: PersonalWorld;
++/** Two members of the role `deals`, and one whose access changes while they write. */
++let me: Person;
++let mate: Person;
++let late: Person;
++
++const hold = (person: Person, ...roleIds: string[]) =>
++  setUserRoles(w.a.db, actor, person.userId, roleIds);
++const deskOf = (person: Person): Desk =>
++  person.tenantId === w.a.tenantId
++    ? member({ tenantId: w.a.tenantId, db: w.a.db }, person.userId)
++    : member({ tenantId: person.tenantId, db: strangers }, person.userId);
++let strangers: Desk['t']['db'];
++
++beforeAll(async () => {
++  w = await createPersonalWorld(['records.csv']);
++  const { sales, viewer, limited } = w.a.members;
++  [me, mate, late] = [sales, viewer, limited].map(({ userId, session }) => ({
++    ...{ ...w.owner, userId, cookie: session.cookie },
++  })) as [Person, Person, Person];
++  strangers = (await w.contextOf(w.stranger)).db;
++  await commitVersion(w.a.db, actor, {
++    ...{ source: 'upgrade', expectedVersion: 1, pins: [w.a.pin] },
++    doc: { schemaVersion: 1, objects },
++  });
++  await hold(me, ROLES.deals);
++  await hold(mate, ROLES.deals);
++  await hold(late, ROLES.deals);
++}, 240_000);
++beforeEach(async () => {
++  // Read from memory, so that no case counts the statement that reads it.
++  usePersonalSwitch(ALL_ON);
++  for (const person of [me, mate, late, w.owner, w.colleague, w.stranger]) {
++    await dropOwn(deskOf(person));
++  }
++});
++afterEach(() => usePersonalSwitch(null));
++afterAll(removeSupportStaff);
++
++// ---------- calls and answers ----------
++
++const api = (who: Person, path: string, input: unknown): Promise<WireAnswer> =>
++  w.call(who, `personal.${path}`, input);
++async function ok<T>(answer: Promise<WireAnswer>): Promise<T> {
++  const { status, data } = await answer;
++  expect(status, JSON.stringify(data)).toBe(200);
++  return data as T;
++}
++
++interface Field {
++  id: string;
++  typeId: string;
++  label: string;
++  type: string;
++  options: { id: string; label: string }[];
++  position: number;
++  usable: boolean;
++  removedAt: string | null;
++}
++const create = async (who: Person, over: object = {}): Promise<Field> => {
++  const input = { typeId: DEAL, label: 'My note', type: 'text', commandId: newId(), ...over };
++  return (await ok<{ field: Field }>(api(who, 'fields.create', input))).field;
++};
++const list = async (who: Person, input: object = {}): Promise<Field[]> =>
++  (await ok<{ fields: Field[] }>(api(who, 'fields.list', input))).fields;
++const get = async (who: Person, recordIds: string[], typeId = DEAL) =>
++  (await ok<{ values: Record<string, unknown> }>(api(who, 'values.get', { typeId, recordIds })))
++    .values;
++const set = (who: Person, recordId: string, values: object, typeId = DEAL) =>
++  api(who, 'values.set', { typeId, recordId, values });
++
++const refused = (code: 'VALIDATION' | 'NOT_FOUND' | 'FORBIDDEN', data?: object): WireAnswer => {
++  const { status, message } = ERRORS[code];
++  return { status, data: { defined: true, code, status, message, ...(data ? { data } : {}) } };
++};
++const invalid = (...issues: { path: string; code: string }[]) => refused('VALIDATION', { issues });
++const NOT_FOUND = refused('NOT_FOUND');
++const FORBIDDEN = refused('FORBIDDEN');
++
++const record = async (who: Person, typeId: string, values: object): Promise<string> =>
++  (await ok<{ id: string }>(w.call(who, 'records.create', { typeId, values }))).id;
++const deal = (values: object = {}, who = w.owner) =>
++  record(who, DEAL, { [NAME]: 'Roof', [STAGE]: 'lead', ...values });
++
++/** `config.resolved`, whose `personal.fields` are the fields the start of the app names. */
++const resolved = (who: Person) =>
++  ok<{ version: number; config: unknown; personal?: { fields: { id: string }[] } }>(
++    w.call(who, 'config.resolved', undefined),
++  );
++
++/** Every procedure with an input that names `field`, `removed` and `recordId`. */
++const everyCall = (field: string, removed: string, recordId: string): [string, object][] => [
++  ['fields.list', { typeId: DEAL }],
++  ['values.get', { typeId: DEAL, recordIds: [recordId] }],
++  ['values.set', { typeId: DEAL, recordId, values: { [field]: 'x' } }],
++  ['fields.create', { typeId: DEAL, label: 'x', type: 'text', commandId: newId() }],
++  ['fields.update', { id: field, label: 'x' }],
++  ['fields.remove', { id: field }],
++  ['fields.restore', { id: removed }],
++];
++
++// ---------- own fields ----------
++
++describe('own procedures: the fields', () => {
++  it('own procedures 1: a field is made and listed as it is, for its owner alone', async () => {
++    const field = await create(me, {
++      ...{ label: '  How urgent ', type: 'choice' },
++      options: [{ label: 'Now' }, { label: 'Later' }],
++    });
++    expect(field).toEqual({
++      ...{ id: expect.any(String), typeId: DEAL, label: 'How urgent', type: 'choice' },
++      options: [
++        { id: expect.any(String), label: 'Now' },
++        { id: expect.any(String), label: 'Later' },
++      ],
++      ...{ position: 0, usable: true, removedAt: null },
++    });
++    const second = await create(me);
++    expect(second.position).toBe(1);
++    expect(await list(me)).toEqual([field, second]);
++    expect(await list(me, { typeId: DEAL })).toEqual([field, second]);
++    expect(await list(me, { typeId: COMPANY })).toEqual([]);
++    expect(await list(me, { typeId: 'nonsense' })).toEqual([]);
++    expect(await list(mate)).toEqual([]);
++  });
++
++  it('own procedures 2: the same command again answers the first field; a colleague’s is their own', async () => {
++    const commandId = newId();
++    const first = await create(me, { commandId, label: 'First' });
++    expect(await create(me, { commandId, label: 'Second' })).toEqual(first);
++    const theirs = await create(mate, { commandId, label: 'Theirs' });
++    expect(theirs.id).not.toBe(first.id);
++    expect(theirs.label).toBe('Theirs');
++    expect(await list(me)).toEqual([first]);
++  });
++
++  it('own procedures 3: what is wrong with a new field, word for word', async () => {
++    const input = { typeId: DEAL, label: 'x', type: 'text', commandId: newId() };
++    const choice = { ...input, type: 'choice' };
++    const cases: [object, WireAnswer][] = [
++      [{ ...input, label: ' ' }, invalid({ path: 'label', code: 'required' })],
++      [{ ...input, label: 'x'.repeat(81) }, invalid({ path: 'label', code: 'too_long' })],
++      [{ ...input, label: 'a\u0000b' }, invalid({ path: 'label', code: 'invalid_format' })],
++      [{ ...input, options: [] }, invalid({ path: 'options', code: 'not_allowed' })],
++      [choice, invalid({ path: 'options', code: 'required' })],
++      [
++        { ...choice, options: Array.from({ length: 51 }, () => ({ label: 'x' })) },
++        invalid({ path: 'options', code: 'too_many' }),
++      ],
++      [
++        { ...choice, label: '', options: [{ label: 'Now' }, { label: '' }] },
++        invalid({ path: 'label', code: 'required' }, { path: 'options.1.label', code: 'required' }),
++      ],
++    ];
++    for (const [given, want] of cases) {
++      expect(await api(me, 'fields.create', given), JSON.stringify(given)).toEqual(want);
++    }
++    expect(await list(me)).toEqual([]);
++  });
++
++  it('own procedures 4: a type the caller cannot read and one there is not are the same unknown type', async () => {
++    const input = { label: 'x', type: 'text', commandId: newId() };
++    const unknown = invalid({ path: 'typeId', code: 'unknown_type' });
++    for (const typeId of [COMPANY, newId(), 'nonsense', DEAL.toUpperCase()]) {
++      expect(await api(me, 'fields.create', { ...input, typeId }), typeId).toEqual(unknown);
++    }
++    // The control: the type is there for whoever may read it.
++    expect((await create(w.owner, { typeId: COMPANY })).typeId).toBe(COMPANY);
++  });
++
++  it('own procedures 5: a change of the name, the options and the place; what is wrong, word for word', async () => {
++    const first = await create(me, {
++      ...{ type: 'multiChoice', options: [{ label: 'Now' }, { label: 'Later' }] },
++    });
++    const second = await create(me, { label: 'Second' });
++    const [now, later] = first.options as [Field['options'][0], Field['options'][0]];
++    const options = [{ id: later.id, label: 'Some day' }, { label: 'Never' }];
++    const change = { id: first.id, label: 'Renamed', options, position: 9 };
++    const { field } = await ok<{ field: Field }>(api(me, 'fields.update', change));
++    expect(field).toEqual({
++      ...{ ...first, label: 'Renamed', position: 1 },
++      options: [
++        { id: later.id, label: 'Some day' },
++        { id: expect.any(String), label: 'Never' },
++      ],
++    });
++    expect(await list(me)).toEqual([{ ...second, position: 0 }, field]);
++    const cases: [object, WireAnswer][] = [
++      [{}, invalid({ path: 'label', code: 'required' })],
++      [{ label: '' }, invalid({ path: 'label', code: 'required' })],
++      [{ position: -1 }, invalid({ path: 'position', code: 'out_of_range' })],
++      [{ position: 0.5 }, invalid({ path: 'position', code: 'out_of_range' })],
++      // Taken away above: it is no option of the field any more.
++      [{ options: [now] }, invalid({ path: 'options.0.id', code: 'unknown_option' })],
++      [{ options: [] }, invalid({ path: 'options', code: 'required' })],
++    ];
++    for (const [given, want] of cases) {
++      const answer = await api(me, 'fields.update', { id: first.id, ...given });
++      expect(answer, JSON.stringify(given)).toEqual(want);
++    }
++    expect(await list(me)).toEqual([{ ...second, position: 0 }, field]);
++  });
++
++  it('own procedures 6: a field is taken away, listed as such and put back behind the others', async () => {
++    const recordId = await deal();
++    const [first, second] = [await create(me), await create(me, { label: 'Second' })];
++    await ok(set(me, recordId, { [first.id]: 'kept' }));
++    expect(await api(me, 'fields.remove', { id: first.id })).toEqual({
++      ...{ status: 200, data: { ok: true } },
++    });
++    expect(await list(me)).toEqual([second]);
++    const [gone, ...more] = await list(me, { removed: true });
++    expect(more).toEqual([]);
++    expect(gone).toEqual({ ...first, removedAt: expect.stringMatching(/^\d{4}-.*Z$/) });
++    expect(await get(me, [recordId])).toEqual({});
++    // Again: it is away, and since the same moment.
++    await ok(api(me, 'fields.remove', { id: first.id }));
++    expect(await list(me, { removed: true })).toEqual([gone]);
++    const back = await ok<{ field: Field }>(api(me, 'fields.restore', { id: first.id }));
++    expect(back.field).toEqual({ ...first, position: 2 });
++    expect(await get(me, [recordId])).toEqual({ [recordId]: { [first.id]: 'kept' } });
++    expect(await list(me, { removed: true })).toEqual([]);
++  });
++
++  it('own procedures 7: a field taken away 30 days ago is one nobody has', async () => {
++    const { id } = await create(me);
++    await ok(api(me, 'fields.remove', { id }));
++    await sql(
++      deskOf(me).t,
++      `update tenant.personal_fields set removed_at = now() - interval '30 days'
++        where tenant_id = $1::uuid and id = $2::uuid`,
++      [me.tenantId, id],
++    );
++    expect(await api(me, 'fields.restore', { id })).toEqual(NOT_FOUND);
++    expect(await api(me, 'fields.update', { id, label: 'x' })).toEqual(NOT_FOUND);
++  });
++
++  it('own procedures 8: the limits are refused by name; fields of a type that is gone count too', async () => {
++    const tooMany = invalid({ path: 'fields', code: 'too_many' });
++    const input = () => ({ typeId: DEAL, label: 'x', type: 'text', commandId: newId() });
++    await seedFields(deskOf(me), 29);
++    await seedFields(deskOf(me), 29, { typeId: DEAL });
++    const { id } = await create(me);
++    expect(await api(me, 'fields.create', input())).toEqual(tooMany);
++    await ok(api(me, 'fields.remove', { id }));
++    await create(me);
++    expect(await api(me, 'fields.restore', { id })).toEqual(tooMany);
++    // 59 of 100 in use: those of a type nobody has fill the rest.
++    const gone = newId();
++    await ok(api(me, 'fields.remove', { id: (await list(me, { typeId: DEAL }))[0]?.id }));
++    await seedFields(deskOf(me), 42, { typeId: gone });
++    expect(await api(me, 'fields.create', input())).toEqual(tooMany);
++    const [unusable] = await list(me, { typeId: gone });
++    expect(unusable).toMatchObject({ typeId: gone, usable: false });
++    await ok(api(me, 'fields.remove', { id: unusable?.id }));
++    await create(me);
++  });
++});
++
++// ---------- own values ----------
++
++describe('own procedures: the values', () => {
++  it('own procedures 9: values of every type are written, read and taken away', async () => {
++    const recordId = await deal();
++    const options = [{ label: 'Now' }, { label: 'Later' }];
++    const field: Record<string, Field> = {};
++    for (const type of ['longText', 'number', 'money', 'date', 'boolean', 'url'] as const) {
++      field[type] = await create(me, { type });
++    }
++    for (const type of ['choice', 'multiChoice']) field[type] = await create(me, { type, options });
++    const idOf = (type: string) => field[type]?.id as string;
++    const optionOf = (type: string, n: number) => field[type]?.options[n]?.id as string;
++    const values = {
++      [idOf('longText')]: 'Call back\non Monday',
++      [idOf('number')]: 1.5,
++      [idOf('money')]: { amount: 1250, currency: 'SEK' },
++      [idOf('date')]: '2027-02-28',
++      [idOf('boolean')]: false,
++      [idOf('url')]: 'https://example.test/a',
++      [idOf('choice')]: optionOf('choice', 1),
++      [idOf('multiChoice')]: [optionOf('multiChoice', 0), optionOf('multiChoice', 1)],
++    };
++    expect(await set(me, recordId, values)).toEqual({ status: 200, data: { ok: true } });
++    expect(await get(me, [recordId, await deal()])).toEqual({ [recordId]: values });
++    expect(await get(mate, [recordId])).toEqual({});
++    await ok(set(me, recordId, Object.fromEntries(Object.keys(values).map((id) => [id, null]))));
++    expect(await get(me, [recordId])).toEqual({});
++    expect(await valueRows(deskOf(me))).toEqual([]);
++  });
++
++  it('own procedures 10: what is wrong with values, word for word', async () => {
++    const recordId = await deal();
++    const [text, url] = [await create(me, { type: 'longText' }), await create(me, { type: 'url' })];
++    const removed = await create(me);
++    await ok(api(me, 'fields.remove', { id: removed.id }));
++    const theirs = await create(mate);
++    const unknown = invalid({ path: 'values', code: 'unknown_field' });
++    const cases: [object, WireAnswer][] = [
++      [{}, invalid({ path: 'values', code: 'out_of_range' })],
++      [{ [newId()]: 'x' }, unknown],
++      [{ [theirs.id]: 'x' }, unknown],
++      [{ [removed.id]: 'x' }, unknown],
++      [{ [NAME]: 'x' }, unknown],
++      [{ nonsense: 'x' }, unknown],
++      // One foreign id refuses the whole, and nothing is said of the caller's own beside it.
++      [{ [theirs.id]: 'x', [url.id]: 'javascript:alert(1)' }, unknown],
++      [
++        { [url.id]: 'javascript:alert(1)', [text.id]: 5 },
++        invalid(
++          { path: `values.${url.id}`, code: 'invalid_format' },
++          { path: `values.${text.id}`, code: 'invalid_type' },
++        ),
++      ],
++      [{ [text.id]: 'x'.repeat(17_000) }, invalid({ path: 'values', code: 'too_large' })],
++    ];
++    for (const [values, want] of cases) {
++      const said = JSON.stringify(values).slice(0, 80);
++      expect(await set(me, recordId, values), said).toEqual(want);
++    }
++    expect(await valueRows(deskOf(me))).toEqual([]);
++    const recordIds = Array.from({ length: 201 }, () => newId());
++    expect(await api(me, 'values.get', { typeId: DEAL, recordIds })).toEqual(
++      invalid({ path: 'recordIds', code: 'out_of_range' }),
++    );
++    expect(await get(me, recordIds.slice(1))).toEqual({});
++  });
++
++  /** One id of each kind that must look like a record that never was, of the type `DEAL`. */
++  async function outOfReach(): Promise<Record<string, string>> {
++    const gone = await deal();
++    await ok(w.call(w.owner, 'records.remove', { typeId: DEAL, id: gone, expectedVersion: 1 }));
++    return {
++      never: newId(),
++      deleted: gone,
++      'hidden by a condition': await deal({ [STAGE]: 'lost' }),
++      'of another workspace': await deal({}, w.stranger),
++      'of another type': await record(w.owner, COMPANY, { [COMPANY_NAME]: 'Acme' }),
++    };
++  }
++  /** A value of `me` on every one of them, as if they had been in reach once. */
++  const wrote = (fieldId: string, recordIds: string[]) =>
++    sql(
++      deskOf(me).t,
++      `insert into tenant.personal_values (tenant_id, type_id, record_id, user_id, data)
++       select $1::uuid, $2::uuid, r, $3::uuid, $4::jsonb from unnest($5::uuid[]) r`,
++      [me.tenantId, DEAL, me.userId, JSON.stringify({ [fieldId]: 'SENTINEL' }), recordIds],
++    );
++  /** What a call answers, and how many statements the whole request sent. */
++  async function measured(call: () => Promise<WireAnswer>) {
++    let answer: WireAnswer | undefined;
++    const statements = await countStatements(async () => {
++      answer = await call();
++    });
++    return { answer, statements };
++  }
++
++  it('own procedures 11: attack 6: five kinds of ids look the same to values.get, down to the statements', async () => {
++    const field = await create(me);
++    const ids = await outOfReach();
++    await wrote(field.id, Object.values(ids));
++    const ask = (id: string) => api(me, 'values.get', { typeId: DEAL, recordIds: [id] });
++    await ask(newId());
++    const want = await measured(() => ask(ids.never as string));
++    expect(want.answer).toEqual({ status: 200, data: { values: {} } });
++    expect(want.statements).toBeGreaterThan(0);
++    for (const [kind, id] of Object.entries(ids)) {
++      expect(await measured(() => ask(id)), kind).toEqual(want);
++    }
++    // The control: a record in reach is told from them.
++    const seen = await deal();
++    await ok(set(me, seen, { [field.id]: 'mine' }));
++    expect(await get(me, [seen, ...Object.values(ids)])).toEqual({
++      [seen]: { [field.id]: 'mine' },
++    });
++  });
++
++  it('own procedures 12: attack 6: five kinds of ids look the same to values.set, down to the statements', async () => {
++    const field = await create(me);
++    const ids = await outOfReach();
++    await wrote(field.id, Object.values(ids));
++    const before = await valueRows(deskOf(me));
++    // Whether the field is the caller's or nobody's: the record is judged first.
++    for (const fieldId of [field.id, newId()]) {
++      await set(me, newId(), { [fieldId]: 'x' });
++      const want = await measured(() => set(me, ids.never as string, { [fieldId]: 'x' }));
++      expect(want.answer).toEqual(NOT_FOUND);
++      expect(want.statements).toBeGreaterThan(0);
++      for (const [kind, id] of Object.entries(ids)) {
++        expect(await measured(() => set(me, id, { [fieldId]: 'x' })), kind).toEqual(want);
++      }
++    }
++    expect(await valueRows(deskOf(me))).toEqual(before);
++  });
++
++  it('own procedures 13: attack 6: an unreadable type, an unknown one and malformed ids answer the same', async () => {
++    const field = await create(me);
++    const company = await record(w.owner, COMPANY, { [COMPANY_NAME]: 'Acme' });
++    const asked: [string, string][] = [
++      [COMPANY, company],
++      [COMPANY, newId()],
++      [newId(), company],
++      ['nonsense', company],
++      [DEAL, 'nonsense'],
++      [DEAL, ''],
++      ['', ''],
++    ];
++    for (const [typeId, id] of asked) {
++      expect(await api(me, 'values.get', { typeId, recordIds: [id] }), `${typeId} ${id}`).toEqual({
++        ...{ status: 200, data: { values: {} } },
++      });
++      expect(await set(me, id, { [field.id]: 'x' }, typeId), `${typeId} ${id}`).toEqual(NOT_FOUND);
++    }
++  });
++});
++
++// ---------- somebody else, and what is switched off ----------
++
++describe('own procedures: who asks', () => {
++  /** What `me` has: a field with a value, a removed field, and the deal both desks read. */
++  async function mine() {
++    const recordId = await deal();
++    const [field, removed] = [await create(me, { label: 'SECRET' }), await create(me)];
++    await ok(set(me, recordId, { [field.id]: 'SECRET value' }));
++    await ok(api(me, 'fields.remove', { id: removed.id }));
++    const rows = async () => [await fieldRows(deskOf(me)), await valueRows(deskOf(me))];
++    return { recordId, field: field.id, removed: removed.id, rows };
++  }
++
++  it('own procedures 14: attack 2: a colleague of the same role gets what nobody’s ids get, from every procedure', async () => {
++    const { recordId, field, removed, rows } = await mine();
++    const before = await rows();
++    const nobody = everyCall(newId(), newId(), recordId);
++    for (const [n, [path, input]] of everyCall(field, removed, recordId).entries()) {
++      const got = await api(mate, path, input);
++      expect(JSON.stringify(got), path).not.toMatch(new RegExp(`SECRET|${field}|${removed}`));
++      if (path === 'fields.create') expect(got.status).toBe(200);
++      else expect(got, path).toEqual(await api(mate, path, nobody[n]?.[1]));
++    }
++    expect(await rows()).toEqual(before);
++    expect(await list(mate)).toHaveLength(1);
++  });
++
++  it('own procedures 15: attack 1: a member of another workspace gets what nobody’s ids get, from every procedure', async () => {
++    const { recordId, field, removed, rows } = await mine();
++    const before = await rows();
++    const nobody = everyCall(newId(), newId(), newId());
++    for (const [n, [path, input]] of everyCall(field, removed, recordId).entries()) {
++      const got = await api(w.stranger, path, input);
++      expect(JSON.stringify(got), path).not.toMatch(new RegExp(`SECRET|${field}|${removed}`));
++      if (path === 'fields.create') expect(got.status).toBe(200);
++      else expect(got, path).toEqual(await api(w.stranger, path, nobody[n]?.[1]));
++    }
++    expect(await rows()).toEqual(before);
++  });
++
++  it('own procedures 16: a support session reads as the member and changes nothing', async () => {
++    const recordId = await deal();
++    const { id } = await create(w.owner);
++    await ok(set(w.owner, recordId, { [id]: 'mine' }));
++    const rows = async () => [await fieldRows(deskOf(w.owner)), await valueRows(deskOf(w.owner))];
++    const before = await rows();
++    for (const [path, input] of everyCall(id, id, recordId)) {
++      const answer = await api(w.support, path, input);
++      const reads = path === 'fields.list' || path === 'values.get';
++      expect(answer, path).toEqual(reads ? await api(w.owner, path, input) : FORBIDDEN);
++      if (reads) expect(JSON.stringify(answer.data)).toContain(id);
++    }
++    expect(await rows()).toEqual(before);
++  });
++
++  it.each([
++    [
++      17,
++      'the feature',
++      async (run: () => Promise<void>) => {
++        // The app reads a tenant's features once: a workspace of its own has it off from the start.
++        const off = await createPersonalWorld();
++        await overrideFeatures(off.a.tenantId, { 'personal.fields': false });
++        const [world, person] = [w, me];
++        [w, me] = [off, off.owner];
++        try {
++          await run();
++        } finally {
++          [w, me] = [world, person];
++        }
++      },
++    ],
++    [
++      18,
++      'the setting of the workspace',
++      async (run: () => Promise<void>) => {
++        await setPersonal(w.a.db, PERSONAL_FIELDS, false);
++        try {
++          await run();
++        } finally {
++          await setPersonal(w.a.db, PERSONAL_FIELDS, true);
++        }
++      },
++    ],
++    [
++      19,
++      'the stop for everyone',
++      async (run: () => Promise<void>) => {
++        usePersonalSwitch({ ...ALL_ON, fields: false });
++        await run();
++      },
++    ],
++  ])(
++    'own procedures %i: with %s off no procedure is there',
++    async (_, __, off) => {
++      const calls = everyCall(newId(), newId(), newId());
++      expect((await api(me, 'fields.list', {})).status).toBe(200);
++      await off(async () => {
++        for (const [path, input] of calls) {
++          expect(await api(me, path, input), path).toEqual(NOT_FOUND);
++        }
++        expect((await resolved(me)).personal?.fields).toEqual([]);
++      });
++    },
++    240_000,
++  );
++});
++
++// ---------- the start of the app ----------
++
++describe('own procedures: the start of the app', () => {
++  it('own procedures 20: names the fields at the next call, and nothing that decides access changes', async () => {
++    const recordId = await deal();
++    const versions = async () => {
++      const ctx = await w.contextOf(me);
++      const { heldRoleIds } = ctx.config;
++      return {
++        permissionsVersion: permissionsVersion(heldRoleIds, ctx.configVersion, ctx.attributesHash),
++        configVersion: ctx.configVersion,
++        digest: accessDigest(heldRoleIds, ctx.policy),
++      };
++    };
++    const [before, stood] = [await resolved(me), await versions()];
++    expect(before.personal?.fields).toEqual([]);
++    const field = await create(me, { type: 'choice', options: [{ label: 'Now' }] });
++    await ok(set(me, recordId, { [field.id]: field.options[0]?.id }));
++    const { usable: _, removedAt: __, ...shown } = field;
++    const after = await resolved(me);
++    expect(after.personal?.fields).toEqual([shown]);
++    expect([after.version, after.config]).toEqual([before.version, before.config]);
++    expect(await versions()).toEqual(stood);
++    expect((await resolved(mate)).personal?.fields).toEqual([]);
++    await ok(api(me, 'fields.update', { id: field.id, label: 'Renamed' }));
++    expect((await resolved(me)).personal?.fields).toEqual([{ ...shown, label: 'Renamed' }]);
++    await ok(api(me, 'fields.remove', { id: field.id }));
++    expect((await resolved(me)).personal?.fields).toEqual([]);
++    expect(await versions()).toEqual(stood);
++  });
++
++  it('own procedures 21: a type taken away is not named, its field can be removed, and it is back with the type', async () => {
++    await hold(me, ROLES.both);
++    try {
++      const [company, other] = [
++        await create(me, { typeId: COMPANY, label: 'Mine' }),
++        await create(me),
++      ];
++      const spare = await create(me, { typeId: COMPANY, label: 'Spare' });
++      const recordId = await record(w.owner, COMPANY, { [COMPANY_NAME]: 'Acme' });
++      await ok(set(me, recordId, { [company.id]: 'kept' }, COMPANY));
++      const named = async () =>
++        ((await resolved(me)).personal?.fields ?? []).map(({ id }) => id).sort();
++      expect(await named()).toEqual([company.id, other.id, spare.id].sort());
++
++      await hold(me, ROLES.deals);
++      expect(await named()).toEqual([other.id]);
++      const unusable = (await list(me)).filter(({ usable }) => !usable);
++      expect(unusable).toEqual([
++        { ...company, usable: false },
++        { ...spare, usable: false },
++      ]);
++      expect(JSON.stringify(unusable)).not.toMatch(/company/i);
++      expect(await get(me, [recordId], COMPANY)).toEqual({});
++      expect(await set(me, recordId, { [company.id]: 'x' }, COMPANY)).toEqual(NOT_FOUND);
++      await ok(api(me, 'fields.remove', { id: spare.id }));
++
++      await hold(me, ROLES.both);
++      expect(await named()).toEqual([company.id, other.id].sort());
++      expect(await get(me, [recordId], COMPANY)).toEqual({ [recordId]: { [company.id]: 'kept' } });
++    } finally {
++      await hold(me, ROLES.deals);
++    }
++  });
++
++  it('own procedures 22: a record and an import know an own field as little as one nobody has', async () => {
++    const { id } = await create(me, { label: 'SECRET' });
++    const recordId = await deal();
++    const values = (fieldId: string) => ({ [NAME]: 'Roof', [STAGE]: 'lead', [fieldId]: 'x' });
++    const calls: [string, (fieldId: string) => object][] = [
++      ['records.create', (f) => ({ typeId: DEAL, values: values(f) })],
++      [
++        'records.update',
++        (f) => ({ typeId: DEAL, id: recordId, expectedVersion: 1, values: { [f]: 'x' } }),
++      ],
++    ];
++    for (const [path, input] of calls) {
++      expect(await w.call(me, path, input(id)), path).toEqual(
++        invalid({ path: id, code: 'unknown_field' }),
++      );
++    }
++    const csv = (column: string) => ({
++      ...{ typeId: DEAL, mode: 'create', dryRun: false },
++      csv: `name,stage,${column}\r\nRoof,lead,x\r\n`,
++    });
++    const nobody = newId();
++    const answer = await w.call(me, 'records.importCsv', csv(id));
++    const unknown = await w.call(me, 'records.importCsv', csv(nobody));
++    // The import's word for a column that is no field of the type.
++    expect(answer.data).toMatchObject({
++      ...{ created: 0, failed: 1, errors: [{ field: id, message: 'unknown_column' }] },
++    });
++    expect(JSON.stringify(answer)).toBe(JSON.stringify(unknown).replaceAll(nobody, id));
++    expect(JSON.stringify(answer)).not.toContain('SECRET');
++  });
++});
++
++// ---------- access lost while writing, and what is told ----------
++
++describe('own procedures: while a value is written', () => {
++  /** Runs `then` in the transaction of the next own change of `person`, before it writes. */
++  function atNextChange(person: Person, then: (tx: TenantWriteTx) => Promise<void> | void) {
++    let done = false;
++    return registerPreCommitCheck(async (change, tx) => {
++      if (done || change.action !== 'personal.changed' || change.object.id !== person.userId)
++        return;
++      done = true;
++      await then(tx);
++    });
++  }
++  /** Whether the caches of the process, which keep roles and attributes 30 s, let `late` read it. */
++  async function sharedSays(recordId: string): Promise<boolean> {
++    const { store } = await accessFor({
++      ...{ tenantId: late.tenantId, user: { id: late.userId }, features: [] },
++      ...{ db: w.a.db, actor },
++    });
++    return (await store.getMany(DEAL, [recordId])).length > 0;
++  }
++
++  it(
++    'own procedures 23: a role taken away between the first question and the commit is NOT_FOUND, and what stood there stands',
++    async () => {
++      const recordId = await deal();
++      const { id } = await create(late);
++      await ok(set(late, recordId, { [id]: 'before' }));
++      const fresh = await deal();
++      expect(await sharedSays(recordId)).toBe(true);
++      for (const [target, left] of [
++        [recordId, { [recordId]: { [id]: 'before' } }],
++        [fresh, {}],
++      ] as const) {
++        const drop = atNextChange(late, () => hold(late).then(() => {}));
++        try {
++          expect(await set(late, target, { [id]: 'after' })).toEqual(NOT_FOUND);
++          // The shared caches still let the member read it: they were not asked.
++          expect(await sharedSays(target)).toBe(true);
++        } finally {
++          drop();
++          await hold(late, ROLES.deals);
++        }
++        expect(await get(late, [target])).toEqual(left);
++      }
++      expect(await valueRows(deskOf(late))).toHaveLength(1);
++    },
++    CASE_MS,
++  );
++
++  it(
++    'own procedures 24: a unit taken away meanwhile is NOT_FOUND too, whatever the shared caches keep',
++    async () => {
++      // Asked for the first time here: the shared cache holds the units of the first question.
++      const placed = w.colleague;
++      const unit = async (name: string) =>
++        (
++          await saveOrgUnit(w.a.db, actor, {
++            parentId: null,
++            kind: 'department',
++            name: { en: name },
++          })
++        ).id;
++      const [mine, other] = [await unit('Mine'), await unit('Other')];
++      const place = (orgUnitId: string) =>
++        setMembership(w.a.db, actor, placed.userId, [{ orgUnitId, isPrimary: true }]);
++      await place(mine);
++      await hold(placed, ROLES.unit);
++      const recordId = await deal({ [BRANCH]: mine });
++      const { id } = await create(placed);
++      // The control, which also fills the shared cache with the unit of now.
++      await ok(set(placed, recordId, { [id]: 'before' }));
++      const drop = atNextChange(placed, () => place(other).then(() => {}));
++      try {
++        expect(await set(placed, recordId, { [id]: 'after' })).toEqual(NOT_FOUND);
++      } finally {
++        drop();
++      }
++      expect((await valueRows(deskOf(placed))).map(({ data }) => data)).toEqual([
++        { [id]: 'before' },
++      ]);
++      await hold(placed, ROLE_IDS.admin);
++    },
++    CASE_MS,
++  );
++
++  it('own procedures 25: with the role kept the answer is ok, and the write holds no statement more', async () => {
++    const recordId = await deal();
++    const { id } = await create(me);
++    await ok(set(me, recordId, { [id]: 'first' }));
++    /** The statements inside the transaction of the next own change. */
++    const written = async (run: () => Promise<unknown>): Promise<string[]> => {
++      const texts: string[] = [];
++      const drop = atNextChange(me, (tx) => {
++        const query = tx.query.bind(tx);
++        Object.assign(tx, {
++          query: (text: string, params?: unknown[]) => {
++            texts.push(text);
++            return query(text, params);
++          },
++        });
++      });
++      try {
++        await run();
++      } finally {
++        drop();
++      }
++      return texts;
++    };
++    // The control: the same write with the store of the request asked twice.
++    const { store } = await w.contextOf(me);
++    const plain = await written(() =>
++      valuesOf(deskOf(me), { store }).set(DEAL, recordId, { [id]: 'second' }),
++    );
++    expect(plain.length).toBeGreaterThan(5);
++    const own = await written(async () => {
++      expect(await set(me, recordId, { [id]: 'third' })).toEqual({
++        ...{ status: 200, data: { ok: true } },
++      });
++    });
++    expect(own).toEqual(plain);
++    expect(await get(me, [recordId])).toEqual({ [recordId]: { [id]: 'third' } });
++  });
++
++  it('own procedures 26: no label, option or value in a log line, a trace or an answer to a refusal', async () => {
++    const recordId = await deal();
++    const mark = `SENTINEL-${newId()}`;
++    const refusals: WireAnswer[] = [];
++    const log = await logged(async () => {
++      const field = await create(me, {
++        ...{ label: `${mark} label`, type: 'choice', options: [{ label: `${mark} option` }] },
++      });
++      const text = await create(me, { label: `${mark} text`, type: 'longText' });
++      await ok(set(me, recordId, { [text.id]: `${mark} value` }));
++      refusals.push(
++        await set(me, recordId, { [text.id]: mark.repeat(400) }),
++        await set(me, recordId, { [field.id]: `${mark} no option` }),
++        await set(me, newId(), { [text.id]: `${mark} nowhere` }),
++        await set(me, recordId, { [newId()]: `${mark} foreign` }),
++        await api(me, 'fields.create', {
++          ...{ typeId: COMPANY, label: `${mark} type`, type: 'text', commandId: newId() },
++        }),
++        await api(me, 'fields.update', { id: newId(), label: `${mark} nobody` }),
++        await api(me, 'fields.update', { id: text.id, label: mark.repeat(4) }),
++        await api(mate, 'fields.remove', { id: text.id }),
++      );
++      await ok(api(me, 'fields.update', { id: field.id, label: `${mark} renamed` }));
++      await ok(api(me, 'fields.remove', { id: field.id }));
++      await ok(api(me, 'fields.restore', { id: field.id }));
++      await resolved(me);
++    });
++    expect(refusals.map(({ status }) => status)).toEqual([422, 422, 404, 422, 422, 404, 422, 404]);
++    for (const said of [log, JSON.stringify(refusals), await logText(deskOf(me).t)]) {
++      expect(said).not.toContain(mark);
++    }
++  });
++
++  // matrix.test.ts cannot judge an exception by itself: one that always holds would pass there.
++  it('own procedures 27: the exceptions of the matrix say no to an answer that holds something of the owner’s', () => {
++    const [ownId, removedId, mark, sent] = [newId(), newId(), `owner ${newId()}`, 'sent'];
++    const ids = { fieldId: ownId, removedId, mark, sent };
++    const answer = (field: object, status = 200): WireAnswer => ({ status, data: { field } });
++    const theirs = { id: newId(), typeId: DEAL, label: sent, options: [], position: 0 };
++    const { colleague, otherTenant } = matrixRows['personal.fields.create']?.differs ?? {};
++    for (const right of [colleague, otherTenant]) {
++      expect(right?.holds(answer(theirs), ids)).toBe(true);
++      for (const wrong of [
++        answer({ ...theirs, id: ownId }),
++        answer({ ...theirs, id: removedId }),
++        answer({ ...theirs, label: `${mark} label` }),
++        answer({ ...theirs, options: [{ id: newId(), label: mark }] }),
++        answer(theirs, 500),
++        NOT_FOUND,
++      ]) {
++        expect(right?.holds(wrong, ids), JSON.stringify(wrong)).toBe(false);
++      }
++    }
++  });
++});
+diff --git a/packages/server/test/personal/own-support.ts b/packages/server/test/personal/own-support.ts
+index b9385b3352..5eda1862f5 100644
+--- a/packages/server/test/personal/own-support.ts
++++ b/packages/server/test/personal/own-support.ts
+@@ -158,6 +158,17 @@ export const seed = <T>(t: OwnTenant, apply: (tx: TenantWriteTx) => Promise<T>):
+ export const sql = (t: OwnTenant, text: string, params: unknown[] = []): Promise<unknown> =>
+   seed(t, (tx) => tx.query(text, params));
+ 
++/** Deletes every own field and own value of the user, so that a case starts with none. */
++export const dropOwn = (desk: Desk) =>
++  seed(desk.t, async (tx) => {
++    for (const table of ['personal_values', 'personal_fields']) {
++      await tx.query(
++        `delete from tenant.${table} where tenant_id = $1::uuid and user_id = $2::uuid`,
++        [desk.t.tenantId, desk.userId],
++      );
++    }
++  });
++
+ /** `count` rows of own fields of the user, in use or taken away at `removedAt`. */
+ export const seedFields = (
+   desk: Desk,
+diff --git a/packages/server/test/personal/own-values.test.ts b/packages/server/test/personal/own-values.test.ts
+index 39e008f671..c332d78d45 100644
+--- a/packages/server/test/personal/own-values.test.ts
++++ b/packages/server/test/personal/own-values.test.ts
+@@ -594,6 +594,56 @@ describe('own values: reach lost while writing', () => {
+   });
+ });
+ 
++describe('own values: the access of now', () => {
++  /** Two stores that say when they are asked, the first the real one. */
++  const asked = (me: Desk, later: () => Promise<RecordRow[]> | undefined) => {
++    const steps: string[] = [];
++    const real = storeOf(me);
++    const told = (
++      name: string,
++      answer: (typeId: string, ids: string[]) => Promise<RecordRow[]>,
++    ) => ({
++      getMany: (typeId: string, ids: string[]) => {
++        steps.push(name);
++        return answer(typeId, ids);
++      },
++    });
++    const values = valuesOf(me, {
++      store: told('store', (typeId, ids) => real.getMany(typeId, ids)),
++      storeNow: async () => {
++        steps.push(`load ${JSON.stringify((await rowOf(me))?.data)}`);
++        return told('now', (typeId, ids) => later() ?? real.getMany(typeId, ids));
++      },
++    });
++    return { steps, values };
++  };
++
++  it('own values 37: loaded anew for the second question of set alone, behind its commit', async () => {
++    const { me, field, id } = await world();
++    const { steps, values } = asked(me, () => undefined);
++    await values.set(TYPE, id, { [field]: 'one' });
++    expect(steps.splice(0)).toEqual(['store', `load {"${field}":"one"}`, 'now']);
++    expect(await values.get(TYPE, [id])).toEqual({ [id]: { [field]: 'one' } });
++    expect(steps.splice(0)).toEqual(['store']);
++    // Out of reach at once: nothing is loaded for it.
++    expect(await refusal(values.set(TYPE, newId(), { [field]: 'two' }))).toBe(NOT_FOUND);
++    expect(steps).toEqual(['store']);
++  });
++
++  it('own values 38: what it says holds: out of reach takes back, an error is thrown and the value stays', async () => {
++    const { me, field, id, values: plain } = await world();
++    await plain.set(TYPE, id, { [field]: 'before' });
++    const lost = asked(me, async () => []).values;
++    expect(await refusal(lost.set(TYPE, id, { [field]: 'after' }))).toBe(NOT_FOUND);
++    expect((await rowOf(me))?.data).toEqual({ [field]: 'before' });
++    for (const failure of [new Error('the access is away'), new NotFoundError()]) {
++      const failing = valuesOf(me, { storeNow: () => Promise.reject(failure) });
++      await expect(failing.set(TYPE, id, { [field]: 'stays' })).rejects.toBe(failure);
++      expect((await rowOf(me))?.data).toEqual({ [field]: 'stays' });
++    }
++  });
++});
++
+ describe('own values: beside others', () => {
+   /** Holds the exclusive lock of a record on a connection of its own while `fn` runs. */
+   const holding = (recordId: string, fn: () => Promise<void>) =>
+diff --git a/packages/server/test/personal/rows/tup2.ts b/packages/server/test/personal/rows/tup2.ts
+new file mode 100644
+index 0000000000..21829c5229
+--- /dev/null
++++ b/packages/server/test/personal/rows/tup2.ts
+@@ -0,0 +1,156 @@
++// The rows of track TUP2: own fields and own values (packages/api-contract/src/contract/personal/
++// fields.ts). Before each case the owner has one own field in use on the deals, one taken away, and
++// a value on a deal that the colleague can read too; what the owner wrote stands in no other row.
++// The things are written through the store, past the procedures: a case also seeds while the part is
++// switched off.
++import { newId } from '@erp/db/id';
++import { createPersonalValues } from '@erp/records';
++import { removeField } from '../../../src/personal/fields.ts';
++import { DEAL, NAME, STAGE } from '../../procedures/support.ts';
++import {
++  addField,
++  type Desk,
++  dropOwn,
++  fieldRows,
++  LIMITS,
++  member,
++  valueRows,
++} from '../own-support.ts';
++import type { PersonalWorld, WireAnswer } from '../support.ts';
++import type { PersonalIds, PersonalRow, PersonalRows } from './types.ts';
++
++const deskOf = ({ a, owner }: PersonalWorld): Desk =>
++  member({ tenantId: a.tenantId, db: a.db }, owner.userId);
++
++/** The deal of a workspace the values are on, made once: every member with the role reads it. */
++const deals = new Map<string, Promise<string>>();
++function dealOf(w: PersonalWorld): Promise<string> {
++  const known = deals.get(w.a.tenantId);
++  if (known) return known;
++  const values = { [NAME]: 'A deal everybody reads', [STAGE]: 'lead' };
++  const made = w.call(w.owner, 'records.create', { typeId: DEAL, values }).then(({ data }) => {
++    const { id } = data as { id?: string };
++    if (id === undefined) throw new Error(`no deal: ${JSON.stringify(data)}`);
++    return id;
++  });
++  deals.set(w.a.tenantId, made);
++  return made;
++}
++
++async function seed(w: PersonalWorld): Promise<PersonalIds> {
++  const desk = deskOf(w);
++  const recordId = await dealOf(w);
++  await dropOwn(desk);
++  const mark = `owner ${newId()}`;
++  const field = await addField(desk, { typeId: DEAL, label: `${mark} label`, type: 'text' });
++  const removed = await addField(desk, { typeId: DEAL, label: `${mark} gone`, type: 'text' });
++  await removeField(desk.t.db, desk.actor, desk.who, removed);
++  const values = createPersonalValues({
++    db: desk.t.db,
++    store: { getMany: async () => [{ id: recordId }] as never },
++    who: desk.who,
++    actor: desk.actor,
++    limits: LIMITS,
++  });
++  await values.set(DEAL, recordId, { [field.id]: `${mark} value` });
++  return {
++    ...{ recordId, fieldId: field.id, removedId: removed.id, mark },
++    ...{ sent: `sent ${newId()}`, commandId: newId() },
++  };
++}
++
++const state = async (w: PersonalWorld) => {
++  const desk = deskOf(w);
++  return [await fieldRows(desk), await valueRows(desk)];
++};
++
++/** The field of an answer `{ field }`; null for every other answer. */
++const fieldIn = ({ status, data }: WireAnswer) =>
++  status === 200 ? (data as { field: { id: string; typeId: string; label: string } }).field : null;
++const isDone = ({ status, data }: WireAnswer): boolean =>
++  status === 200 && (data as { ok?: unknown }).ok === true;
++
++const row = (
++  kind: PersonalRow['kind'],
++  of: Pick<PersonalRow, 'input' | 'wrongId' | 'control' | 'differs'>,
++): PersonalRow => ({ part: 'fields', kind, seed, state, ...of });
++
++const newField = (typeId: string, { sent, commandId }: PersonalIds) => ({
++  ...{ typeId, label: sent, type: 'text', commandId },
++});
++/** A field of whoever asked: a new one, with what they sent and nothing the owner has. */
++const theirOwn = (answer: WireAnswer, ids: PersonalIds): boolean => {
++  const field = fieldIn(answer);
++  const said = JSON.stringify(answer.data);
++  return (
++    field !== null &&
++    field.label === ids.sent &&
++    ![ids.fieldId, ids.removedId, ids.mark].some((theirs) => said.includes(theirs as string))
++  );
++};
++
++export const rows: PersonalRows = {
++  // It names no field: who asks gets their own list, and the colleague has none yet.
++  'personal.fields.list': row('read', {
++    input: () => ({ typeId: DEAL }),
++    wrongId: () => ({ typeId: DEAL }),
++    control: ({ status, data }, { fieldId, mark }) =>
++      status === 200 &&
++      (data as { fields: { id: string; label: string }[] }).fields.some(
++        ({ id, label }) => id === fieldId && label === `${mark} label`,
++      ),
++  }),
++  'personal.values.get': row('read', {
++    input: ({ recordId }) => ({ typeId: DEAL, recordIds: [recordId] }),
++    wrongId: () => ({ typeId: DEAL, recordIds: [newId()] }),
++    control: ({ status, data }, { recordId, fieldId, mark }) =>
++      status === 200 &&
++      (data as { values: Record<string, Record<string, unknown>> }).values[recordId as string]?.[
++        fieldId as string
++      ] === `${mark} value`,
++  }),
++  'personal.values.set': row('change', {
++    input: ({ recordId, fieldId, sent }) => ({
++      ...{ typeId: DEAL, recordId, values: { [fieldId as string]: sent } },
++    }),
++    wrongId: ({ recordId, sent }) => ({ typeId: DEAL, recordId, values: { [newId()]: sent } }),
++    control: isDone,
++  }),
++  'personal.fields.create': row('change', {
++    input: (ids) => newField(DEAL, ids),
++    // With a command of its own: the same one again would answer the field the first call made.
++    wrongId: (ids) => newField(newId(), { ...ids, commandId: newId() }),
++    control: (answer, { sent }) => {
++      const field = fieldIn(answer);
++      return field?.typeId === DEAL && field.label === sent;
++    },
++    differs: {
++      colleague: {
++        why: 'the colleague reads deals too and names no thing of the owner, so they add a field of their own',
++        holds: theirOwn,
++      },
++      otherTenant: {
++        why: 'the workspace of the stranger has the same template, so deals are a type of theirs too: they add a field of their own there',
++        holds: theirOwn,
++      },
++    },
++  }),
++  'personal.fields.update': row('change', {
++    input: ({ fieldId, sent }) => ({ id: fieldId, label: sent }),
++    wrongId: ({ sent }) => ({ id: newId(), label: sent }),
++    control: (answer, { fieldId, sent }) => {
++      const field = fieldIn(answer);
++      return field?.id === fieldId && field?.label === sent;
++    },
++  }),
++  'personal.fields.remove': row('change', {
++    input: ({ fieldId }) => ({ id: fieldId }),
++    wrongId: () => ({ id: newId() }),
++    control: isDone,
++  }),
++  'personal.fields.restore': row('change', {
++    input: ({ removedId }) => ({ id: removedId }),
++    wrongId: () => ({ id: newId() }),
++    control: (answer, { removedId }) => fieldIn(answer)?.id === removedId,
++  }),
++};
+diff --git a/tools/checks/assistant-actions.mjs b/tools/checks/assistant-actions.mjs
+index 3a35abd6d7..7dc11da4f4 100644
+--- a/tools/checks/assistant-actions.mjs
++++ b/tools/checks/assistant-actions.mjs
+@@ -51,6 +51,10 @@ const WRITE_ROWS = [
+   'notifications.markRead',
+   'notifications.prefsSet',
+   'inbox.leads.markRead',
++  'personal.fields.create',
++  'personal.fields.update',
++  'personal.fields.restore',
++  'personal.values.set',
+ ];
+ /** The rows a permit can cover. */
+ const COVERS_ROWS = ['records.create', 'records.update'];
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index 574d9da23e..686244cf7f 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -4,7 +4,7 @@
+   "files": {
+     "docs/contracts/configuration.md": "051b78b8061fe4634aebcbe64b8ba1fcdf2ebc736bab07c1412da2d251ccbb39",
+     "docs/contracts/permissions.md": "e9b143bd8cf664b8cfd4c0cc6da454f779d2a89f4cdf1ee5d93ab3c9b9ca9c32",
+-    "docs/contracts/records.md": "05d2d008949cf2612b0de9ba37b2c83f75010a6e4ae78623532f5ae6d1590447",
++    "docs/contracts/records.md": "2d9ad49a771f1b603f10984185042f1dbc2ca9ebec0226e2027e8dc3771edd96",
+     "docs/contracts/tenancy.md": "142357704fe7cd288625d45dca723d13d895e99149596f088c3616f438a788e0",
+     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
+     "packages/blocks/test/contract/define.test.ts": "9ba332da0a0de47cafe59c29a40ccdd7c3d02459aeea33d6cf9f3a03f01d0e2d",
