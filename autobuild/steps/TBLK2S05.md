@@ -30,6 +30,12 @@ Data that is records reaches a block as a view without a second way around the r
 - A new module's texts need a line in `packages/i18n/test/i18n.test.ts`; a new exported function of `@erp/db` one in `packages/db/test/write-path/exports.test.ts`.
 - A test that writes many rows into a shared table changes the plans of other tests, also after it deleted them: give it a database of its own, as the plan test of `packages/server/test/module-views/sql.test.ts` does.
 
+### Added after TBLK2S04
+
+- A new view of class `read` also needs: a title in `packages/server/src/assistant/locales/en.json`, the same one under `assistant.actions` in `packages/i18n/locales/en.json`, and a line in `EMPTY` of `packages/server/test/assistant/grounds.test.ts` (`hidden` is an empty list).
+- `rowAnswers` and `refusing` in `packages/server/src/module-views/handler.ts` serve a new maker; `load` also gets `asked`, the limit and cursor as sent. Every maker runs in `mapped` of `packages/server/src/auth/refusals.ts`.
+- A column absent from a row means "hidden from you". A value that there is none of is `null`.
+
 ## Do not change
 
 - packages/records; `inbox.leads.list`; docs/contracts/**; packages/*/test/contract/**; TBLK1* files, tblk1.sh, tblk2.sh

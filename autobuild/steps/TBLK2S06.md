@@ -33,6 +33,13 @@ The staff app has the same makers over the platform's tables, with the staff per
 - A test that writes many rows into a shared table changes the plans of other tests, also after it deleted them: give it a database of its own, as the plan test of `packages/server/test/module-views/sql.test.ts` does.
 - The statement of a view is made inside `sqlView`, which always names the tenant and reads through `ctx.db`. The staff maker needs that inner `read` taken out with the tenant optional for staff only; `sqlView` itself keeps refusing to work without one.
 
+### Added after TBLK2S04
+
+- `rowAnswers` and `refusing` in `packages/server/src/module-views/handler.ts` serve a new maker; `load` also gets `asked`, the limit and cursor as sent. Every maker runs in `mapped` of `packages/server/src/auth/refusals.ts`.
+- A column absent from a row means "hidden from you". A value that there is none of is `null`.
+- `plans.all` can order by a value that is no column: a row of `load` may hold more than a `ViewRow`, for `order` alone. `order` gives finite numbers only: `NaN` or infinity breaks the page that ends on such a row.
+- An own order uses the option `ownOrder` of `readQuery`; two ways of ordering in one view are an error at start.
+
 ## Do not change
 
 - any call of `adminProcedure`, any permission, role or answer of a staff procedure of today; packages/api-contract; apps/**; docs/contracts/**; packages/*/test/contract/**; TBLK1* files, tblk1.sh, tblk2.sh

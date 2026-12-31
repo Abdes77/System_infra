@@ -16,6 +16,11 @@ A block that asks for a view by name gets its rows, page after page, kept fresh 
 - packages/runtime/src/data/modules.ts (new), its keys in keys.ts, its memo and its place in the runtime in RuntimeDataProvider.tsx, `@erp/module-registry` in packages/runtime/package.json, pnpm-lock.yaml
 - packages/runtime/test/modules/{views.test.tsx,stand-in.ts} (new); cases added to cost.test.tsx
 
+### Added after TBLK2S04
+
+- A `listView` over more than 500 rows answers `truncated` and a `nextCursor` that works within the 500: expect both together (SPEC Q60.23 says `nextCursor: null`; the code follows the brief of TBLK2S04).
+- A column absent from a row means "hidden from you". A value that there is none of is `null`.
+
 ## Do not change
 
 - the members of `ModulesAccess`; what TBLK1's cases in cost.test.tsx ask; apps/*/src/module-call.ts; docs/contracts/**; packages/*/test/contract/**; TBLK1* files, tblk1.sh, tblk2.sh

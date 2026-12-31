@@ -18,6 +18,10 @@ It is measured, on a million rows and among five thousand customers, that a page
 
 - A filter by time starts in the index at its time. For a customer with rows in the old `tenant.audit_log` every page reads and sorts all of those, as `audit.list` does today: measure the new log, and say so in the report.
 
+### Added after TBLK2S04
+
+- `members.all` reads all members again for every page, as its twin does. It is no part of KB2; say so in the report.
+
 ## Do not change
 
 - packages/**, apps/**, tools/accept/**, vitest.config.ts, every other tool; autobuild/kpi.json and docs/KPI_LOG.md except by the command; TBLK1* files, tblk1.sh, tblk2.sh. If a target is missed, do not tune the data or the number of readings: report `STATUS: BLOCKED` with the statement and its plan.
