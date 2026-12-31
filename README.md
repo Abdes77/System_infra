@@ -1304,7 +1304,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TINB4: chain f, since 2026-12-31T13:12Z
 - TIP8: chain d, since 2026-12-29T21:31Z
 - TPO1: chain c, since 2026-12-29T21:20Z
-- TPREP1: chain d, since 2026-12-29T21:31Z
+- TPREP1: chain f, since 2026-12-31T13:12Z
 - TS10B: chain f, since 2026-12-31T13:12Z
 - TS6B: chain f, since 2026-12-31T13:11Z
 - TS6D: chain f, since 2026-12-31T13:12Z
