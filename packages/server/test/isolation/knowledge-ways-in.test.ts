@@ -18,6 +18,8 @@
 //      `knowledge.profile` reach neither procedure;
 //   9  an answer that names an origin, a tenant, another question or another field: it lands in A, in
 //      the field of the question, as an answer; no text of it stands in the audit log or the outbox.
+//  10  a website this platform made, as website, as public page, by a job queued before and by a page
+//      that sends the reader there: no request reaches it, and none of its text becomes a fact.
 //
 // One local server stands behind every host, so what it saw is what left the platform.
 import './faults.ts';
@@ -31,7 +33,7 @@ import {
   type TestServer,
 } from '@erp/egress/testing';
 import type { JobContext } from '@erp/jobs';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { runKnowledgeCrawl } from '../../src/knowledge/crawl-job.ts';
 import { type TestSession, testApp } from '../../src/testing.ts';
@@ -349,6 +351,50 @@ describe('K1 the public pages: attacks of tenant A', () => {
       422,
       true,
     ]);
+  });
+});
+
+describe('K1 our own websites: attacks of tenant A', () => {
+  it('TWS11 attack 10: a website this platform made is reached by no way in, and is read again once it is not ours', async () => {
+    const path = `/${unique('ours')}`;
+    const host = OTHER;
+    replies[host + path] = html('<p>Our own words would prove themselves as a fact.</p>');
+    const page = await added(a, `https://${host}${path}`);
+    vi.stubEnv('SITES_DOMAIN', host);
+    try {
+      for (const url of [`https://${host}/x`, `https://b.${host.toUpperCase()}./x`]) {
+        for (const procedure of ['publicPages', 'sources']) {
+          const res = await app
+            .as(a.members.admin.session, a.host)
+            .call(`knowledge.${procedure}.add`, { url, own: true });
+          expect([res.status, JSON.stringify(res.data).includes('own_site')]).toEqual([422, true]);
+        }
+      }
+      const confirmed = await call('confirm', at(page));
+      expect(confirmed.raw).toContain('own_site');
+      await run(a, { sourceId: page.id });
+      await sql(
+        a,
+        `update tenant.knowledge_sources set status = 'queued', crawl_started_at = now()
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [page.id],
+      );
+      await run(a, { sourceId: page.id });
+      expect(await stateOf(a, page.id)).toMatchObject({
+        status: 'failed',
+        last_error_code: 'own_site',
+      });
+      expect(asked).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    // The control: the same page is read when the host is somebody's.
+    const now = async () => (await listed()).find(({ id }) => id === page.id) as Page;
+    const again = await call('confirm', at(await now()));
+    expect(again.status, again.raw).toBe(200);
+    await run(a, { sourceId: page.id });
+    expect(asked).toEqual([`${host}/robots.txt`, host + path]);
+    await call('remove', at(await now()));
   });
 });
 

@@ -392,6 +392,33 @@ describe('egressFromEnv', () => {
     });
   });
 
+  it.each([
+    ['sites.test', true],
+    [' Sites.Test.:3003 ', true],
+    ['', false],
+    [undefined, false],
+    // One label would refuse every host of that ending; the others are no host name.
+    ['test', false],
+    ['.', false],
+    ['.sites.test', false],
+    ['*.sites.test', false],
+    ['https://sites.test', false],
+    ['sites.test,partner.test', false],
+    ['[::1]', false],
+  ])('refuses the websites the platform makes, SITES_DOMAIN %j: %s', (value, refuses) => {
+    const egress = egressFromEnv({ APP_DOMAIN: 'erp.test', SITES_DOMAIN: value });
+    const open = { hosts: ['*.test', '*.sites.test', 'sites.test'] };
+    for (const host of ['sites.test', 'acme.sites.test', 'a.b.sites.test']) {
+      expect(egress.check(`https://${host}/`, open)).toEqual(
+        refuses ? { ok: false, code: 'self_host' } : { ok: true, host },
+      );
+    }
+    for (const host of ['notsites.test', 'sites.test.partner.test', 'partner.test']) {
+      expect(egress.check(`https://${host}/`, open)).toEqual({ ok: true, host });
+    }
+    expect(egress.check('https://acme.erp.test/', open)).toEqual({ ok: false, code: 'self_host' });
+  });
+
   it('reads no variable that opens the gate to a local address', async () => {
     const egress = egressFromEnv({
       EGRESS_BLOCKED_HOSTS: '',

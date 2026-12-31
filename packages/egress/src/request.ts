@@ -8,7 +8,7 @@ import https from 'node:https';
 import type { LookupFunction } from 'node:net';
 import { isIP } from 'node:net';
 import { checkUrl, MAX_BODY_BYTES, validatePolicy } from './check.ts';
-import { normalizeHost, normalizePattern } from './hosts.ts';
+import { isHostName, normalizeHost, normalizePattern } from './hosts.ts';
 import { isPublicAddress } from './ranges.ts';
 import { replacer } from './replace.ts';
 import {
@@ -730,6 +730,18 @@ function withoutPort(domain: string | undefined): string | undefined {
 }
 
 /**
+ * The domain the tenants' websites live under (`SITES_DOMAIN`), in the form hosts are compared in;
+ * null when it is empty or no host name. A name of one label is none either: `net` would refuse
+ * every host of that ending.
+ */
+export function sitesDomainFromEnv(
+  env: Record<string, string | undefined> = process.env,
+): string | null {
+  const domain = normalizeHost(withoutPort(env.SITES_DOMAIN) ?? '');
+  return isHostName(domain) && domain.includes('.') ? domain : null;
+}
+
+/**
  * The gate of a process, from its environment: the block list and the platform's own domains.
  * No variable can add a resolver, a connect map or allowed addresses.
  */
@@ -741,6 +753,7 @@ export function egressFromEnv(env: Record<string, string | undefined> = process.
     env.TENANT_DOMAIN,
     env.FALLBACK_EMAIL_DOMAIN,
     env.FILES_DOMAIN,
+    sitesDomainFromEnv(env) ?? undefined,
   ]
     .map(withoutPort)
     .filter((d): d is string => typeof d === 'string' && d !== '');

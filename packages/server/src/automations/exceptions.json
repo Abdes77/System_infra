@@ -100,6 +100,10 @@
     {
       "reason": "moves a customer's money by fixed rules (what is owed, booked and paid back): no part of it may be worded, tuned or tried as a version",
       "jobs": ["advertising.funds", "advertising.funds-closeout"]
+    },
+    {
+      "reason": "asks for the reading of the business's own confirmed pages when 30 days are over: a fixed rule about dates, no text and no choice a version could change",
+      "jobs": ["knowledge.refresh"]
     }
   ]
 }

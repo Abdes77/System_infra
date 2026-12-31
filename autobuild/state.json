@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "016RdqYizru3kdeZwgj8SwFE",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS11S09",
+    "phase": "review",
+    "attempt": 1,
+    "base": "d5221a799f5a0f9298f769f17e38ea8bf507a4b6",
+    "issued": false,
+    "issued_at": "2026-12-31T20:02:42Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS11S01a": {
       "status": "done",
@@ -131,7 +140,7 @@
     },
     "TWS11S09": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TWS11S09b": {
       "status": "todo",
@@ -232,6 +241,5 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-23T16:59:53Z",
-  "taken_over_at": "2026-12-31T13:20:23Z",
-  "reason": "between S08 and S09: corrected briefs and order 1263 go in"
+  "taken_over_at": "2026-12-31T13:20:23Z"
 }

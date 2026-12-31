@@ -9,6 +9,8 @@
 // again. Where the caller says so (`mustConfirm`: the tenant has the feature `knowledge.profile`), a
 // website is only added or read once an administrator said that it is the business's own
 // (Q45.1107); `confirmed_at` and `confirmed_by` keep that for as long as the source is there.
+// A website this platform made is no source (./own-site.ts): it is not added, and a source that has
+// become one is not read: asking for it ends it as `failed` (`own_site`), with what it gave left there.
 // The table also holds public pages about the business (`public_page`): every function here is for
 // one kind, the website unless told otherwise, and a source of the other kind is not there.
 // Removing a source deletes its pages, archives the website facts no person edited and clears the
@@ -28,6 +30,7 @@ import { jobEvent } from '@erp/jobs';
 import { egress } from '../adapters/egress.ts';
 import { KnowledgeConflictError, KnowledgeNotFoundError } from './errors.ts';
 import { KNOWLEDGE_ITEM_CHANGED, lockActiveItems } from './items.ts';
+import { isOwnSite, OWN_SITE } from './own-site.ts';
 import { clearEvents, dropWebsitePictures } from './pictures.ts';
 import { givenBy } from './public-pages-values.ts';
 import { siteOf, sitePolicy } from './site.ts';
@@ -191,8 +194,8 @@ export async function readSource(
 
 /**
  * Adds the tenant's website and queues its first crawl in the same change. Refused with
- * `ValidationError`: `knowledge_url_refused` (message: the gate's code) when the address is no
- * website the gate would call, `knowledge_one_source` when the tenant has a website already, and
+ * `ValidationError`: `knowledge_url_refused` (message: the gate's code, or `own_site`) when the
+ * address is no website the gate would call or one of our own, `knowledge_one_source` when the tenant has a website already, and
  * with `mustConfirm` `knowledge_confirm_own` without `own`. Without `mustConfirm`, `own` says
  * nothing and is not kept.
  */
@@ -206,6 +209,7 @@ export async function addSource(
   if (site === null) {
     refuseUrl(/^\s*[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? 'scheme' : 'host_not_allowed');
   }
+  if (await isOwnSite(site.host)) refuseUrl(OWN_SITE);
   const checked = egress().check(site.url, sitePolicy(site));
   if (!checked.ok) refuseUrl(checked.code);
   if ([...site.url].length > MAX_SOURCE_URL) refuseUrl('too_long');
@@ -262,6 +266,8 @@ export async function addSource(
  * confirmed yet is refused with `knowledge_confirm_own` without `own`, and with it confirmed in the
  * same change; one that is confirmed is not asked again. With `expectedVersion` a source that changed
  * since it was read is `KnowledgeConflictError`.
+ * A source on a host of our own is asked for nothing, and needs no confirmation: the change makes it
+ * `failed` with `own_site`, queues no job, and the source is answered as it then is.
  */
 export async function requestCrawl(
   db: TenantDb,
@@ -277,6 +283,10 @@ export async function requestCrawl(
   },
 ): Promise<KnowledgeSource> {
   const id = idOf(input?.id);
+  const kind = input.kind ?? 'website';
+  // Before the change: whose host it is may be asked elsewhere, and no transaction waits for that.
+  const host = (await readSource(db, id, { kind }))?.host;
+  const ours = host !== undefined && (await isOwnSite(host));
   let confirms = false;
   return commitChange(db, {
     actor,
@@ -285,7 +295,9 @@ export async function requestCrawl(
     authorize: async () => {},
     validate: async (tx) => {
       await input.first?.(tx);
-      const source = await lockSource(tx, id, input.kind ?? 'website');
+      const source = await lockSource(tx, id, kind);
+      // Another address than the one asked about: a public page taken off the list and listed anew.
+      if (source.host !== host) throw new KnowledgeConflictError();
       if (input.expectedVersion !== undefined && Number(source.version) !== input.expectedVersion) {
         throw new KnowledgeConflictError();
       }
@@ -300,9 +312,11 @@ export async function requestCrawl(
         throw new ValidationError([{ path: 'id', code: 'knowledge_crawl_running' }]);
       }
       confirms = input.mustConfirm === true && source.confirmed_at === null;
-      if (confirms && input.own !== true) refuseUnconfirmed();
+      if (ours) confirms &&= input.own === true;
+      else if (confirms && input.own !== true) refuseUnconfirmed();
     },
     apply: async (tx) => {
+      if (ours) return closeOwnSite(tx, actor, id, confirms);
       await tx.query(
         `update tenant.knowledge_crawl_pages set state = 'queued'
           where tenant_id = $1::uuid and source_id = $2::uuid and state <> 'queued'`,
@@ -322,12 +336,38 @@ export async function requestCrawl(
       if (row === undefined) throw new KnowledgeNotFoundError();
       return toSource(row);
     },
-    audit: (source) => ({ status: source.status, ...(confirms ? { confirmed: true } : {}) }),
+    audit: (source) => ({
+      status: source.status,
+      ...(ours ? { code: OWN_SITE } : {}),
+      ...(confirms ? { confirmed: true } : {}),
+    }),
     events: () => [
       { topic: KNOWLEDGE_SOURCE_UPDATED, payload: { id } },
-      jobEvent(KNOWLEDGE_CRAWL_JOB, { sourceId: id }),
+      ...(ours ? [] : [jobEvent(KNOWLEDGE_CRAWL_JOB, { sourceId: id })]),
     ],
   });
+}
+
+/** Closes a source that is a website of this platform; its pages and what they gave stay. */
+async function closeOwnSite(
+  tx: TenantWriteTx,
+  actor: Actor,
+  id: string,
+  confirms: boolean,
+): Promise<KnowledgeSource> {
+  const [row] = await tx.query<SourceSqlRow>(
+    `update tenant.knowledge_sources
+        set status = 'failed', last_error_code = $5,
+            updated_by = coalesce($3::uuid, updated_by),
+            confirmed_at = case when $4::boolean then now() else confirmed_at end,
+            confirmed_by = case when $4::boolean then $3::uuid else confirmed_by end,
+            version = version + 1, updated_at = now()
+      where tenant_id = $1::uuid and id = $2::uuid
+      returning ${COLUMNS}`,
+    [tx.tenantId, id, actor.userId, confirms, OWN_SITE],
+  );
+  if (row === undefined) throw new KnowledgeNotFoundError();
+  return toSource(row);
 }
 
 // ---------- remove ----------

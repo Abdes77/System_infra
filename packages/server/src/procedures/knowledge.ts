@@ -16,7 +16,8 @@
 // host (`siteHosts`: `www.` and its twin are one site) and the day, never the source id, so
 // removing and adding the source again does not reset it. It is counted after the checks that
 // refuse the call anyway (an id of another tenant, a crawl under way, an address the gate
-// refuses, a second source, a website nobody confirmed) and before the write.
+// refuses, a second source, a website nobody confirmed) and before the write. A website this platform
+// made is never read, so it is not counted (`../knowledge/own-site.ts`).
 //
 // With the feature `knowledge.profile` a website is read only once an administrator confirmed that
 // it is the business's own (`own: true`, Q45.1107); the source store refuses and keeps it, the
@@ -50,6 +51,7 @@ import {
   updateItem,
 } from '../knowledge/items.ts';
 import { type MayLeave, mayLeave } from '../knowledge/may-leave.ts';
+import { isOwnSite } from '../knowledge/own-site.ts';
 import { hidePicture, listPictures, removePicture } from '../knowledge/pictures.ts';
 import {
   publishedPlaybook,
@@ -321,6 +323,7 @@ export const knowledge = {
         const site = siteOf(input.url);
         if (
           site !== null &&
+          !(await isOwnSite(site.host)) &&
           egress().check(site.url, sitePolicy(site)).ok &&
           [...site.url].length <= MAX_SOURCE_URL
         ) {
@@ -352,8 +355,11 @@ export const knowledge = {
         if (crawlRunning(source)) {
           throw new ValidationError([{ path: 'id', code: 'knowledge_crawl_running' }]);
         }
-        askConfirmed(mustConfirm && source.confirmedAt === null, input.own);
-        await countCrawl(t.db.tenantId, source.host, 'id');
+        // A website of ours is closed by `requestCrawl`: it is not read, so nothing is counted.
+        if (!(await isOwnSite(source.host))) {
+          askConfirmed(mustConfirm && source.confirmedAt === null, input.own);
+          await countCrawl(t.db.tenantId, source.host, 'id');
+        }
         const { own } = input;
         const crawl = { id: source.id, own, mustConfirm };
         return changedSource(t, await requestCrawl(t.db, t.actor, crawl));
@@ -409,7 +415,7 @@ export const knowledge = {
         const { host } = await confirmablePage(t.db, { ...input, max });
         // Nothing would read it: the page stays as it is.
         if (!reads(t)) throw new ValidationError([{ path: 'id', code: 'feature_off' }]);
-        await countCrawl(t.db.tenantId, host, 'id');
+        if (!(await isOwnSite(host))) await countCrawl(t.db.tenantId, host, 'id');
         return changedPage(t, await confirmPublicPage(t.db, t.actor, { ...input, max }));
       });
     }),

@@ -11,7 +11,8 @@
 // and under the tenant's source lock, so two calls at once cannot pass it.
 //
 // Which addresses are never taken: what the gate for outgoing calls refuses, the networks of
-// ./public-pages-networks.ts and the own website (`publicPageAllowed`).
+// ./public-pages-networks.ts and the own website (`publicPageAllowed`), and before all these the
+// websites this platform made (./own-site.ts).
 import {
   type Actor,
   commitChange,
@@ -28,6 +29,7 @@ import { egress } from '../adapters/egress.ts';
 import { publicSearch } from '../adapters/public-search.ts';
 import { KnowledgeConflictError, KnowledgeNotFoundError } from './errors.ts';
 import { KNOWLEDGE_ITEM_CHANGED } from './items.ts';
+import { isOwnSite, OWN_SITE } from './own-site.ts';
 import { readProfile } from './profile.ts';
 import { isRefusedNetwork } from './public-pages-networks.ts';
 import { siteOf, sitePolicy } from './site.ts';
@@ -234,13 +236,17 @@ class NothingToWrite extends Error {
  * Lists an address the tenant gives, still to be confirmed. An address that is listed already is
  * answered as it is. With every place taken it gets that of the youngest page nobody confirmed (a
  * proposal of the website or a search first); when all are confirmed it is refused with
- * `knowledge_public_page_limit`, as every address is at a `max` of 0.
+ * `knowledge_public_page_limit`, as every address is at a `max` of 0. A page of a website of ours is
+ * `knowledge_url_refused` (message `own_site`).
  */
 export async function addPublicPage(
   db: TenantDb,
   actor: Actor,
   input: { url: string; max: number },
 ): Promise<PublicPage> {
+  if (await isOwnSite(siteOf(input.url)?.host ?? '')) {
+    throw new ValidationError([{ path: 'url', code: 'knowledge_url_refused', message: OWN_SITE }]);
+  }
   const page = allowedOrRefuse(input.url, null, 'url');
   let rows: Row[] = [];
   let replaced: Row[] = [];
@@ -299,7 +305,8 @@ export async function addPublicPage(
  * Every refusal of `confirmPublicPage` that stands before its change, for a caller that counts
  * readings: answers the page as it is. With `max`, the limit of today, which can be lower than when
  * the page was listed: a proposal is refused with `knowledge_public_page_limit` when as many others
- * are confirmed, and at 0 no page is read, a confirmed one neither.
+ * are confirmed, and at 0 no page is read, a confirmed one neither. A page that is on a website of
+ * ours is not refused here: `requestCrawl` closes it, with the code that says why.
  */
 export async function confirmablePage(
   db: TenantDb,
@@ -312,7 +319,7 @@ export async function confirmablePage(
   if (row.running) {
     throw new ValidationError([{ path: 'id', code: 'knowledge_crawl_running' }]);
   }
-  allowedOrRefuse(row.url, website?.url ?? null, 'id');
+  if (!(await isOwnSite(row.host))) allowedOrRefuse(row.url, website?.url ?? null, 'id');
   placeOrRefuse(rows, row, input.max);
   return toPage(row);
 }

@@ -78,6 +78,8 @@ const GATE_DEFAULT_MAX_BYTES = 1_048_576;
 
 /** The statuses that send a caller to their `Location`. */
 export const REDIRECTS: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
+/** The statuses of a page that is not there (any more). */
+const GONE: ReadonlySet<number> = new Set([404, 410]);
 /** The gate's codes of a call that may end after part of the answer was read. */
 const BYTES_READ_ON_ERROR: ReadonlySet<string> = new Set([
   'response_too_large',
@@ -139,8 +141,11 @@ export type PageOutcome =
     }
   | { state: 'disallowed' }
   | { state: 'off_site' }
-  /** `http_error`, `not_html`, `too_many_redirects`, `robots_unavailable` or the gate's code. */
-  | { state: 'failed'; code: string };
+  /**
+   * `http_error`, `not_html`, `too_many_redirects`, `robots_unavailable` or the gate's code. `gone`:
+   * the site says that there is no such page (404 or 410), which a page with a bad day does not.
+   */
+  | { state: 'failed'; code: string; gone?: true };
 
 /** The robots.txt rules of a host, or why they could not be read. */
 export type RobotsVerdict = RobotsRules | { failed: string };
@@ -294,6 +299,7 @@ export async function readPage(url: string, options: ReadPageOptions): Promise<P
       current = next;
       continue;
     }
+    if (GONE.has(res.status)) return { state: 'failed', code: 'http_error', gone: true };
     if (res.status < 200 || res.status >= 300) return { state: 'failed', code: 'http_error' };
     if (!isHtml(res.headers['content-type'])) return { state: 'failed', code: 'not_html' };
     const html = textOf(res);

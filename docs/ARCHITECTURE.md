@@ -8707,6 +8707,23 @@ What a page calls private is not the business's: a telephone number or mail addr
 
 `pnpm knowledge:drop-public-pages [--tenant <id>] [--apply]` deletes all these rows (a build from before this track takes one for the tenant's website). It is needed before such a build goes live again, with the feature `knowledge.profile` off.
 
+**Fresh every 30 days, and what is gone** (track TWS11; `packages/server/src/knowledge/refresh.ts`, `gone.ts`, and the job in `crawl-job.ts`; only with `knowledge.profile`). `knowledge.refresh` (queue `bulk`, every hour, `drops`) asks for the reading of each confirmed source whose last one is 30 days and the workspace's own wait ago (0 to 71 hours, from the SHA-256 of its id, because a schedule is queued for all workspaces at once), 7 days ago when it failed; at most six sources a run, through `requestCrawl` with the version it read, so two runs or a person at the same time give one reading. It uses none of the three readings of a day.
+
+A fact keeps the quote that proved it, so no model is asked whether it still stands. The change that records a page writes `knowledge_crawl_pages.says`, the facts of the source the page speaks for:
+
+| The page this time | `says` |
+| --- | --- |
+| read, unchanged | the active facts whose quote is on it now, also beyond the 12,000 characters the extraction gets; archived ones whose quote is there are taken up again in the same change |
+| failed, forbidden by robots.txt | those it may still say: what it named before, the facts taken from its address, and those whose address is no page's |
+| 404, 410, leads off the site | none |
+| not reached (the 60 pages of a run) | left as it was |
+
+The change that ends a reading as `ready` archives the facts of the origins `website` and `public` that no page speaks for. It leaves alone what a person edited, answered or marked internal, and every fact made or changed since the reading was asked for, so an extraction may come before or after it: it writes later, and takes an archived fact of the same key up again. When fewer than half as many pages were readable as the reading before found, when all of two or more give one text in which no fact stands (a log-in or "back soon" page that answers 200 everywhere), or when the feature was switched on while it ran, nothing is archived. A public page that cannot be read ends its reading as `failed`, by the same rule: gone once proves nothing, gone the next time too archives its facts; one that only fails keeps them. A fact comes back only while there is room, and not beside a better source's fact of the same title, the same text, or words a person marked internal.
+
+A run closes a source only as it read it (`version`) and ends only its own reading (`crawl_started_at`), so a person who asks for a new one in between keeps it. A value of the profile the website changed is replaced without a question; one it dropped stays.
+
+**Never our own websites** (`own-site.ts`). `isOwnSite(host)` is true for `SITES_DOMAIN` and every host under it. `addSource` and `addPublicPage` refuse such an address (`knowledge_url_refused`, message `own_site`); `requestCrawl` and each slice of the job end such a source as `failed` with `own_site`, ask for nothing and leave what it gave. The gate for outgoing calls refuses the domain too (`self_host`, `egressFromEnv`), which covers links, redirects, sitemaps, style sheets and pictures. A value of one label, or one that is no host name, counts as empty.
+
 **Questions about the business** (track TWS11; `packages/server/src/knowledge/questions.ts`; tenant migration `4549`). `tenant.knowledge_questions` holds each question once per workspace (`key`, one of `QUESTION_KEYS`), whoever asks (`asked_for`), with its `state`:
 
 | State | `answer` | `answered_at` | Asked again |

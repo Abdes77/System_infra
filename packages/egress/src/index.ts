@@ -19,7 +19,7 @@ export {
   ipv6Groups,
   isPublicAddress,
 } from './ranges.ts';
-export { egressFromEnv, redactSecrets, secretRedactor } from './request.ts';
+export { egressFromEnv, redactSecrets, secretRedactor, sitesDomainFromEnv } from './request.ts';
 export {
   checkSocketHost,
   resolveSocketTarget,

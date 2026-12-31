@@ -25,6 +25,20 @@
 // pages leave are asked (./questions.ts), from what the rows say then: a public page that was taken
 // back since the finds were joined gives no choice.
 //
+// With the feature each page's row also gets `says`, the facts of the source it speaks for (./gone.ts):
+// the change that records a page takes up again what was archived and stands there now, and the change
+// that ends a run archives what no page speaks for. The extraction may come before or after both: it
+// writes later than the run began, and takes an archived fact of the same key up again. Nothing is
+// archived when fewer than half as many pages were readable as the time before, or when all give one
+// text without a fact. The same change ends a public page that could not be read: gone the second time
+// in a row, its facts are archived too.
+//
+// A run ends and closes only what it saw: the change that fails a source wants the row as the run read
+// it (`version`), the one that ends a reading wants the same reading, still open (`crawl_started_at`).
+// A person who confirmed or asked anew in between has a job of their own (`ReadingSuperseded`).
+//
+// A website this platform made is never read (./own-site.ts): each slice asks before anything else.
+//
 // A public page is one page: no link of it is followed, no sitemap, style sheet or picture asked
 // for. It is read only with the feature on, while a person's confirmation stands and while its
 // address is allowed: all three are looked at before the first request, the confirmation again
@@ -39,6 +53,7 @@ import { styleSheetsOf } from '@erp/knowledge';
 import { egress } from '../adapters/egress.ts';
 import { runtimeReader } from '../middleware/tenant-state.ts';
 import {
+  longPage,
   onPageRead,
   type PageFinds,
   type PictureCandidate,
@@ -57,8 +72,21 @@ import {
   type PageOutcome,
 } from './crawl.ts';
 import { KnowledgeNotFoundError } from './errors.ts';
+import { MAX_PUBLIC_FACTS, MAX_WEBSITE_FACTS } from './extract.ts';
 import { AI_OFF } from './extract-gate.ts';
+import {
+  allLookedAt,
+  factsOnPage,
+  isGone,
+  isWall,
+  mayComeBack,
+  maySay,
+  type OtherFact,
+  type SaidPage,
+} from './gone.ts';
+import { KNOWLEDGE_ITEM_CHANGED, lockActiveItems, MAX_ACTIVE_ITEMS } from './items.ts';
 import { mayLeave } from './may-leave.ts';
+import { isOwnSite, OWN_SITE } from './own-site.ts';
 import { publicPageAllowed, suggestPublicPages } from './public-pages.ts';
 import { askAfterReading } from './questions.ts';
 import { extractReader } from './readers.ts';
@@ -109,6 +137,10 @@ export type SourceRow = {
   confirmed: boolean;
   /** When it was confirmed, as the database writes it: which confirmation a run is for. */
   confirmed_at: string | null;
+  /** Changes with every write of the row. */
+  version: number;
+  /** When the reading was asked for, as the database writes it: which reading a run is part of. */
+  crawl_started_at: string | null;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -123,7 +155,7 @@ export async function readSourceRow(db: TenantDb, id: string): Promise<SourceRow
   const [row] = await db.read((tx) =>
     tx.query<SourceRow>(
       `select id::text, kind, url, status, confirmed_at is not null as confirmed,
-              confirmed_at::text
+              confirmed_at::text, version, crawl_started_at::text
          from tenant.knowledge_sources
         where tenant_id = $1::uuid and id = $2::uuid and declined_at is null`,
       [tx.tenantId, id],
@@ -178,6 +210,9 @@ function commitFor(ctx: JobContext, source: SourceRow) {
     });
 }
 
+/** What a run that fails writes; the time too, from which the next try is counted (./refresh.ts). */
+const FAILED = `status = 'failed', last_error_code = $3, last_crawl_at = now()`;
+
 /** One change of the source row; `set` is SQL over the row's own columns, `$3` and on. */
 function sourceChange(
   ctx: JobContext,
@@ -205,19 +240,53 @@ function sourceChange(
   };
 }
 
+/** The source is no longer as the run read it: whoever changed it has a run of their own. */
+class ReadingSuperseded extends Error {
+  constructor() {
+    super('knowledge.crawl: the source changed since the run read it');
+    this.name = 'ReadingSuperseded';
+  }
+}
+
+/**
+ * The change that ends a reading: only the reading the run is part of, and only while it is open. A
+ * last attempt has closed it itself. Hands over the pages the reading before had found.
+ */
+function finishChange(
+  ctx: JobContext,
+  source: SourceRow,
+  set: string,
+  params: unknown[],
+  detail: Json,
+  seen: (pagesFound: number) => void = () => {},
+): Change<void> {
+  const change = sourceChange(ctx, source.id, 'knowledge.crawl.finish', set, params, detail);
+  return {
+    ...change,
+    validate: async (tx) => {
+      const [row] = await tx.query<{ status: string; same: boolean; pages_found: number }>(
+        `select status, pages_found, crawl_started_at is not distinct from $3::timestamptz as same
+           from tenant.knowledge_sources
+          where tenant_id = $1::uuid and id = $2::uuid for no key update`,
+        [tx.tenantId, source.id, source.crawl_started_at],
+      );
+      await change.validate(tx);
+      const open = ['queued', 'crawling', ...(ctx.lastAttempt ? ['failed'] : [])];
+      if (row?.same !== true || !open.includes(row.status)) throw new ReadingSuperseded();
+      seen(Number(row.pages_found));
+    },
+  };
+}
+
 /**
  * Ends the run of a source nobody confirmed. A source confirmed since the run read it (by a new
  * request, this run being taken for dead) is left alone: the next attempt reads it.
  */
 function refuseUnconfirmed(ctx: JobContext, sourceId: string): Change<void> {
-  const change = sourceChange(
-    ctx,
-    sourceId,
-    'knowledge.crawl.fail',
-    `status = 'failed', last_error_code = $3`,
-    [CONFIRM_OWN],
-    { status: 'failed', code: CONFIRM_OWN },
-  );
+  const change = sourceChange(ctx, sourceId, 'knowledge.crawl.fail', FAILED, [CONFIRM_OWN], {
+    status: 'failed',
+    code: CONFIRM_OWN,
+  });
   return {
     ...change,
     validate: async (tx) => {
@@ -232,16 +301,25 @@ function refuseUnconfirmed(ctx: JobContext, sourceId: string): Change<void> {
   };
 }
 
-/** Ends a run as failed with a code. */
-const failWith = (ctx: JobContext, sourceId: string, code: string): Change<void> =>
-  sourceChange(
-    ctx,
-    sourceId,
-    'knowledge.crawl.fail',
-    `status = 'failed', last_error_code = $3`,
-    [code],
-    { status: 'failed', code },
-  );
+/** Ends a run as failed with a code, while the source is as the run read it. */
+function failWith(ctx: JobContext, source: SourceRow, code: string): Change<void> {
+  const change = sourceChange(ctx, source.id, 'knowledge.crawl.fail', FAILED, [code], {
+    status: 'failed',
+    code,
+  });
+  return {
+    ...change,
+    validate: async (tx) => {
+      const [row] = await tx.query<{ version: number }>(
+        `select version from tenant.knowledge_sources
+          where tenant_id = $1::uuid and id = $2::uuid for no key update`,
+        [tx.tenantId, source.id],
+      );
+      await change.validate(tx);
+      if (Number(row?.version) !== Number(source.version)) throw new ReadingSuperseded();
+    },
+  };
+}
 
 /** The gate for a public page: before every request the run's confirmation has to stand still. */
 function whileConfirmed(ctx: JobContext, source: SourceRow, gate: Egress): Egress {
@@ -352,6 +430,195 @@ async function writeFinds(
   );
 }
 
+// ---------- what a source still says (./gone.ts) ----------
+
+type SourceFact = OtherFact & { quote: string };
+
+const FACT_COLUMNS = `id::text, source_id::text, origin, category, title, content, audience, quote,
+  page_url, archived_at is null as active`;
+
+/** The facts of a source that keep a quote: the active ones, and those a reading may take up again. */
+const factsOfSource = (tx: TenantWriteTx, sourceId: string): Promise<SourceFact[]> =>
+  tx.query<SourceFact>(
+    `select ${FACT_COLUMNS} from tenant.knowledge_items
+      where tenant_id = $1::uuid and source_id = $2::uuid and quote is not null
+        and (archived_at is null or (edited_by is null and audience = 'public'
+          and origin in ('website', 'public')))
+      order by archived_at desc nulls first, position, id`,
+    [tx.tenantId, sourceId],
+  );
+
+const saidPages = (tx: TenantWriteTx, sourceId: string): Promise<SaidPage[]> =>
+  tx.query<SaidPage>(
+    `select url_hash, state, says::text[] as says, found ->> 'url' as address, content_hash
+       from tenant.knowledge_crawl_pages where tenant_id = $1::uuid and source_id = $2::uuid`,
+    [tx.tenantId, sourceId],
+  );
+
+/** Makes archived facts active again, those that may be and for which there is room; answers their ids. */
+async function takeUpAgain(tx: TenantWriteTx, facts: readonly SourceFact[]): Promise<string[]> {
+  if (facts.length === 0) return [];
+  await lockActiveItems(tx);
+  const others = await tx.query<OtherFact>(
+    `select ${FACT_COLUMNS} from tenant.knowledge_items
+      where tenant_id = $1::uuid
+        and (archived_at is null or (audience <> 'public' and quote is not null))`,
+    [tx.tenantId],
+  );
+  const back: string[] = [];
+  let room = MAX_ACTIVE_ITEMS - others.filter(({ active }) => active).length;
+  for (const fact of facts) {
+    const most = fact.origin === 'public' ? MAX_PUBLIC_FACTS : MAX_WEBSITE_FACTS;
+    const used = others.filter(({ active, origin }) => active && origin === fact.origin).length;
+    if (room <= 0 || used >= most || !mayComeBack(fact, others)) continue;
+    // The conditions again on the row's newest version: a person may have archived it meanwhile.
+    const [row] = await tx.query<{ id: string }>(
+      `update tenant.knowledge_items
+          set archived_at = null, version = version + 1, updated_at = now()
+        where tenant_id = $1::uuid and id = $2::uuid and archived_at is not null
+          and edited_by is null and audience = 'public'
+        returning id::text`,
+      [tx.tenantId, fact.id],
+    );
+    if (row === undefined) continue;
+    others.push({ ...fact, active: true });
+    back.push(row.id);
+    room -= 1;
+  }
+  return back;
+}
+
+/** Whether the page could not be read now but may still be there: it goes on speaking for its facts. */
+const isHidden = (outcome: PageOutcome): boolean =>
+  outcome.state === 'disallowed' || (outcome.state === 'failed' && outcome.gone !== true);
+
+/**
+ * The text of a read page its facts are looked for in: what the extraction checks a quote against
+ * (`verifyFacts` of `@erp/knowledge`), and of a page longer than that the rest too, because a passage
+ * that only moved down is still said. Null: the page was not read.
+ */
+function textToSearch(outcome: PageOutcome): string | null {
+  if (outcome.state !== 'read' && outcome.state !== 'unchanged') return null;
+  const { content, html, finalUrl } = outcome;
+  const { title, description, text } = content;
+  const long = content.truncated ? [longPage(html, finalUrl).text] : [];
+  return whole([title ?? '', description ?? '', text, ...long].join('\n'));
+}
+
+/**
+ * Which facts the page speaks for, given what became of it, and those it takes up again. `text` is
+ * that of `textToSearch`; `pages` are the source's rows as they were before a page that is hidden now
+ * was recorded.
+ */
+async function saysOf(
+  tx: TenantWriteTx,
+  sourceId: string,
+  page: CrawlPage,
+  outcome: PageOutcome,
+  text: string | null,
+  pages: readonly SaidPage[],
+): Promise<{ says: string[]; back: string[] }> {
+  if (isHidden(outcome)) {
+    const facts = await factsOfSource(tx, sourceId);
+    const row = pages.find(({ url_hash }) => url_hash === page.urlHash);
+    const own: SaidPage = row ?? {
+      url_hash: page.urlHash,
+      state: outcome.state,
+      says: null,
+      address: null,
+      content_hash: null,
+    };
+    const all = row === undefined ? [...pages, own] : pages;
+    const may = facts.filter((fact) => fact.active && maySay(fact, own, all));
+    return { says: may.map(({ id }) => id), back: [] };
+  }
+  if (text === null) return { says: [], back: [] };
+  const on = factsOnPage(await factsOfSource(tx, sourceId), text);
+  const back = await takeUpAgain(
+    tx,
+    on.filter(({ active }) => !active),
+  );
+  return {
+    says: [...on.filter(({ active }) => active).map(({ id }) => id), ...back],
+    back,
+  };
+}
+
+/**
+ * Archives, in the change that ends a reading, the facts of the source that no page speaks for: none
+ * that a person edited or marked internal, none made or changed since the reading was asked for.
+ * `doubt`: the pages prove nothing, because fewer than half of those the reading before had found
+ * were readable, not all were looked at, or all give the same text (`isWall`).
+ */
+async function archiveGone(
+  tx: TenantWriteTx,
+  source: SourceRow,
+  pagesFound: number,
+  foundBefore: number,
+): Promise<{ archived: string[]; doubt: boolean }> {
+  const pages = await saidPages(tx, source.id);
+  if (pagesFound * 2 < foundBefore || !allLookedAt(pages) || isWall(pages)) {
+    return { archived: [], doubt: true };
+  }
+  // The times are those at which the extraction's change began. One that began before the reading was
+  // asked for and came through only after its page was recorded wrote that page's row with its facts,
+  // which the page was never asked about: the two rows then have the same last writer.
+  const mayGo = `source_id = $2::uuid and origin in ('website', 'public') and audience = 'public'
+    and edited_by is null and archived_at is null and quote is not null
+    and created_at < $3::timestamptz and updated_at < $3::timestamptz
+    and not exists (select 1 from tenant.knowledge_crawl_pages page
+      where page.tenant_id = $1::uuid and page.source_id = $2::uuid
+        and page.state in ('read', 'unchanged') and page.xmin = knowledge_items.xmin)`;
+  const facts = await tx.query<SourceFact>(
+    `select ${FACT_COLUMNS} from tenant.knowledge_items where tenant_id = $1::uuid and ${mayGo}`,
+    [tx.tenantId, source.id, source.crawl_started_at],
+  );
+  const gone = facts.filter((fact) => isGone(fact, pages)).map(({ id }) => id);
+  if (gone.length === 0) return { archived: [], doubt: false };
+  await lockActiveItems(tx);
+  const archived = await tx.query<{ id: string }>(
+    `update tenant.knowledge_items
+        set archived_at = now(), version = version + 1, updated_at = now()
+      where tenant_id = $1::uuid and ${mayGo} and id = any($4::uuid[])
+      returning id::text`,
+    [tx.tenantId, source.id, source.crawl_started_at, gone],
+  );
+  return { archived: archived.map(({ id }) => id), doubt: false };
+}
+
+const itemsChanged = (ids: readonly string[]): OutboxEvent[] =>
+  ids.map((id) => ({ topic: KNOWLEDGE_ITEM_CHANGED, payload: { id } }));
+
+/**
+ * The change that ends a reading and archives what the source no longer says; `pagesFound` pages of it
+ * were readable. `end` makes the change without that, and is given what hears how many the reading
+ * before had found.
+ */
+function endAndArchive(
+  source: SourceRow,
+  pagesFound: number,
+  end: (seen: (pagesFound: number) => void) => Change<void>,
+): Change<void> {
+  let foundBefore = 0;
+  let gone: Awaited<ReturnType<typeof archiveGone>> = { archived: [], doubt: false };
+  const change = end((pages) => {
+    foundBefore = pages;
+  });
+  return {
+    ...change,
+    apply: async (tx) => {
+      await change.apply(tx);
+      gone = await archiveGone(tx, source, pagesFound, foundBefore);
+    },
+    audit: (result) => ({
+      ...Object(change.audit(result)),
+      ...(gone.archived.length > 0 || gone.doubt ? { archived: gone.archived.length } : {}),
+      ...(gone.doubt ? { doubt: true } : {}),
+    }),
+    events: (result) => [...change.events(result), ...itemsChanged(gone.archived)],
+  };
+}
+
 /** The store of one source's run: rows of `tenant.knowledge_crawl_pages`. */
 function pageStore(ctx: JobContext, source: SourceRow, profile: boolean): CrawlPageStore {
   const sourceId = source.id;
@@ -398,7 +665,8 @@ function pageStore(ctx: JobContext, source: SourceRow, profile: boolean): CrawlP
     },
     record: (page, outcome, links) => {
       const finds = profile ? findsOf(ctx, source, page, outcome) : undefined;
-      return commit(pageChange(ctx, source, page, outcome, links, finds));
+      const text = profile ? textToSearch(outcome) : null;
+      return commit(pageChange(ctx, source, page, outcome, links, finds, text));
     },
   };
 }
@@ -407,9 +675,28 @@ function pageStore(ctx: JobContext, source: SourceRow, profile: boolean): CrawlP
 const HALF_PAIR = /\p{Surrogate}/gu;
 const whole = (text: string) => text.replaceAll(HALF_PAIR, '\ufffd');
 
+/** Writes the links the source does not know yet as pages to read; answers how many were new. */
+async function addLinks(tx: TenantWriteTx, sourceId: string, links: CrawlLink[]): Promise<number> {
+  const added = await tx.query<{ url_hash: string }>(
+    `insert into tenant.knowledge_crawl_pages (tenant_id, source_id, url_hash, url, state, depth)
+     select $1::uuid, $2::uuid, l.url_hash, l.url, 'queued', l.depth
+       from unnest($3::text[], $4::text[], $5::int[]) as l(url_hash, url, depth)
+     on conflict (tenant_id, source_id, url_hash) do nothing
+     returning url_hash`,
+    [
+      tx.tenantId,
+      sourceId,
+      links.map((l) => l.urlHash),
+      links.map((l) => l.url),
+      links.map((l) => l.depth),
+    ],
+  );
+  return added.length;
+}
+
 /**
  * The change that records one page: its row, its new links and its events; with `finds` (null: the
- * page gives none) also what it says for the profile.
+ * page gives none) also what it says for the profile and, from its `text`, which facts it speaks for.
  */
 function pageChange(
   ctx: JobContext,
@@ -418,11 +705,13 @@ function pageChange(
   outcome: PageOutcome,
   links: CrawlLink[],
   finds: PageFinds | null | undefined,
+  text: string | null,
 ): Change<number> {
   const sourceId = source.id;
   const read = outcome.state === 'read' || outcome.state === 'unchanged';
   const contentHash = read ? outcome.contentHash : null;
   const code = outcome.state === 'failed' ? outcome.code.slice(0, 64) : null;
+  let back: string[] = [];
   return {
     actor: ctx.actor,
     action: 'knowledge.crawl.page',
@@ -430,6 +719,8 @@ function pageChange(
     authorize: async () => {},
     validate: (tx) => holdSource(tx, sourceId),
     apply: async (tx) => {
+      const hidden = finds !== undefined && isHidden(outcome);
+      const pages = hidden ? await saidPages(tx, sourceId) : [];
       await tx.query(
         `insert into tenant.knowledge_crawl_pages (tenant_id, source_id, url_hash, url, state,
            depth, fetched_at, content_hash, error_code)
@@ -438,7 +729,7 @@ function pageChange(
            set state = excluded.state, fetched_at = excluded.fetched_at,
                content_hash = coalesce(excluded.content_hash,
                  tenant.knowledge_crawl_pages.content_hash),
-               error_code = excluded.error_code`,
+               error_code = excluded.error_code, says = null`,
         [
           tx.tenantId,
           sourceId,
@@ -453,32 +744,30 @@ function pageChange(
       if (finds !== undefined) {
         await writeFinds(tx, sourceId, page.urlHash, finds, outcome.state === 'read');
       }
-      if (links.length === 0) return 0;
-      const added = await tx.query<{ url_hash: string }>(
-        `insert into tenant.knowledge_crawl_pages (tenant_id, source_id, url_hash, url, state, depth)
-         select $1::uuid, $2::uuid, l.url_hash, l.url, 'queued', l.depth
-           from unnest($3::text[], $4::text[], $5::int[]) as l(url_hash, url, depth)
-         on conflict (tenant_id, source_id, url_hash) do nothing
-         returning url_hash`,
-        [
-          tx.tenantId,
-          sourceId,
-          links.map((l) => l.urlHash),
-          links.map((l) => l.url),
-          links.map((l) => l.depth),
-        ],
-      );
-      return added.length;
+      const added = links.length === 0 ? 0 : await addLinks(tx, sourceId, links);
+      // Last: every page row is written before the knowledge lock (the head of ./profile.ts).
+      if (finds !== undefined) {
+        const said = await saysOf(tx, sourceId, page, outcome, text, pages);
+        back = said.back;
+        await tx.query(
+          `update tenant.knowledge_crawl_pages set says = $4::uuid[]
+            where tenant_id = $1::uuid and source_id = $2::uuid and url_hash = $3`,
+          [tx.tenantId, sourceId, page.urlHash, said.says],
+        );
+      }
+      return added;
     },
     audit: (added) => ({
       urlHash: page.urlHash,
       state: outcome.state,
       ...(code === null ? {} : { code }),
       links: added,
+      ...(back.length === 0 ? {} : { back: back.length }),
     }),
     events: () => {
       const events: OutboxEvent[] = [
         { topic: KNOWLEDGE_PAGE_RECORDED, payload: { sourceId, urlHash: page.urlHash } },
+        ...itemsChanged(back),
       ];
       if (outcome.state === 'read' && outcome.content.text.length >= MIN_PAGE_CHARS) {
         events.push({
@@ -563,7 +852,8 @@ async function suggestAfter(ctx: JobContext, sourceId: string, max: number): Pro
  * `last_crawl_at`, and no error, or `ai_off` while the setting `ai.sends` lets no page go to the
  * extraction); a blocked run sets it `failed` with the code of its robots.txt, a run of a source
  * nobody confirmed, with the feature `knowledge.profile`, with `knowledge_confirm_own`. A public page
- * nobody confirmed ends so whatever the features say, one whose address is refused with that code.
+ * nobody confirmed ends so whatever the features say, one whose address is refused with that code. A
+ * source on a host of our own ends as `own_site`, at whichever slice it is found to be one.
  */
 export async function runKnowledgeCrawl(
   ctx: JobContext,
@@ -577,6 +867,10 @@ export async function runKnowledgeCrawl(
   const isPublic = source.kind === 'public_page';
 
   try {
+    if (await isOwnSite(siteOf(source.url)?.host ?? '')) {
+      await commit(failWith(ctx, source, OWN_SITE));
+      return;
+    }
     if (isPublic) {
       if (!source.confirmed) {
         await commit(refuseUnconfirmed(ctx, sourceId));
@@ -586,16 +880,16 @@ export async function runKnowledgeCrawl(
       const [website] = await listSources(ctx.db);
       const allowed = publicPageAllowed(source.url, website?.url ?? null);
       if (!allowed.ok) {
-        await commit(failWith(ctx, sourceId, allowed.code));
+        await commit(failWith(ctx, source, allowed.code));
         return;
       }
     }
-    if (ctx.lastAttempt) await commit(failWith(ctx, sourceId, CRAWL_FAILED));
+    if (ctx.lastAttempt) await commit(failWith(ctx, source, CRAWL_FAILED));
     const state = await sharedRuntime.get(ctx.tenantId);
     // With the feature a source needs a confirmation and gives the profile.
     const profile = state?.features.includes(PROFILE_FEATURE) === true;
     if (isPublic && !profile) {
-      if (!ctx.lastAttempt) await commit(failWith(ctx, sourceId, CRAWL_FAILED));
+      if (!ctx.lastAttempt) await commit(failWith(ctx, source, CRAWL_FAILED));
       return;
     }
     if (profile && !source.confirmed) {
@@ -625,10 +919,9 @@ export async function runKnowledgeCrawl(
 
     if (result.blocked !== undefined) {
       await commit(
-        sourceChange(
+        finishChange(
           ctx,
-          sourceId,
-          'knowledge.crawl.finish',
+          source,
           `status = 'failed', last_error_code = $3, last_crawl_at = now()`,
           [result.blocked.slice(0, 64)],
           { status: 'failed', code: result.blocked },
@@ -638,14 +931,18 @@ export async function runKnowledgeCrawl(
     }
     const missed = result.finished && isPublic ? await missedCode(ctx.db, sourceId) : null;
     if (missed !== null) {
+      // No page was readable, so the first time proves nothing: only the next one, when the reading
+      // before had found none either, archives the facts of a page that is still gone.
       await commit(
-        sourceChange(
-          ctx,
-          sourceId,
-          'knowledge.crawl.finish',
-          `status = 'failed', last_error_code = $3, last_crawl_at = now(), pages_found = 0`,
-          [missed.slice(0, 64)],
-          { status: 'failed', code: missed },
+        endAndArchive(source, 0, (seen) =>
+          finishChange(
+            ctx,
+            source,
+            `status = 'failed', last_error_code = $3, last_crawl_at = now(), pages_found = 0`,
+            [missed.slice(0, 64)],
+            { status: 'failed', code: missed },
+            seen,
+          ),
         ),
       );
       return;
@@ -660,19 +957,21 @@ export async function runKnowledgeCrawl(
       const found = await pagesFound(ctx.db, sourceId);
       const code = (await mayLeave(ctx.db, extractReader)) === 'nothing' ? AI_OFF : null;
       const pictures = profile && !isPublic && (await hasNewPictures(ctx.db, sourceId));
-      const finish = sourceChange(
-        ctx,
-        sourceId,
-        'knowledge.crawl.finish',
-        `status = 'ready', pages_found = $3, last_crawl_at = now(), last_error_code = $4`,
-        [found, code],
-        {
-          status: 'ready',
-          pagesFound: found,
-          ...(code === null ? {} : { code }),
-          ...(finds === undefined ? {} : { finds }),
-        },
-      );
+      const ready = (seen?: (pagesFound: number) => void) =>
+        finishChange(
+          ctx,
+          source,
+          `status = 'ready', pages_found = $3, last_crawl_at = now(), last_error_code = $4`,
+          [found, code],
+          {
+            status: 'ready',
+            pagesFound: found,
+            ...(code === null ? {} : { code }),
+            ...(finds === undefined ? {} : { finds }),
+          },
+          seen,
+        );
+      const finish = profile ? endAndArchive(source, found, ready) : ready();
       // Without the finds in the profile there is nothing to tell what is still to be asked.
       const asks = finds !== undefined && finds !== 'failed';
       let asked: OutboxEvent[] = [];
@@ -684,6 +983,7 @@ export async function runKnowledgeCrawl(
           await finish.validate(tx);
         },
         apply: async (tx) => {
+          // The knowledge lock before the question lock, as the head of ./questions.ts wants it.
           await finish.apply(tx);
           if (asks) asked = await askAfterReading(tx, ctx.actor, await standingFinds(tx));
         },
@@ -701,7 +1001,7 @@ export async function runKnowledgeCrawl(
     return { again: {} };
   } catch (error) {
     // The source was removed while the run read its pages: nothing is left to write.
-    if (error instanceof KnowledgeNotFoundError) return;
+    if (error instanceof KnowledgeNotFoundError || error instanceof ReadingSuperseded) return;
     throw error;
   }
 }

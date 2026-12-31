@@ -44,7 +44,11 @@
     },
     {
       "file": "packages/server/src/knowledge/crawl-job.ts",
-      "reason": "The crawl job: moves the source's status and keeps the pages it has read."
+      "reason": "The crawl job: moves the source's status, keeps the pages it has read, and archives or takes up again the facts of the source by their quotes; gives out no fact."
+    },
+    {
+      "file": "packages/server/src/knowledge/refresh.ts",
+      "reason": "The 30 days: reads which confirmed sources are due and asks requestCrawl for them; selects no fact."
     },
     {
       "file": "packages/server/src/knowledge/brand.ts",

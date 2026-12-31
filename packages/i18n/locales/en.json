@@ -7834,7 +7834,8 @@
       "knowledge_network_refused": "Pages of social networks, search and review sites, registers of people and link shorteners are not read.",
       "knowledge_own_website": "This page is on your own website, which is read by itself.",
       "knowledge_public_page_limit": "The workspace already has its most public pages. Remove another one first.",
-      "disallowed": "The page may not be read (robots.txt)."
+      "disallowed": "The page may not be read (robots.txt).",
+      "own_site": "This website is made by this platform. It is not read, so that its own texts do not become facts."
     },
     "settings": {
       "aiSends": "What the AI may be sent",

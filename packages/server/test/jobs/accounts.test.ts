@@ -189,6 +189,8 @@ describe('the list of job accounts', () => {
       'intake.propose',
       // the pictures stay `new` on their pages: the end of the next reading asks for them again
       'knowledge.pictures',
+      // its schedule comes again every hour: what is due then is asked for
+      'knowledge.refresh',
       'notifications.deliver',
       'notifications.digest',
       'schedule.calendars.sync',

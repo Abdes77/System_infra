@@ -11,7 +11,8 @@
 //
 // For an account that does not pay (`@erp/jobs` `account.ts`): the pictures are dropped, not kept
 // waiting, because they stay `new` on their pages and the end of the next reading asks for them
-// again; clearing goes on in every stage, because it only deletes. It does not `settle`: the
+// again; so are the readings of `knowledge.refresh`, whose schedule comes again every hour (refresh.ts);
+// clearing goes on in every stage, because it only deletes. It does not `settle`: the
 // deletion of a closed workspace removes every object it has, and one that is opened again is
 // swept the next day. The other two are named in `../jobs/accounts.ts`.
 import { defineJob, defineSchedule, jobByName, onEvent } from '@erp/jobs';
@@ -31,6 +32,12 @@ import {
   KNOWLEDGE_PICTURES_CLEAR_JOB,
   PICTURES_CLEAR_EVERY_SECONDS,
 } from './pictures.ts';
+import {
+  KNOWLEDGE_REFRESH_JOB,
+  READING_FEATURE,
+  REFRESH_EVERY_SECONDS,
+  runKnowledgeRefresh,
+} from './refresh.ts';
 import { KNOWLEDGE_CRAWL_JOB } from './sources.ts';
 
 /**
@@ -43,7 +50,7 @@ export function registerKnowledgeJobs(): void {
     defineJob({
       name: KNOWLEDGE_CRAWL_JOB,
       queue: 'bulk',
-      feature: 'knowledge.crawl',
+      feature: READING_FEATURE,
       handler: (ctx) => runKnowledgeCrawl(ctx),
     });
   }
@@ -51,7 +58,7 @@ export function registerKnowledgeJobs(): void {
     const job = defineJob({
       name: KNOWLEDGE_EXTRACT_JOB,
       queue: 'bulk',
-      feature: 'knowledge.crawl',
+      feature: READING_FEATURE,
       handler: async (ctx) => {
         await narrowForPage(ctx, changedPageOf(ctx.event?.payload));
         return runKnowledgeExtractIfAllowed(ctx);
@@ -81,5 +88,15 @@ export function registerKnowledgeJobs(): void {
       job,
       everySeconds: PICTURES_CLEAR_EVERY_SECONDS,
     });
+  }
+  if (!jobByName(KNOWLEDGE_REFRESH_JOB)) {
+    const job = defineJob({
+      name: KNOWLEDGE_REFRESH_JOB,
+      queue: 'bulk',
+      feature: PROFILE_FEATURE,
+      account: 'drops',
+      handler: (ctx) => runKnowledgeRefresh(ctx),
+    });
+    defineSchedule({ name: KNOWLEDGE_REFRESH_JOB, job, everySeconds: REFRESH_EVERY_SECONDS });
   }
 }

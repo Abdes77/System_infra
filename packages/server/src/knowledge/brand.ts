@@ -21,6 +21,7 @@ import {
   type MergeQuestion,
   mergeProfile,
   type PageContact,
+  type PageContent,
   type PageFound,
   type ProfilePage,
   parseProfileValue,
@@ -219,6 +220,14 @@ export function storedFound({ found, outside, sameAs }: Omit<PageFinds, 'picture
   return { ...found, outside, ...(sameAs === undefined ? {} : { sameAs }) } as unknown as Json;
 }
 
+/** A page with far more of its text than the extraction gets (`extractPage` alone: 12,000 characters). */
+export const longPage = (html: string, url: string): PageContent =>
+  extractPage(html, url, {
+    maxChars: MAX_TEXT,
+    maxDepths: MAX_DEPTHS,
+    maxElements: MAX_ELEMENTS,
+  });
+
 /**
  * What a read page gives for the profile: its finds, the addresses elsewhere it names and the
  * pictures of the site itself. Pure. A public page gives no colours and no pictures: they are
@@ -226,11 +235,7 @@ export function storedFound({ found, outside, sameAs }: Omit<PageFinds, 'picture
  */
 export function onPageRead(page: PageRead, from: 'website' | 'public'): PageFinds {
   const { url, address, html, structured, contacts } = page;
-  const content = extractPage(html, url, {
-    maxChars: MAX_TEXT,
-    maxDepths: MAX_DEPTHS,
-    maxElements: MAX_ELEMENTS,
-  });
+  const content = longPage(html, url);
   const { title, siteName, lang, links } = content;
   const text = cutLines(content.text);
   const read: ProfilePage = { url, title, siteName, lang, text, links, structured, contacts };

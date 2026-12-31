@@ -27,6 +27,11 @@
 // files and bytes still there. A's event is the control: both files must be gone in A. The same event
 // naming B's files (alone and with B's tenant id beside them) and C's tenant id finds nothing in A, and
 // B's bytes stay.
+//
+// `knowledge.refresh` (TWS11S09) runs every hour without an event and looks at the sources of the run's
+// tenant only. A and B each hold a confirmed page whose reading is due. A's run is the control: its page
+// must be asked for, once, and read by the job that follows. An event naming B's page and tenant changes
+// nothing of that: `produced` is what was asked for at the server behind both hosts.
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -45,6 +50,7 @@ const CRAWL_TOPIC = 'job.knowledge.crawl';
 const CHANGED_TOPIC = 'knowledge.page.changed';
 const PICTURES_TOPIC = 'job.knowledge.pictures';
 const CLEAR_TOPIC = 'job.knowledge.pictures.clear';
+const REFRESH_TOPIC = 'job.knowledge.refresh';
 
 const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
 
@@ -149,6 +155,24 @@ async function seedPicture(tenantId: string, page: SeededPage): Promise<void> {
           },
         ]),
       ],
+    );
+    await c.query('commit');
+  });
+}
+
+/** The public pages of the refresh case, made in `setup`; one server stands behind both hosts. */
+let due: { a: SeededPage; b: SeededPage; server: TestServer } | null = null;
+
+/** Writes a tenant's confirmed public page that was read 40 days ago, as the migrator. */
+async function seedDue(tenantId: string, page: SeededPage): Promise<void> {
+  await withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await c.query(
+      `insert into tenant.knowledge_sources
+         (tenant_id, id, kind, url, host, status, confirmed_at, last_crawl_at)
+       values ($1::uuid, $2::uuid, 'public_page', $3, $4, 'ready', now(), now() - interval '40 days')`,
+      [tenantId, page.sourceId, page.url, page.host],
     );
     await c.query('commit');
   });
@@ -333,6 +357,59 @@ export const jobs: JobInputs = {
         throw new Error(`knowledge.pictures: ${asks.length} requests, ${rows.length} rows for A`);
       }
       return { requests, files, rows };
+    },
+  },
+  'knowledge.refresh': {
+    setup: async ({ a, b }) => {
+      const server = await startTestServer((req) =>
+        req.path === '/robots.txt'
+          ? { status: 404 }
+          : { status: 200, headers: { 'content-type': 'text/html' }, body: '<p>A page.</p>' },
+      );
+      due = { a: pageFor(`r.${a.subdomain}`), b: pageFor(`r.${b.subdomain}`), server };
+      const hosts = [due.a.host, due.b.host];
+      const local = { address: '127.0.0.1', port: server.port };
+      setEgressForTests(
+        createTestEgress({
+          resolve: Object.fromEntries(hosts.map((host) => [host, ['127.0.0.1']])),
+          allowAddresses: ['127.0.0.1'],
+          connect: Object.fromEntries(hosts.map((host) => [host, local])),
+        }),
+      );
+      await seedDue(b.tenantId, due.b);
+    },
+    prepare: async ({ a }) => {
+      if (due !== null) await seedDue(a.tenantId, due.a);
+    },
+    events: ({ b, c }) => {
+      if (due === null) throw new Error('knowledge.refresh: setup did not run');
+      return [
+        { topic: REFRESH_TOPIC, payload: { sourceId: due.b.sourceId, tenantId: b.tenantId } },
+        { topic: REFRESH_TOPIC, payload: { tenantId: c.tenantId } },
+        { topic: REFRESH_TOPIC, payload: {} },
+      ];
+    },
+    produced: async ({ a }) => {
+      if (due === null) throw new Error('knowledge.refresh: setup did not run');
+      const { server, a: own } = due;
+      due = null;
+      setEgressForTests(null);
+      const requests = server.requests.map((req) => `${req.headers.host}${req.path}`);
+      await server.close();
+      const asked = await withConn('migrator', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [a.tenantId]);
+        const events = await c.query(
+          `select payload from tenant.outbox
+            where tenant_id = $1::uuid and topic = $2 and payload->>'sourceId' = $3`,
+          [a.tenantId, CRAWL_TOPIC, own.sourceId],
+        );
+        await c.query('commit');
+        return events.length;
+      });
+      // The control: A's page was asked for once.
+      if (asked !== 1) throw new Error(`knowledge.refresh: A's page asked for ${asked} times`);
+      return { requests };
     },
   },
   'knowledge.pictures.clear': {
