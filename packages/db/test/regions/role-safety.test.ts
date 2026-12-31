@@ -320,6 +320,56 @@ describe('a regional deployment', () => {
   });
 });
 
+/** Leads these variables to a server that lets the client in and then answers no statement. */
+async function goesSilent(names: readonly string[]): Promise<Server> {
+  const silent = `postgres://erp_client:x@127.0.0.1:${await port(true, true)}/x`;
+  for (const name of names) vi.stubEnv(name, silent);
+  return servers.at(-1) as Server;
+}
+
+/**
+ * What a check says that waits for `server`, on a clock that passes its limits at once. `beside`: a
+ * real database is asked beside it once the limit is over; from there the clock goes no faster than
+ * the real one, or it would drop that database before it could answer.
+ */
+async function overTheLimit(
+  server: Server,
+  kind: 'client' | 'admin',
+  { beside = false } = {},
+): Promise<string> {
+  const turn = () => new Promise((next) => setImmediate(next));
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    let said: string | undefined;
+    const first = outcome(kind).then((text) => {
+      said = text;
+    });
+    const until = performance.now() + 4_000;
+    let open = 0;
+    while (open === 0) {
+      if (performance.now() > until) throw new Error('nobody asked the silent database');
+      await turn();
+      open = await new Promise((done) => server.getConnections((_, n) => done(n)));
+    }
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(said).toBeUndefined();
+    // The limit; then what the other looks may still take.
+    await vi.advanceTimersByTimeAsync(1_000);
+    let at = performance.now();
+    while (said === undefined) {
+      if (performance.now() > until) throw new Error('the check did not end');
+      await turn();
+      const passed = Math.floor(performance.now() - at);
+      at += passed;
+      await vi.advanceTimersByTimeAsync(beside ? passed : 50);
+    }
+    await first;
+    return said;
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
 describe("the control plane's deployment", () => {
   it('makes no connection to a named database of region na, whatever its role', async () => {
     deploy('eu', { CLIENT_TENANT_DATABASE_URL_NA1: owner(regions.naDatabase) });
@@ -389,47 +439,47 @@ describe("the control plane's deployment", () => {
     );
   });
 
+  /** A deployment of `region`, and the names of its variables that lead to a silent database. */
   it.each([
-    ['client', 'the platform', '', 'PLATFORM'],
-    ['client', 'a tenant database', '_TENANT', 'TENANT'],
-    ['admin', 'the platform', '', 'PLATFORM'],
-    ['admin', 'a tenant database', '_TENANT', 'TENANT'],
+    ['client', 'the platform', 'eu', ['CLIENT_PLATFORM_DATABASE_URL'], {}],
+    ['client', 'a tenant database', 'eu', ['CLIENT_TENANT_DATABASE_URL'], {}],
+    // Two that read the list of databases from the platform first.
+    [
+      'client',
+      'the platform, with a list',
+      'eu',
+      ['CLIENT_PLATFORM_DATABASE_URL'],
+      { eu2: 'safe' },
+    ],
+    ['client', 'the platform of another region', 'na', ['CLIENT_PLATFORM_DATABASE_URL'], {}],
+    ['admin', 'the platform', 'eu', ['ADMIN_PLATFORM_DATABASE_URL'], {}],
+    ['admin', 'a tenant database', 'eu', ['ADMIN_TENANT_DATABASE_URL'], {}],
   ] as const)(
-    '%s: the check of %s that lets the client in and answers nothing ends, and the next call checks again',
-    async (kind, _, __, which) => {
-      for (const [key, value] of Object.entries(regions.stubWithHelpers('eu')))
-        vi.stubEnv(key, value);
-      const silent = `postgres://erp_client:x@127.0.0.1:${await port(true, true)}/x`;
-      const server = servers.at(-1) as Server;
-      // By turns of the event loop: the clock of the timers stands still.
-      const connections = async (enough: (count: number) => boolean) => {
-        const count = () => new Promise<number>((done) => server.getConnections((_, n) => done(n)));
-        while (!enough(await count())) await new Promise((next) => setImmediate(next));
-      };
-      const name = `${kind.toUpperCase()}_${which}_DATABASE_URL`;
-      const answers = process.env[name];
-      vi.stubEnv(name, silent);
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-      try {
-        let said: string | undefined;
-        const first = outcome(kind).then((text) => {
-          said = text;
-        });
-        await connections((n) => n > 0);
-        await vi.advanceTimersByTimeAsync(9_000);
-        expect(said).toBeUndefined();
-        // The limit, then what the other databases may still take.
-        await vi.advanceTimersByTimeAsync(4_000);
-        await first;
-        expect(said).toMatch(/^other: /);
-        await connections((n) => n === 0);
-      } finally {
-        vi.useRealTimers();
+    '%s: silent after the sign-in is %s: the check ends, and the next call checks again',
+    async (kind, _, region, names, more) => {
+      const env = region === 'na' ? regions.stub('na') : regions.stubWithHelpers('eu');
+      for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
+      if ('eu2' in more) {
+        vi.stubEnv('CLIENT_TENANT_DATABASE_URL_EU2', localUrl('client', regions.euDatabase));
       }
-      vi.stubEnv(name, answers);
+      const answers = new Map(names.map((name) => [name, process.env[name]]));
+      const server = await goesSilent(names);
+      expect(await overTheLimit(server, kind)).toBe(
+        'other: NoAnswerError: the database gave no answer within 10 s',
+      );
+      for (const [name, value] of answers) vi.stubEnv(name, value);
       expect(await outcome(kind)).toBe('safe');
     },
   );
+
+  it('an unsafe role is told although the list of databases never comes', async () => {
+    for (const [key, value] of Object.entries(regions.stubWithHelpers('eu'))) {
+      vi.stubEnv(key, value);
+    }
+    vi.stubEnv('CLIENT_TENANT_DATABASE_URL_EU2', owner(regions.euDatabase));
+    const server = await goesSilent(['CLIENT_PLATFORM_DATABASE_URL']);
+    expect(await overTheLimit(server, 'client', { beside: true })).toBe('owns-tenant-table');
+  });
 
   it('a database that refuses is said at once although another one hangs', async () => {
     deploy('eu', {
