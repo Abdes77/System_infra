@@ -4,7 +4,15 @@
   "started_at": "2026-12-29T13:22:19Z",
   "runner": "016RdqYh7vVst7u6u9GAHTij",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TBLK1S08b",
+    "phase": "build",
+    "attempt": 2,
+    "base": "2db05bf9e4de8b3e9d39a788a6fa9bebdb381520",
+    "issued": false,
+    "issued_at": "2026-12-31T15:38:50Z",
+    "idle": 0
+  },
   "steps": {
     "TBLK1S01": {
       "status": "done",
@@ -87,7 +95,7 @@
     },
     "TBLK1S08b": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 2,
       "rescue_child": true
     }
   },
@@ -104,16 +112,16 @@
     "TBLK1S09",
     "TBLK1S10"
   ],
-  "watchdog": "trig_01AypvBJbXFtuDjw4ZeeW7Rh",
+  "watchdog": null,
   "runner_started_at": "2026-12-29T13:22:22Z",
-  "taken_over_at": "2026-12-31T13:19:46Z",
+  "taken_over_at": "2026-12-31T15:39:18Z",
   "last_failure": {
-    "id": "TBLK1S09",
+    "id": "TBLK1S08b",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TBLK1S09.md) says:\n# TBLK1S09: Acceptance, first run (31 December 2026)\n\nThe orchestrator started the brief's command of point 3 itself, so that no agent waits for it; it ran whole in 3,682 s on the code of 2ecba6baa3 (main ac70546eec merged).\n\nTen of eleven suites passed: test:a11y, check:selftest, frozen:reviewed, e2e-gate:reviewed, kpi:k1 (0 leaks), k2 (100 %), k3 (p95 26.1 ms), k4 (0 failed), k6 (p95 76.9 ms, shell 342.55 kB), k7 (100 %).\n\n**`test:e2e` failed, and not on time:** 274 passed, 1 failed in 2,189 s: `e2e/admin/tenants.spec.ts:65`, line 71, no row `acme` in the staff list.\n\nCause, shown by a second run: the list has 20 rows a page (`PAGE_SIZE`, `apps/admin/src/api.ts`), newest first, and `acme` is the oldest tenant. The 40 spec files up to this one, run in the order of the suite, left 21 tenants before the file and 22 after its second test makes one more; the same test failed at the same line. With `e2e/admin` alone (15 tenants) it passed. GitHub's three shards each begin with a new database and stay below 20, so its run 52973812430 is green on the same code.\n\nThe spec and the page size are the same in main. No file of this track makes a tenant. The spec relies on `acme` standing on th",
-    "log": null,
-    "at": "2026-12-31T15:32:49Z"
+    "summary": "\"bash autobuild/steps/tblk1.sh verified TBLK1S08b\" exited with code 1 (twice in a row). Last output:\nno run of GitHub on this code (docs/ included) that was not cancelled\npull request 336: clean (dirty: a conflict with main, and GitHub starts no run)\nTBLK1S07 was kept without a passed review and has no green full verify: nothing is built on it",
+    "log": "autobuild/logs/TBLK1S08b.build.1.log",
+    "at": "2026-12-31T15:38:50Z"
   },
-  "reason": "main is merged between two steps"
+  "reason": "a mistake of the orchestrator in tblk1.sh is repaired"
 }
