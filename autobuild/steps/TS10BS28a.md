@@ -99,3 +99,9 @@ test that lists all rules gets the two lines.
 
 List each code the phase, the engine and the jobs can write and say which rule raises it. Can an alert fire for a move
 that is only slow, or stay open after it was solved? Does a label, key or value of a tenant reach an alert?
+
+## A refused command (chain F, 31 December 2026)
+
+When the permission control refuses a command, do not make the same change by another way, not even when it looks harmless. Leave it out and go
+on with what does not need it; when the step cannot be done without it, stop with `STATUS: BLOCKED`. Name the refused command and the reason given in
+the report. The session decides.

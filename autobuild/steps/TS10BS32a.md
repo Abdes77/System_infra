@@ -99,3 +99,9 @@ is needed. A suite that is inside its limit on `main` and not here is this track
 
 Read every changed test against its old form: does it still fail when what it proves is broken? Break one per file and see it red;
 undo it. Repeat the cheapest of the measurements. Is a difference to `main` put down to `main` that this track causes?
+
+## A refused command (chain F, 31 December 2026)
+
+When the permission control refuses a command, do not make the same change by another way, not even when it looks harmless. Leave it out and go
+on with what does not need it; when the step cannot be done without it, stop with `STATUS: BLOCKED`. Name the refused command and the reason given in
+the report. The session decides.

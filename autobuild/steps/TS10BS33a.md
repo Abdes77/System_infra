@@ -139,3 +139,9 @@ smallest case in the step's own test file. The report has `Plan changes needed:`
 Go through each pair of a staff procedure and a state of the move: which row does staff see afterwards, and can it
 stay as it is for ever? Check that the search in the merged code really looked at every new writer of records since
 the merge, and that a repair in the engine did not weaken a case of an earlier step.
+
+## A refused command (chain F, 31 December 2026)
+
+When the permission control refuses a command, do not make the same change by another way, not even when it looks harmless. Leave it out and go
+on with what does not need it; when the step cannot be done without it, stop with `STATUS: BLOCKED`. Name the refused command and the reason given in
+the report. The session decides.

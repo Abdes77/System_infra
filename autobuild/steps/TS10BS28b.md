@@ -105,3 +105,9 @@ of schema `tenant` leaves out those of other files (`OWN_TABLES` of `packages/se
 Search `packages/server-admin/src` for every other SQL text that names a record table. Can a deletion of a moved type get
 past the preview, the start and the swap without anybody being asked? Take the choice of a table out in one place at a time
 and see a case fail; undo it.
+
+## A refused command (chain F, 31 December 2026)
+
+When the permission control refuses a command, do not make the same change by another way, not even when it looks harmless. Leave it out and go
+on with what does not need it; when the step cannot be done without it, stop with `STATUS: BLOCKED`. Name the refused command and the reason given in
+the report. The session decides.
