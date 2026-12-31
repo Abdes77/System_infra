@@ -992,7 +992,8 @@ const staffRoles = {
 /**
  * One staff user as the user screens show it: `disabled` is the sign-in library's `banned`,
  * `twoFactor` whether an authenticator is enrolled, `createdAt` ISO in UTC. `roleKey` is null for a
- * user without a role (who cannot use the staff API).
+ * user without a role (who cannot use the staff API). `enrolUntil`: until when a user without an
+ * authenticator may set one up with the emailed code (ISO, UTC); null: closed.
  */
 export const staffUserSchema = z.object({
   staffId: z.string(),
@@ -1002,6 +1003,7 @@ export const staffUserSchema = z.object({
   disabled: z.boolean(),
   twoFactor: z.boolean(),
   createdAt: z.string(),
+  enrolUntil: z.string().nullable(),
 });
 export type StaffUser = z.infer<typeof staffUserSchema>;
 
@@ -1025,6 +1027,13 @@ export const staffUserSetDisabledInputSchema = z.object({
 export type StaffUserSetDisabledInput = z.infer<typeof staffUserSetDisabledInputSchema>;
 
 /**
+ * `staffUsers.openEnrolment`: gives a staff user without an authenticator three days again to set
+ * one up; `already_enrolled` for one who has it.
+ */
+export const staffUserOpenEnrolmentInputSchema = z.object({ staffId: z.string() });
+export type StaffUserOpenEnrolmentInput = z.infer<typeof staffUserOpenEnrolmentInputSchema>;
+
+/**
  * The staff users (docs/design/part-12.md 2.3 and 4.2): never on the editor's own account, only
  * with roles the editor covers, never leaving no active manager; refusals answer `VALIDATION`
  * with issues.
@@ -1041,6 +1050,9 @@ const staffUsers = {
   setDisabled: adminProcedure('staff.manage')
     .input(staffUserSetDisabledInputSchema)
     .output(z.object({ staffId: z.string(), disabled: z.boolean() })),
+  openEnrolment: adminProcedure('staff.manage')
+    .input(staffUserOpenEnrolmentInputSchema)
+    .output(z.object({ staffId: z.string() })),
 };
 
 // ---- background jobs (docs/design/part-02.md section 4, "Staff API") ----

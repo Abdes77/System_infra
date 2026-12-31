@@ -15,6 +15,7 @@
 // `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s),
 // `billing_event_open` of chain F repairs 14 (`billing-events.ts`, warning, platform, 3600 s),
 // `signin_rule_unmet` of J-3 (`signin-rules.ts`, warning, platform, 3600 s),
+// `staff_not_enrolled` of keeper repairs 16 (`staff-enrolment.ts`, warning, platform, 3600 s),
 // `ads_wrong_account` of track TADH (`ads-rules.ts`, critical, tenant, 300 s), `ads_funds_alarm` and
 // `ads_funds_stranger` of track TADY (`funds-rules.ts`, critical, 300 s), and one of track
 // TAB2 (`../experiments/figures.ts`):
@@ -82,6 +83,7 @@ import {
 } from './oauth-rules.ts';
 import { HEALTH_RULES, type HealthReason, type HealthReasonCode } from './rules.ts';
 import { SIGNIN_RULE_UNMET_RULE } from './signin-rules.ts';
+import { STAFF_NOT_ENROLLED_RULE } from './staff-enrolment.ts';
 import {
   FLEET_STOP_MARGIN_MS,
   type FleetPart,
@@ -524,6 +526,7 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   OAUTH_REFUSAL_UNLISTED_RULE,
   OAUTH_VENDOR_AWAY_RULE,
   SIGNIN_RULE_UNMET_RULE,
+  STAFF_NOT_ENROLLED_RULE,
   figuresMissingRule,
   ADS_FUNDS_ALARM_RULE,
   ADS_FUNDS_STRANGER_RULE,

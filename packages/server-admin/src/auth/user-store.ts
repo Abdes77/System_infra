@@ -6,6 +6,7 @@
 // lives here because SQL naming a `staff.` or `auth.` table is allowed only in the sign-in folder
 // (`pnpm check:auth-imports`).
 import type { SqlRunner } from '@erp/db';
+import { STAFF_ENROL_DAYS } from './enrolment.ts';
 
 /** A row of `staff."user"` as the staff screens see it. */
 export interface StaffUserRow {
@@ -19,6 +20,8 @@ export interface StaffUserRow {
   twoFactor: boolean;
   /** ISO, UTC. */
   createdAt: string;
+  /** Until when an authenticator may be enrolled (ISO, UTC); null: closed. */
+  enrolUntil: string | null;
 }
 
 type Row = {
@@ -29,10 +32,11 @@ type Row = {
   banned: boolean | null;
   two_factor_enabled: boolean | null;
   created_at: Date | string;
+  enrol_until: Date | string | null;
 };
 
 const SELECT = `select u.id::text as id, u.name, u.email, u.role_key, u.banned,
-          u.two_factor_enabled, u.created_at
+          u.two_factor_enabled, u.created_at, u.enrol_until
      from staff."user" u`;
 
 const rowOf = (r: Row): StaffUserRow => ({
@@ -43,6 +47,7 @@ const rowOf = (r: Row): StaffUserRow => ({
   disabled: r.banned === true,
   twoFactor: r.two_factor_enabled === true,
   createdAt: new Date(r.created_at).toISOString(),
+  enrolUntil: r.enrol_until === null ? null : new Date(r.enrol_until).toISOString(),
 });
 
 /** Every staff user, disabled ones included, by address. */
@@ -84,7 +89,8 @@ export interface StaffUserWrite {
  * Writes a staff user on the caller's transaction and returns its id. `existing: 'refuse'` inserts
  * only when no user has the address and returns null otherwise (nothing written); `'update'`
  * brings an existing user of that address to the given name, role and authenticator state and
- * enables them (the seed and tests, `ensureStaffUser`).
+ * enables them (the seed, `pnpm staff:owner` and tests, `ensureStaffUser`). Both give the person the
+ * days to enrol an authenticator, from now.
  */
 export async function writeStaffUserRow(
   tx: SqlRunner,
@@ -97,14 +103,15 @@ export async function writeStaffUserRow(
       : `on conflict (email) do update set
          name = excluded.name, email_verified = true, banned = false,
          two_factor_enabled = excluded.two_factor_enabled, role_key = excluded.role_key,
-         updated_at = now()`;
+         enrol_until = excluded.enrol_until, updated_at = now()`;
   const rows = await tx.query<{ id: string }>(
     `insert into staff."user"
-       (id, name, email, email_verified, two_factor_enabled, role_key, created_at, updated_at)
-     values ($1, $2, $3, true, $4, $5, now(), now())
+       (id, name, email, email_verified, two_factor_enabled, role_key, created_at, updated_at,
+        enrol_until)
+     values ($1, $2, $3, true, $4, $5, now(), now(), now() + make_interval(days => $6::int))
      ${onConflict}
      returning id::text as id`,
-    [user.id, user.name, user.email, user.twoFactor, user.roleKey],
+    [user.id, user.name, user.email, user.twoFactor, user.roleKey, STAFF_ENROL_DAYS],
   );
   return rows[0] ? String(rows[0].id) : null;
 }
@@ -136,6 +143,47 @@ export async function setStaffUserDisabled(
       where id = $1::uuid`,
     [staffId, reason !== null, reason],
   );
+}
+
+/**
+ * Gives the staff user the days to enrol an authenticator, from now, and returns their end (ISO).
+ * Null, and nothing written, for one who has a confirmed authenticator. A mark without a confirmed
+ * authenticator goes: with it the person would be asked for a code nobody has.
+ */
+export async function openStaffEnrolment(tx: SqlRunner, staffId: string): Promise<string | null> {
+  const rows = await tx.query<{ enrol_until: Date | string }>(
+    `update staff."user" u
+        set enrol_until = now() + make_interval(days => $2::int),
+            two_factor_enabled = false, updated_at = now()
+      where u.id = $1::uuid
+        and not exists (
+          select 1 from staff.two_factor f where f.user_id = u.id and f.verified is not false
+        )
+      returning u.enrol_until`,
+    [staffId, STAFF_ENROL_DAYS],
+  );
+  return rows[0] ? new Date(rows[0].enrol_until).toISOString() : null;
+}
+
+/**
+ * The staff users who may sign in and have had no confirmed authenticator for a day of their time
+ * to enrol (`enrol_until` less the days it gives, plus one), by id. On the database's clock.
+ */
+export async function staffWithoutAuthenticator(db: SqlRunner): Promise<string[]> {
+  const rows = await db.query<{ id: string }>(
+    `select u.id::text as id
+       from staff."user" u
+      where u.banned is not true
+        and (u.enrol_until is null
+             or u.enrol_until < now() + make_interval(days => $1::int - 1))
+        and not exists (
+          select 1 from staff.two_factor f where f.user_id = u.id and f.verified is not false
+        )
+      order by u.id
+      limit 1000`,
+    [STAFF_ENROL_DAYS],
+  );
+  return rows.map((r) => r.id);
 }
 
 /** Ends every staff session of the staff user (the next request of one is `401`). */

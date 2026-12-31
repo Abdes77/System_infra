@@ -4985,7 +4985,7 @@ The gate reads the rows with `tableRolePermissions()` (`packages/server-admin/sr
 | Procedures | Permission |
 | --- | --- |
 | `staffRoles.list`, `save`, `remove` | `staff.manage` |
-| `staffUsers.list`, `add`, `setRole`, `setDisabled` | `staff.manage` |
+| `staffUsers.list`, `add`, `setRole`, `setDisabled`, `openEnrolment` | `staff.manage` |
 
 Refusals (the `staffRoles.save`, `staffRoles.remove`, `staffUsers.add`, `staffUsers.setRole` and `staffUsers.setDisabled` handlers): `exceeds_own_rights` (a staff member may only give, take or touch what they hold themselves, also for the person's current role), `owner_fixed` (`owner` is never edited or removed), `own_account` (nobody changes their own role or disabled state), `last_manager` (the change would leave no active user with `staff.manage`), `in_use` (a role that users hold is not removed), `key_taken`, `invalid_key`, `unknown_permission`, `unknown_role` and `email_taken`.
 
@@ -4994,6 +4994,8 @@ Every staff change takes one advisory lock first (`lockStaffChanges`, `auth/mana
 The lock serialises only inside a read committed transaction, which is what `authDb(...).transaction` opens. `lockStaffChanges` throws when it is called outside a transaction (the lock would be gone when its statement ends) or under repeatable read or serializable (the reads after the wait would not see the change it waited for).
 
 Code: `packages/server-admin/src/staff-roles.ts` (gate reader), `staff-rules.ts` (pure rules), `auth/managers.ts` (lock, editor rights, manager count), `auth/role-store.ts` and `auth/user-store.ts` (the SQL of the role and user procedures; the gate's query is in `auth/role-rows.ts`), `procedures/staff-roles.ts` and `procedures/staff-users.ts`. Screens of the admin app: `/staff/roles` and `/staff/users`.
+
+A staff user without an authenticator may enrol one with the emailed code until `staff."user".enrol_until` (migration `1290`; three days, `STAFF_ENROL_DAYS` in `auth/enrolment.ts`). Afterwards the code gives no session and an older session of the code enrols nothing (403 `ENROLMENT_CLOSED`); a session that proved a passkey still may. `staffUsers.openEnrolment` gives the days anew (refused with `already_enrolled` for somebody who has one), as `pnpm staff:owner` does. `last_manager` counts only managers who can sign in: an authenticator, a passkey, or time left to enrol. The alert `staff_not_enrolled` (`fleet/staff-enrolment.ts`, warning, hourly, one for each person, param `staffId`) tells of whoever has had no confirmed authenticator for a day.
 
 The first staff owner on a database is made with `pnpm staff:owner -- --email … --name …` (`tools/staff/owner.mjs`): its transaction takes `lockStaffChanges`, counts the active owners, has `ensureStaffUser` write the user on that same transaction (its optional third argument; without it `ensureStaffUser` opens a transaction of its own, as the seed and tests use it) and then writes one `staff:owner` row of `platform.staff_audit`. The user row, the end of the person's sessions and the audit row are therefore one commit: nothing of a run shows before all of it does, and a run that fails leaves nothing. It refuses when an owner exists unless `--another` is given (`docs/RUNBOOK.md`).
 

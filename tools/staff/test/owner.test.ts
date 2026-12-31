@@ -2,12 +2,25 @@
 // Other test files create owners in the same database, so nothing here relies on there being
 // none, and nothing here bans or deletes a user it did not create.
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { DbEnvError, localDbEnv } from '../../../packages/db/src/env.ts';
 import { newId } from '../../../packages/db/src/id.ts';
 import { authDb } from '../../../packages/db/src/index.ts';
-import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
-import { ensureStaffUser } from '../../../packages/server-admin/src/auth/index.ts';
+import { closeConnections, restoreProcessEnv, withConn } from '../../../packages/db/src/testing.ts';
+import {
+  ensureStaffUser,
+  staffAuthRouter,
+  totpCode,
+  totpSecretOf,
+} from '../../../packages/server-admin/src/auth/index.ts';
+import {
+  signInWithEmailCode,
+  staffApp,
+  staffAuthRequest,
+  staffTestAuth,
+  verifyAuthenticatorCode,
+} from '../../../packages/server-admin/src/testing.ts';
 import { adminAddress, databaseOf, ownerEnv, runStaffOwner, USAGE } from '../owner.mjs';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -182,6 +195,55 @@ describe('staff:owner', () => {
     // Nobody else's session is touched.
     expect(await sessionCount(other)).toBe(1);
     await authDb('admin').query('delete from staff.session where user_id = $1::uuid', [other]);
+  });
+
+  // docs/RUNBOOK.md, "A staff member without an authenticator": the only staff account whose time to
+  // set one up is over. Both ways are on the database; nothing over the network opens it.
+  describe('the way back for the only staff account', () => {
+    /** An owner without an authenticator whose time is over: the emailed code opens nothing. */
+    async function lockedOut(prefix: string): Promise<string> {
+      const email = unique(prefix);
+      await ensureStaffUser({ email, name: 'Only', roleKey: 'owner', totpSecret: null });
+      await authDb('admin').query(
+        `update staff."user" set enrol_until = now() - interval '9 days' where email = $1`,
+        [email],
+      );
+      const first = await signInWithEmailCode(email);
+      expect(first.res.status).toBe(403);
+      expect(first.body).toMatchObject({ code: 'ENROLMENT_CLOSED' });
+      return email;
+    }
+    /** Signs in with the emailed code, sets an authenticator up and uses the staff API. */
+    async function enrols(email: string): Promise<void> {
+      const { cookie } = await signInWithEmailCode(email);
+      const enable = await staffAuthRouter(staffTestAuth()).fetch(
+        staffAuthRequest('POST /two-factor/enable', { method: 'totp' }, cookie),
+      );
+      expect(enable.status).toBe(200);
+      const secret = totpSecretOf(((await enable.json()) as { totpURI: string }).totpURI);
+      const done = await verifyAuthenticatorCode(totpCode(secret), cookie);
+      const me = await staffApp().call('staff.me', undefined, done.cookie);
+      expect(me).toMatchObject({ status: 200, data: { roleKey: 'owner' } });
+    }
+
+    it('the command gives the days anew, and the person signs in and enrols', async () => {
+      const email = await lockedOut('only');
+      const r = await run(['--email', email, '--name', 'Only', '--another']);
+      expect(r.err).toEqual([]);
+      expect(r.code).toBe(0);
+      await enrols(email);
+    });
+
+    it('so does the statement of the runbook, run by the role that owns the tables', async () => {
+      const email = await lockedOut('only-sql');
+      const text = readFileSync(new URL('../../../docs/RUNBOOK.md', import.meta.url), 'utf8');
+      const statement = /update staff\."user" set enrol_until = [^;]+;/.exec(text)?.[0];
+      expect(statement).toContain("'you@yourcompany.com'");
+      await withConn('migrator', 'platform', (c) =>
+        c.query((statement as string).replace('you@yourcompany.com', email)),
+      );
+      await enrols(email);
+    });
   });
 
   it('refuses --target naming another database than process.env, and writes nowhere', async () => {

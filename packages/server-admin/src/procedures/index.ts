@@ -156,6 +156,7 @@ import { staffRolesList, staffRolesRemove, staffRolesSave } from './staff-roles.
 import {
   staffUsersAdd,
   staffUsersList,
+  staffUsersOpenEnrolment,
   staffUsersSetDisabled,
   staffUsersSetRole,
 } from './staff-users.ts';
@@ -232,6 +233,7 @@ export const implemented: Tree = {
     add: staffUsersAdd,
     setRole: staffUsersSetRole,
     setDisabled: staffUsersSetDisabled,
+    openEnrolment: staffUsersOpenEnrolment,
   },
   tenants: {
     list: tenantsList,

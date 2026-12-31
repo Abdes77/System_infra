@@ -31,6 +31,7 @@ import {
 } from '../../src/fleet/alert-rules.ts';
 import { type AlertRule, defineAlertRule, evaluateRules } from '../../src/fleet/alerts.ts';
 import en from '../../src/fleet/locales/en.json' with { type: 'json' };
+import { staffNotEnrolledRule } from '../../src/fleet/staff-enrolment.ts';
 import { runFleetTick } from '../../src/fleet/tick.ts';
 import { asMigrator, creditsLock, SLOW } from '../credits/support.ts';
 
@@ -349,6 +350,7 @@ describe('the rules', () => {
         },
       ],
       ['signin_rule_unmet', 'warning', 'platform', 3600, { count: 'count' }],
+      ['staff_not_enrolled', 'warning', 'platform', 3600, { staffId: 'uuid' }],
       [
         'experiment_figures_missing',
         'warning',
@@ -581,7 +583,11 @@ describe('rulesPart', () => {
 
   it('evaluates the rules through its deps and emails through alert.env', async () => {
     const since = Date.now();
-    const part = rulesPart(FLEET_RULES, {
+    // The staff users of other files are not this one's to count: that rule gets nobody.
+    const rules = FLEET_RULES.map((rule) =>
+      rule.code === 'staff_not_enrolled' ? staffNotEnrolledRule(async () => []) : rule,
+    );
+    const part = rulesPart(rules, {
       queueOf,
       databaseIds: [DB_W],
       workerIds: [workers.down],
@@ -596,7 +602,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 17 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 18 });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts
