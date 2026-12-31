@@ -31,7 +31,8 @@ let stopping = false;
 /**
  * A step of a case. The body of a case that ran into its time limit goes on after it; two bodies at
  * once would break `act` for every case that follows. `endCase` and `unmount` stop such a body at its
- * next step. So whatever takes long in a case (loading, time that passes) is a step too.
+ * next step. So whatever takes long in a case (loading, time that passes) is a step too. A step that
+ * never ends would be waited for until the limit of `afterEach`, which fails the file loudly.
  */
 export const step =
   <A extends unknown[], R>(run: (...args: A) => Promise<R>) =>
@@ -83,14 +84,23 @@ export const mount = step(async (page: ReactNode, gone: () => void = () => {}) =
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
-  const unmount = async () => {
-    if (!standing.delete(unmount)) return;
-    if (working > 0) await stopLateBody();
+  const takeAway = async () => {
     await act(async () => root.unmount());
-    await settle(1);
+    // No step: a case that ends while its own `unmount` is under way must not leave the rest behind.
+    await act(async () => {
+      await turn();
+    });
     host.remove();
     client.clear();
     gone();
+    standing.delete(unmount);
+  };
+  let going: Promise<void> | undefined;
+  const unmount = async () => {
+    // Also of a page that is gone: the case that is over may have been drawing its next one.
+    if (working > 0) await stopLateBody();
+    going ??= takeAway();
+    await going;
   };
   standing.add(unmount);
   await act(async () => {

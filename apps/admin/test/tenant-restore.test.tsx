@@ -976,6 +976,8 @@ describe('the report', () => {
 });
 
 describe('a case that ran into its time limit', () => {
+  const OVER = 'this case is over';
+
   // As the limit leaves it: the body goes on, and `afterEach` runs beside it.
   async function body() {
     slowly();
@@ -988,7 +990,7 @@ describe('a case that ran into its time limit', () => {
     ['is half drawn', () => document.body.childElementCount > 0],
     ['lets time pass', () => page !== null],
   ])('leaves no page behind when it %s, and the next page is whole', async (_, reached) => {
-    const over = expect(body()).rejects.toThrow('this case is over');
+    const over = expect(body()).rejects.toThrow(OVER);
     while (!reached()) await new Promise((resolve) => setTimeout(resolve, 0));
     await endCase();
     await over;
@@ -996,6 +998,40 @@ describe('a case that ran into its time limit', () => {
     vi.useRealTimers();
     await open(ADDRESS, OWNER, answersOf(true));
     expect(document.querySelectorAll('[data-care-page="care-page:restore"]')).toHaveLength(1);
+  });
+
+  it('leaves nothing of a page whose first drawing it had just begun', async () => {
+    const over = expect(mount(<p>late</p>)).rejects.toThrow(OVER);
+    await endCase();
+    await over;
+    expect(document.body.childElementCount).toBe(0);
+  });
+
+  it('leaves nothing of a page that it was taking away itself', async () => {
+    const gone = vi.fn();
+    const own = await mount(<p>first</p>, gone);
+    await Promise.all([own.unmount(), endCase()]);
+    expect(document.body.childElementCount).toBe(0);
+    expect(gone).toHaveBeenCalledTimes(1);
+  });
+
+  it('is stopped by the `unmount` of a page that is long gone', async () => {
+    const before = await mount(<p>first</p>);
+    await before.unmount();
+    let steps = 0;
+    const over = expect(
+      (async () => {
+        for (;;) {
+          await settle(1);
+          steps += 1;
+        }
+      })(),
+    ).rejects.toThrow(OVER);
+    await before.unmount();
+    await over;
+    const then = steps;
+    await settle();
+    expect(steps).toBe(then);
   });
 });
 
