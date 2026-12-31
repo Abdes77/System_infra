@@ -4565,7 +4565,15 @@
         "packages/blocks/src/blocks/inboxLeads",
         "packages/blocks/src/blocks/meetings",
         "packages/blocks/src/blocks/module_panels",
-        "templates/crm/intake"
+        "templates/crm/intake",
+        "e2e/ai-chat.spec.ts",
+        "e2e/ai-actions.spec.ts",
+        "e2e/a11y/ai-chat.spec.ts",
+        "e2e/a11y/staff-care.spec.ts",
+        "e2e/a11y/workspace.spec.ts",
+        "e2e/ai.ts",
+        "e2e/care-pages.ts",
+        "e2e/db.ts"
       ],
       "review": {
         "model": "opus",
@@ -4627,7 +4635,7 @@
         "node tools/checks/frozen.mjs --reviewed",
         "node tools/checks/e2e-gate.mjs --reviewed",
         "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K6 --pass K7",
-        "node -e \"const k=JSON.parse(require('fs').readFileSync('autobuild/kpi.json','utf8')).K6.value.shellKb;if(!(k<=348.25)){console.error('shell '+k+' kB, at most 348.25');process.exit(1)}\"",
+        "node -e \"const k=JSON.parse(require('fs').readFileSync('autobuild/kpi.json','utf8')).K6.value.shellKb;if(!(k<=345.94)){console.error('shell '+k+' kB, at most 345.94');process.exit(1)}\"",
         "for k in KU9a KU9b KU9c; do grep -qE \"\\| *TUI09S18 *\\| *$k *\\|\" docs/KPI_LOG.md || { echo \"docs/KPI_LOG.md lacks the row of $k\"; exit 1; }; done",
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm check",
@@ -4825,7 +4833,15 @@
         "packages/posts-wire-google/src",
         "packages/posts/src",
         "packages/site/src",
-        "packages/units/src"
+        "packages/units/src",
+        "e2e/ai-chat.spec.ts",
+        "e2e/ai-actions.spec.ts",
+        "e2e/a11y/ai-chat.spec.ts",
+        "e2e/a11y/staff-care.spec.ts",
+        "e2e/a11y/workspace.spec.ts",
+        "e2e/ai.ts",
+        "e2e/care-pages.ts",
+        "e2e/db.ts"
       ],
       "review": {
         "model": "opus",
@@ -5050,7 +5066,15 @@
         "packages/posts-wire-google/src",
         "packages/posts/src",
         "packages/site/src",
-        "packages/units/src"
+        "packages/units/src",
+        "e2e/ai-chat.spec.ts",
+        "e2e/ai-actions.spec.ts",
+        "e2e/a11y/ai-chat.spec.ts",
+        "e2e/a11y/staff-care.spec.ts",
+        "e2e/a11y/workspace.spec.ts",
+        "e2e/ai.ts",
+        "e2e/care-pages.ts",
+        "e2e/db.ts"
       ],
       "review": {
         "model": "opus",
