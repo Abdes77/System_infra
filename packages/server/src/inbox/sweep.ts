@@ -17,7 +17,8 @@
 //     row is deleted.
 //   - `out`, `sending`, older than 15 minutes (the run that claimed it died): back to `queued`
 //     with a new `job.inbox.send` event. The per-part keys `inbox.send:<message_id>:<part>` and
-//     the stored parts of `send/job.ts` keep a part from being sent twice.
+//     the stored parts of `send/job.ts` keep a part from being sent twice. First the run waits for an id
+//     that such a claim's run still keeps from the time the workspace moved (`keptWritesFirst`).
 // A `draft` row is never sent: drafts wait for a member's approval (TINB3), as the source's
 // sweeper never sends a draft either.
 //
@@ -39,6 +40,7 @@ import type { TenantDb } from '@erp/db';
 import { type JobContext, type JobResult, jobEvent } from '@erp/jobs';
 import type { SchemaView } from '@erp/records';
 import { registerRecordReaction } from '../assistant/reactions.ts';
+import { keptWritesFirst } from '../hosting/past-move.ts';
 import { repairEvents, repairLostTurns } from './ai/reply/commit.ts';
 import { readBinding, typeIdsOf } from './binding.ts';
 import { INBOX_MESSAGE_RELEASED, INBOX_SEND_JOB } from './outbound.ts';
@@ -114,6 +116,9 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
     sending.rows.length +
     drafts.without.length;
   if (planned === 0) return more ? { again: { afterSeconds: AGAIN_AFTER_SECONDS } } : undefined;
+  // The run of such a claim may keep the id of a part it sent until the workspace has moved; the write
+  // of it renews the claim, and the message is not queued again here (`../send/job.ts`).
+  if (sending.rows.length > 0) await keptWritesFirst();
 
   await ctx.commit({
     actor: ctx.actor,

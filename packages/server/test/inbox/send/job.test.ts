@@ -17,7 +17,9 @@ import { closeConnections, withConn } from '@erp/db/testing';
 import type { JobContext, JobResult } from '@erp/jobs';
 import { jobByName } from '@erp/jobs';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setHosting } from '../../../../db/src/copy/hosting.ts';
 import { addressHash } from '../../../src/email/hash.ts';
+import { waitsForDatabase } from '../../../src/hosting/waits.ts';
 import { sealChannelSecrets } from '../../../src/inbox/channels/secrets.ts';
 import { MemoryTestTransport } from '../../../src/inbox/channels/test/transport.ts';
 import type { EmailChannelSettings } from '../../../src/inbox/email/config.ts';
@@ -90,6 +92,7 @@ beforeEach(() => {
 
 afterEach(() => {
   sendHooks.testTransport = null;
+  sendHooks.takeOver = null;
   sendHooks.afterSend = null;
   sendHooks.afterPart = null;
   setMailTransportForTests(null);
@@ -435,6 +438,28 @@ describe('inbox.send: exactly once per part', () => {
     expect((await partsOf(t, id))[0]?.external_id).toBe(transport.deliveries[0]?.externalMessageId);
   });
 
+  it('a run that takes over after a move waits for the id of the part that went out in it', async () => {
+    const t = await fresh();
+    const { conversationId } = await conversation(t);
+    const id = await reply(t, conversationId, 'only once');
+    const hosting = (state: 'read_only' | null) =>
+      withConn('migrator', 'tenant', (c) => setHosting(c, t.tenantId, state));
+    sendHooks.afterSend = () => hosting('read_only');
+    try {
+      const error = await send(t, id).catch((e: unknown) => e);
+      expect(waitsForDatabase(error)).toBe(true);
+    } finally {
+      sendHooks.afterSend = null;
+      await hosting(null);
+    }
+    // At once: the claim ran out in the move, and the id is not stored yet.
+    await expireClaim(t, id);
+    await send(t, id);
+    expect(transport.attempts).toBe(1);
+    expect((await outRow(t, id))?.state).toBe('sent');
+    expect((await partsOf(t, id))[0]?.external_id).toBe(transport.deliveries[0]?.externalMessageId);
+  });
+
   it('a part whose id cannot be stored stops the run before the next part; a last part is recorded by the finish', async () => {
     const t = await fresh();
     const { conversationId } = await conversation(t);
@@ -488,6 +513,8 @@ describe('inbox.send: exactly once per part', () => {
     const ids: string[] = [];
     // Each part: the run dies once after the channel took it (before its id is stored), and once
     // after its id is stored.
+    // Sixty crashes and no move: nothing is kept that a run would have to wait for.
+    sendHooks.takeOver = async () => {};
     const beforeStore = new Set<string>();
     const afterStore = new Set<string>();
     sendHooks.afterSend = (part, messageId) => {

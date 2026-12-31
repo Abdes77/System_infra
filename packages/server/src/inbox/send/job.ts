@@ -79,7 +79,7 @@ import {
   type ValuesPatch,
 } from '@erp/records';
 import { SecretsUnavailableError } from '../../connectors/secret-box.ts';
-import { writePastMove } from '../../hosting/past-move.ts';
+import { keptWritesFirst, writePastMove } from '../../hosting/past-move.ts';
 import { waitsForDatabase } from '../../hosting/waits.ts';
 import type { InboxBindings } from '../binding.ts';
 import { connectorTransport } from '../channels/connector-transport.ts';
@@ -155,12 +155,15 @@ export const sendHooks: {
   afterPart: ((part: number, messageId: string) => unknown) | null;
   beforeWithhold: ((messageId: string) => unknown) | null;
   afterWithhold: ((messageId: string) => unknown) | null;
+  /** In place of the wait of a run that takes over a claim, for a test of many crashes and no move. */
+  takeOver: (() => Promise<void>) | null;
 } = {
   testTransport: null,
   afterSend: null,
   afterPart: null,
   beforeWithhold: null,
   afterWithhold: null,
+  takeOver: null,
 };
 
 export interface SendOptions {
@@ -246,6 +249,9 @@ export async function runSend(ctx: JobContext, options: SendOptions = {}): Promi
   const claim = await claimSend(ctx.db, ctx.actor, messageId);
   if (claim.kind === 'busy') return { again: { afterSeconds: claim.afterSeconds } };
   if (claim.kind === 'done') return;
+  // The run before this one may keep the id of a part it sent until the workspace has moved
+  // (`storePart`): it is stored first, so the part is not sent again.
+  if (claim.tookOver) await (sendHooks.takeOver ?? keptWritesFirst)();
 
   // 4. The plan.
   const plan = await prepareSend(ctx.db, records, messageId, adapterOf);
@@ -537,7 +543,8 @@ async function withhold(
 }
 
 type ClaimResult =
-  | { kind: 'claimed' }
+  /** `tookOver`: from a run that never gave its claim back. */
+  | { kind: 'claimed'; tookOver: boolean }
   | { kind: 'busy'; afterSeconds: number }
   | { kind: 'done'; reason: string };
 
@@ -554,25 +561,31 @@ async function claimSend(db: TenantDb, actor: Actor, messageId: string): Promise
     authorize: async () => {},
     validate: async () => {},
     apply: async (tx) => {
-      const rows = await tx.query(
-        `update tenant.inbox_messages
+      const rows = await tx.query<{ was: string }>(
+        `with was as (
+           select state from tenant.inbox_messages
+            where tenant_id = $1::uuid and message_id = $2::uuid and direction = 'out'
+              and (state = 'queued'
+                   or (state = 'sending' and updated_at <= now() - make_interval(secs => $3)))
+              for update)
+         update tenant.inbox_messages m
             set state = 'sending', attempts = attempts + 1, updated_at = now()
-          where tenant_id = $1::uuid and message_id = $2::uuid and direction = 'out'
-            and (state = 'queued'
-                 or (state = 'sending' and updated_at <= now() - make_interval(secs => $3)))
-          returning message_id`,
+           from was
+          where m.tenant_id = $1::uuid and m.message_id = $2::uuid
+          returning was.state as was`,
         [tx.tenantId, messageId, CLAIM_SECONDS],
       );
-      if (rows.length === 0) throw new NotClaimed();
-      return true;
+      const [row] = rows;
+      if (!row) throw new NotClaimed();
+      return row.was;
     },
     audit: () => ({}),
     events: () => [{ topic: 'inbox.message.claimed', payload: { messageId } }],
   }).catch((error: unknown) => {
-    if (error instanceof NotClaimed) return false;
+    if (error instanceof NotClaimed) return null;
     throw error;
   });
-  if (claimed) return { kind: 'claimed' };
+  if (claimed !== null) return { kind: 'claimed', tookOver: claimed === 'sending' };
   const [current] = await db.read((tx) =>
     tx.query<{ state: string; secs_left: number }>(
       `select state,
@@ -770,8 +783,8 @@ export async function sendPart(
  * Stores a part's provider id before the next part is sent, and renews the claim. Resolves to
  * false when that failed: the part went out, so it is not failed here; the run sends no later
  * part (`PartNotStored`), and a last part is recorded by the finish with the others. When the database
- * lets the tenant in later, the run ends with that and the id is written by itself as soon as it does,
- * before the claim of this run is over and another one could send the part again.
+ * lets the tenant in later, the run ends with that and the id is written by itself as soon as it does;
+ * whoever takes over the claim of this run waits for it (`keptWritesFirst`).
  */
 async function storePart(
   db: TenantDb,
