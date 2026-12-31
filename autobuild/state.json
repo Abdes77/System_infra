@@ -4,17 +4,7 @@
   "started_at": "2026-12-29T13:22:19Z",
   "runner": "016RdqYh7vVst7u6u9GAHTij",
   "lean": true,
-  "current": {
-    "id": "TBLK1S08",
-    "phase": "review",
-    "attempt": 1,
-    "base": "14d3b3045c218de99a7e6507960d7afd98a78fdf",
-    "issued": true,
-    "issued_at": "2026-12-31T13:19:49Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "66edc48835b39678fef143dd36ea681f6b086c13"
-  },
+  "current": null,
   "steps": {
     "TBLK1S01": {
       "status": "done",
@@ -76,8 +66,15 @@
       ]
     },
     "TBLK1S08": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T14:14:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "autobuild/steps/tblk1.sh"
+      ]
     },
     "TBLK1S09": {
       "status": "todo",

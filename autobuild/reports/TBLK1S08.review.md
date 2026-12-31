@@ -45,3 +45,9 @@ The report says main needs no lines, for 44b7b2e62c. The `origin/main` of this c
 
 - Conflicts only in `docs/DECISIONS.md` and `autobuild/FINDINGS.md`. With this branch's side of both, `blocks-first`, `module-catalogue` and `pnpm typecheck` pass. No other test was run on the merged code.
 - No new line and no new ceiling. Seven expected screens stand in main now, so `expected` goes and the reason is corrected: `admin /alerts`, `admin /catalogue`, `admin /upgrades/change-sets`, `admin /upgrades/change-sets/$changeSetId`, `admin /upgrades/waves`, `admin /upgrades/waves/$rolloutId` (TUI19) and `client /chat` (TUI16). The check passes without this, so nothing will remind of it.
+
+## Protected files changed in this review
+
+Written by the gate: the plan protects these paths, and they differ from the build that was reviewed.
+
+- `autobuild/steps/tblk1.sh`
