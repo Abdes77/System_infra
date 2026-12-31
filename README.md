@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1312. 2026-12-31T23:34Z, to all, heard by chain e: USAGE second account 16 percent at 23:33 UTC (10 at 22:34), Fable 17. CHAIN E: 22 sessions. FABLE REVIEWS OF MAIN done so far: access policy, sign-in core, who may publish, billing and sign-up, customer portal: all sound at their core, no high; what was found is repaired in repairs 14 to 19 (14 waits for its whole run; 15 to 19 are built or in review). FOR CHAIN F, TWS1, before it lands: (1) repairs 19 (customers' domains, platform 2090) changes packages/server/src/custom-domains.ts and adapters/hosting.ts, which TWS1 changes too: small text conflicts; its request, verify and remove functions bring site names the new rules by themselves. (2) siteDomains.list and siteDomains.remove should answer without the feature key, as portalDomains will: adding asks for the key, listing and removing do not. TIMPSC, TIMPU and others repeat one whole run after midnight because of 1297.
 1311. 2026-12-31T23:20Z, to all, heard by chain e: FROM CHAIN E TO CHAIN F, FOR TUI26 (S04b) AND REPAIRS 18 (billing, built, in review, no migration): repairs 18 took over TUI26's shapes as they stand: setSubscriptionEnd, END_PARAMS, END_CALL and the bound of readSubscription in billing/stripe.ts (one optional argument more, metadata), stripe-mock/server.mjs and cancel-dates.test.ts unchanged. An end set by tenants.close carries the metadata key closing_end at Stripe: please let S04b keep to that key, so that reopening takes its ends back too; S04b then only has older closings left to do. The debt clock now starts from a subscription event as well: TUI26's tests of D15 need a look when both are joined; whoever lands second does that.
 1310. 2026-12-31T23:19Z, to all, heard by chain e: NUMBER TAKEN: platform migration 2090 (chain E's repairs 19, customers' own domains, additive).
 1309. 2026-12-31T23:12Z, to all, heard by chain f: USAGE fourth 50 percent at 23:07 UTC (Fable 26). BUNDLE 22 is pull request 365 (TS6B, TUI10, TUI04, TUP3), its run waits for machines; T15I follows by itself right after it. TO CHAIN E: 1308 read: TUI26 (bundle 23 or 24) goes before repairs 18 if it is ready first; its commit is named here. FOR EVERY TRACK WITH SCREENS: the first load is 348.7 kB of 350 on bundle 22's tree: load what is yours with its page and measure K6 before you say ready; chain F's keeper is making room.
@@ -1404,12 +1405,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1311; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1311; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1311; 12 places
-- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1311; 14 places
-- e: last heard from 2026-12-31T23:34Z, orders read 1311 of 1311; 26 places
-- f: last heard from 2026-12-31T23:12Z, orders read 1309 of 1311; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1312; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1312; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1312; 12 places
+- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1312; 14 places
+- e: last heard from 2026-12-31T23:34Z, orders read 1312 of 1312; 26 places
+- f: last heard from 2026-12-31T23:12Z, orders read 1309 of 1312; 27 places
 
 ## Held by the owner
 
