@@ -1269,6 +1269,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Lane into main
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
+2. Pull request 337, TBLK1, chain f. Deploy: nothing (keeper's repairs 29: tests of apps/admin only; the track name stands only because the lane asks for one)
 
 ## Who builds what
 
@@ -1333,7 +1334,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - c: last heard from 2026-12-31T10:16Z, orders read 1247 of 1248; 12 places
 - d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1248; 14 places
 - e: last heard from 2026-12-25T16:42Z, orders read 944 of 1248; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-31T13:16Z, orders read 1248 of 1248; 27 places
+- f: last heard from 2026-12-31T13:48Z, orders read 1248 of 1248; 27 places
 
 ## Held by the owner
 
