@@ -327,6 +327,10 @@ describe('own field shown values', () => {
     expect(shownPersonalValue(left, ['o1', 'o2', 'o3'])).toEqual(['o2', 'o3']);
     expect(shownPersonalValue(left, ['o1'])).toBeNull();
     expect(shownPersonalValue(own('multiChoice', []), ['o1'])).toBeNull();
+    // In the order the options have now, not the one they had when the value was stored.
+    expect(shownPersonalValue(own('multiChoice'), ['o3', 'o1'])).toEqual(['o1', 'o3']);
+    // A stored value that is no list holds no option.
+    expect(shownPersonalValue(own('multiChoice'), 'o1')).toBeNull();
   });
 
   it('own field 23: the value of another type is shown as stored', () => {
@@ -355,6 +359,7 @@ describe('own field labels', () => {
       '\u0000',
       '\u0007\u001b',
       '\u200b\u2060',
+      '\ufff9\ufffb',
       '\u3164',
       '\ufe0f',
       '\u2800',
