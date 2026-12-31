@@ -36,18 +36,27 @@
 // with the cursor, so the files have to be those of the cursor. One case is no loss: an earlier deletion of
 // the tenant ended its writes with everything written, and failed later. Its files are in that one's bundles, which the certificate
 // names too, so a missing file made before that line becomes the entry `<document id>/<kind>.earlier.json`.
+//
+// A file that is lost for good (step S5b): staff ask for the deletion with `acceptLostFiles` and a reason. For
+// that request alone a missing file becomes the entry `<document id>/<kind>.missing.json`, and an altered one is
+// kept with the bytes it has now, `<kind>.altered.json` beside it: what the row says of the file, what was found,
+// and the reason. Each still counts as one file of the pass, so the last look compares as ever; how many
+// were given up (`lost`) stands in the progress and with each bundle in the certificate. It covers nothing
+// else: a store that does not answer, `no_file_store` and `documents_incomplete` stop as without it. A
+// deletion that staff took over with another word, or with none, writes its documents anew (`underNewWord`).
 import { createHash } from 'node:crypto';
 import { authDb, getTenantDb, type TenantReadTx } from '@erp/db';
 import { countPostedDocuments } from '@erp/records';
 import { TYPED_TABLES, type TypedTableDef } from '@erp/records/model';
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { publishedObjects } from '../restore/roles.ts';
-import { removalBegunSql } from './operations.ts';
+import { type LostFilesAccepted, removalBegunSql } from './operations.ts';
 import { BUNDLE_KIND, type OpsStore } from './ops-store.ts';
 import {
   correctExpiry,
   expiresAfter,
   IDENT,
+  leaveRetainedFile,
   monthOf,
   newRetainedFile,
   type RetainedFile,
@@ -103,6 +112,11 @@ export interface DocumentsCursor {
   /** What this pass wrote. */
   files: number;
   tables: Record<string, KeptTable>;
+  /** Of `files`, those that are not what was stored, of the pass and of the file being written. */
+  lost?: number;
+  fileLost?: number;
+  /** By whose word they were given up. */
+  accepted?: LostFilesAccepted | null;
   /** Why the deletion failed, and which documents it is about. */
   problem?: { code: DocumentsProblem; documents: string[] };
 }
@@ -117,6 +131,9 @@ export const newDocuments = (pass = 1): DocumentsCursor => ({
   file: null,
   files: 0,
   tables: {},
+  lost: 0,
+  fileLost: 0,
+  accepted: null,
 });
 
 /** Counts and ids of the phase for the operation's progress: no value of a document. */
@@ -125,9 +142,11 @@ export function documentsProgress(c: DocumentsCursor | null): Record<string, unk
   let documents = 0;
   for (const t of Object.values(c.tables)) documents += t.documents;
   if (documents === 0 && c.files === 0 && !c.problem) return {};
+  const lost = c.lost ?? 0;
   return {
     documentsKept: documents,
-    documentFilesKept: c.files,
+    documentFilesKept: c.files - lost,
+    ...(lost > 0 ? { documentFilesLost: lost } : {}),
     ...(c.pass > 1 ? { documentsPass: c.pass } : {}),
     ...(c.problem ? { documentsProblem: c.problem.code, documentIds: c.problem.documents } : {}),
   };
@@ -310,11 +329,14 @@ type Render = {
 interface EarlierLine {
   operationId: string;
   at: number;
+  /** The files that one was allowed to give up: its bundles say of each what was found. */
+  lost: number;
 }
 
 async function earlierLine(tenantId: string, operationId: string): Promise<EarlierLine | null> {
-  const [row] = await authDb('admin').query<{ id: string; at: string }>(
-    `select o.id::text as id, o.cursor->>'removalStartedAt' as at
+  const [row] = await authDb('admin').query<{ id: string; at: string; lost: number }>(
+    `select o.id::text as id, o.cursor->>'removalStartedAt' as at,
+            coalesce((o.cursor->'documents'->>'lost')::int, 0) as lost
        from platform.tenant_operations o
       where o.tenant_id = $1::uuid and o.id <> $2::uuid and o.state = 'failed'
         and ${removalBegunSql('o')} and o.cursor->'documents'->>'step' = 'done'
@@ -322,7 +344,7 @@ async function earlierLine(tenantId: string, operationId: string): Promise<Earli
       order by 2 desc limit 1`,
     [tenantId, operationId],
   );
-  return row ? { operationId: row.id, at: Date.parse(row.at) } : null;
+  return row ? { operationId: row.id, at: Date.parse(row.at), lost: Number(row.lost) } : null;
 }
 
 /** Stops the phase for good: `run` of `delete.ts` ends the deletion with its code. */
@@ -335,14 +357,19 @@ class DocumentsStop extends Error {
   }
 }
 
-/** The tar entries of `rows`; outside any transaction, for each file is read from the store whole. */
+/**
+ * The tar entries of `rows`; outside any transaction, for each file is read from the store whole. `lost`: how
+ * many of them are not what was stored, which only `accepted` allows.
+ */
 async function entriesOf(
   tenantId: string,
   rows: readonly (Render & RetainedPosition)[],
   objects: ObjectStore | null,
+  accepted: LostFilesAccepted | null,
   earlier: () => Promise<EarlierLine | null>,
-): Promise<RetainedRow[]> {
+): Promise<{ entries: RetainedRow[]; lost: number }> {
   const out: RetainedRow[] = [];
+  let lost = 0;
   const wrong = new Map<DocumentsProblem, Set<string>>();
   const refuse = (code: DocumentsProblem, id: string) =>
     wrong.set(code, (wrong.get(code) ?? new Set()).add(id));
@@ -354,35 +381,49 @@ async function entriesOf(
         id: r.id,
         pieces: tarEntryPieces(name, [data], Math.floor(Number(r.made) / 1000)),
       });
+    const stored = { bytes: Number(r.bytes), sha256: r.sha256 };
+    const note = (what: 'earlier' | 'missing' | 'altered', says: Record<string, unknown>) =>
+      add(
+        `${r.id}/${r.kind}.${what}.json`,
+        Buffer.from(
+          `${JSON.stringify({ entry: r.entry, contentType: r.content_type, ...says })}\n`,
+        ),
+      );
     if (!objects) {
       refuse(NO_FILE_STORE, r.id);
       continue;
     }
     const data = await objects.read({ tenantId, fileId: r.file_id });
     if (data) {
-      const sha256 = createHash('sha256').update(data).digest('hex');
-      if (data.byteLength !== Number(r.bytes) || sha256 !== r.sha256) {
-        refuse(DOCUMENT_FILE_ALTERED, r.id);
-      } else add(r.entry, data);
+      const found = {
+        bytes: data.byteLength,
+        sha256: createHash('sha256').update(data).digest('hex'),
+      };
+      if (found.bytes === stored.bytes && found.sha256 === stored.sha256) add(r.entry, data);
+      else if (accepted) {
+        lost += 1;
+        add(r.entry, data);
+        note('altered', { expected: stored, found, reason: accepted.reason });
+      } else refuse(DOCUMENT_FILE_ALTERED, r.id);
       continue;
     }
     const before = await earlier();
     if (before && Number(r.made) < before.at) {
-      const note = {
+      note('earlier', {
         operation: before.operationId,
-        entry: r.entry,
-        contentType: r.content_type,
-        bytes: Number(r.bytes),
-        sha256: r.sha256,
-      };
-      add(`${r.id}/${r.kind}.earlier.json`, Buffer.from(`${JSON.stringify(note)}\n`, 'utf8'));
+        ...stored,
+        ...(before.lost > 0 ? { lost: before.lost } : {}),
+      });
+    } else if (accepted) {
+      lost += 1;
+      note('missing', { expected: stored, reason: accepted.reason });
     } else refuse(DOCUMENT_FILE_MISSING, r.id);
   }
   for (const code of [NO_FILE_STORE, DOCUMENT_FILE_MISSING, DOCUMENT_FILE_ALTERED] as const) {
     const ids = wrong.get(code);
     if (ids) throw new DocumentsStop(code, [...ids].slice(0, NAMED_MAX));
   }
-  return out;
+  return { entries: out, lost };
 }
 
 // ---------- the phase ----------
@@ -405,10 +446,15 @@ export interface KeepDocumentsInput {
   years: number;
   /** Changed in place. */
   cursor: DocumentsCursor;
+  /** What staff said of files that are lost for good, with the request this deletion runs for; absent: nothing. */
+  accepted?: LostFilesAccepted | null;
   room(): boolean;
   save(): Promise<void>;
-  /** A file that is finished and registered, before the save that lets the cursor forget it. */
-  registered(file: RetainedFile): void;
+  /**
+   * A file that is finished and registered, before the save that lets the cursor forget it; `lost`: how many
+   * of the stored files in it are not what was stored.
+   */
+  registered(file: RetainedFile, lost: number): void;
   options?: DocumentsOptions;
 }
 
@@ -433,7 +479,7 @@ async function writeFile(
     join?: string,
   ) => readDocuments<T>(tenantId, source, c.step, period, after, page, columns, join);
   // What the page being written adds; counted with the save that keeps its position.
-  let adds = { files: 0, documents: 0, versions: 0 };
+  let adds = { files: 0, lost: 0, documents: 0, versions: 0 };
 
   const readFiles = async (after: RetainedPosition | null): Promise<RetainedRow[]> => {
     const rows = await read<Render>(
@@ -451,8 +497,15 @@ async function writeFile(
       return false;
     });
     const taken = end < 0 ? rows : rows.slice(0, end);
-    adds = { files: taken.length, documents: 0, versions: 0 };
-    return entriesOf(tenantId, taken, objectStore(), earlier);
+    const { entries, lost } = await entriesOf(
+      tenantId,
+      taken,
+      objectStore(),
+      input.accepted ?? null,
+      earlier,
+    );
+    adds = { files: taken.length, lost, documents: 0, versions: 0 };
+    return entries;
   };
   const readLines = async (after: RetainedPosition | null): Promise<RetainedRow[]> => {
     const rows = await read<{ line: string; version: number }>(
@@ -460,7 +513,7 @@ async function writeFile(
       `(${source.line})::text as line, d.version`,
     );
     const versions = rows.reduce((sum, r) => sum + Number(r.version), 0);
-    adds = { files: 0, documents: rows.length, versions };
+    adds = { files: 0, lost: 0, documents: rows.length, versions };
     return rows;
   };
 
@@ -481,6 +534,11 @@ async function writeFile(
     save: async (next) => {
       c.file = next;
       c.files += adds.files;
+      if (adds.lost > 0) {
+        c.lost = (c.lost ?? 0) + adds.lost;
+        c.fileLost = (c.fileLost ?? 0) + adds.lost;
+        c.accepted = input.accepted;
+      }
       const kept = c.tables[source.table] ?? { documents: 0, versions: 0 };
       if (adds.documents > 0) {
         c.tables[source.table] = {
@@ -488,7 +546,7 @@ async function writeFile(
           versions: kept.versions + adds.versions,
         };
       }
-      adds = { files: 0, documents: 0, versions: 0 };
+      adds = { files: 0, lost: 0, documents: 0, versions: 0 };
       await input.save();
     },
   }).catch((error: unknown) => {
@@ -498,11 +556,25 @@ async function writeFile(
   // Its rows are the cursor's (`registerRetainedFile`); a file cut short or of another holder has other bytes.
   if (answer.done.bytes !== c.file?.writer?.bytes) throw notWhole();
   await correctExpiry(tenantId, answer.done);
-  input.registered(answer.done);
+  input.registered(answer.done, c.fileLost ?? 0);
   c.after = c.file.after ?? c.after;
   c.file = null;
+  c.fileLost = 0;
   await input.save();
   return true;
+}
+
+/**
+ * A deletion that waited can be taken over by a later request. What was given up for an earlier one is not
+ * given up for it: another word, or none, and all is written once more, under names of its own.
+ */
+async function underNewWord(input: KeepDocumentsInput): Promise<void> {
+  const { cursor: c, accepted } = input;
+  if (!c.lost || (accepted?.reason === c.accepted?.reason && accepted?.by === c.accepted?.by))
+    return;
+  if (c.file) await leaveRetainedFile(input.store, input.tenantId, c.file);
+  Object.assign(c, newDocuments(c.pass + 1));
+  await input.save();
 }
 
 /**
@@ -518,6 +590,7 @@ export async function keepDocuments(
     found ??= earlierLine(tenantId, input.operationId);
     return found;
   };
+  await underNewWord(input);
   try {
     while (c.step !== 'done') {
       if (!input.room()) return 'more';

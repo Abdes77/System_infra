@@ -4562,17 +4562,29 @@ Nobody else finishes it: with the automatic deletion off for the tenant nothing 
 **Posted documents of a deleted tenant.** Every posted and reversed invoice and credit note stands in the ops store before anything of the tenant is removed, in files per month of posting:
 
 - `retained/<tenant>/documents/<YYYY-MM>-<table>-deletion-<operation>.jsonl.gz`: gzip, one JSON object per line. The first line is about the file: the tenant's companies whole and, under `types`, what each field is called (a value under `extra` is keyed by the id of its field). Every other line is one document: `document` (the row), `children` (its lines and tax rows by table) and `files` (kind, name, size, SHA-256 and `entry`, the name in the bundle).
-- `retained/<tenant>/documentfiles/<YYYY-MM>-<table>-deletion-<operation>.tar.gz`: the stored files, `<document id>/<kind>.pdf` and so on. An entry `<kind>.earlier.json` says that an earlier deletion, which failed later, has the file in its own bundle; the certificate names both.
-- `-p2`, `-p3` is a next part of a large month. `-pass2`, `-pass3` was written anew because a document changed meanwhile: of a deletion that ended `done`, the last pass is the one that counts, and it is whole. The files of a deletion that failed or was cancelled before its line prove nothing: they may be only a part.
+- `retained/<tenant>/documentfiles/<YYYY-MM>-<table>-deletion-<operation>.tar.gz`: the stored files, `<document id>/<kind>.pdf` and so on. An entry `<kind>.earlier.json` says that an earlier deletion, which failed later, has the file in its own bundle; the certificate names both (`lost` in such an entry: the earlier one was allowed to give that many files up, so look in its bundle for the notes of the next line).
+- `<document id>/<kind>.missing.json` in place of a file: it was lost for good, and staff gave it up. `<kind>.altered.json` beside a file: the file is kept as it was found, but it is not the one that was stored. Both say the size and SHA-256 the file had when it was stored and the reason staff gave; the second also those that were found. `lost` with a bundle in the certificate is how many such files it has.
+- `-p2`, `-p3` is a next part of a large month. `-pass2`, `-pass3` was written anew because a document changed meanwhile, or because a later request with another reason for lost files (or none) took the deletion over: of a deletion that ended `done`, the last pass is the one that counts, and it is whole. The files of a deletion that failed or was cancelled before its line prove nothing: they may be only a part.
 
-They read without the app: `gunzip`, `tar -tf`, `sha256sum`. Staff list them with `lifecycle.archives { tenantId }` and get a link with `lifecycle.archiveLink`. They are removed 7 years after the end of the year that follows the posting (posted in March 2026: after 1 January 2035). **When a customer has to keep its documents longer, set `auditKeepYears` with `lifecycle.setRetention` before you delete the tenant;** afterwards nothing changes the years.
+**To read them without the app.** Staff with `audit.read` list them with `lifecycle.archives { tenantId }` (it works for a deleted tenant too); staff with `tenants.write` get a link of 15 minutes with `lifecycle.archiveLink { archiveId }` (audited). Then, in the folder of the downloads:
+
+```
+sha256sum documents-<name>.jsonl.gz documentfiles-<name>.tar.gz   # as in the certificate, under "retained"
+gunzip -c documents-<name>.jsonl.gz | head -n 1                   # the companies and the names of the fields
+gunzip -c documents-<name>.jsonl.gz | grep '<number or id>'       # one document, with its lines and "files"
+tar -tzf documentfiles-<name>.tar.gz                              # what is in the bundle
+tar -xzf documentfiles-<name>.tar.gz '<document id>/'             # the files of one document
+sha256sum '<document id>/pdf.pdf'                                 # as the document says under "files"
+```
+
+They are removed 7 years after the end of the year that follows the posting (posted in March 2026: after 1 January 2035). **When a customer has to keep its documents longer, set `auditKeepYears` with `lifecycle.setRetention` before you delete the tenant;** afterwards nothing changes the years.
 
 Drafts are not kept, nor are files attached to an invoice by hand, nor invoices that are records of a type of the customer's own. When the documents cannot be kept whole, the deletion ends `failed`, nothing has been removed, and `progress.documentIds` names up to 20 of them:
 
 | Code | What it means | What staff do |
 | --- | --- | --- |
-| `document_file_missing` | a stored file is not in the file storage | find its file id with the query below, put the file back from a copy of the bucket (`t/<tenant>/<file id>`), then run `tenants.delete` again |
-| `document_file_altered` | a stored file has another size or SHA-256 than when it was stored | the same, with the file whose SHA-256 is right |
+| `document_file_missing` | a stored file is not in the file storage | find its file id with the query below, put the file back from a copy of the bucket (`t/<tenant>/<file id>`), then run `tenants.delete` again; lost for good: below |
+| `document_file_altered` | a stored file has another size or SHA-256 than when it was stored | the same, with the file whose SHA-256 is right; lost for good: below |
 | `no_file_store` | there are stored files, but no file storage is set up here | set `FILES_S3_BUCKET` in the admin project and the staff worker |
 | `documents_incomplete` | the documents were not those written, three times over; or a finished file was not the one that was written, or a posted document has no time of posting (`progress.documentIds`); or the deletion was begun by a release that did not keep them | run `tenants.delete` again; when it comes back, look for who writes them; when `progress.removalStartedAt` is there, export what is left of them before you go on |
 
@@ -4588,9 +4600,21 @@ rollback;
 
 Without the second line nobody is shown a row, the owner of the table neither, so an empty answer then says nothing. After a second line without an error it means that the document has no stored files.
 
-There is no way yet to delete a tenant whose file is lost for good; keep the tenant until there is.
+**When a file is lost for good.** A deletion can go on without it, with a reason that stays on record. This cannot be undone, and it holds for every lost or altered file of the tenant, not only for the 20 that `progress.documentIds` can name. So first:
 
-**Before the first tenant may post documents, this release has to run on every server** (the admin project and the staff worker): an older one that takes over a deletion does not know of the documents and removes them.
+1. See that the file storage is the right one: open a stored file of another workspace in the app. With the wrong bucket every file looks lost.
+2. Look for the file in the copies of the bucket, and ask the customer for theirs. A file with the right SHA-256 can always be put back.
+3. Ask for the deletion with the reason, 10 to 500 characters; name no person in it. There is no field for it in the dialog: call `tenants.delete` in the browser console of the admin app, signed in with `tenants.write`:
+
+```
+await (await fetch('/api/rpc/tenants/delete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ json: { tenantId: '<tenant id>', confirmSubdomain: '<subdomain>', confirmPostedDocuments: <number>, acceptLostFiles: { reason: '<why the files are lost>' } } }) })).json()
+```
+
+The reason counts for that one request. It stands in the staff audit row of `tenants.delete` (written before anything runs, so also when the deletion fails later), in the notes in the bundles and nowhere else; `progress.documentFilesLost` and `lost` in the certificate count the files. When the deletion fails or is asked for again, give the reason again: without it a lost file stops the deletion as before, also one that had been waiting and is taken over. It does not help with `no_file_store`, `documents_incomplete` or a file storage that does not answer (the deletion is tried again, then fails with the code of the error).
+
+**Before the first tenant may post documents, this release has to run on every server** (the admin project and the staff worker): an older one that takes over a deletion does not know of the documents and removes them. So no account gets a feature that posts (track T15I) before both show a release that has `packages/server-admin/src/lifecycle/documents.ts`.
+
+**The books after a restore.** A deletion locks no period: it ends the tenant's writes in the database instead ("A deleted workspace put back" below), so nothing has to be unlocked afterwards. The other way round needs a look. "Restore one tenant to a past moment" never touches the period locks, so those that a half-done deletion had already removed do not come back with the rows, and every period is open then. Before anybody posts in such a workspace again, read the locks in its audit log (the kept file of it, for what the deletion had removed) and set them again with `finance.periods.lock`, as in "Reopen a locked period". When a whole database is put back from a backup the locks are those of that moment.
 
 **A deleted workspace put back.** When rows of a workspace whose deletion passed the line are to be used again (its data is put back from a backup, or "Restore one tenant to a past moment" is run on it to save data for the customer), its database still refuses every write: people read `TENANT_MOVING` (the workspace is being moved), and a restore run answers `CONFLICT` `deletion_begun`. After the rows are back, and only by decision of the owner, open it as `erp_migrator` on that workspace's tenant database, for this one id:
 

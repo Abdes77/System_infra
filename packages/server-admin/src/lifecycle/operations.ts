@@ -165,6 +165,16 @@ export interface DeletionClosing {
 }
 
 /**
+ * What staff said when they gave up the stored files of posted documents that are lost for good
+ * (`acceptLostFiles` of `tenants.delete`), kept in `cursor.acceptLostFiles` of the one deletion it was said
+ * for (`documents.ts`). The reason is a person's own words: never in a log line or an alert.
+ */
+export interface LostFilesAccepted {
+  reason: string;
+  by: string | null;
+}
+
+/**
  * The closing a request for a deletion of `tenantId` is made for, `tx` being the transaction that
  * writes the request into `cursor.closing`. It locks the tenant's row first (the order of
  * tenant-lock.ts: nothing that holds a row of `tenant_operations` may wait for a tenant's), so a
@@ -197,7 +207,13 @@ export async function closingToDelete(
 export async function createOperation(
   tenantId: string,
   kind: OperationKind,
-  input: { requestedBy?: string | null; reason?: string | null; notBefore?: Date } = {},
+  input: {
+    requestedBy?: string | null;
+    reason?: string | null;
+    notBefore?: Date;
+    /** Of a deletion only. */
+    acceptLostFiles?: LostFilesAccepted | null;
+  } = {},
   opts?: OperationsDbOption,
 ): Promise<Operation> {
   const insert = async (db: SqlRunner, cursor: Record<string, unknown>): Promise<Operation> => {
@@ -225,7 +241,10 @@ export async function createOperation(
   if (kind !== 'delete') return insert(dbOf(opts), {});
   const forClosing = async (tx: SqlRunner): Promise<Operation> => {
     const closing = await closingToDelete(tx, tenantId, input.requestedBy ?? null);
-    return insert(tx, closing ? { closing } : {});
+    return insert(tx, {
+      ...(closing ? { closing } : {}),
+      ...(input.acceptLostFiles ? { acceptLostFiles: input.acceptLostFiles } : {}),
+    });
   };
   return opts?.db ? forClosing(opts.db) : authDb('admin').transaction(forClosing);
 }

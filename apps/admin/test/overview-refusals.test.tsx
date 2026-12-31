@@ -163,6 +163,12 @@ describe.each(['en', 'ar-XB'])('the refusals of the Overview tab in %s', (lang) 
     ['VALIDATION', { issues: [{ path: 'tenantId', code: 'not_closed' }] }, 'not_closed'],
     ['CONFLICT', { reason: 'stripe_cancel_failed', fields: ['sub_7'] }, 'stripe_cancel_failed'],
     ['CONFLICT', { reason: 'tenant_gone', fields: ['op1'] }, 'tenant_gone'],
+    ...[
+      'document_file_missing',
+      'document_file_altered',
+      'no_file_store',
+      'documents_incomplete',
+    ].map((reason): [string, object, string] => ['CONFLICT', { reason, fields: ['op1'] }, reason]),
     ['NOT_FOUND', undefined, 'tenant_gone'],
   ])('deletion refused with %s %o: %s', async (code, data, words) => {
     fake.code = code;

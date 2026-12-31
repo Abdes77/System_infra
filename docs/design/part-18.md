@@ -1139,7 +1139,9 @@ file kind `ledger_export`; record type keys of 10 above.
 - T08B, T08E: `defineStepType`, `defineStepRunner`, `StepContext.principal`, the template workflow
   format. T10B: `reports.export`, its print walk, `printAccess`.
 - T11F (if merged): T18L adds `rt_ledger_account`, `rt_ledger_entry`, `rt_ledger_line`,
-  `ledger_balances` (T18A `ledger_postings`) to `RETAINED_ON_DELETION`; T12I (if merged): the
+  `ledger_balances` (T18A `ledger_postings`) to `RETAINED_ON_DELETION`, but for a document table
+  and its line tables, which the registry keeps without an entry (T15D, step S5a; `docs/HOWTO.md`,
+  "Add a document table", point 6); T12I (if merged): the
   template marks `ledger_entry` and `ledger_line` `retainOnErasure: true`; TS10: never moves a typed
   table. Each is rule 10 of `autobuild/CHAIN.md`, not a need.
 

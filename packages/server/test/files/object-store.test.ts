@@ -403,6 +403,22 @@ describe('S3 reads and deletes (fake client)', () => {
     expect(error.message).toBe('object-store: remove failed: AccessDenied (403)');
   });
 
+  it('a bucket that is not there is a failure, not a missing object (T15DS5b)', async () => {
+    const answers = (name: string) =>
+      createS3ObjectStore({
+        bucket: 'b',
+        client: {
+          async send() {
+            throw Object.assign(new Error('x'), { name, $metadata: { httpStatusCode: 404 } });
+          },
+        },
+      });
+    const ref = { tenantId: newId(), fileId: newId() };
+    expect(await answers('NoSuchKey').read(ref)).toBeNull();
+    const error = await refusal(() => answers('NoSuchBucket').read(ref));
+    expect(error.message).toBe('object-store: read failed: NoSuchBucket (404)');
+  });
+
   it('a write ends with its signal and is not tried again (TAS3S05)', async () => {
     // A store that takes the request and never answers.
     let asked = 0;
