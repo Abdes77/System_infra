@@ -1247,6 +1247,9 @@ importers:
       '@erp/formula':
         specifier: workspace:*
         version: link:../formula
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../module-registry
       '@erp/permissions':
         specifier: workspace:*
         version: link:../permissions

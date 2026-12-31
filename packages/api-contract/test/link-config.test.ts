@@ -87,6 +87,21 @@ describe('the configuration of a public link', () => {
     same('the action setVariable', LINK_ACTIONS.setVariable, Object.keys(membersOf(setVariable)));
   });
 
+  it('an operation is left out of a link; any other answer keeps every member of it', () => {
+    expect(LINK_ACTIONS.runOperation).toBe('left out');
+    const action = {
+      do: 'runOperation',
+      operation: 'members.invite',
+      args: { email: { value: 'x' } },
+      ask: ['roleIds'],
+      // biome-ignore lint/suspicious/noThenProperty: `then` is the member of the format that names what follows an operation (part-60 4.4)
+      then: { do: 'openDrawer', pageId: 'p', params: { id: { field: 'id' } } },
+    };
+    expect(actionSchema.parse(action)).toEqual(action);
+    const then = { do: 'runWorkflow', workflowId: 'w' };
+    expect(actionSchema.safeParse({ ...action, then }).success).toBe(false);
+  });
+
   it('a part the list does not know fails by its name', () => {
     const more = (inner(field) as z.ZodObject).extend({ helpText: z.string().optional() });
     expect(() => same('a field', LINK_FIELD, Object.keys(membersOf(more)))).toThrow(/helpText/);

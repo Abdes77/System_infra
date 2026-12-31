@@ -19734,3 +19734,31 @@ that track follow word for word; where they stand twice after TS10B merged `main
 - Chain F, 31 Dec 2026 (changes a part of TINB4S09, F-TINB4-12): `inbox.leads.list` with `unreadOnly` follows the sort rule of the list of every lead. For a member from whom `last_message_at` is hidden, or who may read no lead (403, before an empty page), the plain list is asked in its place, and the store's refusal is the answer. Asking the sort question of everyone was rejected: it is refused while the index of the time fills, when the unread page still works, and costs more. The cursor without a time, made for that member, is gone. Rejected: another order for that member, a second rule to keep for one filter.
 - TUI23, merge of bundle 20: the drawer's `cancelLabel`, `leave` and `focusElsewhere` are optional props of `FormDrawer` in `@erp/ui/page-parts`, as `saveLabel` is, and fall back to the given `texts`; the map `DOMAIN_PROBLEMS` stands in `domain-page.tsx` for both surfaces, and a surface's own text for `NOT_FOUND` replaces the key after `problemOf`. The three settings pages of the portal have lines for TBLK12 in `blocks-first-allow.json` (`"added": "TUI23"`); `/settings/portal` too, for its list of people converts although its values stay code.
 - TUI23, review of the merge of bundle 20: the values of `/settings/portal` do not stay code for good, as the line above says. They wait for operations or a bound module, as the line of the table `portal_settings` and `docs/design/part-60.md` (sections 4.6 and 11) have it; the reason in `blocks-first-allow.json` says so now.
+
+## Final build, track TBLK3 (31 December 2026)
+
+- TBLK3, plan: `max_attempts` is 2 in this track, where autobuild/CHAIN.md says 4, and `ab.mjs retry` is never used: both would put a build on Fable, which this track keeps for reviews.
+- TBLK3, plan: the acceptance TBLK3S12 has no review; the reviewer of TBLK3S13 compares its table with the records.
+- TBLK3, default of the plan: `then` is one action, never a list and never another operation (TBLK3S01).
+- TBLK3, default of the plan: at most 40 args and at most 40 asked names, one constant `OPERATION_ARGS_MAX` (TBLK3S01).
+- TBLK3, default of the plan: an asked arg may stand in `args` too; that value then starts its field (the format TBLK3S01, the form TBLK3S03).
+- TBLK3, default of the plan: outside a page nothing is ours, and a block's own `run` is judged by the page the block stands in (`pageOf` TBLK3S02a, the question TBLK3S04).
+- TBLK3, default of the plan: a second press while the first runs is ignored without a message (TBLK3S02b).
+- TBLK3, default of the plan: nothing runs in a preview, with "Live actions" too (the flag TBLK3S02a, the stop TBLK3S02b).
+- TBLK3, default of the plan: an arg the operation does not declare ends the run (TBLK3S02b).
+- TBLK3, default of the plan: an outcome nobody knows is also a status of 500 or above and an answer that is a page of HTML (TBLK3S02b).
+- TBLK3, default of the plan: *Try again* is offered only with a `commandId` or a version; else the person is told to look first (TBLK3S02b).
+- TBLK3, default of the plan: the operands of `then` read the row of the answer and never the event that was pressed (TBLK3S02b).
+- TBLK3, default of the plan: `Enter` never reaches the button of a danger operation first (TBLK3S04).
+- TBLK3, default of the plan: the question lists every arg that is sent, each cut at 200 characters (TBLK3S04).
+- TBLK3, default of the plan: beside a person's name stands the address or the id, and a name comes only from the value that is sent, never from the event or the page (TBLK3S04).
+- TBLK3, default of the plan: `can` is false for a name of `eventsOf` without an action and true for an event of the fixed list without one (TBLK3S06).
+- TBLK3, default of the plan: the builder lets an operation be chosen that the workspace's plan does not hold, and says so (TBLK3S07).
+- TBLK3, default of the plan: an action is held by its node, event and operation, so its args, `ask` and `then` may change while `blocks.general` is off (TBLK3S08).
+- TBLK3, default of the plan: publishing, rolling back and templates do not ask for `blocks.general`, as with `records.formulas` and the rule of TBLK4 (TBLK3S08).
+- TBLK3, default of the plan: the secret in the browser suite comes from a stand-in answer, because no operation of today has one (TBLK3S11).
+- TBLK3S01: the new case of the frozen `resolve.test.ts` stands in that file and not in `resolve-cases.json`: the plan names three frozen files, and the table is a fourth.
+- TBLK3S01: `args` is refused when any own member is not under a name of `NAME_PATTERN`, checked on the stored value itself and not on what the parser makes of it.
+- CONTRACT 2026-12-31 | file: `docs/contracts/configuration.md` | sha256: 665cbcbd3edbc698d634062c8495120330ec4a57ad9cc9fa98e2ee2e84bf8c54 | clause: configuration.md §2.7 (first sentence and the row of `runOperation`) and §4.3 (the row on the `then` of a `runOperation` action), worded as docs/design/part-60.md section 6 has them | reason: the eighth action, by which a page binds an event to an operation of a module; the operation belongs to the code, so it is no reference and an unknown one does nothing; the format stays 2 and every document of before reads as it did | review: autobuild/reports/TBLK3S01.review.md
+- CONTRACT 2026-12-31 | file: `packages/config/test/contract/format.test.ts` | sha256: 138ed5896478372a4a220214c79b80025c09241daa67483024a704fbb51fe440 | clause: configuration.md §2.7 and §4.3: good and bad cases of `runOperation`, of what may follow it, and of the page its `then` names | reason: the cases follow the clauses of the eighth action; none of before is changed | review: autobuild/reports/TBLK3S01.review.md
+- CONTRACT 2026-12-31 | file: `packages/config/test/contract/resolve.test.ts` | sha256: 7740409eb2c15d39c86b3bd00cb2a0d78814d1ceb671578ba5fecaa5a02cb470 | clause: configuration.md §2.7 and §5.9: a `runOperation` action whose operation nobody knows resolves exactly as stored | reason: the case follows the clauses of the eighth action; none of before is changed | review: autobuild/reports/TBLK3S01.review.md

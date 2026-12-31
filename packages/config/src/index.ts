@@ -13,6 +13,8 @@
 // pointers are read with is in `./data-source`, who is given one is `dataSourceKept`. Who may hold a
 // role, a member or somebody of the customer portal (T20BS01), is in `./portal`.
 
+// The form of an operation's name in a `runOperation` action (part 60).
+export { PART_NAME_PATTERN } from '@erp/module-registry/names';
 // The role variables and the check of a role condition, for the browser code that may not import
 // `@erp/permissions` itself (the condition editor of the builder, TUI02).
 export { parseRoleCondition, ROLE_VARIABLES, type RoleVariable } from '@erp/permissions';

@@ -55,6 +55,10 @@ function actionRefs(action: Action, refs: Ref[]): void {
     case 'runWorkflow':
       refs.push({ id: action.workflowId, kind: 'workflow' });
       return;
+    case 'runOperation':
+      // The operation itself is no reference: it belongs to the code, not to the stack.
+      if (action.then !== undefined) actionRefs(action.then, refs);
+      return;
     case 'setVariable':
       return;
   }

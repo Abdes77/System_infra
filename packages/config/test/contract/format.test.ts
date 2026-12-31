@@ -102,6 +102,17 @@ const THEME = {
   logoFileId: id('e81'),
   icons: { s192: id('e82'), s512: id('e83'), maskable512: id('e84') },
 };
+/** A `runOperation` action with every member (§2.7); 403 is the page `deal_detail`. */
+const RUN_OPERATION = {
+  do: 'runOperation',
+  operation: 'members.invite',
+  args: { email: { field: 'email' }, note: { value: 'x' } },
+  ask: ['email', 'roleIds'],
+  // biome-ignore lint/suspicious/noThenProperty: `then` is the member of the format that names what follows an operation (part-60 4.4)
+  then: { do: 'openModal', pageId: id('403'), params: { id: { field: 'id' } } },
+};
+/** The same with another action after it. */
+const followedBy = (then: unknown) => ({ ...RUN_OPERATION, then });
 
 function issuesOf(fn: () => unknown): Issue[] | string {
   try {
@@ -190,6 +201,17 @@ const PARSE: [string, string, Edit[], Issue[]][] = [
   ['an openModal action', '§2.7', [['401.body.root.on', { click: { do: 'openModal', pageId: id('403'), params: { id: { value: 'x' } } } }]], []],
   ['openModal with another member', '§2.7', [['401.body.root.on', { click: { do: 'openModal', pageId: id('403'), typeId: id('102') } }]], [at('401', 'invalid_shape')]],
   ['openModal without a page', '§2.7', [['401.body.root.on', { click: { do: 'openModal' } }]], [at('401', 'invalid_shape')]],
+  ['a runOperation action with every member', '§2.7', [['401.body.root.on', { click: RUN_OPERATION }]], []],
+  ['a runOperation action of an operation nobody knows', '§2.7 §4.3', [['401.body.root.on', { click: { do: 'runOperation', operation: 'nobody.knowsThis' } }]], []],
+  ['runOperation without an operation', '§2.7', [['401.body.root.on', { click: { do: 'runOperation' } }]], [at('401', 'invalid_shape')]],
+  ['an operation name out of pattern', '§2.7', [['401.body.root.on', { click: { do: 'runOperation', operation: 'invite' } }]], [at('401', 'invalid_shape')]],
+  ['runOperation with another member', '§2.7', [['401.body.root.on', { click: { ...RUN_OPERATION, pageId: id('403') } }]], [at('401', 'invalid_shape')]],
+  ['runOperation with an arg that is no operand', '§2.7', [['401.body.root.on', { click: { ...RUN_OPERATION, args: { email: 'x' } } }]], [at('401', 'invalid_shape')]],
+  ['runOperation that asks for one arg twice', '§2.7', [['401.body.root.on', { click: { ...RUN_OPERATION, ask: ['email', 'email'] } }]], [at('401', 'invalid_shape')]],
+  ['runOperation followed by createRecord', '§2.7', [['401.body.root.on', { click: followedBy({ do: 'createRecord', typeId: id('102'), values: {} }) }]], [at('401', 'invalid_shape')]],
+  ['runOperation followed by runOperation', '§2.7', [['401.body.root.on', { click: followedBy({ do: 'runOperation', operation: 'members.remove' }) }]], [at('401', 'invalid_shape')]],
+  ['runOperation followed by setVariable of a variable of the page', '§2.7', [['403.body.root.on', { click: followedBy({ do: 'setVariable', name: 'tab', value: { field: 'id' } }) }]], []],
+  ['runOperation followed by setVariable of no variable of the page', '§2.7', [['403.body.root.on', { click: followedBy({ do: 'setVariable', name: 'mode', value: { field: 'id' } }) }]], [at('403', 'invalid_shape')]],
   ['a role with a home page and an order', '§2.8', [['501.body.homePageId', '@404'], ['501.body.order', -2.5]], []],
   ['a home page that is no id', '§2.8', [['501.body.homePageId', 'settings']], [at('501', 'invalid_shape')]],
   ['a role order that is no number', '§2.8', [['502.body.order', '1']], [at('502', 'invalid_shape')]],
@@ -299,6 +321,8 @@ const STACK: [string, string, string, Edit[], Issue[]][] = [
   ['block roles that name a record type', '§4.3', 'tenant-empty', [add(own('b09', 'page', 'x_p', blockRoles(['501', '101'])))], [at('b09', 'missing_ref')]],
   ['openModal of a page', '§4.3', 'tenant-empty', [add(own('b09', 'page', 'x_p', page(undefined, { do: 'openModal', pageId: id('403') })))], []],
   ['openModal of no page', '§4.3', 'tenant-empty', [add(own('b09', 'page', 'x_p', page(undefined, { do: 'openModal', pageId: id('101') })))], [at('b09', 'missing_ref')]],
+  ['runOperation followed by a page', '§4.3', 'tenant-empty', [add(own('b09', 'page', 'x_p', page(undefined, RUN_OPERATION)))], []],
+  ['runOperation followed by no page', '§4.3', 'tenant-empty', [add(own('b09', 'page', 'x_p', page(undefined, followedBy({ do: 'openPage', pageId: id('101') }))))], [at('b09', 'missing_ref')]],
   ['a home page', '§4.3', 'tenant-empty', [add(own('c01', 'role', 'x_r', { ...role({}), homePageId: id('401'), order: 3 }))], []],
   ['a home page that is a navigation item', '§4.3', 'tenant-empty', [add(own('c01', 'role', 'x_r', { ...role({}), homePageId: id('301') }))], [at('c01', 'missing_ref')]],
   ['one theme', '§4.2', 'tenant-empty', [add(own('e01', 'theme', 'x_theme', THEME))], []],
@@ -345,7 +369,7 @@ describe('changeIssues (§4.4, R35)', () => {
 });
 
 describe('the readers of a stack (§3.5, §3.6, §4.3)', () => {
-  it('referencedIds names block roles, the page of openModal and a home page, and nothing of a theme (§4.3)', () => {
+  it('referencedIds names block roles, the page of openModal and of a then of runOperation, and a home page, and nothing of a theme (§4.3)', () => {
     const p = blockRoles(['502']);
     const modal = {
       ...p,
@@ -355,6 +379,8 @@ describe('the readers of a stack (§3.5, §3.6, §4.3)', () => {
       id('403'),
       id('502'),
     ]);
+    const operation = page(undefined, RUN_OPERATION);
+    expect(referencedIds(own('b09', 'page', 'x_p', operation) as never)).toEqual([id('403')]);
     const home = { ...role({}), homePageId: id('401') };
     expect(referencedIds(own('c01', 'role', 'x_r', home) as never)).toEqual([id('401')]);
     expect(referencedIds(own('e01', 'theme', 'x_t', THEME) as never)).toEqual([]);
