@@ -2,8 +2,8 @@
   "version": 1,
   "status": "running",
   "started_at": "2026-12-18T19:20:46Z",
-  "runner": "016VpDmmZ5JSCZiuRmGyRnsB",
-  "lean": true,
+  "runner": "016RdqYmmKtyZQFUZe3iskMJ",
+  "lean": false,
   "current": null,
   "steps": {
     "TINB4S01": {
@@ -223,7 +223,7 @@
     "TINB4S10",
     "TINB4S11"
   ],
-  "watchdog": "trig_01P1cPKEBdK54t2o34kumEiN",
+  "watchdog": null,
   "runner_started_at": "2026-12-18T19:20:50Z",
-  "taken_over_at": "2026-12-29T12:22:36Z"
+  "taken_over_at": "2026-12-31T13:24:16Z"
 }
