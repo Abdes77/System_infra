@@ -472,4 +472,80 @@ describe('the personal layer in the client', () => {
       vi.doUnmock('../../../packages/runtime/src/personal/laying.ts');
     }
   });
+
+  // The other ends of that wait, each with only one of `me` and the answer changed, so that each of
+  // the two looks after it is needed; and what is so now is read, not merely the old left alone.
+  it.each([
+    ['client 11: signed out', () => ({ me: undefined, answer: undefined }), 'nobody'],
+    [
+      'client 12: the same user in another workspace, with the same answer at hand',
+      (answer: Answer) => ({
+        me: { ...meWith(LAYER), tenant: { id: 't2', name: 'Beta', subdomain: 'beta' } },
+        answer,
+      }),
+      'the one who is there',
+    ],
+    [
+      'client 13: the same user, whose role no longer has the page',
+      (answer: Answer, me: unknown) => {
+        const config = { ...answer.config, pages: [], navigation: [] };
+        return { me, answer: { ...answer, version: answer.version + 1, config } };
+      },
+      'nobody',
+    ],
+  ])(
+    '%s, while a page waited for the code of the layer: only what is so now is read',
+    async (_name, then, reads) => {
+      let come: () => void = () => {};
+      const gate = new Promise<void>((resolve) => {
+        come = resolve;
+      });
+      vi.doMock('../../../packages/runtime/src/personal/laying.ts', async () => {
+        await gate;
+        return import('@erp/config');
+      });
+      try {
+        const { queryClient } = await import('../src/api.ts');
+        const { heldRuntimeClient, loadRuntimePage } = await import('../src/page-data.ts');
+        const { registry } = await import('../src/views/shell.tsx');
+        const [first, answer] = [meWith(LAYER), stored()];
+        queryClient.setQueryData(['me'], first as never);
+        queryClient.setQueryData(['config'], answer as never);
+        const loaded = loadRuntimePage(registry, `/p/${LIST}`);
+        const now = then(queryClient.getQueryData(['config']) as Answer, first);
+        for (const [key, data] of [
+          ['me', now.me],
+          ['config', now.answer],
+        ] as const) {
+          if (data === undefined) queryClient.removeQueries({ queryKey: [key] });
+          else queryClient.setQueryData([key], data as never);
+        }
+        come();
+        await loaded;
+        // Whoever is still there may have a cache; the one who is gone has none.
+        if (now.me !== first) expect(heldRuntimeClient(first)).toBeUndefined();
+        if (reads === 'nobody') {
+          expect(fake.api.records.list).not.toHaveBeenCalled();
+        } else {
+          expect(heldRuntimeClient(now.me as typeof first)).toBeDefined();
+          expect(listed()).toEqual([COMPANY]);
+        }
+      } finally {
+        vi.doUnmock('../../../packages/runtime/src/personal/laying.ts');
+      }
+    },
+  );
+
+  it('client 14: a page the user hid from the menu is loaded before it opens like any other', async () => {
+    const { queryClient } = await import('../src/api.ts');
+    const { loadRuntimePage } = await import('../src/page-data.ts');
+    const { registry } = await import('../src/views/shell.tsx');
+    const answer = stored();
+    // The group that holds the only entry of the page.
+    answer.personal.layouts.navigation?.root?.hidden.push(idOf('4002'));
+    queryClient.setQueryData(['me'], meWith(LAYER) as never);
+    queryClient.setQueryData(['config'], answer as never);
+    await loadRuntimePage(registry, `/p/${LIST}`);
+    expect(listed()).toEqual([COMPANY]);
+  });
 });

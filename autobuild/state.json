@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-30T17:05:40Z",
   "runner": "016RdqYj1sBPFMPbjPQ5rKXP",
   "lean": true,
-  "current": {
-    "id": "TUP1S09",
-    "phase": "review",
-    "attempt": 1,
-    "base": "4b756249576a1e9a94836fcf9fd8690b6e08f7fe",
-    "issued": true,
-    "issued_at": "2026-12-31T21:07:44Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "381532902e049de623e1432b81075b9252ec110b"
-  },
+  "current": null,
   "steps": {
     "TUP1S01": {
       "status": "done",
@@ -89,8 +79,12 @@
       "review": "applied"
     },
     "TUP1S09": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T22:18:05Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "applied"
     },
     "TUP1S10": {
       "status": "todo",
@@ -112,5 +106,6 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-30T17:05:43Z",
-  "taken_over_at": "2026-12-31T13:20:22Z"
+  "taken_over_at": "2026-12-31T13:20:22Z",
+  "reason": "gap: models back, main merged before the acceptance"
 }

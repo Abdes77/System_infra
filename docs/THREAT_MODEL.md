@@ -2258,8 +2258,10 @@ What remains:
   list: one that is full of them refuses a `place`, or a `hide`, until its user resets it (finding TUP1-F1, kept).
   A row above what a user may hold, which no request writes, is refused at every change and undo until its user
   resets it.
-- **How long the admin's reset takes** was not measured (TUP1S09): the statements are the same with and without an
-  arrangement (`admin reset 1`), the rows deleted are not. The admin may reset a member at will, and learns nothing
-  of what was arranged.
+- **How long the admin's reset takes** differs by what is deleted: the statements are the same with and without an
+  arrangement (`admin reset 1`), the rows are not. Measured (TUP1S09, 150 readings of each): a median of 18.2 ms with
+  none, 17.8 ms with 1 target, 17.9 ms with 20 and 19.0 ms with the 200 a member may have, while nine readings of ten
+  lie below 22 to 23 ms in every group. An admin gets one reading, because the reset deletes what it would measure
+  again, so nobody can tell the groups apart over a network (finding TUP1-F6, kept).
 - **Two staff members in one browser**: a tab that has not read `me` since the other signed in in another tab sends
   with the other's cookie. The server's audit row names the session, not the tab.
