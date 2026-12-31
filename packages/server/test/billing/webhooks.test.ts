@@ -700,6 +700,9 @@ describe('an event whose work failed or is still running', () => {
         data: [{ ...rig.mock.state.subscriptions.get(sub)?.items.data[0], quantity: 6 }],
       },
     });
+    // Its time does not show that it is the older one: the stand-in dates the change to 4 itself, and in
+    // the next second that would drop this event before Stripe is asked (events-order.test.ts has that).
+    earlier.created += 60;
     await failedRun(earlier.id);
     await rig.mock.setQuantity(sub, 4);
     expect(await seatsOf(tenantId)).toBe(4);

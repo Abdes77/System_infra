@@ -2038,7 +2038,7 @@ describe('two connections (0670)', () => {
           const pid = await pidOf(two);
           await one.query('begin');
           const claimed = await claim(one, id, month, 50, 'cus_a');
-          // Only now: another file's `meter_open` must not note it before the row is held.
+          // Only now: no `meter_open` may note it before the row is held.
           await withConn('migrator', 'platform', (c) => use(c, id, 190));
           await two.query('begin');
           const running = open(two);
@@ -2258,7 +2258,7 @@ describe('two connections (0670)', () => {
 
   /**
    * Begins a transaction that holds the lock of `meter_note` and all of `tenant_overrides`. The deletion
-   * needs the first while it holds the second. Other files run at the same time: `meter_open` holds the
+   * needs the first while it holds the second. Other work goes on at the same time: `meter_open` holds the
    * first and reads the table, a writer of an override holds the table and asks for the first. So it
    * never waits for one while it holds the other. No code of the product locks this whole table.
    */
