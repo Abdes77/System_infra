@@ -10546,6 +10546,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 6 percent at 14:09 UTC (Fable 2)"
+  },
+  {
+   "n": 1251,
+   "at": "2026-12-31T14:34:20.140Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, 14:35 UTC, FOR CHAIN F: three places read idle; TBLK4 (part 60, the first group) can start now: take it first, then TIMPU3. Two of the 27 stay free as the owner told you."
   }
  ],
  "parts": {
