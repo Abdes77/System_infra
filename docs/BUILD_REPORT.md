@@ -10075,8 +10075,8 @@ its set of 300 people, and the six of KINB1 are TINB4S10's.
 | --- | --- | --- | --- |
 | verify | GitHub run 52972691710 on 03f784fbbd: every job green, 174,976 tests passed, 0 failed, 92 skipped (eight test jobs, 742 to 1,393 s). Last complete local run: exit 0 in 4,867 s (069ba9b5d9) | exit 0 | pass; missed on time locally (the suite's 1,000 s) |
 | test:e2e | not complete in time locally: stopped twice at 2,400 s; run once to its end 2,544 s, 274 passed, 1 failed (`e2e/admin/tenants.spec.ts:65`, main's own, board order 1255; passes alone). GitHub, same run: 275 passed in three parts. `git diff` of `e2e` empty | no new test | **missed locally**; pass on GitHub (board order 1186) |
-| K1 | 0 leaks, 4,980 cases; tables 167 of 167, procedures 369 of 369, jobs 85 of 85; 372 s | 0 leaks | met; missed on time (240 s), complete run passed |
-| K2 | 100 %, 26,541 of 26,541; 113 s | 100 % | met; missed on time (100 s), complete run passed |
+| K1 | 0 leaks, 4,980 cases; tables 167 of 167, procedures 369 of 369, jobs 85 of 85; 372 s. On the final tree 953353c0bb: 0 leaks, 4,981 cases, 309 s | 0 leaks | met; missed on time (240 s), complete run passed |
+| K2 | 100 %, 26,541 of 26,541; 113 s. On the final tree: the same, 84 s | 100 % | met; missed on time (100 s), complete run passed |
 | K3 | list p95 51 and 41.1 ms, total 755.8 and 680.3 ms; main on the same machine, one run: 47.2 and 630.6 ms | 300 ms, 1000 ms | met |
 | K4 | 0 failed of 6,139, 6,617 and 5,109; no job lost or run twice; answers slow in all three (p50 18.1, 24.9 and 6.3 s), not compared with main | 0 failed of at least 5000 | met; it has no target for the time of an answer |
 | K5 | signup 9.35 and 8.73 s, provisioning 1.57 and 1.84 s; the suite was stopped once at its 60 s and then passed in 55.8 s | 60 s, 5 s | met |
