@@ -17,6 +17,7 @@ export {
   type MoveSlice,
 } from './engine.ts';
 export { fillSlice, requestFields, stripSlice } from './fields.ts';
+export { MoveNotRevertibleError, type RevertOptions, revertType } from './revert.ts';
 export {
   resetStaleWindow,
   runWindow,

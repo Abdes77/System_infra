@@ -1,31 +1,49 @@
 // pnpm db:typemoves status [--target dev|test|split|moved|e2e|perf]
+// pnpm db:typemoves revert --tenant <uuid> --type <uuid> [--target dev|test|split|moved|e2e|perf]
 // Where the generated tables of moved record types stand (docs/design/part-33.md 2.2 and 4.1):
 // `status` reads only, as the migrator: per tenant database its `tenant.rt_m_%` tables (name,
 // columns, size) and its `meta.generated_migrations` entries (count, the last name and time, the
 // count per kind), then from the platform database the rows of `platform.record_type_moves` with
-// `ddl_pending` (tenant, type, state). Exits 0 on success, 1 with the reason on a bad command line
-// or any other error. The commands are a table (`commands`): TS10B adds `revert` and placements.
-// No URL is ever printed.
+// `ddl_pending` (tenant, type, state); per database also how many types stand in which state, and
+// each type that is `failed`, `switching` or `reverting` with its error code. `revert` moves one type
+// back into the shared record table, as the migrator and with its direct URLs alone (`revertType` of
+// packages/records/src/move/revert.ts); run again, it goes on where it stopped. Exits 0 on success, 1
+// with the reason on a bad command line or any other error. The commands are a table (`commands`).
+// No URL and no value of a record is ever printed.
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { commandEnv, loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
-import { connect } from '../../packages/db/src/migrate.ts';
+import { assertDirectUrl, connect } from '../../packages/db/src/migrate.ts';
+import { endTenantPools } from '../../packages/db/src/tenant-db.ts';
+import { revertType } from '../../packages/records/src/move/index.ts';
+import { listTenants } from './storage.mjs';
 
-const USAGE = 'usage: pnpm db:typemoves status [--target <t>]';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const USAGE =
+  'usage: pnpm db:typemoves status [--target <t>] | pnpm db:typemoves revert --tenant <uuid> --type <uuid> [--target <t>]';
 
-/** The commands by name: the options each takes and what it runs (`run(args, env)` gives lines). */
+/**
+ * The commands by name: the ids each needs, and what it runs. `run(args, env, out)` writes its lines
+ * with `out`.
+ */
 const commands = {
-  status: { options: ['target'], run: (_args, env) => statusLines(env) },
+  status: {
+    ids: [],
+    run: async (_args, env, out) => {
+      for (const line of await statusLines(env)) out(line);
+    },
+  },
+  revert: { ids: ['tenant', 'type'], run: revert },
 };
 
 /**
- * Reads the command line: `{ command, target }`. Throws with the reason on an unknown command or
- * option or an extra argument.
+ * Reads the command line: `{ command, target }`, for `revert` with `tenantId` and `typeId`. Throws with
+ * the reason on an unknown command or option, an extra argument, or an id that is missing or no UUID.
  */
 export function parseTypemovesArgs(argv) {
-  const { positionals } = parseArgs({
+  const { values, positionals } = parseArgs({
     args: argv,
-    options: { target: { type: 'string' } },
+    options: { target: { type: 'string' }, tenant: { type: 'string' }, type: { type: 'string' } },
     allowPositionals: true,
     strict: true,
   });
@@ -34,7 +52,19 @@ export function parseTypemovesArgs(argv) {
   if (!command) throw new Error(USAGE);
   if (!Object.hasOwn(commands, command)) throw new Error(`unknown command "${command}"; ${USAGE}`);
   if (rest.length > 0) throw new Error(`unexpected argument "${rest[0]}"; ${USAGE}`);
-  return { command, target };
+  const args = { command, target };
+  for (const name of ['tenant', 'type']) {
+    const value = values[name];
+    if (!commands[command].ids.includes(name)) {
+      if (value !== undefined) throw new Error(`${command} takes no --${name}; ${USAGE}`);
+      continue;
+    }
+    if (!value) throw new Error(`${command} needs --${name} <uuid>; ${USAGE}`);
+    const id = value.toLowerCase();
+    if (!UUID.test(id)) throw new Error(`"${value}" is not a ${name} id`);
+    args[`${name}Id`] = id;
+  }
+  return args;
 }
 
 function bytes(n) {
@@ -43,10 +73,45 @@ function bytes(n) {
   return `${(n / (1024 * 1024)).toFixed(1)} MiB`;
 }
 
+/** The states of a placement, in the order of a move. */
+const STATES = [
+  'flagged',
+  'planned',
+  'created',
+  'copying',
+  'ready',
+  'switching',
+  'moved',
+  'failed',
+  'cancelled',
+  'reverting',
+  'reverted',
+];
+/** The states an operator looks at: the move stopped, or saves of the type are refused now. */
+const IN_TROUBLE = ['failed', 'switching', 'reverting'];
+
+/** The error code of `last_error`; anything else in that column is not printed. */
+const codeOf = (code) =>
+  typeof code === 'string' && /^[a-z][a-z_]{0,39}$/.test(code) ? code : 'no error code';
+
+/** How many placements stand in which state, then a line per type in trouble. */
+function placementLines(placements) {
+  const counts = STATES.map((s) => [s, placements.filter((p) => p.state === s).length])
+    .filter(([, n]) => n > 0)
+    .map(([s, n]) => `${s} ${n}`);
+  return [
+    `  placements: ${counts.join(', ') || 'none'}`,
+    ...placements
+      .filter((p) => IN_TROUBLE.includes(p.state))
+      .map((p) => `  ${p.state} ${p.tenantId} ${p.typeId} ${codeOf(p.code)}`),
+  ];
+}
+
 /**
  * The lines of `status`: per database one line `database <ids>: <n> generated table(s), ledger
- * <n> entr(y/ies)` (with the last entry and the entries per kind), then a line per table and a
- * line for a database that could not be read; then `pending <n>` and a line per pending request.
+ * <n> entr(y/ies)` (with the last entry and the entries per kind), then a line per table, the lines
+ * of its placements (none when it has no table for them yet) and a line for a database that could
+ * not be read; then `pending <n>` and a line per pending request.
  */
 export function formatTypemovesStatus(databases, pending) {
   const lines = [];
@@ -70,6 +135,7 @@ export function formatTypemovesStatus(databases, pending) {
     for (const t of d.tables) {
       lines.push(`  table ${t.name}: ${t.columns} columns, ${bytes(t.size)}`);
     }
+    if (d.placements) lines.push(...placementLines(d.placements));
   }
   lines.push(`pending ${pending.length}`);
   for (const p of pending) lines.push(`  pending ${p.tenantId} ${p.typeId} ${p.state}`);
@@ -84,8 +150,48 @@ const TABLES = `select c.relname as name,
  where n.nspname = 'tenant' and c.relkind = 'r' and c.relname like 'rt\\_m\\_%'
  order by c.relname`;
 
-/** One tenant database, in a read-only transaction: its generated tables and its ledger. */
-async function readDatabase(url, ids) {
+/** So many tenants are asked for at once, on one connection. */
+const TENANTS_AT_ONCE = 200;
+
+/**
+ * The placements of `tenantIds` in the transaction `q`, null when the database has no table for them.
+ * Row security binds the migrator too, so each tenant is set before its rows are read.
+ */
+async function readPlacements(q, tenantIds) {
+  const [has] = await q.unsafe(
+    `select to_regclass('tenant.record_type_placements') is not null as ok`,
+  );
+  if (!has?.ok) return null;
+  const found = [];
+  for (let i = 0; i < tenantIds.length; i += TENANTS_AT_ONCE) {
+    // One connection answers in the order it was asked: each read has the tenant set before it.
+    const answers = await Promise.all(
+      tenantIds.slice(i, i + TENANTS_AT_ONCE).flatMap((id) => [
+        q.unsafe(`select set_config('app.tenant_id', $1, true)`, [id]),
+        q.unsafe(
+          `select p.tenant_id::text as tenant_id, p.type_id::text as type_id, p.state,
+                  p.last_error->>'code' as code
+             from tenant.record_type_placements p
+            where p.tenant_id = $1::uuid order by p.type_id`,
+          [id],
+        ),
+      ]),
+    );
+    for (const row of answers.flat()) {
+      if (row.state === undefined) continue;
+      found.push({
+        tenantId: String(row.tenant_id),
+        typeId: String(row.type_id),
+        state: String(row.state),
+        code: row.code,
+      });
+    }
+  }
+  return found;
+}
+
+/** One tenant database, in a read-only transaction: its generated tables, ledger and placements. */
+async function readDatabase(url, ids, tenantIds) {
   const sql = connect(url);
   try {
     return await sql.begin('read only', async (q) => {
@@ -116,7 +222,7 @@ async function readDatabase(url, ids) {
           kinds: Object.fromEntries(kinds.map((k) => [String(k.kind), Number(k.n)])),
         };
       }
-      return { ids, tables, ledger };
+      return { ids, tables, ledger, placements: await readPlacements(q, tenantIds) };
     });
   } finally {
     await sql.end({ timeout: 5 });
@@ -153,10 +259,12 @@ async function statusLines(env) {
   const byUrl = new Map();
   for (const [id, url] of Object.entries(tenantUrls))
     byUrl.set(url, [...(byUrl.get(url) ?? []), id]);
+  const tenants = await listTenants(env);
   const databases = [];
   for (const [url, ids] of byUrl) {
+    const here = tenants.filter((t) => ids.includes(t.databaseId.toLowerCase())).map((t) => t.id);
     try {
-      databases.push(await readDatabase(url, ids.sort()));
+      databases.push(await readDatabase(url, ids.sort(), here));
     } catch (e) {
       databases.push({
         ids: ids.sort(),
@@ -167,6 +275,18 @@ async function statusLines(env) {
   return formatTypemovesStatus(databases, await readPending(platformUrl));
 }
 
+/** `revert`: the store and the write path read the process environment only, so it is set first. */
+async function revert({ tenantId, typeId }, env, out) {
+  const { platformUrl, tenantUrls } = loadDbEnv('migrator', env);
+  for (const url of [platformUrl, ...Object.values(tenantUrls)]) assertDirectUrl(url);
+  Object.assign(process.env, env);
+  try {
+    await revertType({ tenantId, typeId, log: out });
+  } finally {
+    await endTenantPools();
+  }
+}
+
 /** Runs the command; resolves to its exit code. `io` takes the lines; `env` the process env. */
 export async function main(argv, io = {}, env = process.env) {
   const out = io.out ?? ((line) => console.log(line));
@@ -174,7 +294,7 @@ export async function main(argv, io = {}, env = process.env) {
   try {
     const args = parseTypemovesArgs(argv);
     const vars = commandEnv(args.target, env);
-    for (const line of await commands[args.command].run(args, vars)) out(line);
+    await commands[args.command].run(args, vars, out);
     return 0;
   } catch (e) {
     err(`db:typemoves: ${e instanceof Error ? e.message : String(e)}`);

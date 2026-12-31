@@ -980,6 +980,15 @@ const REVERT_INDEX_FILL = `with filled as (
   select count(*)::int as n from filled`;
 
 /**
+ * The types of the tenant whose records are on their way into a table of their own, or in one: on the old
+ * tables no trigger notes a save, so such a type would end or go on without the saves made since.
+ */
+const PLACED_TYPES = `select p.type_id::text as type_id, p.state from tenant.record_type_placements p
+  where p.tenant_id = $1::uuid
+    and p.state in ('created', 'copying', 'ready', 'switching', 'moved', 'reverting')
+  order by p.type_id`;
+
+/**
  * Puts one tenant back on the old tables (an emergency tool, design part-02 section 3): one
  * `commitChange` as the migrator under the exclusive tenant lock (waited for up to 10 seconds; the
  * tenant's writes wait or fail meanwhile). Every row of `records_v2` goes into `tenant.records`
@@ -987,7 +996,8 @@ const REVERT_INDEX_FILL = `with filled as (
  * table no longer holds is removed; the tenant's old index rows are replaced by its v2 ones; the
  * state becomes `legacy`. Nothing is deleted from the v2 tables. A tenant already `legacy` is left
  * as it is. A tenant being copied is refused: its writes still go to the old tables, and the
- * online step would flip it back over writes it never noted.
+ * online step would flip it back over writes it never noted. So is one with a record type that is being
+ * moved to a table of its own or has moved there (docs/design/part-33.md 2.12).
  */
 export async function revertTenantRecords(tenantId: string, env?: Env): Promise<TenantRevert> {
   const db = tenantDbFor(tenantId, 'migrator', env);
@@ -1017,6 +1027,16 @@ export async function revertTenantRecords(tenantId: string, env?: Env): Promise<
       const now = row?.value ?? fallback?.value;
       if (now !== 'split') {
         throw new Error(`tenant ${tenantId} became ${String(now)} while the revert waited`);
+      }
+      const placed = await tx.query<{ type_id: string; state: string }>(PLACED_TYPES, [
+        tx.tenantId,
+      ]);
+      if (placed.length > 0) {
+        const types = placed.map((p) => `${p.type_id} (${p.state})`).join(', ');
+        throw new Error(
+          `tenant ${tenantId} has record types on their way to a table of their own or in one: ${types}; ` +
+            'cancel their move or move them back first (pnpm db:typemoves revert)',
+        );
       }
       // A tenant without a state row follows a `split` default. When it was made before the
       // default changed and the online step has not adopted it yet, its old tables still hold rows

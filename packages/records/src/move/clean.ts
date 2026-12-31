@@ -258,7 +258,11 @@ async function prove(
 }
 
 /** Deletes up to `limit` entries of the type in the shared index, by a range as `emptyTarget`. */
-async function deleteEntries(tx: TenantWriteTx, typeId: string, limit: number): Promise<number> {
+export async function deleteEntries(
+  tx: TenantWriteTx,
+  typeId: string,
+  limit: number,
+): Promise<number> {
   const index = indexTableOf();
   const rows = await tx.query(
     `delete from ${index} i
