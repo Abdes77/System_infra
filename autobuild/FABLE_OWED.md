@@ -539,7 +539,7 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | T15I | T15IS06 | independent review of posting an invoice: who may, what is written as the system, the gap-free number | **done as required on 25 December 2026: `autobuild/reports/T15IS06.review.md`**; `git log --oneline --grep '^T15IS06'` |
 | T15I | T15IS07 | independent review of the proof of gap-free numbers and balanced amounts | `git log --oneline --grep '^T15IS07'` |
 | T15I | T15IS09 | done 30 December 2026 (on Fable, `autobuild/reports/T15I-owed-09-10-12.review.md`): independent review of credit notes: rights, amounts, the change of the credited invoice | `git log --oneline --grep '^T15IS09'` |
-| T15I | T15IS17b | independent review of the payments a deletion keeps: which tenant's rows go into the files and which are removed | `git log --oneline --grep '^T15IS17b'` |
+| T15I | T15IS17b | done 30 December 2026 (on Fable, `autobuild/reports/T15IS17b.review.md`): independent review of the payments a deletion keeps: which tenant's rows go into the files and which are removed | `git log --oneline --grep '^T15IS17b'` |
 | TUI08 | TUI08S01 | contracts: what the customer's and the staff's plan and trial procedures give away (independent review done on Opus at high) | `git log --oneline --grep '^TUI08S01'` |
 | TUI08 | TUI08S12 | money: `billing.status` (`portal`, `subscribed`), the first payment and the state after paying (independent review done on Opus at high) | `packages/server/src/procedures/billing.ts`, `apps/client/src/views/billing` |
 | TUI08 | TUI08S12a | money: one payment page per workspace, a paid signup is finished once (migrations 5980, 5981) (independent review done on Opus at high) | `packages/server/src/billing/{checkout,open-checkout}.ts` |
