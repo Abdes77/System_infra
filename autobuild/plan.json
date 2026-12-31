@@ -1495,7 +1495,7 @@
         "Q45.1114"
       ],
       "checks": [
-        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/TWS11S09.md || { echo 'the report has no line that starts with Verify: as TWS11-common.md says'; exit 1; }",
+        "grep -qE '^(Verify|Packages): exit 0 in [0-9]+ s' autobuild/reports/TWS11S09.md || { echo 'the report has no line that starts with Verify: or Packages: as TWS11-common.md says'; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -1509,7 +1509,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/egress packages/server/test/knowledge packages/server/test/isolation packages/server/test/procedures && node tools/checks/env-example.mjs",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/egress packages/server/test/knowledge packages/server/test/isolation packages/server/test/jobs packages/server/test/procedures && node tools/checks/env-example.mjs",
           "timeout_s": 3000
         }
       ],
@@ -1575,7 +1575,7 @@
         "Q45.1107"
       ],
       "checks": [
-        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/TWS11S09c.md || { echo 'the report has no line that starts with Verify: as TWS11-common.md says'; exit 1; }",
+        "grep -qE '^(Verify|Packages): exit 0 in [0-9]+ s' autobuild/reports/TWS11S09c.md || { echo 'the report has no line that starts with Verify: or Packages: as TWS11-common.md says'; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -1589,7 +1589,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/restore tools/tenant-restore/test packages/server/test/knowledge",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/restore packages/server-admin/test/totals-lifecycle.test.ts tools/tenant-restore/test packages/server/test/knowledge",
           "timeout_s": 3000
         }
       ],
@@ -1672,7 +1672,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/knowledge packages/server/test/knowledge",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/knowledge packages/server/test/ai-eval packages/server/test/knowledge",
           "timeout_s": 3000
         },
         {
@@ -1752,7 +1752,7 @@
         "Q45.1107"
       ],
       "checks": [
-        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/TWS11S10c.md || { echo 'the report has no line that starts with Verify: as TWS11-common.md says'; exit 1; }",
+        "grep -qE '^(Verify|Packages): exit 0 in [0-9]+ s' autobuild/reports/TWS11S10c.md || { echo 'the report has no line that starts with Verify: or Packages: as TWS11-common.md says'; exit 1; }",
         "awk '/^Browser seconds: [0-9.]+/{n=$3;f=1} END{exit !(f && n<=10)}' autobuild/reports/TWS11S10c.md || { echo 'no line \"Browser seconds: <n>\" of at most 10'; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1833,7 +1833,7 @@
         "Q45.1106"
       ],
       "checks": [
-        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/TWS11S10d.md || { echo 'the report has no line that starts with Verify: as TWS11-common.md says'; exit 1; }",
+        "grep -qE '^(Verify|Packages): exit 0 in [0-9]+ s' autobuild/reports/TWS11S10d.md || { echo 'the report has no line that starts with Verify: or Packages: as TWS11-common.md says'; exit 1; }",
         "awk '/^Browser seconds: [0-9.]+/{n=$3;f=1} END{exit !(f && n<=10)}' autobuild/reports/TWS11S10d.md || { echo 'no line \"Browser seconds: <n>\" of at most 10'; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1996,7 +1996,7 @@
         "Q45.1111"
       ],
       "checks": [
-        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/TWS11S10f.md || { echo 'the report has no line that starts with Verify: as TWS11-common.md says'; exit 1; }",
+        "grep -qE '^(Verify|Packages): exit 0 in [0-9]+ s' autobuild/reports/TWS11S10f.md || { echo 'the report has no line that starts with Verify: or Packages: as TWS11-common.md says'; exit 1; }",
         "awk '/^Browser seconds: [0-9.]+/{n=$3;f=1} END{exit !(f && n<=10)}' autobuild/reports/TWS11S10f.md || { echo 'no line \"Browser seconds: <n>\" of at most 10'; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -2093,7 +2093,7 @@
         "K2"
       ],
       "checks": [
-        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/TWS11S11a.md || { echo 'the report has no line that starts with Verify: as TWS11-common.md says'; exit 1; }",
+        "grep -qE '^(Verify|Packages): exit 0 in [0-9]+ s' autobuild/reports/TWS11S11a.md || { echo 'the report has no line that starts with Verify: or Packages: as TWS11-common.md says'; exit 1; }",
         "test $(grep -cE 'TWS11 attack [0-9]+:' packages/server/test/isolation/knowledge-ways-in.test.ts) -ge 24",
         "test $(ls -d packages/server/test/knowledge/kws16/holdout-*/ | wc -l) -ge 8",
         "test -z \"$(git status --porcelain -- 'packages/server/test/knowledge/kws16/[0-9]*')\" || { echo 'the twenty websites changed'; exit 1; }",

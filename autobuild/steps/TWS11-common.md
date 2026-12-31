@@ -11,6 +11,8 @@ TWS11S01a to S04z are done: the readers under `packages/knowledge/src/profile/`.
 
 **You run no full verify (since 30 December 2026; board orders 1007, 1031).** Neither builder nor reviewer does. The order of a step is: the builder builds, runs the step's own test lines of "Done when" once after the last change (in the background, one wait) and writes the report; an independent reviewer reads and repairs; then the session runs ONE full verify over both and writes the line `Verify: exit 0 in <n> s` into the report itself. Where a brief says that this line stands in the report, write instead, alone on a line: `VERIFY-LINE: the session's`. Never write a `Verify:` line yourself.
 
+**The whole verify only after every third step (board order 1263, 31 December 2026).** The third steps here are S10b, S10e and S11b (the acceptance), then the closing: their report needs `Verify: exit 0 in <n> s`. For S09, S09c, S10c, S10d, S10f and S11a the session runs, once, over the reviewed tree, all tests of the packages the step touches and of the packages that use them, every vitest project, and writes `Packages: exit 0 in <n> s` in the same place, with the list of packages; typecheck, lint and check run in the gate. A `Verify:` line is as good. The builder writes `VERIFY-LINE: the session's` in both cases, also where the brief says `Verify:`.
+
 Before the wide test line rebuild the local test database, with no test or server running: `bash .tmp/session/fresh-db.sh` (only this container's `erp_test`; when the script is gone, go on without it and say so).
 
 **Rules since 25 December that your brief does not name** (section 23.2 of chain D's hand-over; each has a check or a place in `docs/HOWTO.md`):

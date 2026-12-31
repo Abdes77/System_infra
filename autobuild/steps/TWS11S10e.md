@@ -7,7 +7,7 @@
 
 On the knowledge page, first among its parts while a question is open: "A few questions about your business" over `knowledge.questions.list|answer` (S08).
 
-1. At most five at once, in the order the server gives, and how many are open. The words of each are `knowledge.question.<key>` of the catalog.
+1. At most five at once, in the order the server gives, and how many are open. The words of each are `knowledge.question.<key>` of the catalog (namespace `knowledge`; the page's other texts are in `channels`).
 2. **Choices**, when pages differ: each value in words (hours as days and times, an address as lines), none chosen beforehand, and "Something else" with a field of the right shape. Without choices: the field alone.
 3. **"Does not apply"** sends `null`; it is a button of its own, never what an empty field means: an empty field is refused on the screen and nothing is sent.
 4. A refusal at `answer` stands at the field. `CONFLICT` (a person wrote the value meanwhile): the screen says so and shows the list anew; it never says "saved".
@@ -18,12 +18,12 @@ On the knowledge page, first among its parts while a question is open: "A few qu
 - Only with the feature `knowledge.profile`: without it no part, no text and no call of it. Only for who holds the grant the procedures ask for (`customize`).
 - Loading, empty, error with "Try again", a workspace that may only read; 1280 and 390 px; by keyboard and with a screen reader; the focus goes back to its opener.
 - Texts from the catalog (`en.json`, then the test language), a refusal in our words chosen by code and path, an unknown code with the general sentence. Logical directions, design tokens.
-- **What was read from the web is drawn as text, never as markup.** An address is opened only through the existing safe link (`isSafeHref` of `packages/blocks/src/blocks/text/markdown.ts`, or the shared part that stands on it at the merge), in a new tab without opener and referrer.
+- **What was read from the web is drawn as text, never as markup.** An address is opened only when it is `https:`, by `httpsAddress` of `FactList.tsx`, moved into `parts/` (if no step before did) and used from both places, in a new tab without opener and referrer.
 - What was typed survives a refusal; a double press sends once; `expectedVersion` always goes with a change, and a `CONFLICT` shows what is stored now.
 
 ## Read
 
-- `autobuild/steps/TWS11-common.md`; TUI18's knowledge page, its `parts/` and tests, `e2e/channels.spec.ts`, `e2e/a11y/channels.spec.ts`; `packages/api-contract/src/contract/knowledge.ts`; the report and review of TWS11S08
+- `autobuild/steps/TWS11-common.md`; TUI18's knowledge page, its `parts/` and tests, `e2e/channels.spec.ts`, `e2e/a11y/channels.spec.ts`; `packages/api-contract/src/contract/knowledge.ts`; the report and review of TWS11S08; the question keys: `QUESTION_KEYS` stands in `packages/server/src/knowledge/questions.ts`, which client code does not import. The client takes them from the contract, `contract.knowledge.questions.list['~orpc'].outputSchema` (`contract` of `@erp/api-contract`), then `.shape.questions.element.shape.key.options` (`knowledgeQuestionKeySchema` itself is not exported by the package); `packages/server/test/procedures/knowledge-questions.test.ts` keeps it equal to `QUESTION_KEYS`
 
 ## Owns
 
@@ -31,14 +31,15 @@ On the knowledge page, first among its parts while a question is open: "A few qu
 
 ## Do not change
 
-- anything else of TUI18's page; `packages/ui`, `packages/runtime`; the handlers and stores of S08; frozen contract tests; any time limit
+- anything else of TUI18's page (but the move of `httpsAddress`); `packages/ui`, `packages/runtime`; the handlers and stores of S08; frozen contract tests; any time limit
 
 ## Done when
 
 - the `Verify:` line of the common file stands in the report, alone at the start of its line
 - the report has the line `Browser seconds: <n>`: what the browser cases of this step add, scan included; **at most 10**
-- component tests: every key of `QUESTION_KEYS` has its words and a field that the server accepts (each answer sent through the contract's own schema); choices of each shape; empty field, "does not apply", refusal, `CONFLICT`
-- one browser case in the spec file that covers the page (no new file: the time of `test:e2e` is nearly full), data made through the API and removed again, no request to the internet, every Playwright statement awaited; three passes in a row, its seconds in the report; the page's accessibility scan with the new part open
+- component tests: every question key (from the contract, see Read) has its words and a field that the server accepts (each answer sent through the contract's own schema); choices of each shape; empty field, "does not apply", refusal, `CONFLICT`
+- one browser case in the spec file that covers the page (no new file: the time of `test:e2e` is nearly full) (acme has `knowledge.crawl` and `knowledge.profile` in the browser tests since S10c: `tools/e2e/reset.mjs`), data made through the API and removed again, no request to the internet (the file fake of `e2e/egress.ts`), every Playwright statement awaited; three passes in a row, its seconds in the report; the page's accessibility scan with the new part open
+- the report has the line `NOT FROM BLOCKS: knowledge page, <this part>: <reason>`. The reason today: it is a part of TUI18's hand-coded page (part 60, section 11, row TUI18: R-B, converted by TBLK12), and no block in main shows a module's own data. Look first whether that still holds: `ls packages/blocks/src/blocks`. No new block and no settings form is made here.
 
 ## For the reviewer
 
