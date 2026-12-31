@@ -100,10 +100,12 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | verify | `pnpm verify` | fail | 1001.1 | the acceptance run of T14CS09 (2026-12-21T07:38:32Z): timed out at the 1,000 s cap on time only, every test that ran passed; the full run of T14CS09a exited 0 in 1239 s (`autobuild/reports/T14CS09a.md`; track T14C) |
 | verify | `pnpm verify` | fail | 1001.1 | timed out at the 1,000 s limit after the merge of main a4b11da4; run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
 | verify | `pnpm verify` | pass | 967.2 | reading of `docs/acceptance/suites.json` of 2026-12-18T08:29:46Z (main's entry, kept at the T15V closing merge); earlier it timed out at the 1,000 s limit after the merge of main a4b11da4, while run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
+| test:e2e | `pnpm test:e2e` | fail | 2400 | the entry of `docs/acceptance/suites.json` (2026-12-31T15:41:14Z, track TINB4, TINB4S10): stopped at its limit of 2,400 s, no result. Run once to its end in 2,544 s: 274 passed, 1 failed (`e2e/admin/tenants.spec.ts:65`, main's own, board order 1255). GitHub on the same commit: 275 passed in three parts; the older rows of this id below stay |
 | test:e2e | `pnpm test:e2e` | pass | 2105.7 | main's entry of `docs/acceptance/suites.json` (2026-12-30T00:19:52Z): 237 passed, none failed, flaky or skipped. Before it: main's entry of `docs/acceptance/suites.json` (2026-12-25T20:20:08Z), kept at the second closing merge of track TS9C: stopped at its limit of 2,400 s, no result. GitHub runs the same tests in three parts on the pull request; the older row of this id below stays |
 | test:e2e | `pnpm test:e2e` | pass | 1963.8 | quoted from `docs/acceptance/suites.json` (2026-12-29T20:50:27Z, track TUI18, TUI18S24): 240 passed, 0 failed; the older rows of this id below stay |
 | test:e2e | `pnpm test:e2e` | pass | 587.4 | the browser suite of the client and admin apps, extras included: 96 passed, 0 failed, 0 flaky, 0 skipped |
 | test:a11y | `pnpm test:a11y` | pass | 77.1 | accessibility scan of the main screens (R27): 13 passed, 0 failed, 0 flaky, 0 skipped (the search box was repaired in track T00) |
+| test:pwa | `pnpm test:pwa` | fail | 60 | main's entry of `docs/acceptance/suites.json` (2026-12-30T12:38:38Z): stopped at its limit of 60 s, no result; not run by track TINB4; the older row of this id below stays |
 | test:pwa | `pnpm test:pwa` | pass | 20 | installability, offline shell, service worker rules (R25, R45) |
 | test:split | `pnpm test:split` | fail | 960.1 | track T12G (2026-12-22): timed out at the 960 s limit; run to its end it took 1,468 s and exited 1 with 10 failures in 6 files, nine of them the same on main b72034c57; with the keeper of main (chain B); the limit was not raised |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | the AI measurement of track T13C (reading of `docs/acceptance/suites.json` of 2026-12-22; row added by T12G) |
@@ -10062,26 +10064,26 @@ Reused from main instead of ported (`docs/DECISIONS.md`, the lines that start `-
   `quotaLimit`, `tenantAllowance`. TINB4S08j: `hidesText`. TINB4S09: the isolation suites and permission matrix.
 - The merges with main: `notifyAll`.
 
-Readings of TINB4S10 (`autobuild/reports/TINB4S10.md`, `docs/KPI_LOG.md`):
+Readings of TINB4S10 and of the gate of TINB4S10a, 31 December 2026 (`autobuild/reports/TINB4S10a.md`, `docs/KPI_LOG.md`); where two are given, the second is the gate's:
 
 | Measure | Reading | Target | Verdict |
 | --- | --- | --- | --- |
-| verify | TINB4S10-READING: verify | exit 0 | TINB4S10-READING: verify verdict |
-| test:e2e | TINB4S10-READING: test:e2e and e2e diff | no new test | TINB4S10-READING: test:e2e verdict |
-| K1 | TINB4S10-READING: K1 | 0 leaks | TINB4S10-READING: K1 verdict |
-| K2 | TINB4S10-READING: K2 | 100 % | TINB4S10-READING: K2 verdict |
-| K3 | TINB4S10-READING: K3 | 300 ms, 1000 ms | TINB4S10-READING: K3 verdict |
-| K4 | TINB4S10-READING: K4 | 0 failed of at least 5000 | TINB4S10-READING: K4 verdict |
-| K5 | TINB4S10-READING: K5 | 60 s, 5 s | TINB4S10-READING: K5 verdict |
-| K6 | TINB4S10-READING: K6 | 150 ms, 350 kB | TINB4S10-READING: K6 verdict |
-| K7 | TINB4S10-READING: K7 | 100 % | TINB4S10-READING: K7 verdict |
-| KINB10 | TINB4S10-READING: KINB10 | at least 95 % agreement | TINB4S10-READING: KINB10 verdict |
-| KINB11 | TINB4S10-READING: KINB11 | 0 member values overwritten, 0 duplicate leads | TINB4S10-READING: KINB11 verdict |
-| KINB14 | TINB4S10-READING: KINB14 | channel-proven pairs one lead, no weak or closed merge | TINB4S10-READING: KINB14 verdict |
-| KINB13 | TINB4S10-READING: KINB13 | every person one lead | TINB4S10-READING: KINB13 verdict |
-| KINB1 | TINB4S10-READING: KINB1 | p95 5 s | TINB4S10-READING: KINB1 verdict |
-| kpi:ai | TINB4S10-READING: kpi:ai | the suite's own | TINB4S10-READING: kpi:ai verdict |
-| check:selftest, frozen, e2e gate | TINB4S10-READING: check:selftest, frozen:reviewed, e2e-gate:reviewed | exit 0 | TINB4S10-READING: checks verdict |
+| verify | GitHub run 52972691710 on 03f784fbbd: every job green, 174,976 tests passed, 0 failed, 92 skipped (eight test jobs, 742 to 1,393 s). Last complete local run: exit 0 in 4,867 s (069ba9b5d9) | exit 0 | pass; missed on time locally (the suite's 1,000 s) |
+| test:e2e | not complete in time locally: stopped twice at 2,400 s; run once to its end 2,544 s, 274 passed, 1 failed (`e2e/admin/tenants.spec.ts:65`, main's own, board order 1255; passes alone). GitHub, same run: 275 passed in three parts. `git diff` of `e2e` empty | no new test | **missed locally**; pass on GitHub (board order 1186) |
+| K1 | 0 leaks, 4,980 cases; tables 167 of 167, procedures 369 of 369, jobs 85 of 85; 372 s | 0 leaks | met; missed on time (240 s), complete run passed |
+| K2 | 100 %, 26,541 of 26,541; 113 s | 100 % | met; missed on time (100 s), complete run passed |
+| K3 | list p95 51 and 41.1 ms, total 755.8 and 680.3 ms; main on the same machine, one run: 47.2 and 630.6 ms | 300 ms, 1000 ms | met |
+| K4 | 0 failed of 6,139, 6,617 and 5,109; no job lost or run twice; answers slow in all three (p50 18.1, 24.9 and 6.3 s), not compared with main | 0 failed of at least 5000 | met; it has no target for the time of an answer |
+| K5 | signup 9.35 and 8.73 s, provisioning 1.57 and 1.84 s; the suite was stopped once at its 60 s and then passed in 55.8 s | 60 s, 5 s | met |
+| K6 | navigation p95 86.7 and 115.2 ms, shell 341.97 and 341.96 kB | 150 ms, 350 kB | met |
+| K7 | 70 of 70 | 100 % | met |
+| KINB10 | n = 35, 97.1 % | at least 95 % agreement | met |
+| KINB11 | 100 assessments: 0 and 0 | 0 member values overwritten, 0 duplicate leads | met |
+| KINB14 | 200 people, 160 of 160 groups one lead, 300 leads merged, 0 weak and 0 closed pairs merged | channel-proven pairs one lead, no weak or closed merge | met |
+| KINB13 | 30 of 30 and 300 of 300 | every person one lead | met |
+| KINB1 | 5,824, 5,990, 4,970, 5,118, 5,386 and 4,499 ms; none lost, doubled or in a wrong tenant. Main at the same hour: 5,095 and 4,772 ms | p95 5 s | **missed** in 4 of 6 runs |
+| kpi:ai | KX1 31 of 31, KX2 28 of 28, KX7 12 of 12 | the suite's own | met |
+| check:selftest, frozen, e2e gate | exit 0 each; 54 frozen files | exit 0 | pass |
 
 Not verified: no live model call. There is no Anthropic key in the build, so every turn ran on the AI SDK's mock
 model; the quality of the facts a real model records, its latency and its cost per assessment are unmeasured.

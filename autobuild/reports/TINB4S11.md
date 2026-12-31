@@ -1,7 +1,21 @@
-STATUS: DRAFT
+STATUS: DONE
 
 TINB4S11, documents. Written on a93aeb9aae and laid on the merge of main c504fa1d67 (`TINB4mergemain6.md`), after
-main's sections. No full verify: there is no `Verify:` line yet. The readings of TINB4S10 are placeholders.
+main's sections; reviewed (`TINB4S11.review.md`) and corrected. Finished on 31 December 2026 with the readings of TINB4S10 and TINB4S10a.
+
+Verify: every job green, GitHub run 52972691710 on 03f784fbbd890d649bef3bff68a4e52de17bbc8b
+
+That commit holds every document of this step except what the next section names; no code, test, tool or configuration
+changed after it. So the run is shared with TINB4S10a (board order 1214), and the later text is proven by the gate's
+`check`, `lint`, `typecheck` and document checks only.
+
+## Finished on 31 December 2026 (by the track session, `docs/BUILD_REPORT.md` only)
+
+- The 16 rows of readings are filled; the line above the table names both steps.
+- Two rows added to the table of suites: `test:e2e` fail (TINB4S10's reading) and `test:pwa` fail (main's own entry, not run here).
+- These 17 lines were replaced, not added. The brief's "0 deleted lines" counts against HEAD, so it does not show them
+  once they are committed; `git diff fed6c06836 -- docs` does: only the rows with `TINB4S10-READING` and the line above
+  the table were taken out.
 
 ## Written (added lines only; `git diff --numstat`: 0 deleted)
 
@@ -14,17 +28,9 @@ main's sections. No full verify: there is no `Verify:` line yet. The readings of
 - `docs/DECISIONS.md`: four lines at the end (S08f, S08j, the merge of main, the plan line).
 - `THIRD_PARTY.md`: no change; already complete.
 
-## Placeholders
-
-All in the readings table of `docs/BUILD_REPORT.md`, "## Final build, track TINB4". Each is `TINB4S10-READING: <x>`
-in the Reading column, with `TINB4S10-READING: <x> verdict` in the Verdict column, for: verify, test:e2e (reading
-cell: "test:e2e and e2e diff"), K1, K2, K3, K4, K5, K6, K7, KINB10, KINB11, KINB14, KINB13, KINB1, kpi:ai, and
-checks ("check:selftest, frozen:reviewed, e2e-gate:reviewed"). `grep -n 'TINB4S10-READING' docs/BUILD_REPORT.md`
-must print nothing once they are filled in.
-
 ## Done when
 
-- Full verify: not run.
+- Full verify: the `Verify:` line above.
 - The three headings: written as the brief spells them.
 - `inbox.leads.assess` in ARCHITECTURE; "Screens still open" names `inbox.leads.suggestions.list` and
   `inbox.settings.bindLeads`: yes.
@@ -82,9 +88,5 @@ This was not a full duplicate search of the track.
   list does not name S06c; its report has a "Row for `UI_DEFERRED`"), with a sentence that its "no procedure saves"
   is out of date.
 - The readings table has rows for KINB13, KINB1, kpi:ai and the gate checks too, which TINB4S10's brief records.
-
-## Owed
-
-The readings of TINB4S10 (the grep for placeholders above), then the full verify or GitHub's run and its `Verify:` line.
 
 Skipped: no live check belongs to this step.
