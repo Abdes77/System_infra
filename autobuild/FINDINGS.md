@@ -1068,3 +1068,7 @@ that touches the code named, which repairs the cause with a test and never loose
 - 2026-12-31 (chain E, review owed on Fable, billing): **BIL-2** (billing; severity low; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/billing.md`.
 
 - 2026-12-31 (chain E, review owed on Fable, billing): **BIL-3, BIL-4** (missing tests of the payment events; severity low; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/billing.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, portal): **P-1** (portal domains, availability; severity low; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/portal.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, portal): **P-2** (portal domains, availability; severity low; read; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/portal.md`.
