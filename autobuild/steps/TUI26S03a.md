@@ -1,18 +1,4 @@
-import json,shutil
-def sub(p,a,b):
-    s=open(p).read(); assert s.count(a)==1,(p,a[:70],s.count(a)); open(p,'w').write(s.replace(a,b))
-S='autobuild/SPEC.md'
-sub(S,"\n## What the spec had wrong","""
-**D17. Stripe refuses to end the subscription that holds the debt later** (ruled on 30 December, 20:07 UTC). After a cancellation an `unpaid` subscription beside it is set to end after the last paid day (S03). When Stripe refuses that, the old debt and its end do not stay as they were unnoticed:
-staff see a line in their list of alerts, and the daily job tries again, idempotent, until it is done, taken back or over. The debt stays owed and access is what D3 says. What the real Stripe does is on the release list: build sessions make no calls to it.
-
-## What the spec had wrong""")
-sub(S,"Sixteen steps.","Seventeen steps."); sub(S,"S02f (D16),","S02f (D16), S03a (D17),"); sub(S,"S02c, S02b, S02d, S02e, S03, S02f |","S02c, S02b, S02d, S02e, S03, S02f, S03a |")
-shutil.copy(S,'autobuild/specs/TUI26/SPEC.md')
-sub('autobuild/handoff/TUI26/WHOLE_RUNS.md',"S02e, S03, S02f |","S02e, S03, S02f, S03a |")
-c=open('autobuild/steps/TUI26S02f.md').read()
-gate=c[c.index('## Gate note'):c.index('## Read')].replace('TUI26S02f','TUI26S03a').replace('S03, S02f','S03, S02f, S03a')
-open('autobuild/steps/TUI26S03a.md','w').write(f"""# TUI26S03a · A debt whose end Stripe refuses is seen and tried again
+# TUI26S03a · A debt whose end Stripe refuses is seen and tried again
 
 Depends on: TUI26S02f. The spec is `autobuild/SPEC.md`; its decisions are not reopened here. A small step.
 
@@ -20,7 +6,20 @@ Depends on: TUI26S02f. The spec is `autobuild/SPEC.md`; its decisions are not re
 
 A customer cancels while an older `unpaid` subscription still holds a debt. When Stripe refuses to end that one after the last paid day, staff see it, and the daily job tries again until it is done. Nothing is charged anew without anybody knowing, and no debt disappears.
 
-{gate}
+## Gate note
+
+- **The gate** runs this step's checks from `autobuild/plan.json`: its own test files, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. Run each yourself before you report. **Never `pnpm verify` here**: over 5,000 s.
+- **The whole run** is GitHub's, on the pushed head at the end of the group S02a, S02c, S02b, S02d, S02e, S03, S02f, S03a. The track session does all of it (`autobuild/handoff/TUI26/WHOLE_RUNS.md`); you do not push, wait or write its line. A gate that says "no line" is the track session's to answer.
+- **Tests:** `pnpm test <file> <file>`, never a vitest project by name (`--project node` alone leaves out more than half of the server tests). Nothing in the foreground over ten minutes: `kpi:*` and slow suites detached, output in `.tmp/`, and you read its end.
+- **At the same time on 4 CPUs:** typecheck and lint may run beside one database test. One at a time, because they share the local database, fixed ports or the browser: tests of `packages/db`, `packages/server`, `packages/server-admin`, every `kpi:*`, `pnpm test:e2e`, `test:a11y`. `--only check` beside none of these.
+- **Rules:** git only to read; never `autobuild/ab.mjs`, no `playwright install`, no other agent; stop every server you start. No test, check or limit weakened, skipped or retried. An older test changes only where it asserts what this brief changes: one line at the end of `docs/DECISIONS.md` (`- TUI26S03a: ...`): the file, what it said, what it says. The repository is public: no secret, no real address, no recipe for an attack.
+- **Report** `autobuild/reports/TUI26S03a.md`: line 1 `STATUS: DONE` or `STATUS: BLOCKED`; a line `Verify: whole run of the group owed`; a line `Deploy: ...` (`none`, or what the release does); each changed line of `packages/server/src/billing/events.ts` with its reason, or `events.ts: untouched`; last `## Closing block`, one line each: `Decisions`, `Fields and names for later steps`, `Changed older tests`, `Plan changes needed`, `For the chain session` (`none` where there is nothing). Later steps read only that block.
+- **The reviewer** did not see the work, reads the spec's decisions first, tries to shut a customer who pays, and names every changed frozen file by its full path.
+
+
+
+
+
 ## Read
 
 - autobuild/SPEC.md D3, D11, D17; autobuild/reports/TUI26S03.review.md whole; the closing blocks of S02a, S03 and S02f
@@ -30,8 +29,8 @@ A customer cancels while an older `unpaid` subscription still holds a debt. When
 
 ## Owns
 
-- packages/server/src/billing/{{cancel,cancel-record,ask-end,stripe}}.ts and a new file beside them if it is clearer; packages/server/src/procedures/billing.ts only for what the press answers
-- one new additive migration packages/db/migrations/platform/5994_end_refused.sql, or none if 5990 to 5993 hold what is needed; packages/db/src/{{contract,platform-api}}.ts, schema/platform.ts
+- packages/server/src/billing/{cancel,cancel-record,ask-end,stripe}.ts and a new file beside them if it is clearer; packages/server/src/procedures/billing.ts only for what the press answers
+- one new additive migration packages/db/migrations/platform/5994_end_refused.sql, or none if 5990 to 5993 hold what is needed; packages/db/src/{contract,platform-api}.ts, schema/platform.ts
 - packages/server-admin/src/fleet/alerts.ts and the catalog text of the new alert, only as far as an alert of a new kind needs it; docs/RUNBOOK.md, one entry: what the alert means and what staff do
 - tools/stripe-mock, additively: a switch by which it refuses `cancel_at` on an `unpaid` subscription
 - packages/server/test/billing/cancel.test.ts, a new test file for the job, packages/server/test/isolation-inputs/platform-api.ts, the older tests where a list of alerts grows; docs/DECISIONS.md, new lines at its end
@@ -60,16 +59,3 @@ A customer cancels while an older `unpaid` subscription still holds a debt. When
 ## Out of scope
 
 - Calls to the real Stripe; a page of its own for it.
-""")
-p=json.load(open('autobuild/plan.json')); st=p['steps']; ix=lambda i:[s['id'] for s in st].index(i)
-d=json.loads(json.dumps(st[ix('TUI26S02f')]).replace('TUI26S02f','TUI26S03a'))
-drop={'tools/stripe-mock','packages/server-admin/src','packages/server/src/procedures'}
-d['protect']=[x for x in d['protect'] if x not in drop]+['packages/server/src/billing/events.ts','packages/db/migrations/platform/5993_paid_invoice.sql','packages/server/src/middleware']
-d['checks']=['test -s packages/server/test/billing/cancel.test.ts',
- {"cmd":"pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts packages/server-admin/test/fleet packages/server-admin/test/trials tools/stripe-mock","timeout_s":1500}]+[c for c in d['checks'] if 'pnpm test' not in (c if isinstance(c,str) else c['cmd']) and 'is missing' not in (c if isinstance(c,str) else c['cmd'])]
-d.update(title='A debt whose end Stripe refuses is seen and tried again',depends_on=['TUI26S02f'],
- why='It asks Stripe to end subscriptions by itself, so opus at high with an opus review that did not see the work.')
-st.insert(ix('TUI26S02f')+1,d)
-for s in st:
-    if s['id']!='TUI26S03a' and 'TUI26S02f' in s['depends_on']: s['depends_on']=['TUI26S03a' if x=='TUI26S02f' else x for x in s['depends_on']]
-json.dump(p,open('autobuild/plan.json','w'),indent=1,ensure_ascii=False); open('autobuild/plan.json','a').write('\n')

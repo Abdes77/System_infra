@@ -19,6 +19,10 @@ When a customer pays an invoice, the database is told which subscription and whi
 
 
 
+## Work already in the tree (for the builder)
+
+An earlier builder stopped halfway. Its work is in the working tree, uncommitted, and its notes are in `.tmp/S02f-wip.md`: read them first and carry on from "Next three". Judge that work as your own; nothing of it is settled. If the tree or the notes are missing: `git show 70b5259672:autobuild/handoff/TUI26/wip.patch` and `...:autobuild/handoff/TUI26/S02f-wip.md`. The local databases are new, so 5993 may still be edited; afterwards make `erp_test` anew if it took an older text.
+
 ## Read
 
 - autobuild/SPEC.md D2, D3, D6, D15, D16; autobuild/reports/TUI26S02e.review.md, "A period nobody paid for"; the closing blocks of S02d, S02e and S03
