@@ -7,7 +7,7 @@ import { toSchemaView } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { getTenantDb, type JsonObject } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import {
   applyDeleteRules,
@@ -33,12 +33,12 @@ import {
   fieldId,
   inChange,
   type Mover,
+  makeColumns,
   moverOf,
   moveWhole,
   moving,
   placementOf,
   rawRows,
-  runPhase,
   SHARED,
 } from './moved-support.ts';
 import {
@@ -678,13 +678,7 @@ describe('the links of a deleted record of a moved type', () => {
       const first = await make(withFilling, filling.id);
       m.type = withFilling;
       await requestFields(moving(m), { types: [withFilling] });
-      await withConn('migrator', 'platform', (c) =>
-        c.query(
-          'update platform.record_type_moves set ddl_pending = true where tenant_id = $1::uuid',
-          [m.tenantId],
-        ),
-      );
-      await runPhase(m);
+      await makeColumns(m);
       // Its backfill has begun and passed no record yet.
       await inChange(m, (tx) =>
         tx.query(

@@ -160,6 +160,34 @@ export async function runPhase(m: Mover): Promise<void> {
   if (made.failed.length > 0) throw new Error(`the phase failed: ${JSON.stringify(made.failed)}`);
 }
 
+/**
+ * The generated phase for the columns `requestFields` asked for. It looks only at the types whose platform
+ * row says that something is to be made; the job that says so in the product is not under test here.
+ */
+export async function makeColumns(m: Mover): Promise<void> {
+  const [row] = await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `update platform.record_type_moves set ddl_pending = true
+        where tenant_id = $1::uuid and type_id = $2::uuid returning 1 as one`,
+      [m.tenantId, m.type.id],
+    ),
+  );
+  if (row === undefined) throw new Error('no platform row of the move');
+  await runPhase(m);
+}
+
+/** The state of the column of a field, as the placement has it; undefined without a row. */
+export async function columnState(m: Mover, field: string): Promise<unknown> {
+  const [row] = await onTenant(m.tenantId, (q) =>
+    q(
+      `select state from tenant.record_type_columns
+        where tenant_id = $1::uuid and type_id = $2::uuid and field_id = $3::uuid`,
+      [m.tenantId, m.type.id, field],
+    ),
+  );
+  return row?.state;
+}
+
 /** Plans the type's own table and makes it: the placement is `created`. */
 export async function createTable(m: Mover): Promise<void> {
   const columns = columnsOf(m.type, m.schema);

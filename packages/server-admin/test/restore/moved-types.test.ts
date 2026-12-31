@@ -48,19 +48,20 @@ import { registerRestoreReplay } from '../../src/restore/replay.ts';
 import { APPLIED_ACTION, RUN_OBJECT } from '../../src/restore/swap.ts';
 import { loggedVersions } from '../../src/restore/versions.ts';
 import {
+  columnState,
   createTable,
   dealType,
   fieldId,
   inChange,
   LATER,
   type Mover,
+  makeColumns,
   moverOf,
   moveWhole,
   moving,
   newMover,
   placementOf,
   rawRows,
-  runPhase,
   runStage,
   SHARED,
   served,
@@ -676,12 +677,14 @@ describe('a type whose place changed since the restore point', () => {
       const note = fields.at(-1) as RecordTypeDef['fields'][number];
       m.type = { ...m.type, fields: [...m.type.fields, note] };
       await requestFields(moving(m), { types: [m.type] });
-      await runPhase(m);
+      await makeColumns(m);
+      expect(await columnState(m, note.id)).toBe('added');
       const run = await preview(m, at.point);
       expect(run.state).toBe('failed');
       expect(run.errorCode).toMatch(/^changed_since:record_type_(columns|placements)$/);
       // Filled or not: the columns are other ones than at that moment.
       await runStage(moving(m, { now: () => new Date(Date.now() + 60_000) }), fillSlice);
+      expect(await columnState(m, note.id)).toBe('live');
       expect((await preview(m, at.point)).errorCode).toBe(run.errorCode);
     },
     CASE_MS,

@@ -6,6 +6,7 @@
 import { commitVersion } from '@erp/config/server';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { testRecordPlacement } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { applyDeleteRules, createRecordStore, type RecordStore } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
@@ -290,7 +291,21 @@ describe('a record that stays deleted', () => {
           [t.tenantId, [id.kept, id.child, id.back]],
         ),
       );
-      expect(indexed.map((r) => r.id)).toEqual([id.back]);
+      // A type with a table of its own has no entries there (`pnpm test:moved`): its columns answer.
+      expect(indexed.map((r) => r.id)).toEqual(testRecordPlacement() === 'moved' ? [] : [id.back]);
+      // Wherever its values are looked up, only the one that came back is found.
+      const found = await store.list({
+        typeId: TYPE,
+        filter: {
+          v: 1,
+          root: {
+            op: 'in',
+            left: { field: TEXT },
+            right: ['kept', 'child', 'back'].map((value) => ({ value })),
+          },
+        },
+      });
+      expect(found.rows.map((r) => r.id)).toEqual([id.back]);
 
       registerRecordJobs({ links: { schemaOf: async () => schema } });
       await runJobsUntilIdle({ tenantIds: [t.tenantId] });

@@ -18468,6 +18468,7 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TS10BS28b: under the lock one statement a table finds the deletions, as F12-25 has it for the shared one. It filters the tenant's rows there, because no table of records has an index on `deleted_at` and this step adds no migration; the swap replaces every one of these rows in the same transaction. Everything after it (details, links, updates) goes by primary key from the deletions.
 - TS10BS28b: `deleted.ids` is sorted over all tables, as it was for one. The cursor of the preview's step `deleted` names its table; one without a table, saved by the release before, goes on in the shared table and then takes the others. A table that is not in the run's list is an error: its deletions would come back without a question.
 - TS10BS28b: `dropDeletedIndex` leaves out the types that moved; their entries in the old index are the cleaning's (TS10BS24).
+- TS10BS28b (review): `kept-with.test.ts` expects no entry of the record index for a restored record when its type has a table of its own (`pnpm test:moved`), where the columns answer; the case now also looks the values up through the store, in every layout. It had failed there before this step too, one check earlier: the preview named no deletion of a moved type.
 
 ## TUI05: merge of main 5067f0a71 (29 December 2026)
 
