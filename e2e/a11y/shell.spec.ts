@@ -143,7 +143,8 @@ test('the open user menu, "More", Settings and the page of a locked module', asy
   expect(chatCode.length).toBeGreaterThan(0);
   // A long conversation: each new message comes into sight from its start, also when the panel is
   // opened again, and the title, the close button and the input stay on the screen.
-  answer = Array.from({ length: 80 }, (_, line) => `Deal ${line}`).join('\n');
+  // (Paragraphs: the chat reads an answer as Markdown, where a single line end is a space.)
+  answer = Array.from({ length: 80 }, (_, line) => `Deal ${line}`).join('\n\n');
   await ask.click();
   const newest = () => messages.last().evaluate((el) => Math.round(el.getBoundingClientRect().top));
   for (const count of [4, 6]) {
@@ -157,7 +158,9 @@ test('the open user menu, "More", Settings and the page of a locked module', asy
   await expect(askPanel).toHaveCount(0);
   await ask.click();
   await expect(askPanel.locator('input')).toBeInViewport({ ratio: 1 });
-  await expect(askPanel.getByRole('heading', { name: 'Ask' })).toBeInViewport({ ratio: 1 });
+  await expect(askPanel.getByRole('heading', { name: 'Ask', exact: true })).toBeInViewport({
+    ratio: 1,
+  });
   await expect(messages.first()).not.toBeInViewport();
   await askPanel.getByRole('button', { name: 'Close' }).click({ trial: true });
   await page.keyboard.press('Escape');
