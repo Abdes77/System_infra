@@ -21,7 +21,7 @@ import { awaitsPeriods, loadPeriods, periodsFor } from './periods.ts';
 
 /**
  * The variables of a page as they start: `initial`, else null; then the initial period of each
- * period of its `report.params`, for the day it is in `timeZone` at `now` (ISO). The page and its
+ * period of its report parameters, for the day it is in `timeZone` at `now` (ISO). The page and its
  * prefetch both start here, so a report asks its first figures under one key. A page that
  * `awaitsPeriods` needs `loadPeriods()` first, and throws without it.
  */
@@ -114,7 +114,7 @@ function StartedPage({ page, params, drawer = false, children }: OpenPageProvide
   );
 
   // One function for as long as the page is open, also when its configuration changes meanwhile:
-  // blocks keep by it what they know of the open page (the start values of `report.params`).
+  // blocks keep by it what they know of the open page (the start values of the report parameters).
   const pageNow = useRef(page);
   pageNow.current = page;
   const setVariable = useCallback((name: string, value: ScopeValue) => {
