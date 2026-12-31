@@ -124,3 +124,17 @@ for each kind of workspace:
   and 3811 to 3815 are missing.** The next ordinary test run in the track's checkout applies them.
 - Both scratch databases are dropped and this checkout's template is gone. No process of this build is running.
 - No command was refused by the permission control.
+
+## After the review: three red cases of `intake-profiles/leaving.test.ts`
+
+The whole run of the bundle was red in "restoring a workspace leaves the shelf as it is" (3 cases): a row in `tenant.records` was still
+there after a restore. The cause is the test, not the restore: its workspaces are in the layout `split`, so their records are in
+`tenant.records_v2`, and migration 3812 leaves the old table alone. The track had repaired the file at its fourth merge
+(`autobuild/reports/TS10B.merge4.md`); that repair was not taken along here. It is now, word for word.
+
+New: `packages/server-admin/test/restore/layouts.test.ts`, one real restore per layout. Records made, changed and deleted since the moment
+are all as they were, with their search values, and a row in the unused table of a `split` workspace stays. It turns red when the rule
+leaves `records_v2` alone (tried on a scratch database). It would not have found the old test's mistake; it proves what that test meant to show.
+
+Runs: `leaving.test.ts` 3 failed before, 10 passed after; `server-admin/test/restore`, `intake-profiles` and `db/test/restore`: 41 files,
+427 passed, on a scratch database made from this branch. No migration and no product code changed.
