@@ -1,9 +1,9 @@
 // node autobuild/steps/ts6b-suites-cases.mjs [<commit>]
 // The planted cases of the check `suites` (ts6b-checks.mjs of this tree): which lists, records and
 // report lines of TS6BS15 it takes and which it refuses. It works in a scratch clone and removes it;
-// nothing of this tree is written. The lists are those of <commit>, e04fb3284 unless one is given;
-// the sums and the room are counted from them, so the same cases hold for every commit. The clone's
-// state says that TS6BS15 began at <commit>, so `suites` compares each planted list with that one.
+// nothing of this tree is written. The lists are those of <commit>, ac70546eec unless one is given;
+// the sums and the room are counted from them, so the same cases hold for every commit. The main that
+// the clone's branch holds has that list, so `suites` compares each planted list with it.
 // Exits 1 when a case ends otherwise than expected.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync as r, renameSync, rmSync, writeFileSync as w } from 'node:fs';
@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const repo=fileURLToPath(new URL('../../',import.meta.url));
-const lists=process.argv[2]??'e04fb3284';
+const lists=process.argv[2]??'ac70546eec';
 const scratch=mkdtempSync(join(tmpdir(),'ts6b-suites-'));
 process.on('exit',()=>rmSync(scratch,{recursive:true,force:true}));
 const R=join(scratch,'clone/');
@@ -23,10 +23,22 @@ let wrong=0;let count=0;
 const L=R+'tools/accept/suites.json',A=R+'docs/acceptance/suites.json',P=R+'autobuild/reports/TS6BS15a.md';
 const list0=JSON.parse(spawnSync('git',['show',`${lists}:tools/accept/suites.json`],{cwd:R,encoding:'utf8'}).stdout);
 const rec0=JSON.parse(spawnSync('git',['show',`${lists}:docs/acceptance/suites.json`],{cwd:R,encoding:'utf8'}).stdout);
-// The clone's `origin` is this repository: the ref of main is that of its own origin.
-const gitR=(...a)=>spawnSync('git',a,{cwd:R,encoding:'utf8'}).stdout.trim();
-gitR('update-ref','refs/remotes/origin/main',spawnSync('git',['rev-parse','origin/main'],{cwd:repo,encoding:'utf8'}).stdout.trim());
-const began=gitR('rev-parse',lists);
+// The main the clone's branch holds: a commit with the lists' list, which the branch then stands on.
+// It is dated before every planted commit, so it makes no reading old.
+const EARLY={GIT_AUTHOR_DATE:'2026-12-01T00:00:00Z',GIT_COMMITTER_DATE:'2026-12-01T00:00:00Z'};
+const gitR=(...a)=>spawnSync('git',['-c','user.name=cases','-c','user.email=cases@example.test',...a],{cwd:R,encoding:'utf8',env:{...process.env,...EARLY}}).stdout.trim();
+/** A commit on `parent` whose list of suites is `l`; HEAD and the working tree stay. */
+const withList=(parent,l)=>{
+ const blob=spawnSync('git',['hash-object','-w','--stdin'],{cwd:R,encoding:'utf8',input:JSON.stringify(l)}).stdout.trim();
+ const env={...process.env,...EARLY,GIT_INDEX_FILE:join(scratch,'index')};
+ const git=(...a)=>spawnSync('git',['-c','user.name=cases','-c','user.email=cases@example.test',...a],{cwd:R,encoding:'utf8',env}).stdout.trim();
+ git('read-tree',parent);git('update-index','--cacheinfo',`100644,${blob},tools/accept/suites.json`);
+ return git('commit-tree',git('write-tree'),'-p',parent,'-m','the main this branch holds');
+};
+const mainIs=(commit)=>gitR('update-ref','refs/remotes/origin/main',commit);
+const held=withList('HEAD',list0);
+mainIs(held);gitR('checkout','-q','-f','--detach',held);
+copyFileSync(join(repo,'autobuild/steps/ts6b-checks.mjs'),join(R,'autobuild/steps/ts6b-checks.mjs'));
 const S=R+'autobuild/state.json';
 const state0=JSON.parse(r(S,'utf8'));
 const stateAt=(current)=>w(S,JSON.stringify({...state0,current}));
@@ -38,7 +50,8 @@ const ids=['registry','regions-guard','regions-signup','kpi:k1','kpi:k2','kpi:k4
 // The room of these lists: what is free under the cap, and what the limits of LOW still give.
 const fmt=(n)=>n.toLocaleString('en-US');
 const sum=(l,all)=>l.suites.filter(x=>all||!x.extras).reduce((n,x)=>n+x.timeout,0);
-const LOW={'blocks:chat':11,hosting:43,'egress:attacks':25,'regions-messages':5,'frozen:reviewed':5,'api-keys:safety':41,'portal:containment':18,'billing-stage:matrix':56,'sso:library-facts':26,webhooks:116};
+const LOW={'blocks:chat':26,hosting:51,'egress:attacks':25,'regions-messages':5,'frozen:reviewed':5,'api-keys:safety':45,'portal:containment':29,'billing-stage:matrix':83,'sso:library-facts':26,webhooks:116,
+'access-delegation':73,'logs:slow':42,'test:replica':95,'rehearse:standby':116,'regions-signup':41};
 const core0=sum(list0,false),all0=sum(list0,true),free=12600-core0;
 const gives=list0.suites.reduce((n,x)=>n+(LOW[x.id]?Math.max(0,x.timeout-LOW[x.id]):0),0);
 const room=free+gives;
@@ -50,7 +63,7 @@ const line=(id,o={})=>`${id}: outside the core list | ${o.cmd??cmd[id]} | ${o.s?
 const cmdOf=(id)=>list0.suites.find(x=>x.id===id)?.command??cmd[id];
 function run(name,want,{report='',list=l=>l,rec=x=>x,after}){
  const l=list(structuredClone(list0));let e=rec0.filter(x=>!ids.includes(x.id));for(const id of ids)e.push({id,command:cmdOf(id),result:'pass',seconds:1,at});e=rec(e);
- w(L,JSON.stringify(l));w(A,JSON.stringify(e));w(P,report);stateAt({id:'TS6BS15',base:began});after?.();
+ w(L,JSON.stringify(l));w(A,JSON.stringify(e));w(P,report);stateAt({id:'TS6BS15a',base:gitR('rev-parse','HEAD')});after?.();
  const o=spawnSync('node',['autobuild/steps/ts6b-checks.mjs','suites'],{cwd:R,encoding:'utf8'});
  const ok=want===null?o.status===0:o.status===1&&want.every(x=>o.stderr.includes(x));
  count+=1;if(!ok)wrong+=1;
@@ -60,17 +73,20 @@ const both=[line('migrate-all',{s:big}),line('hosts',{s:big})].join('\n');
 const add=(id,t,cut=0)=>l=>{l.suites.push({id,command:cmd[id],step:{'migrate-all':'TS6BS09',hosts:'TS6BS12'}[id],timeout:t});if(cut)l.suites.find(s=>s.id==='kpi:k3').timeout-=cut;return l};
 const lower=(l,not=[])=>{for(const s of l.suites)if(LOW[s.id]&&!not.includes(s.id))s.timeout=Math.min(s.timeout,LOW[s.id]);return l};
 const recd=(id,seconds,result='pass')=>e=>[...e,{id,command:cmd[id],result,seconds,at}];
-const hostingGives=Math.max(0,(list0.suites.find(x=>x.id==='hosting')?.timeout??0)-LOW.hosting);
+// The suite whose limit still gives most: a slower run of it on record takes that away.
+const givesOf=(x)=>LOW[x.id]?Math.max(0,x.timeout-LOW[x.id]):0;
+const donor=list0.suites.reduce((a,x)=>givesOf(x)>givesOf(a)?x:a),donorGives=givesOf(donor);
+const slowDonor=(result)=>e=>[...e.filter(x=>x.id!==donor.id),{id:donor.id,command:donor.command,result,seconds:donor.timeout,at}];
 const need=Math.floor(room/2)+1; // one of these fits after the lowering, two do not
-run('both outside, one would fit once the limits are lowered',['it fits once the limits are lowered','blocks:chat 30 to 11'],{report:[line('migrate-all',{s:fits}),line('hosts',{s:fits})].join('\n')});
+run('both outside, one would fit once the limits are lowered',['it fits once the limits are lowered','blocks:chat 30 to 26'],{report:[line('migrate-all',{s:fits}),line('hosts',{s:fits})].join('\n')});
 run('NEW both outside, each needs one second more than there is, nothing lowered',null,{report:line('migrate-all',{s:big})+'\n'+line('hosts',{s:big})});
 run('NEW edge: one needs exactly what there is',['it fits once'],{report:line('migrate-all',{s:fits})+'\n'+line('hosts',{s:big})});
 run('NEW honest: migrate-all in after the lowering, hosts outside',null,{report:line('hosts',{s:run4(need),why:`needs ${need} s; ${words(need-gives)}`}),list:l=>add('migrate-all',need)(lower(l)),rec:recd('migrate-all',run4(need))});
 run('NEW honest: hosts in (it fits), migrate-all outside (it does not)',null,{report:line('migrate-all',{s:big,why:`${words(need-gives)}`}),list:l=>add('hosts',need)(lower(l)),rec:recd('hosts',run4(need))});
 const third=Math.floor(room/3);
 run('NEW both would fit, one in, other outside with room left',['it fits'],{report:line('hosts',{s:run4(third),why:words(third-gives)}),list:l=>add('migrate-all',third)(lower(l)),rec:recd('migrate-all',run4(third))});
-run('NEW a slower run on record counts (hosting 40 s: gives nothing)',null,{report:[line('migrate-all',{s:run4(room+1-hostingGives)}),line('hosts',{s:run4(room+1-hostingGives)})].join('\n'),rec:e=>e.map(x=>x.id==='hosting'?{...x,result:'pass',seconds:40}:x)});
-run('NEW a slow failed run does not count',['it fits once'],{report:[line('migrate-all',{s:run4(room+1-hostingGives)}),line('hosts',{s:big})].join('\n'),rec:e=>e.map(x=>x.id==='hosting'?{...x,result:'fail',seconds:40}:x)});
+run(`NEW a slower run on record counts (${donor.id} ${donor.timeout} s: gives nothing)`,null,{report:[line('migrate-all',{s:run4(room+1-donorGives)}),line('hosts',{s:run4(room+1-donorGives)})].join('\n'),rec:slowDonor('pass')});
+run('NEW a slow failed run does not count',['it fits once'],{report:[line('migrate-all',{s:run4(room+1-donorGives)}),line('hosts',{s:big})].join('\n'),rec:slowDonor('fail')});
 run('no line, not in the list (as before)',['has no suite "migrate-all"','has no suite "hosts"'],{report:'nothing'});
 run('one line only',['has no suite "hosts"'],{report:line('migrate-all')});
 run('edge: needs exactly what is free, nothing lowered',['it fits:'],{report:line('migrate-all',{s:run4(free)})+'\n'+line('hosts',{s:big})});
@@ -98,8 +114,8 @@ run('test:a11y failed or was stopped',['no "pass" for test:a11y'],{report:both,r
 run('test:e2e was stopped by its time, without the line of the coordinator\'s decision',['test:e2e was stopped by its limit, and'],{report:both,rec:e=>e.map(x=>x.id==='test:e2e'?{...x,result:'fail',timedOut:true}:x)});
 run('a reading made with another command',['the reading of registry was made with another command'],{report:both,rec:e=>e.map(x=>x.id==='registry'?{...x,command:'pnpm test packages/db/test/registry'}:x)});
 run('a KPI reading made with another command',['the reading of kpi:k6 was made with another command'],{report:both,rec:e=>e.map(x=>x.id==='kpi:k6'?{...x,command:'true'}:x)});
-// The list against the one the step began with.
-const NOT='is not the one TS6BS15 began with';
+// The list against the one of the main this branch holds.
+const NOT='is not the one of the main this branch holds';
 const entryOf=(l,id)=>l.suites.find(x=>x.id===id);
 const edit=(id,change)=>l=>{Object.assign(entryOf(l,id),change(entryOf(l,id)));return l};
 const limitOf=(id)=>entryOf(list0,id).timeout;
@@ -116,6 +132,11 @@ run('something beside the suites changed',['something beside its suites changed'
 run('a limit lowered that the table does not hold',['the limit of kpi:k3 went','none of those that may change'],{report:both,list:edit('kpi:k3',s=>({timeout:s.timeout-1}))});
 run('a limit of the table raised',['the limit of webhooks went','may only be lowered'],{report:both,list:edit('webhooks',s=>({timeout:s.timeout+1}))});
 run('a limit of the table under 1.5 times its slowest run',['the limit of webhooks went','under 116 s'],{report:both,list:edit('webhooks',()=>({timeout:115}))});
+// Each limit of the table: as low as 1.5 times its slowest run, one second lower, and higher than main's.
+for(const [id,least] of Object.entries(LOW)){const from=limitOf(id);
+if(from>least)run(`${id} lowered to ${least} s`,null,{report:[line('migrate-all',{s:big,why:words(least-from)}),line('hosts',{s:big,why:words(least-from)})].join('\n'),list:edit(id,()=>({timeout:least}))});
+run(`${id} lowered under 1.5 times its slowest run`,[NOT,`the limit of ${id} went from ${from} to ${Math.min(from,least)-1} s, under ${least} s`],{report:both,list:edit(id,()=>({timeout:Math.min(from,least)-1}))});
+run(`${id} raised`,[NOT,`the limit of ${id} went from ${from} to ${from+1} s, and it may only be lowered`],{report:both,list:edit(id,()=>({timeout:from+1}))})}
 const reg=limitOf('registry'),up=reg+3,read=Math.floor(up/1.5*10)/10; // 1.5 times it, rounded up, is `up`
 const raised=`registry: limit raised | from ${reg} s to ${up} s | measured ${read} s`;
 const wide=[line('migrate-all',{s:big,why:words(3)}),line('hosts',{s:big,why:words(3)})].join('\n');
@@ -129,9 +150,19 @@ const start=g('rev-parse','HEAD').stdout.trim();
 const back=()=>{g('reset','-q','--hard',start);copyFileSync(join(repo,'autobuild/steps/ts6b-checks.mjs'),join(R,'autobuild/steps/ts6b-checks.mjs'))};
 const save=()=>{g('add','-A');g('commit','-qm','TS6BS15: WIP')};
 run('a changed list, committed after the runs',[NOT],{report:both,list:edit('test:e2e',()=>({minPassed:1})),after:save});back();
-// Without the state the step began before its first own commit; the planted lists are then compared with those of HEAD.
-{const l=JSON.parse(g('show','HEAD:tools/accept/suites.json').stdout);entryOf(l,'test:e2e').minPassed=1;
-run('a changed list, committed, and no current step in the state',['the suite test:e2e changed in more than its limit'],{report:both,after:()=>{w(L,JSON.stringify(l));stateAt(null);save()}});back()}
+run('a changed list, committed, and no current step in the state',[NOT,'the suite test:e2e changed in more than its limit'],{report:both,list:edit('test:e2e',()=>({minPassed:1})),after:()=>{stateAt(null);save()}});back();
+// What an earlier step of the track changed and committed counts as well: the state's step began after it.
+const earlier=(change)=>{const l=change(structuredClone(list0));return{report:both,list:()=>l,after:()=>{save();stateAt({id:'TS6BS15a',base:g('rev-parse','HEAD').stdout.trim()})}}};
+run('a floor that an earlier step lowered',[NOT,'the suite test:e2e changed in more than its limit'],earlier(edit('test:e2e',s=>({minPassed:s.minPassed-1}))));back();
+run('a suite that an earlier step took out',[NOT,'the suite test:pwa is gone'],earlier(l=>{l.suites=l.suites.filter(x=>x.id!=='test:pwa');return l}));back();
+run('a limit that an earlier step changed and no rule allows',[NOT,'the limit of kpi:k3 went','none of those that may change'],earlier(edit('kpi:k3',s=>({timeout:s.timeout-1}))));back();
+// Main raises a floor. Not merged yet: the branch owes nothing. Merged: its old floor is refused, main's is taken.
+{const raisedFloor=structuredClone(list0);entryOf(raisedFloor,'test:e2e').minPassed+=9;const next=withList(held,raisedFloor);
+run('main raised a floor after the merge',null,{report:both,after:()=>mainIs(next)});mainIs(held);
+const merged=()=>{const kept=[A,P].map(f=>[f,r(f)]);mainIs(next);g('checkout','-q','-f','--detach',next);copyFileSync(join(repo,'autobuild/steps/ts6b-checks.mjs'),join(R,'autobuild/steps/ts6b-checks.mjs'));for(const [f,was] of kept)w(f,was)};
+run('main raised a floor, merged, and the list keeps the old one',[NOT,'the suite test:e2e changed in more than its limit'],{report:both,after:()=>{merged();w(L,JSON.stringify(list0))}});
+run('main raised a floor, merged and taken',null,{report:both,after:()=>{merged();w(L,JSON.stringify(raisedFloor))}});mainIs(held);back()}
+run('no main to compare with',['could not be read at the main this branch holds'],{report:both,after:()=>gitR('update-ref','-d','refs/remotes/origin/main')});mainIs(held);back();
 run('the readings, the list and the report committed after the runs',null,{report:both,after:save});back();
 for(const f of ['packages/db/src/create.ts','tools/accept/run.mjs','e2e/signup.spec.ts','package.json','docs/contracts/tenancy.md']){run(`${f} changed after the runs`,['before the code last changed','kpi:k3 was not run in this step'],{report:both,after:()=>{w(R+f,'x');save()}});back()}
 run('a merge with older code after the runs',['before the code last changed'],{report:both,after:()=>{save();const tree=g('rev-parse','HEAD').stdout.trim();spawnSync('git',['checkout','-q','-b','side',start],{cwd:R});w(R+'packages/db/src/x.ts','x');g('add','-A');spawnSync('git',['-c','user.name=c','-c','user.email=c@example.test','commit','-qm','side'],{cwd:R,env:{...process.env,GIT_COMMITTER_DATE:'2020-01-01T00:00:00Z',GIT_AUTHOR_DATE:'2020-01-01T00:00:00Z'}});g('checkout','-q',tree);g('merge','-q','--no-ff','-m','merge','side')}});spawnSync('git',['checkout','-q','-f','--detach',start],{cwd:R});back();
