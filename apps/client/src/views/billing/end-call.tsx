@@ -7,7 +7,7 @@ import { type RefObject, useRef, useState } from 'react';
 import { errorCode, meQuery } from '../../api';
 import { ownWork } from '../../own-api';
 import { billingStatusQuery } from './billing';
-import { type BillingStatus, cancelledOf } from './end-state';
+import { type BillingStatus, cancelledOf, endedOf } from './end-state';
 import { type BillingProblem, cancelProblem } from './problems';
 
 /** The answers that say by their code what the server did; any other one is a lost answer. */
@@ -113,7 +113,7 @@ export function EndSaid({
   const arrived =
     status !== undefined &&
     (kind === 'cancel'
-      ? status.endsAt !== undefined
+      ? status.endsAt !== undefined || endedOf(status) !== null
       : status.endsAt === undefined && status.subscribed !== false);
   const date = status?.endsAt
     ? new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(
@@ -121,6 +121,10 @@ export function EndSaid({
       )
     : '';
   const said = () => {
+    // The end came first: what is over cannot be taken back, and no answer is waited for.
+    if (kind === 'cancel' && status && endedOf(status) !== null) {
+      return t('problems.alreadyEnded');
+    }
     if (state === 'done') return t(kind === 'cancel' ? 'end.done' : 'end.kept');
     if (state === 'reading') return t('end.reading');
     if (arrived) {

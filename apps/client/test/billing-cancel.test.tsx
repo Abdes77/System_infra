@@ -311,6 +311,28 @@ describe('ending the subscription', () => {
     expect(button(END)).toBeDefined();
   });
 
+  it.each([
+    ['answered as done', async () => ({ endsAt: LAST, keptUntil: KEPT })],
+    [
+      'no answer',
+      async () => {
+        throw lost();
+      },
+    ],
+  ])('the end came first, %s: over, not that it can be taken back', async (_name, answer) => {
+    for (const now of [shut, open]) {
+      stub.cancel.mockImplementation(async () => {
+        stub.status.mockResolvedValue(now);
+        return answer();
+      });
+      await show(endable);
+      await openDialog();
+      await confirm();
+      expect(slot('end-said')).toBe(en.billing.problems.alreadyEnded);
+      expect(button(en.billing.page.checkAgain)).toBeUndefined();
+    }
+  });
+
   it('no connection: not known, and "Check again" reads', async () => {
     await show(endable);
     await openDialog();
@@ -374,6 +396,14 @@ describe('cancelled', () => {
     expect(button(KEEP)).toBeUndefined();
     expect(button(END)).toBeDefined();
     expect(document.activeElement?.id).toBe('billing-title');
+  });
+
+  it('open longer than the last paid day: that day is the one nobody can use it after', async () => {
+    await show({ ...cancelled, openUntil: OPEN });
+    expect(slot('billing-state')).toContain(`It ends on ${day(LAST)}`);
+    expect(slot('billing-cancelled')).toBe(
+      `The workspace is open until ${day(OPEN)}. After that day nobody can use it. The data is kept until ${day(KEPT)} and can be deleted after that.`,
+    );
   });
 
   it('a second press while the call runs sends nothing', async () => {
@@ -452,7 +482,7 @@ describe('ended', () => {
   ])('still open, %s: open until that day, choose a plan', async (_name, status) => {
     await show(status);
     expect(slot('billing-state')).toBe(
-      `The subscription is over. The workspace is open until ${day(OPEN)}. Choose a plan to go on.`,
+      `The subscription is over. The workspace is open until ${day(OPEN)}. To go on, buy a new plan.`,
     );
     expect(slot('billing-cancelled')).toBeUndefined();
     expect(button(KEEP)).toBeUndefined();
@@ -468,7 +498,9 @@ describe('ended', () => {
     await show({ ...shut, pastDueSince: SINCE });
     expect(slot('billing-state')).toBe(`The subscription ended on ${day(LAST)}.`);
     expect(slot('billing-debt')).toContain(`open since ${day(SINCE)}`);
-    expect(slot('billing-open-invoice')).toBe(en.billing.page.openInvoiceFirst);
+    // Buying opens this one, whatever is still owed (D18): no threat that it stays locked.
+    expect(slot('billing-open-invoice')).toBe(en.billing.page.openInvoiceToo);
+    expect(text()).not.toMatch(/lock/i);
     expect(filled()).toEqual([en.billing.page.portal]);
     const names = [...host().querySelectorAll('button')].map((b) => b.textContent);
     expect(names.indexOf(en.billing.page.portal)).toBeLessThan(
@@ -476,12 +508,25 @@ describe('ended', () => {
     );
   });
 
+  it('a member reads of that debt, and of no payment page he does not have', async () => {
+    await show(member({ ...shut, pastDueSince: SINCE }));
+    expect(slot('billing-debt')).toContain(`open since ${day(SINCE)}`);
+    expect(text()).not.toMatch(/payment page/i);
+    expect(slot('billing-payer')).toContain(PAYER.email);
+  });
+
+  it('a subscription that was given up and is not over: a new plan alone opens nothing', async () => {
+    await show({ ...running, ...overdue, subscribed: false, locked: true });
+    expect(slot('billing-open-invoice')).toBe(en.billing.page.openInvoiceFirst);
+    expect(filled()).toEqual([en.billing.page.portal]);
+  });
+
   it('a debt with `payOpensDays`: over, what paying opens, and that a plan is bought anew', async () => {
     await show({ ...running, ...overdue, subscribed: false, locked: true, payOpensDays: 14 });
     expect(slot('billing-debt')).toBe(
       'The subscription is over. Paying the open invoice opens the workspace for 14 days. To go on after that, buy a new plan.',
     );
-    expect(slot('billing-open-invoice')).toBe(en.billing.page.openInvoiceFirst);
+    expect(slot('billing-open-invoice')).toBe(en.billing.page.openInvoiceMayLock);
     // It is over already: there is nothing to stop.
     expect(text()).not.toMatch(/to stop/i);
     expect(filled()).toEqual([en.billing.page.portal]);
@@ -528,6 +573,22 @@ describe("the shell's banner", () => {
     expect(slot('end-said')).toBe(en.billing.end.kept);
     expect(button(KEEP)).toBeUndefined();
     expect(document.activeElement?.getAttribute('data-slot')).toBe('ending-banner');
+  });
+
+  it('taken back, and `me.get` still names the day: no "cancelled" and no button', async () => {
+    await show(cancelled, banner());
+    stub.status.mockResolvedValue(endable);
+    await click(button(KEEP));
+    expect(slot('ending-banner')).toBe(en.billing.end.kept);
+    expect(host().querySelectorAll('button, a')).toHaveLength(0);
+    expect(document.activeElement?.getAttribute('data-slot')).toBe('ending-banner');
+  });
+
+  it('open longer than the last paid day: both days', async () => {
+    await show({ ...cancelled, openUntil: OPEN }, banner());
+    expect(slot('ending-banner')).toContain(
+      `It ends on ${day(LAST)}. The workspace is open until ${day(OPEN)}. After that day nobody can use it.`,
+    );
   });
 
   it('a member who is told: the day and whom to ask, no button and no link', async () => {

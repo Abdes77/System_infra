@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@erp/ui';
+import { useRef } from 'react';
 
 /** What the customer reads, held as it was when the dialog opened: that day is what is sent. */
 export interface EndStep {
@@ -20,7 +21,7 @@ export interface EndStep {
 }
 
 export function EndDialog({
-  step,
+  step: asked,
   busy,
   onConfirm,
   onClose,
@@ -34,6 +35,10 @@ export function EndDialog({
   onClosed: () => void;
 }) {
   const { t, i18n } = useTranslation('billing');
+  // While it fades out it says what it said, not the same sentences without their days.
+  const last = useRef(asked);
+  if (asked) last.current = asked;
+  const step = last.current;
   const day = (iso: string | undefined) =>
     iso
       ? new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(new Date(iso))
@@ -41,7 +46,7 @@ export function EndDialog({
   const date = day(step?.endsAt);
   const kept = day(step?.keptUntil);
   return (
-    <Dialog open={step !== undefined} onOpenChange={(open) => (open || busy ? null : onClose())}>
+    <Dialog open={asked !== undefined} onOpenChange={(open) => (open || busy ? null : onClose())}>
       <DialogContent
         showCloseButton={false}
         className="max-h-[90svh] overflow-y-auto rtl:translate-x-[50%]"
@@ -79,7 +84,7 @@ export function EndDialog({
             variant="destructive"
             className="h-auto whitespace-normal max-md:min-h-11 aria-disabled:opacity-50"
             aria-disabled={busy || undefined}
-            onClick={() => (step ? onConfirm(step) : null)}
+            onClick={() => (asked ? onConfirm(asked) : null)}
           >
             {t(step?.trial ? 'end.trialConfirm' : 'end.confirm', { date })}
           </Button>

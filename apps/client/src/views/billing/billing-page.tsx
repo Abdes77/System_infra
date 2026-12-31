@@ -281,6 +281,14 @@ function Payment({
   const choosingButton = choosing && !plansFailed && plans.data?.plans.length !== 0;
   // Before a new plan is bought, an invoice that is still open: unpaid, it keeps the workspace locked.
   const debtFirst = status.pastDueSince !== null && status.subscribed === false;
+  // What a new plan does while it is open, as far as the status tells (autobuild/SPEC.md, D18): nothing
+  // where the payment service only gave the subscription up; where all is over it opens the workspace,
+  // but with `payOpensDays` an older one may still be given up and not over.
+  const openInvoice = endedOf(status)
+    ? 'page.openInvoiceToo'
+    : status.payOpensDays === undefined
+      ? 'page.openInvoiceFirst'
+      : 'page.openInvoiceMayLock';
   const portalFirst =
     hasPortal &&
     (debtFirst || (!canAdd && (!choosingButton || (subscribed && status.pastDueSince !== null))));
@@ -390,7 +398,7 @@ function Payment({
       ) : null}
       {debtFirst ? (
         <p className="m-0 text-sm font-medium" data-slot="billing-open-invoice">
-          {t('page.openInvoiceFirst')}
+          {t(openInvoice)}
         </p>
       ) : null}
       {hasPortal ? (
@@ -662,7 +670,10 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
           <div className="flex flex-col gap-1 text-sm" data-slot="billing-cancelled">
             {stateSaysCancelled ? null : <p className="m-0">{t('page.cancelledDay', cancelled)}</p>}
             <p className="m-0">
-              {kept ? t('page.afterEnd', { date: kept }) : t('page.afterEndNoDay')}
+              {data.openUntil
+                ? t('page.afterEndLater', { open: day(data.openUntil) })
+                : t('end.access')}{' '}
+              {kept ? t('end.data', { date: kept }) : t('end.dataNoDay')}
             </p>
           </div>
         ) : null}
