@@ -126,6 +126,7 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   its session). A track with no commit for three hours, or idle with a failed last turn, gets
   one message asking it to continue; a dead one is replaced by a new session on the same branch
   with the takeover line of `autobuild/CHAIN.md`. Then "Ready" and "Start".
+
 - **Orders.** The chain session passes each new order of the board to its running track
   sessions within the hour. What only the owner can do or answer goes on the board
   (`order "NEEDS THE OWNER: ..." --chain e --scope owner`), rarely, with the default taken.
@@ -195,17 +196,17 @@ TUI02, TUI04, TUI09, TUI10, TAB3, TS6D and TS10B (F); TINB4, TSI1, TWS9-F1, TIMP
 What is needed to go live comes first (order 1264), then the order of 372. Each track has a new
 session (Opus), started 21:15 UTC:
 
-| Track | Branch | Session |
-| --- | --- | --- |
-| T12H | `claude/final-build-t12h-e` | session_01LiNex2PjHXpvggELkkWZx1 |
-| TWS12 (early, on TWS1's 213ab6694f) | `claude/final-build-tws12` | session_01LiNex2pNcEfSkcDNaeKBz9 |
-| TWS3 (S01 to S06, early, same base) | `claude/final-build-tws3` | session_01LiNex2YrTRXXim2RY6dgzk |
-| TBLK3 | `claude/final-build-tblk3` | session_01LiNex1WmAu8m9hdkFLgaRt |
-| TBLK4 | `claude/final-build-tblk4` | session_01LiNex2zXJDG5PA9eM2weve |
-| TS7E | `claude/final-build-ts7e-a-e` | session_01LiNex3ARMrAVw49bsmMtTQ |
-| TIMPU3 | `claude/final-build-timpu3-e` | session_01LiNex1SJXy4EpJkVCDgHH3 |
-| TEVL2 (closing) | `claude/final-build-tevl2-e` | session_01LiNex3mHLxykf4pjY2vayA |
-| Repairs 14 | `claude/keeper-repairs-14-e` | session_01LiNex2xk9XqwBZ7n1nGMo5 |
+| Track                               | Branch                        | Session                          |
+| ----------------------------------- | ----------------------------- | -------------------------------- |
+| T12H                                | `claude/final-build-t12h-e`   | session_01LiNex2PjHXpvggELkkWZx1 |
+| TWS12 (early, on TWS1's 213ab6694f) | `claude/final-build-tws12`    | session_01LiNex2pNcEfSkcDNaeKBz9 |
+| TWS3 (S01 to S06, early, same base) | `claude/final-build-tws3`     | session_01LiNex2YrTRXXim2RY6dgzk |
+| TBLK3                               | `claude/final-build-tblk3`    | session_01LiNex1WmAu8m9hdkFLgaRt |
+| TBLK4                               | `claude/final-build-tblk4`    | session_01LiNex2zXJDG5PA9eM2weve |
+| TS7E                                | `claude/final-build-ts7e-a-e` | session_01LiNex3ARMrAVw49bsmMtTQ |
+| TIMPU3                              | `claude/final-build-timpu3-e` | session_01LiNex1SJXy4EpJkVCDgHH3 |
+| TEVL2 (closing)                     | `claude/final-build-tevl2-e`  | session_01LiNex3mHLxykf4pjY2vayA |
+| Repairs 14                          | `claude/keeper-repairs-14-e`  | session_01LiNex2xk9XqwBZ7n1nGMo5 |
 
 Next: TS6E and TS7C (claimed; start when TS6B is in `main`), T12I after T12H, TAB4. Waiting, still
 chain E's: TADP, TADT2, TADI, TADO and TADV (TADS, TADM, TADR). Who builds what is on the board, not
