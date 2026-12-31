@@ -82,3 +82,16 @@ Deviations:
 - Rule 14: nothing was searched for; the command is small glue around `run.mjs`.
 
 Skipped: none.
+
+## The full verify, run by GitHub
+
+Verify: exit 0
+
+Order 1031: every job green on the pushed head of the draft pull request 344, commit e71595a278, run 53007679513 of 31 December 2026 (17:22 to 18:18 UTC): static
+(typecheck, lint, check), the eight test shards (3,844 test files passed, 175,052 tests, none failed), three browser jobs, second factor. It ran on that commit merged with main
+833fdb67bb. Two runs before it were red, each repaired at its cause: run 52992295527 on one case (no staff text for two codes of this track, `baa2caeceb`), run
+53006019008 on a type in `tools/perf/seed.ts`, which main began to check that hour (`e71595a278`, types only).
+
+**The copy tests in this run** (vitest's lines in the shards' logs, 382 cases): none over every table over 4 s. Slowest: `runner`, the copy beside writes 3,851 / 3,443 / 3,098 / 3,069 ms,
+an online step half done 3,604, cut in the bulk copy 3,097 / 3,014 / 2,995 / 2,850; `json-values` 3,143; `archive-beside-move` 2,777 at most; `engine` 2,330; `clean` 2,275 at most.
+Everything else is faster. The rows of the table that read "coordinator" are these.
