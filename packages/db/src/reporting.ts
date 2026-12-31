@@ -6,9 +6,9 @@
 // database itself writes `reporting.fallback`, at most once per 10 s per database id.
 import type { Env } from './env.ts';
 import { loadReportingUrls, positiveIntegerOr } from './env.ts';
-import { answerWithin } from './no-answer.ts';
+import { answerWithin, NoAnswerError } from './no-answer.ts';
 import { unsafeReason } from './role-check.ts';
-import { guardRegion, reportingStatement } from './tenant-db.ts';
+import { dropReportingPool, guardRegion, reportingStatement } from './tenant-db.ts';
 
 export const REPORTING_MAX_LAG_SECONDS_DEFAULT = 300;
 export const REPORTING_STATEMENT_TIMEOUT_MS_DEFAULT = 30_000;
@@ -151,7 +151,8 @@ function identityOf(databaseId: string, url: string, env: Env | undefined): Prom
   if (!pending) {
     const started = answerWithin(PROOF_LIMIT_MS, proveIdentity(databaseId, url, env));
     identities.set(key, started);
-    started.catch(() => {
+    started.catch((error) => {
+      if (error instanceof NoAnswerError) dropReportingPool(url);
       if (identities.get(key) === started) identities.delete(key);
     });
     pending = started;

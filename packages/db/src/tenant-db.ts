@@ -441,6 +441,17 @@ export async function reportingPool(databaseId: string, env?: Env): Promise<Sql>
   return reportingPoolOfUrl(url, databaseId, env);
 }
 
+/**
+ * Closes the pool of the reporting copy at `url`, whose proof got no answer: the statement that was
+ * given up would hold its connection as long as the copy is silent. No read runs on a copy that is
+ * not proven, so nothing of a user is lost. The next check opens a new pool. Internal (reporting.ts).
+ */
+export function dropReportingPool(url: string): void {
+  const pool = pools.get(url);
+  pools.delete(url);
+  pool?.sql.end({ timeout: 1 }).catch(() => {});
+}
+
 /** Ends every pool opened for a reporting URL; a later read opens a new one. Internal (tests). */
 export async function endReportingPools(): Promise<void> {
   const urls = [...reportingUrls];
