@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-29T13:22:19Z",
   "runner": "016RdqYh7vVst7u6u9GAHTij",
   "lean": true,
@@ -9,8 +9,8 @@
     "phase": "review",
     "attempt": 1,
     "base": "14d3b3045c218de99a7e6507960d7afd98a78fdf",
-    "issued": false,
-    "issued_at": "2026-12-31T13:19:20Z",
+    "issued": true,
+    "issued_at": "2026-12-31T13:19:49Z",
     "idle": 0,
     "review_try": 1,
     "built": "66edc48835b39678fef143dd36ea681f6b086c13"
@@ -100,8 +100,7 @@
     "TBLK1S09",
     "TBLK1S10"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01AypvBJbXFtuDjw4ZeeW7Rh",
   "runner_started_at": "2026-12-29T13:22:22Z",
-  "taken_over_at": "2026-12-31T13:19:46Z",
-  "reason": "the brief of the open review gets one note"
+  "taken_over_at": "2026-12-31T13:19:46Z"
 }
