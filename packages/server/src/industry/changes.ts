@@ -17,9 +17,21 @@ import {
   type ValidationIssue,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
+import type { StillAssigned } from './holders.ts';
 
-/** Who asks: a member, a staff member (from the staff API only) or a signup. */
-export type InstallBy = { user: string } | { staff: string } | { system: 'signup' };
+/**
+ * Who asks: a member, a staff member (from the staff API only), a signup, or the repair, which puts
+ * back what a rollback took away though it had data. `restored`: the workspace was restored from a copy
+ * since, so what its members hold is as old as that copy.
+ */
+export type InstallBy =
+  | { user: string }
+  | { staff: string }
+  | { system: 'signup' }
+  | { system: 'repair'; restored?: true };
+
+export const isRepair = (by: InstallBy): by is Extract<InstallBy, { system: 'repair' }> =>
+  'system' in by && by.system === 'repair';
 
 export interface RoleSet {
   userId: string;
@@ -35,6 +47,8 @@ export interface RefusedRole {
 export interface Asked {
   by: InstallBy;
   add: Pin[];
+  /** Of a repair only: layers to raise. */
+  upgrade?: Pin[];
   /** The template of the pack that is active afterwards; null: as the pins say. */
   activate: string | null;
   roles: RoleSet[];
@@ -50,10 +64,12 @@ export interface InstallAnswer {
   given: RoleSet[];
   /** What was not given, role by role, and why. */
   refused: RefusedRole[];
-  /** Old assignments taken off before their role came back (TIP8S09c); empty until then. */
+  /** Old assignments of members, taken off before their role came back. */
   revoked: RoleSet[];
-  /** Roles in somebody's hands that the version changed; for a member such an install is refused. */
+  /** Roles in somebody's hands that the version changed; a member covers each of them. */
   widened: string[];
+  /** Roles that came back while something other than a member still named them, with the places. */
+  stillAssigned: StillAssigned[];
 }
 
 export type ChangeKind = 'apply' | 'change' | 'add_modules' | 'undo' | 'repair';
@@ -68,6 +84,8 @@ interface RoleProgress {
   admins: string[];
   /** `<step>:<user id>` of everybody whose roles were given. */
   settled: string[];
+  /** The old assignments the command took off, kept here until there is an answer. */
+  revoked: RoleSet[];
 }
 
 export interface IndustryChange {
@@ -118,7 +136,11 @@ function changeOf(row: Record<string, unknown>): IndustryChange {
     answer: refused ? null : answer,
     issues: refused ? answer.issues : [],
     reason: row.reason === null ? null : String(row.reason),
-    roles: { admins: roles.admins ?? [], settled: roles.settled ?? [] },
+    roles: {
+      admins: roles.admins ?? [],
+      settled: roles.settled ?? [],
+      revoked: roles.revoked ?? [],
+    },
   };
 }
 
@@ -174,6 +196,9 @@ const sameAsked = (a: Asked, b: Asked): boolean =>
 /**
  * Step 1: the row of the command, new or as an earlier call left it. The same id with other content
  * is `command_reused`. One that is still `planned` takes the `expectedVersion` given now.
+ *
+ * Of a repair nothing is compared: as long as it wrote nothing, or what it wrote was taken back, it is
+ * planned anew with the content given now.
  */
 export async function takeCommand(
   db: TenantDb,
@@ -216,6 +241,9 @@ export async function takeCommand(
   }
   const change = await changeByCommand(db, commandId);
   if (!change) throw new Error('the row of the command is missing');
+  if (isRepair(asked.by) && isRepair(change.asked.by)) {
+    return planAnew(db, actor, change, asked, first.packBefore);
+  }
   if (!sameAsked(change.asked, asked)) throw new InstallConflictError('command_reused');
   if (change.state !== 'planned' || change.asked.expectedVersion === asked.expectedVersion) {
     return change;
@@ -239,9 +267,68 @@ export async function takeCommand(
   return (await changeByCommand(db, commandId)) ?? change;
 }
 
+/** Step 1 of a repair that has its row: planned with this content, unless its version is live. */
+async function planAnew(
+  db: TenantDb,
+  actor: Actor,
+  change: IndustryChange,
+  asked: Asked,
+  packBefore: string | null,
+): Promise<IndustryChange> {
+  if (change.state === 'written' || change.state === 'done') return change;
+  if (change.state === 'planned' && isDeepStrictEqual(change.asked, asked)) return change;
+  const { id, commandId } = change;
+  await writeRow(
+    db,
+    actor,
+    'planned_again',
+    id,
+    async (tx) => {
+      const { roles } = await takeStep(tx, commandId, ['planned', 'undone']);
+      await tx.query(
+        `update tenant.industry_changes
+            set state = 'planned', asked = $3::text::jsonb, from_version = $4, to_version = null,
+                pack_before = $5::uuid, pack_after = null, modules_added = '{}',
+                roles = $6::text::jsonb, answer = null, reason = null
+          where tenant_id = $1::uuid and command_id = $2`,
+        [
+          ...[tx.tenantId, commandId, JSON.stringify(asked), asked.expectedVersion, packBefore],
+          JSON.stringify({ admins: [], settled: [], revoked: roles.revoked }),
+        ],
+      );
+      return change;
+    },
+    () => ({ commandId, expectedVersion: asked.expectedVersion }),
+  ).catch(unlessTaken);
+  return (await changeByCommand(db, commandId)) ?? change;
+}
+
 /** For `catch`: a step another run of the command did is no error; the row says how it stands. */
 export function unlessTaken(error: unknown): void {
   if (!(error instanceof StepTaken)) throw error;
+}
+
+/** The sets with the roles of `more` in them, one entry a person. */
+function withRoles(sets: readonly RoleSet[], { userId, roleIds }: RoleSet): RoleSet[] {
+  const all = new Set([...(sets.find((s) => s.userId === userId)?.roleIds ?? []), ...roleIds]);
+  return [...sets.filter((s) => s.userId !== userId), { userId, roleIds: [...all].sort() }];
+}
+
+/** Before step 2, in the transaction that takes old assignments off a person: the row says which. */
+export async function markRevoked(
+  tx: TenantWriteTx,
+  commandId: string,
+  set: RoleSet,
+): Promise<void> {
+  const { roles } = await takeStep(tx, commandId, ['planned']);
+  await tx.query(
+    `update tenant.industry_changes set roles = $3::text::jsonb
+      where tenant_id = $1::uuid and command_id = $2`,
+    [
+      ...[tx.tenantId, commandId],
+      JSON.stringify({ ...roles, revoked: withRoles(roles.revoked, set) }),
+    ],
+  );
 }
 
 /** Step 2, in the transaction that writes the version: the row says which one and what it brought. */
@@ -249,6 +336,8 @@ export async function markWritten(
   tx: TenantWriteTx,
   commandId: string,
   written: {
+    /** What the version was made of. */
+    asked: Asked;
     kind: ChangeKind;
     fromVersion: number;
     version: number;
@@ -257,24 +346,27 @@ export async function markWritten(
     modulesAdded: readonly string[];
     admins: readonly string[];
     widened: readonly string[];
+    stillAssigned: readonly StillAssigned[];
   },
 ): Promise<void> {
-  const { id } = await takeStep(tx, commandId, ['planned']);
+  const { id, roles: before } = await takeStep(tx, commandId, ['planned']);
+  const { revoked } = before;
   const answer: InstallAnswer = {
     ...{ version: written.version, changeId: id },
-    ...{ given: [], refused: [], revoked: [], widened: [...written.widened] },
+    ...{ given: [], refused: [], revoked, widened: [...written.widened] },
+    stillAssigned: [...written.stillAssigned],
   };
-  const roles: RoleProgress = { admins: [...written.admins], settled: [] };
+  const roles: RoleProgress = { admins: [...written.admins], settled: [], revoked };
   await tx.query(
     `update tenant.industry_changes
         set state = 'written', kind = $3, from_version = $4, to_version = $5, pack_before = $6::uuid,
             pack_after = $7::uuid, modules_added = $8::text[], roles = $9::text::jsonb,
-            answer = $10::text::jsonb
+            answer = $10::text::jsonb, asked = $11::text::jsonb
       where tenant_id = $1::uuid and command_id = $2`,
     [
       ...[tx.tenantId, commandId, written.kind, written.fromVersion, written.version],
       ...[written.packBefore, written.packAfter, [...written.modulesAdded]],
-      ...[JSON.stringify(roles), JSON.stringify(answer)],
+      ...[JSON.stringify(roles), JSON.stringify(answer), JSON.stringify(written.asked)],
     ],
   );
 }
@@ -295,11 +387,9 @@ export async function markGiven(
 ): Promise<void> {
   const change = await takeStep(tx, commandId, ['written']);
   if (!change.answer || isSettled(change, step, userId)) throw new StepTaken();
-  const { given } = change.answer;
-  const all = new Set([...(given.find((g) => g.userId === userId)?.roleIds ?? []), ...roleIds]);
   const answer: InstallAnswer = {
     ...change.answer,
-    given: [...given.filter((g) => g.userId !== userId), { userId, roleIds: [...all].sort() }],
+    given: withRoles(change.answer.given, { userId, roleIds: [...roleIds] }),
   };
   const settled = [...change.roles.settled, `${step}:${userId}`];
   await tx.query(

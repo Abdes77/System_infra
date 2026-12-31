@@ -10,6 +10,17 @@ export {
   type RefusedRole,
   type RoleSet,
 } from './changes.ts';
-export { type AssignedRole, assignedRolesOf, type RolePlace } from './holders.ts';
+export {
+  type AssignedRole,
+  assignedRolesOf,
+  type RolePlace,
+  type StillAssigned,
+} from './holders.ts';
 export { type InstallInput, type InstallOptions, installLayers } from './install.ts';
-export { type PublishedStack, type SystemAdminRoles, systemAdminRoles } from './roles.ts';
+export {
+  noDeadAssignments,
+  type PublishedStack,
+  retireDeadAssignments,
+  type SystemAdminRoles,
+  systemAdminRoles,
+} from './roles.ts';

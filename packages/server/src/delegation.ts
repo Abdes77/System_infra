@@ -74,7 +74,11 @@ function frozenSet(ids: readonly string[]): ReadonlySet<string> {
   );
 }
 
-function delegationIn(loaded: Published): Delegation {
+/**
+ * The rule of a stack as if it were published. For a stack that is not (an install, before it writes
+ * the version: `./industry/install.ts`) nothing is kept.
+ */
+export function delegationIn(loaded: Pick<Published, 'version' | 'layers' | 'doc'>): Delegation {
   const effective = effectiveConfig({ layers: loaded.layers, doc: loaded.doc });
   let schema: ReturnType<typeof toSchemaView> | undefined;
   const schemaOf = () => {

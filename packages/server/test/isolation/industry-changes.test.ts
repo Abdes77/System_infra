@@ -24,7 +24,7 @@ let a: Workspace;
 let b: Workspace;
 beforeAll(async () => {
   await publishLayers();
-  [a, b] = await Promise.all([workspace(), workspace({ people: ['owner', 'guest'] })]);
+  [a, b] = await Promise.all([workspace(), workspace({ people: ['owner', 'office', 'guest'] })]);
 });
 afterAll(async () => {
   await purgeWorkspaces();
@@ -81,8 +81,9 @@ describe('industry changes', () => {
     };
     expect(await heldIn(b)).toContain(ROLES.guest);
     expect(await heldIn(a)).not.toContain(ROLES.guest);
-    // So the install that widens this role passes in A and is refused in B.
-    await expect(installLayers(input(b))).rejects.toMatchObject({ code: 'VALIDATION' });
-    expect((await installLayers(input(a))).widened).toEqual([]);
+    // So an install that widens this role, by somebody who sees no customers, is refused in B and passes in A.
+    const byOffice = (w: Workspace) => input(w, { by: { user: w.users.office } });
+    await expect(installLayers(byOffice(b))).rejects.toMatchObject({ code: 'VALIDATION' });
+    expect((await installLayers(byOffice(a))).widened).toEqual([]);
   });
 });

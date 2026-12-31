@@ -241,3 +241,53 @@ export function roleDelegationIssues(input: RoleDelegationInput): RoleDelegation
     .filter(refused)
     .map((id) => ({ path: `objects.${id}`, code: 'exceeds_own_rights' as const }));
 }
+
+/** What an install asks of the roles in somebody's hands. */
+export interface InstallRoleInput {
+  /** The roles the acting person holds; `null`: nobody's rights count, so every changed role is named. */
+  heldRoleIds: readonly string[] | null;
+  /** The roles that are in somebody's hands, wherever that is (`assignedRolesOf` of `@erp/server`). */
+  assignedRoleIds: readonly string[];
+}
+
+/**
+ * The roles in somebody's hands that a change of the layers makes give more than the acting person may
+ * give (design part 48, D5): `roleDelegationIssues`, asked about a version in which stands only what
+ * this change puts into those hands. So `after` is taken
+ *
+ * - without a role that was not live before: whoever gives it is judged then;
+ * - with a role that nobody has as it was in `before`, for the same reason. It is never among the
+ *   answers either, also when the new schema reads its unchanged body in another way;
+ * - without the rules of the remaining roles for a record type that `before` does not have, one stored
+ *   in a table of its own included: the change brings the type itself, and no record of it is anybody's.
+ *
+ * Judges nothing itself.
+ */
+export function installRoleIssues(
+  before: RoleSource,
+  after: RoleSource,
+  { heldRoleIds, assignedRoleIds }: InstallRoleInput,
+): RoleDelegationIssue[] {
+  const was = effectiveOf(before);
+  const now = effectiveOf(after);
+  const assigned = new Set(assignedRoleIds);
+  const rolesBefore = new Map(was.objects.flatMap((o) => (o.kind === 'role' ? [[o.id, o]] : [])));
+  const typesBefore = new Set(was.objects.flatMap((o) => (o.kind === 'record_type' ? [o.id] : [])));
+  const rolesAfter = new Set<string>();
+  const objects = now.objects.flatMap((o): EffectiveConfig['objects'] => {
+    if (o.kind !== 'role') return [o];
+    rolesAfter.add(o.id);
+    const prior = rolesBefore.get(o.id);
+    if (prior === undefined) return [];
+    if (!assigned.has(o.id)) return [prior];
+    const rules = Object.entries(o.body.rules).filter(([typeId]) => typesBefore.has(typeId));
+    return [{ ...o, body: { ...o.body, rules: Object.fromEntries(rules) } }];
+  });
+  for (const [id, prior] of rolesBefore) {
+    if (!rolesAfter.has(id) && !assigned.has(id)) objects.push(prior);
+  }
+  const inHands = new Set([...assigned].map((id) => `objects.${id}`));
+  return roleDelegationIssues({ before: was, after: { ...now, objects }, heldRoleIds }).filter(
+    ({ path }) => inHands.has(path),
+  );
+}

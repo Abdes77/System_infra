@@ -5,6 +5,8 @@
 // - every other role is given in the name of the acting person and judged by `Delegation.uncovered`
 //   (`../delegation.ts`), under the lock of role assignments, by the roles they hold at that moment.
 // No second judgment is written here, and a doubt is a refusal.
+// And one way out: what members still hold of a role that is not live is taken off before a version
+// makes that role live again (`retireDeadAssignments`), so that nothing old wakes up.
 import {
   adminsRoleFaults,
   type ComposedLayer,
@@ -21,7 +23,14 @@ import {
   rolesOf,
   toSchemaView,
 } from '@erp/config/server';
-import { type Actor, type TenantDb, ValidationError, type ValidationIssue } from '@erp/db';
+import {
+  type Actor,
+  type SqlRunner,
+  type TenantDb,
+  type TenantWriteTx,
+  ValidationError,
+  type ValidationIssue,
+} from '@erp/db';
 import { type Grants, grantsOf, rolesPerUserLimit } from '@erp/permissions';
 import {
   getUserRoleIds,
@@ -126,16 +135,90 @@ export function systemAdminRoles(
   return found;
 }
 
+// ---------- old assignments ----------
+
+const sameIds = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((id) => b.includes(id));
+
+/** The person's roles changed between the look and the lock: they are read again. */
+class RolesMoved extends Error {}
+/** How often a person's roles are read again before the command gives up; it can be sent again. */
+const TRIES = 5;
+
+type Tx = SqlRunner & { readonly tenantId: string };
+
+/** The members' assignments of these roles, one entry a person. */
+async function assignmentsOf(tx: Tx, roleIds: readonly string[]): Promise<RoleSet[]> {
+  const rows = await tx.query<{ user_id: string; role_ids: string[] }>(
+    `select user_id::text as user_id, array_agg(role_id::text order by role_id) as role_ids
+       from tenant.user_roles where tenant_id = $1::uuid and role_id = any($2::uuid[])
+      group by user_id order by user_id`,
+    [tx.tenantId, roleIds],
+  );
+  return rows.map((row) => ({ userId: row.user_id, roleIds: row.role_ids }));
+}
+
+/**
+ * Takes the roles of `roleIds` that are not live now off everybody who still holds them, person by
+ * person with an audit row each, and answers what it took. A rollback leaves such rows; they give
+ * nothing, so taking them off needs nobody's rights, and left there they would wake up with the role.
+ * For every change that makes roles live, before it writes its version; that version then asks
+ * `noDeadAssignments` in its transaction. A role that is live is never touched, also when it became live
+ * a moment ago. `alongside` runs in the transaction of each person.
+ */
+export async function retireDeadAssignments(
+  db: TenantDb,
+  actor: Actor,
+  roleIds: readonly string[],
+  alongside: (tx: TenantWriteTx, taken: RoleSet) => Promise<void> = async () => {},
+): Promise<RoleSet[]> {
+  const taken: RoleSet[] = [];
+  if (roleIds.length === 0) return taken;
+  for (let attempt = 1; attempt <= TRIES; attempt += 1) {
+    try {
+      // Started again after a publish or a change of somebody's roles, it goes on with who is left.
+      await withDelegation(db.tenantId, async (_delegation, stillPublished) => {
+        const { effective } = await publishedStackOf(db.tenantId);
+        const live = new Set(effective.objects.flatMap((o) => (o.kind === 'role' ? [o.id] : [])));
+        const dead = roleIds.filter((id) => !live.has(id));
+        for (const { userId } of await db.read((tx) => assignmentsOf(tx, dead))) {
+          const held = await getUserRoleIds(db, userId);
+          const set: RoleSet = { userId, roleIds: held.filter((id) => dead.includes(id)) };
+          if (set.roleIds.length === 0) continue;
+          const after = held.filter((id) => !dead.includes(id));
+          await setUserRoles(db, actor, userId, after, {
+            decide: async (roles) => {
+              await stillPublished(roles);
+              if (!sameIds(roles.before, held)) throw new RolesMoved();
+              return { keepHeld: [], issues: [] };
+            },
+            alongside: (tx) => alongside(tx, set),
+          });
+          taken.push(set);
+        }
+      });
+      return taken;
+    } catch (error) {
+      if (!(error instanceof RolesMoved)) throw error;
+    }
+  }
+  throw new Error('the roles of a person kept changing while old ones were taken off');
+}
+
+/**
+ * Whether no member holds any of `roleIds`, asked under the lock of role assignments
+ * (`lockRoleAssignments`), which the caller has taken in `tx`, for the roles its version brings.
+ */
+export async function noDeadAssignments(tx: Tx, roleIds: readonly string[]): Promise<boolean> {
+  return roleIds.length === 0 || (await assignmentsOf(tx, roleIds)).length === 0;
+}
+
 // ---------- giving ----------
 
 /** The layers of the command are not pinned any more: somebody took its version back. */
 export class LayersGone extends Error {}
 /** Nothing is to be given to this person: nothing is written. */
 class NothingToGive extends Error {}
-/** The person's roles changed between the look and the lock: they are read again. */
-class RolesMoved extends Error {}
-/** How often a person's roles are read again before the command gives up; it can be sent again. */
-const TRIES = 5;
 
 export interface GivingRoles {
   tenantId: string;
@@ -149,13 +232,15 @@ export interface GivingRoles {
   before: () => Promise<void>;
 }
 
-const sameIds = (a: readonly string[], b: readonly string[]): boolean =>
-  a.length === b.length && a.every((id) => b.includes(id));
-
-/** Whether every layer the command added or made active is among the pins. */
-function stillPinned({ add, activate }: Asked, pins: readonly Pin[]): boolean {
-  const pinned = new Set(pins.map((pin) => pin.templateId));
-  return add.every((pin) => pinned.has(pin.templateId)) && (!activate || pinned.has(activate));
+/** Whether every layer the command added, raised or made active is among the pins. */
+function stillPinned({ add, upgrade = [], activate }: Asked, pins: readonly Pin[]): boolean {
+  const pinned = new Map(pins.map((pin) => [pin.templateId, pin.version]));
+  return (
+    add.every((pin) => pinned.has(pin.templateId)) &&
+    // A layer that was raised stays pinned when it is lowered again.
+    upgrade.every((pin) => (pinned.get(pin.templateId) ?? 0) >= pin.version) &&
+    (!activate || pinned.has(activate))
+  );
 }
 
 /** What a step decides for one person, under the lock. */

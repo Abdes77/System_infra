@@ -1,5 +1,6 @@
 // Roles in somebody's hands: what an install that touches one does, and the one list of the places
 // where a role is held (Q48.807; docs/design/part-48.md D5).
+import type { LayerManifest } from '@erp/config';
 import { setDbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -11,10 +12,13 @@ import { publishedStackOf } from '../../src/industry/roles.ts';
 import {
   ALPHA_ADMIN,
   ALPHA_CALLER,
+  ALPHA_CLERK,
   ALPHA_UNIT,
+  allow,
   alpha,
   at,
   base,
+  changed,
   changesOf,
   give,
   input,
@@ -36,7 +40,27 @@ import {
 // The seam and the role of the process are module state: this file has modules of its own.
 vi.hoisted(() => vi.resetModules());
 
-beforeAll(() => publishLayers());
+const [LEDGER, KEEPER] = [newId(), newId()];
+/**
+ * A base in which two roles get a rule as soon as alpha is there: `guest` on customers, as in `base`, and
+ * `keeper` on a type nobody has a right on, the owner included.
+ */
+const closed = changed(base, 1, (copy) => {
+  copy.templateId = newId();
+  copy.key = `base_${newId().replaceAll('-', '').slice(-10)}`;
+  const name = { name: { en: 'Ledger' }, pluralName: { en: 'Ledgers' } };
+  (copy.doc as { objects: object[] }).objects.push(
+    { id: LEDGER, kind: 'record_type', key: 'ledger', rev: 1, body: { ...name, storage: 'json' } },
+    role(KEEPER, 'keeper', { rules: { [LEDGER]: { read: allow } } }),
+  );
+  const manifest = base.manifest as LayerManifest;
+  copy.manifest = {
+    ...manifest,
+    when: { ...manifest.when, [`${KEEPER}:${LEDGER}`]: [alpha.key] },
+  };
+});
+
+beforeAll(() => publishLayers(closed));
 afterEach(() => {
   setInstallSeam(null);
   setDbRole('client');
@@ -46,8 +70,10 @@ afterAll(async () => {
   vi.resetModules();
 });
 
-// The role `guest` of the base reads customers as soon as the module alpha is there.
+// The role `guest` of the base reads customers as soon as the module alpha is there; `office` may
+// install and sees no customer.
 const WIDENED = refusedWith(`objects.${ROLES.guest} exceeds_own_rights`);
+const byOffice = (w: Workspace) => input(w, { by: { user: w.users.office } });
 const nothingWritten = async (w: Workspace, reason: string) => {
   expect(await versionsOf(w)).toEqual([1]);
   expect(await changesOf(w)).toMatchObject([{ state: 'undone', reason, to_version: null }]);
@@ -55,8 +81,8 @@ const nothingWritten = async (w: Workspace, reason: string) => {
 
 describe.each([1, 2] as const)('storage %i', (storage) => {
   it('held: a role people hold gets a rule on customers, by a member: refused', async () => {
-    const w = await workspace({ storage, people: ['owner', 'guest'] });
-    expect(await outcome(installLayers(input(w)))).toEqual(WIDENED);
+    const w = await workspace({ storage, people: ['office', 'guest'] });
+    expect(await outcome(installLayers(byOffice(w)))).toEqual(WIDENED);
     await nothingWritten(w, 'exceeds_own_rights');
   });
 
@@ -71,24 +97,21 @@ describe.each([1, 2] as const)('storage %i', (storage) => {
   it('held: a role only an API key holds', async () => {
     const w = await workspace({ storage });
     await plant(w, 'api_keys', { role_id: ROLES.guest });
-    expect(await outcome(installLayers(input(w)))).toEqual(WIDENED);
+    expect(await outcome(installLayers(byOffice(w)))).toEqual(WIDENED);
     await nothingWritten(w, 'exceeds_own_rights');
   });
 
   it('held: a role only a webhook holds, a paused one too', async () => {
     const w = await workspace({ storage });
     await plant(w, 'webhook_endpoints', { role_id: ROLES.guest, status: 'paused' });
-    expect(await outcome(installLayers(input(w)))).toEqual(WIDENED);
+    expect(await outcome(installLayers(byOffice(w)))).toEqual(WIDENED);
     await nothingWritten(w, 'exceeds_own_rights');
   });
 
-  it('held: a role that comes back while a key still names it refuses everybody', async () => {
+  it('held: a role that comes back while a key still names it refuses who does not cover it', async () => {
     const w = await workspace({ storage });
     await installLayers(input(w));
     await rollBackTo(w, 1);
-    // The admins' own role stays in their hands after the rollback; it is taken off here.
-    await give(w, 'owner', ROLES.owner);
-    await give(w, 'office', ROLES.office);
     await plant(w, 'api_keys', { role_id: ALPHA_CALLER });
     const back = refusedWith(`objects.${ALPHA_CALLER} role_still_assigned`);
     const command = input(w, { by: { user: w.users.office }, expectedVersion: 3 });
@@ -98,10 +121,12 @@ describe.each([1, 2] as const)('storage %i', (storage) => {
     });
     const signup = input(w, { by: { system: 'signup' }, expectedVersion: 3 });
     expect(await outcome(installLayers(signup))).toEqual(back);
+    expect(await versionsOf(w)).toEqual([3, 2, 1]);
     setDbRole('admin');
     const staff = input(w, { by: { staff: STAFF }, expectedVersion: 3 });
-    expect(await outcome(installLayers(staff))).toEqual(back);
-    expect(await versionsOf(w)).toEqual([3, 2, 1]);
+    expect((await installLayers(staff)).stillAssigned).toEqual([
+      { roleId: ALPHA_CALLER, places: ['api_key'] },
+    ]);
   });
 
   it('held: after a rollback the admins still hold their role, and nothing old wakes up', async () => {
@@ -109,10 +134,8 @@ describe.each([1, 2] as const)('storage %i', (storage) => {
     await installLayers(input(w));
     await rollBackTo(w, 1);
     expect(await rolesOf(w, 'owner')).toContain(ALPHA_ADMIN);
-    const again = installLayers(input(w, { expectedVersion: 3 }));
-    await expect(again).rejects.toMatchObject({
-      issues: [{ path: `objects.${ALPHA_ADMIN}`, code: 'role_still_assigned', message: 'member' }],
-    });
+    const { revoked } = await installLayers(input(w, { expectedVersion: 3 }));
+    expect(revoked).toContainEqual({ userId: w.users.owner, roleIds: [ALPHA_ADMIN] });
   });
 
   it('held: a changed role that nobody holds passes', async () => {
@@ -123,8 +146,43 @@ describe.each([1, 2] as const)('storage %i', (storage) => {
   it('held: a role given between the plan and the version is seen under the lock', async () => {
     const w = await workspace({ storage });
     at('checked', 1, () => give(w, 'seller', ROLES.guest));
-    expect(await outcome(installLayers(input(w)))).toEqual(WIDENED);
+    expect(await outcome(installLayers(byOffice(w)))).toEqual(WIDENED);
     await nothingWritten(w, 'exceeds_own_rights');
+  });
+
+  it('held: who covers the change installs it although people hold the role, and it is listed', async () => {
+    const w = await workspace({ storage, people: ['owner', 'guest'] });
+    const answer = await installLayers(input(w));
+    expect(answer).toMatchObject({ version: 2, widened: [ROLES.guest], stillAssigned: [] });
+    expect(await changesOf(w)).toMatchObject([{ state: 'done', by_user: w.users.owner, answer }]);
+    expect(await rolesOf(w, 'guest')).toEqual([ROLES.guest]);
+  });
+
+  it('held: the same person is refused once one held role gets what they do not cover', async () => {
+    const w = await workspace({ storage, layers: [closed], people: ['owner', 'guest'] });
+    await give(w, 'mover', KEEPER);
+    expect(await outcome(installLayers(input(w)))).toEqual(
+      refusedWith(`objects.${KEEPER} exceeds_own_rights`),
+    );
+    await nothingWritten(w, 'exceeds_own_rights');
+    // Out of everybody's hands it stops nobody, though it changes all the same.
+    await give(w, 'mover');
+    expect(await installLayers(input(w))).toMatchObject({ version: 2, widened: [ROLES.guest] });
+  });
+
+  it('held: after a rollback and a new install nobody but an admin has their role of it again', async () => {
+    const w = await workspace({ storage });
+    const roles = [{ userId: w.users.seller, roleIds: [ALPHA_CLERK] }];
+    expect((await installLayers(input(w, { roles }))).refused).toEqual([]);
+    await rollBackTo(w, 1);
+    expect(await rolesOf(w, 'seller')).toEqual([ROLES.seller, ALPHA_CLERK].toSorted());
+    const { revoked } = await installLayers(input(w, { expectedVersion: 3 }));
+    expect(revoked).toContainEqual({ userId: w.users.seller, roleIds: [ALPHA_CLERK] });
+    // The role is live again, and the seller has only what they have beside it.
+    const { effective } = await publishedStackOf(w.tenantId);
+    expect(effective.objects.map((o) => o.id)).toContain(ALPHA_CLERK);
+    expect(await rolesOf(w, 'seller')).toEqual([ROLES.seller]);
+    expect(await rolesOf(w, 'owner')).toEqual([ROLES.owner, ALPHA_ADMIN].toSorted());
   });
 });
 

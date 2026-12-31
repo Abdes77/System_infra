@@ -8,11 +8,9 @@ import {
   type ConfigStack,
   type EffectiveConfig,
   effectiveConfig,
-  roleDefChanged,
-  toSchemaView,
+  installRoleIssues,
 } from '@erp/config';
 import type { SqlRunner, ValidationIssue } from '@erp/db';
-import type { SchemaView } from '@erp/records/model';
 import { USABLE as WORKING_KEY } from '../api-keys/store.ts';
 
 export type RolePlace =
@@ -102,64 +100,83 @@ export async function assignedRolesOf(
   ];
 }
 
-/** The roles a version touches: those it changes, and those that were not live and are now. */
-export interface TouchedRoles {
-  changed: ReadonlySet<string>;
+/** The roles that a version makes live and that are not live before it. */
+export function broughtRoles(before: EffectiveConfig, after: EffectiveConfig): Set<string> {
+  const live = ({ objects }: EffectiveConfig) =>
+    objects.flatMap((o) => (o.kind === 'role' ? [o.id] : []));
+  const was = new Set(live(before));
+  return new Set(live(after).filter((id) => !was.has(id)));
+}
+
+/** A role that comes back while something other than a member still names it, with the places. */
+export interface StillAssigned {
+  roleId: string;
+  places: RolePlace[];
+}
+
+export interface HeldRolesInput {
+  before: EffectiveConfig;
+  after: EffectiveConfig;
+  /** `assignedRolesOf`, by `before`. */
+  assigned: readonly AssignedRole[];
+  /** `broughtRoles(before, after)`. */
   brought: ReadonlySet<string>;
+  /** The roles the acting person holds; null: nobody's change is refused for what it widens. */
+  heldRoleIds: readonly string[] | null;
+  /**
+   * Whether whoever asks covers this role as `after` has it (`Delegation.uncovered`); null: the change
+   * is told where a role comes back, and not refused.
+   */
+  covers: ((roleId: string) => boolean) | null;
 }
 
-const liveRoles = ({ objects }: EffectiveConfig): Set<string> =>
-  new Set(objects.flatMap((o) => (o.kind === 'role' ? [o.id] : [])));
-
-/**
- * `widened` are the roles of the plan that give more (`planLayers`): one can give more though its body
- * stays, when its condition reads a value that is worked out in another way.
- */
-export function touchedRoles(
-  before: EffectiveConfig,
-  after: EffectiveConfig,
-  widened: readonly string[],
-): TouchedRoles {
-  const was = liveRoles(before);
-  const schemas: [SchemaView?, SchemaView?] = [];
-  const sides = {
-    before: () => (schemas[0] ??= toSchemaView(before)),
-    after: () => (schemas[1] ??= toSchemaView(after)),
-  };
-  return {
-    changed: new Set([
-      ...[...was].filter((id) => roleDefChanged(before, after, id, sides)),
-      ...widened.filter((id) => was.has(id)),
-    ]),
-    brought: new Set([...liveRoles(after)].filter((id) => !was.has(id))),
-  };
+export interface HeldRoles {
+  /** The roles in somebody's hands that the change alters, but for what it says of its own new types. */
+  widened: string[];
+  stillAssigned: StillAssigned[];
+  /** Why the change of an acting person is refused. */
+  issues: ValidationIssue[];
 }
 
 /**
- * What a change does to roles that are in somebody's hands: `widened`, the ones it changes, and
- * `issues`, why it is refused. A role that comes back while it is still assigned refuses everybody's
- * change (`role_still_assigned`, with the places), so that nothing old wakes up; one that changes
- * refuses the change of a member (`exceeds_own_rights`).
+ * What a change does to roles that are in somebody's hands. An acting person's change is refused for a
+ * role it makes give more than that person may give (`exceeds_own_rights`, by `installRoleIssues`) and
+ * for one that comes back while a key, an address or the like still names it and that the person does
+ * not cover (`role_still_assigned`, with the places). What members still hold of a role that comes back
+ * is not judged: it is taken off before (`retireDeadAssignments`).
  */
-export function heldRoles(
-  assigned: readonly AssignedRole[],
-  touched: TouchedRoles,
-  asMember: boolean,
-): { widened: string[]; issues: ValidationIssue[] } {
+export function heldRoles({
+  before,
+  after,
+  assigned,
+  brought,
+  heldRoleIds,
+  covers,
+}: HeldRolesInput): HeldRoles {
   const placesOf = new Map<string, RolePlace[]>();
   for (const { roleId, place } of assigned) {
     placesOf.set(roleId, [...(placesOf.get(roleId) ?? []), place]);
   }
-  const held = [...placesOf.keys()].sort();
-  const widened = held.filter((id) => touched.changed.has(id));
-  const back = held.filter((id) => touched.brought.has(id));
-  const issues: ValidationIssue[] = back.map((id) => ({
-    path: `objects.${id}`,
-    code: 'role_still_assigned',
-    message: (placesOf.get(id) ?? []).join(', '),
-  }));
-  if (asMember) {
-    issues.push(...widened.map((id) => ({ path: `objects.${id}`, code: 'exceeds_own_rights' })));
+  const assignedRoleIds = [...placesOf.keys()];
+  const changedFor = (held: readonly string[] | null) =>
+    installRoleIssues(before, after, { heldRoleIds: held, assignedRoleIds });
+  const stillAssigned = assignedRoleIds
+    .filter((id) => brought.has(id))
+    .sort()
+    .map((roleId) => ({
+      roleId,
+      places: (placesOf.get(roleId) ?? []).filter((place) => place !== 'member'),
+    }))
+    .filter(({ places }) => places.length > 0);
+  const issues: ValidationIssue[] = [];
+  for (const { roleId, places } of stillAssigned) {
+    if (covers === null || covers(roleId)) continue;
+    issues.push({
+      ...{ path: `objects.${roleId}`, code: 'role_still_assigned' },
+      message: places.join(', '),
+    });
   }
-  return { widened, issues };
+  if (heldRoleIds !== null) issues.push(...changedFor(heldRoleIds));
+  const widened = changedFor(null).map(({ path }) => path.slice('objects.'.length));
+  return { widened, stillAssigned, issues };
 }

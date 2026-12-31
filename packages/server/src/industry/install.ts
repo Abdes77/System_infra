@@ -1,9 +1,13 @@
 // Installing layers with roles (docs/design/part-48.md D5, D6 and 4.2, Q48.807): `installLayers` adds
 // modules and packs to a company, or makes a pack it has the active one, and gives the roles. It is the
-// only way in for people, staff and a signup. One command is four steps, each written down in its row
-// (`./changes.ts`): asked (`planned`), one version for all layers (`written`), the roles person by
-// person (`./roles.ts`), `done`. The same `commandId` goes on where it stopped or answers what it
-// answered, so a caller that is not sure sends it again.
+// only way in for people, staff, a signup and the repair, which puts back what a rollback took away
+// though it had data. One command is four steps, each written down in its row (`./changes.ts`): asked
+// (`planned`), one version for all layers (`written`), the roles person by person (`./roles.ts`),
+// `done`. The same `commandId` goes on where it stopped or answers what it answered, so a caller that is
+// not sure sends it again.
+//
+// Before the version, what members still hold of a role that comes back is taken off, so that no old
+// assignment wakes up; a repair keeps it, since it was right when the layer left.
 //
 // Locks, always in this order: the state row of the configuration (the version alone), the role
 // assignments, the row of the command.
@@ -30,7 +34,7 @@ import {
 import { MODULES_BY_CONSENT } from '@erp/industry-packs';
 import { getUserRoleIds, lockRoleAssignments } from '@erp/permissions/server';
 import { type ClientAuth, isMember } from '../auth/index.ts';
-import { memberRoleIdsIn } from '../delegation.ts';
+import { type Delegation, delegationIn, memberRoleIdsIn } from '../delegation.ts';
 import type { TenantState } from '../middleware/context.ts';
 import { runtimeReader } from '../middleware/tenant-state.ts';
 import { reusedFieldIssues } from '../reused-fields.ts';
@@ -44,6 +48,8 @@ import {
   type InstallAnswer,
   type InstallBy,
   InstallConflictError,
+  isRepair,
+  markRevoked,
   markUndone,
   markWritten,
   type RoleSet,
@@ -51,13 +57,21 @@ import {
   StepTaken,
   takeCommand,
 } from './changes.ts';
-import { assignedRolesOf, heldRoles, type TouchedRoles, touchedRoles } from './holders.ts';
+import {
+  type AssignedRole,
+  assignedRolesOf,
+  broughtRoles,
+  type HeldRoles,
+  heldRoles,
+} from './holders.ts';
 import {
   giveRoles,
   grantsIn,
   LayersGone,
+  noDeadAssignments,
   type PublishedStack,
   publishedStackOf,
+  retireDeadAssignments,
   systemAdminRoles,
 } from './roles.ts';
 
@@ -67,13 +81,18 @@ export interface InstallInput {
   by: InstallBy;
   /** Modules and packs the company does not have. */
   add: readonly Pin[];
-  /** The template of the pack that is active afterwards: one it has, or one of `add`. */
+  /** Layers to raise to a newer version; only the repair may (people upgrade by `upgrades.*`). */
+  upgrade?: readonly Pin[];
+  /**
+   * The template of the pack that is active afterwards: one it has, or one of `add`. A repair that
+   * names none, or that saw an older version than the one published now, leaves the active pack active.
+   */
   activate?: string;
   /** Roles to give beside those for admins, added to what each person holds. */
   roles: readonly { userId: string; roleIds: readonly string[] }[];
-  /** The published version the caller saw. */
+  /** The published version the caller saw; a repair is planned on the one that is published. */
   expectedVersion: number;
-  /** 1 to 100 characters; a person's is a UUID. */
+  /** 1 to 100 characters; a person's is a UUID, that of a repair `repair:<version>`. */
   commandId: string;
 }
 
@@ -82,8 +101,11 @@ export interface InstallOptions {
   auth?: ClientAuth;
 }
 
-/** Where a test may stop a command: after a step is written, and before each person. */
-export type InstallSeamPoint = 'planned' | 'checked' | 'written' | 'person' | 'done';
+/**
+ * Where a test may stop a command: after a step is written, before each person, and (`looked`) in the
+ * transaction of the version, after the last look at who holds a role.
+ */
+export type InstallSeamPoint = 'planned' | 'checked' | 'looked' | 'written' | 'person' | 'done';
 type Seam = (point: InstallSeamPoint) => Promise<void>;
 let seam: Seam | null = null;
 /** Tests only: runs `fn` at each point; what it throws stops the command there. Null removes it. */
@@ -98,15 +120,36 @@ const invalid = (path: string, code = 'invalid_shape'): ValidationError =>
 
 // ---------- what is asked ----------
 
-/** Who asks, when it is one of the three that may; anybody else is refused, a key too. */
-function actingOf(by: unknown): InstallBy {
-  if (typeof by === 'object' && by !== null && Object.keys(by).length === 1) {
-    const { user, staff, system } = by as { user?: unknown; staff?: unknown; system?: unknown };
-    if (isId(user)) return { user };
-    if (isId(staff)) return { staff };
-    if (system === 'signup') return { system };
+/** The id of a repair names the version that took the layers away. */
+const REPAIR = /^repair:[1-9]\d*$/;
+
+/**
+ * Who asks, when it is one of the four that may; anybody else is refused, a key too. A repair is one
+ * only under the id of a repair, which no other command can have: neither can stand for the other.
+ */
+function actingOf(by: unknown, commandId: unknown): InstallBy {
+  if (typeof by === 'object' && by !== null) {
+    const { user, staff, system, restored } = by as Record<string, unknown>;
+    const members = Object.keys(by).length;
+    if (members === 1) {
+      if (isId(user)) return { user };
+      if (isId(staff)) return { staff };
+      if (system === 'signup') return { system };
+    }
+    if (system === 'repair' && REPAIR.test(String(commandId))) {
+      if (members === 1) return { system };
+      if (members === 2 && restored === true) return { system, restored };
+    }
   }
   throw new ForbiddenError();
+}
+
+function pinsOf(pins: unknown, path: string): Pin[] {
+  if (!Array.isArray(pins)) throw invalid(path);
+  return pins.map((pin: Pin, i): Pin => {
+    if (!isId(pin?.templateId) || !Number.isInteger(pin.version)) throw invalid(`${path}[${i}]`);
+    return { templateId: pin.templateId, version: pin.version };
+  });
 }
 
 /** The sets one per person, without what is named twice, so that equal content is equal. */
@@ -127,19 +170,22 @@ function setsOf(roles: InstallInput['roles']): RoleSet[] {
 
 /** The input in one form; throws for one that says nothing or is not of its shape. */
 function askedOf(input: InstallInput): Asked {
-  const by = actingOf(input.by);
-  const { add, activate = null, expectedVersion, commandId } = input;
+  const { activate = null, expectedVersion, commandId } = input;
+  const by = actingOf(input.by, commandId);
   if (typeof commandId !== 'string' || commandId.length < 1 || commandId.length > 100) {
     throw invalid('commandId');
   }
-  if (!Array.isArray(add) || (add.length === 0 && activate === null)) throw invalid('add');
+  if (!isRepair(by) && REPAIR.test(commandId)) throw invalid('commandId');
+  if (input.upgrade !== undefined && !isRepair(by)) throw invalid('upgrade');
+  const add = pinsOf(input.add, 'add');
+  const upgrade = pinsOf(input.upgrade ?? [], 'upgrade');
+  if (add.length + upgrade.length === 0 && activate === null) throw invalid('add');
   if (activate !== null && !isId(activate)) throw invalid('activate', 'invalid_id');
   if (!Number.isInteger(expectedVersion) || expectedVersion < 1) throw invalid('expectedVersion');
-  const pins = add.map((pin: Pin, i): Pin => {
-    if (!isId(pin?.templateId) || !Number.isInteger(pin.version)) throw invalid(`add[${i}]`);
-    return { templateId: pin.templateId, version: pin.version };
-  });
-  return { by, add: pins, activate, roles: setsOf(input.roles), expectedVersion };
+  return {
+    ...{ by, add, activate, roles: setsOf(input.roles), expectedVersion },
+    ...(isRepair(by) ? { upgrade } : {}),
+  };
 }
 
 const actorOf = (by: InstallBy, requestId: string): Actor => ({
@@ -205,7 +251,10 @@ function kindOf(before: string | null, after: string | null): ChangeKind {
 
 interface InstallPlan {
   plan: LayersPlan;
-  touched: TouchedRoles;
+  /** The roles that are live with this version and not before it. */
+  brought: ReadonlySet<string>;
+  /** What the version does to the roles in somebody's hands; `held`: those of the acting person. */
+  judge: (assigned: readonly AssignedRole[], held: readonly string[] | null) => HeldRoles;
   packAfter: string | null;
   modulesAdded: string[];
   /** The roles for admins that come with this version. */
@@ -221,6 +270,10 @@ function refuseWith(issues: readonly ValidationIssue[], message?: string): void 
  * The plan of the command against the published stack, with every check an upgrade has
  * (`planTenantUpgrade` of `@erp/server-admin`) and that of the roles in somebody's hands. Nothing is
  * written; a `ValidationError` ends the command.
+ *
+ * A role that comes back is judged by the configuration with the new layers, by what the acting person
+ * holds and the roles for admins this command gives them; what they still hold of a role that comes
+ * back itself never counts.
  */
 async function planInstall(
   db: TenantDb,
@@ -230,8 +283,11 @@ async function planInstall(
 ): Promise<InstallPlan> {
   const adding = await refsOf(asked.add);
   if (!adding) throw invalid('add', 'unknown_template_version');
+  const raising = await refsOf(asked.upgrade ?? []);
+  if (!raising) throw invalid('upgrade', 'unknown_template_version');
   const targets: LayerTarget[] = [
     ...adding.map((layer): LayerTarget => ({ do: 'add', layer })),
+    ...raising.map((layer): LayerTarget => ({ do: 'upgrade', layer })),
     ...(asked.activate ? [{ do: 'activate' as const, templateId: asked.activate }] : []),
   ];
   const pins = pinsAfter(await layerRefsOf(before.pins), targets);
@@ -255,58 +311,119 @@ async function planInstall(
   const [was, now] = [before.effective, effectiveConfig(stacks.after)];
   refuseWith(await db.read((tx) => reusedFieldIssues(tx, was, now)));
 
-  const touched = touchedRoles(was, now, plan.widened);
-  const assigned = await db.read((tx) => assignedRolesOf(tx, was));
-  refuseWith(heldRoles(assigned, touched, 'user' in asked.by).issues);
+  const brought = broughtRoles(was, now);
   const { give, refused } = systemAdminRoles({ layers, effective: now });
+  let next: Delegation | undefined;
+  const coveredBy = (held: readonly string[]) => {
+    const own = held.filter((id) => !brought.has(id));
+    return (roleId: string): boolean => {
+      next ??= delegationIn({ version: before.version, layers, doc: plan.doc });
+      const { managers, portalRoles } = next;
+      const manages = own.some((id) => managers.includes(id));
+      const roles = manages ? [...own, ...give.filter((id) => brought.has(id))] : own;
+      const audience = portalRoles.has(roleId) ? 'portal' : 'members';
+      return next.uncovered(roles, { before: [], after: [roleId] }, audience).length === 0;
+    };
+  };
+  const { by } = asked;
+  const signup = 'system' in by && by.system === 'signup';
+  const judge: InstallPlan['judge'] = (assigned, held) =>
+    heldRoles({
+      ...{ before: was, after: now, assigned, brought },
+      heldRoleIds: held,
+      // A signup has no person who could cover a role: a doubt is a refusal.
+      covers: held ? coveredBy(held) : signup ? () => false : null,
+    });
+  const held = 'user' in by ? await getUserRoleIds(db, by.user) : null;
+  refuseWith(judge(await db.read((tx) => assignedRolesOf(tx, was)), held).issues);
   return {
-    ...{ plan, touched },
+    ...{ plan, brought, judge },
     packAfter: activePack(layers),
     modulesAdded: plan.added.filter(({ kind }) => kind === 'module').map(({ key }) => key),
     admins: [...give, ...refused.map(({ roleId }) => roleId)].filter((id) =>
       // One that no longer meets its rule is named when the roles are given.
-      touched.brought.has(id),
+      brought.has(id),
     ),
   };
 }
 
 // ---------- the version ----------
 
+/** A member holds a role again that the version would wake up: it is taken off and asked anew. */
+class DeadAssignment extends Error {}
+/** How often old assignments are taken off again, or a repair starts again, before it gives up. */
+const TRIES = 5;
+
+/**
+ * What a repair does now. The version it saw is not compared: when another one is published meanwhile,
+ * the layers still have to come back, but which pack is active is what the company chose since.
+ */
+function repairNow(asked: Asked, before: PublishedStack): Asked {
+  const active = activePack(before.layers);
+  const fresh = before.version === asked.expectedVersion;
+  const activate = fresh ? (asked.activate ?? active) : (active ?? asked.activate);
+  return { ...asked, activate, expectedVersion: before.version };
+}
+
 /**
  * Step 2: one version with all layers, and the row says `written` in the same transaction. Under the
  * lock of the role assignments the acting person and the roles in somebody's hands are asked again: a
  * role write that waits for the lock is judged by the new version afterwards (`withDelegation`), one
  * that came first is seen here. Answers the row as it stands then.
+ *
+ * Once the plan is judged, the old assignments of the roles it brings are taken off; one that is there
+ * again under the lock starts all of this anew.
  */
-async function writeVersion(
+async function writeVersion(run: Running, change: IndustryChange): Promise<IndustryChange> {
+  for (let attempt = 1; attempt <= TRIES; attempt += 1) {
+    try {
+      return await tryVersion(run, change);
+    } catch (error) {
+      if (!(error instanceof DeadAssignment)) throw error;
+    }
+  }
+  throw new Error('old assignments kept coming back while layers were installed');
+}
+
+async function tryVersion(
   { tenantId, db, actor, state, auth }: Running,
   change: IndustryChange,
 ): Promise<IndustryChange> {
-  const { asked, commandId } = change;
+  const { commandId } = change;
   const before = await publishedStackOf(tenantId);
+  const repair = isRepair(change.asked.by);
+  const asked = repair ? repairNow(change.asked, before) : change.asked;
   if (before.version !== asked.expectedVersion) throw new ConfigConflictError('stale_base');
   const install = await planInstall(db, before, asked, state.limits);
+  const brought = [...install.brought];
+  // What members held when the layer left was right then, but not what an older copy says they held.
+  const retires = !isRepair(asked.by) || asked.by.restored === true;
+  if (retires) {
+    await retireDeadAssignments(db, actor, brought, (tx, set) => markRevoked(tx, commandId, set));
+  }
   await seam?.('checked');
   const alongside = async (tx: TenantWriteTx, { version }: { version: number }) => {
     await lockRoleAssignments(tx);
     const { by } = asked;
+    let own: string[] | null = null;
     if ('user' in by) {
       if (!(await isMember(tenantId, by.user, auth))) throw new ForbiddenError();
+      own = await memberRoleIdsIn(tx, by.user);
       // `before` is the version the new one takes the place of: the store compared it under its lock.
-      requireGrants(before, await memberRoleIdsIn(tx, by.user), asked);
+      requireGrants(before, own, asked);
     }
-    const held = heldRoles(
-      await assignedRolesOf(tx, before.effective),
-      install.touched,
-      'user' in by,
-    );
+    const held = install.judge(await assignedRolesOf(tx, before.effective), own);
     refuseWith(held.issues);
+    if (retires && !(await noDeadAssignments(tx, brought))) throw new DeadAssignment();
     const packBefore = activePack(before.layers);
     await markWritten(tx, commandId, {
-      kind: kindOf(packBefore, install.packAfter),
+      asked,
+      kind: repair ? 'repair' : kindOf(packBefore, install.packAfter),
       ...{ fromVersion: before.version, version, packBefore, packAfter: install.packAfter },
-      ...{ modulesAdded: install.modulesAdded, admins: install.admins, widened: held.widened },
+      ...{ modulesAdded: install.modulesAdded, admins: install.admins },
+      ...{ widened: held.widened, stillAssigned: held.stillAssigned },
     });
+    await seam?.('looked');
   };
   const { pins, doc } = install.plan;
   await commitVersion(
@@ -395,24 +512,52 @@ async function carryOn(run: Running, taken: IndustryChange): Promise<InstallAnsw
  * the answer (`refused`).
  *
  * Refused: `ForbiddenError` for whoever may not, before anything is written; `ValidationError` for a
- * plan with issues, for a role that comes back while it is still assigned (`role_still_assigned`) and,
- * for a member, for a role in somebody's hands that the version changes (`exceeds_own_rights`);
- * `ConfigConflictError` `stale_base` when another version was published, after which the same command
- * may be sent with the newer `expectedVersion`; `InstallConflictError`.
+ * plan with issues and, for a member, for a role in somebody's hands that the version makes give more
+ * than the member may give (`exceeds_own_rights`) or that comes back while a key, an address or the like
+ * still names it and the member does not cover it (`role_still_assigned`); `ConfigConflictError`
+ * `stale_base` when another version was published, after which the same command may be sent with the
+ * newer `expectedVersion`; `InstallConflictError`. What members still held of a role that comes back is
+ * taken off (`revoked`), and given again only when `roles` names it.
+ *
+ * A repair adds, raises and activates in one version, keeps what members held, and can always be sent
+ * again: until its version is live it is planned anew with what is given now, and no other version that
+ * is published meanwhile and no earlier refusal ends it.
  */
 export async function installLayers(
   input: InstallInput,
   { auth }: InstallOptions = {},
 ): Promise<InstallAnswer> {
   const asked = askedOf(input);
-  const { tenantId, commandId } = input;
+  if (!isRepair(asked.by)) return runCommand(input, asked, auth);
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await runCommand(input, asked, auth);
+    } catch (error) {
+      if (!movedAway(error)) throw error;
+      if (attempt === TRIES) {
+        throw new Error('the configuration kept changing during a repair', { cause: error });
+      }
+    }
+  }
+}
+
+/** Whether a repair is to start again: another version was published, or took its layers back. */
+const movedAway = (error: unknown): boolean =>
+  (error instanceof ConfigConflictError && error.reason === 'stale_base') ||
+  (error instanceof InstallConflictError && error.reason === 'rolled_back');
+
+async function runCommand(
+  { tenantId, commandId }: InstallInput,
+  asked: Asked,
+  auth: ClientAuth | undefined,
+): Promise<InstallAnswer> {
   const db = getTenantDb(tenantId);
   const published = await guard(tenantId, db, asked, auth);
   const packBefore = activePack(published.layers);
   const added = activePack((await refsOf(asked.add)) ?? []);
   const actor = actorOf(asked.by, `industry:${commandId}`);
   const change = await takeCommand(db, actor, commandId, asked, {
-    kind: kindOf(packBefore, asked.activate ?? added ?? packBefore),
+    kind: isRepair(asked.by) ? 'repair' : kindOf(packBefore, asked.activate ?? added ?? packBefore),
     packBefore,
   });
   // Read now, not from the request path's cache.
