@@ -579,11 +579,20 @@ are `security definer`, owned by `erp_migrator`, `execute` for `erp_admin` only,
 `app.tenant_id` for their transaction. Whatever the caller passes, they refuse (`P0001`, the code
 as the whole message) a table that is not a table of schema `tenant` (`invalid_table`), the tables
 `audit_log`, `audit_*`, `outbox`, `outbox_*`, `jobs_done`, `staff_access` and `restore_stage`
-(`invalid_table`), a column the live table lacks (`invalid_column`) and a row whose `tenant_id` is
+(`invalid_table`), every other table the rule below refuses (`invalid_table`), a column the live table lacks (`invalid_column`) and a row whose `tenant_id` is
 not the call's (`wrong_tenant`). Rows travel as `jsonb` from `to_jsonb` on the snapshot to
 `jsonb_populate_recordset` live and are never parsed in JavaScript, so big integers, numerics,
 times, `bytea` and JSON keep their exact value. `packages/db/test/restore/functions.test.ts`
 proves the refusals and a round trip of every column type.
+What the functions do with a table is decided by one more function, `tenant_fn.rule_of_restore(p_table)`
+(migrations 3811 to 3815; only its owner may run it). `replace`: a table on which `erp_admin` holds
+`INSERT` and `DELETE`, or one named there because a restore needs it. `compare`: `storage_state`,
+`rt_invoice`, `rt_invoice_line`, `rt_invoice_tax` and `document_renders` are never written, and a swap whose
+staged rows are not the live ones is refused `changed_since:<table>` before anything is deleted. `leave`:
+`record_type_placements`, `record_type_columns`, `record_type_move_dirty`, and `records` and `record_index`
+of a tenant in the layout `split`, are never written. `refuse`: everything else, and by name the websites'
+`sites`, `site_versions`, `site_approvals` and `site_flags`. `packages/db/test/restore/rule.test.ts`
+holds every table against its kind, and says what a new table needs.
 
 Track T19A: `tenant.script_invocations` (migration `1910_script_invocations.sql`) holds one row per run of a
 staff script, written through `commitChange`.
@@ -4070,8 +4079,8 @@ too), in its own pool of at most 2 connections.
 **The manifests.** `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`) gives every table of
 schema `tenant` a restore kind: `restore` (replaced by the snapshot's rows), `keep` (never
 rewound), `counter` (snapshot rows loaded, then the named columns merged to the larger value),
-`guard` (as `restore`, but the run is refused `changed_since:<table>` when the live rows differ;
-for posted documents and issued numbers) and `transient` (neither copied nor emptied: the run's own
+`guard` (as `restore`, but the run is refused `changed_since:<table>` when the live rows differ, and
+the rows stay as they are where `tenant_fn.rule_of_restore` says so; for posted documents and issued numbers) and `transient` (neither copied nor emptied: the run's own
 `restore_stage`, `records_copy_dirty`, and working rows that can be read again from their source,
 the import's `intake_objects`, `intake_rows`, `intake_keys` and `intake_source_info`; a table of
 the last sort needs a replay hook that marks what no longer fits, here `intake.stop`). The entries for
