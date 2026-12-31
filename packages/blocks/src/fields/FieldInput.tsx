@@ -7,12 +7,13 @@ import {
   type FieldValue as StoredValue,
   type ValueIssueCode,
 } from '@erp/records/model';
-import { useId, useState } from 'react';
-import { hasPeople, hasUnits, useLabels, usePageScope, useRecords } from '../hooks.ts';
+import { useId } from 'react';
+import { hasPeople, hasUnits, usePageScope } from '../hooks.ts';
 import { CONTROL, DraftControl, type Parse } from './DraftControl.tsx';
 import { FieldValue } from './FieldValue.tsx';
 import { instantToLocalInput, localInputToInstant, type WidgetField } from './format.ts';
 import { MoneyControl } from './MoneyControl.tsx';
+import { RecordPicker } from './RecordPicker.tsx';
 import { UnitOff, UnitPicker } from './UnitPicker.tsx';
 import { UserPicker } from './UserPicker.tsx';
 
@@ -109,110 +110,20 @@ function ChoiceControl(props: FieldInputProps) {
   );
 }
 
-const PICKER_LIMIT = 20;
-
 function ReferenceControl(props: FieldInputProps) {
   const { field, value } = props;
-  const { t } = useTranslation('records');
   const auto = useId();
-  const id = props.id ?? auto;
-  const typeId = field.targetTypeId ?? '';
-  const [search, setSearch] = useState('');
-  const [open, setOpen] = useState(false);
   const { recordTypes } = usePageScope();
-  const labelFieldId = recordTypes.find((rt) => rt.id === typeId)?.labelFieldId;
-  const term = search.trim();
-  const records = useRecords({
-    typeId,
-    limit: PICKER_LIMIT,
-    ...(term && labelFieldId
-      ? {
-          filter: {
-            v: 1 as const,
-            root: {
-              op: 'contains' as const,
-              left: { field: labelFieldId },
-              right: { value: term },
-            },
-          },
-        }
-      : {}),
-  });
-  const selected = typeof value === 'string' ? value : null;
-  const ids = [...(selected ? [selected] : []), ...records.rows.map((r) => r.id)];
-  const { labels } = useLabels(typeId, ids);
-  const pick = (next: string | null) => {
-    if (report(props, next)) {
-      setOpen(false);
-      setSearch('');
-    }
-  };
   return (
-    <span className="relative flex flex-col gap-1" data-slot="field-input" data-type="reference">
-      <span className="flex items-center gap-2">
-        <input
-          id={id}
-          type="search"
-          role="combobox"
-          aria-expanded={open}
-          aria-controls={`${id}-list`}
-          aria-describedby={props.describedBy}
-          className={CONTROL}
-          disabled={props.disabled}
-          placeholder={selected ? (labels[selected] ?? selected) : t('field.search')}
-          value={search}
-          onFocus={() => setOpen(true)}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setOpen(true);
-          }}
-        />
-        {selected && (
-          <button
-            type="button"
-            className="text-sm underline"
-            disabled={props.disabled}
-            onClick={() => pick(null)}
-          >
-            {t('field.clear')}
-          </button>
-        )}
-      </span>
-      {selected && !open && (
-        <span className="text-sm" data-slot="reference-selected">
-          {labels[selected] ?? selected}
-        </span>
-      )}
-      {open && (
-        <div
-          id={`${id}-list`}
-          role="listbox"
-          className="bg-popover absolute inset-x-0 top-full z-10 max-h-60 overflow-auto rounded-md border"
-        >
-          {records.status === 'pending' && (
-            <div className="text-muted-foreground px-3 py-1.5 text-sm">{t('field.loading')}</div>
-          )}
-          {records.status === 'success' && records.rows.length === 0 && (
-            <div className="text-muted-foreground px-3 py-1.5 text-sm">{t('field.noMatches')}</div>
-          )}
-          {records.rows.map((r) => (
-            <div
-              key={r.id}
-              role="option"
-              aria-selected={r.id === selected}
-              tabIndex={-1}
-              className="hover:bg-accent cursor-pointer px-3 py-1.5 text-sm"
-              onClick={() => pick(r.id)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') pick(r.id);
-              }}
-            >
-              {labels[r.id] ?? r.id}
-            </div>
-          ))}
-        </div>
-      )}
-    </span>
+    <RecordPicker
+      typeId={field.targetTypeId ?? ''}
+      recordTypes={recordTypes}
+      value={typeof value === 'string' ? value : null}
+      onChange={(next) => report(props, next)}
+      id={props.id ?? auto}
+      describedBy={props.describedBy}
+      disabled={props.disabled}
+    />
   );
 }
 
