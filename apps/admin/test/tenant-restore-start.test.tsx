@@ -1095,6 +1095,8 @@ describe('a restore that failed', () => {
     const notOfARun = new Set([
       ...[...PREVIEW_REFUSALS, ...START_REFUSALS].map(([code]) => code),
       ...['needs_command', 'swap_busy', 'swap_running', 'run_busy', 'not_cancellable'],
+      // The run waits, as it is, for a host that reaches the workspace's database (T12H).
+      'database_unreached',
     ]);
     const ofARun = [
       ...[...known.matchAll(/'(\w+)'/g)].map((m) => m[1] as string),

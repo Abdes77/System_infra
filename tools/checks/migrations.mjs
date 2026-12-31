@@ -140,6 +140,14 @@ const namedStaffRole = new Set([
   // The same, merged later (track TADY); 4580_ads_funds_narrowed.sql takes it in state B.
   // tenant.ads_funds: update, delete
   '4105_ads_funds.sql',
+  // The rule of the restore functions (order 259) asks what erp_admin may write; 3811 also grants the
+  // two functions to it, which state B hands on. 4581_restore_rule_staff_role.sql asks for the role
+  // of the staff side instead.
+  '3811_restore_rule.sql',
+  '3812_restore_rule_placements.sql',
+  '3813_restore_rule_country_packs.sql',
+  '3814_restore_rule_sites.sql',
+  '3815_restore_rule_documents.sql',
 ]);
 const staffRole = /\berp_(?:admin|ops)\b/i;
 const askedRole = /\bstaff_role\b/i;

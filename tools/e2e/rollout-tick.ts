@@ -16,7 +16,7 @@ import { realpathSync } from 'node:fs';
 import { text } from 'node:stream/consumers';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { type Env, loadDbEnv } from '../../packages/db/src/env.ts';
+import { type Env, loadDbEnv, opsConfigured } from '../../packages/db/src/env.ts';
 
 /** The only database this may work on. */
 export const DATABASE = 'erp_e2e';
@@ -36,11 +36,14 @@ export function refusal(rolloutId: string | undefined, env: Env): string | null 
 function databaseRefusal(env: Env): string | null {
   try {
     const admin = loadDbEnv('admin', env);
+    // The tick opens a tenant database as `erp_ops` where the environment names its addresses.
+    const ops = opsConfigured(env).ok ? loadDbEnv('ops', env) : null;
     // The check after a wave also asks the queue, when its URL is set.
     const queue = env.DISPATCH_TENANT_DATABASE_URL ? loadDbEnv('dispatch', env) : null;
     const urls = [
       admin.platformUrl,
       ...Object.values(admin.tenantUrls),
+      ...(ops ? [ops.platformUrl, ...Object.values(ops.tenantUrls)] : []),
       ...Object.values(queue?.tenantUrls ?? {}),
     ];
     return urls.every((url) => new URL(url).pathname === `/${DATABASE}`)

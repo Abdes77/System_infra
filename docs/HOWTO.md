@@ -1666,7 +1666,8 @@ it (design part 38, 2.4). Do all of this in the same change:
      Since migration 3815 the rows of such a table that `erp_admin` may not both insert and delete,
      or on which a trigger refuses it some rows, are compared and never written: name it at
      `compare` in `tenant_fn.rule_of_restore` (the whole function again, from its newest migration,
-     in a later one). Without that every restore fails, or the functions write for `erp_admin` what
+     in a later one; since 4581 it names neither staff role and asks `staff_reach.staff_role()`). Without
+     that every restore fails, or the functions write for `erp_admin` what
      the trigger refuses it; `packages/db/test/restore/rule.test.ts` tells either.
    - `counter`: a sequence of issued numbers. Add `columns: ['next_value']` (the columns merged to
      the larger value), so a number is never issued twice.

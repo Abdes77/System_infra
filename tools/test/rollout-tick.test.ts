@@ -20,6 +20,8 @@ describe('the upgrade tick of the browser tests', () => {
     for (const name of [
       'ADMIN_PLATFORM_DATABASE_URL',
       'ADMIN_TENANT_DATABASE_URL',
+      'OPS_PLATFORM_DATABASE_URL',
+      'OPS_TENANT_DATABASE_URL',
       'DISPATCH_TENANT_DATABASE_URL',
     ]) {
       for (const database of ['erp_dev', 'erp_test', 'erp_e2e_2', 'neondb']) {
@@ -30,6 +32,8 @@ describe('the upgrade tick of the browser tests', () => {
     }
     const further = { ...e2e, ADMIN_TENANT_DATABASE_URL_B: 'postgres://u:secret@host/erp_test' };
     expect(refusal(id, further)).toBe(`this works on the database ${DATABASE} only`);
+    const ops = { ...e2e, OPS_TENANT_DATABASE_URL_B: 'postgres://u:secret@host/erp_test' };
+    expect(refusal(id, ops)).toBe(`this works on the database ${DATABASE} only`);
   });
 
   it('refuses without connections, and without the id of one upgrade', () => {

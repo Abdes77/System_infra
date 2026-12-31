@@ -4,12 +4,16 @@
 // files of payments and invoicing and changes its state then, so that they arrive in state B. It
 // cannot stop before them alone: the change needs `hosting.settings`, which a later file makes.
 // tenant/4580_ads_funds_narrowed.sql does the same for 4105, which came with main later.
+// tenant/4581_restore_rule_staff_role.sql gives the rule of the restore functions (3811 to 3815) the role
+// whose rights count in the database: in state B `erp_admin` holds none, and every restore was refused.
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { newId } from '../../src/id.ts';
 import { defaultMigrationsDir, migrate } from '../../src/migrate.ts';
 import { flipToOps, lostRights, reachState } from '../../src/ops-reach.ts';
+import { RESTORE_SWAP_SQL } from '../../src/restore.ts';
 import { SCRATCH_TIMEOUT_MS, scratchDatabases } from '../dated/scratch.ts';
 import { cleanState, on, reachOf, tenantRights, tenantUrl } from './support.ts';
 
@@ -182,5 +186,84 @@ describe('4580: the rights 4105 took by name', () => {
       await on(url, async (sql) => expect(await cleanState(sql)).toBe('A'));
     },
     SCRATCH_TIMEOUT_MS,
+  );
+});
+
+describe('4581: whose rights the rule of the restore functions asks for', () => {
+  const RULE = '4581_restore_rule_staff_role.sql';
+  /** 3811 to 3815, which make the rule and the two functions that ask it. */
+  const MADE = /^381[1-5]_/;
+  const before = (name: string) => name < RULE;
+  const withIt = (name: string) => name <= RULE;
+  const FUNCTIONS = ['restore_stage_put', 'restore_swap'];
+
+  /** What the rule says of every table of schema tenant, by its name. */
+  const answers = (url: string) =>
+    on(url, async (sql) => {
+      const rows = await sql.unsafe(
+        `select c.relname::text as name, tenant_fn.rule_of_restore(c.relname::text) as rule
+           from pg_class c join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'tenant' and c.relkind in ('r', 'p') and not c.relispartition`,
+      );
+      return Object.fromEntries(rows.map((r) => [String(r.name), String(r.rule)]));
+    });
+  const count = (said: Record<string, string>, rule: string) =>
+    Object.values(said).filter((r) => r === rule).length;
+  const mayRun = (rights: string[]) =>
+    FUNCTIONS.filter((name) => rights.includes(`EXECUTE on tenant_fn.${name}`));
+
+  it(
+    'erp_ops in state B, with the answers of state A, and both functions are run by it alone',
+    async () => {
+      const inA = await scratch.create();
+      await applyTenant(inA.env, before);
+      const urlA = tenantUrl(inA.env);
+      const said = await answers(urlA);
+      expect(count(said, 'replace')).toBeGreaterThan(50);
+      const rights = () =>
+        on(urlA, async (sql) => [await reachOf(sql, 'erp_admin'), await reachOf(sql, 'erp_ops')]);
+      const held = await rights();
+      expect(await applyTenant(inA.env, withIt)).toEqual([RULE]);
+      expect(await answers(urlA)).toEqual(said);
+      expect(await rights()).toEqual(held);
+      await on(urlA, async (sql) => expect(await cleanState(sql)).toBe('A'));
+
+      const db = await scratch.create();
+      await applyTenant(db.env, (name) => before(name) && !MADE.test(name));
+      const url = tenantUrl(db.env);
+      await on(url, (sql) => flipToOps(sql, 'main'));
+      expect((await applyTenant(db.env, before)).every((name) => MADE.test(name))).toBe(true);
+      // The gap: only the tables the rule names were taken, so no restore got through.
+      const gap = await answers(url);
+      expect(count(gap, 'replace')).toBeLessThan(20);
+      expect(count(gap, 'refuse')).toBeGreaterThan(50);
+      expect(await applyTenant(db.env, withIt)).toEqual([RULE]);
+      expect(await answers(url)).toEqual(said);
+      await on(url, async (sql) => {
+        expect(mayRun(await tenantRights(sql, 'erp_ops'))).toEqual(FUNCTIONS);
+        expect(mayRun(await tenantRights(sql, 'erp_admin'))).toEqual([]);
+        expect(await cleanState(sql)).toBe('B');
+        expect(await sql.begin((tx) => lostRights(tx))).toEqual({ rights: [], policies: [] });
+      });
+      // A page and the swap of a table, by the role a restore works as there.
+      const [tenant, run] = [newId(), newId()];
+      const restore = (address: string) =>
+        on(address, async (sql) => {
+          await sql.unsafe(
+            `select tenant_fn.restore_stage_put($1::uuid, $2::uuid, 'records_v2', 0, '{tenant_id}', '[]')`,
+            [tenant, run],
+          );
+          const [row] = await sql.unsafe(RESTORE_SWAP_SQL, [tenant, run, ['records_v2'], '{}']);
+          return row?.result;
+        });
+      expect(said.records_v2).toBe('replace');
+      expect(await restore(String(db.env.OPS_TENANT_DATABASE_URL))).toEqual({
+        records_v2: { deleted: 0, inserted: 0 },
+      });
+      await expect(restore(String(db.env.ADMIN_TENANT_DATABASE_URL))).rejects.toMatchObject({
+        code: '42501',
+      });
+    },
+    2 * SCRATCH_TIMEOUT_MS,
   );
 });

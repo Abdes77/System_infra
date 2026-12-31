@@ -592,8 +592,9 @@ not the call's (`wrong_tenant`). Rows travel as `jsonb` from `to_jsonb` on the s
 times, `bytea` and JSON keep their exact value. `packages/db/test/restore/functions.test.ts`
 proves the refusals and a round trip of every column type.
 What the functions do with a table is decided by one more function, `tenant_fn.rule_of_restore(p_table)`
-(migrations 3811 to 3815; only its owner may run it). `replace`: a table on which `erp_admin` holds
-`INSERT` and `DELETE`, or one named there because a restore needs it. `compare`: `storage_state`,
+(migrations 3811 to 3815 and 4581; only its owner may run it). `replace`: a table on which the role that holds
+the staff side's rights in that database (`staff_reach.staff_role()`, track T12H: `erp_admin`, or `erp_ops`
+in state B) holds `INSERT` and `DELETE`, or one named there because a restore needs it. `compare`: `storage_state`,
 `rt_invoice`, `rt_invoice_line`, `rt_invoice_tax` and `document_renders` are never written, and a swap whose
 staged rows are not the live ones is refused `changed_since:<table>` before anything is deleted. `leave`:
 `record_type_placements`, `record_type_columns`, `record_type_move_dirty`, and `records` and `record_index`

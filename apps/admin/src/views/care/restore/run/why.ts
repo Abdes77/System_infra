@@ -19,6 +19,7 @@ const WHY: Readonly<Record<string, string>> = {
   snapshot_no_database: 'copy',
   snapshot_invalid_override: 'setup',
   snapshot_host_refused: 'setup',
+  snapshot_live_refused: 'setup',
   phase_unavailable: 'setup',
   tenant_absent: 'tenant_absent',
   tenant_absent_at: 'tenant_absent_at',
