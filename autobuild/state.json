@@ -3,8 +3,15 @@
   "status": "running",
   "started_at": "2026-12-30T02:27:50Z",
   "runner": "016RdqYjaFaoxa3yjkrVBDZH",
-  "lean": false,
-  "current": null,
+  "lean": true,
+  "current": {
+    "id": "TUI26S02f",
+    "phase": "build",
+    "attempt": 1,
+    "base": "87329eb7f0def45dd2207e90da44f5483caaef77",
+    "issued": true,
+    "issued_at": "2026-12-31T13:20:18Z"
+  },
   "steps": {
     "TUI26S01a": {
       "status": "done",
@@ -104,6 +111,10 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TUI26S02f": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
@@ -124,7 +135,7 @@
     "TUI26S07",
     "TUI26S08"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01RqWn4YJ6BkK6UvesJ7Useb",
   "runner_started_at": "2026-12-30T02:27:51Z",
   "taken_over_at": "2026-12-31T13:20:12Z"
 }
