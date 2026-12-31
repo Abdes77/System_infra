@@ -1361,7 +1361,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - TS6B: chain f, since 2026-12-31T13:11Z
 - TS6D: chain f, since 2026-12-31T13:12Z
 - TS6E: chain a, since 2026-12-22T23:11Z
-- TS7C: chain a, since 2026-12-22T23:11Z
+- TS7C: chain e, since 2026-12-31T21:12Z
 - TS7E: chain e, since 2026-12-31T21:12Z
 - TUI01: chain f, since 2026-12-31T13:11Z
 - TUI02: chain f, since 2026-12-31T13:11Z
