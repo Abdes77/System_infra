@@ -1,4 +1,0 @@
-- T15IS01a: the CRM `viewer` reads products without `unit_price`, as it sees no money field of a quote; `sales` reads products only; `admin` has all four actions.
-- T15IS01a: the company country rule accepts a blank or two characters that are upper case and differ from their lower case (the formula language has no pattern test); letters outside A to Z that pass are caught at posting (T15IS04).
-- T15IS01a: a tenant's own `x_country` or `x_vat_number` does not clash with the template's new company fields (tenant keys start with `x_`) and is not copied into them; `duplicate_key` arises only for a document holding the bare keys.
-- T15IS01a: `product.code` is the CRM template's first `unique` field, so a publish of the template builds its keys; `field-options.test.ts` and `publish-unique.test.ts` now expect that one field and its job.
