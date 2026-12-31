@@ -3,18 +3,8 @@
   "status": "paused",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016RdqYkwkw53gF2W8oRymQQ",
-  "lean": false,
-  "current": {
-    "id": "TS10BS24",
-    "phase": "review",
-    "attempt": 1,
-    "base": "1f1e5d7710911dce6075e7650eb4a4953b5f796c",
-    "issued": false,
-    "issued_at": "2026-12-30T17:35:55Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "6c1b5b201a06840003aefbea0b1addd1e5f48bbd"
-  },
+  "lean": true,
+  "current": null,
   "steps": {
     "TS10BS01": {
       "status": "done",
@@ -194,8 +184,12 @@
       "review": "applied"
     },
     "TS10BS24": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T13:42:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS10BS25": {
       "status": "todo",
@@ -380,8 +374,8 @@
     "TS10BS35",
     "TS10BS36"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01CyTyPbn53QEmLYF3GHHDVP",
   "runner_started_at": "2026-12-23T00:09:32Z",
   "taken_over_at": "2026-12-31T13:18:38Z",
-  "reason": "board order 1206: chain A stops until 5 January 2027, 16:00 UTC; the track is released; read autobuild/handoff/TS10B/HANDOVER.md"
+  "reason": "merge of main between TS10BS24 and TS10BS25"
 }

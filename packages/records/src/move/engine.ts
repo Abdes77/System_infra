@@ -107,7 +107,10 @@ export interface MoveWrite {
   ready?: true;
   /** Sets `switch_started_at`. */
   switchStarted?: true;
-  /** Sets `moved_at`. */
+  /**
+   * Sets `moved_at` and empties `cleaned_at`: a type that was cleaned, moved back and moves again has
+   * left new rows behind.
+   */
   moved?: true;
   /** Sets `cleaned_at`. */
   cleaned?: true;
@@ -360,7 +363,7 @@ async function writePlacement(
             moved_at = case when $10::boolean then coalesce($7::timestamptz, now())
                             else moved_at end,
             cleaned_at = case when $13::boolean then coalesce($7::timestamptz, now())
-                              else cleaned_at end,
+                              when $10::boolean then null else cleaned_at end,
             failed_windows = $11::int, plan = coalesce($12::jsonb, plan)
       where tenant_id = $1::uuid and type_id = $2::uuid
       returning ${TIMES}`,

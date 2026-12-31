@@ -18205,6 +18205,7 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TS10BS24: a proof of the cleaning goes over ranges of 20,000 records with its cursor in `progress.cleanCursor`; once it is whole `progress.stage` is `cleaning` and the deletes begin, by a cursor too. Each batch is compared with the served table once more in the transaction that deletes it, so no delete rests on a proof of an earlier run. The state rows of the index go before the first entries: a `ready` one says that every entry is there.
 - TS10BS24: a record that stops the cleaning sets `progress.cleanStoppedAt` (new), and `hasWork` looks again after a day, as it does for a value that does not fit. Without it `hasWork` would say "at once" for ever and the job would run without a pause. The next look proves everything anew, and one that finds all in order clears `check_failed`.
 - TS10BS24: `mayOpenWindow` takes a confirmation that is later than the last one answered also when it was given before the type was `ready`; `ready_at` counts only for a type without `answered.confirmedAt`.
+- TS10BS24 review: the switch to `moved` empties `cleaned_at`. After a move back the placement keeps its times, so a type that had been cleaned once and moved again would never have been cleaned again.
 
 ## TUI05: merge of main 5067f0a71 (29 December 2026)
 

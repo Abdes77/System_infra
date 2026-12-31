@@ -785,6 +785,27 @@ describe('the cleaning', () => {
     expect((await leftOf(db, type)).records).toBe(0);
   }, 60_000);
 
+  it('a type that was cleaned, moved back and moves again is cleaned again', async () => {
+    const { db, type, table, ctx } = await movedBefore(await newTenant(), 3);
+    expect(await cleanMoved(ctx)).toEqual({ more: false });
+    expect((await kept(db, type)).cleaned_at).not.toBeNull();
+    // The way back leaves the times of the placement as they are; its records are shared ones again.
+    await forceState(db, type, 'created');
+    await seed(db, type, named(type, 2, 'name'));
+    const { db: own, type: same, actor, budget } = ctx;
+    await moveWhole({ db: own, type: same, actor, budget });
+    expect((await kept(db, type)).cleaned_at).toBeNull();
+    const { moved_at } = await placementOf(db, type);
+    expect(Date.parse(moved_at as string)).toBeGreaterThan(LATER.getTime());
+    expect((await leftOf(db, type)).records).toBe(2);
+
+    const after = new Date(Date.parse(moved_at as string) + 8 * DAY);
+    expect(await cleanMoved({ ...ctx, now: () => after })).toEqual({ more: false });
+    expect(await leftOf(db, type)).toEqual(NOTHING);
+    expect(await rawRows(db, type, table)).toHaveLength(2);
+    expect((await kept(db, type)).cleaned_at).not.toBeNull();
+  }, 120_000);
+
   it('a batch of the index entries is found by its keys, however many are left', async () => {
     const db = await newTenant();
     const { ctx } = await movedBefore(db, 2_100);
