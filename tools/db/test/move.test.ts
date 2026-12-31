@@ -449,10 +449,10 @@ describe('the command line', () => {
     const tenantId = await tenantIn();
     const seen = () =>
       multi.platform.psql(
-        `select accepts_new from platform.databases where id = 'main'
+        `select accepts_new::text from platform.databases where id = 'main'
          union all select id::text from platform.tenant_moves where tenant_id = '${tenantId}'`,
       );
-    expect(seen()).toBe('t');
+    expect(seen()).toBe('true');
     const window = ['--window', iso(3 * DAY), '--reason', 'a test'];
     const made = await inProcess(['schedule', '--tenant', tenantId, '--to', 'b', ...window]);
     expect(made.code).toBe(1);
@@ -461,7 +461,7 @@ describe('the command line', () => {
     const drained = await inProcess(['drain', '--from', 'main', '--to', 'b', ...start]);
     expect(drained.code).toBe(1);
     expect(drained.text).toMatch(/^[^\n]*cross_region: [^\n]+; nothing was changed\n$/);
-    expect(seen()).toBe('t');
+    expect(seen()).toBe('true');
 
     // Planted as if it had been scheduled before the rule.
     const id = await addMove(multi.env, tenantId);
@@ -470,7 +470,7 @@ describe('the command line', () => {
     expect(code).toBe(1);
     expect(text).toContain('cross_region');
     expect(await move(id)).toMatchObject({ state: 'failed', error: 'cross_region' });
-    expect(await hostedAt(multi.env, tenantId)).toEqual(['active', null]);
+    expect(await hostedAt(multi.env, tenantId)).toEqual([null, null]);
   });
 
   it('but a tenant that cannot save is helped without them', async () => {

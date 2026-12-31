@@ -77,26 +77,31 @@ const turn = (
   );
 
 /** A move in a state, with the hosting rows it has there and one row that no round has copied. */
-async function planted(state: MoveState): Promise<{ moveId: string; tenantId: string; role: string }> {
+async function planted(
+  state: MoveState,
+): Promise<{ moveId: string; tenantId: string; role: string }> {
   const { moveId, tenantId } = await plantReady(multi.env, state);
   const role = await clientWrite(multi.env, tenantId);
   const shut = state !== 'copying' && state !== 'ready';
   if (!shut) return { moveId, tenantId, role };
-  if (state !== 'switched') {
+  if (state === 'read_only' || state === 'verifying') {
     await setHosted(multi.env, tenantId, 'read_only');
     return { moveId, tenantId, role };
   }
-  // Switched, and ended before the source was told: the row is on both sides by now.
+  // Everything was compared before `switching`: the row is on both sides by now.
   await addRows(
     { databaseId: 'b', lanes: [{ query: (text, params) => onB(text, params) }] },
     'tenant.user_roles',
     [{ ...newRow('tenant.user_roles', tenantId), role_id: role }],
   );
+  if (state === 'switching') {
+    await setHosted(multi.env, tenantId, 'read_only');
+    return { moveId, tenantId, role };
+  }
+  // Switched, and ended before the source was told.
   await setHosted(multi.env, tenantId, 'read_only', 'active');
   await setMove(multi.env, moveId, `cleanup_after = now() + interval '1 day'`);
-  multi.platform.psql(
-    `update platform.tenants set database_id = 'b' where id = '${tenantId}'`,
-  );
+  multi.platform.psql(`update platform.tenants set database_id = 'b' where id = '${tenantId}'`);
   return { moveId, tenantId, role };
 }
 /** Kept for the file: `addRows` sends a transaction, which must stay on one connection. */
@@ -163,41 +168,44 @@ describe('a database that is away when a run finds the move', () => {
     'source moved',
     'mark sourceMoved',
     'mark queueRebuilt',
-  ])('the platform, before "%s": the same run opens another connection and ends the move', async (point) => {
-    const { moveId, tenantId, role } = await planted('ready');
-    const env: Env = { ...multi.env };
-    let cut = false;
-    let pauses = 0;
-    const run = await turn(
-      moveId,
-      tenantId,
-      {
-        env,
-        async sleep() {
-          pauses += 1;
-          if (pauses === 2) env[PLATFORM] = multi.env[PLATFORM];
+  ])(
+    'the platform, before "%s": the same run opens another connection and ends the move',
+    async (point) => {
+      const { moveId, tenantId, role } = await planted('ready');
+      const env: Env = { ...multi.env };
+      let cut = false;
+      let pauses = 0;
+      const run = await turn(
+        moveId,
+        tenantId,
+        {
+          env,
+          async sleep() {
+            pauses += 1;
+            if (pauses === 2) env[PLATFORM] = multi.env[PLATFORM];
+          },
         },
-      },
-      {
-        async at(now) {
-          if (cut || now !== point) return;
-          cut = true;
-          env[PLATFORM] = NOWHERE;
-          multi.platform.psql(
-            `select pg_terminate_backend(pid, 5000) from pg_stat_activity
+        {
+          async at(now) {
+            if (cut || now !== point) return;
+            cut = true;
+            env[PLATFORM] = NOWHERE;
+            multi.platform.psql(
+              `select pg_terminate_backend(pid, 5000) from pg_stat_activity
               where datname = current_database() and usename = 'erp_migrator'`,
-          );
+            );
+          },
         },
-      },
-    );
-    expect(cut).toBe(true);
-    expect(pauses).toBeGreaterThanOrEqual(2);
-    // One that had to give the window up opens it again at the next turn.
-    const last = run.state === 'ready' ? await turn(moveId, tenantId) : run;
-    expect(last).toMatchObject({ state: 'switched', error: null });
-    expect(await hostedAt(multi.env, tenantId)).toEqual(over);
-    expect(await clientRoles(multi.env, tenantId)).toEqual([role]);
-  });
+      );
+      expect(cut).toBe(true);
+      expect(pauses).toBeGreaterThanOrEqual(2);
+      // One that had to give the window up opens it again at the next turn.
+      const last = run.state === 'ready' ? await turn(moveId, tenantId) : run;
+      expect(last).toMatchObject({ state: 'switched', error: null });
+      expect(await hostedAt(multi.env, tenantId)).toEqual(over);
+      expect(await clientRoles(multi.env, tenantId)).toEqual([role]);
+    },
+  );
 });
 
 describe('a switch to the standby while a tenant is in its window', () => {
@@ -209,59 +217,62 @@ describe('a switch to the standby while a tenant is in its window', () => {
   it.each([
     ['above', 1_000_000_000n],
     ['below', -1n],
-  ])('the saved place is %s the numbers of this server: the move ends, and so does feed:reset', async (where, by) => {
-    const { moveId, tenantId, role } = await planted('ready');
-    // Copied before, and gone from the source since: no round can tell from numbers of another server.
-    await addRows(
-      { databaseId: 'b', lanes: [{ query: (text, params) => onB(text, params) }] },
-      'tenant.user_roles',
-      [newRow('tenant.user_roles', tenantId)],
-    );
-    const { cursor } = await moveOf(multi.env, moveId);
-    const copy = cursor.copy as { from: string };
-    const from = where === 'below' ? 3n : BigInt(copy.from) + by;
-    const saved = JSON.stringify({ copy: { ...copy, from: String(from) } });
-    await setMove(multi.env, moveId, `state = 'read_only', cursor = '${saved}'`);
-    await setHosted(multi.env, tenantId, 'read_only');
+  ])(
+    'the saved place is %s the numbers of this server: the move ends, and so does feed:reset',
+    async (where, by) => {
+      const { moveId, tenantId, role } = await planted('ready');
+      // Copied before, and gone from the source since: no round can tell from numbers of another server.
+      await addRows(
+        { databaseId: 'b', lanes: [{ query: (text, params) => onB(text, params) }] },
+        'tenant.user_roles',
+        [newRow('tenant.user_roles', tenantId)],
+      );
+      const { cursor } = await moveOf(multi.env, moveId);
+      const copy = cursor.copy as { from: string };
+      const from = where === 'below' ? 3n : BigInt(copy.from) + by;
+      const saved = JSON.stringify({ copy: { ...copy, from: String(from) } });
+      await setMove(multi.env, moveId, `state = 'read_only', cursor = '${saved}'`);
+      await setHosted(multi.env, tenantId, 'read_only');
 
-    // Stage `after` of the switch: this tenant is refused, so the switch stops there.
-    const reset = async () => {
-      const said: string[] = [];
-      const io = { out: (l: string) => said.push(l), err: (l: string) => said.push(l) };
-      return { code: await feedReset(['--', '--all'], io, multi.env), said: said.join('\n') };
-    };
-    const refused = await reset();
-    expect(refused.code).toBe(1);
-    expect(refused.said).toContain(`tenant ${tenantId}: refused: its move ${moveId} is in state`);
-    expect(epochs(tenantId)).toEqual(['', '']);
+      // Stage `after` of the switch: this tenant is refused, so the switch stops there.
+      const reset = async () => {
+        const said: string[] = [];
+        const io = { out: (l: string) => said.push(l), err: (l: string) => said.push(l) };
+        return { code: await feedReset(['--', '--all'], io, multi.env), said: said.join('\n') };
+      };
+      const refused = await reset();
+      expect(refused.code).toBe(1);
+      expect(refused.said).toContain(`tenant ${tenantId}: refused: its move ${moveId} is in state`);
+      expect(epochs(tenantId)).toEqual(['', '']);
 
-    // The operator ends the move.
-    expect(await turn(moveId, tenantId)).toMatchObject({ state: 'switched', error: null });
-    expect(await hostedAt(multi.env, tenantId)).toEqual(['moved', 'active']);
-    expect(epochs(tenantId)[1]).toBe('2');
-    expect(await clientRoles(multi.env, tenantId)).toEqual([role]);
-    const rows = await Promise.all(
-      (['tenant', 'tenant:b'] as const).map((db) =>
-        withConn(
-          'migrator',
-          db,
-          async (c) => {
-            await c.query('begin');
-            await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-            const found = await c.query('select * from tenant.user_roles where tenant_id = $1', [
-              tenantId,
-            ]);
-            await c.query('commit');
-            return found;
-          },
-          multi.env,
+      // The operator ends the move.
+      expect(await turn(moveId, tenantId)).toMatchObject({ state: 'switched', error: null });
+      expect(await hostedAt(multi.env, tenantId)).toEqual(['moved', 'active']);
+      expect(epochs(tenantId)[1]).toBe('2');
+      expect(await clientRoles(multi.env, tenantId)).toEqual([role]);
+      const rows = await Promise.all(
+        (['tenant', 'tenant:b'] as const).map((db) =>
+          withConn(
+            'migrator',
+            db,
+            async (c) => {
+              await c.query('begin');
+              await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+              const found = await c.query('select * from tenant.user_roles where tenant_id = $1', [
+                tenantId,
+              ]);
+              await c.query('commit');
+              return found;
+            },
+            multi.env,
+          ),
         ),
-      ),
-    );
-    expect(rows[1]).toEqual(rows[0]);
-    // And goes on: every epoch is raised, this one again.
-    const done = await reset();
-    expect(done.code, done.said).toBe(0);
-    expect(epochs(tenantId)[1]).toBe('3');
-  });
+      );
+      expect(rows[1]).toEqual(rows[0]);
+      // And goes on: every epoch is raised, this one again.
+      const done = await reset();
+      expect(done.code, done.said).toBe(0);
+      expect(epochs(tenantId)[1]).toBe('3');
+    },
+  );
 });

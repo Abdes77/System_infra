@@ -304,9 +304,16 @@ describe('KDB7: the requests', () => {
 
   it('has no reading when the moving tenant was not worked in', () => {
     const answers = judgeAnswers(others(MIN_REQUESTS), { moving: 'big', window });
-    expect(() => kdb7Reading({ records: FULL, measuredAt, during: 0, answers, waits: waitsOf([], shown), rate: 60 })).toThrow(
-      'no reads or no writes',
-    );
+    expect(() =>
+      kdb7Reading({
+        records: FULL,
+        measuredAt,
+        during: 0,
+        answers,
+        waits: waitsOf([], shown),
+        rate: 60,
+      }),
+    ).toThrow('no reads or no writes');
   });
 });
 

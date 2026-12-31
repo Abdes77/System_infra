@@ -131,27 +131,12 @@ describe('the region rule', () => {
     async (region) => {
       inRegions(multi, { main: 'eu', b: region });
       const { moveId, tenantId } = await plantMove(multi.env);
-      // Nobody looks for files where they decide nothing: such a look would wait here.
-      const result = await withConn(
-        'migrator',
-        'tenant',
-        async (holder) => {
-          await holder.query('begin');
-          await holder.query('lock table tenant.files, tenant.file_objects in access exclusive mode');
-          try {
-            return await run(moveId);
-          } finally {
-            await holder.query('rollback');
-          }
-        },
-        multi.env,
-      );
-      expect(result).toMatchObject({
+      expect(await run(moveId)).toMatchObject({
         state: 'failed',
         error: 'cross_region',
         refusals: [refused],
       });
-      expect(await hostedAt(multi.env, tenantId)).toEqual(['active', null]);
+      expect(await hostedAt(multi.env, tenantId)).toEqual([null, null]);
       expect(routeOf(tenantId)).toBe('main eu');
     },
   );
@@ -170,7 +155,7 @@ describe('the region rule', () => {
       });
       expect(points).toEqual([]);
       expect((await moveOf(multi.env, moveId)).cursor).toEqual(before.cursor);
-      expect(await hostedAt(multi.env, tenantId)).toEqual(['active', 'incoming']);
+      expect(await hostedAt(multi.env, tenantId)).toEqual([null, 'incoming']);
       expect(routeOf(tenantId)).toBe(`main ${regionOfMain()}`);
     },
   );

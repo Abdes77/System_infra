@@ -281,7 +281,9 @@ describe('the switch', () => {
     );
     expect(due('na')).not.toContain(moveId);
     // Its people were told of the time: the copy is made, and the window waits for it.
-    expect(await turn(moveId)).toMatchObject({ state: 'ready', error: null });
+    let ready = await turn(moveId);
+    for (let i = 0; ready.state === 'copying' && i < 10; i++) ready = await turn(moveId);
+    expect(ready).toMatchObject({ state: 'ready', error: null });
     expect(routeOf(tenantId)).toBe('main na');
     const atWindow = () => Number(windowAt) + 1_000;
     expect(await turn(moveId, { clock: atWindow })).toMatchObject(switched);

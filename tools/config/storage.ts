@@ -193,7 +193,8 @@ export async function runStorage(
         log(refused ? `${tenantId}: refused: ${refused.reason}` : (done as string));
       } catch (error) {
         failed += 1;
-        const how = done === undefined ? `${tenantId}: FAILED, rolled back` : `${done}; FAILED after it`;
+        const how =
+          done === undefined ? `${tenantId}: FAILED, rolled back` : `${done}; FAILED after it`;
         log(`${how}: ${reasonOf(error)}`);
       }
     }

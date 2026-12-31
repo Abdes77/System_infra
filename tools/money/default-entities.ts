@@ -201,7 +201,8 @@ export async function runRepair(
     log(refused ? `${tenantId}: refused: ${refused.reason}` : (done as string));
     return refused ? 1 : 0;
   } catch (error) {
-    const how = done === undefined ? `${tenantId}: FAILED, nothing written` : `${done}; FAILED after it`;
+    const how =
+      done === undefined ? `${tenantId}: FAILED, nothing written` : `${done}; FAILED after it`;
     log(`${how}: ${reasonOf(error)}`);
     return 1;
   }

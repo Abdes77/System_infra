@@ -378,10 +378,12 @@ describe('pnpm db:migrate and the window', () => {
   it.each(['main', 'b'] as const)('no window opens while one is at work in %s', async (db) => {
     const { moveId, tenantId } = await plantReady(multi.env);
     const other = platformRunner(multi[db].connect());
+    const release = () => other.query(`select pg_advisory_unlock_all()`);
+    onTestFinished(() => void release());
     await other.query(`select pg_advisory_lock${LOCK}`);
     expect(await turn(moveId)).toMatchObject({ next: 'window', error: 'migration_running' });
     expect(eventsOf('db.move_read_only')).toEqual([]);
-    expect(await hosted(tenantId)).toEqual(['active', 'incoming']);
+    expect(await hosted(tenantId)).toEqual([null, 'incoming']);
     // A window that another run left is given up: nobody knows how long the migration takes.
     const left = await plantReady(multi.env, 'read_only');
     await setHosted(multi.env, left.tenantId, 'read_only');
@@ -389,7 +391,7 @@ describe('pnpm db:migrate and the window', () => {
     expect(await turn(left.moveId)).toMatchObject({ state: 'ready', error: 'migration_running' });
     expect(await hosted(left.tenantId)).toEqual(['active', 'incoming']);
     // Neither has kept a lock in the other database, nor here.
-    await other.query(`select pg_advisory_unlock${LOCK}`);
+    await release();
     for (const side of [multi.main, multi.b]) {
       const free = `select pg_try_advisory_xact_lock${LOCK}`;
       expect(side.psql(free)).toBe('t');

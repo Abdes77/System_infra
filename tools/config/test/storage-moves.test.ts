@@ -35,12 +35,9 @@ afterAll(async () => {
 });
 
 const run = (mode: Mode, tenantId: string | null, lockMs?: number): Promise<number> =>
-  runStorage(
-    { mode, tenantId, target: undefined },
-    (line) => lines.push(line),
-    multi.env,
-    { lockMs },
-  );
+  runStorage({ mode, tenantId, target: undefined }, (line) => lines.push(line), multi.env, {
+    lockMs,
+  });
 const tenant = (): Promise<Tenant> => buildStorage1(convertFixture('open-draft'));
 const storageOf = async (t: Tenant) => (await storedOf(t)).state?.storage;
 
@@ -74,11 +71,11 @@ describe('tools/config/storage.ts and a move', () => {
   it('goes on with the others, and exits 1', async () => {
     const [moving, other] = [await tenant(), await tenant()];
     await addMove(multi.env, moving.tenantId, 'read_only');
-    // The other cases left tenants in these databases that are no concern of this one.
     expect(await run('to-rows', null)).toBe(1);
-    expect(lines.filter((line) => line.includes(': refused: '))).toEqual([
-      expect.stringContaining(moving.tenantId),
-    ]);
+    // The cases before left tenants in these databases, which are no concern of this one.
+    const said = (t: Tenant) => lines.filter((line) => line.startsWith(t.tenantId));
+    expect(said(moving)).toEqual([expect.stringContaining(': refused: its move ')]);
+    expect(said(other)).toEqual([expect.stringContaining(': moved to storage 2')]);
     expect([await storageOf(moving), await storageOf(other)]).toEqual([1, 2]);
   });
 

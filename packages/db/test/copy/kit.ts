@@ -371,9 +371,7 @@ export async function plantReady(
   const planted = await plantMove(env, state, back);
   if (back) await setHosted(env, planted.tenantId, 'incoming');
   else await setHosted(env, planted.tenantId, undefined, 'incoming');
-  const from = String(
-    await withConn('migrator', back ? 'tenant:b' : 'tenant', readHorizon, env),
-  );
+  const from = String(await withConn('migrator', back ? 'tenant:b' : 'tenant', readHorizon, env));
   const copy = { from, fromAt: Date.now(), epoch: 1, copied: true, caughtUp: true };
   await setMove(
     env,
