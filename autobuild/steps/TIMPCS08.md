@@ -3,6 +3,19 @@
 > **You did not see this work.** docs/REQUIREMENTS.md section 12 asks for a review by an agent that did not. If you built or reviewed an earlier step of this
 > track, stop with `STATUS: BLOCKED`. The track does not merge without this step.
 
+> **The required review on Fable is done** (31 December 2026, on S07b's head with its review's repairs, by reading only): `autobuild/reports/TIMPC.fable-review.md`, high 0, medium 0, low 3. You repair what it found and prove what reading cannot. Where this brief says "examine", its answer stands unless your trial contradicts it; do not go through the points a second time.
+
+**Your work, in this order:**
+
+1. Finding 1 (a done undo that does not say what it kept): repair it, a done undo without `counts.undo.kept` stands (D37). The expectation in `setup-revert.test.ts` that holds the opposite changes with it, with the reason in the report.
+2. Finding 3 (source info joined before any cut): cap and tidy options per column where the info is read and compute the label keys once. A timing test at the limits (500 wishes, 1 MiB, 10,000 items, many choice fields on one column) shows it before and after; a request stays under about 2 s. What the cap leaves out is told as `more` tells it.
+3. Finding 2 (records of another project, by hand or by API): it follows the design (P12, D37) and deletes nothing. No change; a line in docs/ARCHITECTURE.md where the set-up's way back is described, as a known limit.
+4. The conditions without a test: a removed or not clean logo file; `ops` in a preview as other roles; each `intake.setup.*` call in a support session. Each test fails once its condition is taken out.
+5. What the review did not examine: `intake-setup/match.ts` from about line 420, the restore of the new table, `__proto__` as a key in source info. Read them, try them, repair what is wrong.
+6. Point 9's trials for the seven named conditions, and K1 and K2.
+7. `builder.rollback` takes an optional `expectedVersion` since main 59e8382ee7 (merged here before this step): a colleague's publish between our answer and the call is then refused with `CONFLICT` `stale_base` instead of being undone unseen. Our way back sends it: `undo` in the answer of `intake.setup.get` (contract/intake/setup.ts, `undoOf` in setup-settle.ts) also gives the published version it was computed on whenever `next` is `rollback`, else null; the doc line on what a client does says to send it; `takeBack` in the tests sends it and looks again after a `stale_base`. A test: a colleague publishes in between, their change stays.
+8. The clashes the review names go under `For the chain session:` as they are.
+
 ## Outcome
 
 Someone who knows only the requirements has tried to break the rights and the isolation of the set-up; every finding is repaired with a test that fails without the
@@ -74,7 +87,7 @@ repair; K1 and K2 are whole.
 
 - Every finding is repaired with a test, or explained; a finding outside the track stands under `For the chain session:`
 - `node autobuild/steps/timpc-checks.mjs cases 53 54 55 56 57 58` exits 0
-- `pnpm test packages/server/test/intake packages/server/test/intake-setup packages/server/test/isolation/intake.test.ts` passes
+- `pnpm test packages/server/test/intake/` and `pnpm test packages/server/test/intake-setup packages/server/test/isolation/intake.test.ts` pass, one after the other, tenants pruned before (together they come near the gate's 900 s)
 - `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` exit 0, one after the other, run to their end, tenants pruned before each
 - `node autobuild/steps/timpc-checks.mjs static` exits 0, run once, last; the report says `Verify: github`
 - The report has `Examined:` (the thirteen points), `Trials:`, `Findings:`, `For the chain session:`

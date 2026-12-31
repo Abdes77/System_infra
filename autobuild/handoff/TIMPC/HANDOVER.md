@@ -1,15 +1,14 @@
-# TIMPC: where it stands (30 December 2026, 20:45 UTC, resting until Tuesday 5 January 21:03 UTC)
+# TIMPC: where it stands (31 December 2026, 20:00 UTC, chain F)
 
-- 8 of 12 steps are closed (S01 to S06a with S04a), each with a green whole run; that of S06a (4,573 s, no re-run) also covers the merge of main 4695771d6c.
-- Nothing is half built. TIMPCS07 was printed by the gate but NOT started. Open: S07, S07a, S08, S09, then the closing.
-- First, between the steps: merge main (at least 9a262aa7a4, with the repaired `ab.mjs`; the chain session names the newest id); then `python3 -I autobuild/handoff/TIMPC/brief07a.py` once from the root
-  (the reason `records_kept` and the form of the run rows for S07a's brief); then static, the focused tests, K1, commit, takeover.
-- The check-in trigger was switched off by the chain session (its word, not checked here): switch it on again when the work goes on.
-- `s08-notes.md` holds the points for S08; put them into its brief before S08 starts. Among them the guard ruled on 30 December: a new option whose label is only an id of the source is shown as open, not as a name.
-- Agreed with TIMPS: its S10b (`003d051cbb` on claude/final-build-timps) writes `counts.objects` for every table and `batch_import_id` null for each ended load whose rows are settled. By its own message; S08 compares it with our `isStanding`.
+- Built on `claude/final-build-timpc-f`, draft pull request 338, which takes the place of 290. Never merged by us; chain F's chain session merges.
+- 11 of 13 steps are closed (S01 to S07b). Open: S08 (repairs and proofs after the independent review), S09 (acceptance, documents), then the closing (`autobuild/CHAIN.md`, step 6).
+- S07b's whole run was local (6,840 s, exit 0). `apps/client/test/shared-sign-in.test.tsx` was red once in it and green when repeated; it is not of this track and was reported to the chain session.
+- The required review on Fable is done: `autobuild/reports/TIMPC.fable-review.md` (high 0, medium 0, low 3). No second one is owed.
+- After S07b main ebb138158a is merged (with `expectedVersion` of `builder.rollback`); static, focused tests and K1 follow with S08.
+- No hourly check-in exists: the permission control refused it, and it was not set another way.
+- Clashes with TIMPS, TIMPS2, TIMPSC and TIMPVW stand in the review; a merge by hand of `savePlan` is expected with TIMPSC.
+- Go on with: `pg_ctlcluster 16 main start`, `pnpm install --frozen-lockfile`, `pnpm db:migrate`, `node autobuild/ab.mjs takeover`, `node autobuild/ab.mjs start`; then the printed agent with the printed prompt.
 - For the closing report (S06a): options added to existing fields and the look stay out of `made` when the round was proposed again before settling; kept records refuse with `records_kept`, and asking whether they still exist is a later point.
-- Go on with: `pg_ctlcluster 16 main start`, `pnpm install --frozen-lockfile`, `pnpm db:migrate`, `node autobuild/ab.mjs takeover --lean`,
-  `node autobuild/ab.mjs watchdog trig_01GMj2dGKbaWUKkcwg8hSepx`, `node autobuild/ab.mjs start`; then the printed agent with the printed prompt.
 - The four scripts here are the session's helpers (copy them to the scratchpad, whose path they name): `gate.sh` runs the gate and gives GitHub's machines
   back when the lane waits; `first.sh <id> <built commit>` prunes test tenants and runs the whole verify locally beside GitHub's; `cancel.sh` cancels
   runs of our own branch only; `lane.sh wait` tells whether the lane waits.

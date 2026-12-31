@@ -1435,7 +1435,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "REQUIREMENTS section 12 and COORDINATION section 13 ask for this one independent review on Fable at high; chain F's rule of 31 December 2026 gives it to this track before the merge. No other step runs on Fable.",
+      "why": "REQUIREMENTS section 12 and COORDINATION section 13 ask for one independent review on Fable: done by reading on 31 December 2026 (reports/TIMPC.fable-review.md). This step repairs and proves its findings, on opus at high.",
       "depends_on": [
         "TIMPCS07b"
       ],
@@ -1467,7 +1467,11 @@
         },
         "node autobuild/steps/timpc-checks.mjs cases 53 54 55 56 57 58",
         {
-          "cmd": "pnpm test packages/server/test/intake packages/server/test/intake-setup packages/server/test/isolation/intake.test.ts",
+          "cmd": "pnpm test packages/server/test/intake/",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake-setup packages/server/test/isolation/intake.test.ts",
           "timeout_s": 900
         },
         {

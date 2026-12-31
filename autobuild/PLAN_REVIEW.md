@@ -30,9 +30,8 @@ Board order 1031 (scope all): GitHub's run, every job green on the pushed head o
 
 - The branch is `claude/final-build-timpc-f`. Main ac70546eec was merged between S06a and S07.
 - **TIMPCS07b is new**: the guard for new options whose label is only an id of the source, which stood in the notes for S08. S08 is the independent review and does not build what it reviews.
-- **TIMPCS08 runs on Fable at high**, the one required review before the merge; duty 7 above is replaced for this step only. The row in `FABLE_OWED.md` and its check `owed` fall away, since nothing is owed then.
-  When the account's Fable usage is 70 % of the week or more, the step runs on Opus at high and the row and the check come back.
-  Until S08 is next, `plan.json` names `opus` for it and `models` stays without Fable, so that no retry of a build step climbs to it. **Before S08 starts**: add `fable` to `models`, set the model of S08 to `fable`, `node autobuild/ab.mjs replan`; take `fable` out of `models` and set S08 back only after S08 is closed.
+- **The one required review on Fable** was made by a reading agent beside the whole verify of S07b (the chain session's word of 17:42 UTC): `autobuild/reports/TIMPC.fable-review.md`, no high, no medium, three low. S08 repairs and proves on Opus; its own review is on Opus. Nothing is owed, so the check `owed` fell away.
+- S08's test command is two commands, for together they took 797 s of 900 s; no test left out, no limit raised.
 - S08 also got the notes of the hand-over: what a profile leaves out (TIMPVW) and how a load ends (TIMPS).
 
 ## Findings
