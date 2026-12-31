@@ -10,6 +10,7 @@ import { closeConnections } from '@erp/db/testing';
 import type { IntakePlan } from '@erp/intake';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { templatesDir } from '../../../../tools/seed/templates.mjs';
+import { toRows } from '../../../config/src/server/convert.ts';
 import { setTemplateSetup } from '../../src/intake/template-setup.ts';
 import {
   fills,
@@ -531,13 +532,13 @@ async function edits(place: Here, ops: readonly unknown[], who: Person = place.p
   return { baseVersion: draft.baseVersion, expectedRev: rev };
 }
 /** They add a stage of their own to the very field the set-up adds its stages to. */
-async function theirStage(place: Here): Promise<DraftOp> {
+async function theirStage(place: Here, label = 'Theirs'): Promise<DraftOp> {
   const stage = (await liveOf(place)).find(({ id }) => id === STAGE) as LiveObject<'field'>;
-  const options = [...(stage.body.options ?? []), { id: 'theirs', label: { en: 'Theirs' } }];
+  const options = [...(stage.body.options ?? []), { id: 'theirs', label: { en: label } }];
   return { op: 'update', id: STAGE, body: { ...stage.body, options } as FieldBody } as DraftOp;
 }
-const publishTheirs = async (place: Here) => {
-  const input = await edits(place, [await theirStage(place)]);
+const publishTheirs = async (place: Here, label?: string) => {
+  const input = await edits(place, [await theirStage(place, label)]);
   await validCall(place, place.people.colleague, 'builder.publish', input);
 };
 const stagesIn = async (place: Here) =>
@@ -599,6 +600,73 @@ describe('a colleague in the builder', () => {
     },
     TEST_MS,
   );
+
+  it(
+    'colleague: publishes a stage the set-up was to make: it is proposed anew, and theirs is used',
+    async () => {
+      const place = await crmPlace();
+      const { owner } = place.people;
+      const projectId = await projectWith(place, owner, OLD_SYSTEM);
+      const { send, trace } = wireOf(place, owner, {
+        before: { 'builder.draftApply': () => publishTheirs(place, 'Quote sent') },
+      });
+      const { needs, plan } = settledPlan(await setUp(send, projectId, ASKS));
+      expect(trace).toEqual([
+        ...CALLS.slice(0, 6),
+        'builder.draftApply 409',
+        'intake.plan.get',
+        'intake.setup.get',
+        // It has problems now, which only a new proposal ends.
+        'intake.setup.ops',
+        'intake.setup.propose',
+        ...CALLS.slice(5),
+      ]);
+      expect(needs).toEqual({ types: 0, fields: 0, options: 0 });
+      expect((await stagesIn(place)).filter((label) => label === 'Quote sent')).toHaveLength(1);
+      expect(JSON.stringify(plan)).toContain('"103":{"optionId":"theirs"}');
+    },
+    TEST_MS,
+  );
+
+  // A workspace keeps its versions in one of two forms.
+  for (const form of ['documents', 'rows'] as const) {
+    it(
+      `colleague: rolls the version back before it is settled: all is made anew with other ids (versions stored as ${form})`,
+      async () => {
+        const place = await crmPlace();
+        if (form === 'rows') await toRows(place.db);
+        const { owner, colleague } = place.people;
+        const { version: toVersion } = await publishedIn(place);
+        const projectId = await projectWith(place, owner, OLD_SYSTEM);
+        let taken: Published | undefined;
+        const { send, trace } = wireOf(place, owner, {
+          before: {
+            'intake.setup.settle': async () => {
+              taken = await publishedIn(place);
+              await validCall(place, colleague, 'builder.rollback', { toVersion });
+            },
+          },
+        });
+        await setUp(send, projectId, ASKS);
+        expect(trace).toEqual([
+          ...CALLS.slice(0, 8),
+          'intake.setup.settle 409',
+          'intake.plan.get',
+          'intake.setup.get',
+          'intake.setup.ops',
+          'intake.setup.propose',
+          ...CALLS.slice(5),
+        ]);
+        const uncut = await whole();
+        expect(await endOf(place, projectId)).toEqual(uncut.end);
+        const now = await publishedIn(place);
+        for (const key of ['x_product', 'x_property', 'x_job']) {
+          expect(typeOf(now, key).id).not.toBe(typeOf(taken as Published, key).id);
+        }
+      },
+      TEST_MS,
+    );
+  }
 
   it(
     'colleague: has a draft open: the client stops and says so, and ends the same once it is gone',

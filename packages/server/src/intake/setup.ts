@@ -106,14 +106,14 @@ type SetupRow = {
   /** What the last settled round left, whatever `state` says; null when none was settled. */
   round: Round | null;
 };
-/** With the moment it was last written. */
-type StoredSetup = SetupRow & { updatedAt: Date };
+/** With the moments it was begun and last written. */
+type StoredSetup = SetupRow & { createdAt: Date; updatedAt: Date };
 
 const readSetup = async (db: TenantDb, projectId: string): Promise<StoredSetup | null> => {
   const [row] = await db.read((tx) =>
     tx.query<StoredSetup>(
       `select revision::text as revision, state, wishes, items, chosen, counts,
-              plan_version as "planVersion", updated_at as "updatedAt",
+              plan_version as "planVersion", created_at as "createdAt", updated_at as "updatedAt",
               case when plan_before is not null then jsonb_build_object('made', made,
                 'baseVersion', base_version, 'publishedVersion', published_version) end as round
          from tenant.intake_setup where tenant_id = $1::uuid and project_id = $2::uuid`,
@@ -305,16 +305,54 @@ function withFreshIds(
 }
 
 /**
- * The set-up without the ids of what the settled round made and is not published any more: publishing
- * refuses an id that an older version held (D15). With `isReverted` every item gets new ids, for the
- * round is over. What the person chose stays, but for the use of a thing that is gone.
+ * The ids of objects the items were to make that a version since the set-up began held, and that are not
+ * published any more. Somebody took that version back before the set-up was settled: no round tells of it.
  */
-function withoutTakenBack(was: SetupRow, whole: LiveObject[], isReverted = false): SetupRow {
+async function publishedOnce(
+  db: TenantDb,
+  { items, createdAt }: StoredSetup,
+  whole: readonly LiveObject[],
+): Promise<string[]> {
+  const live = new Set(whole.map(({ id }) => id));
+  const ids = items.flatMap(({ choice, objectId }) =>
+    choice === 'create' && ID_PATTERN.test(objectId) && !live.has(objectId) ? [objectId] : [],
+  );
+  if (ids.length === 0) return [];
+  // Both forms a version is stored in: as one document, and as rows.
+  const held = await db.read((tx) =>
+    tx.query<{ id: string }>(
+      `select o ->> 'id' as id
+         from tenant.config_versions v
+        cross join lateral jsonb_array_elements(
+          case when jsonb_typeof(v.doc -> 'objects') = 'array' then v.doc -> 'objects'
+               else '[]'::jsonb end) as o
+        where v.tenant_id = $1::uuid and v.created_at >= $3::timestamptz
+          and o ->> 'id' = any($2::text[])
+       union
+       select object_id::text as id from tenant.config_object_revs
+        where tenant_id = $1::uuid and object_id = any($2::text[]::uuid[])`,
+      [tx.tenantId, ids, createdAt],
+    ),
+  );
+  return held.map(({ id }) => id);
+}
+
+/**
+ * The set-up without the ids of what the settled round made and is not published any more, nor those of
+ * `once`: publishing refuses an id that an older version held (D15). With `isReverted` every item gets new
+ * ids, for the round is over. What the person chose stays, but for the use of a thing that is gone.
+ */
+function withoutTakenBack(
+  was: SetupRow,
+  whole: LiveObject[],
+  { once = [], isReverted = false }: { once?: readonly string[]; isReverted?: boolean },
+): SetupRow {
   const live = idsOf(whole);
   const made = was.round?.made ?? [];
   const gone = new Set(
     made
       .flatMap(({ objectId, options = [] }) => [objectId, ...options])
+      .concat(once)
       .filter((id) => id !== undefined && !live.has(id)),
   );
   if (!isReverted && gone.size === 0) return was;
@@ -452,7 +490,8 @@ export async function proposeForPlan(t: TenantContext, projectId: string, planVe
     const info = await readInfo(t.db, project.id);
     const { whole, hints, at } = await publishedOf(t);
     const seen = seenOf(t, whole);
-    const start = was && withoutTakenBack(was, whole);
+    const once = was ? await publishedOnce(t.db, was, whole) : [];
+    const start = was && withoutTakenBack(was, whole, { once });
     const made = await proposalOf(t, { plan, was: start, info, seen, hints });
     try {
       const as = { action: 'setup.propose' } as const;
@@ -964,7 +1003,7 @@ async function currentSetup(
   t: TenantContext,
   projectId: string,
   expectedRevision: string,
-): Promise<SetupRow> {
+): Promise<StoredSetup> {
   const { id, planVersion } = await ownProject(t.db, t.user.id, projectId);
   const row = await readSetup(t.db, id);
   if (row?.revision !== expectedRevision || row.planVersion !== planVersion) {
@@ -996,6 +1035,13 @@ export async function opsOf(t: TenantContext, projectId: string, expectedRevisio
     }
     if (problems.length > 0) return { state: 'not_ready' as const, problems };
     if (batches.length === 0) return { state: 'nothing' as const };
+    // Publishing would refuse these record types; a new proposal gives them new ids.
+    const once = new Set(await publishedOnce(t.db, row, whole));
+    const taken = row.items.filter(({ kind, objectId }) => kind === 'type' && once.has(objectId));
+    if (taken.length > 0) {
+      const again = taken.map(({ key }) => ({ key, code: 'id_taken' as const }));
+      return { state: 'not_ready' as const, problems: again };
+    }
 
     const draft = await getDraft(t.db);
     if (at === null || draft?.baseVersion !== at.version) continue;
@@ -1191,7 +1237,7 @@ async function revert(
 
   const plan = planThatHolds(t, await planBefore(t.db, project.id), ready);
   const info = await readInfo(t.db, project.id);
-  const start = withoutTakenBack(was, whole, true);
+  const start = withoutTakenBack(was, whole, { isReverted: true });
   const made = await proposalOf(t, { plan, was: start, info, seen: seenOf(t, whole), hints });
   const revision = newId();
   return savePlan(t.db, t.actor, {

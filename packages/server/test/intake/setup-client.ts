@@ -130,7 +130,12 @@ async function goOn(ask: Ask, asks: Asks): Promise<End> {
       const save = { expectedRevision: view.revision, choices: [], look: asks.look() };
       view = await ask<View>('intake.setup.save', save);
     }
-    const stopped = await publish(ask, view.revision);
+    let stopped = await publish(ask, view.revision);
+    if (stopped?.state === 'not_ready') {
+      // The workspace is another one than when this was proposed: once more on what there is now.
+      view = await ask<View>('intake.setup.propose', { planVersion });
+      stopped = await publish(ask, view.revision);
+    }
     if (stopped) return stopped;
     await ask('intake.setup.settle', { expectedRevision: view.revision });
   }

@@ -17218,6 +17218,8 @@ The corrections of the payment events after their required review (R14c), decide
 - TIMPCS07: the client of the walk (`packages/server/test/intake/setup-client.ts`) is cut off after every call, reads too, and the answer of every call that changes something is lost once, not of `publish` and `settle` alone: a way takes about a second, and `plan.save`, `propose`, `save` and `draftApply` are sent twice in practice as well.
 - TIMPCS07: the plan of the walk names its new record types and fields as the import's own proposals do, by a key made of the table or column (`x_products`, `x_pipeline_id`), not by the one the set-up publishes from the label (`x_product`, `x_pipeline`). `intake.plan.save` refuses a new thing whose key is published already (`duplicate_target`), so only such a plan can be saved again, word for word, in a second round.
 - TIMPCS07: the rows of the walk hold a stage and a pipeline by its id, and the names and outcomes come from the source info alone, as from a platform; the label two stages share is an open one, and each pipeline has a won and a lost stage of its own.
+- TIMPCS07 review: `setup.ops` answers `not_ready` with `id_taken` for a new record type that was published and taken back (a rollback, or removed in the builder) before the set-up was settled, and `propose` gives such an item new ids. Before, `ops` was `ready` and `builder.publish` refused the id each time (`exceeds_own_rights`, D15), with no way out but a new project, for fresh ids were given after a settled round alone.
+- TIMPCS07 review: the client of the walk proposes once more at `not_ready`, as the contract says, and stops only when that does not help.
 
 ## Final build, track T15D
 

@@ -226,7 +226,8 @@ export const setup = {
    * The other states, the first that holds:
    * - `not_allowed`: the features or grants in `missing` are lacking, or the call is a preview. Nothing in
    *   it tells of the draft.
-   * - `not_ready`: items have problems; propose again or choose otherwise.
+   * - `not_ready`: items have problems; propose again or choose otherwise. `id_taken` also when a new
+   *   record type was published and taken back before the set-up was settled: propose again.
    * - `nothing`: all of it is published, mapped or left out.
    * - `draft_open`: the workspace's one draft is open; it is never touched here. `own`: it is this person's
    *   and holds nothing but a first part of these operations, as after a cut; it can be discarded with
