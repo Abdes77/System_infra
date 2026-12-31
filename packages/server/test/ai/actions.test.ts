@@ -2203,18 +2203,19 @@ describe('the start of a workflow', () => {
         read: [],
       });
     }
-    // A row forged by SQL, one for each refusal of the start.
-    for (const [workflowId, code] of [
-      [W.deal, 'forbidden'],
-      [W.off, 'not_found'],
-    ] as const) {
+    // A row forged by SQL: the start refuses another role's as one that is not there.
+    for (const workflowId of [W.deal, W.off]) {
       const p = await proposed(sales, startOf(W.open));
       await setProposal(p.id, `workflow_id = '${workflowId}'`);
       expect(refusedOf(await confirm(p.id, flowApp, ws.members.sales))).toEqual({
         status: 403,
         code: 'FORBIDDEN',
       });
-      expect(await rowOf(p.id)).toEqual({ state: 'failed', result: { code }, decided: true });
+      expect(await rowOf(p.id)).toEqual({
+        state: 'failed',
+        result: { code: 'not_found' },
+        decided: true,
+      });
       expect(await runsOf(p.commandId)).toEqual([]);
     }
     expect(await written()).toEqual(before);

@@ -9,8 +9,10 @@ import {
   after,
   button,
   click,
+  endCase,
   gate,
   i18n,
+  loadStaff,
   refusal,
   renderStaff,
   settle,
@@ -23,8 +25,11 @@ vi.mock('@orpc/client', async () => (await import('./care-support')).orpcMock);
 
 let page: Awaited<ReturnType<typeof renderStaff>> | null = null;
 
+// Loading the console takes seconds on a cold start; they are not the first case's.
+await loadStaff('/tenants/t1?tab=health');
+
 afterEach(async () => {
-  await page?.unmount();
+  await endCase();
   page = null;
 });
 
