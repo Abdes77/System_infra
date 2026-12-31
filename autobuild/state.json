@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016RdqYkwkw53gF2W8oRymQQ",
   "lean": true,
-  "current": {
-    "id": "TS10BS26",
-    "phase": "review",
-    "attempt": 1,
-    "base": "19d657ef74c9f1ec15c8486b8043ae9efc518bc7",
-    "issued": false,
-    "issued_at": "2026-12-31T21:08:20Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS10BS01": {
       "status": "done",
@@ -209,8 +200,12 @@
       "review": "applied"
     },
     "TS10BS26": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T23:27:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS10BS27": {
       "status": "todo",
@@ -415,5 +410,6 @@
   ],
   "watchdog": "trig_01CyTyPbn53QEmLYF3GHHDVP",
   "runner_started_at": "2026-12-23T00:09:32Z",
-  "taken_over_at": "2026-12-31T13:18:38Z"
+  "taken_over_at": "2026-12-31T13:18:38Z",
+  "reason": "merge main (merge 9) and add TS10BS28e"
 }

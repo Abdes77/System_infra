@@ -180,7 +180,8 @@ describe('records.counts', () => {
 
   it('a changed count is written in the same run; a type whose last record was deleted loses its row', async () => {
     await put(a, SAMPLE.id, 1);
-    const { records } = await recordTablesOf(a);
+    // The table of the type that is deleted: under `pnpm test:moved` the sample type has another one.
+    const { records } = await recordTablesOf(a, OTHER.id);
     await asMigrator(a.tenantId, `update ${records} set deleted_at = now() where type_id = $1`, [
       OTHER.id,
     ]);

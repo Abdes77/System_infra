@@ -118,7 +118,14 @@ import type { TenantIds } from '../isolation-inputs/types.ts';
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
 import { seedRecording } from '../voice/recordings-support.ts';
 import { OWN_TABLES } from './own-tables.ts';
-import { catalogPlatformTables, catalogTables, type Fingerprint, whole } from './whole.ts';
+import {
+  catalogPlatformTables,
+  catalogTables,
+  type Fingerprint,
+  LEDGER,
+  LEDGER_SQL,
+  whole,
+} from './whole.ts';
 
 export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
 export const APP_HOST = `app.${APP_DOMAIN}`;
@@ -2755,6 +2762,8 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
           .join('\nunion all\n'),
       );
       for (const row of rows) out[`tenant.${tables[Number(row.i)]}`] = `${row.n}:${row.h}`;
+      const [ledger] = await queryPrepared<{ n: number; last: string }>(c, LEDGER_SQL);
+      out[LEDGER] = ledger ? `${ledger.n}:${ledger.last}` : '';
     } finally {
       await c.query('commit');
     }

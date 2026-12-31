@@ -16,6 +16,14 @@ const mark = (entries: Fingerprint): Fingerprint => {
   return entries;
 };
 
+/**
+ * The entry that says which migrations the tenant database had. Test runs of two checkouts share the
+ * local databases: a run that starts with migrations of its own adds columns and tables under one that
+ * is on its way, and then every tenant with rows there reads as changed.
+ */
+export const LEDGER = 'meta.schema_migrations';
+export const LEDGER_SQL = `select count(*)::int as n, max(applied_at)::text as last from ${LEDGER}`;
+
 /** The tables of schema `tenant` that the catalog names now. */
 export async function catalogTables(c: SqlRunner): Promise<string[]> {
   const rows = await c.query<{ name: string }>(
@@ -101,10 +109,14 @@ export function partOf(fingerprint: Fingerprint, keep: (name: string) => boolean
   return mark(Object.fromEntries(entries));
 }
 
-/** The entries of two fingerprints that differ. Throws for one that `whole` did not check. */
+/**
+ * The entries of two fingerprints that differ. Throws for one that `whole` did not check. `LEDGER` is
+ * named beside another entry only: it explains a difference and is none of a tenant.
+ */
 export function changed(before: Fingerprint, after: Fingerprint): string[] {
   for (const [name, one] of Object.entries({ before, after }))
     if (!known.has(one))
       throw new Error(`changed: "${name}" is no fingerprint that was checked against the catalog`);
-  return Object.keys({ ...before, ...after }).filter((k) => before[k] !== after[k]);
+  const differ = Object.keys({ ...before, ...after }).filter((k) => before[k] !== after[k]);
+  return differ.some((k) => k !== LEDGER) ? differ : [];
 }

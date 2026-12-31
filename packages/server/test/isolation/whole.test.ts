@@ -11,6 +11,8 @@ const db = vi.hoisted(() => ({
   drop: '',
   platform: true,
   named: [] as string[],
+  /** How many migrations the ledger of the tenant database has. */
+  migrations: 1,
 }));
 
 vi.mock('../../../db/test/held-conn.ts', () => ({
@@ -39,6 +41,7 @@ vi.mock('../../../db/test/held-conn.ts', () => ({
                 v: '',
               }))
             : [];
+        if (sql.includes(`from ${LEDGER}`)) return [{ n: db.migrations, last: 'then' }];
         if (!sql.includes('from tenant.')) return [];
         return [...sql.matchAll(/select (\d+) as i,[\s\S]*?from tenant\."(\w+)"/g)]
           .filter((m) => db.read.includes(String(m[2])))
@@ -50,7 +53,7 @@ vi.mock('../../../db/test/held-conn.ts', () => ({
 }));
 
 const { changed, fingerprint, partOf } = await import('./world.ts');
-const { NOT_COMPARED } = await import('./whole.ts');
+const { LEDGER, NOT_COMPARED } = await import('./whole.ts');
 type Tenant = import('./world.ts').Tenant;
 
 const id = '00000000-0000-4000-8000-000000000001';
@@ -58,6 +61,7 @@ const b = { ids: { tenantId: id, ownerId: id } } as Tenant;
 
 beforeEach(() => {
   Object.assign(db, { catalog: ['files', 'records', 'users'], drop: '', platform: true });
+  db.migrations = 1;
   db.read = [...db.catalog];
   db.named = ['auth.member', 'platform.ads_alarms', 'platform.ads_pace_tenants'];
 });
@@ -123,6 +127,19 @@ describe('changed compares checked fingerprints only', () => {
     const one = await fingerprint(b);
     expect(() => changed({}, {})).toThrow('"before" is no fingerprint');
     expect(() => changed(one, { ...one })).toThrow('"after" is no fingerprint');
+  });
+
+  it('names the ledger beside what differs when a migration came in between, and never alone', async () => {
+    const one = await fingerprint(b);
+    db.migrations = 2;
+    const two = await fingerprint(b);
+    expect(changed(one, two)).toEqual([]);
+    // The migration of another checkout made a table.
+    db.catalog.push('zz_new');
+    db.read.push('zz_new');
+    expect(changed(one, await fingerprint(b))).toEqual([LEDGER, 'tenant.zz_new']);
+    // Without one a table that is new is named by itself.
+    expect(changed(two, await fingerprint(b))).toEqual(['tenant.zz_new']);
   });
 
   it('takes a part of a checked one, with at least one entry', async () => {

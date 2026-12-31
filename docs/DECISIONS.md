@@ -18475,6 +18475,7 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TS10BS26: a requested column or index keeps a placement open only when the type has a table. A type cancelled while `planned` has none, and would be looked at for ever.
 - TS10BS26: `recordTypeMoves.run` is always asked for in a change of its own, also when the run wrote something else: the need for it is judged after the other changes, over all types of the workspace, and once a run. A slice of any type in the last 60 seconds counts as a mover at work.
 - TS10BS26: a column that was only requested keeps its place in the plan when its field no longer gets a column, without an index: the names in the table go by the place.
+- TS10BS26 (review): the fingerprint of the isolation suites names `meta.schema_migrations` beside the rows that differ when a migration ran between its two readings. Test runs of two checkouts share the local databases; the red case of `schedule.calendars.sync` (31 December 2026) was the migrations of another checkout, applied to `erp_moved_tenant` in the middle of the run, and no write of a job.
 
 ## TUI05: merge of main 5067f0a71 (29 December 2026)
 
