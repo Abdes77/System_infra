@@ -4,16 +4,7 @@
   "started_at": "2026-12-24T23:52:01Z",
   "runner": "016RdqYk6u5GDdJeyY1qW4n5",
   "lean": true,
-  "current": {
-    "id": "TAS1S13",
-    "phase": "review",
-    "attempt": 2,
-    "base": "cba74a3ba49180f869626824f57d15b71821593a",
-    "issued": false,
-    "issued_at": "2026-12-31T19:10:00Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS1S01": {
       "status": "done",
@@ -236,8 +227,12 @@
       "review": "applied"
     },
     "TAS1S13": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-31T19:38:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAS1S14": {
       "status": "todo",
@@ -291,13 +286,5 @@
   ],
   "watchdog": "trig_01AF8V7UYYXsHQMTP7RxpQo8",
   "runner_started_at": "2026-12-24T23:52:04Z",
-  "taken_over_at": "2026-12-31T19:03:57Z",
-  "last_failure": {
-    "id": "TAS1S13",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"for n in 1 2 3 4 5 6 7 8 9 10 11 12; do grep -qE \"^Q$n: (holds|repaired \\(F-TAS1-[0-9]+\\))\" autobuild/reports/TAS1S13.md || { echo \"no answer Q$n in the report\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\nno answer Q4 in the report",
-    "log": "autobuild/logs/TAS1S13.build.1.log",
-    "at": "2026-12-31T19:10:00Z"
-  }
+  "taken_over_at": "2026-12-31T19:03:57Z"
 }
