@@ -960,8 +960,16 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/isolation/procedures.test.ts",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/isolation/procedures",
           "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/checks/assistant-actions.mjs && pnpm test packages/server/test/assistant packages/i18n/test/i18n.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/isolation/sites.test.ts",
+          "timeout_s": 1200
         },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
@@ -1236,7 +1244,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/isolation/sites.test.ts packages/db/test/sites-attacks.test.ts packages/db/test/sites-yes.test.ts packages/db/test/site-domains.test.ts",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/isolation/sites.test.ts packages/server/test/tenant-payments/site-address.test.ts packages/server/test/settings-module packages/db/test/sites-attacks.test.ts packages/db/test/sites-yes.test.ts packages/db/test/site-domains.test.ts",
           "timeout_s": 1200
         },
         {
