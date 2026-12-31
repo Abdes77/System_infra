@@ -190,7 +190,9 @@ async function closeChange(open: OpenChange, undo?: () => Promise<unknown>): Pro
 
 /**
  * Writes the rows of a change that stands in the library's store and whose own transaction is over, in one
- * of their own. When the tenant's database does not take them now (it moves, or cannot be reached),
+ * of their own. When that one may have been committed (its connection was lost), they are never written again:
+ * two rows would say that somebody joined twice. `undo` puts the change back and the failure is thrown, as
+ * in `closeChange`. When the tenant's database certainly took nothing (`tryLater`: it moves, or cannot be reached),
  * `undo` puts the change back; without it, or when it no longer can, the rows are written by
  * themselves as soon as the database takes them. The call fails then either way, and never with the refusal itself:
  * `TENANT_MOVING` would say that nothing was changed.

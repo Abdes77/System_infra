@@ -19,7 +19,9 @@ import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { afterAnswerDone } from '../../src/auth/after-answer.ts';
 import {
   boxOwner,
+  claimRefreshLease,
   createConnection,
+  markRefreshFailed,
   OAUTH_FINISH_PATH,
   oauthRedirectUri,
   openSecrets,
@@ -194,12 +196,27 @@ describe('a refresh whose vendor answers in the window', () => {
     const { id, old } = await due();
     answered = close;
     expect(await refresh(id)).toEqual(BUSY);
-    await onRow(
-      id,
-      `refresh_lease_until = null, refresh_lease_id = null, refresh_failed_at = now(),
-       refresh_failed_code = 'oauth_invalid_grant'`,
-    );
-    await open();
+    await onRow(id, `refresh_lease_until = now() - interval '1 second'`);
+    // The kept store changes the connection's row, so it waits for this lock; the claim of a lease and
+    // the mark only need the row to stay, and come first.
+    await lane(async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      const locked = await c.query(
+        'select 1 from tenant.integration_connections where id = $1::uuid for no key update',
+        [id],
+      );
+      expect(locked).toHaveLength(1);
+      await open();
+      const lease = (await claimRefreshLease(db(), actor, id, def)) as string;
+      await markRefreshFailed(db(), actor, id, 'oauth_invalid_grant', lease);
+      expect(await readOAuthStatus(db(), id)).toMatchObject({
+        refreshFailedAt: expect.any(Date),
+        refreshFailedCode: 'oauth_invalid_grant',
+      });
+      expect((await boxOf(id)).oauthRefreshToken).toBe(old);
+      await c.query('commit');
+    });
     await afterAnswerDone();
     await expectAlive(id, old);
   });
