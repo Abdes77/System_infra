@@ -4,23 +4,14 @@
 // nothing here changes anything. No PDF is made here: a kept file comes from the published page.
 // Loaded lazily by the page editor, so `@erp/blocks/document` is in no first load.
 
-import { BlockChunkError, type BlockRegistry, migrateNode, usePrint } from '@erp/blocks';
-import { DocumentPreview, EmailPreview, RecordSearch } from '@erp/blocks/document';
+import { type BlockRegistry, migrateNode, usePrint } from '@erp/blocks';
+import { DocumentPreview, EmailPreview, ReaderBoundary, RecordSearch } from '@erp/blocks/document';
 import type { BlockNode, LocalizedText, ResolvedConfig } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
 import { AppRuntime } from '@erp/runtime';
 import { Button } from '@erp/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  Component,
-  type ReactNode,
-  Suspense,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useBuilder } from '../context.tsx';
 import type { PreviewApi } from '../preview/Preview.tsx';
 import { templateTypeOf } from './registry.ts';
@@ -131,35 +122,6 @@ function Failed({ onRetry }: { onRetry(): void }) {
   );
 }
 
-/**
- * The runtime loads the code that reads a document at its first use. While it comes only the
- * document waits, not the search beside it; when it does not come, that is said here and the
- * builder stays.
- */
-class Reading extends Component<
-  { loading: ReactNode; onRetry(): void; children: ReactNode },
-  { error: unknown }
-> {
-  override state = { error: null as unknown };
-  static getDerivedStateFromError(error: unknown) {
-    return { error };
-  }
-  override render() {
-    const { error } = this.state;
-    const { loading, onRetry, children } = this.props;
-    if (error === null) return <Suspense fallback={loading}>{children}</Suspense>;
-    if (!(error instanceof BlockChunkError)) throw error;
-    return (
-      <Failed
-        onRetry={() => {
-          onRetry();
-          this.setState({ error: null });
-        }}
-      />
-    );
-  }
-}
-
 interface Drawn {
   config: ResolvedConfig;
   /** The record type of the template as the draft held it when it was read. */
@@ -184,6 +146,8 @@ function Read({ client, pageId, root, choice, onChoose, onRetry }: ReadProps) {
   const [drawn, setDrawn] = useState<Drawn | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  /** The tries of the code that reads the document. */
+  const [tries, setTries] = useState(0);
   const rootRef = useRef(root);
   rootRef.current = root;
 
@@ -251,26 +215,36 @@ function Read({ client, pageId, root, choice, onChoose, onRetry }: ReadProps) {
           label={t('documentPreview.record')}
         />
       )}
-      <Reading loading={loading} onRetry={onRetry}>
-        {email ? (
-          <EmailPreview
-            pageId={pageId}
-            recordId={typeId === undefined ? null : chosen}
-            withoutRecord={typeId === undefined}
-          />
-        ) : (
-          <>
-            {chosen ? <HiddenFields pageId={pageId} recordId={chosen} /> : null}
-            <DocumentPreview
-              pageId={pageId}
-              typeId={typeId ?? ''}
-              recordId={chosen}
-              actions={false}
+      {email ? (
+        <EmailPreview
+          pageId={pageId}
+          recordId={typeId === undefined ? null : chosen}
+          withoutRecord={typeId === undefined}
+        />
+      ) : (
+        // One for both readers, so that another try reads the hidden fields too.
+        <ReaderBoundary
+          key={tries}
+          loading={loading}
+          failed={
+            <Failed
+              onRetry={() => {
+                onRetry();
+                setTries((n) => n + 1);
+              }}
             />
-            <Note>{t('documentPreview.pdf')}</Note>
-          </>
-        )}
-      </Reading>
+          }
+        >
+          {chosen ? <HiddenFields pageId={pageId} recordId={chosen} /> : null}
+          <DocumentPreview
+            pageId={pageId}
+            typeId={typeId ?? ''}
+            recordId={chosen}
+            actions={false}
+          />
+          <Note>{t('documentPreview.pdf')}</Note>
+        </ReaderBoundary>
+      )}
     </AppRuntime>
   );
 }

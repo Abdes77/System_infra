@@ -5,4 +5,5 @@ export { DocumentActions, type DocumentActionsProps } from './DocumentActions.ts
 export { DocumentFrame, type DocumentFrameProps } from './DocumentFrame.tsx';
 export { DocumentPreview, type DocumentPreviewProps } from './DocumentPreview.tsx';
 export { EmailPreview, type EmailPreviewProps } from './EmailPreview.tsx';
+export { ReaderBoundary, type ReaderBoundaryProps } from './ReaderBoundary.tsx';
 export { RecordSearch, type RecordSearchProps } from './RecordSearch.tsx';

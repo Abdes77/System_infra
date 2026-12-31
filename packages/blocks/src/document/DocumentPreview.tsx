@@ -9,6 +9,7 @@ import { type BlockDataError, type PreviewDoc, type PrintRuntime, usePrint } fro
 import { drawable } from './allow.ts';
 import { DocumentActions } from './DocumentActions.tsx';
 import { DocumentFrame } from './DocumentFrame.tsx';
+import { ReaderBoundary } from './ReaderBoundary.tsx';
 
 export interface DocumentPreviewProps {
   /** The page of the print template. */
@@ -47,20 +48,26 @@ export function DocumentPreview({ pageId, typeId, recordId, actions }: DocumentP
   const box = useRef<HTMLDivElement>(null);
   if (!print) return null;
   if (!recordId) return <Note>{t('preview.choose')}</Note>;
+  const retry = () => {
+    box.current?.focus();
+    setAttempt((n) => n + 1);
+  };
   return (
     <div ref={box} tabIndex={-1} data-slot="document-preview" className="outline-none">
       {/* Drawn anew for another document, and for another try: a new reader asks again. */}
-      <Loaded
+      <ReaderBoundary
         key={`${pageId} ${typeId} ${recordId} ${attempt}`}
-        pageId={pageId}
-        recordId={recordId}
-        actions={actions}
-        print={print}
-        onRetry={() => {
-          box.current?.focus();
-          setAttempt((n) => n + 1);
-        }}
-      />
+        loading={<Loading />}
+        failed={<Problem text={t('preview.failed')} onRetry={retry} />}
+      >
+        <Loaded
+          pageId={pageId}
+          recordId={recordId}
+          actions={actions}
+          print={print}
+          onRetry={retry}
+        />
+      </ReaderBoundary>
     </div>
   );
 }
@@ -110,6 +117,11 @@ function Loaded({ pageId, recordId, actions, print, onRetry }: LoadedProps) {
     const known = /^[a-z_]+$/.test(code) && i18n.exists(`print:error.${code}`);
     return <Problem text={t(known ? `error.${code}` : 'preview.failed')} onRetry={onRetry} />;
   }
+  return <Loading />;
+}
+
+function Loading() {
+  const { t } = useTranslation('print');
   return (
     <div role="status" className="rounded-xl border bg-muted p-4 max-sm:p-2">
       <span className="sr-only">{t('preview.loading')}</span>

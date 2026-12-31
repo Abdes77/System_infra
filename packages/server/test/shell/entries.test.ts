@@ -249,14 +249,14 @@ const ROWS: Row[] = [
     'all but print.templates',
     without('print.templates'),
     'chat builder print.outputs',
-    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but reports.export',
     without('reports.export'),
     'chat builder print.outputs',
-    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
