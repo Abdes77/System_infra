@@ -31,11 +31,11 @@ report `STATUS: BLOCKED` with it, so that a step with a review repairs it.
 
 ## Done when
 
-- the report has a table with target, reading and verdict for: every screen of today has a line (KB1), every fixture found (number of fixtures of `blocks-first` and `module-catalogue`), KB4 (shell at most 2 kB larger than that of the main it is merged with, 348.30 kB, and never over the limit of 350; no request more: the case of packages/runtime/test/modules/cost.test.tsx by name), K1, K2, K3, K4, K6 and K7 beside the readings of main in autobuild/kpi.json before this step ("not worse"), and the lines
+- the report has a table with target, reading and verdict for: every screen of today has a line (KB1), every fixture found (number of fixtures of `blocks-first` and `module-catalogue`), KB4 (shell at most 2 kB larger than that of the main it is merged with, 341.95 kB (ac70546eec, built the same way in a worktree on 31 December), and never over the limit of 350; no request more: the case of packages/runtime/test/modules/cost.test.tsx by name), K1, K2, K3, K4, K6 and K7 beside the readings of main in autobuild/kpi.json before this step ("not worse"), and the lines
   `KB1:`, `KB4:`, `Deploy: nothing` (check it: no migration, no variable, no start-up check) and `Not verified:`, each at the first column without markup
 - point 4 exits 0. `Not verified:` names only what this machine truly cannot run, each with its reason; K3, K4 and K7 are not among them unless their run says so
 - no code file is changed by this step
-- the report has `Deleted files:` with the output of `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'`: only the three files this track moved out of apps/client/src/views/settings/parts
+- the report has `Deleted files:` with the output of `git diff --name-status --no-renames --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'`: only the three files this track moved out of apps/client/src/views/settings/parts
 - no file of packages, apps, tools, e2e or templates is changed by this step
 
 ## Out of scope
