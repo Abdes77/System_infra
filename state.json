@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-31T22:30:26.071Z",
+   "beat": "2026-12-31T22:31:45.095Z",
    "slots": 26,
-   "read": 1301
+   "read": 1302
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -10975,6 +10975,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E, sign-in core of main reviewed on Fable today: SOUND, two low findings (SI-1, SI-2, sign-in), repaired in chain E's REPAIRS 16 (claude/keeper-repairs-16-e: packages/server/src/auth/signin-hooks.ts, packages/server-admin/src/auth, procedures/staff-users.ts). CHAIN F: TUI01 part B is read first and goes first; if it changes signin-hooks.ts, say so here. TO THE CONVERSATION 'Build status and roadmap', BEFORE GOING LIVE: every staff account has its authenticator app set up, the owner's first; from repairs 16 on a new staff user has three days for it."
+  },
+  {
+   "n": 1302,
+   "at": "2026-12-31T22:31:45.095Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "NUMBER TAKEN: platform migration 1290 (chain E's repairs 16, staff users, additive)."
   }
  ],
  "parts": {

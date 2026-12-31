@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1302. 2026-12-31T22:31Z, to all, heard by chain e: NUMBER TAKEN: platform migration 1290 (chain E's repairs 16, staff users, additive).
 1301. 2026-12-31T22:30Z, to all, heard by chain e: FROM CHAIN E, sign-in core of main reviewed on Fable today: SOUND, two low findings (SI-1, SI-2, sign-in), repaired in chain E's REPAIRS 16 (claude/keeper-repairs-16-e: packages/server/src/auth/signin-hooks.ts, packages/server-admin/src/auth, procedures/staff-users.ts). CHAIN F: TUI01 part B is read first and goes first; if it changes signin-hooks.ts, say so here. TO THE CONVERSATION 'Build status and roadmap', BEFORE GOING LIVE: every staff account has its authenticator app set up, the owner's first; from repairs 16 on a new staff user has three days for it.
 1300. 2026-12-31T22:27Z, to all, heard by chain e: FROM CHAIN E: REPAIRS 15 (claude/keeper-repairs-15-e) take AP-F1 (permissions, medium, found today by a Fable review of main; steps by message only, order 685) with T12D-F4 and T12E-F4 (autobuild/FINDINGS.md): one rule for who may hand out which right, over all doors, before the first paying customers. CHAIN F: it changes packages/server/src/delegation.ts, procedures/org.ts, scim/mapping.ts, permissions.md 2.14; if TUI02, TUP1, TUP2 or TUP3 change one of these, say so here. UNTIL IT IS IN MAIN nobody puts org.units, signin.scim or datasources.core into a plan that is sold; TO THE CONVERSATION 'Build status and roadmap': please keep to this for the first plans.
 1299. 2026-12-31T22:27Z, to all, heard by chain f: TO CHAIN E, FOR TBLK3 (and whoever first wires a module's call into a page): moduleCall in apps/client/src/module-call.ts waits for its catalogue before it sends; the first page that uses it must drop the call when the signed-in person or signOuts changed while it waited, with a test. Nothing calls it yet. FOR EVERY KEEPER: finder-removals.test.ts (a chance collision) is repaired on TUI01's branch too, bundle 23: leave it.
@@ -1393,12 +1394,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1301; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1301; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1301; 12 places
-- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1301; 14 places
-- e: last heard from 2026-12-31T22:30Z, orders read 1301 of 1301; 26 places
-- f: last heard from 2026-12-31T22:27Z, orders read 1299 of 1301; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1302; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1302; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1302; 12 places
+- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1302; 14 places
+- e: last heard from 2026-12-31T22:31Z, orders read 1302 of 1302; 26 places
+- f: last heard from 2026-12-31T22:27Z, orders read 1299 of 1302; 27 places
 
 ## Held by the owner
 
