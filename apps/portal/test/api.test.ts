@@ -135,6 +135,37 @@ describe('a read refused for the rate', () => {
   );
 });
 
+describe('a browser without `AbortSignal.any`', () => {
+  it('reads, and gives up what waits when the person goes or the caller does', async () => {
+    const own = Object.getOwnPropertyDescriptor(AbortSignal, 'any');
+    // Laid over it: the test environment inherits it, so taking it away would leave it there.
+    Object.defineProperty(AbortSignal, 'any', { configurable: true, value: undefined });
+    expect(AbortSignal.any).toBeUndefined();
+    try {
+      reply = () => answer({ [ID]: 'Quote 1' });
+      await expect(outcome(read())).resolves.toEqual({ [ID]: 'Quote 1' });
+      reply = () => busy(2);
+      const waits = outcome(read());
+      await pass(1000);
+      api.endTenure();
+      await expect(waits).resolves.toBe('AbortError');
+      const caller = new AbortController();
+      const given = outcome(
+        api.portalApi.portal.records.labels({ typeId: ID, ids: [ID] }, { signal: caller.signal }),
+      );
+      await pass(1000);
+      caller.abort();
+      await expect(given).resolves.toBe('AbortError');
+      await pass(60_000);
+      expect(requests).toHaveLength(3);
+      expect(seen).toEqual([]);
+    } finally {
+      if (own) Object.defineProperty(AbortSignal, 'any', own);
+      else Reflect.deleteProperty(AbortSignal, 'any');
+    }
+  });
+});
+
 describe('a write', () => {
   it('is what the contract says changes something', () => {
     const changing: string[] = [];

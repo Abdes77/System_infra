@@ -4,16 +4,7 @@
   "started_at": "2026-12-30T04:10:29Z",
   "runner": "016RdqYjdPqnZoHhQp4FkU2n",
   "lean": true,
-  "current": {
-    "id": "TUI23S19",
-    "phase": "review",
-    "attempt": 2,
-    "base": "9286b5f5a4630ad0f739e57607d71ba56c215ca6",
-    "issued": false,
-    "issued_at": "2026-12-31T16:36:04Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI23S01": {
       "status": "done",
@@ -156,8 +147,12 @@
       "review": "applied"
     },
     "TUI23S19": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-31T17:04:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI23S20": {
       "status": "todo",
@@ -201,13 +196,5 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-30T04:10:33Z",
-  "taken_over_at": "2026-12-31T13:19:58Z",
-  "last_failure": {
-    "id": "TUI23S19",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/TUI23S-gate.mjs lines TUI23S19 'Attacks:' 'Server rules changed:' 'Not covered:'\" exited with code 1 (twice in a row). Last output:\nTUI23S-gate lines: autobuild/reports/TUI23S19.md has no line \"Not covered: …\"",
-    "log": "autobuild/logs/TUI23S19.build.1.log",
-    "at": "2026-12-31T16:36:04Z"
-  }
+  "taken_over_at": "2026-12-31T13:19:58Z"
 }

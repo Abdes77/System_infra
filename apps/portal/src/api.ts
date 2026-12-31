@@ -102,19 +102,26 @@ function retryAfterMs(error: unknown): number {
   return Math.min(named, LONGEST_WAIT_S) * 1000;
 }
 
-/** Waits `ms`; rejects with the signal's reason as soon as it is aborted. */
-function pause(ms: number, signal: AbortSignal): Promise<void> {
+/**
+ * What gives a call up: its caller's signal and the session's. They are not made into one:
+ * `AbortSignal.any` is younger than some browsers a portal opens in, and every call passes here.
+ */
+type Signals = readonly AbortSignal[];
+const givenUp = (signals: Signals): AbortSignal | undefined => signals.find((s) => s.aborted);
+
+/** Waits `ms`; rejects with the reason of the first of the signals that is aborted. */
+function pause(ms: number, signals: Signals): Promise<void> {
   return new Promise((resolve, reject) => {
-    const stop = () => {
+    const end = () => {
       clearTimeout(timer);
-      reject(signal.reason);
+      for (const signal of signals) signal.removeEventListener('abort', end);
+      const stopped = givenUp(signals);
+      if (stopped) reject(stopped.reason);
+      else resolve();
     };
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', stop);
-      resolve();
-    }, ms);
-    if (signal.aborted) stop();
-    else signal.addEventListener('abort', stop, { once: true });
+    const timer = setTimeout(end, ms);
+    if (givenUp(signals)) end();
+    else for (const signal of signals) signal.addEventListener('abort', end);
   });
 }
 
@@ -141,12 +148,12 @@ export function endTenure(): void {
 
 interface Call {
   path: readonly string[];
-  signal: AbortSignal;
+  signals: Signals;
   next: () => Promise<unknown>;
 }
 
 /** Makes the call; a read refused for the rate is tried again, twice at most. */
-async function withRetries({ path, signal, next }: Call): Promise<unknown> {
+async function withRetries({ path, signals, next }: Call): Promise<unknown> {
   if (PORTAL_WRITES.includes(path.join('.'))) return next();
   let slow = false;
   try {
@@ -160,7 +167,7 @@ async function withRetries({ path, signal, next }: Call): Promise<unknown> {
           slow = true;
           countSlow(1);
         }, SLOW_AFTER_MS);
-        await pause(retryAfterMs(error), signal).finally(() => clearTimeout(notice));
+        await pause(retryAfterMs(error), signals).finally(() => clearTimeout(notice));
       }
     }
   } finally {
@@ -201,13 +208,13 @@ export function createPortalClient({ link }: { link?: () => string } = {}): Port
         async ({ path, signal: given, next }) => {
           // A link has no part in the session: its calls go on when that ends.
           const mine = link ? [] : [tenure.signal];
-          const signal = AbortSignal.any([...mine, ...(given ? [given] : [])]);
+          const signals = given ? [...mine, given] : mine;
           try {
-            return await withRetries({ path, signal, next });
+            return await withRetries({ path, signals, next });
           } catch (error) {
             // Whoever gave the call up is not interested in its refusal, and it may be about the
             // person before.
-            if (!signal.aborted) announce(error, path, link === undefined);
+            if (!givenUp(signals)) announce(error, path, link === undefined);
             throw error;
           }
         },

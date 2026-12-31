@@ -267,6 +267,7 @@ describe('an address somebody else wrote', () => {
     ['a control character', 'anna\u0000@alpha.test'],
     ['marks that turn the text', 'anna\u202Etset.ahpla@alpha.test'],
     ['marks nobody sees', 'an\u200Bna@alpha.test'],
+    ['letters that look like spaces', 'your\u3164account\u2800is\u115Fshut@alpha.test'],
     ['no address', 'administrator'],
   ])('that holds %s in place of an email address offers nothing of it', async (_what, text) => {
     // Signed in: the page would name the address in a button of its own.
@@ -440,6 +441,19 @@ describe('another tab of the same browser', () => {
     await settle();
     expect(heading()).toBe('Hello, Bo Beta');
     expect(document.body.innerHTML).not.toMatch(/Anna/);
+  });
+
+  it('forgets who was signed in at the page of an invitation for somebody else too', async () => {
+    await mountPortal('/signin#email=bo%40beta.test');
+    await until(() => shown().includes('You are signed in as anna@alpha.test'));
+    server.cookie = null;
+    await act(async () => hear('left'));
+    await act(async () => hear('ended'));
+    await settle();
+    expect(document.body.innerHTML).not.toMatch(/anna/i);
+    expect(fieldOf('Email').value).toBe('bo@beta.test');
+    await signInAs('bo@beta.test');
+    expect(document.body.innerHTML).not.toMatch(/anna/i);
   });
 
   it('no longer offers to sign out once the next person is signed in', async () => {

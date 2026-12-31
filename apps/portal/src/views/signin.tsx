@@ -19,6 +19,7 @@ import {
   meQuery,
   type Person,
   signOut,
+  useDropped,
   useSignOutState,
 } from '../session';
 import { type SignInRefusal, startSignIn, verifyCode } from '../signin-api';
@@ -33,8 +34,11 @@ const WIDE = 'w-full max-md:h-11 aria-disabled:opacity-50';
 /** One whose text holds an address, which may take more than one line. */
 const LONG = 'h-auto min-h-9 w-full py-2 whitespace-normal wrap-anywhere max-md:min-h-11';
 
-/** An email address as far as it may be shown: one word with an `@`, without a sign nobody sees. */
-const WORD = /^[^\s\p{C}@]+@[^\s\p{C}@]+$/u;
+/**
+ * An email address as far as it may be shown: one word with an `@`, without a sign nobody sees. Some
+ * letters are drawn as nothing or as a space (the Hangul fillers, the empty Braille pattern).
+ */
+const WORD = /^[^\s\p{C}\p{DI}\u2800@]+@[^\s\p{C}\p{DI}\u2800@]+$/u;
 
 /**
  * The address in the fragment of an invitation's link (`#email=…`), decoded once; '' without. Anybody
@@ -66,6 +70,13 @@ export function SignIn() {
   const [email, setEmail] = useState(invitedAddress);
   /** Who is signed in, while the page is for another address. */
   const [other, setOther] = useState<Person | null>(null);
+  // They signed out in another tab: this page names them no longer either.
+  const dropped = useDropped();
+  const [seen, setSeen] = useState(dropped);
+  if (seen !== dropped) {
+    setSeen(dropped);
+    setOther(null);
+  }
   /** A code was asked for here: the page belongs to the form from then on. */
   const begun = useRef(false);
   /** One press at a time, of the form and of "Sign out again". */

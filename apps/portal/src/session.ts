@@ -50,6 +50,9 @@ export const useSignOutState = (): SignOutState =>
 /** What `signOutState` is now, for work outside a drawing. */
 export const signOutStateNow = (): SignOutState => signOutState;
 
+/** Changes whenever a session was dropped: what a view knew of its person is over then. */
+export const useDropped = (): number => useSyncExternalStore(subscribe, () => dropped);
+
 /** True when a session ended while this page was open, not before it was loaded. */
 export const endedHere = (): boolean => dropped > 0;
 
@@ -243,7 +246,7 @@ export interface Session {
  * `portal.me` every 30 s while the window is visible. Call it once: each call has its own clock.
  */
 export function useSession(): Session {
-  const now = useSyncExternalStore(subscribe, () => dropped);
+  const now = useDropped();
   const [opened] = useState(now);
   const over = now !== opened || leaving();
   const me = useQuery({
