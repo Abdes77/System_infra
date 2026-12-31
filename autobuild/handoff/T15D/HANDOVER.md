@@ -7,12 +7,15 @@ Written 31 December 2026. Branch `claude/final-build-t15d-f`, chain F. This repl
 - Steps T15DS01 to T15DS14 and S4: pull request 267, merge `c235e15c7`, together with TAS8. Readings: `autobuild/archive/T15D/reports/T15DS13.md`, last section.
 - **S5a**, the posted documents of an account are kept before anything of it is removed, and **the two cards of the assistant** (T15Dmerge9-S1, S2, M1 in FINDINGS.md): pull requests 267 and 272. What S5a decided in place of the brief's D9 and D13: `docs/DECISIONS.md`, the lines "T15D S5a". `s5afaults.py` beside this file plants its faults.
 
-## On this branch, not in main
+## S5b, the last step: its own pull request
 
-**S5b** (`S5.brief.md`, part S5b), staff's way on when a stored file is lost for good: `75f28d0ff3`, repaired after its review in `6eacf352a8`, and approved on the second look (`autobuild/reports/T15DS5b.review.md`); the small rest of that look (tests and text) is done after it. Report: `autobuild/reports/T15DS5b.md`. `s5bfaults.py` beside this file plants the faults of both (`check` first). Ten patterns of `s5afaults.py` no longer fit the code of today; two of them (the comparison of size and hash) are faults 0 and 1 of the new file. Left for the chain session:
+**S5b** (`S5.brief.md`, part S5b), staff's way on when a stored file is lost for good. Reviewed twice and approved (`autobuild/reports/T15DS5b.review.md`); report: `autobuild/reports/T15DS5b.md`. `s5bfaults.py` beside this file plants its faults (`check` first). Ten patterns of `s5afaults.py` no longer fit the code of today; two of them (the comparison of size and hash) are faults 0 and 1 of the new file.
 
-1. `pnpm verify`; at the closing of the part `pnpm kpi:k1 --gate` and `pnpm kpi:k4 --gate`.
-2. The pull request.
+- Whole `pnpm verify` on `f7b7dd0720`: exit 0, 173,845 passed, 0 failed, 92 skipped. After it only the readings, this file and main `833fdb67bb`; GitHub's run on the pull request covers those.
+- `pnpm kpi:k1 --gate` (0 leaks, 4,909 cases) and `pnpm kpi:k4 --gate` (0 of 5,105 requests failed) on `3a38e861c0`: targets met.
+- The slow files of the lifecycle: `stack.slow.test.ts` is TS6B's file (TS6B-F18) letter for letter; `delete-all.slow.test.ts` joins both repairs, so at a conflict with TS6B take this one.
+
+With it the track is finished. The owner's 90 days for a cancelled workspace (order 976) are track TUI26. Left for others: T15Dcards-S2 (TAS1), T15Dcards-M1 to M3, TS6B-F30.
 
 No migration, no frozen contract test changed.
 
