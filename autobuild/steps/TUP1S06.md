@@ -25,7 +25,7 @@ A user changes, undoes and resets their own arrangement by operations. No input 
 - packages/server/src/procedures/personal/{index,layout}.ts (new), one import and one entry in procedures/index.ts; packages/server/src/personal/layout-change.ts (new), layouts.ts
 - packages/server/src/assistant/rules/personal.ts (new), rules/index.ts, card.ts beside that folder (`IDS_SHOWN` alone), packages/server/src/assistant/locales/en.json, packages/i18n/locales/ (texts)
 - packages/server/test/personal/rows/TUP1.ts (new), rows/types.ts and matrix.test.ts (**exactly the addition below**), layout.test.ts (new), packages/server/test/isolation-inputs/personal.ts (new), packages/server/test/assistant/rules.test.ts (the list of class `write`), card.test.ts (`NULL_WORDS` for a reset of everything)
-- tools/checks/assistant-actions.mjs (`WRITE_ROWS`); docs/ARCHITECTURE.md (the row `personal.layout` of section 10, and the words `(none yet)` in the row `personalCaller` of the maker table, no longer true), docs/HOWTO.md (the list of class `write`), docs/DECISIONS.md (`- TUP1S06:` lines)
+- tools/checks/assistant-actions.mjs (`WRITE_ROWS`); docs/ARCHITECTURE.md (the row `personal.layout` of section 10, and the words `(none yet)` in the row `personalCaller` of the maker table, no longer true; in "The personal layer", "The answer": `keep` is the whole set of `mustStay`, not the ids of `keepVisible` alone; and the line on `UNEXPORTED_PERSONAL_TABLES` names `personal_layouts` too), docs/HOWTO.md (the list of class `write`), docs/DECISIONS.md (`- TUP1S06:` lines)
 
 ## Do not change
 
@@ -42,6 +42,8 @@ The `protect` list of this step in autobuild/plan.json. What else a step before 
 - **K1**: isolation-inputs/personal.ts names an input, the swapped ids and the `valid` statuses for the three; `contract.test.ts` compares docs/ARCHITECTURE.md section 10, which needs the row `personal.layout`.
 - **Assistant** (the registry is in the code): `defineRules('personal', ..)` with `layout.change` and `layout.reset` class `write` (`repeat: 'safe'`), `layout.undo` `write` (`'once'`). Each `write` row also enters `WRITE_ROWS`, docs/HOWTO.md and the list in rules.test.ts. Ids inside `ops` and the target take an id kind that exists or stand in `IDS_SHOWN` with a reason. Texts under `assistant.actions` and `assistant.card` in both catalogs, then `pnpm i18n:test-language`. Never name `personal.share` (C47-6).
 - Rule 14: `loadOwn`, the store of TUP1S05, `mustStay`.
+
+- **An undo of nothing goes back whole** (found by the review of TUP1S05): `lockLayout` and `swapLayout` set the user's mark before they answer null, so the handler must end the transaction by throwing when there is no row, and answer after it; else the mark stays for somebody who has nothing.
 
 ## Tests (titles `<name> <n>: ..`; through the real request path of support.ts)
 
