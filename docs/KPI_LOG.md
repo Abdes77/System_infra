@@ -3471,3 +3471,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-30 | T15IMAIN | K6 | navigation p95 82 ms; shell 350.03 kB gzip | target missed; visited p95 78.1 ms, hovered p95 82 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-30 | T15IMAIN | K6 | navigation p95 86.4 ms; shell 341.16 kB gzip | target met; visited p95 76.2 ms, hovered p95 86.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-31 | T15IMAIN | K6 | navigation p95 83.9 ms; shell 341.95 kB gzip | target met; visited p95 80.1 ms, hovered p95 83.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-31 | T15IS18 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 252 ms, p95 3926 ms; queue empty after 11 s | target met; pnpm rehearse:upgrade |
+| 2026-12-31 | T15IS18 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 560 ms, p95 4623 ms; queue empty after 5 s | target met; pnpm rehearse:upgrade |
