@@ -4,7 +4,10 @@
 // Steps TUI02S07b and S08a: the role editor with a reach, an open condition, a kept rule, tag rules,
 // the fields, the named actions and a refused role, opened together and scanned once.
 // Step TUI02S08b: the refused role, and the dialog of a member's roles with a refusal.
+// Step TUI02S13: the network page with a list, and with the warning before a change.
+// Step TUI02S14: the audit log with an open detail, and the export dialog.
 import { expect, type Page, test } from '@playwright/test';
+import { call, signIn } from '../helpers';
 import {
   COMPANY_PHONE,
   NORDIC,
@@ -156,4 +159,48 @@ test('the builder: the field form, the role editor with a refused role; and the 
   } finally {
     await s.restore();
   }
+});
+
+test('the network page: a list, and the warning before a change', async ({ page }) => {
+  test.setTimeout(120_000);
+  // The development stack sets no address of its own, and a saved list holds the own one.
+  await page.setExtraHTTPHeaders({ 'x-forwarded-for': '203.0.113.7' });
+  await signIn(page, 'admin@nordic.test', NORDIC);
+  const set = async (cidrs: string[]) => {
+    const read = (await call(page, NORDIC, 'signin.networkGet')).data;
+    const done = await call(page, NORDIC, 'signin.networkSet', {
+      cidrs,
+      ...(read.active ? { version: read.version } : {}),
+    });
+    expect(done.status).toBe(200);
+  };
+  try {
+    await set(['203.0.113.0/24', '198.51.100.7/32']);
+    await page.goto(`http://${NORDIC}/settings/network`);
+    const main = page.getByRole('main');
+    await expect(main.getByLabel('Range 2', { exact: true })).toBeVisible();
+    await scanBoth(page, 'network page with a list');
+
+    await main.getByRole('button', { name: 'Remove range 2' }).click();
+    await main.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('dialog')).toContainText('From the next minute on');
+    await scanBoth(page, 'network page with the warning');
+  } finally {
+    await set([]);
+    expect((await call(page, NORDIC, 'signin.networkGet')).data).toMatchObject({ active: false });
+  }
+});
+
+test('the audit log: an open detail, and the export', async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page, 'admin@nordic.test', NORDIC);
+  await page.goto(`http://${NORDIC}/settings/audit-log`);
+  const main = page.getByRole('main');
+  await main.locator('tbody tr[data-audit]').first().getByRole('button').click();
+  await expect(main.locator('tbody tr[data-audit] + tr:not([data-audit])')).toBeVisible();
+  await scanBoth(page, 'audit log with an open detail');
+
+  await main.getByRole('button', { name: 'Export' }).click();
+  await expect(page.getByRole('dialog')).toContainText('written into the log');
+  await scanBoth(page, 'audit log export dialog');
 });

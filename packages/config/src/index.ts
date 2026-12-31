@@ -16,10 +16,13 @@
 // The role variables and the check of a role condition, for the browser code that may not import
 // `@erp/permissions` itself (the condition editor of the builder, TUI02), and the expansion of tag
 // rules, which the role editor's words are compared with.
+// The staff app shows this limit and does not depend on `@erp/permissions`.
 export {
   expandTagRules,
   parseRoleCondition,
   ROLE_VARIABLES,
+  ROLES_PER_USER_DEFAULT,
+  ROLES_PER_USER_KEY,
   type RoleVariable,
 } from '@erp/permissions';
 export {

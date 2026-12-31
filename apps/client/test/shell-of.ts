@@ -8,6 +8,8 @@ interface Who {
 
 const SETTINGS = [
   ['members', 'shell:members.menu', '/settings/members', 'core', 'manageMembers'],
+  ['network', 'access:network.menu', '/settings/network', 'signin.network', 'manageMembers'],
+  ['audit-log', 'access:audit.menu', '/settings/audit-log', 'audit.log', 'manageMembers'],
   ['usage', 'billing:links.usage', '/settings/usage', 'core', 'manageMembers'],
   [
     'organisation',

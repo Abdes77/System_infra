@@ -62,6 +62,7 @@ import {
   tenantContext,
   type UserInfo,
 } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { SSO_METHOD } from '../sso/connections.ts';
 import { verifiedDomains } from '../sso/domains.ts';
 import { FEATURE_SSO } from '../sso/features.ts';
@@ -73,6 +74,17 @@ import {
   reasonGiven,
   StaleVersion,
 } from './signin-shared.ts';
+
+registerShellEntries({
+  key: 'network',
+  place: 'settings',
+  labelKey: 'access:network.menu',
+  icon: 'shield',
+  opens: { route: '/settings/network' },
+  feature: 'signin.network',
+  right: 'manageMembers',
+  order: 22,
+});
 
 const MINUTE = 60;
 const HOUR = 3600;

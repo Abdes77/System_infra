@@ -4,7 +4,13 @@
 // 30 s cache time. A change of the plan asks first. Switching the restore of a workspace off while a
 // restore of it runs asks too: its progress, cancel and undo would answer `feature_off`.
 import type { Overrides, Plan } from '@erp/api-contract-admin';
-import { CONFIG_LIMIT_KEYS, DEFAULT_CONFIG_LIMITS, isLimitValue } from '@erp/config';
+import {
+  CONFIG_LIMIT_KEYS,
+  DEFAULT_CONFIG_LIMITS,
+  isLimitValue,
+  ROLES_PER_USER_DEFAULT,
+  ROLES_PER_USER_KEY,
+} from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import {
   Button,
@@ -55,7 +61,7 @@ const DEFAULTS: [string, number | null][] = [
   ),
   ['datasources.calls_month', limitDefault('datasources.calls_month')],
   ['imports.schedules', limitDefault('imports.schedules')],
-  ['roles.perUser', limitDefault('roles.perUser')],
+  [ROLES_PER_USER_KEY, ROLES_PER_USER_DEFAULT],
 ];
 const LISTED = new Map(DEFAULTS);
 
