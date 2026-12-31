@@ -11,7 +11,12 @@
 // (`finishArchiveRuns`, T11FS09): the month the lifecycle tick copied into retained files is
 // dropped when those hold exactly its rows, with one line per run; a refusal leaves the part as it
 // is and makes the command exit 1 at its end, so the schedule shows it. A run whose database a tenant
-// is moving from or to waits, and the next command looks again. A copied month of a database
+// is moving from or to waits, and the next command looks again. Before it drops a month it
+// looks for the month's files in the ops store: OPS_S3_BUCKET (with OPS_S3_REGION and the AWS key,
+// as the admin app has them), or locally the folder OPS_DIR. With neither set, or when the store does
+// not answer, the month stays copied, the line says why and the command exits 1; the parts are made
+// all the same. A folder nobody named is never looked in: files would seem to be missing that
+// lie elsewhere. The store's code is loaded only when a copied month has files. A copied month of a database
 // without a migrator URL here (one only the registry names) stays; one line per run says so. Once staff found and fixed
 // the cause, `--retry-archive <database id>:<part>` only puts that failed run back to `queued`: the
 // next ticks copy the month again and the next `pnpm db:parts` drops it.
@@ -87,6 +92,20 @@ const WAITS = {
   other_run: 'waits for another run',
 };
 
+/** The settings that name an ops store, one of which the drop of a month needs. */
+const STORES = ['OPS_S3_BUCKET', 'OPS_DIR'];
+
+/** The look for the files of a month in the ops store the environment names; null without one. */
+function lookInStore() {
+  if (!STORES.some((name) => (process.env[name] ?? '').trim())) return null;
+  return async (month, query) => {
+    const { archiveLook } = await import(
+      '../../packages/server-admin/src/lifecycle/archive-look.ts'
+    );
+    return archiveLook()(month, query);
+  };
+}
+
 /** What is said of a copied month whose database the command has no URL of. */
 const UNREACHED = 'stays copied, not dropped: no migrator URL of this database here';
 
@@ -100,6 +119,10 @@ export function formatArchiveRun(run) {
       return `${head} refused ${run.code}${run.detail ? ` (${run.detail})` : ''}`;
     case 'waits':
       return `${head} ${WAITS[run.for]}`;
+    case 'unseen':
+      return run.why === 'no_store'
+        ? `${head} not dropped: no ops store here to look for its files in (set OPS_S3_BUCKET)`
+        : `${head} not dropped: its files could not be looked for (${run.message})`;
     default:
       return `${head} ${run.message}`;
   }
@@ -126,7 +149,10 @@ export async function maintainAsMigrator(url, from) {
   }
 }
 
-/** Runs the command; resolves to its exit code. `io` takes the lines; `env` the process env. */
+/**
+ * Runs the command; resolves to its exit code. `io` takes the lines, and `look` in place of the look
+ * in the ops store that the process's settings name; `env` the process env.
+ */
 export async function main(argv, io = {}, env = process.env) {
   const out = io.out ?? ((line) => console.log(line));
   const err = io.err ?? ((line) => console.error(line));
@@ -158,8 +184,9 @@ export async function main(argv, io = {}, env = process.env) {
     }
   }
   try {
-    for (const run of await finishArchiveRuns({ env: dbEnv })) {
-      const failed = run.outcome === 'refused' || run.outcome === 'error';
+    const look = io.look === undefined ? lookInStore() : io.look;
+    for (const run of await finishArchiveRuns({ env: dbEnv, look })) {
+      const failed = ['refused', 'unseen', 'error'].includes(run.outcome);
       if (failed) code = 1;
       (failed ? err : out)(failed ? `db:parts: ${formatArchiveRun(run)}` : formatArchiveRun(run));
     }

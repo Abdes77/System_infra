@@ -61,6 +61,11 @@ const EMPTY: Record<string, { lists: string[]; why: string }> = {
     lists: ['templates'],
     why: 'the conversation is none of WhatsApp; the list holds templates, and the row is `overflow`',
   },
+  'inbox.leads.assessment.get': {
+    lists: ['unconfirmed'],
+    why: 'no fact of the lead comes from an email; the list holds keys, and the row is `overflow`',
+  },
+  'inbox.leads.settings.get': { lists: ['issues'], why: 'the stored settings are valid' },
   'inbox.settings.get': { lists: ['issues'], why: 'the binding fits the record types' },
   'knowledge.playbook.get': {
     lists: ['overriddenSections'],
@@ -556,7 +561,8 @@ describe('the grounds of every read row', () => {
     expect(JSON.stringify(outputs('records.history'))).toContain('"cause":{"kind":"link"');
     const page = outputs('inbox.leads.list').at(-1) as { items: unknown[]; nextCursor: string };
     expect(page.items).toEqual([]);
-    expect(recordsIn(page.nextCursor)).toEqual([w.a.ids.inboxLeadId]);
+    // The one read last: of the world's two leads the one who wrote first.
+    expect(recordsIn(page.nextCursor)).toEqual([w.a.ids.inboxOtherLeadId]);
   });
 
   it('leaves a linked record unnamed only as the value of a link field of a named one', () => {

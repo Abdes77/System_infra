@@ -12,6 +12,7 @@ import { ROLE_VARS_MAX_IDS } from '@erp/permissions';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { samlTestCredentials } from '../../../../tools/idp-mock/saml.mjs';
+import { readFakePdfs } from '../../src/adapters/pdf.ts';
 import type { ScreenContext } from '../../src/assistant/screens.ts';
 import {
   createSsoSession,
@@ -19,8 +20,11 @@ import {
   removeOrganizationMember,
 } from '../../src/auth/index.ts';
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, ROLE_PREVIEW_FEATURE } from '../../src/context.ts';
+import { assessLead } from '../../src/inbox/leads/assess/assess.ts';
+import { parseLeadSettings } from '../../src/inbox/leads/settings.ts';
 import { recipientAccess } from '../../src/notifications/recipient.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
+import { makeScreenCopy } from '../../src/share/copy.ts';
 import { openShared } from '../../src/share/open.ts';
 import { createShare, type NewShare } from '../../src/share/store.ts';
 import { saveSsoConnection } from '../../src/sso/connections.ts';
@@ -31,7 +35,7 @@ import { sql, unique } from '../auth/support.ts';
 import { setHosting } from '../hosting/support.ts';
 import { redeemedSupportHandoff } from '../notifications/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
-import { inTenant } from '../print/support.ts';
+import { inTenant, accessOf as printAccessOf } from '../print/support.ts';
 import {
   AMOUNT,
   COMPANY,
@@ -901,6 +905,194 @@ describe('TAS5 case 12', () => {
     expect(cut.removed).toBe(4);
     expect(partsOf(cut.screen)).toEqual(BARE);
     tellsNothing(JSON.stringify(cut));
+  });
+});
+
+describe('a shared list of leads (TINB4S08j)', () => {
+  const LEAD = objectOf('record_type', 'lead').id;
+  const field = (key: string) => objectOf('field', key, LEAD).id;
+  const COLUMNS = ['name', 'phone', 'budget', 'score', 'reasons'].map(field);
+  const HIDDEN = ['budget', 'score', 'urgency'].map(field);
+  /** Reads every lead without its budget, its score and how urgent it is. */
+  const NO_FIGURES = {
+    ...role(newId(), 'x_open_lead_no_figures', {}),
+    body: {
+      name: { en: 'Leads without figures' },
+      grants: {},
+      rules: {
+        [LEAD]: { read: allow, fields: Object.fromEntries(HIDDEN.map((f) => [f, 'hidden'])) },
+      },
+    },
+  } as ConfigObject;
+  const PHONE = '+15125550142';
+  /** The budget, the minimum it is under and the score, as a screen or a paper may write them. */
+  const VALUES = ['173946', '1739.46', '1,739.46', '200005', '2000.05', '2,000.05', '73.25'];
+  const leads = (more: Record<string, unknown> = {}) =>
+    block('list', { typeId: LEAD, columns: COLUMNS.map((f) => ({ field: f })), ...more });
+  let own: Workspace;
+  let on: Options;
+  let reasons: string[];
+  let leadId: string;
+
+  beforeAll(async () => {
+    own = await crmWorkspace('standard', [NO_FIGURES]);
+    await overrideFeatures(own.tenantId, {
+      ...SHARING,
+      'records.csv': true,
+      'inbox.core': true,
+      'inbox.ai.leads': true,
+    });
+    on = { on: own };
+    await setUserRoles(own.db, seed, own.mover.userId, [NO_FIGURES.id]);
+    const usd = (amountMinor: number) => ({ amountMinor, currency: 'USD' });
+    ({ reasons } = assessLead({
+      settings: parseLeadSettings({
+        budgetFloor: usd(200_005),
+        budgetFloorAction: 'contact_later',
+      }),
+      facts: [{ key: 'budget', value: usd(173_946), confidence: 1, quote: 'My budget.' }],
+    }));
+    const made = await call(
+      own.members.admin,
+      'records.create',
+      {
+        typeId: LEAD,
+        values: {
+          [field('name')]: 'Quokka lead',
+          [field('phone')]: PHONE,
+          [field('budget')]: { amount: 173_946, currency: 'USD' },
+          [field('score')]: 73.25,
+          [field('urgency')]: 'high',
+          [field('reasons')]: reasons.join('\n'),
+          [field('status')]: 'new',
+        },
+      },
+      on,
+    );
+    expect(made.status, made.text).toBe(200);
+    leadId = (made.data as { id: string }).id;
+  }, 60_000);
+
+  /** Nothing in the whole answer of the lead, of a hidden field (its id, its name) or of a value. */
+  const tellsNothing = (text: string) => {
+    const names = ['budget', 'score', 'urgen', 'high', 'quokka', leadId, PHONE];
+    for (const no of [...HIDDEN, ...names, ...VALUES]) {
+      expect(text.toLowerCase(), no).not.toContain(no.toLowerCase());
+    }
+  };
+  /**
+   * The whole answer when the list is gone. What the sender typed as a heading goes for a colleague and
+   * `screen` is null once no part is left; a heading without a text is a part, and stays, empty
+   * (docs/contracts/permissions.md §5.8, `sharedGet` of contract/screens-shared.ts). That one part is
+   * missing is told, and not which.
+   */
+  const withoutTheList = (screen: unknown) => ({
+    title: 'Shared screen',
+    owner: { id: own.members.admin.userId, name: '' },
+    mine: false,
+    expiresAt: expect.any(String),
+    removed: 1,
+    screen,
+    text: expect.any(String),
+  });
+  const EMPTY_HEADING = {
+    format: 1,
+    title: '',
+    root: { id: expect.any(String), type: 'text', v: 1, settings: { text: {} }, children: [] },
+  };
+  const headed = (screen: ScreenDoc) => {
+    screen.root.settings.text = { en: 'Budget and score of the Quokka lead' };
+    return screen;
+  };
+
+  /** What the renderer got for a copy of the shared list, made as the member `m` sees it now. */
+  async function paperOf(m: Member) {
+    const found = await printAccessOf(own, m.userId);
+    const title = `Leads ${newId()}`;
+    const { root } = screenOf(leads());
+    await makeScreenCopy({
+      db: own.db,
+      tenantId: own.tenantId,
+      userId: m.userId,
+      access: found.access,
+      features: (await platformApi().tenant_runtime(own.tenantId))?.features ?? [],
+      screen: { title, root },
+      title,
+      lang: 'en',
+      timeZone: 'UTC',
+      deadline: Date.now() + 30_000,
+    });
+    // Another file may print at the same time: the title is this copy's alone.
+    const [kept, ...more] = readFakePdfs().filter((pdf) => pdf.html.includes(title));
+    expect(more).toEqual([]);
+    return kept?.html ?? '';
+  }
+
+  it('is whole for who sees every field, and has no hidden field for who does not', async () => {
+    const id = await share(own.members.admin, screenOf(leads()), {}, on);
+    const all = await opened(own.members.sales, id, on);
+    expect(all.removed).toBe(0);
+    for (const column of COLUMNS) expect(all.text).toContain(column);
+
+    const less = await opened(own.mover, id, on);
+    // The columns of the budget and of the score.
+    expect(less.removed).toBe(2);
+    expect(partsOf(less.screen)).toEqual([
+      {
+        type: 'list',
+        settings: {
+          typeId: LEAD,
+          columns: ['name', 'phone', 'reasons'].map((key) => ({ field: field(key) })),
+        },
+      },
+    ]);
+    tellsNothing(less.text);
+  });
+
+  it('is gone and counted for who does not see the field it is filtered by', async () => {
+    const urgent = () => screenOf(leads({ filter: where('eq', field('urgency'), 'high') }));
+    const id = await share(own.members.admin, urgent(), {}, on);
+    const all = await opened(own.members.sales, id, on);
+    expect(all.removed).toBe(0);
+    expect(all.text).toContain(field('urgency'));
+    const less = await opened(own.mover, id, on);
+    expect(less).toEqual(withoutTheList(EMPTY_HEADING));
+    tellsNothing(less.text);
+    const under = await share(own.members.admin, headed(urgent()), {}, on);
+    const gone = await opened(own.mover, under, on);
+    expect(gone).toEqual(withoutTheList(null));
+    tellsNothing(gone.text);
+  });
+
+  it('is nothing for who may not read leads, and is not found in another workspace', async () => {
+    const id = await share(own.members.admin, screenOf(leads()), {}, on);
+    const under = await share(own.members.admin, headed(screenOf(leads())), {}, on);
+    for (const [shared, left] of [
+      [under, null],
+      [id, EMPTY_HEADING],
+    ] as const) {
+      const none = await opened(own.members.limited, shared, on);
+      expect(none).toEqual(withoutTheList(left));
+      tellsNothing(none.text);
+      for (const told of [LEAD, ...COLUMNS, 'phone', 'reasons']) {
+        expect(none.text).not.toContain(told);
+      }
+    }
+    const elsewhere = { on: other };
+    expect(await notFound(other.members.admin, id, elsewhere)).toBe(
+      await notFound(other.members.admin, newId(), elsewhere),
+    );
+  });
+
+  it('has no hidden value on paper, in the reasons neither', async () => {
+    const all = await paperOf(own.members.sales);
+    for (const shown of ['Quokka lead', '1,739.46', '73.25']) expect(all).toContain(shown);
+    const less = await paperOf(own.mover);
+    expect(less).toContain('Quokka lead');
+    for (const value of VALUES) expect(less.includes(value), value).toBe(false);
+    // The reasons are on it, and name the criterion without its value.
+    expect(reasons.join(' ')).toContain('The budget is below');
+    expect(less).toContain('The budget is below');
   });
 });
 

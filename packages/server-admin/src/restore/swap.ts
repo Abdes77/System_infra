@@ -18,15 +18,19 @@
 //    writers of the tenant serialize on), so such a writer either committed before any row is
 //    replaced, and is rewound with the rest, or waits until the swap has committed. Then it
 //    calls the owner function `tenant_fn.restore_swap` (`RESTORE_SWAP_SQL`): the tenant's rows of
-//    every `restore` and `guard` table that exists live are replaced by the staged rows, the
-//    staged `counter` rows are merged to the greater value of each named column, the stage is
-//    deleted. The record layout (design part-02 2.15) is checked around it, under the shared
-//    tenant lock every write holds, so the copy engine cannot begin or flip meanwhile: refused
-//    `records_copying` when the tenant's records are being moved, and `changed_since:
-//    storage_state` when the layout after the rows were replaced is not the one before (the
-//    check phase's guard could not see a change made after it). For the same reason every `guard`
-//    table must still hold the snapshot's rows, and the same rows after the swap as before it, else
-//    the run is refused `changed_since:<table>`: an invoice posted after the check is never lost;
+//    every `restore` table that exists live, and of every `guard` table the function's rule does
+//    not leave alone, are replaced by the staged rows, the staged `counter` rows are merged to the
+//    greater value of each named column, the stage is deleted. The function takes only the tables
+//    its rule lets through (`tenant_fn.rule_of_restore`, migration 3811) and never writes the
+//    `guard` table `storage_state` or a document table (3815): it compares the staged rows with the
+//    live ones and raises `changed_since:<table>` before it deletes anything when they differ (the
+//    check phase's guard could not see a change made after it). The record layout (design part-02 2.15) is also
+//    checked around it, under the shared tenant lock every write holds, so the copy engine cannot
+//    begin or flip meanwhile: refused `records_copying` when the tenant's records are being moved,
+//    and `changed_since:storage_state` when the layout after the rows were replaced is not the one
+//    before. For the same reason every `guard` table must still hold the snapshot's rows, and the
+//    same rows after the swap as before it, else the run is refused `changed_since:<table>`: an
+//    invoice posted after the check is never lost;
 //    Records that stay deleted (deleted.ts) are deleted again before anything counts them;
 // 4. the built-in replay step `records.versions.raise` (versions.ts): every replaced row that carries
 //    a version a client can hold gets one above all the tenant ever had, so a save based on what
@@ -665,7 +669,7 @@ function swapChange(
       const live = await liveConfig(q, tx.tenantId);
       // 3. The rows, never while the tenant's records are being moved to the split table.
       if (tx.storage.records === 'copying') throw new RestoreRefusal(RECORDS_COPYING);
-      // A `guard` table is replaced below: a row written since the check phase would be lost.
+      // The restored records belong to the `guard` rows of the point: one written since refuses.
       const [guarded] = await guardsChanged(within(tx), prepared.guards);
       if (guarded !== undefined) throw new RestoreRefusal(`changed_since:${guarded}`);
       await checkReviewed(ctx, tx, prepared);
@@ -712,8 +716,9 @@ function swapChange(
         JSON.stringify(merge),
       ]);
       const counts = asObject(swapped?.result);
-      // The layout the replaced rows give the tenant is the one it had: the tenant's state row,
-      // else the default of its database, as every transaction reads it (tenancy §4.1).
+      // The layout after the swap is the one the tenant had: its state row, else the default of its
+      // database, as every transaction reads it (tenancy §4.1). The function left the row alone, so
+      // this holds unless the database is one from before migration 3811.
       const [layout] = await q(
         `select coalesce(
            (select s.value from tenant.storage_state s
@@ -727,7 +732,11 @@ function swapChange(
       const rewound = await guardTableRewound(
         q,
         guardedBefore,
-        (t) => Number(asObject(counts[t]).deleted),
+        (t) => {
+          const { deleted, inserted } = asObject(counts[t]);
+          // A table the function's rule compares or leaves alone is not written: zero for both.
+          return deleted === 0 && inserted === 0 ? null : Number(deleted);
+        },
         tx.tenantId,
       );
       if (rewound !== null) throw new RestoreRefusal(`changed_since:${rewound}`);

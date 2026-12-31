@@ -1,6 +1,15 @@
 // @erp/db. This file holds the contract of docs/contracts/tenancy.md: implementations live in
 // their own files and are re-exported from here.
 
+// The owner run of the dated parts (`maintainDatedParts`) is not exported: app processes hold no
+// migrator URL; owner code imports `./dated-parts.ts` by path (T11AS02a). Nor is the drop of an
+// archived month (T11FS02), for the same reason: only the shape of the look it is handed is.
+export type {
+  ArchivedMonth,
+  ArchiveFault,
+  LookAtArchive,
+  PlatformQuery,
+} from './archive-drop.ts';
 // What an archive run and the move of a tenant ask about each other (TS6DS11d).
 export { runWaitsForMoveSql } from './archive-moves.ts';
 // The size of a tenant database (TS6CS07, part 30 2.12): one fixed read as erp_admin.
@@ -31,9 +40,6 @@ export {
 } from './command-log.ts';
 export { isDbUnavailable, isWriteHeldUp } from './connection-failure.ts';
 export * from './contract.ts';
-// The owner run of the dated parts (`maintainDatedParts`) is not exported: app processes hold no
-// migrator URL; owner code imports `./dated-parts.ts` by path (T11AS02a). Nor is the drop of an
-// archived month (T11FS02), for the same reason.
 export {
   type DatedPartAction,
   type DatedPartStatus,
