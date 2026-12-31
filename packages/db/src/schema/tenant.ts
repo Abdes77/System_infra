@@ -4514,3 +4514,21 @@ export const personalUsers = tenantSchema.table(
     index('personal_users_sweep_idx').on(t.tenantId, t.sweptAt.asc().nullsFirst(), t.userId),
   ],
 );
+
+/**
+ * How a user arranged the app for themselves (track TUP1, part 47, migration 4710): one row per
+ * target, `navigation` or a page id; `previous` is what undo goes back to.
+ */
+export const personalLayouts = tenantSchema.table(
+  'personal_layouts',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    target: text('target').notNull(),
+    layout: jsonb('layout').notNull(),
+    previous: jsonb('previous'),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.userId, t.target] })],
+);

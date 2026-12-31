@@ -119,6 +119,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // Erasures are run again inside the swap (T12I's replay hook `privacy.erasures`, by
   // `forgetPersonalIn`), and the sweep takes away the rows of people who left.
   personal_users: { restore: 'restore' },
+  // TUP1: how a user arranged the app, with the row that says they did.
+  personal_layouts: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
@@ -302,11 +304,12 @@ export const TRANSIENT_TABLES: readonly string[] = Object.entries(TENANT_TABLES)
 /**
  * The personal tables (part 47) no export of a workspace holds. `personal_users` says who has a
  * layer of their own and of which parts, and whoever gets the file must not learn that of a
- * colleague. The file's manifest names the table as left out, which tells of nobody. A later table
- * `personal_*` is decided by the track that makes it: a member's own fields belong in the full
+ * colleague; `personal_layouts` says how they arranged their app, which is theirs alone (TUP1). The
+ * file's manifest names the tables as left out, which tells of nobody. A later table `personal_*` is
+ * decided by the track that makes it: a member's own fields belong in the full
  * export by default (docs/REQUIREMENTS.md section 21; docs/OPEN_QUESTIONS.md C47-4).
  */
-export const UNEXPORTED_PERSONAL_TABLES: readonly string[] = ['personal_users'];
+export const UNEXPORTED_PERSONAL_TABLES: readonly string[] = ['personal_users', 'personal_layouts'];
 
 const KINDS: readonly RestoreKind[] = ['restore', 'keep', 'counter', 'guard', 'transient'];
 

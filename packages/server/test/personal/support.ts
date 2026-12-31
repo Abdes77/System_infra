@@ -10,8 +10,10 @@ import {
   markPersonal,
   ownRows,
   type PersonalPart,
+  type PersonalUser,
   personalUser,
   type TenantDb,
+  type TenantWriteTx,
 } from '@erp/db';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { os } from '@orpc/server';
@@ -111,29 +113,37 @@ export async function marksOf(db: TenantDb, userId: string): Promise<Marks | nul
   return row ? { layout: row.layout, pages: row.pages } : null;
 }
 
-/** Marks parts of a user as there or not, as a change of the part would. */
-export async function mark(
+/** A change of what a user made for themselves, with the row and the event the product writes. */
+export function ownChange<T>(
   db: TenantDb,
   userId: string,
-  marks: Partial<Record<PersonalPart, boolean>>,
-): Promise<void> {
+  apply: (tx: TenantWriteTx, who: PersonalUser) => Promise<T>,
+): Promise<T> {
   const who = personalUser(db.tenantId, userId);
-  await commitChange(db, {
+  return commitChange(db, {
     actor,
     action: 'personal.changed',
     object: { kind: 'personal', id: who.userId },
     authorize: async () => {},
     validate: async () => {},
-    apply: async (tx) => {
-      for (const part of ['layout', 'fields', 'pages'] as const) {
-        const on = marks[part];
-        if (on !== undefined) await markPersonal(tx, who, part, on);
-      }
-    },
+    apply: (tx) => apply(tx, who),
     audit: () => ({}),
     events: () => [{ topic: 'personal.changed', payload: { userId: who.userId } }],
   });
 }
+
+/** Marks parts of a user as there or not, as a change of the part would. */
+export const mark = (
+  db: TenantDb,
+  userId: string,
+  marks: Partial<Record<PersonalPart, boolean>>,
+): Promise<void> =>
+  ownChange(db, userId, async (tx, who) => {
+    for (const part of ['layout', 'fields', 'pages'] as const) {
+      const on = marks[part];
+      if (on !== undefined) await markPersonal(tx, who, part, on);
+    }
+  });
 
 /** Sets a setting of the module `personal` for a workspace, whatever stands there. */
 export async function setPersonal(db: TenantDb, key: string, value: unknown): Promise<void> {

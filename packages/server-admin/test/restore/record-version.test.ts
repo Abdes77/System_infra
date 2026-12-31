@@ -17,13 +17,13 @@
 //   without a restore (the control) and refused after one: what it was based on is gone;
 // - W: a write is under way when the swap begins; its version counts too;
 // - G: rows the product deletes for good (a schedule of imports, a project of the intake, a section
-//   of the playbook, a website source), which leave no version in their table: they come back above it too.
+//   of the playbook, a website source, a member's own layout), which leave no version in their table: they come back above it too.
 // - S: settings rows with a fixed key, made after the point, which the restore takes away and
 //   somebody makes again; and a website source whose removal named no version.
 // Three captures (tag `admin-restore-record-version`), dropped in `afterAll`.
 import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { commitChange, getTenantDb } from '@erp/db';
+import { commitChange, getTenantDb, personalUser, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
 import {
@@ -46,6 +46,7 @@ import { KnowledgeConflictError } from '../../../server/src/knowledge/errors.ts'
 import { resetOverride } from '../../../server/src/knowledge/playbooks.ts';
 import { readProfile, saveProfile } from '../../../server/src/knowledge/profile.ts';
 import { removeSource } from '../../../server/src/knowledge/sources.ts';
+import { dropLayouts, writeLayout } from '../../../server/src/personal/layouts.ts';
 import {
   readScheduleSettings,
   ScheduleSettingsConflictError,
@@ -257,12 +258,28 @@ const removable = (): Promise<Record<string, unknown>[]> =>
          from tenant.knowledge_playbook_overrides where tenant_id = $1::uuid
        union all select 'knowledge_sources', version::int, status
          from tenant.knowledge_sources where tenant_id = $1::uuid
+       union all select 'personal_layouts', version::int, layout -> 'root' -> 'order' ->> 0
+         from tenant.personal_layouts where tenant_id = $1::uuid
        union all select 'tax_registrations', version::int, vat_number
          from tenant.tax_registrations where tenant_id = $1::uuid
        order by 1`,
       [g.tenantId],
     ),
   );
+/** A menu that begins with `id`. */
+const menuFrom = (id: string) => ({ root: { order: [id], hidden: [] } });
+/** A change of the owner's own layout with the one entry it writes, which names no version (D11). */
+const ownLayout = (apply: (tx: TenantWriteTx) => Promise<unknown>) =>
+  commitChange(getTenantDb(g.tenantId), {
+    actor: { userId: g.ownerId, staffId: null, requestId: newId() },
+    action: 'personal.changed',
+    object: { kind: 'personal', id: g.ownerId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply,
+    audit: () => ({}),
+    events: () => [{ topic: 'personal.changed', payload: { userId: g.ownerId } }],
+  });
 async function seedRemovable(): Promise<void> {
   await onTenant(g.tenantId, async (q) => {
     await q(
@@ -290,6 +307,16 @@ async function seedRemovable(): Promise<void> {
       [g.tenantId, sourceId],
     );
     await q(
+      `insert into tenant.personal_users (tenant_id, user_id, has_layout)
+       values ($1::uuid, $2::uuid, true)`,
+      [g.tenantId, g.ownerId],
+    );
+    await q(
+      `insert into tenant.personal_layouts (tenant_id, user_id, target, layout)
+       values ($1::uuid, $2::uuid, 'navigation', $3::text::jsonb)`,
+      [g.tenantId, g.ownerId, JSON.stringify(menuFrom('at the point'))],
+    );
+    await q(
       `insert into tenant.legal_entities (tenant_id, id, code, base_currency, is_default)
        values ($1::uuid, $2::uuid, 'EGTAX', 'USD', false)`,
       [g.tenantId, entityOfG],
@@ -312,6 +339,8 @@ async function seedRemovable(): Promise<void> {
 async function changeAndRemove(): Promise<void> {
   await onTenant(g.tenantId, async (q) => {
     for (const table of Object.keys(REMOVALS)) {
+      // Its versions are counted from its entries, so its changes are the product's own, below.
+      if (table === 'personal_layouts') continue;
       await q(`update tenant.${table} set version = version + 2 where tenant_id = $1::uuid`, [
         g.tenantId,
       ]);
@@ -329,6 +358,13 @@ async function changeAndRemove(): Promise<void> {
     { db, actor, tenant: { id: g.tenantId, name: 'G' }, limits: {} },
     { id: registrationId },
   );
+  const owner = personalUser(g.tenantId, g.ownerId);
+  for (const text of ['changed', 'changed twice']) {
+    await ownLayout((tx) => writeLayout(tx, owner, 'navigation', menuFrom(text)));
+  }
+  const versions = (await removable()).map((row) => [row.t, row.version]);
+  expect(versions).toEqual([['personal_layouts', 3]]);
+  await ownLayout((tx) => dropLayouts(tx, owner, 'navigation'));
 }
 
 /** One change of S's website source with its audit entry, as the product writes them. */

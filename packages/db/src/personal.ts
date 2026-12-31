@@ -128,8 +128,10 @@ const PART_COLUMN: Readonly<Record<PersonalPart, string>> = Object.freeze({
 
 /**
  * Says in `tenant.personal_users` whether `who` has rows of `part`, in the change of the part. It
- * sets that one mark, never the others, `gone_since` or `swept_at`; a row whose three marks are
- * false stays (the sweep and `forgetPersonal` handle rows).
+ * sets that one mark, never the others or `swept_at`, and takes `gone_since` off: whoever changes
+ * something is a member, so when they are removed again their days are counted anew, although no run
+ * of the sweep saw them in between (TUP5-F6). A row whose three marks are false stays (the sweep and
+ * `forgetPersonal` handle rows).
  *
  * EVERY change that writes a row of a part calls this, AS ITS FIRST WRITE, also when the mark
  * stands already: the upsert takes the lock of the user's row that `forgetPersonal` waits on. A
@@ -152,7 +154,7 @@ export async function markPersonal(
   await tx.query(
     `insert into tenant.personal_users as mine (${own.columns}, ${mark})
      values (${own.values}, $3::boolean)
-     on conflict (${own.columns}) do update set ${mark} = excluded.${mark}
+     on conflict (${own.columns}) do update set ${mark} = excluded.${mark}, gone_since = null
       where ${ownRows('personal_users', who, 'mine').text}`,
     [...own.params, on],
   );

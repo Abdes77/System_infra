@@ -1460,9 +1460,13 @@ async function buildTenant(
     { table: 'workflow_hooks', values: { id: wf.hookId, workflow_id: own.workflowId } },
     { table: 'workflow_schedules', values: { workflow_id: own.workflowId } },
   ]);
-  // The owner has a layer of their own (TUP5S02).
+  // The owner has a layer of their own (TUP5S02) and arranged the menu (TUP1S05).
   await seedWorkflowRows(seeded.tenantId, [
     { table: 'personal_users', values: { user_id: ownerId, has_layout: true } },
+    {
+      table: 'personal_layouts',
+      values: { user_id: ownerId, layout: { root: { order: [sentinel], hidden: [] } } },
+    },
   ]);
   // An API key of the owner (T09AS09) and one hour of its use; its name and the caller address
   // carry the sentinel, so an answer that holds them shows it.

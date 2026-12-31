@@ -760,10 +760,10 @@
     "detail": "measured on 500 tenants, 50 of them with 40 users: their 500 jobs took one worker 18.4 s from the claim of the schedule to the last end, times 10 is 184 s for 5000 tenants (at most 900); other jobs meanwhile, from commit to start: interactive p95 1.2 s of 368 (at most 3: met), automation p95 1.5 s of 368 (at most 5: met), bulk p95 17.4 s of 368 (at most 5: missed, not in the verdict); sources 0d668a07ee7cfe90"
   },
   "KUP4": {
-    "value": 2.36,
+    "value": 2.18,
     "target": "features off: 0 statements and 0 requests more; on, user without a layer: `config.resolved` ≤ 3 ms more at p95; `me.get` unchanged",
     "pass": true,
-    "detail": "config.resolved 2.4 ms more with the features on (p95 17.1 ms off, 19.5 ms on, 2000 calls each in turn); me.get p95 14.1 ms off, 14.5 ms on; statements of a warm call, features off: config.resolved 20 (20 at aaffa6cca), me.get 20 (20 at aaffa6cca); on: config.resolved 28, me.get 20 or 21, the stop read 2 times in 11.1 s; the requests of the browser are not measured here, they are proven by apps/client/test/shell-personal.test.tsx; sources 0d668a07ee7cfe90"
+    "detail": "config.resolved 2.2 ms more with the features on (p95 15.4 ms off, 17.6 ms on, 2000 calls each in turn); me.get p95 12.2 ms off, 12.7 ms on; statements of a warm call, features off: config.resolved 20 (20 at aaffa6cca), me.get 20 (20 at aaffa6cca); on: config.resolved 28, me.get 20 or 21, the stop read 2 times in 11 s; the requests of the browser are not measured here, they are proven by apps/client/test/shell-personal.test.tsx; sources 2013bfd05111e88e"
   },
   "KUP7": {
     "value": 13.5,

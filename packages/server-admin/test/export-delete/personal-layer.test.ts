@@ -8,9 +8,11 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { commitChange, getTenantDb, personalUser } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { seedTenant } from '@erp/server/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { writeLayout } from '../../../server/src/personal/layouts.ts';
 import { asMigrator } from '../../../server/test/settings-module/fixtures.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
 import { APPLIED_ACTION, RUN_OBJECT } from '../../src/restore/swap.ts';
@@ -128,6 +130,50 @@ it('holds neither who has a personal layer nor a row or an event the log hides, 
     for (const { id } of shown) expect(held(tables.audit), tables.audit).toContain(id);
     for (const { id } of events.shown) expect(held(tables.outbox), tables.outbox).toContain(id);
   }
+}, 120_000);
+
+it("export feed 1: nothing of a member's own change is in the archive, and the feed's row of a setting is", async () => {
+  const db = getTenantDb(ws.tenantId);
+  const [mine, page] = [newId(), newId()];
+  const change = (action: string, feed: { subject: string; userId?: string }, by: string | null) =>
+    commitChange(db, {
+      actor: { userId: null, staffId: null, requestId: 'export-feed' },
+      action,
+      object: { kind: 'personal', id: by ?? 'setting' },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        if (by === null) return;
+        const who = personalUser(ws.tenantId, by);
+        await writeLayout(tx, who, page, { root: { order: [page], hidden: [] } });
+      },
+      audit: () => ({}),
+      events: () => {
+        if (by === null) return [{ topic: 'settings.module.changed', payload: {}, feed }];
+        return [{ topic: 'personal.changed', payload: { userId: by }, feed }];
+      },
+    });
+  await change('personal.changed', { subject: 'personal', userId: mine }, mine);
+  await change('settings.module.set', { subject: 'personal' }, null);
+  // The feed holds both: what is not in the archive was left out of it.
+  const feed = await asMigrator<{ id: string; user: string | null }>(
+    ws.tenantId,
+    `select id::text, user_id::text as "user" from tenant.change_log
+      where tenant_id = $1::uuid and subject = 'personal'`,
+    [ws.tenantId],
+  );
+  const [ours, setting] = [feed.filter((r) => r.user === mine), feed.filter((r) => !r.user)];
+  expect([ours.length, setting.length]).toEqual([1, 1]);
+
+  const operation = await createOperation(ws.tenantId, 'export', { notBefore: new Date() });
+  const archive = untar(await exportFile(operation.id));
+  const text = [...archive].map(([name, e]) => `${name}\n${e.toString('latin1')}`).join('\n');
+  const words = { mine, page, row: String(ours[0]?.id), action: 'personal.changed' };
+  const told = Object.entries(words).filter(([, word]) => text.includes(word));
+  expect(told.map(([name]) => name)).toEqual([]);
+  expect([...archive.keys()].filter((name) => name.includes('personal_layouts'))).toEqual([]);
+  const kept = tableLines(archive, 'change_log').filter((r) => r.subject === 'personal');
+  expect(kept.map((r) => [r.id, r.user_id ?? null])).toEqual([[setting[0]?.id, null]]);
 }, 120_000);
 
 it("holds a restore's row and its event cut as the log shows the row, and any other row whole", async () => {
