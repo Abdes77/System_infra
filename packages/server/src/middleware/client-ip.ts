@@ -40,9 +40,10 @@ function boundedHops(hops: number | undefined): number {
 
 /**
  * The edge header's name in lower case, or null when it is not a header name `Headers.get`
- * accepts, or is `x-forwarded-for` or `forwarded` (whose leftmost entry the client chooses).
+ * accepts, or is `x-forwarded-for` or `forwarded` (whose leftmost entry the client chooses). Used
+ * for the header with the visitor's country too (`sites/consent/country.ts`).
  */
-function edgeHeader(header: string | null | undefined): string | null {
+export function edgeHeader(header: string | null | undefined): string | null {
   const name = (header ?? '').trim().toLowerCase();
   return HEADER_NAME.test(name) && !APPENDED_HEADERS.has(name) ? name : null;
 }
