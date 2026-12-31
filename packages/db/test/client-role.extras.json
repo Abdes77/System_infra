@@ -196,6 +196,7 @@
   "EXECUTE on platform_api.billing_notices_claim",
   "EXECUTE on platform_api.billing_notice_sent",
   "EXECUTE on platform_api.trial_offer_resolve",
+  "EXECUTE on platform_api.offer_get",
   "EXECUTE on platform_api.plan_by_offer",
   "EXECUTE on platform_api.signup_plan_by_offer",
   "EXECUTE on platform_api.tenant_own_plan",

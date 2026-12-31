@@ -97,6 +97,13 @@ export {
 } from './revenue.ts';
 export { assertSignupSale, judgeSale, openOwnPlan, SaleError, type SaleRefusal } from './sale.ts';
 export {
+  isPriceAway,
+  priceView,
+  type SalePrice,
+  type SaleTax,
+  salePriceOf,
+} from './sale-price.ts';
+export {
   allowanceIn,
   applyReadOnly,
   applyTrial,

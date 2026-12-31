@@ -140,7 +140,7 @@ describe('the classification of the contract', () => {
     const effectOf = Object.fromEntries(all.map((p) => [p.name, p.meta.effect]));
     const reads = `records.list records.get records.totals records.labels records.exportCsv
       records.search config.resolved builder.draftGet builder.versions members.list domains.list
-      branding.get signup.regions signup.status tenants.mine me.get billing.status staffAccess.list
+      branding.get signup.regions signup.status signup.terms tenants.mine me.get billing.status staffAccess.list
       org.unitsList org.groupsList org.membershipGet connections.types connections.list
       connections.calls connections.oauth.status dataSources.rows importSchedules.list emailDomains.list emailSenders.list emailSettings.get emailLog.list
       emailSuppressions.check device.open device.settingsGet assistant.settingsGet offline.settingsGet people.list notifications.list
@@ -328,6 +328,7 @@ describe('app-scope procedures', () => {
         'signup.regions',
         'signup.start',
         'signup.status',
+        'signup.terms',
         'signup.verify',
         'tenants.handoff',
         'tenants.mine',

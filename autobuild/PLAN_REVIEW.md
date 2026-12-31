@@ -35,3 +35,12 @@ One independent review (Opus, high) by an agent that did not write the plan; it 
 ## After the review
 
 TOF1S03b was added at the chain session's request (one function gives the number of users in force for inviting and joining). It is a sign-in change: reviewed in its step and again by S05's review. The whole `pnpm verify` runs in it, as the third step.
+
+## Correction of 31 December: the gates (orders 1263, 1031, 1214; the chain session's answer)
+
+- The gate of TOF1S01 could not pass: the whole suite in four parts of 1,200 s, and part 1/4 took 1,268 s, all green. S03 and S03b had the same mistake (`packages/server/` alone in two parts: about 1,300 to 1,650 s each). No limit was raised, no test left out.
+- S01a, S03 and S03b now run typecheck, lint, check and all tests of `packages/{server,server-admin,api-contract,db}` in six parts of 1,200 s; at the slowest pace measured a part needs about 640 s (estimate: the four are 75 % of the suite's time).
+- `autobuild/steps/tof1-gate.mjs` runs everything after the build. After the review it compares with `current.built`: changed code runs all four, because their tests import each other; a changed text runs the packages that read it; otherwise it skips and says why; in doubt everything runs. Protected in every step.
+- The other users of `@erp/db`: one GitHub run on the draft pull request after S03b's review. It replaces S03b's own whole `pnpm verify`. S05 asks for its line in `autobuild/reports/TOF1-whole-runs.md`, written by the track session.
+- S02, S04 and S05 were checked: their unit tests need at most about 325 s of 900 or 1,200 s; browser files and KPIs could not be estimated here. S05's brief now says that its own `pnpm verify` takes 75 to 90 minutes.
+- TOF1S01a replaces TOF1S01: it applies the saved patch, and `seen` gets the optional `tax` (for TOF2); S02 sends `price.tax` back.

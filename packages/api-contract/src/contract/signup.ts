@@ -1,6 +1,6 @@
-// `signup` on `app.<domain>`, for a signed-in user (their address is the owner's): start a signup
-// with its checkout (or, for a card-less trial, its six-digit code and `verify`), then follow it
-// to the workspace.
+// `signup` on `app.<domain>`, for a signed-in user (their address is the owner's): ask what it gives
+// and costs (`terms`), start a signup with its checkout (or, for a card-less trial, its six-digit
+// code and `verify`), then follow it to the workspace.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 
@@ -20,6 +20,90 @@ export const signup = {
   regions: procedure({ feature: 'core', scope: 'app', effect: 'read' }).output(
     z.object({ regions: z.array(z.object({ id: z.string(), default: z.boolean() })) }),
   ),
+  /**
+   * What a signup with this plan, offer and number of seats gives and costs, before anything is
+   * confirmed. It writes nothing. Its refusals of a plan and of seats are those of `start`, and a code
+   * that gives no offer is never told apart from an unknown one: `offer` is what applies without it.
+   */
+  terms: procedure({ feature: 'core', scope: 'app', effect: 'read' })
+    .input(
+      z.object({
+        /** The three as in `start`. */
+        planKey: z.string().optional(),
+        offer: z.string().trim().toLowerCase().max(40).optional(),
+        seats: z.number().int().optional(),
+      }),
+    )
+    .output(
+      z.object({
+        /** The plan; `description` is a language map. */
+        plan: z.object({
+          key: z.string(),
+          name: z.string(),
+          description: z.record(z.string(), z.string()),
+        }),
+        /** The offer the signup would get; null: none, the plan is paid from the first day. */
+        offer: z
+          .object({
+            id: z.string(),
+            /** How long it lasts; null: it has no end. */
+            days: z.number().int().nullable(),
+            /** Whether a card is asked for before it starts. */
+            cardRequired: z.boolean(),
+            /** The keys of the plan's features the offer leaves out, sorted; the page names them. */
+            featuresOff: z.array(z.string()),
+            /** The limits in force while the offer runs; null: no number is set. */
+            limits: z.object({
+              /** Users. */
+              seats: z.number().nullable(),
+              /** Records of all types together. */
+              records: z.number().nullable(),
+            }),
+            /** The offer's own title and text, language maps; absent: it has none. */
+            title: z.record(z.string(), z.string()).optional(),
+            description: z.record(z.string(), z.string()).optional(),
+            /** The only record types that can be added to while it runs; absent: all. */
+            kinds: z.array(z.string()).optional(),
+          })
+          .nullable(),
+        /** The name of the company that sells; absent: it is not known here. */
+        seller: z.string().optional(),
+        /** The price per user; null: the plan has none, or (`priceUnknown`) it cannot be read now. */
+        price: z
+          .object({
+            /** Minor units. */
+            amount: z.number().int(),
+            /** Lower case, as in `billing.plans`. */
+            currency: z.string(),
+            interval: z.enum(['month', 'year']),
+            /** Whether `amount` holds the tax; `unspecified`: the price does not say. */
+            tax: z.enum(['exclusive', 'inclusive', 'unspecified']),
+          })
+          .nullable(),
+        /** The number of users the answer is for. */
+        seats: z.number().int(),
+        /** `price.amount` for all `seats`, per `interval`; null without a price. */
+        total: z.number().int().nullable(),
+        /**
+         * Only ever `true`: the price could not be read at this moment. Never said when the signup
+         * would have to pay or give a card: then the call fails.
+         */
+        priceUnknown: z.literal(true).optional(),
+        /** What follows the offer; null without an offer. */
+        after: z
+          .object({
+            /**
+             * `charged`: the price is charged by itself. `read_only`: the workspace can be read and
+             * not changed until somebody pays. More may come: a client says something general for
+             * one it does not know.
+             */
+            kind: z.string(),
+            /** The title of what follows, a language map, where it has one. */
+            title: z.record(z.string(), z.string()).optional(),
+          })
+          .nullable(),
+      }),
+    ),
   start: procedure({ feature: 'core', scope: 'app', effect: 'change' })
     .input(
       z.object({
@@ -35,6 +119,23 @@ export const signup = {
         offer: z.string().trim().toLowerCase().max(40).optional(),
         /** Where the workspace's data is stored, one of `signup.regions`; `eu` when absent. */
         region: z.string().trim().toLowerCase().max(8).optional(),
+        /**
+         * What `signup.terms` answered and the visitor saw: `offer.id`, `offer.days` and the four of
+         * `price`, each null where there was none. When one of them is no longer so, nothing is
+         * started and the answer is `VALIDATION` with `seen`/`terms_changed`. It is compared and
+         * nothing else. Absent: nothing is compared; `tax` alone may be absent too, and is then not
+         * compared.
+         */
+        seen: z
+          .object({
+            offerId: z.string().max(64).nullable(),
+            days: z.number().int().nullable(),
+            amount: z.number().int().nullable(),
+            currency: z.string().max(8).nullable(),
+            interval: z.string().max(16).nullable(),
+            tax: z.enum(['exclusive', 'inclusive', 'unspecified']).nullable().optional(),
+          })
+          .optional(),
       }),
     )
     .output(

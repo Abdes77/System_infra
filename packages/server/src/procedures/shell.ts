@@ -2,13 +2,13 @@
 // and who may buy (autobuild/steps/TUI01S02.md). It answers only what `me.shell` shows locked, by
 // the same rules (`locksOf`); everything else is the same `NOT_FOUND`, so nobody learns from it
 // that a module exists, is switched off or is open. Prices are read here, when the page is opened.
-import { priceObjectOf, stripeClient } from '../billing/index.ts';
+import { priceObjectOf, priceView, stripeClient } from '../billing/index.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { locksOf } from '../shell/locks.ts';
 import { shellEntries } from '../shell/registry.ts';
 import { isBillingUser } from '../shell/rights.ts';
 import { impl } from './base.ts';
-import { payerOf, priceView } from './billing.ts';
+import { payerOf } from './billing.ts';
 
 /** The most plans one answer offers. */
 const PLANS_MAX = 3;
