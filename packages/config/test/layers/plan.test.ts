@@ -607,6 +607,33 @@ describe('a patch over an object of a module', () => {
     }
   });
 
+  it('patch on a module: a page that only goes to another layer keeps the patch, and no choice drops it', () => {
+    const shared = object(id(860), 'page', 'shared', pageBody('Stock'));
+    const [one, two] = [1, 2].map((v) => moduleOf(ALPHA, 'unit', v, v === 1 ? [shared] : []));
+    const other = moduleOf(BETA, 'work', 1, [shared]);
+    if (!one || !two) throw new Error('no layers');
+    const ours = over(shared as unknown as Record<string, unknown>, ALPHA, {
+      patch: { set: { '/title/en': 'Ours' } },
+    });
+    const move = (choices?: UpgradeChoices): LayersPlan =>
+      planLayers(
+        { layers: [base, one], doc: docOf(ours) },
+        [base, two, other],
+        [upgrade(two), add(other)],
+        choices,
+      );
+    expect(move()).toMatchObject({ items: [], issues: [] });
+    expect(move().doc.objects).toEqual([{ ...ours, rev: 2, base: { layer: BETA, rev: 1 } }]);
+    // The plan has no item for it, so a choice on it would drop the patch without a word.
+    let refused: unknown = null;
+    try {
+      move({ [shared.id]: { '/title/en': 'template' } });
+    } catch (error) {
+      refused = (error as ConfigFormatError).issues;
+    }
+    expect(refused).toEqual([{ path: 'choices', code: 'invalid_shape' }]);
+  });
+
   it('patch on a module: a tombstone stays, and what it hides stays hidden', () => {
     const doc = docOf(over(page, alpha.templateId, { removed: true }));
     const hidden = planOf(raw, [upgrade(newer)], [newer], { doc });

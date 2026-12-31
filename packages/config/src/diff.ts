@@ -300,10 +300,12 @@ function compareStacks(
     if (rewrite) rewrites.set(entry.id, rewrite);
   }
   keepTags(rewrites, published, was, now, choices);
-  // Nothing of the choices is ignored: each names a unit its item lists.
+  // Nothing of the choices is ignored: each names a unit its item lists. An object that only went
+  // from one layer to another, unchanged, has a new `base` in its patch and no item to choose on.
   for (const [id, mine] of Object.entries(choices ?? {})) {
     const rewrite = rewrites.get(id);
     if (rewrite?.as !== 'merged' || !isPlain(mine)) throw refuseChoices();
+    if (same(was.get(id)?.object, now.get(id)?.object)) throw refuseChoices();
     const listed = new Set(rewrite.units.map((u) => u.unit));
     if (Object.keys(mine).some((unit) => !listed.has(unit))) throw refuseChoices();
   }

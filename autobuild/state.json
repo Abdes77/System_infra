@@ -4,16 +4,7 @@
   "started_at": "2026-12-29T22:42:23Z",
   "runner": "016RdqYja3wKntmV6897EPSm",
   "lean": true,
-  "current": {
-    "id": "TIP8S08b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "272575601099c446f10987e165327fe311b972fa",
-    "issued": false,
-    "issued_at": "2026-12-31T13:20:16Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIP8S01": {
       "status": "done",
@@ -133,9 +124,13 @@
       "review": "applied"
     },
     "TIP8S08b": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-31T14:45:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [

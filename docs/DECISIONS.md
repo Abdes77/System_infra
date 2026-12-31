@@ -16163,6 +16163,7 @@ A person from whom a field is hidden could publish a default, a rule or a role c
 - TIP8S08b: a role whose words stayed is widened too when its condition reads a value that the change calculates in another way: `changedConditions` of `delegation-check.ts`, now exported, says which, as it does for the rule on publishing.
 - TIP8S08b: `pinsAfter` leaves the number of pins and a missing base to `pinIssues`, which the stores ask; a pack named by two `activate` takes the later place.
 - TIP8S08b: the eight staff texts under `wave.issue` say "template" and "workspace" where the brief says "layer" and "customer": the group already says "The workspace does not use this template" of a pin that is missing, and "layer" stands nowhere in the catalog.
+- TIP8S08b: an object that only goes from one layer to another in one plan, unchanged, is not in the list (10.2 compares whole objects), but a patch over it gets the `base` of its new layer; a choice on it is refused (`choices`, `invalid_shape`), since no item shows it. (Review.)
 
 ## TIMPS1S12 (25 December 2026)
 
