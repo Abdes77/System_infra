@@ -6,7 +6,7 @@
 // filter its first member: the shape TS9 recognises. Plain UTC dates and `Intl` only.
 import { type BlockNode, NAME_PATTERN, type ResolvedRecordType } from '@erp/config';
 import type { Expr, ExprNode, Operand, Scope } from '@erp/records/expr';
-import { type PrintNeedsEnv, throughNodes } from '../walk.ts';
+import { offeredNodes, type PrintNeedsEnv } from '../walk.ts';
 import { reportField } from './common.ts';
 import {
   REPORT_PERIODS,
@@ -287,9 +287,15 @@ const isUnset = (vars: Vars, name: string): boolean => {
  * The page variables with the initial period of every period item of every `report.params` of
  * the page set, for an item whose two variables are **both** null (spec default: the initial
  * period applies only then). The settings are read as stored; anything that is not a period item
- * with two variable names and a known period is passed over. `vars` itself is not changed.
+ * with two variable names and a known period is passed over, and so is a tab whose feature is not
+ * in `features`: on the screen it sets nothing either. `vars` itself is not changed.
  */
-export function withInitialPeriods(root: BlockNode, vars: Vars, today: string): Vars {
+export function withInitialPeriods(
+  root: BlockNode,
+  vars: Vars,
+  today: string,
+  features: readonly string[],
+): Vars {
   const out: Vars = { ...vars };
   const visit = (node: BlockNode): void => {
     if (node.type === 'report.params') {
@@ -307,7 +313,7 @@ export function withInitialPeriods(root: BlockNode, vars: Vars, today: string): 
         out[toVar] = period.to;
       }
     }
-    for (const child of throughNodes(node)) visit(child);
+    for (const child of offeredNodes(node, features)) visit(child);
   };
   visit(root);
   return out;

@@ -331,7 +331,7 @@ describe('withInitialPeriods', () => {
       },
     );
     const vars = { from: null, to: null, a: null, b: null, other: 'x' };
-    expect(withInitialPeriods(root, vars, '2026-05-15')).toEqual({
+    expect(withInitialPeriods(root, vars, '2026-05-15', [])).toEqual({
       from: '2026-05-01',
       to: '2026-05-31',
       a: '2025-01-01',
@@ -342,7 +342,7 @@ describe('withInitialPeriods', () => {
   });
 
   it('counts a missing variable as null', () => {
-    expect(withInitialPeriods(page(params([period('thisYear')])), {}, '2026-05-15')).toEqual({
+    expect(withInitialPeriods(page(params([period('thisYear')])), {}, '2026-05-15', [])).toEqual({
       from: '2026-01-01',
       to: '2026-12-31',
     });
@@ -350,11 +350,11 @@ describe('withInitialPeriods', () => {
 
   it('keeps the variables when either is set', () => {
     const root = page(params([period('thisMonth')]));
-    expect(withInitialPeriods(root, { from: '2020-01-01', to: null }, '2026-05-15')).toEqual({
+    expect(withInitialPeriods(root, { from: '2020-01-01', to: null }, '2026-05-15', [])).toEqual({
       from: '2020-01-01',
       to: null,
     });
-    expect(withInitialPeriods(root, { from: null, to: '2020-01-01' }, '2026-05-15')).toEqual({
+    expect(withInitialPeriods(root, { from: null, to: '2020-01-01' }, '2026-05-15', [])).toEqual({
       from: null,
       to: '2020-01-01',
     });
@@ -373,8 +373,28 @@ describe('withInitialPeriods', () => {
       node('report.params', { items: 'no' }),
     );
     const vars = { from: null, to: null };
-    const out = withInitialPeriods(root, vars, '2026-05-15');
+    const out = withInitialPeriods(root, vars, '2026-05-15', []);
     expect(out).toEqual({ from: null, to: null });
     expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
+  });
+
+  it('takes no period from a tab whose feature the tenant lacks', () => {
+    const root = node(
+      'tabs',
+      { tabs: [{ id: 'on' }, { id: 'off', feature: 'records.pdf' }] },
+      {
+        slots: {
+          on: [params([period('thisYear', 'a', 'b')])],
+          off: [params([period('thisMonth')])],
+        },
+      },
+    );
+    const year = { a: '2026-01-01', b: '2026-12-31' };
+    expect(withInitialPeriods(root, {}, '2026-05-15', [])).toEqual(year);
+    expect(withInitialPeriods(root, {}, '2026-05-15', ['records.pdf'])).toEqual({
+      ...year,
+      from: '2026-05-01',
+      to: '2026-05-31',
+    });
   });
 });
