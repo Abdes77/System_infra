@@ -244,7 +244,7 @@
     "TADAS18a",
     "TADAS18b"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01EoyAMjG9GjTwJSVq29mkMg",
   "runner_started_at": "2026-12-22T23:27:59Z",
   "taken_over_at": "2026-12-31T21:41:35Z",
   "reason": "free half done: waits for TADK, TADS and TADW"
