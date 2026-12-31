@@ -435,7 +435,7 @@ describe('a cursor', () => {
       ],
       price: [
         [{ amount: 5, currency: 'SEK' }],
-        [5, { amount: 0.5, currency: 'SEK' }, { amount: 5 }],
+        [5, { amount: 0.5, currency: 'SEK' }, { amount: 5 }, { amount: 5, currency: ['SEK'] }],
       ],
       day: [['2026-02-28'], ['2026-02-30', '2026-02-28T00:00:00.000Z', 20260228]],
       // Only the whole value of the column, not the one a row shows.

@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T13:52:04Z",
   "runner": "016RdqYj7yYCi5Q9WamUZnqE",
   "lean": true,
-  "current": {
-    "id": "TBLK2S02",
-    "phase": "review",
-    "attempt": 2,
-    "base": "accb5ec1344390040dd780db7910cd58820960b6",
-    "issued": false,
-    "issued_at": "2026-12-31T14:55:10Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TBLK2S01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TBLK2S02": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-31T15:15:43Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TBLK2S03": {
       "status": "todo",
@@ -104,12 +99,5 @@
   ],
   "watchdog": "trig_01L9aNRWP59q8EatTFTiwGpp",
   "runner_started_at": "2026-12-31T13:52:07Z",
-  "last_failure": {
-    "id": "TBLK2S02",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/steps/TBLK2S03.md; autobuild/steps/TBLK2S04.md; autobuild/steps/TBLK2S05.md; autobuild/steps/TBLK2S06.md. They were restored. What they held is saved in commit d2ad201aec00e4ad1640d0553722956cd8504531 (git show d2ad201aec00e4ad1640d0553722956cd8504531:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-31T14:55:10Z"
-  }
+  "reason": "briefs of S03 to S06 corrected between two steps"
 }

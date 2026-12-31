@@ -148,6 +148,9 @@ function isKey(type: FieldTypeKey, k: unknown): boolean {
   if (k === null) return true;
   const { class: cls } = FIELD_TYPES[type];
   if (cls === 'dateTime') return exactTime(k);
+  // `fits` reads the currency as text, so a list of one passes there.
+  if (cls === 'money' && typeof (k as { currency?: unknown } | undefined)?.currency !== 'string')
+    return false;
   return fits(cls, k) && !(typeof k === 'string' && unstorableText(k));
 }
 
