@@ -17,17 +17,20 @@ test.use({ viewport: DESKTOP });
 type Type = { key: string; id: string; fields: { key: string; id: string }[] };
 
 /** The pages the test made, removed after it also when it failed or ran out of time. */
-const made: string[] = [];
+const made: { email: string; id: string }[] = [];
 test.afterEach(async () => {
-  if (made.length === 0) return;
-  const owner = await apiSignIn(OWNER, GLOBEX);
-  for (const id of made.splice(0)) {
-    const { status } = await owner.call('personal.pages.remove', { id });
-    expect(status).toBe(200);
+  const all = made.splice(0);
+  for (const email of new Set(all.map((own) => own.email))) {
+    const owner = await apiSignIn(email, GLOBEX);
+    for (const { id } of all.filter((own) => own.email === email)) {
+      const { status } = await owner.call('personal.pages.remove', { id });
+      expect(status).toBe(200);
+    }
   }
 });
 
-async function makePage(page: Page, title: string, root: object): Promise<string> {
+/** A page of `email`, who is signed in on `page`. */
+async function makePage(page: Page, email: string, title: string, root: object): Promise<string> {
   const created = await call(page, GLOBEX, 'personal.pages.create', {
     title,
     root,
@@ -35,7 +38,7 @@ async function makePage(page: Page, title: string, root: object): Promise<string
   });
   expect(created.status, JSON.stringify(created.data)).toBe(200);
   const id = created.data.pageId as string;
-  made.push(id);
+  made.push({ email, id });
   return id;
 }
 
@@ -65,11 +68,11 @@ test('own pages: in the menu, opened in the app, renamed, and nobody else has th
 
   const first = unique('Notes');
   const second = unique('Overview');
-  const firstId = await makePage(page, first, {
+  const firstId = await makePage(page, OWNER, first, {
     type: 'text',
     settings: { text: { en: 'A note of my own.' } },
   });
-  const secondId = await makePage(page, second, {
+  const secondId = await makePage(page, OWNER, second, {
     type: 'text',
     settings: { text: { en: 'Read [our site](https://example.com/) first.' } },
     children: [
@@ -100,7 +103,7 @@ test('own pages: in the menu, opened in the app, renamed, and nobody else has th
   const own = page.getByRole('main').locator('[data-slot="own-page"]');
   await expect(own.getByRole('heading', { level: 1, name: second })).toBeVisible();
   await expect(own.locator('[data-slot="list-block"] tbody tr').first()).toContainText('Company');
-  await expect(own.locator('[data-slot="figure-value"]')).toContainText(/\d/);
+  await expect(own.locator('[data-slot="figure-value"]')).toContainText(/[1-9]/);
   await expect(own).toContainText('our site');
   await expect(own.getByRole('link', { name: 'our site' })).toHaveCount(0);
   expect(await page.evaluate(() => 'sameDocument' in window)).toBe(true);
@@ -130,15 +133,22 @@ test('own pages: in the menu, opened in the app, renamed, and nobody else has th
   await page.goto(`http://${GLOBEX}/my/${crypto.randomUUID()}`);
   await expect(notFound(page)).toBeVisible();
 
-  // A colleague, who may see everything of the workspace, has neither page.
+  // A colleague, who may see everything of the workspace, has neither page. They have one of their
+  // own: the pages of a member without any are not even asked for, so an empty menu proves nothing.
   const context = await browser.newContext({ viewport: DESKTOP });
   try {
     const colleague = await context.newPage();
     await signIn(colleague, COLLEAGUE, GLOBEX);
+    const theirs = unique('Theirs');
+    const theirId = await makePage(colleague, COLLEAGUE, theirs, {
+      type: 'text',
+      settings: { text: { en: 'A note of a colleague.' } },
+    });
     await colleague.goto(`http://${GLOBEX}/my/${secondId}`);
     await expect(notFound(colleague)).toBeVisible();
-    await expect(colleague.locator('[data-slot="sidebar"] a[href^="/p/"]').first()).toBeVisible();
-    await expect(colleague.locator('[data-slot="sidebar"] a[href^="/my/"]')).toHaveCount(0);
+    await expect(menuLink(colleague, theirs)).toBeVisible();
+    const inMenu = (await menuPaths(colleague)).filter((path) => path.startsWith('/my/'));
+    expect(inMenu).toEqual([`/my/${theirId}`]);
     await expect(colleague.locator('body')).not.toContainText(second);
   } finally {
     await context.close();
