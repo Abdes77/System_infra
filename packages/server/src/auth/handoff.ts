@@ -273,9 +273,9 @@ export async function verifiedEmail(userId: string, auth?: ClientAuth): Promise<
 /**
  * `handoffPolicy` for a place that may name a workspace of another region (the platform address;
  * docs/design/part-31.md 2.18). `region` is the tenant's, as `resolveWorkspace` answered it. Of a
- * tenant served elsewhere the answer is null and nothing of it is read: a saved policy holds whatever
- * its features say (J-3), and the row lies in a database this deployment does not open. So the
- * workspace's own side decides.
+ * tenant served elsewhere the answer is null, whatever its feature keys: a saved row holds without
+ * them (docs/contracts/tenancy.md §6.5) and lies, as its connections do, in a database this
+ * deployment does not open. The workspace's own side decides.
  */
 export async function handoffPolicyFor(
   tenantId: string,

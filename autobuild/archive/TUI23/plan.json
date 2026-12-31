@@ -1,0 +1,2352 @@
+{
+  "version": 1,
+  "project": "erp-final-TUI23",
+  "branch": "claude/final-build-tui23-f",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 2,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYjdPqnZoHhQp4FkU2n",
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The portal app"
+    },
+    {
+      "id": "M2",
+      "title": "The company's side: settings, builder, the whole way through"
+    },
+    {
+      "id": "M3",
+      "title": "Attack, review, documents, acceptance"
+    }
+  ],
+  "requirements": {
+    "QU23.1": "apps/portal is an app beside its server; the stack serves it; nothing kept on the device but the link token; noindex",
+    "QU23.2": "It starts hosted without any new variable; its build and checks treat it as an app with screens",
+    "QU23.3": "The build fails on builder, staff, server or member code; its catalog is cut to what it shows; markers are searched in it",
+    "QU23.4": "It has the company's logo, name, title, colours, design pack and mode, which bootstrap answers",
+    "QU23.5": "No portal here, not available, could not be loaded, not found: each says so, also while a page is open",
+    "QU23.6": "A refused read is tried again at most twice, with a word after 4 s; a refused write says why once; a new build is announced",
+    "QU23.7": "Sign-in in two steps with code suggestion, stay signed in, new code, address from the invitation",
+    "QU23.8": "Each refusal of the sign-in has its sentence and says what to do",
+    "QU23.9": "After sign-in everything read before is dropped and only an address of this portal is followed",
+    "QU23.10": "Sign-out and an ended session empty everything; an unanswered sign-out says so and never leads the next person in",
+    "QU23.11": "Nothing of one person is drawn beside another's",
+    "QU23.12": "Profile: own name, e-mail and linked record, sign out",
+    "QU23.13": "Frame with logo, title, the configuration's menu as a bar that folds on a phone, the person's menu",
+    "QU23.14": "Landing page or 'nothing shared yet'; pages wait behind the last one; exactly the blocks for the portal",
+    "QU23.15": "The adapter gives the runtime the portal's API and refuses everything else; computed values come from the server",
+    "QU23.16": "Creating, changing and removing with their refusals; no member's name and no id of anything",
+    "QU23.17": "The block detail shows a record's files with their states and a download",
+    "QU23.18": "Fresh every 30 s, nothing in a hidden tab, a changed right is on the screen within a poll",
+    "QU23.19": "A later portal screen needs a page, a block with the audience portal and one line in the adapter",
+    "QU23.20": "The page of a public link without menu or sign-in, with its end",
+    "QU23.21": "The link's token: from the fragment, one key of sessionStorage until another link or its end, gone from the address, sent only as its header",
+    "QU23.22": "A link that does not open says a sentence true for ended and suspended, with Try again; other refusals have their own",
+    "QU23.23": "An open link page asks nothing on a clock",
+    "QU23.24": "Three entries of Settings with their features and rights",
+    "QU23.25": "The portal's switch, address, title and session lengths, with conflict and question",
+    "QU23.26": "The list of people with search, filter, record, roles and state",
+    "QU23.27": "Invite and change a person, every refusal at its field",
+    "QU23.28": "Disable, enable, end sessions, invite again, a code again, remove",
+    "QU23.29": "The members page never offers or sends a portal role",
+    "QU23.30": "The portal's own address by the domain page with a second source",
+    "QU23.31": "The list of public links with state and reason, and revoke",
+    "QU23.32": "A new link says what it shows, and its address is shown once and kept nowhere",
+    "QU23.33": "Removing a member says that the links they made end",
+    "QU23.34": "A role for customers: chosen once, no permissions, its reach in words",
+    "QU23.35": "Role pickers mark roles of the portal",
+    "QU23.36": "Notes at pages, menu items, views and blocks",
+    "QU23.37": "Warnings at fields and unique values",
+    "QU23.38": "The two refusals of a portal role in words"
+  },
+  "kpis": [
+    {
+      "id": "KU23.1",
+      "name": "The portal's first load",
+      "target": "at most 250 kB gzip",
+      "how": "pnpm bundle:report --app portal",
+      "step": "TUI23S21"
+    },
+    {
+      "id": "KU23.2",
+      "name": "First load with the page runtime",
+      "target": "at most 330 kB gzip",
+      "how": "pnpm bundle:report --app portal",
+      "step": "TUI23S21"
+    },
+    {
+      "id": "KU23.3",
+      "name": "The client's first load",
+      "target": "at least 0.8 kB under main's own, never over 350 kB",
+      "how": "pnpm bundle:report; node autobuild/steps/TUI23S-gate.mjs client",
+      "step": "TUI23S21"
+    },
+    {
+      "id": "KU23.4",
+      "name": "Browser suite of the portal",
+      "target": "100 % passed, none skipped or retried, at most 300 s",
+      "how": "pnpm accept:run --only test:portal --strict; node autobuild/steps/TUI23S-gate.mjs recorded 300",
+      "step": "TUI23S21"
+    },
+    {
+      "id": "KU23.5",
+      "name": "Added to pnpm test:e2e and pnpm test:a11y",
+      "target": "0 tests, no spec file outside e2e/portal changed; the start of their stack within 2 s of today",
+      "how": "node autobuild/steps/TUI23S-gate.mjs apart; Stack start in the report of TUI23S03",
+      "step": "TUI23S18"
+    },
+    {
+      "id": "KU23.6",
+      "name": "Accessibility findings, serious or critical, English and ar-XB",
+      "target": "0 on at least 28 states",
+      "how": "e2e/portal/a11y.spec.ts and e2e/portal/a11y-company.spec.ts in pnpm test:portal",
+      "step": "TUI23S21"
+    },
+    {
+      "id": "KU23.7",
+      "name": "The link's token outside its header and its one storage key",
+      "target": "0 in the whole run",
+      "how": "e2e/portal/links.spec.ts in pnpm test:portal",
+      "step": "TUI23S21"
+    },
+    {
+      "id": "KU23.8",
+      "name": "Requests of an open link page in five quiet minutes",
+      "target": "0",
+      "how": "pnpm test apps/portal/test (fake clock)",
+      "step": "TUI23S19"
+    },
+    {
+      "id": "KU23.9",
+      "name": "Blank content areas in 20 changes of page",
+      "target": "0",
+      "how": "e2e/portal/data.spec.ts in pnpm test:portal",
+      "step": "TUI23S21"
+    },
+    {
+      "id": "K1",
+      "name": "Tenant isolation",
+      "target": "0 leaks",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TUI23S21"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TUI23S21"
+    },
+    {
+      "id": "K6",
+      "name": "Client navigation and first load",
+      "target": "p95 at most 150 ms, at most 350 kB",
+      "how": "pnpm kpi:k6 --gate",
+      "step": "TUI23S21"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TUI23S01",
+      "title": "The portal app: ground, look, unavailable, retries, catalog; bootstrap's design; the hosted build",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new app whose client, retries and catalog every later step stands on, with one change of the portal server, so opus at high.",
+      "depends_on": [],
+      "covers": [
+        "QU23.1",
+        "QU23.2",
+        "QU23.3",
+        "QU23.4",
+        "QU23.5",
+        "QU23.6"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test apps/portal/test packages/i18n/test packages/server/test/portal/app.test.ts packages/server/test/portal/shared-path.test.ts packages/server/test/design packages/server/test/branding tools/build/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm --filter @erp/portal build && node tools/build/functions.mjs portal && test -f apps/portal/.vercel/output/static/index.html",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/TUI23S-gate.mjs screens",
+        "node autobuild/steps/TUI23S-gate.mjs lines TUI23S01 'NOT FROM BLOCKS: portal notices:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        "tools/accept",
+        "docs/acceptance",
+        ".github/workflows",
+        "playwright.config.ts",
+        "package.json",
+        "packages/server/src/procedures",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI23S02",
+      "title": "What the portal's build weighs and holds",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It writes the guard that keeps staff and member code out of a public build, across tools, app and blocks, so opus at high.",
+      "depends_on": [
+        "TUI23S01"
+      ],
+      "covers": [
+        "QU23.3"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs tests tools/bundle/test/portal.test.ts apps/portal/test/build.test.ts packages/blocks/test/portal-registry.test.ts && pnpm test tools/bundle/test/portal.test.ts apps/portal/test/build.test.ts packages/blocks/test/portal-registry.test.ts tools/bundle/test apps/portal/test packages/blocks/test/audiences.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report --app portal",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/TUI23S-gate.mjs lines TUI23S02 'First load:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        "tools/accept",
+        "docs/acceptance",
+        ".github/workflows",
+        "playwright.config.ts",
+        "package.json",
+        "packages/server/src/portal",
+        "packages/server/src/procedures",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI23S03",
+      "title": "A stack with the portal, and the suite pnpm test:portal",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Stack, guarded checks and the reviewed workflow file change together, so opus at high.",
+      "depends_on": [
+        "TUI23S01"
+      ],
+      "covers": [
+        "QU23.1"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs tests tools/test/portal-suite.test.ts && pnpm test tools/test/portal-suite.test.ts tools/checks/test/e2e-gate tools/checks/test/ci-workflow tools/test/e2e-shards.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs suite 300",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/TUI23S-gate.mjs apart",
+        "node autobuild/steps/TUI23S-gate.mjs lines TUI23S03 'Stack start:' 'Suite:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        "tools/accept",
+        "docs/acceptance",
+        "packages/server/src/portal",
+        "packages/server/src/procedures",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI23S04",
+      "title": "The demonstration companies, and the helpers that sign in once",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A seed and test helpers written down to the field in the brief, with a named test, so sonnet at medium.",
+      "depends_on": [
+        "TUI23S03"
+      ],
+      "covers": [
+        "QU23.1",
+        "QU23.14"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs tests tools/seed/portal.test.ts && pnpm test tools/seed/portal.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs suite 300",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/TUI23S-gate.mjs apart",
+        "node autobuild/steps/TUI23S-gate.mjs lines TUI23S04 'Suite:' 'Codes:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        "tools/accept",
+        "docs/acceptance",
+        ".github/workflows",
+        "tools/checks",
+        "playwright.config.ts",
+        "packages/server/src/portal",
+        "packages/server/src/procedures",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI23S05",
+      "title": "Signing in to the portal, the session on the page, the profile",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first screen of a sign-in, with rules on redirect and on what is forgotten, so opus at high.",
+      "depends_on": [
+        "TUI23S02",
+        "TUI23S04"
+      ],
+      "covers": [
+        "QU23.5",
+        "QU23.7",
+        "QU23.8",
+        "QU23.9",
+        "QU23.10",
+        "QU23.11",
+        "QU23.12"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test apps/portal/test packages/i18n/test",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/TUI23S-gate.mjs tests e2e/portal/signin.spec.ts",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:portal e2e/portal/signin.spec.ts",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/TUI23S-gate.mjs lines TUI23S05 'NOT FROM BLOCKS: portal sign-in:' 'NOT FROM BLOCKS: portal profile:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        "tools/accept",
+        "docs/acceptance",
+        ".github/workflows",
+        "tools/checks",
+        "playwright.config.ts",
+        "package.json",
+        "packages/server/src/portal",
+        "packages/server/src/procedures",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI23S07",
+      "title": "The block detail shows a record's files",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new ability across the packages blocks and runtime that must stay out of the first load, so opus at high.",
+      "depends_on": [
+        "TUI23S05"
+      ],
+      "covers": [
+        "QU23.17",
+        "QU23.24"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs tests packages/blocks/test/detail/files.test.tsx packages/runtime/test/files.test.tsx && pnpm test packages/blocks/test/detail/files.test.tsx packages/runtime/test/files.test.tsx packages/blocks/test/detail packages/blocks/test/fields packages/blocks/test/inboxConversation packages/blocks/test/contract packages/runtime/test/inbox packages/i18n/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/TUI23S-gate.mjs client",
+        "node autobuild/steps/TUI23S-gate.mjs lines TUI23S07 'Client first load:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        "tools/accept",
+        "docs/acceptance",
+        ".github/workflows",
+        "tools/checks",
+        "playwright.config.ts",
+        "package.json",
+        "packages/server/src/portal",
+        "packages/server/src/procedures",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI23S08",
+      "title": "The portal draws the company's pages and records",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The adapter between the portal's API and the runtime decides what every later portal screen gets, so opus at high.",
+      "depends_on": [
+        "TUI23S05",
+        "TUI23S07"
+      ],
+      "covers": [
+        "QU23.5",
+        "QU23.13",
+        "QU23.14",
+        "QU23.15",
+        "QU23.16",
+        "QU23.18",
+        "QU23.19"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs tests packages/blocks/test/fields/no-ids.test.tsx && pnpm test packages/blocks/test/fields/no-ids.test.tsx apps/portal/test packages/blocks/test packages/i18n/test",
+          "timeout_s": 1200
+        },
+        "node autobuild/steps/TUI23S-gate.mjs tests e2e/portal/data.spec.ts",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs suite 300",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report --app portal",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/TUI23S-gate.mjs screens",
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/TUI23S-gate.mjs client",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        "tools/accept",
+        "docs/acceptance",
+        ".github/workflows",
+        "tools/checks",
+        "playwright.config.ts",
+        "package.json",
+        "packages/server/src/portal",
+        "packages/server/src/procedures",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI23S09",
+      "title": "The page behind a public link",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It holds the secret that opens a record without a sign-in, so opus at high.",
+      "depends_on": [
+        "TUI23S08"
+      ],
+      "covers": [
+        "QU23.20",
+        "QU23.21",
+        "QU23.22",
+        "QU23.23"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs tests packages/runtime/test/poll-option.test.tsx && pnpm test packages/runtime/test/poll-option.test.tsx apps/portal/test packages/runtime/test/data packages/i18n/test",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/TUI23S-gate.mjs tests e2e/portal/links.spec.ts",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs suite 300",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report --app portal",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/TUI23S-gate.mjs client",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        "tools/accept",
+        "docs/acceptance",
+        ".github/workflows",
+        "tools/checks",
+        "playwright.config.ts",
+        "package.json",
+        "packages/server/src/portal",
+        "packages/server/src/procedures",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI23S10",
+      "title": "Integrate the portal: what each person sees, on every screen, for everybody",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "A failure here can lead into app, runtime, blocks or seed, so opus at high.",
+      "depends_on": [
+        "TUI23S09"
+      ],
+      "covers": [
+        "QU23.3",
+        "QU23.5",
+        "QU23.6",
+        "QU23.10",
+        "QU23.11",
+        "QU23.13",
+        "QU23.14",
+        "QU23.15",
+        "QU23.16",
+        "QU23.17",
+        "QU23.18",
+        "QU23.19",
+        "QU23.20",
+        "QU23.21",
+        "QU23.22",
+        "QU23.23"
+      ],
+      "checks": [
+        "node autobuild/steps/TUI23S-gate.mjs tests e2e/portal/a11y.spec.ts e2e/portal/company/gone.spec.ts",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs suite 200",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test apps/portal/test packages/blocks/test/audiences.test.ts packages/blocks/test/portal-registry.test.ts packages/blocks/test/detail packages/blocks/test/fields packages/runtime/test/files.test.tsx tools/seed/portal.test.ts packages/i18n/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report --app portal",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/TUI23S-gate.mjs apart",
+        "node autobuild/steps/TUI23S-gate.mjs screens",
+        "node autobuild/steps/TUI23S-gate.mjs lines TUI23S10 'Suite:' 'States scanned:' 'Plan changes needed:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        "tools/accept",
+        "docs/acceptance",
+        ".github/workflows",
+        "tools/checks",
+        "playwright.config.ts",
+        "package.json",
+        "packages/server/src/portal",
+        "packages/server/src/procedures",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI23S10b",
+      "title": "Room in the client's first load",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The track has 0.04 kB of its 0.2 kB left before its five client steps. One package, a move made twice before, so sonnet at medium.",
+      "depends_on": [
+        "TUI23S09"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/runtime/test tools/bundle/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/TUI23S-gate.mjs client -0.5",
+        "node autobuild/steps/TUI23S-gate.mjs lines TUI23S10b 'Client first load:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        "tools/accept",
+        "docs/acceptance",
+        ".github/workflows",
+        "tools/checks",
+        "playwright.config.ts",
+        "package.json",
+        "packages/server/src/portal",
+        "packages/server/src/procedures",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI23S11",
+      "title": "RecordPicker: the search of a reference field without a page around it",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, a part taken out of a control whose tests stand, so sonnet at medium.",
+      "depends_on": [
+        "TUI23S08",
+        "TUI23S10b"
+      ],
+      "covers": [
+        "QU23.27"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs tests packages/blocks/test/fields/record-picker.test.tsx && pnpm test packages/blocks/test/fields/record-picker.test.tsx packages/blocks/test/fields packages/blocks/test/form packages/blocks/test/form-defaults.test.tsx packages/blocks/test/form-formula.test.tsx packages/blocks/test/form-block-formula.test.tsx packages/i18n/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/blocks-form.spec.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/TUI23S-gate.mjs client",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        "tools/accept",
+        "docs/acceptance",
+        ".github/workflows",
+        "tools/checks",
+        "playwright.config.ts",
+        "package.json",
+        "packages/server/src/portal",
+        "packages/server/src/procedures",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI23S12",
+      "title": "Settings, Portal: the company's values and the list of people",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The pattern for the other settings pages, across server and client, under the limit of the first load, so opus at high.",
+      "depends_on": [
+        "TUI23S10b"
+      ],
+      "covers": [
+        "QU23.24",
+        "QU23.25",
+        "QU23.26"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs tests apps/client/test/portal-settings.test.tsx && pnpm test apps/client/test/portal-settings.test.tsx apps/client/test/page-data-chunks.test.tsx apps/client/test/shell-entries.test.tsx packages/server/test/shell packages/i18n/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/TUI23S-gate.mjs client",
+        "node autobuild/steps/TUI23S-gate.mjs lines TUI23S12 'Client first load:' 'NOT FROM BLOCKS: portal settings:' 'NOT FROM BLOCKS: portal people:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        "tools/accept",
+        "docs/acceptance",
+        ".github/workflows",
+        "tools/checks",
+        "playwright.config.ts",
+        "package.json",
+        "packages/server/src/portal",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI23S13",
+      "title": "Settings, Portal: inviting and changing people, and the members page",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package on a finished pattern, every refusal listed and its tests named, so sonnet at medium.",
+      "depends_on": [
+        "TUI23S11",
+        "TUI23S12"
+      ],
+      "covers": [
+        "QU23.27",
+        "QU23.28",
+        "QU23.29",
+        "QU23.33"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs tests apps/client/test/portal-people.test.tsx && pnpm test apps/client/test/portal-people.test.tsx apps/client/test/portal-settings.test.tsx apps/client/test/members-roles.test.tsx apps/client/test/settings-parts.test.tsx packages/i18n/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/TUI23S-gate.mjs client",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        "tools/accept",
+        "docs/acceptance",
+        ".github/workflows",
+        "tools/checks",
+        "playwright.config.ts",
+        "package.json",
+        "packages/server/src/portal",
+        "packages/server/src/procedures",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI23S14",
+      "title": "Settings: the portal's own address, and public links",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two pages across client and server, one of them with a secret that is shown once and kept nowhere, so opus at high.",
+      "depends_on": [
+        "TUI23S13"
+      ],
+      "covers": [
+        "QU23.24",
+        "QU23.30",
+        "QU23.31",
+        "QU23.32"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs tests apps/client/test/portal-domain.test.tsx apps/client/test/portal-links.test.tsx && pnpm test apps/client/test/portal-domain.test.tsx apps/client/test/portal-links.test.tsx apps/client/test/page-data-settings.test.tsx apps/client/test/page-data-chunks.test.tsx packages/server/test/shell packages/i18n/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/extras/domains.spec.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/TUI23S-gate.mjs client",
+        "node autobuild/steps/TUI23S-gate.mjs lines TUI23S14 'Client first load:' 'NOT FROM BLOCKS: portal address:' 'NOT FROM BLOCKS: public links:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        "tools/accept",
+        "docs/acceptance",
+        ".github/workflows",
+        "tools/checks",
+        "playwright.config.ts",
+        "package.json",
+        "packages/server/src/portal",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI23S15",
+      "title": "Builder: a role for the people of the portal",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The editor that writes what outsiders may read, beside another track that rewrites it, so opus at high.",
+      "depends_on": [],
+      "covers": [
+        "QU23.34",
+        "QU23.38"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs tests packages/builder/test/roles-editor/portal.test.tsx packages/builder/test/roles-editor/portal-model.test.ts && pnpm test packages/builder/test/roles-editor/portal.test.tsx packages/builder/test/roles-editor/portal-model.test.ts packages/builder/test/roles-editor packages/builder/test/store packages/builder/test/condition packages/server/test/procedures/builder-portal-roles.test.ts packages/i18n/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/builder-roles.spec.ts e2e/builder-many-roles.spec.ts",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/TUI23S-gate.mjs lines TUI23S15 'TUI02:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        "tools/accept",
+        "docs/acceptance",
+        ".github/workflows",
+        "tools/checks",
+        "playwright.config.ts",
+        "package.json",
+        "packages/server/src/portal",
+        "packages/server/src/procedures",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI23S16",
+      "title": "Builder: marks, notes and warnings for the portal",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, sentences and places listed, tests named, so sonnet at medium.",
+      "depends_on": [
+        "TUI23S15"
+      ],
+      "covers": [
+        "QU23.35",
+        "QU23.36",
+        "QU23.37"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs tests packages/builder/test/portal-notes.test.tsx && pnpm test packages/builder/test/portal-notes.test.tsx packages/builder/test packages/i18n/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/builder-page.spec.ts e2e/builder-schema.spec.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        "tools/accept",
+        "docs/acceptance",
+        ".github/workflows",
+        "tools/checks",
+        "playwright.config.ts",
+        "package.json",
+        "packages/server/src/portal",
+        "packages/server/src/procedures",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI23S17",
+      "title": "Integrate the company's side: from the switch to the customer's screen",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Journeys over builder, settings, mail and portal, with repairs in each, so opus at high.",
+      "depends_on": [
+        "TUI23S10",
+        "TUI23S14",
+        "TUI23S16"
+      ],
+      "covers": [
+        "QU23.5",
+        "QU23.22",
+        "QU23.24",
+        "QU23.25",
+        "QU23.26",
+        "QU23.27",
+        "QU23.28",
+        "QU23.29",
+        "QU23.30",
+        "QU23.31",
+        "QU23.32",
+        "QU23.33",
+        "QU23.34",
+        "QU23.35",
+        "QU23.36",
+        "QU23.37",
+        "QU23.38"
+      ],
+      "checks": [
+        "node autobuild/steps/TUI23S-gate.mjs tests e2e/portal/company/manage.spec.ts e2e/portal/company/links-settings.spec.ts e2e/portal/company/domain.spec.ts e2e/portal/company/builder-roles.spec.ts",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs suite 300",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test tools/seed/portal.test.ts apps/client/test/portal-settings.test.tsx apps/client/test/portal-people.test.tsx apps/client/test/portal-links.test.tsx apps/client/test/portal-domain.test.tsx packages/builder/test/roles-editor packages/builder/test/portal-notes.test.tsx packages/i18n/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/members.spec.ts e2e/builder-roles.spec.ts e2e/builder-permissions.spec.ts",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/TUI23S-gate.mjs apart",
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/TUI23S-gate.mjs client",
+        "node autobuild/steps/TUI23S-gate.mjs lines TUI23S17 'Suite:' 'Plan changes needed:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        "tools/accept",
+        "docs/acceptance",
+        ".github/workflows",
+        "tools/checks",
+        "playwright.config.ts",
+        "package.json",
+        "packages/server/src/portal",
+        "packages/server/src/procedures",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI23S18",
+      "title": "The company's pages for everybody, pictures, and the place in the acceptance list",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Repairs in client and builder after scans and pictures, and a change of a guarded test, so opus at high.",
+      "depends_on": [
+        "TUI23S17"
+      ],
+      "covers": [
+        "QU23.12",
+        "QU23.13",
+        "QU23.20",
+        "QU23.25",
+        "QU23.26",
+        "QU23.27",
+        "QU23.28",
+        "QU23.29",
+        "QU23.30",
+        "QU23.31",
+        "QU23.32",
+        "QU23.34",
+        "QU23.35",
+        "QU23.36",
+        "QU23.37"
+      ],
+      "checks": [
+        "node autobuild/steps/TUI23S-gate.mjs tests e2e/portal/a11y-company.spec.ts",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm accept:run --only test:portal --strict && node autobuild/steps/TUI23S-gate.mjs recorded 300",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test tools/accept/test apps/client/test/portal-settings.test.tsx apps/client/test/portal-people.test.tsx apps/client/test/portal-links.test.tsx apps/client/test/portal-domain.test.tsx packages/builder/test/roles-editor apps/portal/test packages/i18n/test",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/TUI23S-gate.mjs apart",
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/TUI23S-gate.mjs client",
+        "node autobuild/steps/TUI23S-gate.mjs lines TUI23S18 'Suite:' 'States scanned:' 'Pictures:' 'Plan changes needed:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        ".github/workflows",
+        "tools/checks",
+        "playwright.config.ts",
+        "package.json",
+        "packages/server/src/portal",
+        "packages/server/src/procedures",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI23S19",
+      "title": "Attack the whole track",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "It searches for ways in over the whole track, so opus at high; the one review on fable is started by the track session afterwards (spec, sections 5 and 10).",
+      "depends_on": [
+        "TUI23S18"
+      ],
+      "covers": [
+        "QU23.6",
+        "QU23.9",
+        "QU23.10",
+        "QU23.11",
+        "QU23.21",
+        "QU23.22",
+        "QU23.32"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs tests apps/portal/test/attacks.test.tsx && pnpm test apps/portal/test/attacks.test.tsx apps/portal/test packages/builder/test/roles-editor apps/client/test/portal-links.test.tsx apps/client/test/portal-people.test.tsx",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/TUI23S-gate.mjs tests e2e/portal/attacks.spec.ts",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/portal packages/server/test/isolation/portal.test.ts packages/server/test/isolation/portal-data.test.ts packages/server/test/isolation/portal-domains.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm accept:run --only test:portal --strict && node autobuild/steps/TUI23S-gate.mjs recorded 300",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report --app portal",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/TUI23S-gate.mjs screens",
+        "node autobuild/steps/TUI23S-gate.mjs apart",
+        "node autobuild/steps/TUI23S-gate.mjs lines TUI23S19 'Attacks:' 'Server rules changed:' 'Not covered:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        ".github/workflows",
+        "tools/checks",
+        "playwright.config.ts",
+        "package.json",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI23S20",
+      "title": "Documents: what is there and how to use it",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writing from reports into named places, compared with the code by an opus review, so sonnet at medium.",
+      "depends_on": [
+        "TUI23S19"
+      ],
+      "covers": [
+        "QU23.19"
+      ],
+      "checks": [
+        "test \"$(grep -c 'Built: TUI23' autobuild/UI_DEFERRED.md)\" -ge 19",
+        "grep -q '^## Add a screen to the portal' docs/HOWTO.md && test \"$(grep -c '^- TUI23:' docs/DECISIONS.md)\" -ge 10",
+        "node autobuild/steps/TUI23S-gate.mjs lines TUI23S20 'For the chain:' 'Deploy:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        "tools/accept",
+        "docs/acceptance",
+        ".github/workflows",
+        "tools/checks",
+        "playwright.config.ts",
+        "package.json",
+        "packages/server/src/portal",
+        "packages/server/src/procedures",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI23S21",
+      "title": "Acceptance: every figure once more, and an honest record",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "It runs commands whose results the gate checks; the opus review looks at the honesty of the record, so sonnet at medium.",
+      "depends_on": [
+        "TUI23S20"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs kpis TUI23S21 && node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K6",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm accept:run --only test:portal --strict && node autobuild/steps/TUI23S-gate.mjs recorded 300",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report --app portal",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 300
+        },
+        "node autobuild/steps/TUI23S-gate.mjs client",
+        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/e2e-gate.mjs --reviewed",
+        "node tools/checks/report.mjs --extras",
+        "for k in 1 2 3 4 5 6 7 8 9; do grep -qE \"TUI23S21.*KU23\\.$k \" docs/KPI_LOG.md || { echo \"docs/KPI_LOG.md lacks KU23.$k\"; exit 1; }; done",
+        "node autobuild/steps/TUI23S-gate.mjs lines TUI23S21 'Browser suites:' 'Requirements:' 'Not met or not verified:' 'Deploy:'",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/TUI23S-gate.mjs both 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/designs",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/permissions/src",
+        "packages/api-contract/src",
+        "templates",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/kpi",
+        ".github/workflows",
+        "tools/checks",
+        "playwright.config.ts",
+        "package.json",
+        "packages/server/src/portal",
+        "packages/server/src/procedures",
+        "packages/config/src",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens.tsx",
+        "apps/client/src/views/shell.tsx",
+        "packages/i18n/src/init.ts",
+        "e2e/a11y",
+        "e2e/extras",
+        "e2e/second-factor",
+        "e2e/blocks-form.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-permissions.spec.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    }
+  ]
+}

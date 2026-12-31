@@ -9,7 +9,8 @@
 //     never closes or restores a tenant of another file. A hold that had to skip a row is tried
 //     again (`holdOthers`). The rows are let go right after;
 //   * `billing_notices_claim` and `billing_notices_claim_region` answer only the file's tenants'
-//     claims (a claim of another tenant is made in the database, as it would be by any sweep, but neither mailed nor asserted).
+//     claims (a claim of another tenant is made in the database, as it would be by any sweep, but
+//     neither mailed nor asserted).
 //   * `billing_ends_to_check` answers only the file's tenants' late ends (another tenant's is noted as
 //     asked in the database, as by any sweep, but Stripe is not asked about it).
 //   * `billing_end_wishes_take` answers only the file's tenants' wished ends, in the same way.

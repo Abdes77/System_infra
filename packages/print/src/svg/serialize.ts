@@ -5,7 +5,8 @@
 // handler or address; an inline `<svg>` in HTML needs none of them.
 import { PRINT_LIMITS, type SvgNode } from '../model.ts';
 
-const TAGS: ReadonlySet<string> = new Set<SvgNode['tag']>([
+/** The elements a drawing may hold; `Svg.tsx` of `@erp/blocks` draws by the same two lists. */
+export const SVG_TAGS: ReadonlySet<string> = new Set<SvgNode['tag']>([
   'svg',
   'g',
   'rect',
@@ -56,7 +57,8 @@ const PLAIN = new Set([
   'shape-rendering',
 ]);
 const TRANSFORM = 'transform';
-const ALLOWED: ReadonlySet<string> = new Set([
+/** The attributes a drawing may hold. */
+export const SVG_ATTRIBUTES: ReadonlySet<string> = new Set([
   ...NUMERIC,
   ...COLOUR,
   ...GEOMETRY,
@@ -139,7 +141,7 @@ function attrsText(attrs: unknown): string {
   if (!attrs || typeof attrs !== 'object') return '';
   let out = '';
   for (const [name, raw] of Object.entries(attrs as Record<string, unknown>)) {
-    if (!ALLOWED.has(name)) continue;
+    if (!SVG_ATTRIBUTES.has(name)) continue;
     const value = checkedValue(name, raw);
     if (value !== null) out += ` ${name}="${escapeSvg(value)}"`;
   }
@@ -156,7 +158,7 @@ export function svgToString(node: SvgNode): string {
   const write = (n: unknown, depth: number): string => {
     if (!n || typeof n !== 'object') return '';
     const { tag, attrs, children, text } = n as Partial<SvgNode>;
-    if (typeof tag !== 'string' || !TAGS.has(tag)) return '';
+    if (typeof tag !== 'string' || !SVG_TAGS.has(tag)) return '';
     if (depth > PRINT_LIMITS.depth || budget <= 0) return '';
     budget -= 1;
     let inner = typeof text === 'string' ? escapeSvg(text) : '';

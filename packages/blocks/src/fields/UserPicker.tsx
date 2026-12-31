@@ -23,10 +23,10 @@ export function UserPicker(props: FieldInputProps) {
   const found = usePeople(term);
   const selected = typeof value === 'string' && value !== '' ? value : null;
   const names = usePeopleNames(selected ? [selected] : []);
-  // A member without a name shows the id; an id the lookup leaves out is someone who left.
+  // An id the lookup leaves out is someone who left.
   const selectedName = selected
     ? selected in names
-      ? names[selected] || selected
+      ? names[selected] || t('user.unnamed')
       : t('user.unknown')
     : '';
   const people = found.people;
@@ -129,7 +129,7 @@ export function UserPicker(props: FieldInputProps) {
                 if (e.key === 'Enter') pick(p.id);
               }}
             >
-              {p.name || p.id}
+              {p.name || t('user.unnamed')}
             </div>
           ))}
         </div>

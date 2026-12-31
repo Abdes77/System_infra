@@ -4,24 +4,21 @@
 // serve them. The queues are held in memory: what is asked of them, and whether they are opened at
 // all, is what the cases look at. Every case restricts the rules to its own ids.
 import { randomBytes } from 'node:crypto';
-import { credentialAad, loadSecretKeys, sealSecret } from '@erp/db';
+import { credentialAad, SealError, sealSecret, UnknownDatabaseError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { FailureRow, ListFailuresOptions, Queue } from '@erp/db/queue';
+import { QueueFiguresMissingError } from '@erp/db/queue-figures';
 import { closeConnections, withConn } from '@erp/db/testing';
-import { type SleepNote, sleepCursor, writeSleepNote } from '@erp/jobs';
+import { type SleepNote, servesCursor, sleepCursor, writeSleepNote } from '@erp/jobs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resetRegistryCaches } from '../../../db/src/registry.ts';
+import { loadRoleKeys } from '../../../db/src/seal.ts';
 import {
   DATABASE_WAIT_MS,
   JOBS_FAILING_RULE,
   WORKER_DOWN_RULE,
 } from '../../src/fleet/alert-rules.ts';
-import {
-  JOBS_QUEUE_IDLE_MS,
-  jobsQueueOf,
-  setJobsIdleTimer,
-  setJobsQueueOpener,
-} from '../../src/procedures/jobs.ts';
+import { setJobsQueueOpener } from '../../src/procedures/jobs.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -33,8 +30,28 @@ afterAll(async () => {
   vi.resetModules();
 });
 
+// The notes of the workers stand in cursors that every test file with a worker writes, so this file
+// reads its own in their place (`notes`), by the names the workers write them under.
+const served = vi.hoisted(() => ({ read: (_: string): string => '' }));
+vi.mock('@erp/db', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/db')>();
+  return {
+    ...real,
+    platformApi: (...args: Parameters<typeof real.platformApi>) => {
+      const api = real.platformApi(...args);
+      return {
+        ...api,
+        job_cursor_get: async (name: string) =>
+          name.startsWith('jobs.serves:') ? served.read(name) : api.job_cursor_get(name),
+      };
+    },
+  };
+});
+
 const MINUTE = 60_000;
 const RING = `k1:${randomBytes(32).toString('base64')}`;
+/** The ring of the sealed `dispatch` credentials (TS6BS14d). */
+const QUEUE_RING = `k1:${randomBytes(32).toString('base64')}`;
 const PREFIX = `ts6c10_${newId().replaceAll('-', '').slice(-10)}`;
 const id = (name: string) => `${PREFIX}_${name}`;
 /** Sleeping by the note of each test. */
@@ -43,22 +60,25 @@ const SHARED = id('shared');
 const OTHER = id('other');
 /** Served, but no queue of it can be opened. */
 const DEAF = id('deaf');
-/** In the registry without a credential. */
+/** In the registry, and its sealed credential opens for no worker. */
 const KEYLESS = id('keyless');
 const BUSY = id('busy');
-const MINE = [SLEEPER, SHARED, OTHER, DEAF, KEYLESS, BUSY];
+/** A shared one that North America serves. */
+const NORTH = id('north');
+const MINE = [SLEEPER, SHARED, OTHER, DEAF, KEYLESS, BUSY, NORTH];
 const DEDICATED = [SLEEPER, BUSY];
 
 interface Fake {
   /** When its `worker` was last seen. */
   seen: number;
+  /** When a drain pass last stood in there; never unless set. */
+  drained?: number;
   open: number;
   rows: FailureRow[];
-  closed: number;
   /** A use of the queue waits for this. */
   held: Promise<void> | null;
   /** It was opened, and its database has not answered since, or refuses with this code. */
-  gone?: boolean | string;
+  gone?: boolean | string | Error;
 }
 const fakes = new Map<string, Fake>();
 let opens: string[] = [];
@@ -66,6 +86,7 @@ let opens: string[] = [];
 function fakeQueue(databaseId: string, fake: Fake): Queue {
   const answers = () => {
     if (!fake.gone) return;
+    if (fake.gone instanceof Error) throw fake.gone;
     const code = typeof fake.gone === 'string' ? fake.gone : 'ECONNRESET';
     throw Object.assign(new Error('no answer'), { code });
   };
@@ -74,7 +95,8 @@ function fakeQueue(databaseId: string, fake: Fake): Queue {
     schema: 'fake',
     async liveWorker(kind: string, seconds: number, { now }: { now: Date }) {
       await fake.held;
-      return kind === 'worker' && now.getTime() - fake.seen <= seconds * 1000;
+      const seen = kind === 'worker' ? fake.seen : kind === 'drain' ? (fake.drained ?? 0) : 0;
+      return now.getTime() - seen <= seconds * 1000;
     },
     async stats() {
       answers();
@@ -102,9 +124,6 @@ function fakeQueue(databaseId: string, fake: Fake): Queue {
           nextCursor: next < fake.rows.length ? String(next) : null,
         };
       },
-    },
-    async close() {
-      fake.closed++;
     },
   } as unknown as Queue;
 }
@@ -164,6 +183,25 @@ const workerDown = (databaseIds: string[]) =>
 const jobsFailing = (databaseIds: string[]) =>
   JOBS_FAILING_RULE.evaluate({ now: new Date(), databaseIds, queueOf });
 
+/** What the cursors of the workers' notes hold, by `<kind>[.<region>]`; ages in milliseconds. */
+type Notes = Record<string, { serves: string[]; age?: number }>;
+let notes: Notes = {};
+served.read = (name) => {
+  const said = notes[name.slice('jobs.serves:'.length)];
+  if (!said) return '';
+  const at = new Date(Date.now() - (said.age ?? 0)).toISOString();
+  return JSON.stringify({ at, worker: newId(), serves: said.serves });
+};
+/** `worker_down` for `databaseIds` while the workers' notes are `now`. */
+async function evaluate(databaseIds: string[], now: Notes) {
+  notes = now;
+  try {
+    return await workerDown(databaseIds);
+  } finally {
+    notes = {};
+  }
+}
+
 const staff = staffApp();
 let owner: StaffTestSession;
 const call = async <T>(procedure: string, input: Record<string, unknown> = {}): Promise<T> => {
@@ -174,12 +212,18 @@ const call = async <T>(procedure: string, input: Record<string, unknown> = {}): 
 
 beforeAll(async () => {
   vi.stubEnv('DATABASE_SECRET_KEYS', RING);
-  const ring = loadSecretKeys({ DATABASE_SECRET_KEYS: RING });
+  // The rows are sealed under the ring of the queue, which the staff process does not hold.
+  vi.stubEnv('DATABASE_DISPATCH_SECRET_KEYS', undefined);
+  const ring = loadRoleKeys('dispatch', { DATABASE_DISPATCH_SECRET_KEYS: QUEUE_RING });
   for (const databaseId of MINE) {
     await platform(
-      `insert into platform.databases (id, region, kind, host, state, accepts_new)
-       values ($1, 'eu', $2, 'local', 'active', false)`,
-      [databaseId, DEDICATED.includes(databaseId) ? 'dedicated' : 'shared'],
+      `insert into platform.databases (id, region, kind, host, state, accepts_new, updated_at)
+       values ($1, $3, $2, 'local', 'active', false, now() - interval '1 day')`,
+      [
+        databaseId,
+        DEDICATED.includes(databaseId) ? 'dedicated' : 'shared',
+        databaseId === NORTH ? 'na' : 'eu',
+      ],
     );
     if (databaseId === KEYLESS) continue;
     const sealed = sealSecret(
@@ -199,7 +243,6 @@ beforeAll(async () => {
 afterEach(async () => {
   vi.useRealTimers();
   setJobsQueueOpener(null);
-  setJobsIdleTimer(null);
   fakes.clear();
   opens = [];
   await writeSleepNote('worker', SLEEPER, null);
@@ -219,7 +262,7 @@ afterAll(async () => {
 });
 
 const fake = (databaseId: string, over: Partial<Fake> = {}): Fake => {
-  const made = { seen: Date.now(), open: 0, rows: [], closed: 0, held: null, ...over };
+  const made = { seen: Date.now(), open: 0, rows: [], held: null, ...over };
   fakes.set(databaseId, made);
   return made;
 };
@@ -295,11 +338,99 @@ describe('the alert rules and a sleeping database', () => {
     expect(await at(6)).toEqual([]);
   });
 
-  it('alert-no-credential: a listed database without a usable credential is worker_down', async () => {
-    fake(KEYLESS);
-    expect(await workerDown([KEYLESS])).toEqual([down(KEYLESS)]);
-    expect(await jobsFailing([KEYLESS])).toEqual([]);
-    expect(opens).toEqual([]);
+  it('alert-no-credential: a database that a living worker leaves out is worker_down; its failures count', async () => {
+    fake(KEYLESS, { seen: 0, open: 20 });
+    // Nobody ever ran there and no worker says anything: not watched.
+    expect(await evaluate([KEYLESS], {})).toEqual([]);
+    expect(await evaluate([KEYLESS], { worker: { serves: [SHARED] } })).toEqual([down(KEYLESS)]);
+    expect(await jobsFailing([KEYLESS])).toEqual([
+      { key: 'jobs_failing', subjectId: null, params: { open: 20 } },
+    ]);
+  });
+
+  it('not-served: the note alone proves nothing', async () => {
+    const elsewhere = { worker: { serves: [SHARED] } };
+    // An old and a new worker: the note is the other one's, the heartbeat tells.
+    fake(KEYLESS, { seen: Date.now() - MINUTE });
+    expect(await evaluate([KEYLESS], elsewhere)).toEqual([]);
+    fake(KEYLESS, { seen: 0 });
+    expect(await evaluate([KEYLESS], elsewhere)).toEqual([down(KEYLESS)]);
+    // A note that names it, one of a worker that died, one of the future.
+    expect(await evaluate([KEYLESS], { worker: { serves: [KEYLESS] } })).toEqual([]);
+    for (const age of [31_000, -120_000]) {
+      expect(await evaluate([KEYLESS], { worker: { serves: [], age } }), `${age}`).toEqual([]);
+    }
+    // The cron stands in there.
+    fake(KEYLESS, { seen: 0, drained: Date.now() - 4 * MINUTE });
+    expect(await evaluate([KEYLESS], elsewhere)).toEqual([]);
+    fake(KEYLESS, { seen: 0, drained: Date.now() - 6 * MINUTE });
+    expect(await evaluate([KEYLESS], elsewhere)).toEqual([down(KEYLESS)]);
+  });
+
+  it('not-served: a database just registered has 5 minutes, for the workers read their list each minute', async () => {
+    fake(KEYLESS, { seen: 0 });
+    const changed = (minutes: number) =>
+      platform(
+        `update platform.databases set updated_at = now() - make_interval(mins => $2) where id = $1`,
+        [KEYLESS, minutes],
+      );
+    try {
+      await changed(4);
+      expect(await evaluate([KEYLESS], { worker: { serves: [] } })).toEqual([]);
+      await changed(6);
+      expect(await evaluate([KEYLESS], { worker: { serves: [] } })).toEqual([down(KEYLESS)]);
+    } finally {
+      await changed(1440);
+    }
+  });
+
+  it('not-served: a database is judged by the worker of the region that serves it, for `staff` by the one there is', async () => {
+    fake(NORTH, { seen: 0 });
+    // The EU's worker does not name it, and need not; its own region says nothing, or serves it.
+    expect(await evaluate([NORTH], { worker: { serves: [] } })).toEqual([]);
+    const na = (serves: string[]) => ({ worker: { serves: [] }, 'worker.na': { serves } });
+    expect(await evaluate([NORTH], na([NORTH]))).toEqual([]);
+    expect(await evaluate([NORTH], na([]))).toEqual([down(NORTH)]);
+    expect(await evaluate([NORTH], { staff: { serves: [] } })).toEqual([
+      {
+        key: `worker_down:${NORTH}:staff`,
+        subjectId: NORTH,
+        params: { databaseId: NORTH, kind: 'staff' },
+      },
+    ]);
+    expect(await evaluate([NORTH], { staff: { serves: [NORTH] } })).toEqual([]);
+    expect(servesCursor('worker', 'na')).toBe('jobs.serves:worker.na');
+    expect(servesCursor('worker', 'eu')).toBe(servesCursor('worker'));
+  });
+
+  it('behind: a database without the functions opens nothing, ends nothing, and is no 0', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const behind = async (databaseId: string) => {
+        if (databaseId === OTHER) throw new QueueFiguresMissingError(databaseId);
+        return queueOf(databaseId);
+      };
+      fake(SHARED, { seen: hourAgo(), open: 19 });
+      const notReached = vi.fn();
+      const ctx = {
+        now: new Date(),
+        databaseIds: [OTHER, SHARED],
+        workerIds: [],
+        queueOf: behind,
+        notReached,
+      };
+      expect(await WORKER_DOWN_RULE.evaluate(ctx)).toEqual([down(SHARED)]);
+      expect(notReached.mock.calls).toEqual([[OTHER]]);
+      await expect(JOBS_FAILING_RULE.evaluate(ctx)).rejects.toThrow('not every database');
+      fake(SHARED, { open: 20 });
+      expect(await JOBS_FAILING_RULE.evaluate(ctx)).toEqual([
+        { key: 'jobs_failing', subjectId: null, params: { open: 20 } },
+      ]);
+      // The reader has named it once; the rules add no line of their own.
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('alert-one-unreachable: one that cannot be opened is worker_down, and the next is still checked', async () => {
@@ -398,6 +529,11 @@ describe('the jobs procedures and the registry', () => {
     expect(await discard()).toBe(404);
     (fakes.get(OTHER) as Fake).gone = true;
     expect(await discard()).toBe(500);
+    // One that staff have no connection to at all hides nothing they could have seen.
+    for (const none of [new UnknownDatabaseError(OTHER), new SealError()]) {
+      (fakes.get(OTHER) as Fake).gone = none;
+      expect(await discard()).toBe(404);
+    }
 
     setJobsQueueOpener(async () => {
       throw Object.assign(new Error('no queue here'), { code: 'ECONNREFUSED' });
@@ -458,76 +594,22 @@ describe('the jobs procedures and the registry', () => {
     expect(plain.rows.filter((r) => r.job === 'ts6c.main')).toHaveLength(1);
   });
 
-  it('staff-queue-closes: a dedicated queue closes after 60 s without use, not during one; a shared one stays', async () => {
-    const timers = new Map<number, { run: () => void; ms: number }>();
-    let next = 0;
-    setJobsIdleTimer({
-      set: (run, ms) => {
-        timers.set(++next, { run, ms });
-        return next;
-      },
-      clear: (handle) => timers.delete(handle as number),
-    });
-    const elapse = async () => {
-      for (const [handle, { run }] of [...timers]) {
-        timers.delete(handle);
-        run();
-      }
-      await new Promise((done) => setImmediate(done));
-    };
-    const busy = fake(BUSY);
-    const shared = fake(SHARED);
-    setJobsQueueOpener(queueOf);
-    const queue = await jobsQueueOf(BUSY);
-    await jobsQueueOf(SHARED);
-    expect([...timers.values()].map((t) => t.ms)).toEqual([JOBS_QUEUE_IDLE_MS]);
-    expect(JOBS_QUEUE_IDLE_MS).toBe(60_000);
-
-    let release = () => {};
-    busy.held = new Promise<void>((done) => {
-      release = done;
-    });
-    const running = queue.liveWorker('worker', 300, { now: new Date() });
-    await elapse();
-    expect(busy.closed).toBe(0);
-    release();
-    expect(await running).toBe(true);
-    await elapse();
-    expect([busy.closed, shared.closed]).toEqual([1, 0]);
-    expect(queue.schema).toBe('fake');
-
-    // The next use opens it again.
-    opens = [];
-    await queue.failures.openCounts();
-    await jobsQueueOf(SHARED);
-    expect(opens).toEqual([BUSY]);
-    await elapse();
-    expect([busy.closed, shared.closed]).toEqual([2, 0]);
-  });
-
-  it('the queue of a database that is not served any more is closed, that of main and of the others stays', async () => {
+  it('a database that is not in service any more is not asked again, by the overview and by the rules', async () => {
     useFakes();
-    const [main, shared, other] = [fakes.get('main') as Fake, fake(SHARED), fake(OTHER)];
+    fake(SHARED);
+    fake(OTHER);
     const state = (value: string) =>
       platform('update platform.databases set state = $2 where id = $1', [OTHER, value]);
-    const closed = async () => {
-      await new Promise((done) => setImmediate(done));
-      return [main.closed, shared.closed, other.closed];
-    };
     try {
-      for (const [n, look] of [
-        () => call('jobs.overview'),
-        // As the fleet tick asks: with the opener of the process, not a seam.
-        () => WORKER_DOWN_RULE.evaluate({ now: new Date(), databaseIds: [SHARED] }),
-      ].entries()) {
-        await state('active');
+      await call('jobs.overview');
+      expect(opens).toContain(OTHER);
+      for (const gone of ['disabled', 'retired']) {
+        await state(gone);
         resetRegistryCaches();
+        opens = [];
         await call('jobs.overview');
-        expect(await closed()).toEqual([0, 0, n]);
-        await state('disabled');
-        resetRegistryCaches();
-        await look();
-        expect(await closed()).toEqual([0, 0, n + 1]);
+        expect(opens).toContain(SHARED);
+        expect(opens).not.toContain(OTHER);
       }
     } finally {
       await state('active');
@@ -535,22 +617,12 @@ describe('the jobs procedures and the registry', () => {
     }
   });
 
-  it('a queue whose database refuses the password is closed, so the next use reads the credential again', async () => {
+  it('without a use nothing is asked: only a person or a tick reaches a database', async () => {
     useFakes();
-    const shared = fake(SHARED, { open: 3 });
-    fake(OTHER, { open: 2 });
-    const failures = async () => (await call<Overview>('jobs.overview')).openFailures;
-    expect(await failures()).toBe(5);
-    shared.gone = '28P01';
-    opens = [];
-    expect(await failures()).toBe(2);
-    expect([shared.closed, opens.includes(SHARED)]).toEqual([1, false]);
-    shared.gone = undefined;
-    expect(await failures()).toBe(5);
-    expect(opens.filter((o) => o === SHARED)).toHaveLength(1);
-    // Any other error leaves it open.
-    shared.gone = true;
-    expect(await failures()).toBe(2);
-    expect(shared.closed).toBe(1);
+    fake(BUSY);
+    expect(opens).toEqual([]);
+    await call('jobs.overview');
+    // Once per look, and nothing after it.
+    expect(opens.filter((o) => o === BUSY)).toEqual([BUSY]);
   });
 });

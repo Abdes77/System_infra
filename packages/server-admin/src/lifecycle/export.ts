@@ -46,10 +46,12 @@
 // rows about one: its `file_objects` row, its audit rows and its events (`ROWS_KEPT_OUT`).
 // Nor does it tell what a member changed of the app for themselves (part 47, TUP5S09): the file goes
 // to the customer, whose admin does not get these rows in the log either. Left out are the audit
-// rows of `hiddenFromTenant` and the events `personal.*`; the table that says who has such a layer
-// is out whole (`UNEXPORTED_PERSONAL_TABLES`).
+// rows of `hiddenFromTenant`, the events `personal.*` and the rows `personal` of the change feed that
+// name a member; the tables that say who has such a layer and hold the pages people made are out
+// whole (`UNEXPORTED_PERSONAL_TABLES`).
 //
-// A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
+// A deleted or unknown tenant fails `tenant_gone`; one that another region than the control plane's
+// serves fails `other_region` (its files are not in this object store); no ops store fails `no_store`; a deletion of the
 // tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
 // (an export that failed or was cancelled) aborts the writer's upload and removes the partial file.
 //
@@ -283,16 +285,20 @@ const ABOUT_RECORDING = {
 /**
  * The rows about what a member made of the app for themselves, in the tables that hold other rows
  * too, on the row `t` of a page: the audit rows a tenant's own readers do not get
- * (`hiddenFromTenant`, the one predicate of the log), and the events of the personal layer.
+ * (`hiddenFromTenant`, the one predicate of the log), the events of the personal layer, and the rows
+ * of the change feed that tell one member of their own change. A row without a user is about the
+ * workspace's setting and stays; the `coalesce` keeps the rows of records, which have no subject.
  */
 const ABOUT_PERSONAL = {
   audit: hiddenFromTenant('t'),
   event: `t.topic like 'personal.%'`,
+  feed: `t.user_id is not null and coalesce(t.subject, '') = 'personal'`,
 };
 const ROWS_KEPT_OUT: ReadonlyMap<string, string> = new Map([
   ['file_objects', ABOUT_RECORDING.file],
   ['audit_log', `${ABOUT_RECORDING.audit} or ${ABOUT_PERSONAL.audit}`],
   ['audit_log_v2', `${ABOUT_RECORDING.audit} or ${ABOUT_PERSONAL.audit}`],
+  ['change_log', ABOUT_PERSONAL.feed],
   ['outbox', `${ABOUT_RECORDING.event} or ${ABOUT_PERSONAL.event}`],
   ['outbox_v2', `${ABOUT_RECORDING.event} or ${ABOUT_PERSONAL.event}`],
 ]);

@@ -34,8 +34,8 @@
 //
 // The rules read platform tables, and for the two parts rules the parts of each tenant database
 // (`datedPartsStatus` and `datedPartsReport`, the thresholds of the hourly warning of T11A). No
-// record and no tenant row is read. A database that cannot be read throws, so the rule writes and
-// resolves nothing; a database without an admin connection is left out.
+// record and no tenant row is read. A database that cannot be read is named in the log and its open
+// alerts stay as they are, while the others are judged; so is one without an admin connection.
 import {
   authDb,
   type DatedPartsWarning,
@@ -51,6 +51,7 @@ import {
   defineAlertRule,
   fitsParamKind,
 } from '../fleet/alerts.ts';
+import { askEach, servedDatabaseIds } from '../fleet/databases.ts';
 import { blockedSql, DELETE_AT_SQL, dueSql, heldSql, POSTED_DOCUMENTS } from './auto.ts';
 import { AUTOMATIC_REASON, NOTICE_LEAD_MS } from './delete.ts';
 import { returnedTenants } from './deleted.ts';
@@ -58,6 +59,7 @@ import {
   AUTO_DELETE_FEATURE,
   autoDeleteOnSql,
   removalBegunSql,
+  servedByStaffSql,
   switchedOffSql,
   whenAutoDeletedSql,
 } from './operations.ts';
@@ -193,15 +195,23 @@ export const ARCHIVE_REFUSED_RULE: AlertRule = defineAlertRule({
   },
 });
 
-/** The databases the parts rules read: the restriction, else `platform.databases`. */
+/** The databases the parts rules read: the restriction, else those in use. */
 async function partsDatabasesOf(ctx: AlertRuleContext): Promise<string[]> {
-  const ids =
-    ctx.databaseIds ??
-    (
-      await authDb('admin').query<{ id: string }>('select id from platform.databases order by id')
-    ).map((r) => r.id);
-  const configured = new Set((await datedPartsDatabaseIds()).map((id) => id.toLowerCase()));
-  return ids.filter((id) => fitsParamKind('databaseId', id) && configured.has(id.toLowerCase()));
+  const ids = ctx.databaseIds ?? (await servedDatabaseIds());
+  return ids.filter((id) => fitsParamKind('databaseId', id));
+}
+
+/**
+ * Whether a database has an admin connection. Their list fails as a whole for one credential that
+ * does not open; then every database counts as having one, and each is asked.
+ */
+async function adminConnections(): Promise<(databaseId: string) => boolean> {
+  try {
+    const ids = new Set((await datedPartsDatabaseIds()).map((id) => id.toLowerCase()));
+    return (databaseId) => ids.has(databaseId.toLowerCase());
+  } catch {
+    return () => true;
+  }
 }
 
 /** The warnings `code` of every database's report at `ctx.now`, of the registered parents. */
@@ -210,18 +220,27 @@ async function partsWarnings(
   code: DatedPartsWarning['code'],
 ): Promise<{ databaseId: string; table: string; warning: DatedPartsWarning }[]> {
   const out: { databaseId: string; table: string; warning: DatedPartsWarning }[] = [];
-  for (const databaseId of await partsDatabasesOf(ctx)) {
-    const report = datedPartsReport(await datedPartsStatus(databaseId), ctx.now);
-    for (const warning of report.warnings) {
-      if (warning.code !== code) continue;
-      const table = warning.table.replace(/^tenant\./, '');
-      if (!DATED_TABLES.includes(table)) {
-        console.error(`fleet: ${code}.unknown_table left out`);
-        continue;
+  const connected = await adminConnections();
+  await askEach(
+    ctx,
+    code === 'overflow' ? 'default_rows' : 'partitions_short',
+    await partsDatabasesOf(ctx),
+    async (databaseId) => {
+      if (!connected(databaseId)) {
+        throw Object.assign(new Error('no admin connection'), { code: 'no_admin_connection' });
       }
-      out.push({ databaseId, table, warning });
-    }
-  }
+      const report = datedPartsReport(await datedPartsStatus(databaseId), ctx.now);
+      for (const warning of report.warnings) {
+        if (warning.code !== code) continue;
+        const table = warning.table.replace(/^tenant\./, '');
+        if (!DATED_TABLES.includes(table)) {
+          console.error(`fleet: ${code}.unknown_table left out`);
+          continue;
+        }
+        out.push({ databaseId, table, warning });
+      }
+    },
+  );
   return out;
 }
 
@@ -309,11 +328,14 @@ export const DELETION_UNTOLD_RULE: AlertRule = defineAlertRule({
     // Without a usable address, or with a deletion whose notice still did not go out on the first
     // day it could have run. Only what this holds back: not a tenant whose deletion staff cancelled, nor
     // one with a deletion that is under way, that staff asked for or whose notice went out.
+    // Nor one another region than the control plane's serves: it gets no automatic deletion at all
+    // (`servedElsewhere`, finding TS7B-F4), whoever could be told.
     const rows = await authDb('admin').query<{ tenant_id: string; day: string }>(
       `select t.id::text as tenant_id,
               to_char(${DELETE_AT_SQL} at time zone 'UTC', 'YYYY-MM-DD') as day
          from platform.tenants t
         where t.status = 'closed' and t.closed_at is not null
+          and ${servedByStaffSql('t')}
           and ($2::uuid[] is null or t.id = any($2::uuid[]))
           and ${whenAutoDeletedSql(`${DELETE_AT_SQL} <= $1::timestamptz`)}
           and (not ${canBeToldSql('t.id')}

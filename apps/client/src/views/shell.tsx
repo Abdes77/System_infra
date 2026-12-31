@@ -290,6 +290,9 @@ export function TenantShell() {
         sidebarDescription={t('common:sidebarDescription')}
         closeLabel={t('common:close')}
         {...(me.data.navigation ? { navigation: me.data.navigation } : {})}
+        {...(me.data.features.includes('personal.pages') && config.data.personal?.pages
+          ? { ownPages: [...new Map(config.data.personal.pages.map((p) => [p.id, p])).values()] }
+          : {})}
         bottomNavLabel={t('shell:navigation.label')}
         moreLabel={t('common:more')}
         brand={
