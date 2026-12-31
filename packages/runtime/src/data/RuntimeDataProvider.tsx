@@ -33,6 +33,7 @@ import {
   type PageScope,
   type PeopleLookup,
   type PeopleState,
+  type RecordOpener,
   type RecordState,
   type RecordsQuery,
   type RecordsState,
@@ -46,7 +47,7 @@ import {
   type ViewRecordsQuery,
   type ViewTotalsQuery,
 } from '@erp/blocks';
-import type { ResolvedDataSource, ResolvedView } from '@erp/config';
+import type { ResolvedDataSource, ResolvedRecordType, ResolvedView } from '@erp/config';
 import { newId } from '@erp/db/id';
 import type { Scope } from '@erp/records/expr';
 import type { RecordRow, RecordTypeDef, ValuesPatch } from '@erp/records/model';
@@ -305,6 +306,8 @@ export interface RuntimeExtension {
    * query (its `page.` and `vars.` variables). Called in the block's render; it never throws.
    */
   useScope?(): Scope | null;
+  /** Opens a record at the page that shows it; a runtime without it offers none. */
+  useRecordOpener?(): RecordOpener;
 }
 
 export interface RecordChanges {
@@ -342,6 +345,8 @@ export interface RuntimeDataProviderProps {
    * view listed here; without them every view read is `view_unavailable`.
    */
   views?: readonly ResolvedView[];
+  /** The record types and fields the user sees (`ResolvedConfig.recordTypes`). */
+  recordTypes?: readonly ResolvedRecordType[];
   /**
    * The data sources of the configuration (`ResolvedConfig.dataSources`): rows are asked only for
    * one listed here; without them every data source is `data_source_unavailable`.
@@ -1387,6 +1392,7 @@ export function RuntimeDataProvider({
   device,
   dependentsOf,
   views,
+  recordTypes,
   dataSources,
   offline: given,
 }: RuntimeDataProviderProps) {
@@ -1426,6 +1432,7 @@ export function RuntimeDataProvider({
         device={device}
         dependentsOf={dependentsOf}
         views={views}
+        recordTypes={recordTypes}
         dataSources={dataSources}
         offline={offline}
       >
@@ -1443,6 +1450,7 @@ function MeGate({
   device,
   dependentsOf,
   views,
+  recordTypes,
   dataSources,
   offline,
 }: {
@@ -1453,6 +1461,7 @@ function MeGate({
   device: DeviceBoot | undefined;
   dependentsOf: ((typeId: string) => readonly string[]) | undefined;
   views: readonly ResolvedView[] | undefined;
+  recordTypes: readonly ResolvedRecordType[] | undefined;
   dataSources: readonly ResolvedDataSource[] | undefined;
   offline: OfflineRuntime | undefined;
 }) {
@@ -1734,6 +1743,7 @@ function MeGate({
         ? {
             features,
             ...(views ? { views } : {}),
+            ...(recordTypes ? { recordTypes } : {}),
             ...(csv ? { csv } : {}),
             ...(hasPeopleList ? { people: peopleLookup } : {}),
             ...(hasOrgUnits ? { orgUnits: unitsLookup } : {}),
@@ -1781,11 +1791,13 @@ function MeGate({
               if (extension?.usePageScope) return extension.usePageScope();
               return notProvided('usePageScope');
             },
+            ...(extension?.useRecordOpener ? { useRecordOpener: extension.useRecordOpener } : {}),
           }
         : null,
     [
       features,
       views,
+      recordTypes,
       extension,
       csv,
       hasChat,

@@ -46,12 +46,17 @@ Pictures: `pnpm test:pictures` draws the screens a person looks at, beside the o
   refused (`NotAllowedError`), as on the host. The browser's own way to a camera is not in it: `code-reader.spec.ts` goes that
   way, with the device Chromium pretends and the headers of `apps/client/vercel.json`. A real camera is in neither.
 - `signIn(page, email, host)` leaves the session in the browser; `call(page, host, 'me.get')`.
+- Scripted AI answers (`e2e/ai.ts`): `scriptAnswers([{ match, steps }])` tells the running server what the
+  AI answers to a question that contains `match`: one step per model turn, tool calls or the final text.
+  `match` is a `unique()` text the test puts in its question; ids are read through the API first. Call
+  `clearAnswers()` in `test.afterEach`. The suite never asks a live model.
 - Workspace hosts look like `acme.ws.localhost:3000` (`tenantHost('acme')` in `e2e/helpers.ts`; the platform is `app.localhost:3000`, staff `localhost:3001`); the sign-in code arrives in the fake inbox.
 
 | Tenant | Host | Users (role) |
 | --- | --- | --- |
 | acme (CRM, logo and colours; has `inbox.core`, `inbox.test`, `inbox.widget`, `inbox.ai.reply`, `knowledge.core`, `schedule.core` and `calendar.view`, with made-up leads and two coming meetings: `tools/seed/inbox-demo.mjs`) | `acme.ws.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes); all but the administrator have a made-up name (`PEOPLE` in `tools/seed/index.mjs`), no other user has one |
 | globex (CRM) | `globex.ws.localhost:3000` | `admin@globex.test`, `sales@globex.test`, `viewer@globex.test` |
+| fjord (CRM, has `ai.history`, `ai.actions`, `workflows.core` by override and the button workflow "Close the task" on tasks; for the AI chat, ten records per type) | `fjord.ws.localhost:3000` | `admin@fjord.test`, `sales@fjord.test`, `viewer@fjord.test` (changes nothing, does not see the amount of a deal) |
 | nordic (CRM, has `org.units`, `access.rules`, `access.explain`, `signin.network`, `audit.log`, `builder.role_preview`) | `nordic.ws.localhost:3000` | `admin@nordic.test` (admin), `sales@nordic.test` (sales), `viewer@nordic.test` (viewer), `branch@nordic.test` (sales) |
 | basic (CRM, plan `basic`) | `basic.ws.localhost:3000` | `admin@basic.test`, `sales@basic.test`, `viewer@basic.test` |
 | gallery (CRM + `item`, 30 items, has the features of `GALLERY_FEATURES` in `tools/seed/gallery.mjs`: `calendar.view`, `settings.module`, `design.packs`, `money.*`, data sources, scheduled imports, the http connector, `records.csv`, `email.domains`) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |

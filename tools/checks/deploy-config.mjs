@@ -12,9 +12,11 @@
 // build when `apps/portal/vite.config.ts` is there (TUI23S01), and the function build alone when it
 // is not (an API-only portal), it has no cron at all (neither a `crons` key nor a
 // `server/crons.json`), and every answer carries `X-Robots-Tag: noindex, nofollow` and
-// `Referrer-Policy: no-referrer`. The client alone may ask for the camera (Q48.1004) and the
-// microphone, for its own pages only, and play a sound made in the page (Q46.78); the location is
-// closed everywhere. Fixtures pass a folder as the first argument.
+// `Referrer-Policy: no-referrer`. The staff workspace (apps/workspace, docs/design/part-19.md 2.35
+// and 4.5) is held like the client, but has no cron and no service worker, and every answer carries
+// the same `X-Robots-Tag`. The client alone may ask for the camera (Q48.1004) and the microphone,
+// for its own pages only, and play a sound made in the page (Q46.78); the location is closed
+// everywhere. Fixtures pass a folder as the first argument.
 import { existsSync } from 'node:fs';
 import { CRONS_FILE, HOSTED_ENTRY, isApiOnly, outputConfig } from '../build/functions.mjs';
 import { finish, read, repoRoot } from './lib.mjs';
@@ -61,8 +63,10 @@ function checkDevices(app, file, config) {
     errors.push(`${file}: /(.*) must have no media-src in Content-Security-Policy`);
 }
 
-for (const app of ['client', 'admin', 'portal']) {
+for (const app of ['client', 'admin', 'portal', 'workspace']) {
   const portal = app === 'portal';
+  // What the portal and the staff workspace have in common, by the name the messages use.
+  const closed = { portal: 'the portal', workspace: 'the staff workspace' }[app];
   const file = `apps/${app}/vercel.json`;
   if (!existsSync(`${root}/${file}`)) {
     errors.push(`${file} is missing`);
@@ -116,24 +120,24 @@ for (const app of ['client', 'admin', 'portal']) {
       .find((h) => String(h.key).toLowerCase() === 'cache-control')?.value ?? '';
   if (value(/index\.html/) !== 'no-cache')
     errors.push(`${file}: index.html is not Cache-Control: no-cache`);
-  if (!portal && value(/sw\.js/) !== 'no-cache')
+  if (!closed && value(/sw\.js/) !== 'no-cache')
     errors.push(`${file}: the service worker is not Cache-Control: no-cache`);
-  if (portal) {
+  if (closed) {
     if (header(config, '/(.*)', 'X-Robots-Tag') !== 'noindex, nofollow')
       errors.push(`${file}: /(.*) does not send X-Robots-Tag: noindex, nofollow`);
-    if (header(config, '/(.*)', 'Referrer-Policy') !== 'no-referrer')
-      errors.push(`${file}: /(.*) does not send Referrer-Policy: no-referrer`);
     if (headers.some((h) => /sw\.js/.test(h.source)))
-      errors.push(`${file}: the portal has no service worker, so no sw.js header rule`);
+      errors.push(`${file}: ${closed} has no service worker, so no sw.js header rule`);
   }
+  if (portal && header(config, '/(.*)', 'Referrer-Policy') !== 'no-referrer')
+    errors.push(`${file}: /(.*) does not send Referrer-Policy: no-referrer`);
   checkDevices(app, file, config);
   if (!/immutable/.test(value(/^\/assets\//)))
     errors.push(`${file}: hashed assets are not immutable`);
   if (config.crons !== undefined)
     errors.push(`${file} must have no crons: they belong in apps/${app}/${CRONS_FILE}`);
-  if (portal) {
+  if (closed) {
     if (existsSync(`${root}/apps/${app}/${CRONS_FILE}`))
-      errors.push(`apps/${app}/${CRONS_FILE} must not exist: the portal has no cron`);
+      errors.push(`apps/${app}/${CRONS_FILE} must not exist: ${closed} has no cron`);
     continue;
   }
   let crons = [];
@@ -149,4 +153,4 @@ for (const app of ['client', 'admin', 'portal']) {
     errors.push(`apps/${app}: the default build must have only the every-minute cron entry`);
 }
 
-finish('deploy-config', errors, 'the three vercel.json files and their builds are complete');
+finish('deploy-config', errors, 'the four vercel.json files and their builds are complete');

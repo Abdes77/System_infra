@@ -1,3 +1,4 @@
+import { act } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { drawerHref, parseHref } from '../../src/index.ts';
 import {
@@ -81,6 +82,31 @@ describe('the drawer', () => {
     await click(close);
     expect(app.navigate).toHaveBeenLastCalledWith('/p/list?tab=one');
     expect(dialog()).toBeNull();
+  });
+
+  it('gives the focus back to the element that opened it', async () => {
+    app = await mountApp(cfg, '/p/list?tab=one');
+    const opener = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Open');
+    await act(async () => opener?.focus());
+    await click(opener);
+    expect(dialog()?.contains(document.activeElement)).toBe(true);
+    await app.go('/p/list?tab=one');
+    await expect.poll(() => document.activeElement === opener).toBe(true);
+  });
+
+  it('moves the focus nowhere when a press on what cannot take it opened it', async () => {
+    app = await mountApp(cfg, '/p/list?tab=one');
+    const earlier = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Open');
+    await act(async () => earlier?.focus());
+    document.querySelector('h1')?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await act(async () => earlier?.blur());
+    await app.go('/p/list?tab=one&drawer=detail&drawer.rid=r1');
+    expect(dialog()).not.toBeNull();
+    await app.go('/p/list?tab=one');
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('shows nothing for a page that does not open', async () => {
