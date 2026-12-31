@@ -6,6 +6,7 @@
 // database itself writes `reporting.fallback`, at most once per 10 s per database id.
 import type { Env } from './env.ts';
 import { loadReportingUrls, positiveIntegerOr } from './env.ts';
+import { answerWithin } from './no-answer.ts';
 import { unsafeReason } from './role-check.ts';
 import { guardRegion, reportingStatement } from './tenant-db.ts';
 
@@ -15,6 +16,12 @@ export const REPORTING_STATEMENT_TIMEOUT_MS_DEFAULT = 30_000;
 const STATE_CACHE_MS = 10_000;
 /** A check slower than this gives `reason: 'error'`. */
 const CHECK_LIMIT_MS = 2_000;
+/**
+ * How long one proof of a copy's identity may take. It goes on after the check that began it gave
+ * up, so that a slow one is still of use to the next check; one without an answer is given up here,
+ * else every later check would wait for it as long as the process lives.
+ */
+const PROOF_LIMIT_MS = 5_000;
 /** The least time between two `reporting.fallback` lines of one database id. */
 const FALLBACK_LOG_MS = 10_000;
 
@@ -122,7 +129,7 @@ const FACTS = 'select current_user::text as user_name, current_database()::text 
  * and database name, and the same cluster identifier (or one neither side may read).
  */
 async function proveIdentity(databaseId: string, url: string, env: Env | undefined) {
-  if ((await unsafeReason(url, 'client')) !== null) return false;
+  if ((await unsafeReason(url, 'client', PROOF_LIMIT_MS)) !== null) return false;
   const [main] = await reportingStatement(databaseId, env, null, FACTS);
   const [copy] = await reportingStatement(databaseId, env, url, FACTS);
   if (!main || !copy) return false;
@@ -137,12 +144,12 @@ async function proveIdentity(databaseId: string, url: string, env: Env | undefin
   return mainId === copyId;
 }
 
-/** The proof of `proveIdentity`, kept for the process once it answered; a failure is not kept. */
+/** The proof of `proveIdentity`, kept for the process once it answered; a failure or no answer is not kept. */
 function identityOf(databaseId: string, url: string, env: Env | undefined): Promise<boolean> {
   const key = `${databaseId}\n${url}`;
   let pending = identities.get(key);
   if (!pending) {
-    const started = proveIdentity(databaseId, url, env);
+    const started = answerWithin(PROOF_LIMIT_MS, proveIdentity(databaseId, url, env));
     identities.set(key, started);
     started.catch(() => {
       if (identities.get(key) === started) identities.delete(key);

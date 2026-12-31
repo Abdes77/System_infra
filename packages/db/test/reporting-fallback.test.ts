@@ -8,7 +8,7 @@ import { createServer, type Server, type Socket, connect as tcpConnect } from 'n
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Change, TenantReadTx, TestTenant } from '../src/contract.ts';
 import { commitChange, getTenantDb, reportingState } from '../src/index.ts';
-import { logReportingFallback } from '../src/reporting.ts';
+import { dropReportingState, logReportingFallback } from '../src/reporting.ts';
 import {
   closeConnections,
   createTestTenant,
@@ -56,9 +56,15 @@ async function closedPort(): Promise<number> {
   return address.port;
 }
 
-/** A TCP relay to the stand-in's server on a local port; `close` makes that port refuse. */
-async function relay(to: URL): Promise<{ port: number; close(): Promise<void> }> {
+/**
+ * A TCP relay to the stand-in's server on a local port; `close` makes that port refuse. After
+ * `swallow(word)` the first connection that sends `word` hears nothing more, though it stays open.
+ */
+async function relay(
+  to: URL,
+): Promise<{ port: number; swallow(word: string): void; close(): Promise<void> }> {
   const sockets = new Set<Socket>();
+  let word: string | null = null;
   const server: Server = createServer((client) => {
     const upstream = tcpConnect(Number(to.port || 5432), to.hostname);
     for (const s of [client, upstream]) {
@@ -66,13 +72,25 @@ async function relay(to: URL): Promise<{ port: number; close(): Promise<void> }>
       s.on('error', () => {});
       s.on('close', () => sockets.delete(s));
     }
-    client.pipe(upstream).pipe(client);
+    let silent = false;
+    client.on('data', (sent) => {
+      if (word !== null && sent.includes(word)) {
+        word = null;
+        silent = true;
+      }
+      if (!silent) upstream.write(sent);
+    });
+    client.on('end', () => upstream.end());
+    upstream.pipe(client);
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('no port');
   return {
     port: address.port,
+    swallow: (next) => {
+      word = next;
+    },
     close: async () => {
       const closed = new Promise<void>((resolve) => server.close(() => resolve()));
       for (const s of sockets) s.destroy();
@@ -216,6 +234,33 @@ describe('TS9AS02: fallback line, recovery-conflict rerun and connection rerun o
     expectMain(await read());
     expect(lines).toEqual([line('error')]);
     expectNoSecret();
+  });
+
+  it('a copy that goes silent while it proves itself is asked again later, and used', {
+    timeout: 20_000,
+  }, async () => {
+    const url = standInUrl();
+    const { port, swallow, close } = await relay(standInUrl());
+    url.hostname = '127.0.0.1';
+    url.port = String(port);
+    vi.stubEnv(MAIN_VAR, url.toString());
+    const usableNow = async () => {
+      dropReportingState(tenant.databaseId);
+      return (await reportingState(tenant.databaseId)).usable;
+    };
+    try {
+      // Signed in; the question about its role is never answered. The check says so within 2 s.
+      swallow('rolbypassrls');
+      expect(await usableNow()).toBe(false);
+      // Were that first proof never given up, every later check would wait for it.
+      await vi.waitFor(async () => expect(await usableNow()).toBe(true), {
+        timeout: 12_000,
+        interval: 200,
+      });
+    } finally {
+      await endReportingPools();
+      await close();
+    }
   });
 
   it('not configured writes nothing', async () => {
