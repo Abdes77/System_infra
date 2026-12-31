@@ -537,6 +537,14 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
+  },
+  {
+   "pr": 348,
+   "what": "documents only: answers of the owner, orders 1270 to 1272",
+   "branch": "claude/sharp-brahmagupta-a6uwo4",
+   "chain": "owner",
+   "deploy": "nothing",
+   "at": "2026-12-31T17:05:42.972Z"
   }
  ],
  "laneHeadSince": "2026-12-31T15:00:34.443Z",
