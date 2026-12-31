@@ -176,6 +176,120 @@ export async function recordEventOf(
   );
 }
 
+/** Runs `fn` in one transaction inside the workspace `<subdomain>.ws.localhost`, as `erp_migrator`. */
+async function inTenant<T>(
+  subdomain: string,
+  fn: (tx: postgres.TransactionSql, tenantId: string) => Promise<T>,
+): Promise<T> {
+  const tenantId = await tenantIdOf(subdomain);
+  return withSql(
+    'MIGRATOR_TENANT_DATABASE_URL',
+    (sql) =>
+      sql.begin(async (tx) => {
+        await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+        return fn(tx, tenantId);
+      }) as Promise<T>,
+  );
+}
+
+/**
+ * Gives the kept conversation `id` of the workspace another access digest than its owner has: the
+ * server then sees that the access changed since, as after a change of role.
+ */
+export async function changeConversationAccess(subdomain: string, id: string): Promise<void> {
+  await inTenant(subdomain, async (tx, tenantId) => {
+    const rows = await tx`
+      update tenant.ai_conversations set access_digest = ${'0'.repeat(64)}
+       where tenant_id = ${tenantId}::uuid and id = ${id}::uuid
+      returning id`;
+    if (rows.length === 0) throw new Error(`e2e/db.ts: ${subdomain} has no conversation ${id}`);
+  });
+}
+
+/** Lets the hour of the open proposal `id` of the AI chat be over since a minute. */
+export async function expireProposal(subdomain: string, id: string): Promise<void> {
+  await inTenant(subdomain, async (tx, tenantId) => {
+    const rows = await tx`
+      update tenant.ai_proposals set expires_at = now() - interval '1 minute'
+       where tenant_id = ${tenantId}::uuid and id = ${id}::uuid and state = 'proposed'
+      returning id`;
+    if (rows.length === 0) throw new Error(`e2e/db.ts: ${subdomain} has no open proposal ${id}`);
+  });
+}
+
+/**
+ * Leaves the open proposal `id` as a Confirm leaves it when the server stops before the action
+ * ran: begun, with nothing done.
+ */
+export async function beginProposal(subdomain: string, id: string): Promise<void> {
+  await inTenant(subdomain, async (tx, tenantId) => {
+    const rows = await tx`
+      update tenant.ai_proposals set decided_at = now()
+       where tenant_id = ${tenantId}::uuid and id = ${id}::uuid
+         and state = 'proposed' and decided_at is null
+      returning id`;
+    if (rows.length === 0) throw new Error(`e2e/db.ts: ${subdomain} has no open proposal ${id}`);
+  });
+}
+
+/**
+ * Puts `values` (by field id) in the place of those of the open proposal `id`, past every check of
+ * the server: what an attacker with the database, or a changed configuration, would leave.
+ */
+export async function forgeProposal(
+  subdomain: string,
+  id: string,
+  values: Record<string, string>,
+): Promise<void> {
+  await inTenant(subdomain, async (tx, tenantId) => {
+    const rows = await tx`
+      update tenant.ai_proposals set "values" = ${tx.json(values)}
+       where tenant_id = ${tenantId}::uuid and id = ${id}::uuid and state = 'proposed'
+      returning id`;
+    if (rows.length === 0) throw new Error(`e2e/db.ts: ${subdomain} has no open proposal ${id}`);
+  });
+}
+
+/** What the audit log holds of the proposal `id`: the actions, oldest first. */
+export async function auditOfProposal(subdomain: string, id: string): Promise<string[]> {
+  return inTenant(subdomain, async (tx, tenantId) => {
+    // A tenant writes to one of the two tables; the other has none of its rows.
+    const rows = await tx<{ action: string }[]>`
+      select action from (
+        select id, tenant_id, action, object_kind, object_id from tenant.audit_log_v2
+        union all
+        select id, tenant_id, action, object_kind, object_id from tenant.audit_log
+      ) a
+       where tenant_id = ${tenantId}::uuid and object_kind = 'ai_proposal' and object_id = ${id}
+       order by id`;
+    return rows.map((r) => r.action);
+  });
+}
+
+/** The ids of the workflow runs that the command of the proposal `id` started. */
+export async function runsOfProposal(subdomain: string, id: string): Promise<string[]> {
+  return inTenant(subdomain, async (tx, tenantId) => {
+    const [proposal] = await tx<{ command: string }[]>`
+      select command_id::text as command from tenant.ai_proposals
+       where tenant_id = ${tenantId}::uuid and id = ${id}::uuid`;
+    if (!proposal) throw new Error(`e2e/db.ts: ${subdomain} has no proposal ${id}`);
+    const rows = await tx<{ id: string }[]>`
+      select id::text as id from tenant.workflow_runs
+       where tenant_id = ${tenantId}::uuid and trigger_key = ${`btn:${proposal.command}`}`;
+    return rows.map((r) => r.id);
+  });
+}
+
+/** The number of workflow runs on the record `recordId`. */
+export async function runsOnRecord(subdomain: string, recordId: string): Promise<number> {
+  return inTenant(subdomain, async (tx, tenantId) => {
+    const rows = await tx<{ n: number }[]>`
+      select count(*)::int as n from tenant.workflow_runs
+       where tenant_id = ${tenantId}::uuid and record_id = ${recordId}::uuid`;
+    return rows[0]?.n ?? 0;
+  });
+}
+
 /**
  * Sets the state of a stored calculated field, read and written inside the tenant: the calculation
  * itself is too quick to be seen in a browser. The server remembers a field that is ready, so a
@@ -262,6 +376,413 @@ export async function setStripeCustomer(tenantId: string, customerId: string): P
       returning id`;
     if (made.length === 0) throw new Error(`e2e/db.ts: no tenant ${tenantId}`);
   });
+}
+
+/**
+ * An open alert that the customer `tenantId` is in trouble, as the rule `tenant_bad` raises it, with
+ * a key of its own; the browser's stack runs no rules (`FLEET_TICKS=off`), so none resolves it.
+ * Returns its id. Take it away with `removeAlert`.
+ */
+export async function seedAlert(tenantId: string): Promise<string> {
+  const id = randomUUID();
+  await asMigrator(async (sql) => {
+    const params = { tenantId, reason: 'errors_high', refreshedAt: new Date().toISOString() };
+    await sql`
+      insert into platform.alerts (id, key, rule, severity, code, subject_kind, subject_id, params)
+      values (${id}::uuid, ${`tenant_bad:e2e-${id}`}, 'tenant_bad', 'warning', 'tenant_bad', 'tenant',
+              ${tenantId}, ${sql.json(params)})`;
+  });
+  return id;
+}
+
+/** An open alert that somebody pays for the closed workspace `tenantId`: one that staff close by hand. */
+export async function seedPaymentAlert(tenantId: string): Promise<string> {
+  const id = randomUUID();
+  await asMigrator(async (sql) => {
+    const params = {
+      tenantId,
+      subscriptionId: 'sub_e2e',
+      invoiceId: 'in_e2e',
+      reason: 'workspace_closed',
+    };
+    await sql`
+      insert into platform.alerts (id, key, rule, severity, code, subject_kind, subject_id, params)
+      values (${id}::uuid, ${`billing_unattached:e2e-${id}`}, 'billing_unattached', 'critical',
+              'billing_unattached', 'tenant', ${tenantId}, ${sql.json(params)})`;
+  });
+  return id;
+}
+
+/** Takes an alert of `seedAlert` or `seedPaymentAlert` away again. */
+export async function removeAlert(id: string): Promise<void> {
+  await asMigrator((sql) => sql`delete from platform.alerts where id = ${id}::uuid`);
+}
+
+/** Takes one run of the isolation check away again. */
+export async function removeIsolationCheck(id: string): Promise<void> {
+  await asMigrator((sql) => sql`delete from platform.isolation_checks where id = ${id}::uuid`);
+}
+
+/**
+ * Puts the workspace `tenantId` on version `version` of the template `templateId` alone. The staff
+ * API makes every workspace on the newest CRM template; a test with a template of its own needs a
+ * customer that nobody else's upgrade touches. For a workspace just made, before anybody uses it.
+ */
+export async function pinToTemplate(
+  tenantId: string,
+  templateId: string,
+  version: number,
+): Promise<void> {
+  await withSql('MIGRATOR_TENANT_DATABASE_URL', (sql) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+      const rows = await tx`
+        update tenant.config_versions set pins = ${tx.json([{ templateId, version }])}
+         where tenant_id = ${tenantId}::uuid and version = 1
+        returning version`;
+      if (rows.length === 0) throw new Error(`e2e/db.ts: ${tenantId} has no configuration`);
+    }),
+  );
+}
+
+/** Takes the upgrades in waves of a template away again, with what the tick from outside left. */
+export async function removeRollouts(templateId: string): Promise<void> {
+  await asMigrator(async (sql) => {
+    const rows = await sql<{ id: string }[]>`
+      select id::text as id from platform.rollouts where template_id = ${templateId}::uuid`;
+    for (const { id } of rows) {
+      await sql`delete from platform.alerts where key = ${`rollout_paused:${id}`}`;
+      await sql`delete from platform.job_cursors where name like ${`e2e.${id}.%`}`;
+      await sql`delete from platform.rollout_targets where rollout_id = ${id}::uuid`;
+      await sql`delete from platform.rollouts where id = ${id}::uuid`;
+    }
+  });
+}
+
+/** Takes the change sets with this name, and what is kept of their applying, away again. */
+export async function removeChangeSets(name: string): Promise<void> {
+  await asMigrator(async (sql) => {
+    await sql`
+      delete from platform.change_set_runs r using platform.change_sets s
+       where s.id = r.change_set_id and s.name = ${name}`;
+    await sql`delete from platform.change_sets where name = ${name}`;
+  });
+}
+
+/**
+ * The calendar day (UTC) `days` days before `now`, as `yyyy-mm-dd`. A test that writes days and looks
+ * for them later hands the same `now` to both, so that midnight between the two moves nothing.
+ */
+export const dayAgo = (days: number, now = Date.now()): string =>
+  new Date(now - days * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * A measurement that says the customer `tenantId` is in trouble, as the fleet tick writes it (the
+ * browser's stack runs none), and numbers for every third of the 90 days that end at `now`. Take them
+ * away with `removeHealth`.
+ */
+export async function seedHealth(tenantId: string, now: number): Promise<void> {
+  const reasons = [
+    { code: 'errors_high', value: 412 },
+    { code: 'near_limit', metric: 'records', value: 46_000, limit: 50_000 },
+  ];
+  await asMigrator(async (sql) => {
+    await sql`
+      insert into platform.tenant_health
+        (tenant_id, refreshed_at, state, reasons, last_active_day, api_calls_7d, api_errors_7d,
+         emails_30d, ai_tokens_30d, records, seats, storage_bytes, config_version)
+      values (${tenantId}::uuid, now(), 'bad', ${sql.json(reasons)}, ${dayAgo(1, now)}::date, 18200, 412,
+              960, 1250000, 46000, 12, 7340032000, 3)`;
+    await sql`
+      insert into platform.usage_daily (tenant_id, day, metric, value)
+      select ${tenantId}::uuid, ${dayAgo(0, now)}::date - ago, metric,
+             (first + (90 - ago) * step)::bigint
+        from generate_series(0, 87, 3) as ago,
+             (values ('api_calls', 900, 20), ('api_errors', 2, 1), ('records', 28000, 200))
+               as m (metric, first, step)`;
+  });
+}
+
+/** Takes the measurement and the numbers of `seedHealth` away again. */
+export async function removeHealth(tenantId: string): Promise<void> {
+  await asMigrator(async (sql) => {
+    await sql`delete from platform.usage_daily where tenant_id = ${tenantId}::uuid`;
+    await sql`delete from platform.tenant_health where tenant_id = ${tenantId}::uuid`;
+  });
+}
+
+/** The restores of a customer that `seedRestores` wrote. */
+export interface SeededRestores {
+  /** A finished preview of a few minutes ago, from which a restore can be started. */
+  previewId: string;
+  /** A restore that was finished two days ago. */
+  pastId: string;
+  /** The moment that undoes it, to the second. */
+  undoAt: Date;
+}
+
+const HOUR = 3_600_000;
+const spent = (...phases: string[]) => Object.fromEntries(phases.map((phase) => [phase, 1200]));
+
+/** Writes one row of `platform.tenant_restore_runs`, asked for by the staff member `email`. */
+async function writeRestoreRun(
+  sql: Sql,
+  email: string,
+  run: {
+    tenantId: string;
+    at: Date;
+    previewId: string | null;
+    state: string;
+    report: Record<string, unknown>;
+    /** When it was asked for; the copy stood half a minute later. */
+    createdAt: Date;
+    swappedAt?: Date;
+    finishedAt?: Date;
+  },
+): Promise<string> {
+  const id = randomUUID();
+  const started = new Date(run.createdAt.getTime() + 30_000);
+  const rows = await sql`
+    insert into platform.tenant_restore_runs
+      (id, tenant_id, at, dry_run, preview_id, reason, requested_by, via, state, source_kind,
+       report, created_at, started_at, swapped_at, finished_at)
+    select ${id}::uuid, ${run.tenantId}::uuid, ${run.at}, ${run.previewId === null},
+           ${run.previewId}::uuid, 'A wrong import changed the repairs', s.id, 'api', ${run.state},
+           'neon', ${sql.json(run.report as Parameters<Sql['json']>[0])}, ${run.createdAt},
+           ${started}, ${run.swappedAt ?? null}, ${run.finishedAt ?? null}
+      from staff."user" s where s.email = ${email}
+    returning id`;
+  if (rows.length === 0) throw new Error(`e2e/db.ts: no staff member ${email}`);
+  return id;
+}
+
+/** What the counting phase leaves in a report; `typeId` is a record type of the customer. */
+const countedReport = (typeId: string) => {
+  const [gone, changed, role, page] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  return {
+    tables: {
+      comments: { kind: 'restore', removed: 3, added: 1, kept: 58 },
+      record_counters: { kind: 'counter', removed: 0, added: 0, kept: 2 },
+      record_links: { kind: 'restore', removed: 0, added: 0, kept: 0 },
+      records: { kind: 'restore', removed: 12, added: 4, kept: 230 },
+    },
+    records: { [typeId]: { live: 242, snapshot: 234, removed: 12, added: 4 } },
+    // Deleted since: the start asks what happens to them, and to the file that nothing keeps off.
+    deleted: {
+      total: 3,
+      byType: { [typeId]: 3 },
+      ids: [randomUUID(), randomUUID(), randomUUID()],
+      complete: true,
+      comments: { total: 1, ids: [randomUUID()], complete: true },
+      files: { total: 1, ids: [randomUUID()], complete: true },
+    },
+    changedRecords: { [typeId]: 6 },
+    keepLive: { audit_log: 1804, email_sends: 96 },
+    outbox: { setAside: 2, byTopic: {}, ids: [] },
+    access: {
+      membersRemoved: [],
+      membersNotRestored: [gone, randomUUID()],
+      membersGone: [],
+      membersRestored: [],
+      rolesLowered: [],
+      rolesRaised: [],
+      rolesKeptLive: [],
+      tenantRolesChanged: [changed],
+      roleDefinitionsChanged: [{ roleId: role, apiKeys: 1, portalUsers: 0, webhookEndpoints: 0 }],
+      orgUnitsChanged: [],
+      configAccessChanged: [{ kind: 'page', id: page }],
+      review: [`page:${page}:print`, `role:${role}:print`, `user:${changed}:print`],
+      giveBack: [`member:${gone}:member`],
+      invitationsRemoved: [],
+      sessionsEnded: [],
+    },
+    links: { revoked: 2 },
+    objects: { checked: true, missing: 0, missingIds: [], newerKept: 1, newerIds: [] },
+    schema: { migrationsSince: [], onlineStepsSince: [] },
+  };
+};
+
+/**
+ * The restores of the customer `tenantId` as the staff worker would have left them, asked for by the
+ * staff member `email`: an old preview with the restore made from it, and a new preview. The
+ * browser's stack has no source for copies, so no run gets anywhere there. The customer, just made
+ * by the test, becomes 100 days old, because no moment before its making can be restored. Take the
+ * runs away with `removeRestores`.
+ */
+export async function seedRestores(
+  tenantId: string,
+  typeId: string,
+  email: string,
+): Promise<SeededRestores> {
+  const now = Date.now();
+  const swappedAt = new Date(now - 48 * HOUR);
+  swappedAt.setUTCSeconds(18, 0);
+  const undoAt = new Date(swappedAt.getTime() - 1000);
+  const before = ['requested', 'snapshot', 'checking', 'counting'];
+  const report = countedReport(typeId);
+  return asMigrator(async (sql) => {
+    await sql`
+      update platform.tenants set created_at = now() - interval '100 days'
+       where id = ${tenantId}::uuid`;
+    const old = await writeRestoreRun(sql, email, {
+      tenantId,
+      at: new Date(now - 72 * HOUR),
+      previewId: null,
+      state: 'done',
+      report: { ...report, durations: spent(...before, 'finishing') },
+      createdAt: new Date(now - 50 * HOUR),
+      finishedAt: new Date(now - 49.9 * HOUR),
+    });
+    const pastId = await writeRestoreRun(sql, email, {
+      tenantId,
+      at: new Date(now - 72 * HOUR),
+      previewId: old,
+      state: 'done',
+      report: {
+        ...report,
+        durations: spent(...before, 'staging', 'swapping', 'auth', 'finishing'),
+        keptDeleted: 3,
+        keptAlong: 0,
+        keptComments: 1,
+        undoAt: undoAt.toISOString(),
+      },
+      createdAt: new Date(now - 48.1 * HOUR),
+      swappedAt,
+      finishedAt: new Date(swappedAt.getTime() + 60_000),
+    });
+    const previewId = await writeRestoreRun(sql, email, {
+      tenantId,
+      at: new Date(now - 24 * HOUR),
+      previewId: null,
+      state: 'done',
+      report: { ...report, durations: spent(...before, 'finishing') },
+      createdAt: new Date(now - HOUR / 10),
+      finishedAt: new Date(now - HOUR / 12),
+    });
+    return { previewId, pastId, undoAt };
+  });
+}
+
+/** A restore under way from the preview `previewId`, before its data is exchanged. */
+export async function seedRunningRestore(
+  tenantId: string,
+  previewId: string,
+  email: string,
+): Promise<string> {
+  return asMigrator(async (sql) => {
+    const [preview] = await sql<{ at: Date; report: Record<string, unknown> }[]>`
+      select at, report from platform.tenant_restore_runs where id = ${previewId}::uuid`;
+    if (!preview) throw new Error(`e2e/db.ts: no preview ${previewId}`);
+    return writeRestoreRun(sql, email, {
+      tenantId,
+      at: preview.at,
+      previewId,
+      state: 'staging',
+      report: {
+        ...preview.report,
+        durations: spent('requested', 'snapshot', 'checking', 'counting'),
+      },
+      createdAt: new Date(Date.now() - 60_000),
+    });
+  });
+}
+
+/** Takes every restore of a customer that a test made away again. */
+export async function removeRestores(tenantId: string): Promise<void> {
+  await asMigrator(
+    (sql) => sql`delete from platform.tenant_restore_runs where tenant_id = ${tenantId}::uuid`,
+  );
+}
+
+/** What `seedCatalogue` wrote into the catalogue of businesses. */
+export interface SeededCatalogue {
+  /** A release that is ready, newer than every real one; it is never put into use. */
+  release: string;
+  /** An older one whose files are gone. */
+  gone: string;
+  /** The change that says it was put into use, and the one that took the business out. */
+  changeId: string;
+  removalChangeId: string;
+  removalId: string;
+  placeId: string;
+}
+
+/**
+ * Two releases, a change and a business taken out, all noted by the staff member `email`, as the
+ * import and the staff API would write them; no file belongs to them and none is in use, because
+ * that would hold for every customer of the stack. Take them away with `removeCatalogue`.
+ */
+export async function seedCatalogue(email: string): Promise<SeededCatalogue> {
+  const [release, gone] = await freeReleases();
+  const made: SeededCatalogue = {
+    release,
+    gone,
+    changeId: randomUUID(),
+    removalChangeId: randomUUID(),
+    removalId: randomUUID(),
+    placeId: randomUUID(),
+  };
+  const reason = 'The owner asked for it';
+  const countries = {
+    AT: { places: 512_400, withSite: 201_300, withPhone: 388_100, packedBytes: 48_200_000 },
+    DE: { places: 4_213_000, withSite: 1_904_000, withPhone: 3_120_000, packedBytes: 412_000_000 },
+    NL: { places: 1_020_500, withSite: 498_000, packedBytes: 96_400_000 },
+  };
+  await asMigrator((sql) =>
+    sql.begin(async (tx) => {
+      const [staff] = await tx<{ id: string }[]>`
+        select id::text as id from staff."user" where email = ${email}`;
+      if (!staff) throw new Error(`e2e/db.ts: no staff member ${email}`);
+      await tx`
+        insert into platform.finder_catalogues
+          (release, source, state, places, countries, imported_at, activated_at, cleaned_at)
+        values (${release}, 'overture', 'ready', 5745900, ${tx.json(countries)},
+                now() - interval '2 days', null, null),
+               (${gone}, 'overture', 'old', 5611000, ${tx.json({ AT: countries.AT })},
+                now() - interval '62 days', now() - interval '60 days', now() - interval '1 day')`;
+      await tx`
+        insert into platform.finder_removals (id, place_id, reason, by)
+        values (${made.removalId}::uuid, ${made.placeId}, ${reason}, ${staff.id}::uuid)`;
+      const removed = {
+        id: made.removalId,
+        placeId: made.placeId,
+        source: null,
+        recordId: null,
+        reason,
+      };
+      const used = { release: gone, content: '0'.repeat(32) };
+      await tx`
+        insert into platform.finder_changes (id, kind, subject, before, after, reason, by)
+        values (${made.changeId}::uuid, 'catalogue', 'places', null, ${tx.json(used)},
+                'The first release for customers', ${staff.id}::uuid),
+               (${made.removalChangeId}::uuid, 'removal', ${made.removalId}, null,
+                ${tx.json(removed)}, ${reason}, ${staff.id}::uuid)`;
+    }),
+  );
+  return made;
+}
+
+/** Two names of releases that no row has, of a year that no import reaches; the newer one first. */
+async function freeReleases(): Promise<[string, string]> {
+  const day = `20${90 + Math.floor(Math.random() * 10)}-12-${10 + Math.floor(Math.random() * 18)}`;
+  const names: [string, string] = [`${day}.1`, `${day}.0`];
+  const taken = await asMigrator(
+    (sql) => sql`select 1 from platform.finder_catalogues where release = any(${names})`,
+  );
+  return taken.length === 0 ? names : freeReleases();
+}
+
+/** Takes what `seedCatalogue` wrote away again. */
+export async function removeCatalogue(made: SeededCatalogue): Promise<void> {
+  await asMigrator((sql) =>
+    sql.begin(async (tx) => {
+      const changes = [made.changeId, made.removalChangeId];
+      await tx`delete from platform.finder_changes where id = any(${changes}::uuid[])`;
+      await tx`delete from platform.finder_removals where id = ${made.removalId}::uuid`;
+      await tx`
+        delete from platform.finder_catalogues where release = any(${[made.release, made.gone]})`;
+    }),
+  );
 }
 
 /**
