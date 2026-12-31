@@ -15,13 +15,23 @@ import {
   platformApi,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { isPlatformSubdomain, ProvisionError, provision, regionsOffered } from '@erp/server';
+import {
+  ClosingRefused,
+  type EndedForClosing,
+  isPlatformSubdomain,
+  ProvisionError,
+  provision,
+  regionsOffered,
+} from '@erp/server';
 import { findOrCreateUser, listTenantMembers } from '@erp/server/auth';
-import { subscriptionEnd } from '../auth/subscription-end.ts';
+import { chargingSubscriptions, subscriptionEnd } from '../auth/subscription-end.ts';
 import { neverPaid } from '../auth/tenant-data.ts';
 import type { HealthReasonCode } from '../fleet/rules.ts';
+import { endSubscriptions, undoEnds } from '../lifecycle/closing.ts';
+import { lockTenant } from '../tenant-lock.ts';
 import { impl } from './base.ts';
 import { effectiveDays } from './overrides.ts';
+import { conflict } from './plans.ts';
 import { removalBegun } from './reopen.ts';
 import { workspaceOrigin } from './support.ts';
 
@@ -405,24 +415,65 @@ export const tenantsCreate = impl.tenants.create.handler(async ({ input, errors 
   return summaryOf(row);
 });
 
+/** How often a closing starts again because a subscription came, or went on, meanwhile. */
+const CLOSE_ROUNDS = 3;
+
+/**
+ * Stripe first (../lifecycle/closing.ts): the subscriptions are set to end with their paid period, and only
+ * then the workspace is closed, in one transaction that looks once more whether one goes on. So a closed
+ * workspace is never one that is still charged; when Stripe does not do it the closing is refused
+ * (`CONFLICT` `stripe_no_answer`, `stripe_refused`, `subscription_changed`) and what was set is taken back.
+ */
 export const tenantsClose = impl.tenants.close.handler(async ({ input, context, errors }) => {
   if (!UUID.test(input.tenantId)) {
     throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'invalid_id' }] } });
   }
-  const row = await authDb('admin').transaction(async (tx) => {
-    const [found] = await tx.query<TenantRow>(
-      `update platform.tenants
-          set status = 'closed',
-              -- "closed since" (T11FS06): kept while already closed, else now.
-              closed_at = case when status = 'closed' then coalesce(closed_at, now()) else now() end
-        where id = $1::uuid
-      returning id::text as id, name, subdomain, status, plan_key`,
-      [input.tenantId],
-    );
-    if (!found) return null;
-    await context.audit.record(tx, { target: `tenant:${input.tenantId}` });
-    return found;
-  });
-  if (!row) throw errors.NOT_FOUND();
-  return summaryOf(row);
+  const tenantId = input.tenantId.toLowerCase();
+  const admin = authDb('admin');
+  const [known] = await admin.query('select 1 from platform.tenants where id = $1::uuid', [
+    tenantId,
+  ]);
+  if (!known) throw errors.NOT_FOUND();
+  const by = context.staff.staffId;
+  for (let round = 0; round < CLOSE_ROUNDS; round += 1) {
+    let ended: EndedForClosing;
+    try {
+      ended = await endSubscriptions(tenantId, by);
+    } catch (error) {
+      if (!(error instanceof ClosingRefused)) throw error;
+      await undoEnds(tenantId, by);
+      conflict(errors, error.reason, error.subscriptionId ? [error.subscriptionId] : []);
+    }
+    const row = await admin.transaction(async (tx) => {
+      // The tenant's row before everything that names it (tenant-lock.ts).
+      if (!(await lockTenant(tx, tenantId))) return null;
+      const charging = await chargingSubscriptions(tx, tenantId);
+      if (charging.some((id) => !ended.left.includes(id))) return 'changed' as const;
+      const [found] = await tx.query<TenantRow>(
+        `update platform.tenants
+            set status = 'closed',
+                -- "closed since" (T11FS06): kept while already closed, else now.
+                closed_at = case when status = 'closed' then coalesce(closed_at, now()) else now() end
+          where id = $1::uuid
+        returning id::text as id, name, subdomain, status, plan_key`,
+        [tenantId],
+      );
+      await context.audit.record(tx, {
+        target: `tenant:${tenantId}`,
+        ...(ended.ending.length + ended.left.length > 0
+          ? {
+              detail: {
+                subscriptionsEnding: ended.ending.map((one) => one.subscriptionId),
+                subscriptionsLeft: ended.left,
+              },
+            }
+          : {}),
+      });
+      return found ?? null;
+    });
+    if (!row) throw errors.NOT_FOUND();
+    if (row !== 'changed') return summaryOf(row);
+  }
+  await undoEnds(tenantId, by);
+  conflict(errors, 'subscription_changed');
 });

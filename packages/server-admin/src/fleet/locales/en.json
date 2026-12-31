@@ -139,6 +139,14 @@
     "deletion_undone": {
       "title": "A deleted tenant stands in the list again",
       "body": "Tenant {{tenantId}} was deleted, and it is in the platform database again. Usually that database was put back from a backup made before the deletion. Its people may be able to sign in, and its data should no longer exist. Close the tenant and delete it again in the admin app. See docs/RUNBOOK.md, After a restore: deleted workspaces that stand again."
+    },
+    "billing_closed_charged": {
+      "title": "A closed workspace is still charged",
+      "body": "Tenant {{tenantId}} is closed, but its subscriptions at Stripe that go on being charged number {{subscriptions}}. The customer pays for a workspace nobody can open and cannot stop it. Set the subscription in Stripe to end with its period. What to do: docs/RUNBOOK.md, \"A closed workspace is still charged\"."
+    },
+    "billing_end_left": {
+      "title": "An open workspace is about to lose its subscription",
+      "body": "Tenant {{tenantId}} is open, but the end that a closing set on its subscription at Stripe could not be taken back for more than two hours. The system tries again every hour. If it stays, the subscription ends with its period. What to do: docs/RUNBOOK.md, \"An opened workspace whose subscription still ends\"."
     }
   },
   "reasons": {

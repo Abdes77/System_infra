@@ -81,6 +81,15 @@ const NOT_DELETED = new Set([
   'tenant_gone',
 ]);
 
+/** The conflicts of `tenants.close` that have words of their own (`close.refused`). */
+const NOT_CLOSED = new Set(['stripe_no_answer', 'stripe_refused', 'subscription_changed']);
+
+/** What is said of a closing that failed. */
+function closingProblem(error: unknown): string {
+  const reason = conflictReason(error);
+  return reason !== null && NOT_CLOSED.has(reason) ? `close.refused.${reason}` : 'close.failed';
+}
+
 /**
  * What is said of a deletion that did not answer "done": the refusal in words, that nothing happened
  * when the call was not taken at all, and else that it is not certain: it may have stopped half-way,
@@ -300,9 +309,12 @@ export function OverviewTab({
               <DialogTitle>{t('close.title', { name: tenant.name })}</DialogTitle>
               <DialogDescription>{t('close.description')}</DialogDescription>
             </DialogHeader>
+            <p className="m-0 text-sm" data-slot="close-payment">
+              {t('close.payment')}
+            </p>
             {close.isError ? (
               <p role="alert" className="text-sm text-destructive">
-                {t('close.failed')}
+                {t(closingProblem(close.error), { subscription: namedSubscription(close.error) })}
               </p>
             ) : null}
             <DialogFooter>
@@ -325,7 +337,13 @@ export function OverviewTab({
           <ReopenTenant
             tenant={tenant}
             canSetTrialEnd={canSetTrialEnd}
-            onSaved={() => setSaid(t('reopen.said'))}
+            onSaved={(subscription) =>
+              setSaid(
+                subscription
+                  ? `${t('reopen.said')} ${t(`reopen.after.${subscription}`)}`
+                  : t('reopen.said'),
+              )
+            }
           />
           {/* Drawn also while empty, so that a screen reader says what appears in it. */}
           <p

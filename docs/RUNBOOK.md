@@ -112,6 +112,56 @@ Only prepaid advertising money goes its own way: read "After reopening, look at 
 3. It reaches the members within 30 seconds. An overdue payment still counts: such a workspace opens read-only or
    shut, as before (tab Billing). One whose subscription has ended opens in full, and nothing is charged until the
    customer subscribes again: agree on that with him first.
+4. Read what the page says about the subscription. Closing had set it to end with the paid period; opening takes that
+   back. "Goes on": the customer is charged again from the next period. "Still ends": the customer had cancelled it
+   before, and that stays. "Over": the period ran out while it was closed, so a new plan must be bought. "Stripe did not
+   answer": it is tried again every hour ("An opened workspace whose subscription still ends" below).
+
+## Close a tenant: what happens to its payment
+
+**Close tenant** (tab Overview) first asks Stripe to end each subscription of the workspace with the period that is
+paid, and closes the workspace only when Stripe has done it. Nothing more is charged and nothing is paid back; a
+refund is made by hand in Stripe. An invoice that is owed stays owed, and Stripe goes on trying to collect it: void
+it in Stripe when it is to be forgiven. An open payment page is expired. The staff audit log names the subscriptions
+(`tenants.close`: `subscriptionsEnding`, `subscriptionsLeft`). When it is refused, nothing is closed:
+
+| The page says | Reason | Do |
+| --- | --- | --- |
+| Stripe did not answer | `stripe_no_answer` | Try again in some minutes. Stays it so, look at Stripe's status and at `STRIPE_SECRET_KEY` of the staff application |
+| Stripe will not end the subscription | `stripe_refused` | Open the subscription it names in Stripe and end it there (one with a schedule: release the schedule first), then close the tenant again |
+| Its subscription changed | `subscription_changed` | Close it again |
+
+A subscription that Stripe does not have at all, nor its customer (one made with a test key, say), also answers
+`stripe_refused`: first check that the key is the right one and of the right mode.
+
+### A closed workspace is still charged
+
+The alert `billing_closed_charged` (critical, looked at every five minutes) names a closed workspace with a subscription
+that goes on: it was closed before the release that ends subscriptions at the closing, or by an old server beside
+it, or somebody took the subscription up again in Stripe, or an `unpaid` one was paid later.
+
+1. In Stripe open the customer (search for the address of the person responsible for payment, or list the ids with the
+   query below) and cancel the subscription **at the end of the period**. Not at once: the customer has paid for it.
+2. If the customer was charged after the closing, decide on a refund and make it by hand in Stripe.
+3. The alert closes by itself within five minutes after Stripe's event has arrived.
+
+```sql
+select s.reference_id as tenant_id, s.stripe_customer_id, s.stripe_subscription_id, s.status, s.period_end
+  from auth.subscription s join platform.tenants t on t.id = s.reference_id
+ where t.status = 'closed' and s.status in ('active', 'trialing', 'past_due', 'unpaid')
+   and not coalesce(s.cancel_at_period_end, false);
+```
+
+An end set by hand in Stripe is not taken back when the workspace is opened again: do that in Stripe too.
+
+### An opened workspace whose subscription still ends
+
+The alert `billing_end_left` (warning, hourly) names an open workspace whose subscription still has, after two hours,
+the end that a closing set: Stripe did not answer when it was opened, or a closing stopped half-way. The hourly part
+`closingEnds` of the lifecycle tick goes on trying. If the alert stays, look at Stripe's status and the log line
+`closing: an end is not taken back`; then in Stripe choose "Don't cancel" on the subscription and remove the key
+`closing_end` from its metadata. The alert closes after the next hourly look. The metadata key says that the end is
+that of a closing; an end without it is never taken back.
 
 **What happens to its deletion.** A closed tenant is deleted by itself ("Automatic deletion of closed tenants, and how to
 hold it" below). One that nobody paid for has this long, with the standard settings:
@@ -2569,6 +2619,10 @@ app (track TUI19), where it is read, acknowledged and, for a payment, closed wit
   their work is still not done; the alert names how many. A customer may have paid and wait. Follow
   "A payment event that is never done". It resolves at the next look (hourly) after the last of them
   is done.
+- `billing_closed_charged` (critical): a closed workspace has a subscription that goes on being charged. Follow
+  "A closed workspace is still charged". It resolves by itself once the subscription is set to end.
+- `billing_end_left` (warning): the end that a closing set on a subscription could not be taken back. Follow
+  "An opened workspace whose subscription still ends". It resolves by itself.
 - `finder_canary_missing` (warning): the file `t/finder-canary` is not in the bucket, so the import of the catalogue
   of businesses cannot prove that its key reaches no tenant's file. Start no import or clean; put it back with the
   app's key (`docs/HUMAN_TODO.md`, 39.TLFC-1, step 1) and find out who removed it. It resolves at the next look
@@ -3355,7 +3409,7 @@ must have these eight events selected; the server does nothing with any other
 | Event | What the server does on it |
 |---|---|
 | `checkout.session.completed`, `checkout.session.async_payment_succeeded` | the paid signup gets its workspace and its subscription row; a paid `billing.checkout` gets its row |
-| `customer.subscription.updated`, `customer.subscription.deleted` | status, seats and plan as Stripe has them now, the end; nothing for a second subscription while the workspace runs on one, nor for one that names no workspace. They also clear the clock, the end too, when nothing is owed |
+| `customer.subscription.updated`, `customer.subscription.deleted` | status, seats and plan as Stripe has them now, the end; nothing for a second subscription while the workspace runs on one, nor for one that names no workspace. They also clear the clock, the end too, when nothing is owed, and start it when none runs and the newest invoice of an overdue or ended subscription is owed (its `invoice.payment_failed` was lost) |
 | `invoice.payment_failed` | starts the non-payment clock, when the payment is still owed at Stripe; also after the subscription ended, unless the workspace runs on another one that was paid; not for the first payment of a Checkout that never went through |
 | `invoice.paid` | clears the clock, when nothing of the workspace is owed (the section above) |
 | `invoice.voided` | the same: staff voided the invoice that was owed |

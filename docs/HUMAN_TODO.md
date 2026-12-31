@@ -390,10 +390,12 @@ explains each one in one line. Make each secret fresh, for example with
         key. The metered price `<plan key>.ai` for AI use (below) is a price of its own and is not meant.
    3. Webhook: Developers, Webhooks, add the endpoint
       `https://app.<domain>/api/auth/stripe/webhook` with the events
-      `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`,
-      `invoice.payment_failed`, `invoice.voided`, `invoice.marked_uncollectible`,
-      `customer.subscription.updated` and
-      `customer.subscription.deleted`. Set its signing secret (`whsec_...`) as
+      <!-- billing-events -->`checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+      `invoice.paid`, `invoice.payment_failed`, `invoice.voided`, `invoice.marked_uncollectible`,
+      `customer.subscription.updated`, `customer.subscription.deleted`, `charge.refunded`,
+      `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.funds_withdrawn`,
+      `charge.dispute.funds_reinstated`<!-- /billing-events -->. All fourteen: a test keeps this list the
+      same as the one in the code (`HANDLED_EVENTS`); item TADY-2 adds more for advertising money. Set its signing secret (`whsec_...`) as
       `STRIPE_WEBHOOK_SECRET`; without it every webhook is refused.
    4. Billing portal: Settings, Billing, Customer portal: allow updating the payment
       method and leave "Invoice history" on (the button "Open the payment page" on `/billing` opens
@@ -2134,7 +2136,7 @@ Nothing here is needed to start any app; without the two variables a hosted app 
 ## Part 43: tests with real visitors and companies
 
 43-2 (**owner**, after item 5.3) **Let Stripe tell us about refunds and disputes, and read the past once.** Without this item the figures of what companies paid are still complete, a day later: a daily reading fetches what the webhook did not bring. Only what was paid more than 30 days before the first daily reading needs the command of point 2.
-   1. In Stripe, Developers, Webhooks, open the endpoint of item 5.3, point 3, and add the events `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.funds_withdrawn` and `charge.dispute.funds_reinstated`. Do it in test mode and again in live mode.
+   1. In Stripe, Developers, Webhooks, open the endpoint of item 5.3, point 3, and add, where they are missing (its list names them since 31 December 2026), the events `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.funds_withdrawn` and `charge.dispute.funds_reinstated`. Do it in test mode and again in live mode.
    2. Then Claude Code runs once, in the environment of the staff process, `pnpm billing:revenue --from <the day of the first payment>` (`docs/RUNBOOK.md`, "Revenue from Stripe").
    3. Live check, in test mode: refund one paid test invoice in part, and compare its rows with Stripe: `select source, line, amount_minor, currency, paid_at from platform.revenue_entries where source_id in ('<in_…>', '<re_…>') order by source, line;` (the ids of the invoice and of the refund). The rows `invoice` add up to what was paid without tax, the rows `refund` to the refund without tax, below 0.
    - Confirm: the command printed `"ok":true`, and the sums of point 3 are those of the Stripe dashboard.

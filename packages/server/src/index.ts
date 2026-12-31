@@ -47,10 +47,16 @@ export {
 } from './billing/grace.ts';
 export {
   type CancelOutcome,
+  ClosingRefused,
   cancelSubscription,
   createStripeClient,
   customerOfTenant,
+  type EndedForClosing,
   EVENT_STRIPE_MS,
+  endForClosing,
+  expireOpenCheckout,
+  type GoesOn,
+  goOnAfterOpening,
   idOf as stripeIdOf,
   PLAN_KEY,
   putChargeRefunds,
