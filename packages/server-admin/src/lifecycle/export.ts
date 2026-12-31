@@ -27,8 +27,8 @@
 //             Of the tables of single record types (`rt_m_...`, track TS10B) only those of this
 //             tenant's types that moved to one are in, and the rows such a type left behind in the
 //             shared table are out. The cursor keeps which types those were when the list of tables
-//             was made, so a type that moves or moves back meanwhile is in the archive once. When
-//             rows of it were deleted under the export, the export starts over (`movedAway`).
+//             was made, so a type that moves or moves back meanwhile is in the archive once. A
+//             page read while rows of it were deleted starts the export over (`movedAway`).
 //   files     the bytes of `tenant.files` as `files/<id>`, then those of the object store (T03)
 //             of every `tenant.file_objects` row not deleted as `file_objects/<id>` (read after
 //             the read transaction of their ids, under this tenant's prefix only; a missing object
@@ -319,9 +319,13 @@ export async function exportMovedTypes(tx: TenantReadTx): Promise<MovedType[]> {
 }
 
 /**
- * Whether rows were deleted that an export with the types `moved` still had to read: of a type that
- * moved since, what it left in the shared table is being cleaned; or a type of `moved` went back and its
- * own table is filled anew by the next move.
+ * Whether the record tables an export with the types `moved` reads may lack rows, asked in the
+ * transaction of each page of them: a type that moved since is being cleaned out of the shared table, or
+ * moves back into it; or a type of `moved` went back, and its own table is emptied by a cancel or by its
+ * next move.
+ *
+ * The export then starts over with the types as they are, for which this answers no. So it starts over at
+ * most once for each time a type moved, or moved back, since it last began, never for a state that stays.
  */
 async function movedAway(tx: TenantReadTx, moved: readonly MovedType[]): Promise<boolean> {
   if (moved.length === 0 && !anyMoved(tx)) return false;
@@ -331,9 +335,10 @@ async function movedAway(tx: TenantReadTx, moved: readonly MovedType[]): Promise
        left join unnest($2::uuid[], $3::text[]) m(type_id, moved_at) on m.type_id = p.type_id
       where p.tenant_id = $1::uuid
         and case when m.type_id is null
-              then p.state in ('moved', 'reverting')
-                   and (p.cleaned_at is not null or p.progress ->> 'stage' = 'cleaning')
-              else p.state not in ('moved', 'reverting', 'reverted', 'flagged', 'planned')
+              then p.state = 'reverting'
+                   or (p.state = 'moved'
+                       and (p.cleaned_at is not null or p.progress ->> 'stage' = 'cleaning'))
+              else p.state not in ('moved', 'reverting', 'reverted')
                    or extract(epoch from p.moved_at)::text is distinct from m.moved_at end
       limit 1`,
     [tx.tenantId, moved.map((m) => m.typeId), moved.map((m) => m.movedAt)],
@@ -642,6 +647,7 @@ const KEY = 'erp_export_key';
  * the last one. The rows become bytes as soon as they arrived, inside the transaction, and never
  * leave it: rows still referred to while the commit is awaited outlive the heap's short
  * collections, and their garbage adds up to hundreds of megabytes per slice (T11FS15ab).
+ * Null: rows of a record table may be missing in it (`movedAway`), so the export must start over.
  */
 function addPage(
   db: Pick<TenantDb, 'read'>,
@@ -651,7 +657,7 @@ function addPage(
   limit: number,
   entry: LineBuffer,
   moved: readonly MovedType[],
-): Promise<{ rows: number; after: string[] | null }> {
+): Promise<{ rows: number; after: string[] | null } | null> {
   // The key by `t`, never by a bare name: `order by "x"` means the selected `x`, which may be replaced.
   const keyList = shape.key.map((k) => `t.${quote(k)}`).join(', ');
   const values = shape.columns.map((c) => `${columnSql(name, c)} as ${quote(c)}`).join(', ');
@@ -673,6 +679,9 @@ function addPage(
         order by ${keyList} limit ${limitParam}`;
   return db.read(async (tx) => {
     const page = await tx.query(text, params);
+    const ofRecords = name === SHARED_RECORDS || GENERATED_TABLE_PATTERN.test(name);
+    // After the rows: what was deleted before they were read is seen here.
+    if (ofRecords && (await movedAway(tx, moved))) return null;
     let last = after;
     for (const row of page) {
       last = row[KEY] as string[];
@@ -797,12 +806,25 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           c.entries[countKey] ??= 0;
           let after = c.after;
           let ended = false;
+          let away = false;
           entry.reset();
           while (entry.rows < entryRows && !ended) {
             const limit = Math.min(pageRows, entryRows - entry.rows);
             const page = await addPage(db(), name, shape, after, limit, entry, c.moved);
+            if (page === null) {
+              away = true;
+              break;
+            }
             after = page.after;
             ended = page.rows < limit;
+          }
+          if (away) {
+            // Nothing is removed: a file under the key would be a finished one, of a worker that took
+            // this operation over. The next writer begins the unfinished file afresh, and the end (or
+            // the cleanup) aborts the uploads of this one.
+            c = cursorOf({ source: c.source });
+            await save();
+            return { more: true };
           }
           if (entry.rows > 0) {
             const entryName = `tenant/${name}/${String(c.entry).padStart(5, '0')}.jsonl`;
@@ -928,13 +950,6 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           break;
         }
         case 'manifest': {
-          if (await db().read((tx) => movedAway(tx, c.moved))) {
-            // As an export of another rule: what is written so far is not gone on with.
-            await store.remove(exportKeyOf(operation));
-            c = cursorOf({ source: c.source });
-            await save();
-            return { more: true };
-          }
           const movedTypes = c.moved.map((m) => ({ table: `tenant.${m.table}`, typeId: m.typeId }));
           const manifest = {
             format: EXPORT_FORMAT,

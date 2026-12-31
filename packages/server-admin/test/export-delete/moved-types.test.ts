@@ -2,6 +2,7 @@
 // while the export runs (TS10BS28; docs/design/part-33.md 2.12). The moves are the product's own, stage
 // by stage. A generated table may exist in no shared test database, so everything is in a scratch layout
 // of this file. The export reads small pages, and the test stops it between two of them.
+import { generatedTableName } from '@erp/db';
 import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { cleanMoved, ensureRecordIndexFields, fillRecordIndex, revertType } from '@erp/records';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -11,7 +12,12 @@ import {
   type ExportRunnerOptions,
   liveSource,
 } from '../../src/lifecycle/export.ts';
-import { createOperation } from '../../src/lifecycle/operations.ts';
+import { EXPORT_RULE } from '../../src/lifecycle/export-columns.ts';
+import {
+  type ClaimedOperation,
+  createOperation,
+  LifecycleError,
+} from '../../src/lifecycle/operations.ts';
 import { opsStore } from '../../src/lifecycle/ops-store.ts';
 import {
   operationRow,
@@ -39,6 +45,7 @@ import {
   rawRows,
   runStage,
   SHARED,
+  setState,
   toCopying,
   toMoved,
   toReady,
@@ -81,22 +88,34 @@ afterAll(async () => {
   layout?.drop();
 }, SCRATCH_LAYOUT_TIMEOUT_MS);
 
-/** An export of the tenant to its end, page by page; its archive. */
+/**
+ * An export of the tenant to its end, page by page; its archive, and how often it began: 1 for one that
+ * never started over.
+ */
 async function exported(
   m: Mover,
   afterAppend?: ExportRunnerOptions['afterAppend'],
-): Promise<Archive & { runs: number }> {
+): Promise<Archive & { runs: number; begun: number; operationId: string }> {
   const start = new Date();
   const operation = await createOperation(m.tenantId, 'export', { notBefore: start });
+  let begun = 0;
+  const source: typeof liveSource = {
+    ...liveSource,
+    open: (...args) => {
+      begun += 1;
+      return liveSource.open(...args);
+    },
+  };
   const runner = createExportRunner({
-    ...{ source: liveSource, pageRows: PAGE, entryRows: PAGE },
+    ...{ source, pageRows: PAGE, entryRows: PAGE },
     ...{ objects: () => null, afterAppend },
   });
   const { state, runs } = await runExport(operation.id, { runner, start });
   expect(state).toBe('done');
   const store = opsStore();
   if (!store) throw new Error('no ops store');
-  return { ...readArchive(await exportedFile(operation.id, store)), runs };
+  const archive = readArchive(await exportedFile(operation.id, store));
+  return { ...archive, runs, begun, operationId: operation.id };
 }
 
 /** The ids of the records of the type in the archive, in whatever record table they stand. */
@@ -206,12 +225,129 @@ describe('the export of a tenant with a moved record type', () => {
         await runStage(moving(m, LATER), cleanMoved);
       });
       const archive = await quietly(() => exported(m, cleans));
-      expect(archive.runs).toBeGreaterThan(1);
+      // Once: from then on the type is read from its own table, whatever the cleaning goes on with.
+      expect(archive.begun).toBe(2);
       expect(await idsOf(m, SHARED)).toEqual([]);
       expect(idsIn(archive, m)).toEqual({ shared: [], own: ids });
       expect(archive.manifest.movedTypes).toHaveLength(1);
     },
     CASE_MS,
+  );
+
+  it(
+    'an export starts over once when a type moved, was cleaned and is moving back under it',
+    async () => {
+      const m = await newMover('xr', RECORDS);
+      const ids = await idsOf(m, SHARED);
+      await toCopying(m);
+      await toReady(m);
+      const changes = between(async () => {
+        await toMoved(m);
+        await runStage(moving(m, LATER), cleanMoved);
+        await setState(m, 'reverting');
+      });
+      // It is back in the shared table, whole, before the export ends: only the page that met the
+      // type on its way back can tell that rows were missing.
+      let back = false;
+      const archive = await quietly(() =>
+        exported(m, async (phase, unit, operationId) => {
+          await changes?.(phase, unit, operationId);
+          if (phase !== 'platform' || back) return;
+          back = true;
+          await revertType({ tenantId: m.tenantId, typeId: m.type.id });
+        }),
+      );
+      expect(await placementOf(m)).toMatchObject({ state: 'reverted' });
+      expect(archive.begun).toBe(2);
+      expect(idsIn(archive, m)).toEqual({ shared: [], own: ids });
+    },
+    CASE_MS,
+  );
+
+  it(
+    'an export starts over once when a type moved back under it and its own table is emptied',
+    async () => {
+      const m = await newMover('xf', RECORDS);
+      const ids = await idsOf(m, SHARED);
+      await moveWhole(m);
+      const { type } = await newMover('xg');
+      const stays = { ...m, type, schema: { types: [type] } };
+      const stayed = (await addRecords(stays, RECORDS)).sort();
+      const changes = between(async () => {
+        await revertType({ tenantId: m.tenantId, typeId: m.type.id });
+        // Asked for again and cancelled, which empties the table, then asked for once more: the state
+        // is one that a type has before its table is ever touched.
+        for (const state of ['flagged', 'planned', 'cancelled']) await setState(m, state);
+        await onTenant(m.tenantId, (q) =>
+          q(`delete from tenant."${m.table}" where tenant_id = $1::uuid`, [m.tenantId]),
+        );
+        await setState(m, 'flagged');
+      });
+      const archive = await quietly(() => exported(m, changes));
+      expect(archive.begun).toBe(2);
+      expect(idsIn(archive, m)).toEqual({ shared: ids, own: [] });
+      expect(idsIn(archive, stays).shared).toEqual(stayed);
+      expect(archive.manifest).not.toHaveProperty('movedTypes');
+    },
+    2 * CASE_MS,
+  );
+
+  it(
+    'an export that starts over never takes a finished file, its own or another one',
+    async () => {
+      const m = await newMover('xl', RECORDS);
+      const other = await newMover('xk', 3);
+      await moveWhole(m);
+      await runStage(moving(m, LATER), cleanMoved);
+      const [mine, theirs] = [await exported(m), await exported(other)];
+      const store = opsStore();
+      if (!store) throw new Error('no ops store');
+
+      // A worker that stood still so long that another one took the operation over and finished it. It
+      // goes on from what it knew: the type in the shared table. Its checkpoint is refused.
+      const row = await operationRow(mine.operationId);
+      for (const phase of ['tables', 'manifest']) {
+        const late = {
+          ...{ id: mine.operationId, tenantId: m.tenantId, kind: 'export' },
+          cursor: {
+            ...{
+              phase,
+              rule: EXPORT_RULE,
+              key: `exports/${m.tenantId}/${mine.operationId}.tar.gz`,
+            },
+            ...{ exportedAt: new Date().toISOString(), tables: [SHARED], table: 0, moved: [] },
+          },
+        } as unknown as ClaimedOperation;
+        const refused = async () => {
+          throw new LifecycleError('lease_lost');
+        };
+        const run = createExportRunner({ source: liveSource, objects: () => null }).run(late, {
+          ...{ now: new Date(), deadline: new Date(Date.now() + 60_000), left: () => 60_000 },
+          ...{ databaseNow: async () => new Date(), checkpoint: refused, checkpointOn: refused },
+        });
+        await expect(run, phase).rejects.toMatchObject({ code: 'lease_lost' });
+        expect(await exportedFile(mine.operationId, store), phase).toEqual(mine.bytes);
+      }
+      expect(await operationRow(mine.operationId)).toEqual(row);
+
+      // The next export of the tenant starts over, for another type; both finished files stay.
+      const { type } = await newMover('xj');
+      const table = generatedTableName(m.tenantId, type.id);
+      const next: Mover = { ...m, type, schema: { types: [type] }, table };
+      const ids = (await addRecords(next, RECORDS)).sort();
+      await toCopying(next);
+      await toReady(next);
+      const cleans = between(async () => {
+        await toMoved(next);
+        await runStage(moving(next, LATER), cleanMoved);
+      });
+      const second = await quietly(() => exported(next, cleans));
+      expect(second.begun).toBe(2);
+      expect(idsIn(second, next)).toEqual({ shared: [], own: ids });
+      expect(await exportedFile(mine.operationId, store)).toEqual(mine.bytes);
+      expect(await exportedFile(theirs.operationId, store)).toEqual(theirs.bytes);
+    },
+    2 * CASE_MS,
   );
 
   it(
