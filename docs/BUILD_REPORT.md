@@ -10038,6 +10038,21 @@ migration, variable or online step); the workspace app needs its own project (`d
 
 Not verified: nothing was deployed; the workspace app ran only locally; no hosting project or domain exists.
 
+## Final build, track TOF2, first part
+
+**TOF2S01 (31 December 2026): a change of seats keeps the company's price** (Q42.207). A company that adds or
+removes users on its own plan keeps the price it pays, in the preview, in the charge and at Stripe, whatever
+the plan is sold at now and also when its price is archived or has no lookup key. Another plan costs that
+plan's price in use, as before. Code: `packages/server/src/billing/change.ts` and `changeParams` in
+`stripe.ts`; tests: `packages/server/test/billing/seats-keep-price.test.ts`.
+
+S02 to S10: not built. Until they are, a plan has one price per user (`docs/HUMAN_TODO.md` 5.3, item 2), and
+`billing.plans` still shows the price of now for the company's own plan (S08).
+
+Deploy: nothing (no migration, variable or online step).
+
+Not verified: that Stripe itself takes a change of quantity on an archived price; only the stand-in was asked.
+
 ## Final build, track TBLK1
 
 Track TBLK1 built what the later tracks of part 60 stand on: the check that counts hand-coded screens, shared parts

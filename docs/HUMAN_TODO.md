@@ -384,6 +384,10 @@ explains each one in one line. Make each secret fresh, for example with
       `standard` (Prices, the price, "Lookup key"). The server finds the price by that key,
       because the client database role cannot read `platform.plans`. Store the same price id in
       `platform.plans.stripe_price_id` of plan `standard` (staff database role) for the records.
+      - (from TOF2S01) Until TOF2S02 to S10 are in `main`, each plan has one price per user. Set its
+        tax behaviour before the first sale (below). From the first sale on, do not change that price,
+        do not archive it, do not make a second price per user for the plan, and do not move its lookup
+        key. The metered price `<plan key>.ai` for AI use (below) is a price of its own and is not meant.
    3. Webhook: Developers, Webhooks, add the endpoint
       `https://app.<domain>/api/auth/stripe/webhook` with the events
       `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`,
