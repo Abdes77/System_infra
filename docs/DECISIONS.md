@@ -16179,6 +16179,7 @@ A person from whom a field is hidden could publish a default, a rule or a role c
 - TIP8S09: `asked` is replaced in the export of a company as `by_staff` is: it repeats the id of the staff member.
 - TIP8S09: whether the directory decides a person's roles is asked before their set is written and not under the lock: a switch in between is corrected by the next directory run, as for a set given on the members page.
 - TIP8S09: `expectedVersion` is a number: `installLayers` works on a company that has a configuration, and a signup provisions first (TIP5).
+- TIP8S09: `refused` names a role for admins (`admins_rule`) as it was judged for each person at their turn, and never for somebody the same command gave it to, also when the company changed the role between two people or during a stop. (Review.)
 
 ## TIMPS1S12 (25 December 2026)
 

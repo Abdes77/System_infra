@@ -293,6 +293,37 @@ describe.each([1, 2] as const)('storage %i', (storage) => {
     });
   });
 
+  it('admins rule: a change that comes between two admins is named for the second alone', async () => {
+    const w = await workspace({ storage });
+    const more = { rules: { [CUSTOMER]: { read: allow } } };
+    const once = async (command: ReturnType<typeof input>) => {
+      const { given, refused } = await installLayers(command);
+      const [first, ...others] = given;
+      expect(others).toEqual([]);
+      const second = [w.users.owner, w.users.office].find((id) => id !== first?.userId);
+      expect(refused).toEqual([{ userId: second, roleId: ALPHA_ADMIN, code: 'admins_rule' }]);
+    };
+    // In one run: the roles were looked at before the first admin.
+    at('person', 2, () => widen(w, more));
+    const command = input(w);
+    await once(command);
+    await once(command);
+  });
+
+  it('admins rule: after a stop, whoever got the role is not named as refused', async () => {
+    const w = await workspace({ storage });
+    const command = input(w);
+    at('person', 2);
+    await expect(installLayers(command)).rejects.toThrow('stopped');
+    setInstallSeam(null);
+    await widen(w, { rules: { [CUSTOMER]: { read: allow } } });
+    const { given, refused } = await installLayers(command);
+    expect(given.map((g) => g.roleIds)).toEqual([[ALPHA_ADMIN]]);
+    expect(refused).toHaveLength(1);
+    expect(refused[0]).toMatchObject({ roleId: ALPHA_ADMIN, code: 'admins_rule' });
+    expect(refused[0]?.userId).not.toBe(given[0]?.userId);
+  });
+
   it('admins rule: a sound one is given, one that was removed is not', async () => {
     const w = await workspace({ storage });
     // Another rule on the module's own type keeps to the rule.

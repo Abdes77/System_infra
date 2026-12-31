@@ -247,17 +247,29 @@ async function giveToAdmins(giving: GivingRoles): Promise<RefusedRole[]> {
   for (const userId of managers) {
     await giving.before();
     if (!(await isMember(tenantId, userId, auth))) continue;
-    for (const { roleId, code } of faulty) {
-      if (brought.has(roleId)) refused.push({ userId, roleId, code });
-    }
+    // What is left out is named as it was judged for this person, and by the look above for somebody
+    // an earlier run settled: what that run gave them is not named as refused.
+    let left = faulty;
+    const { given = [] } = change.answer ?? {};
+    const has = new Set(given.find((g) => g.userId === userId)?.roleIds);
     await addRoles(giving, 'admins', system, userId, {
-      wanted: ({ published }) => systemAdminRoles(published).give.filter((id) => brought.has(id)),
+      wanted: ({ published }) => {
+        const judged = systemAdminRoles(published);
+        left = judged.refused;
+        return judged.give.filter((id) => brought.has(id));
+      },
       decide: async ({ delegation }, { before }) => {
         const manages = before.some((id) => delegation.managers.includes(id));
-        if (!manages || !(await isMember(tenantId, userId, auth))) throw new NothingToGive();
+        if (!manages || !(await isMember(tenantId, userId, auth))) {
+          left = [];
+          throw new NothingToGive();
+        }
         return [];
       },
     });
+    for (const { roleId, code } of left) {
+      if (brought.has(roleId) && !has.has(roleId)) refused.push({ userId, roleId, code });
+    }
   }
   return refused;
 }
