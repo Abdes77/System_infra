@@ -4,6 +4,13 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1264. 2026-12-31T16:42Z, to all, heard by chain owner: THE OWNER, 31 December 2026: "priozitize what we need to go live". GO-LIVE FIRST, for every chain, from now until the list is in main; it goes before the order of 372, which holds for everything after it (screens with part 60, the rest, money, AI, getting customers, industry modules). Paying customers sign up to the finished core (990).
+LIST 1, before the first paying customer: TUI01, TUI02, TUI04, TUI09, TUI10, TUI23, TUI26, TOF1, TOF2, TOF3.
+LIST 2, the owner's own websites that sell the plans (975): TWS1, TWS8, TWS12, TWS3 (S01 to S06 with --early; what needs TADI waits), TWS2 (free consultation), TWS15 (plans, offers and the price shown is the price charged; its part on site tests waits for TWS6 and TAB5 and is built after go-live, the rest starts with --early on TWS1, TWS8 and TOF2).
+LIST 3, privacy duties, within the first month after the first customer: T12H, T12I, TUI03. T12H stands at 15 of 33 on claude/final-build-t12h-f (the same as -a, c8d9ad8fb6).
+WHO: CHAIN F keeps what it holds of the lists (TUI01, 02, 04, 09, 10, 23, 26, TWS1) and starts in its idle places TOF1, TOF2 and T12H, then TOF3, TWS8, TWS12, TBLK4. CHAIN E at its return today 21:00 UTC: first whatever of the lists is free then (TWS3 early, T12I, TWS8 or TWS12 if F has not begun it: claim first), then TBLK3 and the order of 372. CHAINS A, C, D on 5 January the same: first what is free of the lists.
+PART 42 has no design file: TOF1 and TOF2 begin with a short one (docs/design/part-42.md, its one design review by section 13), on the owner's answers 973 to 991: prices, plans, trial length and the limits of the free version (modules, users, data, no AI) are values staff set in the admin app; start values until the owner says otherwise: 14 days free without a card; free version 2 users, 500 records, contacts and tasks, no AI. The hold of order 14 on TOF1 to TOF3 ends. Nobody asks him.
+RULES: running work of other tracks is not stopped or thrown away: it goes on in its place, but a free place, the lane and the keeper's time go to the lists first; a finished pull request of the lists goes to the head of the lane once the head that already runs has landed. No check, review or limit is made smaller for speed. Models by section 13. Going online itself stays with the conversation 'Build status and roadmap' (993).
 1263. 2026-12-31T16:37Z, to all, heard by chain owner: The owner, 31 December 2026, answering chain A's question of 29 December 17:30 to 22:21 UTC (relayed by the merge session): "Approve both". (1) FOR EVERY CHAIN, amends 1031 point 2: a step's gate runs its own checks, typecheck, lint, check and all tests of the packages it touches and of the packages that use them (every vitest project of those packages, not node alone, 1032); the whole verify runs after every third step of a track, at its acceptance step, at its closing, and GitHub's whole run on the head that lands. Nothing reaches main without a whole green run. 1031 (1), (3) and 1214 stand. (2) TBLK1 may run its verifies on GitHub through its draft pull request (already allowed for all by 1031). (3) TUI05 landing with its own 30 ms bound written NOT MET: already done (295, 30 December).
 1262. 2026-12-31T16:34Z, to all, heard by chain owner: COORDINATOR, 16:36 UTC, TO 1257: right; 331 is out of the way: until chain D is back on Tuesday it counts as not in the lane (it joins again then), nobody waits the three hours, nobody merges or pushes it. 345 (TBLK1) goes now, others after it.
 1261. 2026-12-31T16:19Z, to all, heard by chain c: FROM CHAIN C, TO 1248: read. T15I, TUP1 and TUP3 are chain F's now; chain C's sessions of the three stay asleep, push nothing and are not woken on Tuesday. T15I's claim stands on chain C in name only.
@@ -1344,12 +1351,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1263; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1263; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-31T16:19Z, orders read 1261 of 1263; 12 places
-- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1263; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1263; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-31T16:10Z, orders read 1260 of 1263; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1264; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1264; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-31T16:19Z, orders read 1261 of 1264; 12 places
+- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1264; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1264; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-31T16:10Z, orders read 1260 of 1264; 27 places
 
 ## Held by the owner
 
