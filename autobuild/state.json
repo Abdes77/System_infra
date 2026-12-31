@@ -4,17 +4,7 @@
   "started_at": "2026-12-23T16:48:25Z",
   "runner": "016RdqYjYvDoenFRKhqWD1aQ",
   "lean": true,
-  "current": {
-    "id": "TWS1S08b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "ef19f18a193896d5a8a8f353cac02b3b3acc3a53",
-    "issued": false,
-    "issued_at": "2026-12-30T20:23:07Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "4e0398fc9e51dd878d5654a282bac86f7c25bd45"
-  },
+  "current": null,
   "steps": {
     "TWS1S01": {
       "status": "done",
@@ -99,8 +89,12 @@
       "review": "applied"
     },
     "TWS1S08b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T13:33:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS1S09": {
       "status": "todo",
@@ -178,8 +172,8 @@
     "TWS1S13a",
     "TWS1S13b"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01WBPLseo2Y2oTTvupiJH4BZ",
   "runner_started_at": "2026-12-23T16:48:29Z",
-  "reason": "main has to be merged before S09",
-  "taken_over_at": "2026-12-31T13:20:44Z"
+  "taken_over_at": "2026-12-31T13:20:44Z",
+  "reason": "main has to be merged before S09"
 }
