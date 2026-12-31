@@ -14,8 +14,20 @@ import {
   verifyDomainOn,
 } from '../custom-domains.ts';
 import { tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
 import { domainRequestError } from './domains.ts';
+
+registerShellEntries({
+  key: 'portal-domain',
+  place: 'settings',
+  labelKey: 'portalSettings:domain.menu',
+  icon: 'globe',
+  opens: { route: '/settings/portal/domain' },
+  feature: 'portal.domains',
+  right: 'customize',
+  order: 74,
+});
 
 export const portalDomains = {
   list: impl.portalDomains.list.handler(async ({ context }) => {

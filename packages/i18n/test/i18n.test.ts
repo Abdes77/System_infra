@@ -58,6 +58,8 @@ describe('catalogs', () => {
       'staffws',
       'sharing',
       'channels',
+      'portal',
+      'portalSettings',
       'audit',
       'members',
       'people',

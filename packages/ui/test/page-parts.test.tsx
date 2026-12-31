@@ -186,6 +186,11 @@ describe('FormDrawer', () => {
       { canSave: false, cannotSaveReason: '[reason]', noSave: true },
       ['[title]', '[fields]', '[reason]', '[cancel]', '[close]'],
     ],
+    [
+      'with a word of its own for closing',
+      { cancelLabel: '[done]', noSave: true },
+      ['[title]', '[fields]', '[done]', '[close]'],
+    ],
   ])('%s: shows the given texts only', async (_, props, expected) => {
     await draw(props);
     expect(words(drawer())).toEqual(expected);
@@ -209,6 +214,57 @@ describe('FormDrawer', () => {
     await click('[cancel]');
     await click('[leave]');
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks in the words of the page when it has its own question', async () => {
+    onClose.mockReset();
+    const leave = { title: '[sure]', text: '[shown once]', keep: '[stay]', leave: '[go]' };
+    await draw({ dirty: true, leave });
+    await click('[cancel]');
+    expect(words(question())).toEqual(['[sure]', '[shown once]', '[stay]', '[go]', '[close]']);
+    await click('[stay]');
+    expect(question()).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    await click('[cancel]');
+    await click('[go]');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the focus to what the page names when what opened it is gone', async () => {
+    function Page() {
+      const [open, setOpen] = useState(false);
+      const [row, setRow] = useState(true);
+      return (
+        <>
+          <button type="button">[beside]</button>
+          {row ? (
+            <button type="button" onClick={() => setOpen(true)}>
+              [open]
+            </button>
+          ) : null}
+          <FormDrawer
+            open={open}
+            title="[title]"
+            texts={DRAWER}
+            dirty={false}
+            saving={false}
+            onSubmit={onSubmit}
+            onClose={() => {
+              setRow(false);
+              setOpen(false);
+            }}
+            focusElsewhere={() => host.querySelector('button')}
+          >
+            <input />
+          </FormDrawer>
+        </>
+      );
+    }
+    await render(<Page />);
+    await click('[open]');
+    await click('[cancel]');
+    expect(drawer()).toBeNull();
+    expect(document.activeElement?.textContent).toBe('[beside]');
   });
 
   it('gives the focus back to what opened it', async () => {

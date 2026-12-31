@@ -1,7 +1,7 @@
 // The page editor (S060): the page list, the tree of the selected page's blocks with add, move,
 // nest, duplicate and remove, the settings and events of the selected block, and the page's own
 // title, parameters, variables and role limits. Every edit becomes a `DraftOp` through the store.
-import { type AnyBlockDefinition, settingsJsonSchema } from '@erp/blocks';
+import { type AnyBlockDefinition, blockAudiences, settingsJsonSchema } from '@erp/blocks';
 import type { Action, BlockNode, JsonObject, PageBody } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
@@ -10,7 +10,8 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useBuilder } from '../context.tsx';
 import { emptySettings } from '../forms/index.ts';
 import { lazySection } from '../lazy-section.tsx';
-import { rolesOf } from '../roles-editor/model.ts';
+import { PortalNote, portalRolesIn, rolePickerRoles } from '../portal-notes.tsx';
+import { PORTAL_FEATURE } from '../roles-editor/portal-model.ts';
 import { limitsOf } from '../source.ts';
 import { AddBlock } from './AddBlock.tsx';
 import { BlockPanel } from './BlockPanel.tsx';
@@ -19,6 +20,7 @@ import { draftModes, lookupsOf, useSame } from './lookups.ts';
 import { metaValid, PageMeta } from './PageMeta.tsx';
 import { canonical, raiseNode } from './raise.ts';
 import {
+  allChildren,
   countNodes,
   depthOf,
   duplicateBlock,
@@ -72,9 +74,11 @@ export function PageEditor() {
       [store.objects, store.state, features, viewsNote],
     ),
   );
-  const roles = useMemo(
-    () => rolesOf(store.objects).map((r) => ({ id: r.id, key: r.key, name: r.body.name })),
-    [store.objects],
+  const roles = useMemo(() => rolePickerRoles(store.objects), [store.objects]);
+  // The draft's portal roles; none without the feature, and then nothing is counted.
+  const portalRoles = useMemo(
+    () => (features.includes(PORTAL_FEATURE) ? portalRolesIn(store.objects) : []),
+    [store.objects, features],
   );
   const pages = useMemo(
     () =>
@@ -214,6 +218,16 @@ export function PageEditor() {
   const target = selected && selectedSlots.length > 0 ? selected : root;
   const nameOf = (n: BlockNode) => t(`pages.block.${n.type}`, { defaultValue: n.type });
 
+  // On a page that names a portal role, the blocks the portal does not draw.
+  const portalPage = portalRoles.some((r) => body?.roles?.includes(r.id));
+  const forMembersOnly = (n: BlockNode) => {
+    const def = defOf(n.type);
+    return def !== undefined && !blockAudiences(def).includes('portal');
+  };
+  const countMembersOnly = (n: BlockNode): number =>
+    allChildren(n).reduce((sum, c) => sum + countMembersOnly(c), forMembersOnly(n) ? 1 : 0);
+  const unseen = portalPage && root ? countMembersOnly(root) : 0;
+
   return (
     <div data-slot="page-editor" className="grid gap-4 lg:grid-cols-[14rem_1fr]">
       <nav aria-label={t('pages.list')} data-slot="page-list" className="flex flex-col gap-1">
@@ -248,6 +262,9 @@ export function PageEditor() {
           <h2 className="m-0 text-lg font-semibold">
             {text(body.title, i18n.language) || t('pages.untitled')}
           </h2>
+          {portalRoles.length > 0 ? (
+            <PortalNote>{unseen > 0 ? t('portal.blocks', { count: unseen }) : ''}</PortalNote>
+          ) : null}
           {notice ? (
             <p role="alert" className="text-sm text-destructive">
               {notice}
@@ -335,6 +352,13 @@ export function PageEditor() {
                 roles={roles}
                 maxRoles={limits.rolesPerItem}
                 onRoles={(list) => setNodeRoles(selected, list)}
+                portalNote={
+                  portalRoles.length === 0
+                    ? undefined
+                    : portalPage && forMembersOnly(selected)
+                      ? t('portal.block')
+                      : ''
+                }
               />
             </>
           )}
