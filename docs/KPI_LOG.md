@@ -3466,3 +3466,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-31 | TUI02S10 | KU2g | p95 735.4 ms | target met; at most 2000 ms; p50 672.7 ms; one page of 20 members with 5 roles each, 20 calls |
 | 2026-12-31 | TUI02S10 | KU2g | p95 722 ms | target met; at most 2000 ms; p50 602.3 ms; one page of 20 members with 5 roles each, 20 calls |
 | 2026-12-31 | TUI02S10 | KU2g | p95 649.7 ms | target met; at most 2000 ms; p50 598.6 ms; one page of 20 members with 5 roles each, 20 calls |
+| 2026-12-31 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 330 ms, p95 5434 ms; queue empty after 4 s | target met; pnpm rehearse:upgrade |

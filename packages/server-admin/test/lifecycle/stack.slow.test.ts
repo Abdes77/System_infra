@@ -65,6 +65,8 @@ import {
   registered,
   retainedLines,
   setAutoDelete,
+  settlePlantedCharge,
+  settlePlantedRefund,
   stubStores,
   unique,
   useFakeInbox,
@@ -84,10 +86,14 @@ useFakeInbox();
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** Audit rows of tenant B: many more pages than INLINE_MS leaves time for. */
-const BULK = 100_000;
-/** The most a tick gets while B is deleted, so its deletion takes several ticks. */
-const SHORT_TICK_MS = 3_200;
+/** Audit rows of tenant B: many more pages than one tick of SHORT_TICK_MS leaves time for. */
+const BULK = 250_000;
+/**
+ * The most a tick gets while B is deleted, so its deletion takes several ticks. Three quarters of it
+ * are the slice's, which settles advertising money only with 3.5 s (`open-funds.ts`). INLINE_MS is
+ * less than that, so the request itself never gets past the money.
+ */
+const SHORT_TICK_MS = 6_000;
 const SECRET = unique('t11f-stack-secret-');
 const PROJECT = 't11f-stack-project';
 /** The staff worker's timer here (the product's is LIFECYCLE_WORKER_EVERY_MS, 30 s). */
@@ -295,6 +301,11 @@ describe.each([
       await plantEveryTable('tenant', t.tenantId);
       await plantObject(t.tenantId);
       await plantAuditAt(t.tenantId, inOldMonth, rows);
+    }
+    // An open refund would hold their deletions (refunds.test.ts shows that one waits).
+    for (const t of [b, c]) {
+      await settlePlantedCharge(t.tenantId);
+      await settlePlantedRefund(t.tenantId);
     }
     await plantAuditAt(b.tenantId, new Date(now.getTime() - 2 * HOUR), BULK);
     for (const t of [a, b, c]) {

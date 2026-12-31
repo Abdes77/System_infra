@@ -1823,6 +1823,7 @@ kept. Nothing brings it back except a backup.
 | Nobody was told | an account is deleted although no email could be sent | no notice, no automatic deletion; the alert `deletion_untold` tells staff once the day has passed | `packages/server-admin/test/lifecycle/auto-switch.test.ts`, `packages/server-admin/test/lifecycle/alert-rules.test.ts` |
 | Documents the law makes the customer keep | an account with a posted invoice is deleted by the job, or while its database does not answer | the job asks the account's own database before it makes a deletion, before the notice and at every look, and a last time in the transaction that ends the account's writes, where nobody can post any more; one posted document stops it with a hold and undoes that closing, and no answer is never a yes | `packages/server-admin/test/lifecycle/line.test.ts` ("posted financial documents"), `packages/server-admin/test/lifecycle/auto-switch.test.ts` |
 | The same documents, when staff delete by hand | a deletion removes posted invoices or their files, or claims to have kept what it did not write | the deletion writes them to the ops store first, compares every stored file with its size and hash, and compares what it wrote with the database in the transaction in which nobody can write for the account any more; anything missing or different ends it with nothing removed; staff confirm the number | `packages/server-admin/test/lifecycle/documents.test.ts` |
+| A file given up as lost | staff call a file lost that is not, or a storage that is away makes every file look lost, and the deletion then removes it | only what the deletion itself finds missing or altered can be given up, and no more files than the number staff repeat, which it told them after a look through all of them; a file is missing only when the storage names it so (`NoSuchKey`): every other answer, any other 404 with or without a body among them, a storage that is not set up and a bucket that is not there stop it whatever staff say; it needs `tenants.write`, the reason and the number are in the staff audit log before anything runs, each file has its note, and the certificate counts them; it holds for one request, not for the next nor for one that takes a waiting deletion over | `packages/server-admin/test/lifecycle/lost-files.test.ts`, `packages/server/test/files/object-store.test.ts` |
 | The key seen by customers | a customer reads that its account is marked for deletion | `me.get` and `billing.plans` leave the key out | `packages/server/test/device/open.test.ts`, `packages/server/test/billing/self-service.test.ts` |
 
 What remains:
@@ -1834,6 +1835,12 @@ What remains:
   writes the documents a second time leaves whole copies, with the names of buyers, in the storage for retained files
   until their years are over (up to 9 years after the posting), also when the account is reopened. They are registered,
   and only staff reach them.
+- **A bucket that is there, but is the wrong one, looks like one that lost every file.** The deletion then says that all
+  are missing, and that this points to a wrong bucket. An older copy of the bucket has some of the files and so looks
+  like single lost ones, which nothing points out; so the runbook has staff, in every case, compare the settings of the two servers
+  that delete (the admin project and the staff worker), not those of the client's. Staff who give a reason all the
+  same, with that number, lose the files: nothing in the code can tell. When only one of the two servers has the
+  wrong bucket, the number told by the other one stops it, unless that number covers what it misses.
 - A deletion staff asked for while the account had no closing date cannot tell "dated since" from "reopened and closed
   again since", and goes on in both cases.
 - The Stripe subscriptions are cancelled before the line: an account reopened after that is open without them, and staff
