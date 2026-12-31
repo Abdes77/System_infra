@@ -143,7 +143,9 @@ export function outOfReach({ seen, readable }: Reach): Map<string, Kind> {
 // ---------- the world as the workspace's own objects ----------
 
 const roleKey = (role: WorldRole) => `r_${role.toLowerCase()}`;
-const WORLD_OBJECTS = WORLD.layers.flatMap(({ doc }) => doc.objects as ConfigObject[]);
+const WORLD_OBJECTS = WORLD.layers.flatMap(
+  ({ doc }) => (doc as { objects: ConfigObject[] }).objects,
+);
 const roleIdOf = (role: WorldRole): string => {
   const found = WORLD_OBJECTS.find((o) => o.kind === 'role' && o.key === roleKey(role));
   if (!found) throw new Error(`the world has no role ${role}`);
