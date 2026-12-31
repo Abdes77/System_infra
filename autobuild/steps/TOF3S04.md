@@ -28,7 +28,7 @@ A version of an offer can name a price of its plan. Whoever comes by the offer i
 ## Owns
 
 - `packages/db/migrations/platform/4240_offer_price.sql` (new); `packages/db/src/{contract,platform-api}.ts`, `src/schema/platform.ts`; `packages/db/test/client-role.extras.json`; `packages/db/test/platform/offer-price.test.ts` (new)
-- `packages/server/src/billing/{prices,sale-price}.ts`, `procedures/signup.ts`; `packages/server/test/signup/offer-price.test.ts` (new); the isolation inputs and their two tests, rows only
+- `packages/server/src/billing/{prices,sale-price}.ts`, `procedures/signup.ts`; `packages/api-contract/src/contract/signup.ts`: `withoutOffer`; `packages/server/test/signup/offer-price.test.ts` (new); the isolation inputs and their two tests, rows only
 - `packages/server-admin/src/procedures/trials.ts`, `packages/api-contract-admin/src/contract.ts` (`trials.offers.*`: `priceId`, `price`; the figures' answer stays); `packages/server-admin/test/trials/offer-price.test.ts` (new)
 - one line at the end of `docs/DECISIONS.md`
 
@@ -41,10 +41,10 @@ A version of an offer can name a price of its plan. Whoever comes by the offer i
 - **`4240`:** `trial_offers.price_id uuid references platform.plan_prices`, null: none. The trigger function of TOF1 is replaced with its body and one more column that never changes. A check by trigger: the line is of the offer's plan.
 - **`platform_api.offer_price(offer) -> PlanPrice | null`** (client): the line of a version, also of an older one; null for a draft. What it says of the line is what `plan_price_get` says.
 - **`platform_api.signup_set_offer_price(signup, offer, price) -> bool`** (client): as `signup_set_price`, but the line is right because this version names it, in use or not. False, with nothing written: another price is stored, the signup is not `started`, the version is a draft, ended, or of another plan.
-- **`tenant_held_price`** replaced: (1) for a company that never had a subscription and took its present offer by `takeOffer`: that version's price, when it has one; (2) as TOF2 has it: the price of its signup. Only of its present plan and this mode, as before.
+- **`tenant_held_price`** replaced: (1) for a company that never had a subscription and took its present offer by `takeOffer`: that version's price, when it has one; (2) as TOF2 has it: the price of its signup, but not when that is the own price of the signup's offer and the company is on another offer by now: then none, and the plan's price in use holds. Only of its present plan and this mode, as before.
 - **`saleOf(planKey, offerId?)`**: with an offer that names a price: that line, `chargedPrice` as the check before a sale; else as today. A line of the other mode, archived or different at Stripe: no price, `no_price`, and the alert TOF2 has. Never the plan's price instead.
 - **`signup.start`**, in TOF2S06's order: compare with `seen`, write the signup, store the price, then the offer. The offer is lost after its price was stored: `terms_changed`; the signup left behind is never started, no code is sent, no page made, and its place (S03) is given back.
-- **A trial refused at `verify`** for an offer that names a price: no payment page from this signup. The answer is the one for an offer that is gone, so the page shows the terms that hold without it, and a new start stores the plan's price. The old signup keeps no address from being chosen again; see how `resume` treats it.
+- **A trial refused at `verify`** for an offer that names a price: no payment page from this signup. The answer is the one for an offer that is gone, so the page shows the terms that hold without it, and a new start stores the plan's price. **So that it can:** `trial_offer_resolve` would give the same offer again and the same refusal would follow without end. `signup.terms` and `signup.start` take `withoutOffer?: true`: no offer is looked up, no code is read, only a public plan is sold, at its price in use. It takes something away from the caller and opens nothing. The old signup keeps no address from being chosen again; see how `resume` treats it.
 - **`trials.offers.save`** takes `priceId?: string | null`; left out it keeps what is stored. Another price is other content: a new version. The refusals of Q42.303, asked of the database and of Stripe **before** the transaction, the version compared inside it. The answer has `price: { id, amountMinor, currency, interval, tax, inUse } | null`. The staff's log has the price before and after.
 - `plans.priceStop` and `priceUse` do not touch an offer: the offer keeps its line.
 
@@ -54,6 +54,8 @@ A version of an offer can name a price of its plan. Whoever comes by the offer i
 - 14 days later, after the plan's price changed twice and the offer got a new version with another price: the company still pays the first one, and `billing.status` says so beside the button
 - without `price_id` every answer and every request to the stand-in is the one before this step: the tests of TOF1 and TOF2 pass unchanged
 - the offer is lost between price and offer; the trial is refused at `verify`: no page at the offer's price; a page of two people at the last place: only the one with the place has the price
+- refused at `verify` (an address that had its trial; a network address with three): `terms` and `start` with `withoutOffer` lead to a page at the plan's price; with it a plan that is not public is unknown
+- a company from an offer with a price goes on with another offer of the same plan without one: it is shown and pays the plan's price in use; one whose signup had the plan's price keeps that
 - a payment for the plan's price on a signup with the offer's price, and the other way round: not taken for it (`billing_unmatched_open`)
 - `offer-price.test.ts` (db): the trigger, another plan's line, the two client functions as `erp_client`, their refusals; `save`: each refusal, the new version, `stale`, the log
 - `takeOffer` onto an offer with a price: the company is shown and pays it

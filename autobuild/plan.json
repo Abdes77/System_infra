@@ -662,7 +662,7 @@
      "timeout_s": 900
     },
     {
-     "cmd": "node autobuild/steps/tof3-gate.mjs 1/1 apps/admin/ packages/api-contract-admin/ packages/i18n/ packages/ui/",
+     "cmd": "node autobuild/steps/tof3-gate.mjs 1/1 apps/ packages/api-contract-admin/ packages/i18n/ packages/ui/",
      "timeout_s": 900
     },
     {

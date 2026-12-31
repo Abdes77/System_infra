@@ -22,18 +22,19 @@ Staff choose for an offer "The plan's price" or one of the plan's prices, read w
 
 - `autobuild/SPEC.md`: Q42.303; the closing block of `autobuild/reports/TOF3S04.md`
 - `apps/admin/src/routes/trials/{offer-form,page,queries}.tsx`; `apps/admin/src/routes/plans/{prices,queries}.tsx` (TOF2S05)
-- `apps/client/src/views/signup/offer-terms.tsx` (it shows the server's answer and needs no change)
+- `apps/client/src/views/signup/offer-terms.tsx` (it shows the server's answer and needs no change); `signup.tsx`, `done.tsx`
 - `apps/admin/test/{trials,plan-prices}.test.tsx`; `e2e/plan-prices.spec.ts` (TOF2S09) and `e2e/signup-trial.spec.ts` (TOF1S04) as models
 
 ## Owns
 
 - `apps/admin/src/routes/trials/{offer-form,page,queries}.tsx`; `apps/admin/src/routes/plans/prices.tsx`, one line
 - `packages/server-admin/src/procedures/plan-prices.ts` and its contract, only the count of offers per line; its test
+- `apps/client/src/views/signup/{signup,done,asked}.*`, only the way on after a refused trial; `apps/client/test/signup-without-offer.test.tsx` (new)
 - `packages/i18n/locales/*`; `apps/admin/test/offer-price.test.tsx` (new); `e2e/offer-price.spec.ts` (new)
 
 ## Do not change
 
-- The signup pages, every other procedure, the order of the form's other fields.
+- Everything else of the signup pages, every other procedure, the order of the form's other fields.
 
 ## Interfaces
 
@@ -42,11 +43,13 @@ Staff choose for an offer "The plan's price" or one of the plan's prices, read w
 - Under the field one sentence with the amount: what whoever comes by this offer pays, and that who is on an earlier version keeps theirs.
 - A refusal of the server stands at the field in words, `take_over_first` with a link to the plan's prices.
 - **`plans.prices`** gets `offers: number` per line: families whose offered version names it. The plan's page shows it beside the companies, and the question before "Stop" says that so many offers go on selling it.
+- **After a refused trial of an offer with a price** (S04) the signup says that the offer cannot be had and shows the terms without it: it asks `signup.terms` and `signup.start` with `withoutOffer`. The choice stands in the address, so a reload keeps it.
 - **The browser test**, on a plan of its own, never `standard`: staff make two prices, use the first, make an offer with the second as a draft, publish it; a visitor by the link is shown and pays the second, a visitor without it the first; the amounts are compared on the page and at the stand-in. The plan is retired and not public at the end.
 
 ## Done when
 
 - `offer-price.test.tsx`: each state of the field, the change of plan, saving with, without and back to none, each refusal, a reader without `plans.write`, an ended offer (reads only)
+- `signup-without-offer.test.tsx`: refused, the plan's terms are shown, the start sends `withoutOffer` and what was seen; a reload; a plan that is not public: said, and no way on
 - the plan's page: the number of offers, none, and in the question
 - 360 px, right to left, keyboard: the choice is reachable and named
 - the browser test passes; the report has `Browser time: <seconds> s`, at most 20 s, and `Floor: <number of tests added>`

@@ -39,8 +39,8 @@ Staff name, with a reason, another price of its plan for one company. One withou
 ## Interfaces
 
 - **`4243`, `platform.tenant_prices`**, one row per price given: `id`, `tenant_id`, `price_id` references `plan_prices`, `was_price_id` null, `stripe_subscription_id` null (null: the company had none), `reason`, `given_by`, `given_at`, `not_before` null, `told_at`, `applied_at`, `ended_at`, `ended_why` (`replaced`, `taken_back`, `plan_changed`, `subscription_over`). Open: neither applied nor ended; a unique index allows one per company. What was given never changes (a trigger); rows go only with the company. `erp_client` gets nothing on it, `erp_admin` keeps select and the inserts and the columns it writes. No amount and no reason is in any answer to the client's role.
-- **`tenant_held_price`** replaced: an open row first, when its line is of the company's present plan and this mode, also for a former customer; then as S04 has it.
-- **`tenant_price_note`** replaced: as today, and the open row is applied when the noted price is its own; it ends as `plan_changed` when the company's plan is no longer the line's, and as `subscription_over` when the subscription it was given for is over. So no line of `events.ts` changes.
+- **`tenant_held_price`** replaced: an open row first that was given without a subscription, when its line is of the company's present plan and this mode, also for a former customer. A row given for a subscription is never answered here: while that runs the price is the subscription's, and when it is over the row is over, also before anybody noted it; then as S04 has it.
+- **`tenant_price_note`** replaced: as today, and the open row is applied when the noted price is its own; a row given without a subscription, whose company then bought its plan at another price (a page opened before), gets that subscription's id, once, and counts from then on as given for it (the trigger allows this one change from null); it ends as `plan_changed` when the company's plan is no longer the line's, and as `subscription_over` when the subscription it was given for is over. So no line of `events.ts` changes.
 - **Contract:**
 
 ```ts
@@ -58,8 +58,8 @@ Given = { id, line, reason, by, at, notBefore, toldAt, appliedAt, endedAt, ended
 
 ## Done when
 
-- `price-for-one.test.ts` (db): one open row with 20 at once; what was given refuses every change; `tenant_held_price` in the order given, offer, signup, for another plan, another mode, a former customer; `tenant_price_note` in each case, twice, and with an older note last
-- `given-price.test.ts`: a company on a trial is shown the price by `billing.status` and pays it at the stand-in; another plan costs its own price; a page opened before is replaced at the next press; a company with a subscription is charged nothing else yet, also when it adds a user
+- `price-for-one.test.ts` (db): one open row with 20 at once; what was given refuses every change; `tenant_held_price` in the order given, offer, signup, for another plan, another mode, a former customer, and a row given for a subscription that ended before the change: not answered, before and after the note; `tenant_price_note` in each case, twice, and with an older note last
+- `given-price.test.ts`: a company on a trial is shown the price by `billing.status` and pays it at the stand-in; another plan costs its own price; a page opened before is replaced at the next press, and when it is paid all the same the price given is still due for the next period (S07); a company with a subscription is charged nothing else yet, also when it adds a user
 - `price.test.ts`: each refusal, replaced, taken back, `stale`, two at once, `support` reads and may not give, the log with who and why, `heldBy` in its five cases
 - deleting and restoring a company treat the new table as their lists say, and their tests name it
 - a new database migrates from nothing, and so does one that has 59xx already

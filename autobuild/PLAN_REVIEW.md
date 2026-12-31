@@ -1,6 +1,6 @@
 # TOF3: review of the plan
 
-**An independent review is still owed.** What stands here is the author's own reading of the plan as a critic, once, against `docs/design/part-42.md` (the text of `claude/final-build-tof2-f`), its review, and the code of the three branches. Before S01 starts, an agent that did not write the plan reads it against the merged code (Opus, high; Fable, high for S03, S04, S06, S07, S09 and S10), and its findings are added below.
+**The independent review of the plan is `autobuild/specs/TOF3/REVIEW.md` (31 December 2026); its corrections are in the briefs. The check of the briefs against the merged code is still owed.** What stands here is the author's own reading of the plan as a critic, once, against `docs/design/part-42.md` (the text of `claude/final-build-tof2-f`), its review, and the code of the three branches. Before S01 starts, an agent that did not write the plan reads it against the merged code (Opus, high; Fable, high for S03, S04, S06, S07, S09 and S10), and its findings are added below.
 
 ## What the author's reading changed
 

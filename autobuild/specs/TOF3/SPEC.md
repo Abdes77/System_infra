@@ -8,8 +8,9 @@ Step ids `TOF3S01` to `TOF3S12`. Branch `claude/final-build-tof3-f`. Written on 
 
 | Steps | Wait for, in `main` |
 | --- | --- |
-| S01, S02 | TOF1S06 (versions, the column `family`) |
-| S03 | TOF1S06 and TOF1S09a |
+| S01 | TOF1S06 (versions, the column `family`) |
+| S02 | also TOF1S08 (staff's page of offers with versions and drafts) |
+| S03 | TOF1S06, TOF1S09a and TOF2S06 (the order of `signup.start`) |
 | S04 to S08 | the whole of TOF1 and TOF2 |
 | S09 to S11 | also the second part of TUI26 (its deletion, S04b, and its staff page, S06), and TOF1's `5998` |
 | S12 | all of them |
@@ -53,7 +54,7 @@ Looked up on 31 December 2026 on this branch, on the two branches above and on e
 - **No new feature key.** `billing.offers` (TOF1, off) also covers an offer after a cancelled plan. Should a step need one after all, it starts off.
 - **Nothing goes online. Stripe is only the stand-in** (`tools/stripe-mock`). What only the real test mode can show is an item of `docs/HUMAN_TODO.md` for the release list (S12).
 - Platform tables are reached by the client only through `platform_api.*`: `security definer`, `set search_path = pg_catalog, platform, pg_temp`, revoked from public, granted by name; rows in `packages/server/test/isolation-inputs/platform-api.ts`, `packages/db/test/client-role.extras.json`, `packages/db/src/{platform-api,contract}.ts`. A replaced function keeps name, arguments, columns, `stable`, `rows 1` and grants, said again.
-- Locks in the order of TUI26: `tenants`, then `tenant_billing`; for offers the signup, then the family's first row.
+- Locks in the order of TUI26 (head of 5990): `tenants`, `auth.subscription`, `tenant_billing`; for offers the signup, then the family's first row.
 - No new block, no settings table, no tenant table, no CRM word. Money in minor units with a currency, times in UTC, ids from `newId()` (in SQL as the function beside it does).
 - Texts from the catalogue, `start` and `end`, 360 px, keyboard and screen reader, loading, empty and error states.
 - **The first load has almost no room left** (K6 read 343.94 kB on 31 December): a screen loads with its own page. Nothing of this track is imported by a shell.
@@ -71,9 +72,9 @@ Looked up on 31 December 2026 on this branch, on the two branches above and on e
   A company that went from one offer to another counts at both; a signup whose trial was refused is a signup and no workspace; a deleted company counts nowhere. The page says these three things. The numbers equal the rows, by a test that counts them another way.
 - **Q42.305 The last place** (S03; `docs/HUMAN_TODO.md` 1.TUI08-7). An offer with `max_uses` never has more takers than places through pages open at the same time:
   - A signup on a version that needs a card **holds a place** from before its payment page is made until 30 minutes after the page can no longer be paid. `signups.offer_held_until` says until when. No new table.
-  - Free places of a family = `max_uses` minus `uses` minus the places held by signups that are `started` or `paid`. Counted under the lock on the family's first row, in `signup_set_offer`, `signup_mark_trial`, `tenant_take_offer` and, without the lock, `trial_offer_resolve`, which leaves out the caller's own.
-  - No free place: today's answer for an offer that is gone. No page with the offer is made.
-  - The same person starting again: their earlier page is ended at Stripe first, then the place goes to the new signup. A page that was paid in that moment keeps its place.
+  - Free places of a family = `max_uses` minus `uses` minus the places held: by a signup that is `started`, until its time; by one that is `paid`, until its company is made, however long that takes. Counted under the lock on the family's first row, in `signup_set_offer`, `signup_mark_trial`, `tenant_take_offer` and, without the lock, `trial_offer_resolve`, which leaves out the caller's own.
+  - No free place: `terms` and `start` answer as for an offer that is gone; lost after `seen` was compared: `terms_changed`, and no page is made. A plan that is not public is then not shown or sold either, although `plan_by_offer` (5986) knows nothing of held places.
+  - One person holds one place of a family, however often they start: their earlier page is ended at Stripe first, then the place goes to the new signup. No page could be made: the place is given back at once. A page that was paid in that moment keeps its place.
   - A family without `max_uses` takes no lock and holds nothing.
   - An offer ended, or a plan retired, while a page is open: unchanged, at most 70 minutes. What was shown is kept.
   - **What remains, and is written down:** a payment of which Stripe tells us more than 30 minutes after the page ended is honoured even when the place was given to somebody else.
@@ -81,20 +82,22 @@ Looked up on 31 December 2026 on this branch, on the two branches above and on e
   - It is part of what a version gives: another price is a new version, and the trigger of TOF1 refuses a change of it.
   - `trials.offers.save` takes `priceId`: a line of the offer's plan, of the present mode, finished at Stripe. It need not be in use. Refused with a reason: `unknown_price`, `other_plan`, `other_mode`, `not_ready`, and `take_over_first` as `plans.priceUse` does while the plan is still sold by lookup key.
   - Whoever comes by the offer is **shown, stores and pays** that price: `signup.terms`, `seen`, `signup.start`, the payment page, 14 days later the first payment of a trial without a card, and whoever takes the offer by `billing.takeOffer`. A line that went out of use in the plan stays the offer's.
-  - The price goes with the offer: a signup that loses the offer before its page is made gets `terms_changed`, never the offer's price without the offer. When a trial without a card is refused at `verify`, no payment page is made at the offer's price: the page shows the terms that hold without it.
+  - The price goes with the offer: a signup that loses the offer before its page is made gets `terms_changed`, never the offer's price without the offer. When a trial without a card is refused at `verify`, no payment page is made at the offer's price: the page shows the terms that hold without it, and the visitor can go on by them (`withoutOffer`), or whoever is refused once could never buy.
+  - A price of an offer ends with the offer: whoever goes on with another offer keeps the price of their signup only when it was the plan's.
   - Without a price of its own everything is as before, to the last field.
 - **Q42.304 Another price for one company** (S06, S07, S08). `tenants.price.get` (`tenants.read`), `tenants.price.give` (`billing.override`, reason required).
   - A line of the company's **present plan**, of the present mode, finished at Stripe, in the currency and interval of its subscription. Refused with a reason otherwise. In use or not.
   - `tenant_held_price` answers it before the offer's and the signup's (design 3.1); `priceFor` keeps its rules. A company without a subscription is shown and pays it from then on.
   - A company with a subscription pays it **from a next period on**, never in the middle of one: nothing is charged or credited for the present period. A lower or equal price: the period after the mail. **A higher price: the first period that begins at least 14 days after the mail.** The number is one constant.
   - **The mail goes first**, to the person responsible for payment, else the admins: the price now, the new one, and from which bill on. No mail, no change at Stripe. A company without a subscription gets the mail too; it pays nothing yet and sees the price before it buys.
+  - A price given for a subscription counts for that subscription only: when it is over before the change, the company buys at the price of now.
   - One open price per company: giving another replaces it, giving the price held takes it back. A change of plan ends it. After a subscription that ended, the company buys at the price of now (design, point 10), unless staff gave it one afterwards or it is on an offer that names one (Q42.306).
   - Staff's log: who, why, before, after, from when. The company's own log has the change when it happens. `/billing` says it from the mail on.
 - **Q42.306 An offer after a cancelled plan** (S09, S10, S11). `plans.next_family`, null: none, the start for every plan.
   - It names a family whose offered version has **no end and needs no card**; others are refused at `plans.save`. Set by staff on `/plans/$planKey`, "After a cancellation".
   - It is a choice of the billing user, once the last paid day is over and until the deletion of the data has begun: `billing.takeOffer`, with every other check as TOF1 has them. Refused: `not_ended`, `has_subscription`, `has_debt`, `deletion_started`.
-  - **The rule, without a clock.** When the offer is taken, the ids of the company's subscriptions are stored (`tenant_billing.left_subscriptions`). The company is on an offer after its plan while every subscription it has is among them and is over. A new one, or one that comes back, ends that by itself, for good.
-  - While it holds and nothing is owed: `billing_state` answers `active` with the offer's features and limits, `workspace_end` answers no end, no day and no deletion. A debt keeps its stages. For every other company every column of both functions is what it was.
+  - **The rule, without a clock.** When the offer is taken, the ids of the company's subscriptions are stored (`tenant_billing.left_subscriptions`). The company is on an offer after its plan while every subscription it has is among them and is over. A new one, or one that comes back, ends that by itself, for good: the write of a subscription that is current clears the list.
+  - While it holds and nothing is owed: `billing_state` answers `active` with the offer's features and limits, `workspace_end` answers no end, no day and no deletion. A debt keeps its stages, and while one runs nothing is counted towards the deletion. Here a debt is any running clock (`past_due_since`), also one TUI26 leaves to the rule of the end because it began after the last paid day. For every other company every column of both functions is what it was.
   - The company is shown and pays, when it buys again on that plan, the price the offer names; without one the price of now.
   - Bought again and cancelled again: it ends as TUI26 decided, and may take an offer again.
   - Who cancels reads before confirming that they can go on with it afterwards; so do the mails about the end.

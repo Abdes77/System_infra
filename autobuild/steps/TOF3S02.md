@@ -1,6 +1,6 @@
 # TOF3S02 · Running trials and figures on staff's page of offers
 
-Depends on: TOF3S01. Requirements Q42.301, Q42.302.
+Depends on: TOF3S01. In `main`: TOF1S08. Requirements Q42.301, Q42.302.
 
 **Touches:** none of money, sign-in, permissions, tenant isolation.
 
