@@ -61,7 +61,7 @@ const ENCODING = 17;
 /** The code of the threads, beside this module and beside the bundle of a hosted function. */
 const SCRIPT = new URL('./picture-worker.mjs', import.meta.url);
 
-const TASK_ERRORS = new Set<unknown>(['picture_memory', 'picture_broken']);
+const TASK_ERRORS = new Set<unknown>(['picture_memory', 'picture_broken', 'picture_busy']);
 
 interface Size {
   width: number;
@@ -139,6 +139,15 @@ const notLoaded = (error: unknown): boolean => {
 };
 
 /**
+ * Whether the server had no file handle, thread or memory left for the thread to open its script.
+ * Node says `online` before it opens it.
+ */
+const outOf = (error: unknown): boolean => {
+  const { code } = (error ?? {}) as { code?: unknown };
+  return code === 'EMFILE' || code === 'ENFILE' || code === 'EAGAIN' || code === 'ENOMEM';
+};
+
+/**
  * Runs one task in a thread of its own; answers when the thread is gone and its memory with it.
  * `picture_busy`: the thread did not start, as on a server that has no thread or file handle left.
  * Nothing had looked at the picture then, so it says nothing of the picture; `given` is gone.
@@ -178,9 +187,10 @@ async function inThread(
       );
       thread.once('message', (answer: unknown) => resolve({ answer }));
       thread.on('messageerror', () => resolve({ error: 'picture_broken' }));
-      thread.on('error', (error) =>
-        resolve({ error: notLoaded(error) ? 'picture_unavailable' : ended() }),
-      );
+      thread.on('error', (error) => {
+        if (outOf(error)) started = false;
+        resolve({ error: notLoaded(error) ? 'picture_unavailable' : ended() });
+      });
       thread.once('exit', () => resolve({ error: ended() }));
     });
   } catch {

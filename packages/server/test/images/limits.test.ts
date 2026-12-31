@@ -464,6 +464,20 @@ describe('time and number', () => {
     });
   });
 
+  // Node says `online` first, then opens the script.
+  it('a thread that started and could not open its script is tried once more too', async () => {
+    const thrown = 'throw Object.assign(new Error("too many open files"), { code: "EMFILE" })';
+    seen.instead = thrown;
+    expect(await errorOf(small, [40])).toBe('made');
+    expect(seen.started).toHaveLength(3);
+  });
+
+  it('a codec that could not be opened says nothing of the picture either', async () => {
+    seen.instead = 'require("worker_threads").parentPort.postMessage({ error: "picture_busy" })';
+    expect(await errorOf(small, [40])).toBe('made');
+    expect(seen.started).toHaveLength(3);
+  });
+
   it('a thread gets bytes, numbers and its codecs, no environment and no flags', async () => {
     const file = withSegments(await jpegOf(raster(20, 20, () => [9, 9, 9, 255])), exif(6));
     expect(await errorOf(file, [16])).toBe('made');
