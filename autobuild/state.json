@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "5ffc137a77e0a262dd7535f9df7e6d744da5a751",
-    "issued": false,
-    "issued_at": "2026-12-31T22:18:22Z",
+    "issued": true,
+    "issued_at": "2026-12-31T22:31:36Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "32eec730fa316473b6a246d1008169264b91e6ae"
   },
   "steps": {
     "TUP1S01": {
