@@ -397,8 +397,8 @@ class Lane {
   left = [];
 
   /**
-   * `oneByOne`: a process starts only while no other one of the lane works, for a test that has
-   * neighbours. Else both start at once, and a new one while the other goes on.
+   * `oneByOne`: a process starts only while no other one works, for a test that has neighbours (see
+   * `play`). Else both start at once, and a new one while the other goes on.
    */
   constructor(name, bundle, { world, deals, known }, oneByOne = false) {
     this.name = name;
@@ -411,9 +411,8 @@ class Lane {
     if (!oneByOne) this.other = this.start();
   }
 
-  /** From here on both processes are there, or on their way. */
+  /** With `oneByOne`: starts the second process after the first. */
   async begin() {
-    if (!this.oneByOne) return;
     await this.main.ready;
     this.other = this.start();
     await this.other.ready;
@@ -773,7 +772,10 @@ export async function makeBase(name, folder, jobs, { make = makeDatabase, faults
   }
 }
 
-/** Plays the plan in `lanes` lanes, each with a copy of `base`, and judges what is in the databases. */
+/**
+ * Plays the plan in `lanes` lanes, each with a copy of `base`, and judges what is in the databases. With
+ * `oneByOne` the lanes take turns: one of them works, or starts a process, at a time.
+ */
 export async function play(
   base,
   jobs,
@@ -781,6 +783,13 @@ export async function play(
 ) {
   const started = Date.now();
   const lanes = [];
+  let last = Promise.resolve();
+  const inTurn = (work) => {
+    if (!oneByOne) return work();
+    const mine = last.then(work);
+    last = mine.catch(() => {});
+    return mine;
+  };
   const names = Array.from(
     { length: Math.min(count, jobs.length) },
     (_, i) => `${base.name}_${tag}${i + 1}`,
@@ -788,26 +797,29 @@ export async function play(
   try {
     for (const name of names) {
       copyDatabase(base.name, name);
-      lanes.push(new Lane(name, bundle, base, oneByOne));
+      const lane = new Lane(name, bundle, base, oneByOne);
+      lanes.push(lane);
+      if (oneByOne) await lane.begin();
     }
     const left = jobs.entries();
     let done = 0;
     await Promise.all(
       lanes.map(async (lane) => {
-        await lane.begin();
         // One iterator: a lane that is free takes the next piece.
         for (const [, job] of left) {
           lane.jobs ??= [];
           lane.jobs.push(job);
-          await lane.play(job);
+          await inTurn(() => lane.play(job));
           done += 1;
           if (done % 20 === 0) log(`${done} of ${jobs.length} pieces`);
         }
-        lane.swept = await lane.sweep();
-        lane.turns = (lane.jobs ?? []).flatMap((job) => job.turns);
-        // Before the cards are asked for: that sends the message again, which goes on with its turn.
-        lane.left.push(...lane.read().rows);
-        lane.cards = await lane.cardsOf(lane.turns);
+        await inTurn(async () => {
+          lane.swept = await lane.sweep();
+          lane.turns = (lane.jobs ?? []).flatMap((job) => job.turns);
+          // Before the cards are asked for: that sends the message again, which goes on with its turn.
+          lane.left.push(...lane.read().rows);
+          lane.cards = await lane.cardsOf(lane.turns);
+        });
       }),
     );
     const result = { lost: [], double: [], saves: 0, unasked: 0 };

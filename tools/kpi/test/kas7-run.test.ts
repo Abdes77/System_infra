@@ -5,8 +5,8 @@
 // user who may never come back, and a cancel that is not written lets the change be saved after it.
 //
 // The databases are this file's own, copies of the scratch template of the global setup. Other files run
-// beside this one: it keeps ONE processor busy (TAS1R1), with one bundle for all, one lane and one process
-// that starts at a time.
+// beside this one: it keeps ONE processor busy (TAS1R1), with one bundle for all, and one lane that works
+// and one process that starts at a time.
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -42,14 +42,14 @@ const NOT_CANCELLED = {
     : cancelTurn(ctx.db, actorOf(ctx), turnId));`,
 };
 
-/** One lane, in which a process starts only while the others wait. */
+/** One lane works at a time, and a process starts only while the others wait. */
 const play = (
   of: typeof base,
   jobs: typeof few,
-  { tag, fault }: { tag: string; fault?: string },
+  { tag, fault, lanes = 1 }: { tag: string; fault?: string; lanes?: number },
 ) => {
   const bundle = fault === undefined ? of.bundle : withFault(of.bundle, fault);
-  return playBeside(of, jobs, { lanes: 1, bundle, tag, oneByOne: true });
+  return playBeside(of, jobs, { lanes, bundle, tag, oneByOne: true });
 };
 
 // A second run beside this one has another name.
@@ -88,7 +88,7 @@ afterAll(async () => {
 
 describe('a few turns', () => {
   it('lose nothing and save nothing twice', async () => {
-    const run = await play(base, few, { tag: 'as_is_' });
+    const run = await play(base, few, { lanes: 2, tag: 'as_is_' });
     expect(run).toMatchObject({ turns: 9, planned: 7, missed: [], notes: [] });
     expect(run.result).toMatchObject({ lost: [], double: [], saves: 7 });
     expect(Object.fromEntries(run.hits)).toEqual({
