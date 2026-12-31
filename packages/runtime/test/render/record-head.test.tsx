@@ -13,7 +13,7 @@ import {
 } from '@erp/config';
 import type { RecordRow } from '@erp/records/model';
 import { act } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { openablePages, PageView, RuntimeShell } from '../../src/index.ts';
 import { listPageOf, recordOfPage, statusFieldOf } from '../../src/render/record-head.ts';
@@ -124,6 +124,17 @@ async function open(
   await settle();
   return fake;
 }
+
+// The head and the blocks are late chunks, and until they are there the page's own title stands in
+// the head. Loaded once here, so that no case depends on how fast a first load is.
+beforeAll(async () => {
+  await open([BIG]);
+  await vi.dynamicImportSettled();
+  await settle();
+  await app?.unmount();
+  app = undefined;
+}, 30_000);
+
 const head = () => document.querySelector<HTMLElement>('main [data-slot="page-header"]');
 const trail = () =>
   [...(head()?.querySelectorAll('[data-slot="breadcrumb-item"]') ?? [])].map((el) => [
