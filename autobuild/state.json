@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-29T23:12:35Z",
-  "runner": "01Mqro99JDQmjVuR8Bdjs5Vh",
+  "runner": "01LiNex3PPTn2e8ALapL5EPs",
   "lean": true,
   "current": {
     "id": "TIMPSCS04",
     "phase": "review",
     "attempt": 1,
     "base": "bfe818067eadae3cec667bfbdb4fed1cb6e3de19",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-30T21:17:51Z",
     "idle": 0,
     "review_try": 1,
@@ -87,7 +87,8 @@
     "TIMPSCS09",
     "TIMPSCS10"
   ],
-  "watchdog": "trig_01Qadw6WCmjiHeHEJJJ8STwS",
+  "watchdog": null,
   "runner_started_at": "2026-12-29T23:12:45Z",
-  "reason": "usage limit of the week: rest until 5 January 2027, 21:03 UTC; then the review of S04, and only after it the newer main"
+  "reason": "usage limit of the week: rest until 5 January 2027, 21:03 UTC; then the review of S04, and only after it the newer main",
+  "taken_over_at": "2026-12-31T21:40:23Z"
 }
