@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-22T23:27:56Z",
-  "runner": "01Mqro95zoatiakKpgN4z3La",
-  "lean": true,
+  "runner": "01LiNex2Ard3nLaRTD42h798",
+  "lean": false,
   "current": null,
   "steps": {
     "TADAS02a": {
@@ -244,8 +244,8 @@
     "TADAS18a",
     "TADAS18b"
   ],
-  "watchdog": "trig_017q5XAqYUkb3amcrCUtqnQk",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T23:27:59Z",
-  "taken_over_at": "2026-12-23T18:20:27Z",
+  "taken_over_at": "2026-12-31T21:41:35Z",
   "reason": "free half done: waits for TADK, TADS and TADW"
 }
