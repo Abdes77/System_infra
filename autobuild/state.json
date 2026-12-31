@@ -133,7 +133,7 @@
     "TS7ES12",
     "TS7ES13"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01NZdxK1san2QUtE4KH9KEMX",
   "runner_started_at": "2026-12-25T01:30:52Z",
   "taken_over_at": "2026-12-31T21:22:06Z",
   "reason": "the corrected plan of 28 steps is put in force (owner: orders 1000, 1270 point 20)"

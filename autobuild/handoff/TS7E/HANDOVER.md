@@ -1,5 +1,13 @@
 # TS7E: hand-over, 25 December 2026, 10:15 UTC
 
+## State, 31 December 2026 (wins over everything below)
+
+- Chain E holds the track: branch claude/final-build-ts7e-a-e, made from ae0820bad4; report to chain E's session only.
+- The owner allowed the one reset (orders 1000, 1270 point 20, 1272). Done: state.json back to 1e8676ba1, taken over, paused, planfix/ copied in and deleted here, `replan`. 28 steps, TS7ES01 done, nothing issued. docs/DECISIONS.md has the lines. No second reset is allowed.
+- The run stays PAUSED until `main` is merged. Next, in this order: (1) merge `main` once (TS7B is in it); (2) an independent review of the join, Fable, high; (3) the full `pnpm verify`; (4) the briefs of autobuild/steps/ compared with the code as it is now, and the batches brought to order 1263 (the whole verify after every third step, not every fourth); `replan`; (5) `resume`, `next`: TS7ES02a.
+- For the merge: this branch holds main f91b68c12. TS7B joined its region code with main's registry, queue and worker on its own: prefer its version, and carry over TS7ES01 (migration 3120, the marks) and the repairs of merges 1 and 2 (autobuild/reports/TS7E-merge-main-*.md).
+- `node autobuild/coord.mjs orders` fetches every branch and is slow in a fresh clone; the board alone is `state.json` on branch claude/coord.
+
 The track moves to another machine: this container became too slow for a full `pnpm verify` (2,552 s on 24 December; then 4,317, 5,014 and 5,791 s, red on time limits alone).
 
 ## Done
