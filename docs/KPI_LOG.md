@@ -3538,6 +3538,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-30 | TIP10 | K6 | navigation p95 93.4 ms; shell 341.16 kB gzip | target met; visited p95 81.7 ms, hovered p95 93.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-30 | S066 | K5 | signup 8.17 s; provisioning 1.58 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-30 | S081 | K6 | navigation p95 93.7 ms; shell 342.12 kB gzip | target met; visited p95 90 ms, hovered p95 93.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-31 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 330 ms, p95 5434 ms; queue empty after 4 s | target met; pnpm rehearse:upgrade |
 | 2026-12-31 | TINB4S10 | K4 | 0 failed of 6139; old session worked; jobs 1843 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 18133 ms, p95 23744 ms; queue empty after 35 s | target met; pnpm rehearse:upgrade |
 | 2026-12-31 | TINB4S10 | KX1 | 100 % (31 of 31 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-31 | TINB4S10 | KX2 | 100 % (28 of 28 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
@@ -3566,3 +3567,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-31 | TINB4S10a | K3 | list p95 41.1 ms; total 680.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-31 | TINB4S10a | K5 | signup 8.73 s; provisioning 1.84 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-31 | TINB4S10a | K6 | navigation p95 115.2 ms; shell 341.96 kB gzip | target met; visited p95 95.1 ms, hovered p95 115.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-31 | T15D | K1 | 0 leaks (4909 cases, 0 failed; tenant tables covered 164 of 164; tenant procedures covered 360 of 360; tenant jobs covered 83 of 83) | target met; main's reading at c517ac8121, from its `autobuild/kpi.json`; the merge of main ebb138158a into TINB4 kept this track's later one there |
