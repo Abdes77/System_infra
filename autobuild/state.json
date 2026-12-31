@@ -9,8 +9,8 @@
     "phase": "build",
     "attempt": 2,
     "base": "322d766973f04ba8285b40b7295c38cb7aef5e75",
-    "issued": false,
-    "issued_at": "2026-12-31T21:56:06Z",
+    "issued": true,
+    "issued_at": "2026-12-31T21:57:40Z",
     "idle": 0
   },
   "steps": {
@@ -292,7 +292,7 @@
     "TAS1S14",
     "TAS1S15"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01AF8V7UYYXsHQMTP7RxpQo8",
   "runner_started_at": "2026-12-24T23:52:04Z",
   "taken_over_at": "2026-12-31T21:57:37Z",
   "last_failure": {
