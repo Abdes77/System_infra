@@ -404,7 +404,8 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
           option === undefined ? value : text(option.label),
           note,
         ];
-        return said.filter((part) => part !== null && part !== '').join(', ');
+        // Who took their answer back disagrees as well: the card says that there is nothing.
+        return said.filter((part) => part !== null && part !== '').join(', ') || own('empty');
       };
       const [taken, other] = take === 'stored' ? [stored, rival] : [rival, stored];
       return nameOf(inWords(taken), [

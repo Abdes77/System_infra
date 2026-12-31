@@ -27,7 +27,7 @@ import { clearPeopleCache } from '../../src/notifications/people.ts';
 import { shareAddresses } from '../../src/share/addresses.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { upload } from '../checklists/save-support.ts';
-import { photoOf } from '../checklists/support.ts';
+import { photoOf, stored } from '../checklists/support.ts';
 import { callAs } from '../isolation/api.ts';
 import { entryOf } from '../isolation/registry.ts';
 import { createWorld, refresh, type World } from '../isolation/world.ts';
@@ -1017,6 +1017,29 @@ describe('what a card never leaves out', () => {
     expect(shownAt(card, 'answeredAt')).toBe('2026-05-06T08:08:09.123Z');
     const first = await cardOf(owner, path, { ...input, take: 'stored' });
     expect(shownAt(first, 'take')).toBe(shownAt(card, 'notTaken'));
+    // Somebody took their answer back beside that of another: it is told as nothing.
+    const { ids } = w.a;
+    const setRival = (rival: unknown) =>
+      stored(
+        ids.tenantId,
+        `update tenant.checklist_answers set rival = $3::text::jsonb
+          where tenant_id = $1::uuid and checklist_id = $2::uuid`,
+        [ids.checklistId, JSON.stringify(rival)],
+      );
+    const [before] = await stored<{ rival: Obj }>(
+      ids.tenantId,
+      `select rival from tenant.checklist_answers
+        where tenant_id = $1::uuid and checklist_id = $2::uuid`,
+      [ids.checklistId],
+    );
+    await setRival({ ...before?.rival, state: null, value: null, note: null });
+    try {
+      expect(shownAt(await cardOf(owner, path, input), 'take')).toBe('nothing');
+      const kept = await cardOf(owner, path, { ...input, take: 'stored' });
+      expect(shownAt(kept, 'notTaken')).toBe('nothing');
+    } finally {
+      await setRival(before?.rival);
+    }
     // A checklist whose point has one answer, an answer that is neither, a point it has not.
     for (const wrong of [
       { id: w.a.ids.checklistDraftId },

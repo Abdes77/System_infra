@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-29T22:06:08Z",
   "runner": "016RdqYj3GWF94hDmHRrCwKB",
   "lean": true,
-  "current": {
-    "id": "TPREP1S06",
-    "phase": "review",
-    "attempt": 1,
-    "base": "de5002ba57919a370c08eda4d6ef5d0a03bb34b3",
-    "issued": false,
-    "issued_at": "2026-12-31T21:35:19Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TPREP1S01": {
       "status": "done",
@@ -73,8 +64,12 @@
       "review": "applied"
     },
     "TPREP1S06": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T23:47:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TPREP1S09": {
       "status": "todo",
@@ -159,5 +154,6 @@
   ],
   "watchdog": "trig_011UpK8qmBZHKhEHoW9q6vU3",
   "runner_started_at": "2026-12-29T22:06:12Z",
-  "taken_over_at": "2026-12-31T13:21:51Z"
+  "taken_over_at": "2026-12-31T13:21:51Z",
+  "reason": "merge of main between S06 and S09"
 }
