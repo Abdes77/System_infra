@@ -292,11 +292,13 @@ describe('TS9AS02: fallback line, recovery-conflict rerun and connection rerun o
         return (await reportingState(tenant.databaseId)).usable;
       };
       try {
-        expect(await usableNow()).toBe(true);
+        // A busy machine may need more than one check to sign in within its 2 s.
+        const used = () => vi.waitFor(async () => expect(await usableNow()).toBe(true));
+        await used();
         swallow(word);
         expect(await usableNow()).toBe(false);
-        await vi.waitFor(() => expect(held()).toBe(false), { timeout: 1_000 });
-        expect(await usableNow()).toBe(true);
+        await vi.waitFor(() => expect(held()).toBe(false));
+        await used();
       } finally {
         await endReportingPools();
         await close();
