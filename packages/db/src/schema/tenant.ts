@@ -4514,3 +4514,45 @@ export const personalUsers = tenantSchema.table(
     index('personal_users_sweep_idx').on(t.tenantId, t.sweptAt.asc().nullsFirst(), t.userId),
   ],
 );
+
+/**
+ * What was done to the layers of a workspace, one row per command, and how far it got (track TIP8,
+ * part 48, 3.3; migration 4801).
+ */
+export const industryChanges = tenantSchema.table(
+  'industry_changes',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    at: at('at').notNull().defaultNow(),
+    byUser: uuid('by_user'),
+    byStaff: uuid('by_staff'),
+    kind: text('kind').notNull(),
+    fromVersion: integer('from_version'),
+    toVersion: integer('to_version'),
+    packBefore: uuid('pack_before'),
+    packAfter: uuid('pack_after'),
+    modulesAdded: text('modules_added').array().notNull().default(sql`'{}'::text[]`),
+    overrides: jsonb('overrides'),
+    roles: jsonb('roles').notNull().default({}),
+    offeredBefore: uuid('offered_before').array(),
+    state: text('state').notNull().default('planned'),
+    commandId: text('command_id').notNull(),
+    asked: jsonb('asked').notNull(),
+    answer: jsonb('answer'),
+    reason: text('reason'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    unique('industry_changes_command_key').on(t.tenantId, t.commandId),
+    check('industry_changes_command_length', sql`char_length(${t.commandId}) between 1 and 100`),
+    check(
+      'industry_changes_kind_check',
+      sql`${t.kind} in ('apply', 'change', 'add_modules', 'undo', 'repair')`,
+    ),
+    check(
+      'industry_changes_state_check',
+      sql`${t.state} in ('planned', 'written', 'done', 'undone')`,
+    ),
+  ],
+);

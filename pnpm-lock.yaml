@@ -1970,6 +1970,9 @@ importers:
       '@erp/formula':
         specifier: workspace:*
         version: link:../formula
+      '@erp/industry-packs':
+        specifier: workspace:*
+        version: link:../industry-packs
       '@erp/intake':
         specifier: workspace:*
         version: link:../intake
@@ -2163,6 +2166,9 @@ importers:
       '@erp/experiments':
         specifier: workspace:*
         version: link:../experiments
+      '@erp/industry-packs':
+        specifier: workspace:*
+        version: link:../industry-packs
       '@erp/jobs':
         specifier: workspace:*
         version: link:../jobs

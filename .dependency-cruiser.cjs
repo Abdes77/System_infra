@@ -262,6 +262,7 @@ const allowed = {
     // Types only (`import type`): the package loads pdf.js and a canvas.
     T('intake-docs'),
     T('automations'),
+    T('industry-packs'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
@@ -280,6 +281,7 @@ const allowed = {
     T('experiments'),
     T('knowledge'),
     T('automations'),
+    T('industry-packs'),
   ],
   // Shared parts of the staff pages (TUI19); of config its types only.
   'packages/blocks-staff': [T('blocks'), T('ui'), T('i18n'), T('config')],

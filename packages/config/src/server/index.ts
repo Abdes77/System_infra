@@ -10,6 +10,7 @@ export { pagesAsStored } from '../resolve.ts';
 export type {
   ApplyDraftOpsInput,
   CommitVersionInput,
+  CommitVersionOptions,
   DiscardDraftInput,
   DraftOpsCheck,
   DraftOpsTarget,

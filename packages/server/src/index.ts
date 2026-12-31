@@ -94,6 +94,7 @@ export {
   TENANT_DOMAIN_INVALID,
   tenantDomain,
 } from './domain.ts';
+export * from './industry/index.ts';
 export { JOB_MESSAGE_WITHHELD, registerServerJobs, withholdJobMessage } from './jobs/index.ts';
 export { TOTALS_SYNC_JOB } from './jobs/totals-sync.ts';
 export { keepStricterAfterRestore, knowledgeInForce } from './knowledge/restore.ts';
@@ -211,6 +212,7 @@ export {
   workflowsActiveOf,
   workflowWrites,
 } from './workflows/publish-check.ts';
+export { type WorkflowUpgradeInput, workflowUpgradeIssues } from './workflows/upgrade-check.ts';
 
 /** The Stripe client of the product (`@erp/server-admin` uses this type: it has no `stripe` dependency). */
 export type StripeClient = ReturnType<typeof stripeClient>;

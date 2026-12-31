@@ -1390,4 +1390,14 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   }),
   // A user with a layer of their own (TUP5, migration 4700); every mark has its default.
   personal_users: (tenantId) => ({ row: { tenant_id: tenantId, user_id: newId() } }),
+  // A command that adds layers (TIP8, migration 4801), asked and not carried out yet.
+  industry_changes: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      kind: 'add_modules',
+      command_id: newId(),
+      asked: { add: [], roles: [] },
+    },
+  }),
 };

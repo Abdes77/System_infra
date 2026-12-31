@@ -47,6 +47,7 @@ import { liveBelow, same } from '../ops.ts';
 import type {
   ApplyDraftOpsInput,
   CommitVersionInput,
+  CommitVersionOptions,
   DiscardDraftInput,
   DraftOpsCheck,
   DraftView,
@@ -675,10 +676,35 @@ export function commitVersion(
   db: TenantDb,
   actor: Actor,
   input: CommitVersionInput,
+  options: CommitVersionOptions = {},
 ): Promise<VersionInfo> {
   const { source, expectedVersion } = input;
   let current: RowsLocked | null = null;
   let next: { doc: ConfigDoc; pins: Pin[] } | undefined;
+  const write = async (tx: TenantWriteTx): Promise<VersionInfo> => {
+    if (!next) throw new Error('apply before validate');
+    if (!current) {
+      try {
+        const info = await insertVersion(tx, actor, 1, 'provision', next.pins, input.note);
+        await insertRevs(tx, 1, EMPTY, next.doc);
+        await tx.query(
+          `insert into tenant.config_state (tenant_id, published_version, storage)
+           values ($1::uuid, 1, 2)`,
+          [tx.tenantId],
+        );
+        return info;
+      } catch (error) {
+        // A second writer provisioned the tenant first.
+        if ((error as { code?: string }).code === '23505') throw conflict('stale_base');
+        throw error;
+      }
+    }
+    const version = current.state.publishedVersion + 1;
+    const info = await insertVersion(tx, actor, version, 'upgrade', next.pins, input.note);
+    await insertRevs(tx, version, await rowsBase(tx, current.published), next.doc);
+    await moveTo(tx, current, info, next.doc);
+    return info;
+  };
   const change: Change<VersionInfo> = {
     actor,
     action: source === 'provision' ? 'config.provision' : 'config.upgrade',
@@ -716,27 +742,8 @@ export function commitVersion(
       next = { doc, pins: pins.map((p) => ({ templateId: p.templateId, version: p.version })) };
     },
     async apply(tx) {
-      if (!next) throw new Error('apply before validate');
-      if (!current) {
-        try {
-          const info = await insertVersion(tx, actor, 1, 'provision', next.pins, input.note);
-          await insertRevs(tx, 1, EMPTY, next.doc);
-          await tx.query(
-            `insert into tenant.config_state (tenant_id, published_version, storage)
-             values ($1::uuid, 1, 2)`,
-            [tx.tenantId],
-          );
-          return info;
-        } catch (error) {
-          // A second writer provisioned the tenant first.
-          if ((error as { code?: string }).code === '23505') throw conflict('stale_base');
-          throw error;
-        }
-      }
-      const version = current.state.publishedVersion + 1;
-      const info = await insertVersion(tx, actor, version, 'upgrade', next.pins, input.note);
-      await insertRevs(tx, version, await rowsBase(tx, current.published), next.doc);
-      await moveTo(tx, current, info, next.doc);
+      const info = await write(tx);
+      await options.alongside?.(tx, info);
       return info;
     },
     audit: (info): Json => ({

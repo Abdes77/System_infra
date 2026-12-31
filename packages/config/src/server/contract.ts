@@ -1,6 +1,6 @@
 // Server-side types of docs/contracts/configuration.md §7. Only files under `src/server` may
 // import `@erp/db`, so the tenant store's types are not in `../contract.ts`.
-import type { SqlRunner } from '@erp/db';
+import type { SqlRunner, TenantWriteTx } from '@erp/db';
 import type {
   ConfigDoc,
   ConfigIssue,
@@ -161,4 +161,13 @@ export interface CommitVersionInput {
    * 2 rows per object (docs/design/part-04.md 2.5); absent means 1.
    */
   storage?: 1 | 2;
+}
+/** The options of `commitVersion`. */
+export interface CommitVersionOptions {
+  /**
+   * Called once after the version is written, in the same transaction and still under the lock of the
+   * state row, never for a refused write: what must follow from the version with it or not at all.
+   * What it throws undoes the version.
+   */
+  alongside?: (tx: TenantWriteTx, info: VersionInfo) => Promise<void>;
 }

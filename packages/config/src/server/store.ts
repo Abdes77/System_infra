@@ -16,6 +16,7 @@ import { type ConfigDoc, parseConfigDoc } from '../index.ts';
 import type {
   ApplyDraftOpsInput,
   CommitVersionInput,
+  CommitVersionOptions,
   DiscardDraftInput,
   DraftOpsCheck,
   DraftView,
@@ -190,13 +191,14 @@ export function rollback(
 
 /**
  * configuration.md §7.16. With `source: 'provision'`, `input.storage` is the form the new tenant
- * starts in (absent: 1); it is read for nothing else.
+ * starts in (absent: 1); it is read for nothing else. `options.alongside` writes beside the version.
  */
 export function commitVersion(
   db: TenantDb,
   actor: Actor,
   input: CommitVersionInput,
+  options: CommitVersionOptions = {},
 ): Promise<VersionInfo> {
   const absent = input.source === 'provision' && input.storage === 2 ? 2 : 1;
-  return dispatch(db, absent, (store) => store.commitVersion(db, actor, input));
+  return dispatch(db, absent, (store) => store.commitVersion(db, actor, input, options));
 }

@@ -114,6 +114,8 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id channel_id name language status category components external_id rejection_reason synced_at',
   inbox_widget_sessions:
     'tenant_id id channel_id visitor_id identity_id conversation_id origin ip_hash profile expires_at revoked_at last_seen_at last_message_at pending_files created_at',
+  industry_changes:
+    'tenant_id id at by_user by_staff kind from_version to_version pack_before pack_after modules_added overrides roles offered_before state command_id asked answer reason',
   intake_links:
     'tenant_id project_id source_object source_key type_id record_id record_version content_hash source_owner source_changed_at run_id',
   intake_projects:
@@ -365,6 +367,14 @@ export const REPLACED_VALUES: readonly { table: string; column: string; sql: str
   { table: 'experiments', column: 'staff_id', sql: staffWord('staff_id') },
   { table: 'experiments', column: 'waived_by', sql: staffWord('waived_by') },
   { table: 'imports', column: 'started_by_staff', sql: staffWord('started_by_staff') },
+  { table: 'industry_changes', column: 'by_staff', sql: staffWord('by_staff') },
+  {
+    // What was asked says who asked.
+    table: 'industry_changes',
+    column: 'asked',
+    sql: `case when t."by_staff" is null then t."asked"
+      else replace(t."asked"::text, t."by_staff"::text, 'staff')::jsonb end`,
+  },
   {
     // `staff.read_tests:<staff id>:<day>` (`commitStaffRead`).
     table: 'notifications',

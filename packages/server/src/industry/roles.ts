@@ -1,0 +1,350 @@
+// The roles of an install (docs/design/part-48.md D5, Q48.807). The hard rule: the roles of a module
+// never give anybody more than the acting person may give. Two ways in, and no third:
+// - the system gives a role `for: "admins"` to everybody who manages members, and only a role
+//   `systemAdminRoles` lets through: it can show nothing but the module's own types;
+// - every other role is given in the name of the acting person and judged by `Delegation.uncovered`
+//   (`../delegation.ts`), under the lock of role assignments, by the roles they hold at that moment.
+// No second judgment is written here, and a doubt is a refusal.
+import {
+  adminsRoleFaults,
+  type ComposedLayer,
+  type EffectiveConfig,
+  effectiveConfig,
+  isMemberRole,
+  type LiveObject,
+  type Pin,
+} from '@erp/config';
+import {
+  type LoadedConfig,
+  layersOf,
+  loadConfigInput,
+  rolesOf,
+  toSchemaView,
+} from '@erp/config/server';
+import { type Actor, type TenantDb, ValidationError, type ValidationIssue } from '@erp/db';
+import { type Grants, grantsOf, rolesPerUserLimit } from '@erp/permissions';
+import {
+  getUserRoleIds,
+  lockRoleAssignments,
+  type RoleChange,
+  setUserRoles,
+} from '@erp/permissions/server';
+import { type ClientAuth, isMember } from '../auth/index.ts';
+import { type Delegation, withDelegation } from '../delegation.ts';
+import type { TenantState } from '../middleware/context.ts';
+import { decidedByDirectory } from '../scim/mapping.ts';
+import {
+  type Asked,
+  type IndustryChange,
+  isSettled,
+  markDone,
+  markGiven,
+  type RefusedRole,
+  type RoleSet,
+  type RoleStep,
+  unlessTaken,
+} from './changes.ts';
+
+/** The published stack of a company, with its layers as they are composed for it. */
+export interface PublishedStack {
+  version: number;
+  pins: readonly Pin[];
+  layers: readonly ComposedLayer[];
+  doc: unknown;
+  effective: EffectiveConfig;
+}
+
+/** Made once per version: `loadConfigInput` answers the same object as long as a version is published. */
+const stacks = new WeakMap<LoadedConfig, PublishedStack>();
+
+/** Throws `not_provisioned` for a company without a configuration. */
+export async function publishedStackOf(tenantId: string): Promise<PublishedStack> {
+  const loaded = await loadConfigInput(tenantId);
+  let stack = stacks.get(loaded);
+  if (!stack) {
+    const { version, pins, doc } = loaded;
+    const layers = await layersOf(pins);
+    stack = { version, pins, layers, doc, effective: effectiveConfig({ layers, doc }) };
+    stacks.set(loaded, stack);
+  }
+  return stack;
+}
+
+/** The grants that roles give in a stack. */
+export const grantsIn = (effective: EffectiveConfig, roleIds: readonly string[]): Grants =>
+  grantsOf(rolesOf(effective, roleIds));
+
+// ---------- the roles for admins ----------
+
+export interface SystemAdminRoles {
+  /** The roles for admins of all modules that may be given, in the order of the modules. */
+  give: string[];
+  /** Those that may not, since they no longer meet the rule of their manifest (`admins_rule`). */
+  refused: { roleId: string; code: 'admins_rule' }[];
+}
+
+/**
+ * The roles `for: "admins"` of the modules of a company that the system may give to whoever manages
+ * members. A role is judged as it is **published and effective**: a company may have changed it in its
+ * own document, given it a grant or a rule on its customers, and nobody may get that without being
+ * asked. One that is not live, or that is a role of the portal now, is not given either. Every road on
+ * which the system gives such a role asks this function, and no other code decides it.
+ */
+export function systemAdminRoles(
+  published: Pick<PublishedStack, 'layers' | 'effective'>,
+): SystemAdminRoles {
+  const named = published.layers.flatMap(({ kind, manifest }) =>
+    kind === 'module' && manifest !== null && 'roles' in manifest
+      ? manifest.roles
+          .filter((role) => role.for === 'admins')
+          .map((role) => ({ roleId: role.id, types: Object.keys(manifest.types) }))
+      : [],
+  );
+  const found: SystemAdminRoles = { give: [], refused: [] };
+  if (named.length === 0) return found;
+  const { effective } = published;
+  const roles = new Map(
+    effective.objects
+      .filter((o): o is LiveObject<'role'> => o.kind === 'role')
+      .map((o) => [o.id, o.body]),
+  );
+  const taggedTypes = new Map<string, Set<string>>();
+  for (const type of toSchemaView(effective).types) {
+    for (const tag of type.fields.flatMap((field) => field.tags ?? [])) {
+      taggedTypes.set(tag, (taggedTypes.get(tag) ?? new Set()).add(type.id));
+    }
+  }
+  for (const { roleId, types } of named) {
+    const body = roles.get(roleId);
+    const sound =
+      body !== undefined &&
+      isMemberRole(body) &&
+      adminsRoleFaults(body, { ownTypeIds: types, taggedTypes }).length === 0;
+    if (sound) found.give.push(roleId);
+    else found.refused.push({ roleId, code: 'admins_rule' });
+  }
+  return found;
+}
+
+// ---------- giving ----------
+
+/** The layers of the command are not pinned any more: somebody took its version back. */
+export class LayersGone extends Error {}
+/** Nothing is to be given to this person: nothing is written. */
+class NothingToGive extends Error {}
+/** The person's roles changed between the look and the lock: they are read again. */
+class RolesMoved extends Error {}
+/** How often a person's roles are read again before the command gives up; it can be sent again. */
+const TRIES = 5;
+
+export interface GivingRoles {
+  tenantId: string;
+  db: TenantDb;
+  /** The acting person; the system for the roles for admins. */
+  actor: Actor;
+  change: IndustryChange;
+  state: Pick<TenantState, 'features' | 'limits'>;
+  auth: ClientAuth | undefined;
+  /** Runs before each person (tests). */
+  before: () => Promise<void>;
+}
+
+const sameIds = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((id) => b.includes(id));
+
+/** Whether every layer the command added or made active is among the pins. */
+function stillPinned({ add, activate }: Asked, pins: readonly Pin[]): boolean {
+  const pinned = new Set(pins.map((pin) => pin.templateId));
+  return add.every((pin) => pinned.has(pin.templateId)) && (!activate || pinned.has(activate));
+}
+
+/** What a step decides for one person, under the lock. */
+interface Judge {
+  delegation: Delegation;
+  published: PublishedStack;
+}
+
+/**
+ * Adds roles to what one person holds and marks it in the row of the command, in one transaction under
+ * the lock of role assignments. There, first: is the version still the one judged, and are the layers of
+ * the command still pinned (`LayersGone`)? Then `decide`. Answers false when nothing was given.
+ */
+async function addRoles(
+  giving: GivingRoles,
+  step: RoleStep,
+  actor: Actor,
+  userId: string,
+  options: {
+    max?: number;
+    /** The roles to add to those held, by the configuration of this try; refused with a throw. */
+    wanted: (judge: Judge) => readonly string[];
+    decide: (judge: Judge, change: RoleChange, after: string[]) => Promise<ValidationIssue[]>;
+  },
+): Promise<boolean> {
+  const { tenantId, db, change } = giving;
+  if (isSettled(change, step, userId)) return false;
+  for (let attempt = 1; attempt <= TRIES; attempt += 1) {
+    try {
+      return await withDelegation(tenantId, async (delegation, stillPublished) => {
+        const published = await publishedStackOf(tenantId);
+        const judge = { delegation, published };
+        const wanted = options.wanted(judge);
+        const held = await getUserRoleIds(db, userId);
+        const adding = wanted.filter((id) => !held.includes(id));
+        if (adding.length === 0) return false;
+        const after = [...held, ...adding];
+        await setUserRoles(db, actor, userId, after, {
+          ...(options.max === undefined ? {} : { max: options.max }),
+          decide: async (roles) => {
+            // A newer version than `delegation` has is found here, so `published` is that version too.
+            await stillPublished(roles);
+            if (!stillPinned(change.asked, published.pins)) throw new LayersGone();
+            if (!sameIds(roles.before, held)) throw new RolesMoved();
+            return { keepHeld: [], issues: await options.decide(judge, roles, after) };
+          },
+          alongside: (tx) =>
+            markGiven(tx, change.commandId, step, { userId, roleIds: [...adding].sort() }),
+        });
+        return true;
+      });
+    } catch (error) {
+      if (error instanceof NothingToGive) return false;
+      if (error instanceof RolesMoved && attempt < TRIES) continue;
+      unlessTaken(error);
+      return false;
+    }
+  }
+  throw new Error('the roles of a person kept changing while roles were given');
+}
+
+/** The people who hold a role that manages members, read before the lock; asked again under it. */
+async function managersOf(db: TenantDb, delegation: Delegation): Promise<string[]> {
+  const rows = await db.read((tx) =>
+    tx.query<{ user_id: string }>(
+      `select distinct user_id::text as user_id from tenant.user_roles
+        where tenant_id = $1::uuid and role_id = any($2::uuid[]) order by user_id`,
+      [tx.tenantId, delegation.managers],
+    ),
+  );
+  return rows.map((row) => row.user_id);
+}
+
+/**
+ * The roles for admins the version of this command brought, given by the system to every member whose
+ * published roles manage members: never to the person who pays because nobody else does. The limit of
+ * roles per person does not stop them, and somebody whose roles the directory decides gets them too.
+ */
+async function giveToAdmins(giving: GivingRoles): Promise<RefusedRole[]> {
+  const { tenantId, db, change, auth } = giving;
+  const brought = new Set(change.roles.admins);
+  if (brought.size === 0) return [];
+  const system: Actor = { userId: null, staffId: null, requestId: giving.actor.requestId };
+  const refused: RefusedRole[] = [];
+  const { managers, faulty } = await withDelegation(tenantId, async (delegation) => ({
+    managers: await managersOf(db, delegation),
+    faulty: systemAdminRoles(await publishedStackOf(tenantId)).refused,
+  }));
+  for (const userId of managers) {
+    await giving.before();
+    if (!(await isMember(tenantId, userId, auth))) continue;
+    for (const { roleId, code } of faulty) {
+      if (brought.has(roleId)) refused.push({ userId, roleId, code });
+    }
+    await addRoles(giving, 'admins', system, userId, {
+      wanted: ({ published }) => systemAdminRoles(published).give.filter((id) => brought.has(id)),
+      decide: async ({ delegation }, { before }) => {
+        const manages = before.some((id) => delegation.managers.includes(id));
+        if (!manages || !(await isMember(tenantId, userId, auth))) throw new NothingToGive();
+        return [];
+      },
+    });
+  }
+  return refused;
+}
+
+/** Why no set may be given in this person's name now; null: it may. Asked under the lock. */
+async function actingFault(
+  { tenantId, change, auth }: GivingRoles,
+  { published }: Judge,
+  { roleIdsOf }: RoleChange,
+): Promise<{ held: string[] | null } | 'forbidden'> {
+  const { by } = change.asked;
+  // Staff without a user are judged by their own right, which the staff API asked.
+  if (!('user' in by)) return { held: null };
+  const held = await roleIdsOf(by.user);
+  const grants = grantsIn(published.effective, held);
+  if (!grants.customize || !grants.manageMembers) return 'forbidden';
+  return (await isMember(tenantId, by.user, auth)) ? { held } : 'forbidden';
+}
+
+/** One set somebody asked for: all of it is given, or nothing and each reason by the role's name. */
+async function giveSet(giving: GivingRoles, { userId, roleIds }: RoleSet): Promise<RefusedRole[]> {
+  const { tenantId, db, change, state, auth, actor } = giving;
+  const whole = (code: string): RefusedRole[] =>
+    roleIds.map((roleId) => ({ userId, roleId, code }));
+  if (isSettled(change, 'asked', userId)) return [];
+  // A signup has no person in whose name a role could be judged.
+  if ('system' in change.asked.by) return whole('exceeds_own_rights');
+  if (!(await isMember(tenantId, userId, auth))) return whole('not_member');
+  if ((await decidedByDirectory({ db, features: state.features }, 'role', [userId])).length > 0) {
+    return whole('directory_managed');
+  }
+  try {
+    await addRoles(giving, 'asked', actor, userId, {
+      max: rolesPerUserLimit(state.limits),
+      wanted: ({ published, delegation }) => {
+        const live = new Set(
+          published.effective.objects.flatMap((o) =>
+            o.kind === 'role' && isMemberRole(o.body) ? [o.id] : [],
+          ),
+        );
+        const issues = roleIds
+          .filter((id) => !live.has(id))
+          .map((id) => ({
+            path: `roleIds.${id}`,
+            code: delegation.portalRoles.has(id) ? 'portal_role' : 'unknown_role',
+          }));
+        if (issues.length > 0) throw new ValidationError(issues);
+        return roleIds;
+      },
+      decide: async (judge, roles, after) => {
+        if (!(await isMember(tenantId, userId, auth))) {
+          return [{ path: 'roleIds', code: 'not_member' }];
+        }
+        const acting = await actingFault(giving, judge, roles);
+        if (acting === 'forbidden') return [{ path: 'roleIds', code: 'forbidden' }];
+        if (acting.held === null) return [];
+        return judge.delegation.uncovered(acting.held, { before: roles.before, after });
+      },
+    });
+    return [];
+  } catch (error) {
+    if (!(error instanceof ValidationError)) throw error;
+    return error.issues.flatMap(({ path, code }) => {
+      const roleId = path.startsWith('roleIds.') ? path.slice('roleIds.'.length) : null;
+      return roleId === null ? whole(code) : [{ userId, roleId, code }];
+    });
+  }
+}
+
+/**
+ * The roles of a command whose version is live, person by person, and then its end (`done`). It can stop
+ * anywhere and be run again: who got their roles stands in the row. Throws `LayersGone` when the layers
+ * were taken back meanwhile, which is asked under the lock for every person and once more at the end.
+ */
+export async function giveRoles(giving: GivingRoles): Promise<void> {
+  const { tenantId, db, change, actor } = giving;
+  const refused = await giveToAdmins(giving);
+  for (const set of change.asked.roles) {
+    await giving.before();
+    refused.push(...(await giveSet(giving, set)));
+  }
+  await withDelegation(tenantId, async (_delegation, stillPublished) => {
+    const { pins } = await publishedStackOf(tenantId);
+    await markDone(db, actor, change, refused, async (tx) => {
+      await lockRoleAssignments(tx);
+      await stillPublished({ tx });
+      if (!stillPinned(change.asked, pins)) throw new LayersGone();
+    });
+  }).catch(unlessTaken);
+}

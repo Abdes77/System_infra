@@ -54,6 +54,7 @@
     "@erp/egress": "workspace:*",
     "@erp/einvoice": "workspace:*",
     "@erp/formula": "workspace:*",
+    "@erp/industry-packs": "workspace:*",
     "@erp/intake": "workspace:*",
     "@erp/intake-docs": "workspace:*",
     "@erp/intake-files": "workspace:*",

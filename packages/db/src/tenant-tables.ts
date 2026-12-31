@@ -250,6 +250,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSI1: what each version of an automation did, evidence that the totals of the platform are
   // computed from: a rewind would make a version look better or worse than it was.
   automation_units: { restore: 'keep' },
+  // TIP8: which commands changed the layers and what they did; a command that was carried out must
+  // not run again after a restore.
+  industry_changes: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // TIMPS1: a customer's move into the workspace. Projects, runs and uploaded files go back

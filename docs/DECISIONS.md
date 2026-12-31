@@ -16164,6 +16164,21 @@ A person from whom a field is hidden could publish a default, a rule or a role c
 - TIP8S08b: `pinsAfter` leaves the number of pins and a missing base to `pinIssues`, which the stores ask; a pack named by two `activate` takes the later place.
 - TIP8S08b: the eight staff texts under `wave.issue` say "template" and "workspace" where the brief says "layer" and "customer": the group already says "The workspace does not use this template" of a pin that is missing, and "layer" stands nowhere in the catalog.
 - TIP8S08b: an object that only goes from one layer to another in one plan, unchanged, is not in the list (10.2 compares whole objects), but a patch over it gets the `base` of its new layer; a choice on it is refused (`choices`, `invalid_shape`), since no item shows it. (Review.)
+- TIP8S09: the two walls the roles for admins pass by default: the limit of roles per user (`roles.perUser`) does not stop them, and a person whose roles the directory decides gets them too and keeps them at the next directory run (TIP8S10 does the second half).
+- TIP8S09: `alongside` is a fourth parameter of `commitVersion` (`CommitVersionOptions`), as `setUserRoles` has it, and no member of `CommitVersionInput`, which is what is stored. It runs after the version is written, in its transaction and under the lock of the state row.
+- TIP8S09: what a command says is compared with `by` in it: another person cannot take up a colleague's command under its id. Sets for one person are put together and sorted first; the order of the pins and of the people counts.
+- TIP8S09: the staff form of `by` is taken only in a process with the database role `admin`, since `installLayers` has no staff context to ask; the rights themselves are asked by the door of TIP8S09b.
+- TIP8S09: a signup gives the roles for admins and none of `roles`: there is no person in whose name a set could be judged, and a doubt is a refusal (`exceeds_own_rights`).
+- TIP8S09: a person who loses `customize`, `manageMembers` or the membership between the version and the roles: the version stays, the roles for admins are given, each asked set is refused with `forbidden`, and the row becomes `done`. Lost before the version is written, the command is `undone` with `forbidden`.
+- TIP8S09: a set that is refused gives nothing, and `refused` names the roles that are the reason, not the others of the set; a reason that is about the person (`not_member`, `directory_managed`, `out_of_range`, `forbidden`) names all of them.
+- TIP8S09: the column `roles` of a change holds what a command taken up again needs: the roles for admins its version brought, and for whom each step is settled. So a role that is taken off by hand after it was given is not given again by the same command.
+- TIP8S09: the answer of an `undone` command holds its issues, so that the same command is refused with the same words later, also when it would pass by then: whoever wants to try again sends a new `commandId`. `stale_base` is no such end.
+- TIP8S09: `kind` is `apply` when a company without an active pack gets one, `change` when another one becomes active, else `add_modules`; `pack_before` and `pack_after` are template ids, `modules_added` are module keys.
+- TIP8S09: `tenant.portal_links.role_id`, which the brief does not name, is counted under the place `portal` while the link opens (not revoked, not past its end): the reader of the link acts with that role. The table of portal users is `tenant.portal_users`.
+- TIP8S09: paused webhooks, disabled portal users, draft connections and disabled workflows count as holders: each goes on with its role when somebody switches it on, and nobody is asked about the role then.
+- TIP8S09: `asked` is replaced in the export of a company as `by_staff` is: it repeats the id of the staff member.
+- TIP8S09: whether the directory decides a person's roles is asked before their set is written and not under the lock: a switch in between is corrected by the next directory run, as for a set given on the members page.
+- TIP8S09: `expectedVersion` is a number: `installLayers` works on a company that has a configuration, and a signup provisions first (TIP5).
 
 ## TIMPS1S12 (25 December 2026)
 
