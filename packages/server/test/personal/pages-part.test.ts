@@ -10,11 +10,9 @@ import {
   OUTBOX_SOURCE,
   ownColumns,
   personalUser,
-  type SqlRunner,
   type TenantReadTx,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { pollUntil, withConn } from '@erp/db/testing';
 import { NotFoundError } from '@erp/records';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { forgetPersonal, forgetPersonalIn } from '../../src/personal/forget.ts';
@@ -26,6 +24,7 @@ import { usePersonalSwitch } from '../../src/testing.ts';
 import { rowsOf } from '../notifications/support.ts';
 import { removeSupportStaff } from '../support/staff-member.ts';
 import { countStatements } from '../support/statements.ts';
+import { elsewhere, whileHeld } from './held.ts';
 import { createPersonalWorld, mark, type PersonalWorld } from './support.ts';
 import {
   auditOf,
@@ -123,62 +122,6 @@ const changesOf = (t: At) =>
       where o.tenant_id = $1::uuid and o.topic = 'personal.changed'`,
     [t.tenantId],
   );
-
-/** One statement of the tenant on a connection of its own: its rows, or the SQLSTATE. */
-const elsewhere = (t: At, text: string, params: readonly unknown[]) =>
-  withConn('client', 'tenant', async (c) => {
-    await c.query('begin');
-    await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
-    try {
-      return await c.query(text, params);
-    } catch (error) {
-      return String((error as { code?: unknown }).code);
-    } finally {
-      await c.query('rollback');
-    }
-  });
-
-/**
- * Runs `hold` in an open transaction, starts `run`, waits until that waits for the transaction,
- * asks `look`, and lets the transaction end as committed. Answers what `run` came to.
- */
-async function whileHeld<T>(
-  t: At,
-  hold: (c: SqlRunner) => Promise<unknown>,
-  run: () => Promise<T>,
-  look: () => Promise<void> = async () => {},
-): Promise<PromiseSettledResult<T>> {
-  let running: Promise<PromiseSettledResult<T>> | undefined;
-  let ended = false;
-  await withConn('client', 'tenant', async (c) => {
-    await c.query('begin');
-    try {
-      await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
-      await hold(c);
-      const [me] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
-      running = Promise.allSettled([run()]).then(([result]) => {
-        ended = true;
-        return result as PromiseSettledResult<T>;
-      });
-      // From a connection without a transaction: inside one `pg_stat_activity` stays as it was.
-      await withConn('client', 'tenant', (other) =>
-        pollUntil(async () => {
-          if (ended) return true;
-          const waiting = await other.query(
-            'select 1 from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))',
-            [me?.pid],
-          );
-          return waiting.length > 0;
-        }),
-      );
-      expect(ended, 'it waits for the transaction').toBe(false);
-      await look();
-    } finally {
-      await c.query('commit');
-    }
-  });
-  return running as Promise<PromiseSettledResult<T>>;
-}
 
 describe('the start of the app', () => {
   it('pages part: load answers id, title and position in the order of the menu, by one statement that never names the screen', async () => {

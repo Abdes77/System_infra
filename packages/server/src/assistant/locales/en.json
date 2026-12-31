@@ -379,6 +379,14 @@
           "get": "Show the state of the Stripe account",
           "disconnect": "Disconnect the Stripe account"
         }
+      },
+      "personal": {
+        "pages": {
+          "list": "List your own pages",
+          "create": "Keep a page of your own",
+          "update": "Change a page of your own",
+          "remove": "Delete a page of your own"
+        }
       }
     },
     "card": {
@@ -652,7 +660,8 @@
       "screen": "Screen",
       "to": "Shared by",
       "emails": "Email addresses",
-      "createdAt": "Created"
+      "createdAt": "Created",
+      "ownPage": "Your own page"
     },
     "statement": {
       "create": "To be created: {{what}}.",
