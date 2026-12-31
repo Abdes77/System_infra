@@ -881,8 +881,8 @@ function missedOnTime(entry, bad) {
  * docs/acceptance/suites.json, read on 25 December 2026 and again on the tree joined with main
  * 5656e4d24a). No limit goes under 1.5 times that run. `kpi:billing` gives nothing: 255.8 s on 25
  * December, by docs/KPI_LOG.md. Read once more on 31 December 2026, by commit of docs/acceptance/suites.json
- * unless another file is named: `blocks:chat` 7c25e00431, `hosting` 4bedd1a0ed, `portal:containment`
- * 92faadfc42, `regions-signup` 3f7cd69b68; `api-keys:safety` and `billing-stage:matrix`
+ * unless another file is named: `blocks:chat` 7c25e00431, `hosting` and `regions-messages` 4bedd1a0ed,
+ * `frozen:reviewed` cf153c7fb1, `portal:containment` 92faadfc42, `regions-signup` 3f7cd69b68; `api-keys:safety` and `billing-stage:matrix`
  * autobuild/reports/TS6BS15.attempt1.md; `test:replica` and `rehearse:standby` the keeper's table;
  * `access-delegation` ("Bundle 6, acceptance time budget") and `logs:slow` (T11AS10) docs/DECISIONS.md.
  */
@@ -890,8 +890,8 @@ const SLOWEST = {
   'blocks:chat': 16.8,
   hosting: 33.6,
   'egress:attacks': 16.6,
-  'regions-messages': 2.9,
-  'frozen:reviewed': 3.3,
+  'regions-messages': 3.6,
+  'frozen:reviewed': 5.5,
   'api-keys:safety': 29.5,
   'portal:containment': 19.2,
   'billing-stage:matrix': 55.3,
@@ -991,7 +991,8 @@ const GREW = ['registry', 'regions-guard'];
 /**
  * What the track changed in the list of suites, whichever step did it, that the brief of TS6BS15 does
  * not allow: against the list of the main this branch holds, its merge base with origin/main. Main's
- * own changes come in with a merge and count for nobody. Allowed is only: the entries of `want`, at
+ * own changes come in with a merge and count for nobody. With two such bases git would pick one unsaid,
+ * so that is refused; once main holds this branch there is nothing left to compare. Allowed is only: the entries of `want`, at
  * the end, word for word; a limit of `SLOWEST`
  * lowered, not under `leastLimit`; a limit of `GREW` raised to 1.5 times the reading in the report's
  * line `<id>: limit raised | from <n> s to <m> s | measured <s> s`, rounded up. Everything else, the
@@ -999,8 +1000,10 @@ const GREW = ['registry', 'regions-guard'];
  */
 function changedList(want, now, entries) {
   fullHistory();
-  const held = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: root, encoding: 'utf8' });
-  const began = held.status === 0 ? fileAt(held.stdout.trim(), LIST) : null;
+  const held = spawnSync('git', ['merge-base', '--all', 'HEAD', 'origin/main'], { cwd: root, encoding: 'utf8' });
+  const bases = held.status === 0 ? linesOf(held.stdout) : [];
+  if (bases.length > 1) return [`${LIST}: this branch and main have ${bases.length} merge bases, so no one list is the start; merge main once more`];
+  const began = bases.length === 1 ? fileAt(bases[0], LIST) : null;
   if (began === null) return [`${LIST} could not be read at the main this branch holds`];
   const bad = [];
   const wrong = (why) => bad.push(`${LIST} is not the one of the main this branch holds: ${why}`);

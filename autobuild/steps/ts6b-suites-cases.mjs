@@ -50,7 +50,7 @@ const ids=['registry','regions-guard','regions-signup','kpi:k1','kpi:k2','kpi:k4
 // The room of these lists: what is free under the cap, and what the limits of LOW still give.
 const fmt=(n)=>n.toLocaleString('en-US');
 const sum=(l,all)=>l.suites.filter(x=>all||!x.extras).reduce((n,x)=>n+x.timeout,0);
-const LOW={'blocks:chat':26,hosting:51,'egress:attacks':25,'regions-messages':5,'frozen:reviewed':5,'api-keys:safety':45,'portal:containment':29,'billing-stage:matrix':83,'sso:library-facts':26,webhooks:116,
+const LOW={'blocks:chat':26,hosting:51,'egress:attacks':25,'regions-messages':6,'frozen:reviewed':9,'api-keys:safety':45,'portal:containment':29,'billing-stage:matrix':83,'sso:library-facts':26,webhooks:116,
 'access-delegation':73,'logs:slow':42,'test:replica':95,'rehearse:standby':116,'regions-signup':41};
 const core0=sum(list0,false),all0=sum(list0,true),free=12600-core0;
 const gives=list0.suites.reduce((n,x)=>n+(LOW[x.id]?Math.max(0,x.timeout-LOW[x.id]):0),0);
@@ -162,6 +162,10 @@ run('main raised a floor after the merge',null,{report:both,after:()=>mainIs(nex
 const merged=()=>{const kept=[A,P].map(f=>[f,r(f)]);mainIs(next);g('checkout','-q','-f','--detach',next);copyFileSync(join(repo,'autobuild/steps/ts6b-checks.mjs'),join(R,'autobuild/steps/ts6b-checks.mjs'));for(const [f,was] of kept)w(f,was)};
 run('main raised a floor, merged, and the list keeps the old one',[NOT,'the suite test:e2e changed in more than its limit'],{report:both,after:()=>{merged();w(L,JSON.stringify(list0))}});
 run('main raised a floor, merged and taken',null,{report:both,after:()=>{merged();w(L,JSON.stringify(raisedFloor))}});mainIs(held);back()}
+// Branch and main each merged the other's commit of before: two bases.
+{const tree=gitR('rev-parse',`${held}^{tree}`),a=gitR('commit-tree',tree,'-p',held,'-m','a'),b=gitR('commit-tree',tree,'-p',held,'-m','b');
+const ours=gitR('commit-tree',tree,'-p',a,'-p',b,'-m','main into the branch'),theirs=gitR('commit-tree',tree,'-p',b,'-p',a,'-m','the branch into main');
+run('two merge bases',['have 2 merge bases'],{report:both,after:()=>{const kept=[L,A,P].map(f=>[f,r(f)]);mainIs(theirs);g('checkout','-q','-f','--detach',ours);copyFileSync(join(repo,'autobuild/steps/ts6b-checks.mjs'),join(R,'autobuild/steps/ts6b-checks.mjs'));for(const [f,was] of kept)w(f,was)}});mainIs(held);back()}
 run('no main to compare with',['could not be read at the main this branch holds'],{report:both,after:()=>gitR('update-ref','-d','refs/remotes/origin/main')});mainIs(held);back();
 run('the readings, the list and the report committed after the runs',null,{report:both,after:save});back();
 for(const f of ['packages/db/src/create.ts','tools/accept/run.mjs','e2e/signup.spec.ts','package.json','docs/contracts/tenancy.md']){run(`${f} changed after the runs`,['before the code last changed','kpi:k3 was not run in this step'],{report:both,after:()=>{w(R+f,'x');save()}});back()}
