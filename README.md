@@ -1343,6 +1343,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - TAS12: chain c, since 2026-12-29T21:19Z
 - TBLK2: chain f, since 2026-12-31T13:16Z
 - TBLK3: chain e, since 2026-12-31T21:12Z
+- TBLK4: chain e, since 2026-12-31T21:12Z
 - TIMPC: chain f, since 2026-12-31T13:12Z
 - TIMPS: chain d, since 2026-12-29T21:31Z
 - TIMPS2: chain f, since 2026-12-31T13:12Z
