@@ -11,7 +11,9 @@ import {
   button,
   buttonsIn,
   click,
+  endCase,
   i18n,
+  loadStaff,
   refusal,
   renderStaff,
   settle,
@@ -24,8 +26,11 @@ vi.mock('@orpc/client', async () => (await import('./care-support')).orpcMock);
 
 let page: Awaited<ReturnType<typeof renderStaff>> | null = null;
 
+// Loading the console takes seconds on a cold start; they are not the first case's.
+await loadStaff('/upgrades/waves/r1');
+
 afterEach(async () => {
-  await page?.unmount();
+  await endCase();
   page = null;
   vi.useRealTimers();
   Reflect.deleteProperty(document, 'visibilityState');

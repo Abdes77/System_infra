@@ -396,6 +396,8 @@ describe('any value at all', () => {
           at[last] = Object.create(typeof value === 'object' ? value : null);
         } else {
           const key = typeof value === 'string' ? value : JSON.stringify(typeof value);
+          // The language refuses a text as the length of a list, so no caller can hand one over.
+          fc.pre(!(Array.isArray(at) && key === 'length'));
           Object.defineProperty(at, key, { value, enumerable: true, configurable: true });
         }
         holds(input);

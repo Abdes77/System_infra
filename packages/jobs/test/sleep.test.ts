@@ -285,6 +285,7 @@ beforeAll(async () => {
   await at.register(Y, { kind: 'dedicated', through: toY });
   inY = await testing.createTestTenant({ planKey: 'sleeptest', database: Y });
   await futureHold();
+  await touch.touchesEnded();
 }, 60_000);
 
 /** The jobs and schedules of this file; one case takes the product's instead. */
@@ -327,6 +328,7 @@ afterEach(async () => {
   await Promise.all(workers.splice(0).map((w) => w.stop()));
   Object.assign(seen, { queueOf: null, beforeAsk: null, afterAsk: null, withNote: null });
   seen.refuseClears = 0;
+  await touch.touchesEnded();
   touch.resetTouches();
   await at.inY('delete from jobs.due; delete from jobs.schedules; delete from pgboss.job');
   await onPlatform(`delete from platform.job_cursors where name like 'jobs.s%'`);
@@ -383,12 +385,12 @@ describe('a real queue behind a server that counts', () => {
 
   it('kdb9-due: a pointer due in 20 minutes and a schedule that wakes open it at that time, and the job runs', async () => {
     await write(['later'], { runAt: new Date(Date.now() + 20 * MINUTE) });
-    // Its touch lands before the first look: one that lands later starts the ten minutes again.
-    await touch.touchesEnded();
     await at.inY(
       `insert into jobs.schedules (name, job, every_seconds, next_run_at)
        values ('sleeptest.wakes', 'sleeptest.run', 2700, now() + interval '45 minutes')`,
     );
+    // The write's touch, which nobody waits for, must not come between the first look and the ten minutes.
+    await touch.touchesEnded();
     await start({ scheduleNames: ['sleeptest.wakes'] });
     await until('y is open', () => opened() === 1);
     await pass(10 * MINUTE);
@@ -539,7 +541,7 @@ describe('a real queue behind a server that counts', () => {
 
   it('sleep-list-fails: while the platform refuses the list it still wakes at the due time, and does not fall asleep', async () => {
     await write(['due'], { runAt: new Date(Date.now() + 30 * MINUTE) });
-    // Its touch lands before the first look: one that lands later starts the ten minutes again.
+    // Its touch, which nobody waits for, must not come between the first look and the ten minutes.
     await touch.touchesEnded();
     await start({ refreshMs: 30 });
     await until('y is open', () => opened() === 1);
