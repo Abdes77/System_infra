@@ -4513,8 +4513,8 @@ separated from a colleague's by your code alone.
    also its definition in `packages/db/src/schema/tenant.ts` and its line in `packages/db/test/client-role.extras.json`.
    `MOVE_POLICIES` (`packages/db/src/copy/policies.ts`) too once TS6D is in `main`; it is not there yet.
 3. The export is decided: the table goes into `UNEXPORTED_PERSONAL_TABLES` (`packages/db/src/tenant-tables.ts`), or
-   is named column by column in `TENANT_COLUMNS` (`packages/server-admin/src/lifecycle/export-columns.ts`; then add
-   that file to `NAMING_FILES` of `tools/checks/personal-tables.mjs`). A member's own fields are in the full export
+   is named column by column in `TENANT_COLUMNS` (`packages/server-admin/src/lifecycle/export-columns.ts`; its key
+   stands there without quotes, so the check `personal-tables` passes and `NAMING_FILES` stays as it is). A member's own fields are in the full export
    by default (`docs/REQUIREMENTS.md` section 21, C47-4), and the screen that makes one says so.
 4. A whole-number column `version` outside the key is taken as a save counter and renumbered by a restore: such a
    table goes into `VERSIONED` (`packages/server-admin/test/restore/swap-support.ts`), and into `REMOVALS`

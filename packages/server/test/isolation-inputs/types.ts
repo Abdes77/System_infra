@@ -335,6 +335,13 @@ export interface TenantIds {
   webhookPausedEndpointId: string;
   /** An open offer of the tenant to the shelf of learned import profiles; its text is the sentinel. */
   intakeOfferId: string;
+  /**
+   * An own field of the owner on `sharedTypeId` (`tenant.personal_fields`, TUP2S02), its label
+   * holding the sentinel; the owner's own value of `recordId` in it holds the sentinel too.
+   */
+  personalFieldId: string;
+  /** A second own field of the owner on `sharedTypeId`, without a value, which a call may remove. */
+  sparePersonalFieldId: string;
 }
 export type IdKind = keyof TenantIds;
 

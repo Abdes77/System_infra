@@ -1,0 +1,27 @@
+STATUS: DONE
+
+# TUP2S02: The two tables with every list they enter
+
+Verify: shared run of TUP2S02, not run yet
+
+## Done when
+
+1. `pnpm db:migrate` twice: first run `migrate: ok, 294 file(s) applied`, second `migrate: ok, 0 file(s) applied`, exit 0. `node tools/checks/personal-tables.mjs`: `personal-tables ok: 9001 files`.
+2. `pnpm test packages/db/test/personal-fields-table.test.ts packages/db/test/personal-values-table.test.ts packages/db/test/tenant-tables.test.ts packages/server/test/personal/world.test.ts packages/server/test/export/export-secrets.test.ts`: `Test Files 5 passed (5)`, `Tests 50 passed (50)`. Titles `personal_fields 1:` to `13:`, `personal_values 1:` to `11:`.
+3. `pnpm test packages/server-admin/test/export-delete packages/server-admin/test/lifecycle/export.test.ts packages/server-admin/test/restore/swap.test.ts packages/server-admin/test/restore/other-tenants.test.ts`: `Test Files 9 passed (9)`, `Tests 102 passed (102)`. Titles `full export 1:` to `7:`. No case that was there changed; the set-up of `personal-layer.test.ts` has a second member and that of `swap.test.ts` rows of the two tables.
+4. `pnpm test:contract packages/db/test/contract packages/server/test/isolation/tables.test.ts packages/server/test/isolation/whole.test.ts`: `Test Files 9 passed (9)`, `Tests 2230 passed (2230)`.
+5. `node tools/verify.mjs --only typecheck`: `verify: pnpm typecheck ok in 121.0 s`. `--only lint`: `verify: pnpm lint ok in 24.1 s`. `--only check`: `verify: pnpm check ok in 147.9 s`, `personal-tables` among the checks.
+
+Beyond the list, because every isolation case uses the changed world: `pnpm test packages/server/test/personal packages/server/test/isolation packages/server/test/isolation-jobs packages/db/test/schema packages/db/test/client-role.test.ts packages/db/test/personal-users-table.test.ts packages/server-admin/test/restore/dry-run.test.ts packages/server-admin/test/restore/record-version.test.ts tools/checks/test/personal-tables.test.ts`: `Test Files 109 passed (109)`, `Tests 5177 passed (5177)`.
+
+Faults planted one at a time and put back: without the `change_log` line `full export 4` and `6` are red; without `lost_since` in `TENANT_COLUMNS` `full export 2`, `5` and two cases of `export-secrets.test.ts` are red; with `personal_values` in `UNEXPORTED_PERSONAL_TABLES` `full export 2` to `5`, `personal_values 11` and one case of `export-secrets.test.ts` are red. A missing `protect` and the restore kind `keep` were not planted; `personal_values 7` and `11` and the count in `tenant-tables.test.ts` are written for them.
+
+Rule 14: no registry search, the step is tables, lists and tests of the platform. Reused: `tenant_fn.protect`, `ownRows` and `personalUser`, the catalog-driven export, restore and `purge_tenant` (no line of them had to change for the tables), `insertSql` and `inTenant` of the contract tests, the row factories, `archive.ts`.
+Export: both tables are named in `TENANT_COLUMNS` with every column, `user_id` included; neither is in `UNEXPORTED_PERSONAL_TABLES`, `personal_users` still is. `EXPORT_RULE` stays 1: on `main` ac70546eec the grep of the brief finds no writer that names a user; the one writer of the subject `personal` is the change of a setting (`packages/server/src/settings-module/store.ts`, through a map the grep does not see), without a user, and it stays in the archive. `main` has no cut of `change_log`. For the chain session: TUP1 needs both lines too, `ABOUT_PERSONAL.feed` and the entry `change_log` of `ROWS_KEPT_OUT`; its two pushed branches have no such cut, and also no writer of such rows yet that a grep for the subject finds. TUP3's branches have the same two lines, letter for letter. The check `personal-tables` accepts the keys without quotes, so `NAMING_FILES` is unchanged; the sentence in `docs/HOWTO.md` that asked for it was wrong and is corrected.
+Restore: both `restore`. `swap.test.ts`, "brings an own field and its value of the point back, and takes away those made since (TUP2S02)": a field deleted and a value changed since are back as they were, a field and a value made since are gone. "KR2: replaces A's restore tables by the snapshot's in one swap" compares both tables whole.
+Reached by: deletion of a workspace: `export-delete.test.ts`, "deletes A completely and changes nothing of B", with "A holds an own field and an own value of a member before it is deleted (TUP2S02)" right before it; restore: the case named under `Restore:`; catalog: `tenant-tables.test.ts`, "every table of schema tenant in database main has an entry, every entry a table" and "has 68 restore, ...".
+
+Join with track TUP3: its branch sets `has_pages: true` in the world and `has_fields` in the case "personal world: the owner of tenant %s has a layer ..."; this step does it the other way round (`has_fields` in the world, `has_pages` in the case). Whoever lands second has both marks in the world and lets the statement change a label of one of the tables instead.
+
+Deviations: the world has two own fields of its owner, since the brief asks for `sparePersonalFieldId` beside `personalFieldId`; only the first has a value. A helper file outside "Owns", `packages/db/test/personal-table-support.ts`, holds what the two table tests share. `docs/ARCHITECTURE.md` also has a short paragraph "Own fields in the archive", because the text there left this open. `MOVE_POLICIES` is still not in `main`, so there is no entry (a line in `docs/DECISIONS.md`).
+Skipped: none.

@@ -44,10 +44,13 @@
 // person who spoke alone, so neither staff nor whoever gets the archive hears or reads of them. Left
 // out are the table `voice_recordings`, the sound of every file of kind `voice_recording` and the
 // rows about one: its `file_objects` row, its audit rows and its events (`ROWS_KEPT_OUT`).
-// Nor does it tell what a member changed of the app for themselves (part 47, TUP5S09): the file goes
-// to the customer, whose admin does not get these rows in the log either. Left out are the audit
-// rows of `hiddenFromTenant` and the events `personal.*`; the table that says who has such a layer
-// is out whole (`UNEXPORTED_PERSONAL_TABLES`).
+// Of what a member made of the app for themselves (part 47) it holds the own fields and what people
+// wrote in them (`personal_fields`, `personal_values`, TUP2S02: the owner's default, C47-4), with the
+// `user_id` that the member rows of the archive put a name to. It does not hold the traces of it, as
+// the customer's admin does not get them in the log either (TUP5S09): the audit rows of
+// `hiddenFromTenant`, the events `personal.*` and the rows of the change feed that say to one user
+// that their layer changed (`ROWS_KEPT_OUT`); the table that says who has such a layer is out whole
+// (`UNEXPORTED_PERSONAL_TABLES`).
 //
 // A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
 // tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
@@ -259,13 +262,16 @@ const ABOUT_RECORDING = {
   event: `topic like 'voice.recording%'`,
 };
 /**
- * The rows about what a member made of the app for themselves, in the tables that hold other rows
- * too, on the row `t` of a page: the audit rows a tenant's own readers do not get
- * (`hiddenFromTenant`, the one predicate of the log), and the events of the personal layer.
+ * The rows that tell of a change a member made of the app for themselves, in the tables that hold
+ * other rows too, on the row `t` of a page: the audit rows a tenant's own readers do not get
+ * (`hiddenFromTenant`, the one predicate of the log), the events of the personal layer, and the
+ * rows of the change feed for that one user. A feed row `personal` without a user is a setting of
+ * the workspace and stays in.
  */
 const ABOUT_PERSONAL = {
   audit: hiddenFromTenant('t'),
   event: `t.topic like 'personal.%'`,
+  feed: `t.user_id is not null and coalesce(t.subject, '') = 'personal'`,
 };
 const ROWS_KEPT_OUT: ReadonlyMap<string, string> = new Map([
   ['file_objects', ABOUT_RECORDING.file],
@@ -273,6 +279,7 @@ const ROWS_KEPT_OUT: ReadonlyMap<string, string> = new Map([
   ['audit_log_v2', `${ABOUT_RECORDING.audit} or ${ABOUT_PERSONAL.audit}`],
   ['outbox', `${ABOUT_RECORDING.event} or ${ABOUT_PERSONAL.event}`],
   ['outbox_v2', `${ABOUT_RECORDING.event} or ${ABOUT_PERSONAL.event}`],
+  ['change_log', ABOUT_PERSONAL.feed],
 ]);
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;

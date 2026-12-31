@@ -554,6 +554,8 @@ a migration.
 | `offline_working_sets` | `type_id`, `filter jsonb` (an expression document, or null; the JSON value `false` marks a removed set, since `erp_client` has no delete), `max_rows int` (default 500, check 1 to 2000), `updated_at`, `updated_by` (primary key `tenant_id`, `type_id`); the record types a device may keep, written by `offline.workingSetSet` and `offline.workingSetRemove`; no delete for `erp_client`, staff read only, restore kind `keep`; migration `2100_offline.sql`, track T21B (`tenant.offline_working_sets`) |
 | `offline_devices` | `id`, `user_id`, `label text` (check 1 to 80 characters), `created_at`, `last_check_at`, `revoked_at`, `revoked_by`, `revoked_reason` (check null or `user`, `admin`, `settings`); a partial index on active devices per user; a revoked device keeps its row, nothing deletes it (no delete for `erp_client`, staff read only); written by `offline.enroll` and `offline.deviceRevoke`; restore kind `keep`; migration `2100_offline.sql`, track T21B (`tenant.offline_devices`) |
 | `personal_users` | `user_id`, `has_layout`, `has_fields`, `has_pages` (`bool`, default false), `gone_since`, `swept_at` (null); primary key `(tenant_id, user_id)`, index `(tenant_id, swept_at nulls first, user_id)` for the sweep; one row per user with a layer of their own over their role's app, a member without a row has none; the marks are written by `markPersonal` (`packages/db/src/personal.ts`) as the first write of every change of a part; restore kind `restore`; migration `4700_personal_users.sql`, track TUP5 (`tenant.personal_users`) |
+| `personal_fields` | `id`, `user_id`, `type_id`, `label text` (check 1 to 80 characters), `field_type text` (check: the twelve of `PERSONAL_FIELD_TYPES`), `options jsonb` (default `[]`; checks: an array, at most 32,768 bytes of text), `position int` (check 0 or more), `removed_at` (null while in use), `command_id`, `created_at`; primary key `(tenant_id, id)`, unique `(tenant_id, user_id, command_id)`, index `(tenant_id, user_id, type_id)`; a field one user added to a record type for themselves; in the full export with every column; restore kind `restore`; migration `4720_personal_fields.sql`, track TUP2 (`tenant.personal_fields`) |
+| `personal_values` | `type_id`, `record_id`, `user_id`, `data jsonb` (the id of an own field to its value; checks: an object, not empty, at most 65,536 bytes of text), `lost_since` (null while the user can reach the record), `updated_at`; primary key `(tenant_id, type_id, record_id, user_id)`, index `(tenant_id, user_id, type_id, record_id)`; what one user wrote in their own fields on one record; in the full export with every column; restore kind `restore`; migration `4721_personal_values.sql`, track TUP2 (`tenant.personal_values`) |
 
 `tenant_fn.purge_tenant(tenant_id)` deletes every row of one tenant; only `erp_admin` may run it.
 It is `SECURITY DEFINER`, sets the tenant for its own transaction (the forced policy binds the
@@ -16622,6 +16624,13 @@ cuts a restore's row and its event as the log does (`restoreCut`, `lifecycle/exp
 restore's row also leaves out `outbox.reopened` for the tenant. What a member's own fields add to the archive
 (`docs/REQUIREMENTS.md` section 21, C47-4) is TUP2's to build. A restore puts `personal_users` back with the tenant's
 other rows.
+
+**Own fields in the archive** (track TUP2, which settles what the lines above leave open): the archive holds
+`personal_fields` and `personal_values` with every column, `user_id` included, which its own member rows
+(`auth/members.jsonl`: `user_name`, `user_email`) put a name to; of somebody who left it holds the id alone. It holds
+no row of `change_log` with the subject `personal` and a user (`ABOUT_PERSONAL.feed`, `lifecycle/export.ts`); the row
+of a changed setting, which names no user, stays in. `purge_tenant` empties both tables, and a restore brings both
+back as they were at the point.
 
 ### The sweep and forgetting
 

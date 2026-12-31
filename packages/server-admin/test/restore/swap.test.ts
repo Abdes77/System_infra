@@ -188,6 +188,8 @@ const A = {
   w: newId(),
   z: newId(),
   hook: { id: '', jobId: '' },
+  /** TUP2S02: an own field with a value of the restore point, and one made since. */
+  own: { user: newId(), type: newId(), record: newId(), field: newId(), since: newId() },
   /** The loader's answer once warm at version 2. */
   warm: { version: 0, ids: [] as string[] },
 };
@@ -345,6 +347,26 @@ const setCounter = (
     [tenantId, field, A.type, value],
   );
 
+/** An own field of A's member, and what they wrote in it on `recordId`. */
+async function insertOwn(
+  qq: (t: string, p?: unknown[]) => Promise<unknown>,
+  tenantId: string,
+  field: string,
+  recordId: string,
+  words: string,
+): Promise<void> {
+  const mine = { user_id: A.own.user, type_id: A.own.type };
+  const more = {
+    personal_fields: { id: field, label: words },
+    personal_values: { record_id: recordId, data: { [field]: words } },
+  };
+  for (const table of ['personal_fields', 'personal_values'] as const) {
+    const base = tenantRows[table]?.(tenantId).row;
+    const { text, params } = insertSql(table, { ...base, ...mine, ...more[table] } as JsonObject);
+    await qq(text, params);
+  }
+}
+
 /** The object ids of a configuration document, sorted. */
 const idsOf = (doc: unknown): string[] =>
   ((doc as { objects: { id: string }[] }).objects ?? []).map((o) => o.id).sort();
@@ -499,6 +521,7 @@ beforeAll(async () => {
     await setCounter(qa, a.tenantId, A.c1, 5);
     await setCounter(qa, a.tenantId, A.c2, 9);
     await insertEvent(qa, a.tenantId, A.e1, MAIL_TOPIC, new Date(at.getTime() - 60_000));
+    await insertOwn(qa, a.tenantId, A.own.field, A.own.record, 'of the point');
   });
   // R: records enough for pages of one row; an import `running` at the point, with a chunk.
   await onTenant(r.tenantId, async (qr) => {
@@ -544,6 +567,15 @@ beforeAll(async () => {
     await setCounter(qa, a.tenantId, A.c2, 3);
     await setCounter(qa, a.tenantId, A.c3, 4);
     await insertEvent(qa, a.tenantId, A.staffEvent, STAFF_TOPIC, null);
+    // The member took their field away and wrote something else; another field came.
+    const mine = 'where tenant_id = $1::uuid and user_id = $2::uuid';
+    const own = [a.tenantId, A.own.user];
+    await qa(`delete from tenant.personal_fields ${mine}`, own);
+    await qa(
+      `update tenant.personal_values set data = '{"f":"since"}', lost_since = now() ${mine}`,
+      [...own],
+    );
+    await insertOwn(qa, a.tenantId, A.own.since, newId(), 'since');
   });
   await commitVersion(db, actorOf(a), {
     source: 'upgrade',
@@ -740,6 +772,27 @@ describe('A real run of A', () => {
     },
     RUN_CASE_MS,
   );
+
+  it('brings an own field and its value of the point back, and takes away those made since (TUP2S02)', async () => {
+    const [fields, values] = await onTenant(a.tenantId, async (qa) => {
+      const mine = 'where tenant_id = $1::uuid and user_id = $2::uuid';
+      const own = [a.tenantId, A.own.user];
+      return [
+        await qa(
+          `select id::text as id, label, removed_at from tenant.personal_fields ${mine}`,
+          own,
+        ),
+        await qa(
+          `select record_id::text as record, data, lost_since from tenant.personal_values ${mine}`,
+          own,
+        ),
+      ];
+    });
+    expect(fields).toEqual([{ id: A.own.field, label: 'of the point', removed_at: null }]);
+    expect(values).toEqual([
+      { record: A.own.record, data: { [A.own.field]: 'of the point' }, lost_since: null },
+    ]);
+  });
 
   it('merges a counter: the live greater value kept, the snapshot’s greater taken, a newer one kept', async () => {
     const rows = await onTenant(a.tenantId, (qa) =>

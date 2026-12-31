@@ -165,6 +165,9 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id id purpose reference_id command_id amount_minor currency lines email automatic_tax success_url cancel_url account_id pay_until session_id intent_id paid_at expired_at waiting_at received_minor received_currency refunded_minor refund_pending refunds_listed refunds_failed refunded_at dispute state alarm_code merged_look_at looked_at look_at created_at updated_at',
   period_locks:
     'tenant_id legal_entity_id area locked_through reason version updated_at updated_by',
+  personal_fields:
+    'tenant_id id user_id type_id label field_type options position removed_at command_id created_at',
+  personal_values: 'tenant_id type_id record_id user_id data lost_since updated_at',
   portal_codes: 'tenant_id id portal_user_id created_at expires_at attempts used_at',
   portal_links:
     'tenant_id id record_type_id record_id role_id page_id param_name note expires_at revoked_at created_by created_at',

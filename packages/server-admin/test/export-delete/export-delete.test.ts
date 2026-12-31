@@ -747,6 +747,11 @@ describe('tenant export and deletion', () => {
     });
   });
 
+  it('A holds an own field and an own value of a member before it is deleted (TUP2S02)', async () => {
+    const { personal_fields: fields, personal_values: values } = await tenantCounts(a.tenantId);
+    expect({ fields, values }).toEqual({ fields: 1, values: 1 });
+  });
+
   it('deletes A completely and changes nothing of B', async () => {
     const before = await tenantCounts(b.tenantId);
     const mailOfB = await mailRows(b.tenantId);

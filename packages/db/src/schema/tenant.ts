@@ -4514,3 +4514,61 @@ export const personalUsers = tenantSchema.table(
     index('personal_users_sweep_idx').on(t.tenantId, t.sweptAt.asc().nullsFirst(), t.userId),
   ],
 );
+
+/**
+ * The own fields of a user: fields one person added to a record type for themselves alone (track
+ * TUP2, part 47, migration 4720). `fieldType` is one of `PERSONAL_FIELD_TYPES` of `@erp/records`.
+ */
+export const personalFields = tenantSchema.table(
+  'personal_fields',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    label: text('label').notNull(),
+    fieldType: text('field_type').notNull(),
+    options: jsonb('options').notNull().default(sql`'[]'`),
+    position: integer('position').notNull(),
+    removedAt: at('removed_at'),
+    commandId: uuid('command_id').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    unique('personal_fields_command_key').on(t.tenantId, t.userId, t.commandId),
+    check('personal_fields_label_len', sql`char_length(${t.label}) between 1 and 80`),
+    check(
+      'personal_fields_field_type_check',
+      sql`${t.fieldType} in ('text', 'longText', 'number', 'money', 'date', 'dateTime', 'boolean', 'choice', 'multiChoice', 'email', 'phone', 'url')`,
+    ),
+    check('personal_fields_position_check', sql`${t.position} >= 0`),
+    check('personal_fields_options_array', sql`jsonb_typeof(${t.options}) = 'array'`),
+    check('personal_fields_options_size', sql`octet_length(${t.options}::text) <= 32768`),
+    index('personal_fields_type_idx').on(t.tenantId, t.userId, t.typeId),
+  ],
+);
+
+/**
+ * The values a user wrote in their own fields, one row per record and user (track TUP2, part 47,
+ * migration 4721): `data` maps the id of an own field to its value and is never empty.
+ */
+export const personalValues = tenantSchema.table(
+  'personal_values',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    data: jsonb('data').notNull(),
+    lostSince: at('lost_since'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.typeId, t.recordId, t.userId] }),
+    check('personal_values_data_object', sql`jsonb_typeof(${t.data}) = 'object'`),
+    check('personal_values_data_filled', sql`${t.data} <> '{}'::jsonb`),
+    check('personal_values_data_size', sql`octet_length(${t.data}::text) <= 65536`),
+    index('personal_values_user_idx').on(t.tenantId, t.userId, t.typeId, t.recordId),
+  ],
+);

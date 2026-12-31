@@ -1460,9 +1460,35 @@ async function buildTenant(
     { table: 'workflow_hooks', values: { id: wf.hookId, workflow_id: own.workflowId } },
     { table: 'workflow_schedules', values: { workflow_id: own.workflowId } },
   ]);
-  // The owner has a layer of their own (TUP5S02).
+  // The owner has a layer of their own (TUP5S02) with two own fields and what they wrote in the first
+  // on the world's record (TUP2S02); labels and value carry the sentinel.
+  const personalFieldId = newId();
+  const sparePersonalFieldId = newId();
+  const ownField = (id: string, name: string, position: number) => ({
+    table: 'personal_fields',
+    values: {
+      id,
+      user_id: ownerId,
+      type_id: shared.sharedTypeId,
+      label: `${sentinel} ${name}`,
+      field_type: 'text',
+      position,
+      command_id: newId(),
+    },
+  });
   await seedWorkflowRows(seeded.tenantId, [
-    { table: 'personal_users', values: { user_id: ownerId, has_layout: true } },
+    { table: 'personal_users', values: { user_id: ownerId, has_layout: true, has_fields: true } },
+    ownField(personalFieldId, 'own field', 0),
+    ownField(sparePersonalFieldId, 'spare own field', 1),
+    {
+      table: 'personal_values',
+      values: {
+        type_id: shared.sharedTypeId,
+        record_id: recordId,
+        user_id: ownerId,
+        data: { [personalFieldId]: `${sentinel} own value` },
+      },
+    },
   ]);
   // An API key of the owner (T09AS09) and one hour of its use; its name and the caller address
   // carry the sentinel, so an answer that holds them shows it.
@@ -1945,6 +1971,8 @@ async function buildTenant(
     portalLinkPageId: own.portalLinkPageId,
     portalLinkId,
     apiKeyId,
+    personalFieldId,
+    sparePersonalFieldId,
     ...webhooks,
   };
   const tenant: Tenant = {
@@ -2054,6 +2082,8 @@ async function buildTenant(
       ids.portalLinkId,
       portalLinkToken,
       ids.apiKeyId,
+      ids.personalFieldId,
+      ids.sparePersonalFieldId,
       ids.webhookEndpointId,
       ids.webhookDeliveryId,
       ids.webhookPausedEndpointId,

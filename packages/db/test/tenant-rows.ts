@@ -1390,4 +1390,26 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   }),
   // A user with a layer of their own (TUP5, migration 4700); every mark has its default.
   personal_users: (tenantId) => ({ row: { tenant_id: tenantId, user_id: newId() } }),
+  // An own field of a user, and what a user wrote in one (TUP2, migrations 4720 and 4721).
+  personal_fields: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      user_id: newId(),
+      type_id: newId(),
+      label: 'My note',
+      field_type: 'text',
+      position: 0,
+      command_id: newId(),
+    },
+  }),
+  personal_values: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      type_id: newId(),
+      record_id: newId(),
+      user_id: newId(),
+      data: { [newId()]: 'call back in May' },
+    },
+  }),
 };
