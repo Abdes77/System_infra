@@ -4,17 +4,7 @@
   "started_at": "2026-12-30T11:05:59Z",
   "runner": "01LiNex1X2JBuMA2J459E6pC",
   "lean": true,
-  "current": {
-    "id": "TIMPVWS05c",
-    "phase": "review",
-    "attempt": 2,
-    "base": "787bf7deadcd52dea0add33b4243eed9ff0cffec",
-    "issued": false,
-    "issued_at": "2026-12-30T21:02:56Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "e6345afe3643465508d792cf84ee0974eece1fb5"
-  },
+  "current": null,
   "steps": {
     "TIMPVWS01": {
       "status": "done",
@@ -49,8 +39,17 @@
       "review": "applied"
     },
     "TIMPVWS05c": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-31T22:00:57Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/SPEC.md",
+        "autobuild/plan.json"
+      ]
     },
     "TIMPVWS04": {
       "status": "todo",
@@ -112,14 +111,6 @@
   ],
   "watchdog": "trig_016wNaT1HEgcHukLsf8V2BE3",
   "runner_started_at": "2026-12-30T11:06:13Z",
-  "last_failure": {
-    "id": "TIMPVWS05c",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/timpvw-gate.mjs report TIMPVWS05c 'Rule 14:' 'Deviations:' 'Skipped:'\" exited with code 1 (twice in a row). Last output:\ntimpvw-gate report failed:\n  the report of TIMPVWS05c lacks \"Rule 14:\"",
-    "log": "autobuild/logs/TIMPVWS05c.build.1.log",
-    "at": "2026-12-30T21:02:35Z"
-  },
-  "reason": "rest until Tuesday 5 January 21:03 UTC; the chain session wakes this track",
-  "taken_over_at": "2026-12-31T21:40:20Z"
+  "taken_over_at": "2026-12-31T21:40:20Z",
+  "reason": "main and the plan"
 }

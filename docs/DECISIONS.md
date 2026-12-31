@@ -18689,6 +18689,7 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TIMPVWS05c: of the quote statuses of Jobber `awaiting_response` is `sent`, `approved` and `converted` are `accepted`, the others new options. The stages and tags of Pipedrive keep the equal words of the profile for files, so that names put in place of the ids join ours.
 - TIMPVWS05c: the profile of Pipedrive names `owner_id` and `priority` of activities, which a real account's list of fields has and the fake's has not; `title` and `message` of a Jobber quote are both `quote.notes`, one line after the other.
 - TIMPVWS05c: a README section of a connected profile says `none: no place` or `none: open` where none of the four words for exports fits, and its limits and rows are held by `tools/seed/crm-connected.test.ts`.
+- TIMPVWS05c (review): a whole list that goes into a text field is taken up to 500 characters, the most the record store takes; a longer one is left out as `too_long` and named in the row, since a value the store refuses would cost the whole contact.
 
 ## The public links end with a restore (T20D-F5, 30 December 2026)
 

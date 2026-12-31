@@ -307,6 +307,13 @@ describe('applied:', () => {
       phone: '+46315550101',
       owner: user('12'),
     });
+    expect(values('organizations', '101')).toMatchObject({
+      owner: user('11'),
+      ownerId: user('11'),
+      annual_revenue: usd(420_000_000),
+      employees: 14,
+      tags: { options: [{ newOption: 'Customer' }] },
+    });
     expect(values('activities', '301')).toMatchObject({
       due: '2026-03-20',
       done: false,
@@ -400,6 +407,65 @@ describe('applied:', () => {
     const maja = idOf('microsoft_contacts', 'contacts', 'displayName', 'Maja Granlo');
     expect(values('contacts', maja)).toMatchObject({ home_phone: '+46701740641' });
   });
+});
+
+// What no row of the fakes shows: the tables are the fakes' own, with cells or columns more.
+describe('beyond the fake:', () => {
+  /** The values and issues of one row of an object by the source's profile, the cells put into it. */
+  function appliedWith(key: Source, object: string, cells: Record<string, string>) {
+    const profile = connectedProfile(key);
+    const tables = read[key].tables.map((table) => {
+      if (table.name !== object) return table;
+      const columns = [...new Set([...table.columns, ...Object.keys(cells)])];
+      const rows = table.rows.map((row) => columns.map((c, at) => cells[c] ?? row[at] ?? null));
+      return { ...table, columns, rows };
+    });
+    const match = matchProfile(tables, [profile]);
+    if (!match) throw new Error(`${profile.id} knows no table`);
+    const { plan } = planFromProfile(
+      profile,
+      match,
+      tables.map((table) => ({ table, profiles: detectColumns(table) })),
+      crmTargets(),
+      { dictionary: loadDictionary(['en', 'sv']), hints: { ...OPTIONS, allowNewFields: true } },
+    );
+    const planned = plan.objects.find(({ source }) => source === object);
+    const table = tables.find(({ name }) => name === object);
+    const row = table?.rows[0];
+    if (!planned || !table || !row) throw new Error(`no row of ${object}`);
+    return applyPlan(planned, table.columns, row, OPTIONS);
+  }
+
+  it('pipedrive: who an activity is for, by id, and its priority', () => {
+    const cells = { owner_id: '12', priority: 'High' };
+    expect(appliedWith('pipedrive', 'activities', cells).values).toMatchObject({
+      assignee: user('12'),
+      ownerId: user('12'),
+      priority: option('high'),
+    });
+  });
+
+  // The record store refuses a longer text, and with it the row: the list goes, the contact stays.
+  it.each([
+    ['pipedrive', 'persons', 'emails_all', 'more_emails'],
+    ['pipedrive', 'persons', 'phones_all', 'more_phones'],
+    ['jobber', 'clients', 'emails_all', 'more_emails'],
+    ['jobber', 'clients', 'phones_all', 'more_phones'],
+    ['google_contacts', 'contacts', 'emailAddresses', 'more_emails'],
+    ['google_contacts', 'contacts', 'phoneNumbers', 'more_phones'],
+    ['microsoft_contacts', 'contacts', 'emailAddresses', 'more_emails'],
+    ['microsoft_contacts', 'contacts', 'imAddresses', 'chat'],
+  ] as const)(
+    '%s: %s with %s over 500 characters come in without it',
+    (key, object, column, to) => {
+      const fits = 'x'.repeat(500);
+      expect(appliedWith(key, object, { [column]: fits }).values[to]).toBe(fits);
+      const { values, issues, skip } = appliedWith(key, object, { [column]: `${fits}x` });
+      expect(values[to]).toBeUndefined();
+      expect(issues).toContainEqual(expect.objectContaining({ to, column, code: 'too_long' }));
+      expect(skip).toBe(false);
+    },
+  );
 });
 
 describe('own profile only:', () => {

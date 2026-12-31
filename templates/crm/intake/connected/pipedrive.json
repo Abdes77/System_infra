@@ -277,7 +277,8 @@
               "column": "emails all"
             },
             "transform": {
-              "kind": "text"
+              "kind": "text",
+              "maxLength": 500
             },
             "onError": "skip_value"
           },
@@ -305,7 +306,8 @@
               "column": "phones all"
             },
             "transform": {
-              "kind": "text"
+              "kind": "text",
+              "maxLength": 500
             },
             "onError": "skip_value"
           },

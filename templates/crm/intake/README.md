@@ -1849,7 +1849,7 @@ No live account was available. The columns are the keys of the standard fields a
 
 - `stage_id` and `pipeline_id` hold the vendor’s ids. A word `Won` or `Lost` of `status` decides the stage; any other deal gets its `stage_id` as a new option until the names of the stages are put in its place.
 - A lead becomes a deal in the stage `lead`: it has no stage of its own, and a deal without one is refused.
-- `emails_all` and `phones_all` are the whole list as JSON text, the main address or number among them.
+- `emails_all` and `phones_all` are the whole list as JSON text, the main address or number among them. A list over 500 characters, the most a text field takes, is left out as `too_long` and named in the row; the record comes in without it.
 - The text of a note and of an activity is HTML and stays so.
 - `lead_id` of an activity or a note leads to a deal as `deal_id` does, but to rows of another table, and one field reads one table: the link to a lead stays open.
 - `owner_id` and `priority` of activities are in the fields of a real account; the fake names neither.
@@ -1970,6 +1970,7 @@ No live account was available. The columns are those of the source; a custom fie
 
 - The statuses of a quote become ours where they say the same: `awaiting_response` is `sent`, `approved` and `converted` are `accepted`. A status of a request becomes a new stage of the same word.
 - The day a quote was sent is the day in UTC.
+- `emails_all` and `phones_all` are the whole list as JSON text, the main address or number among them. A list over 500 characters, the most a text field takes, is left out as `too_long` and named in the row; the record comes in without it.
 - A client has no service address here: those are the rows of `properties`, which are left out. The clients file of Jobber brings them.
 
 Limits:
@@ -2027,7 +2028,7 @@ No live account was available. The columns are those of the source.
 | --- | --- |
 | `contact_groups` | Labels: each contact brings its own as tags, and the CRM template has no record type for a label. |
 
-- `emailAddresses`, `phoneNumbers`, `addresses` and `userDefined` are whole lists as JSON text.
+- `emailAddresses`, `phoneNumbers`, `addresses` and `userDefined` are whole lists as JSON text. One of the first two over 500 characters, the most a text field takes, is left out as `too_long` and named in the row; the record comes in without it.
 - `urls` is a list of web addresses as JSON text, and a field for one address would refuse every value of it: it stays open. `url` brings the main one.
 
 Limits:
@@ -2101,7 +2102,7 @@ No live account was available. The columns are those of the source.
 | `contact_groups` | Lists of contacts: the CRM template has no record type for them. |
 
 - `businessPhones` and `homePhones` are lists as JSON text. One number is read; two or more are refused as `invalid_phone` and named in the row.
-- `emailAddresses` is the whole list as JSON text, the main address among them.
+- `emailAddresses` is the whole list as JSON text, the main address among them, and `imAddresses` one too. A list over 500 characters, the most a text field takes, is left out as `too_long` and named in the row; the record comes in without it.
 
 Limits:
 

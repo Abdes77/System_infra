@@ -188,7 +188,8 @@
               "column": "emailaddresses"
             },
             "transform": {
-              "kind": "text"
+              "kind": "text",
+              "maxLength": 500
             },
             "onError": "skip_value"
           },
@@ -441,7 +442,8 @@
               "column": "imaddresses"
             },
             "transform": {
-              "kind": "text"
+              "kind": "text",
+              "maxLength": 500
             },
             "onError": "skip_value"
           },

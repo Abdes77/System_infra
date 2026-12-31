@@ -154,7 +154,8 @@
               "column": "emailaddresses"
             },
             "transform": {
-              "kind": "text"
+              "kind": "text",
+              "maxLength": 500
             },
             "onError": "skip_value"
           },
@@ -182,7 +183,8 @@
               "column": "phonenumbers"
             },
             "transform": {
-              "kind": "text"
+              "kind": "text",
+              "maxLength": 500
             },
             "onError": "skip_value"
           },
