@@ -124,6 +124,8 @@ interface Said {
   outcome?: WishOption['outcome'];
   /** A stage or pipeline: another one with the same label is one more. */
   own: boolean;
+  /** Of the last proposal: its label was no name then either. */
+  open?: true;
 }
 /** What the platform says of one column. */
 interface Column {
@@ -131,6 +133,8 @@ interface Column {
   label?: string;
   role?: 'stage' | 'pipeline';
   options: Said[];
+  /** Its rows are known to hold ids of the platform, by its type and never by how they look. */
+  holdsIds?: boolean;
 }
 type Table = IntakePlan['objects'][number];
 
@@ -204,6 +208,7 @@ class Pipelines {
         column,
         'pipeline',
         those.map((one) => saidOf(one, byId)),
+        byId,
       );
     }
 
@@ -216,13 +221,16 @@ class Pipelines {
       found.column,
       'stage',
       stages.map((stage) => saidOf(stage, found.byId, stage.outcome)),
+      found.byId,
     );
     return 0;
   }
 
-  private give(name: string, role: 'stage' | 'pipeline', options: Said[]): void {
+  private give(name: string, role: 'stage' | 'pipeline', options: Said[], byId: boolean): void {
     const column = this.column(name);
     column.role = role;
+    // Its rows hold the labels of the list, whatever its type says.
+    if (!byId) column.holdsIds = false;
     // Not `unshift(...)`: a call takes only so many arguments.
     column.options = [...options, ...column.options];
   }
@@ -277,9 +285,11 @@ function readInfo(plan: IntakePlan, info: readonly SourceInfoPage[]) {
     const own = fields.get(source) ?? new Map<string, InfoField>();
     const column = (of: string) =>
       getOr(columns, idOf(source, of), (): Column => ({ options: [] }));
-    for (const [of, { key, label, options = [] }] of own) {
+    for (const [of, { key, label, type, options = [] }] of own) {
       const said = options.map((o): Said => ({ cell: o.label, label: o.label, own: false }));
-      Object.assign(column(of), { key, label, options: said });
+      // A source writes the id of what a row refers to (`SourceField`), and has a list of names elsewhere.
+      const holdsIds = type === 'reference' && options.length === 0;
+      Object.assign(column(of), { key, label, options: said, holdsIds });
     }
     const those = pipelines.get(source);
     if (those) passedOver += new Pipelines(table, own, those, column).put();
@@ -429,20 +439,58 @@ function meet({ options }: Draft, { cells }: Use, said: Said): Met {
 }
 
 /**
+ * The new options of the plan whose text is still the cell of a column that holds ids. A text that another
+ * column holds as well, or that the plan gives without one, is a name there and so here.
+ */
+function idsIn({ uses }: Draft, columns: ReadonlyMap<string, Column>): Set<string> {
+  const ids = new Set<string>();
+  const names = new Set<string>();
+  for (const { source, column, cells } of uses) {
+    const holdsIds = column !== undefined && columns.get(idOf(source, column))?.holdsIds === true;
+    for (const [cell, ref] of cells) {
+      if ('optionId' in ref) continue;
+      const key = labelKey(ref.newOption);
+      if (!holdsIds) names.add(key);
+      else if (cell === key) ids.add(key);
+    }
+  }
+  for (const name of names) ids.delete(name);
+  return ids;
+}
+
+/** What is known of the names of a draft's options, by key. */
+interface OptionNames {
+  /** Those of the plan whose text is an id; the ones the platform names are among them. */
+  ids: ReadonlySet<string>;
+  /** The names the person gave: they go before those of the platform. */
+  given: ReadonlyMap<string, string>;
+}
+
+/**
  * The options of a wish: those the platform names in its order, then the others of the plan. All of
  * the plan's are there. One that only the platform names is left out, and counted, where it has no
  * room: in a field that exists it would take the plan's options with it. A new field gets one more
  * than a field may have, so that `intake-setup` sees there are too many (P7).
  */
-function joinOptions(draft: Draft, met: readonly Met[]): { options: WishOption[]; left: number } {
+function joinOptions(
+  draft: Draft,
+  met: readonly Met[],
+  { ids, given }: OptionNames,
+): { options: WishOption[]; left: number } {
   const { live } = draft;
-  const labels = new Map([...draft.options].map(([key, label]) => [key, tidy(label) || key]));
-  const renamed = new Set<string>();
-  for (const { at, cell, label } of met) {
+  const labels = new Map(
+    [...draft.options].map(([key, label]) => [key, given.get(key) ?? (tidy(label) || key)]),
+  );
+  const renamed = new Set(given.keys());
+  const open = new Set([...ids].filter((key) => !given.has(key)));
+  for (const { at, cell, label, open: isOpen } of met) {
     // The plan's label is still what the rows hold, maybe an id.
     if (typeof at !== 'string' || renamed.has(at) || labelKey(cell) !== at) continue;
     renamed.add(at);
-    labels.set(at, tidy(label) || (labels.get(at) as string));
+    const name = tidy(label);
+    if (name !== '') labels.set(at, name);
+    if (isOpen) open.add(at);
+    else if (name !== '') open.delete(at);
   }
   const room = draft.fieldId === undefined ? OPTIONS_MAX + 1 : OPTIONS_MAX - live.count;
   const named = new Set([...labels.values()].map(labelKey).filter((one) => !live.labels.has(one)));
@@ -450,7 +498,14 @@ function joinOptions(draft: Draft, met: readonly Met[]): { options: WishOption[]
   const used = new Set<string>();
   const add = (key: string, label: string, outcome?: WishOption['outcome']) => {
     used.add(key);
-    options.push({ key, label, order: options.length, ...(outcome && { outcome }) });
+    options.push({
+      key,
+      label,
+      order: options.length,
+      ...(outcome && { outcome }),
+      ...(open.has(key) && { open: true }),
+      ...(given.has(key) && { given: true }),
+    });
   };
   const lastOf = new Map<string, number>();
   /** The key of an option the plan does not name: what a row would hold, once. */
@@ -540,12 +595,27 @@ function applyBefore(draft: Draft, was: Pick<WishField, 'label' | 'role' | 'opti
   const [first, ...others] = draft.uses;
   const cells = new Map(first?.cells);
   for (const use of others) for (const [cell, ref] of use.cells) getOr(cells, cell, () => ref);
-  return (was.options ?? []).map(({ key, label, outcome }) => {
-    const said: Said = { cell: key, label, own: true, ...(outcome && { outcome }) };
-    if (draft.options.has(key)) return { ...said, at: key };
-    return meet(draft, { source: '', cells }, said);
+  return (was.options ?? []).flatMap(({ key, label, outcome, open, given }) => {
+    const said: Said = {
+      cell: key,
+      label,
+      own: true,
+      ...(outcome && { outcome }),
+      ...(open && { open }),
+    };
+    if (draft.options.has(key)) return [{ ...said, at: key }];
+    // Only the plan had it: no platform named it.
+    return open || given ? [] : [meet(draft, { source: '', cells }, said)];
   });
 }
+
+/** The names the person gave to options that the plan still has. */
+const givenIn = (draft: Draft, was: Pick<WishField, 'options'> | undefined): Map<string, string> =>
+  new Map(
+    (was?.options ?? []).flatMap(({ key, label, given }) =>
+      given && draft.options.has(key) ? [[key, label]] : [],
+    ),
+  );
 
 /** Counts wishes while there is room; the first without it ends the taking. */
 class Room {
@@ -630,9 +700,23 @@ function fitted(
 }
 
 /**
+ * As many of these wishes as a round takes, once something in them grew: the last ones that are not in
+ * `kept` give their room, and `more` counts them. Null when that is not enough.
+ */
+export function fittedAgain(
+  wishes: Wishes,
+  kept: ReadonlySet<string>,
+): { wishes: Wishes; more: number } | null {
+  const { look, ...rest } = wishes;
+  const made = fitted(rest, { language: rest.language, look }, kept);
+  const keysOf = (w: Wishes): string[] => Object.values(wishKeys(w)).flat();
+  const now = new Set(keysOf(made.wishes));
+  return keysOf(rest).every((key) => now.has(key) || !kept.has(key)) ? made : null;
+}
+
+/**
  * The wishes with this look in the place of theirs; without one when it is null. A look needs room
- * like every wish: the last wishes that are not in `kept` give it theirs, and `more` counts them.
- * Null when that is not enough.
+ * like every wish (`fittedAgain`).
  */
 export function withLook(
   wishes: Wishes,
@@ -640,11 +724,39 @@ export function withLook(
   kept: ReadonlySet<string>,
 ): { wishes: Wishes; more: number } | null {
   const { look: _, ...rest } = wishes;
-  if (look === null) return { wishes: rest, more: 0 };
-  const made = fitted(rest, { language: rest.language, look }, kept);
-  const keysOf = (w: Wishes): string[] => Object.values(wishKeys(w)).flat();
-  const now = new Set(keysOf(made.wishes));
-  return keysOf(rest).every((key) => now.has(key) || !kept.has(key)) ? made : null;
+  return look === null ? { wishes: rest, more: 0 } : fittedAgain({ ...rest, look }, kept);
+}
+
+/**
+ * The wishes with the names a person gives to options of one item, by the keys of the options; an empty
+ * text changes nothing. Null when one of the keys is of no option without a name of its own: one of the
+ * plan or of the platform is not renamed here.
+ */
+export function withNames(
+  wishes: Wishes,
+  item: string,
+  names: Readonly<Record<string, string>>,
+): Wishes | null {
+  const left = new Map(Object.entries(names));
+  if (left.size === 0) return wishes;
+  const keys = wishKeys(wishes);
+  const named = <T extends { options?: WishOption[] }>(wish: T): T => ({
+    ...wish,
+    options: wish.options?.map((option) => {
+      const { open, ...rest } = option;
+      const name = left.get(option.key);
+      if (name === undefined || (!open && !option.given)) return option;
+      left.delete(option.key);
+      const label = tidy(name);
+      return label === '' ? option : { ...rest, label, given: true as const };
+    }),
+  });
+  const made = {
+    ...wishes,
+    fields: wishes.fields.map((wish, i) => (keys.fields[i] === item ? named(wish) : wish)),
+    options: wishes.options.map((wish, i) => (keys.options[i] === item ? named(wish) : wish)),
+  };
+  return left.size === 0 ? made : null;
 }
 
 /**
@@ -661,7 +773,7 @@ export function wishesOf(input: {
   /** What the person sees and may import into. */
   targets: readonly LiveObject[];
   language: string;
-  /** The stored wishes of the last proposal. */
+  /** The stored wishes of the last proposal: the names the person gave stay. */
   before?: Wishes;
   /** The keys of the items that are to stay when there are too many. */
   kept?: ReadonlySet<string>;
@@ -670,7 +782,7 @@ export function wishesOf(input: {
   const { types, drafts, passedOver: unseen } = readPlan(plan, targets);
   const { columns, passedOver: wrong } = readInfo(plan, info);
   const isSwept = info.every(({ items }) => items.length === 0);
-  const wasOf = readBefore(isSwept ? before : undefined);
+  const wasOf = readBefore(before);
   let passedOver = unseen + wrong;
 
   const fields: WishField[] = [];
@@ -681,8 +793,9 @@ export function wishesOf(input: {
     const isOfPlan = fieldId === undefined || draft.options.size > 0;
     const met = applyInfo(draft, columns);
     const was = isOfPlan ? wasOf(draft) : undefined;
-    if (was) met.push(...applyBefore(draft, was));
-    const joined = joinOptions(draft, met);
+    const names = { ids: idsIn(draft, columns), given: givenIn(draft, was) };
+    if (was && isSwept) met.push(...applyBefore(draft, was));
+    const joined = joinOptions(draft, met, names);
     passedOver += joined.left;
     if (fieldId === undefined) {
       fields.push({

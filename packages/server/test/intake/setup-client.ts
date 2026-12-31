@@ -39,12 +39,20 @@ export interface Look {
   logoFileId?: string;
 }
 /** What a person sets for one item. */
-export type Choice = Pick<SetupItem, 'key' | 'choice' | 'mapTo'>;
+export type Choice = Pick<SetupItem, 'key' | 'choice' | 'mapTo' | 'order'> & {
+  /** What a new record type or field is called. */
+  label?: string;
+  /** What options are called that have no name, by the keys of the item's `optionNames`. */
+  optionNames?: Record<string, string>;
+};
 /** What the person at the screen says, asked only when the server does not have it yet. */
 export interface Asks {
   plan: () => IntakePlan;
   look?: () => Look;
-  /** What becomes of the items, when there is one of which the person may not have the thing made. */
+  /**
+   * What becomes of the items, when there is one of which the person may not have the thing made, or one
+   * with an option whose name is open.
+   */
   choices?: (items: readonly SetupItem[]) => Choice[];
 }
 
@@ -143,14 +151,12 @@ async function goOn(ask: Ask, asks: Asks): Promise<End> {
       const save = { expectedRevision: view.revision, choices: [], look: asks.look() };
       view = await ask<View>('intake.setup.save', save);
     }
-    if (asks.choices && asksTooMuch(view)) {
-      const save = { expectedRevision: view.revision, choices: asks.choices(view.items) };
-      view = await ask<View>('intake.setup.save', save);
-    }
+    view = await choose(ask, asks, view);
     let stopped = await publish(ask, view.revision);
-    if (stopped?.state === 'not_ready') {
+    // A name nobody gives is not found by asking again.
+    if (stopped?.state === 'not_ready' && !hasOpenNames(view)) {
       // The workspace is another one than when this was proposed: once more on what there is now.
-      view = await ask<View>('intake.setup.propose', { planVersion });
+      view = await choose(ask, asks, await ask<View>('intake.setup.propose', { planVersion }));
       stopped = await publish(ask, view.revision);
     }
     if (stopped) return stopped;
@@ -158,6 +164,17 @@ async function goOn(ask: Ask, asks: Asks): Promise<End> {
   }
   return { state: 'settled', plan: await ask<PlanView>('intake.plan.get') };
 }
+
+/** Stores what the person says of the items, where something is to be said of them. */
+async function choose(ask: Ask, asks: Asks, view: View): Promise<View> {
+  if (!asks.choices || !(asksTooMuch(view) || hasOpenNames(view))) return view;
+  const save = { expectedRevision: view.revision, choices: asks.choices(view.items) };
+  return ask<View>('intake.setup.save', save);
+}
+
+/** Whether an item adds an option of which only the id is known. */
+const hasOpenNames = ({ items }: View): boolean =>
+  items.some(({ notes }) => notes.includes('names_open'));
 
 /** Whether an item is to make or add something this person may not have made. */
 const asksTooMuch = ({ items, may }: View): boolean =>
@@ -480,8 +497,14 @@ export async function projectWith(
 ): Promise<string> {
   const made = await call(place, who, 'intake.projects.create', { name: 'Old system' });
   const { projectId } = okOf(made as Reply);
+  await stageTables({ tenantId: place.home.tenantId }, projectId, tables);
+  await sayWords(place, projectId, words);
+  return projectId;
+}
+
+/** The source says this of itself, in a collect of its own. */
+export async function sayWords(place: Place, projectId: string, words: Words): Promise<void> {
   const at = { tenantId: place.home.tenantId };
-  await stageTables(at, projectId, tables);
   const runId = await addRun(at, { projectId, kind: 'collect', state: 'running' });
   for (const kind of ['fields', 'pipelines'] as const) {
     for (const { object, items } of words[kind]) {
@@ -496,5 +519,4 @@ export async function projectWith(
       where tenant_id = $1::uuid and id = $2::uuid`,
     [runId],
   );
-  return projectId;
 }

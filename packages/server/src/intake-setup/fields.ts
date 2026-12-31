@@ -28,6 +28,7 @@ export interface WantedField {
 /**
  * The options of a wish in their order (`order`, then position), with clean labels. A repeated key
  * is ignored, and options with equal labels are one. A list that went through once stays as it is.
+ * A label is open only when it is no name for any of them.
  */
 export function wantedOptions(options: readonly (WishOption | WantedOption)[]): WantedOption[] {
   const seen = new Set<string>();
@@ -43,6 +44,7 @@ export function wantedOptions(options: readonly (WishOption | WantedOption)[]): 
     if (same) {
       same.keys.push(...keys);
       if (same.outcome === undefined && o.outcome !== undefined) same.outcome = o.outcome;
+      if (o.open === undefined) delete same.open;
     } else {
       byLabel.set(labelKey(label), { ...o, label, keys });
     }

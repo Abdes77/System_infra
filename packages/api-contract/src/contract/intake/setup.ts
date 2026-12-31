@@ -27,6 +27,12 @@ export const intakeSetupItemSchema = z.object({
   objectId: z.string(),
   /** By what a row holds for an option: the id it has or gets. */
   optionIds: z.record(z.string(), z.string()).optional(),
+  /**
+   * By the keys of `optionIds` the options the item adds that the old system gave no name for, only an id:
+   * null while the name is open, else what the person called it. There are none in a table of a file: what
+   * stands there is the name, digits as well. `detail` does not list them while they are open.
+   */
+  optionNames: z.record(z.string(), z.string().nullable()).optional(),
   /** `create`: make it; `map`: use `mapTo`; `leave`: leave it out. */
   choice: z.enum(['create', 'map', 'leave']),
   mapTo: z.string().optional(),
@@ -38,6 +44,8 @@ export const intakeSetupItemSchema = z.object({
       'too_many_options',
       'became_text',
       'shared_stage',
+      // An option it adds has no name yet: see `optionNames`.
+      'names_open',
       // The person who applies it needs the grant `customize`.
       'needs_roles_grant',
     ]),
@@ -55,6 +63,7 @@ export const intakeSetupProblemSchema = z.object({
     'not_fitting',
     'too_many_options',
     'stale',
+    'names_open',
     'id_taken',
     'too_large',
   ]),
@@ -122,6 +131,11 @@ export const intakeSetupChoiceSchema = z.object({
    * and so do items of the kinds `options` and `look`.
    */
   label: z.string().optional(),
+  /**
+   * Names for options, by the keys of the item's `optionNames`; cleaned and cut, and an empty one changes
+   * nothing. The name of an option the field has, or of another one of the item, uses that one.
+   */
+  optionNames: z.record(z.string(), z.string()).optional(),
   /** Where the options stand that are added to an existing field; a `map` without it adds none. */
   order: z.enum(['first', 'last']).optional(),
 });
@@ -170,6 +184,10 @@ export const setup = {
    * A new proposal takes the place of the last one: an item with an equal key keeps its ids, its label
    * and what the person chose, and the look stays. A plan that needs nothing gives no items.
    *
+   * A record type or field that somebody published since the last write is used and not made a second time,
+   * also where the person had chosen `create`: the item says `map`, and a further `create` makes one beside
+   * it. An option takes the name the platform has for it by now, but for one the person named.
+   *
    * `CONFLICT`: `project_closed`, `project_removing`, `run_active` while a run of the project is queued,
    * running or paused, `version` when the plan is another one, `no_plan`, `already_settled` when the
    * set-up is settled and the plan needs nothing new.
@@ -181,7 +199,7 @@ export const setup = {
    * Stores what the person chose for items of the set-up with the revision `expectedRevision`, all of it
    * or nothing. An item no choice names keeps what was chosen before, else it is matched again. A person
    * who may not have fields and options made (`may.create`) can map to a field, but adds no option to it:
-   * `order` is not kept.
+   * `order` is not kept. What somebody published meanwhile is used as by `propose`, whatever is chosen.
    *
    * `look` is the name shown and the logo, in the place of the one there was; `null` takes it away, and
    * left out it stays. It is an item of kind `look`. When there is no room for it, the last items nobody
@@ -189,11 +207,13 @@ export const setup = {
    *
    * `CONFLICT`: `project_closed`, `project_removing`, `run_active`, `version` when the set-up has another
    * revision or the plan changed since, `already_settled`.
-   * `VALIDATION`: at `choices.<n>` `unknown_item`; `parent_left` for a field whose new record type is
-   * left out; `not_fitting` for a target that the person does not see or may not import into, that
-   * stands nowhere, whose type does not fit, or that another column of the same table fills: one answer
-   * for all. At `look` `required` when nothing is left of it, `too_many` when every item is chosen; at
-   * `look.logoFileId` `unknown_file` for anything but a logo `builder.themeUpload` stored.
+   * `VALIDATION`: at `choices.<n>` `unknown_item`; `unknown_option` for a name of an option that is not in
+   * `optionNames`; `parent_left` for a field whose new record type is left out; `not_fitting` for a target
+   * that the person does not see or may not import into, that stands nowhere, whose type does not fit, or
+   * that another column of the same table fills: one answer for all. At `choices` `too_many` when the names
+   * have no room beside what is chosen. At `look` `required` when nothing is left of it, `too_many` when
+   * every item is chosen; at `look.logoFileId` `unknown_file` for anything but a logo
+   * `builder.themeUpload` stored.
    */
   save: procedure({ ...member, effect: 'change' })
     .input(
@@ -226,7 +246,10 @@ export const setup = {
    * The other states, the first that holds:
    * - `not_allowed`: the features or grants in `missing` are lacking, or the call is a preview. Nothing in
    *   it tells of the draft.
-   * - `not_ready`: items have problems; propose again or choose otherwise. `id_taken` also when a new
+   * - `not_ready`: items have problems; propose again or choose otherwise. `names_open`: name the options
+   *   that are null in `optionNames`, or leave the item out. `stale` also when a record type, field or
+   *   option of that name was published since: propose again, and that one is used; of one the person does
+   *   not see nothing is said, and the item makes its own, as in a proposal. `id_taken` also when a new
    *   record type was published and taken back before the set-up was settled: propose again.
    * - `nothing`: all of it is published, mapped or left out.
    * - `draft_open`: the workspace's one draft is open; it is never touched here. `own`: it is this person's

@@ -361,9 +361,15 @@ class Setup {
       if (used && adds(item)) this.addOptions(item, used.place, used.wanted);
     }
     // Last: the options another item adds count too.
-    for (const [item, { place }] of uses) {
-      const ids = Object.values(item.optionIds ?? {});
-      if (!adds(item) && !ids.every((id) => place.ids.has(id))) this.fail(item, 'stale');
+    for (const [item, { place, wanted }] of uses) {
+      const ids = new Map(Object.entries(item.optionIds ?? {}));
+      if (!adds(item)) {
+        if (![...ids.values()].every((id) => place.ids.has(id))) this.fail(item, 'stale');
+        continue;
+      }
+      // An id is no name for a new option. The field stays one that other items can use.
+      const isOpen = (o: WantedOption) => o.open && !this.optionIds.has(ids.get(o.key) ?? '');
+      if (!this.problems.has(item.key) && wanted.some(isOpen)) this.fail(item, 'names_open');
     }
   }
 

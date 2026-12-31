@@ -73,7 +73,14 @@ import {
   stillLive,
   undoOf,
 } from './setup-settle.ts';
-import { placesOf, type SourceInfoPage, wishesOf, withLook } from './setup-wishes.ts';
+import {
+  fittedAgain,
+  placesOf,
+  type SourceInfoPage,
+  wishesOf,
+  withLook,
+  withNames,
+} from './setup-wishes.ts';
 import {
   activeRunOf,
   change,
@@ -342,11 +349,11 @@ async function publishedOnce(
  * `once`: publishing refuses an id that an older version held (D15). With `isReverted` every item gets new
  * ids, for the round is over. What the person chose stays, but for the use of a thing that is gone.
  */
-function withoutTakenBack(
-  was: SetupRow,
+function withoutTakenBack<Row extends SetupRow>(
+  was: Row,
   whole: LiveObject[],
   { once = [], isReverted = false }: { once?: readonly string[]; isReverted?: boolean },
-): SetupRow {
+): Row {
   const live = idsOf(whole);
   const made = was.round?.made ?? [];
   const gone = new Set(
@@ -373,13 +380,14 @@ async function proposalOf(
   t: TenantContext,
   input: {
     plan: IntakePlan;
-    was: SetupRow | null;
+    was: StoredSetup | null;
     info: readonly SourceInfoPage[];
-    seen: LiveObject[];
+    whole: LiveObject[];
     hints: TemplateHints;
   },
 ): Promise<Proposal> {
-  const { plan, was, info, seen, hints } = input;
+  const { plan, was, info, whole, hints } = input;
+  const seen = seenOf(t, whole);
   const { wishes, more, passedOver } = wishesOf({
     plan,
     info,
@@ -387,15 +395,14 @@ async function proposalOf(
     language: await languageFor(t),
     ...(was && { before: was.wishes, kept: keptOf(was.items, new Set(was.chosen)) }),
   });
-  const items = matchedFor(t, {
-    plan,
-    wishes,
-    items: was ? withoutLostOptions(was.items, seen) : [],
-    chosen: new Set(was?.chosen),
-    seen,
-    hints,
-  });
-  const chosen = was ? stillChosen(was, items) : new Set<string>();
+  const given = new Set(was?.chosen);
+  const start = was ? withoutLostOptions(was.items, seen) : [];
+  const theirs =
+    was &&
+    (await takenSince(t, { plan, wishes, items: start, chosen: given, seen, hints }, whole, was));
+  const had = theirs ? usingTheirs(start, theirs) : start;
+  const items = matchedFor(t, { plan, wishes, items: had, chosen: given, seen, hints });
+  const chosen = was ? stillChosen({ items: had, chosen: was.chosen }, items) : new Set<string>();
   return {
     wishes,
     items: await firstWhereEmpty(t, seen, items, chosen),
@@ -403,6 +410,98 @@ async function proposalOf(
     counts: { more, passedOver },
   };
 }
+
+// ---------- a thing somebody else published ----------
+
+/** What the matching takes, with what is published. */
+type Matching = Matched & {
+  plan: IntakePlan;
+  chosen: ReadonlySet<string>;
+  seen: LiveObject[];
+  hints: TemplateHints;
+};
+
+/** The items that are to make a record type or field and have not yet, by their keys. */
+function makersIn(items: readonly SetupItem[], whole: readonly LiveObject[]) {
+  const live = new Set(whole.map(({ id }) => id));
+  return new Map(
+    items.flatMap((item) => {
+      const { key, kind, choice, objectId } = item;
+      const makes = (kind === 'type' || kind === 'field') && choice === 'create';
+      return makes && !live.has(objectId) ? [[key, item] as const] : [];
+    }),
+  );
+}
+
+/**
+ * By the keys of `makers` what each would use if it were proposed now, where that is published and made by
+ * no item. So a name is compared as a proposal compares it, and of a thing the person does not see, or may
+ * not write, nothing is told.
+ */
+function foundFor(
+  t: TenantContext,
+  input: Matching,
+  makers: ReadonlyMap<string, SetupItem>,
+): Map<string, string> {
+  const live = new Set(input.seen.map(({ id }) => id));
+  for (const { kind, objectId } of input.items) if (kind !== 'options') live.delete(objectId);
+  return new Map(
+    matchedFor(t, input).flatMap(({ key, choice, mapTo = '' }) =>
+      makers.has(key) && choice === 'map' && live.has(mapTo) ? [[key, mapTo]] : [],
+    ),
+  );
+}
+
+/** What was published at a moment. */
+async function publishedAt(db: TenantDb, moment: Date): Promise<LiveObject[]> {
+  const [last] = (await listVersions(db))
+    .filter(({ createdAt }) => new Date(createdAt) <= moment)
+    .sort((a, b) => b.version - a.version);
+  return objectsOf(db, last);
+}
+
+/**
+ * The same for the items the person chose to have made, by the names they gave these: only what was
+ * published after the set-up was last written (`updatedAt`). What stood there before, they knew of.
+ */
+async function takenSince(
+  t: TenantContext,
+  input: Matching,
+  whole: readonly LiveObject[],
+  { updatedAt }: Pick<StoredSetup, 'updatedAt'>,
+): Promise<Map<string, string>> {
+  const { wishes, items, chosen } = input;
+  const makers = makersIn(
+    items.filter(({ key }) => chosen.has(key)),
+    whole,
+  );
+  if (makers.size === 0) return new Map();
+  const keys = wishKeys(wishes);
+  const types = wishes.types.map((wish, i) => {
+    const label = makers.get(keys.types[i] as string)?.label ?? wish.label;
+    return label === cleanLabel(wish.label) ? wish : { ...wish, label, pluralLabel: label };
+  });
+  const fields = wishes.fields.map((wish, i) => {
+    const label = makers.get(keys.fields[i] as string)?.label;
+    return label === undefined ? wish : { ...wish, label };
+  });
+  const free = new Set([...chosen].filter((key) => !makers.has(key)));
+  const named = { ...input, wishes: { ...wishes, types, fields }, chosen: free };
+  const found = foundFor(t, named, makers);
+  if (found.size === 0) return found;
+  const before = idsOf(await publishedAt(t.db, updatedAt));
+  return new Map([...found].filter(([, id]) => !before.has(id)));
+}
+
+/** The items, those of `theirs` using what was published instead of making their own. */
+const usingTheirs = (
+  items: readonly SetupItem[],
+  theirs: ReadonlyMap<string, string>,
+): SetupItem[] =>
+  items.map((item) => {
+    const mapTo = theirs.get(item.key);
+    return mapTo === undefined ? item : { ...item, choice: 'map', mapTo };
+  });
 
 /** Another proposal, or a save, came between the reading and the writing of this one. */
 class OvertakenError extends Error {}
@@ -492,7 +591,7 @@ export async function proposeForPlan(t: TenantContext, projectId: string, planVe
     const seen = seenOf(t, whole);
     const once = was ? await publishedOnce(t.db, was, whole) : [];
     const start = was && withoutTakenBack(was, whole, { once });
-    const made = await proposalOf(t, { plan, was: start, info, seen, hints });
+    const made = await proposalOf(t, { plan, was: start, info, whole, hints });
     try {
       const as = { action: 'setup.propose' } as const;
       const row = await writeSetup(t, as, project.id, planVersion, was, made);
@@ -512,6 +611,7 @@ export interface SetupChoice {
   choice: SetupItem['choice'];
   mapTo?: string | undefined;
   label?: string | undefined;
+  optionNames?: Record<string, string> | undefined;
   order?: SetupItem['order'] | undefined;
 }
 export interface SetupInput {
@@ -750,19 +850,33 @@ function refuseUnfit(
   if (issues.length > 0) throw new ValidationError(issues);
 }
 
+/** The wishes with the names the choices give to options. */
+function namedWishes(wishes: Wishes, choices: readonly SetupChoice[]): Wishes {
+  let named = wishes;
+  const issues = choices.flatMap(({ key, optionNames = {} }, n) => {
+    const made = withNames(named, key, optionNames);
+    if (made === null) return [{ path: `choices.${n}`, code: 'unknown_option' }];
+    named = made;
+    return [];
+  });
+  if (issues.length > 0) throw new ValidationError(issues);
+  return named;
+}
+
 /** The set-up with what the person chose; everything nobody chose is matched again. */
 async function savedOf(
   t: TenantContext,
   input: {
     plan: IntakePlan;
-    was: SetupRow;
+    was: StoredSetup;
     choices: readonly SetupChoice[];
     look: Look | null | undefined;
-    seen: LiveObject[];
+    whole: LiveObject[];
     hints: TemplateHints;
   },
 ): Promise<Proposal> {
-  const { plan, was, choices, look, seen, hints } = input;
+  const { plan, was, choices, look, whole, hints } = input;
+  const seen = seenOf(t, whole);
   const mayCreate = mayOf(t).create;
   const given = new Map(choices.map((set) => [set.key, set]));
   // Before the choices: only then the item still says whose options it names.
@@ -781,25 +895,25 @@ async function savedOf(
 
   const chosen = new Set([...was.chosen, ...given.keys()]);
   // A look that is to be has one place, the theme there is or a new one (D35): it is found each time.
-  const own = given.get('look');
-  if (look === null || (own && own.choice !== 'leave')) chosen.delete('look');
-  const fit =
-    look === undefined
-      ? { wishes: was.wishes, more: 0 }
-      : withLook(was.wishes, look, keptOf(items, chosen));
+  const lookSet = given.get('look');
+  if (look === null || (lookSet && lookSet.choice !== 'leave')) chosen.delete('look');
+  const kept = keptOf(items, chosen);
+  const named = namedWishes(was.wishes, choices);
+  // A name can be longer than the id in whose place it stands.
+  const roomy = named === was.wishes ? { wishes: named, more: 0 } : fittedAgain(named, kept);
+  if (roomy === null) return refuse('choices', 'too_many');
+  const fit = look === undefined ? roomy : withLook(roomy.wishes, look, kept);
   if (fit === null) return refuse('look', 'too_many');
-  const { wishes, more } = fit;
-  const revised = matchedFor(t, {
-    plan,
-    wishes,
-    items,
-    chosen,
-    choices,
-    seen,
-    hints,
-  });
+  const { wishes } = fit;
+  const more = fit === roomy ? fit.more : roomy.more + fit.more;
+  // Whoever says "make it" to what somebody published meanwhile has not been shown that yet.
+  const start = { plan, wishes, items, chosen, seen, hints };
+  const theirs = await takenSince(t, start, whole, was);
+  const had = usingTheirs(items, theirs);
+  const own = choices.filter(({ key }) => !theirs.has(key));
+  const revised = matchedFor(t, { ...start, items: had, choices: own });
   refuseUnfit(plan, { wishes, items: revised }, seen, choices);
-  const still = stillChosen({ items, chosen: [...chosen] }, revised);
+  const still = stillChosen({ items: had, chosen: [...chosen] }, revised);
   return {
     wishes,
     items: await firstWhereEmpty(t, seen, revised, still),
@@ -824,7 +938,7 @@ export async function saveSetup(t: TenantContext, projectId: string, input: Setu
   const { choices } = input;
   const { whole, hints, at } = await publishedOf(t);
   const seen = seenOf(t, whole);
-  const made = await savedOf(t, { plan, was, choices, look, seen, hints });
+  const made = await savedOf(t, { plan, was, choices, look, whole, hints });
   const as = { action: 'setup.save', detail: { choices: choices.length } } as const;
   try {
     const row = await writeSetup(t, as, project.id, planVersion, was, made);
@@ -998,19 +1112,38 @@ function opsFor(
   return mayOpen ? setupOps(items, wishes, whole, room) : setupOps(items, wishes, seenOf(t, whole));
 }
 
-/** The set-up with this revision, for the plan as it is now. */
+/** The set-up with this revision, and the plan as it is now, which it is for. */
 async function currentSetup(
   t: TenantContext,
   projectId: string,
   expectedRevision: string,
-): Promise<StoredSetup> {
-  const { id, planVersion } = await ownProject(t.db, t.user.id, projectId);
+): Promise<{ row: StoredSetup; plan: IntakePlan | null }> {
+  const { project, plan } = await ownPlan(t.db, t.user.id, projectId);
+  const { id, planVersion } = project;
   const row = await readSetup(t.db, id);
   if (row?.revision !== expectedRevision || row.planVersion !== planVersion) {
     throw new IntakeConflictError('version');
   }
   if (row.state === 'settled') throw new IntakeConflictError('already_settled');
-  return row;
+  return { row, plan };
+}
+
+/**
+ * The items that would make a second record type or field of a name, as somebody published one since the
+ * proposal: `stale`, as an option is in that case. What the person was shown and wants beside it is not.
+ */
+async function madeTwice(
+  t: TenantContext,
+  { row, plan }: Awaited<ReturnType<typeof currentSetup>>,
+  { whole, hints }: Published,
+): Promise<SetupProblem[]> {
+  const makers = makersIn(row.items, whole);
+  if (plan === null || makers.size === 0) return [];
+  const { wishes, items } = row;
+  const chosen = new Set(row.chosen);
+  const input = { plan, wishes, items, chosen, seen: seenOf(t, whole), hints };
+  const found = [...foundFor(t, input, makers), ...(await takenSince(t, input, whole, row))];
+  return found.map(([key]) => ({ key, code: 'stale' }));
 }
 
 /**
@@ -1019,10 +1152,12 @@ async function currentSetup(
  * draft is read, so nothing they are answered depends on either.
  */
 export async function opsOf(t: TenantContext, projectId: string, expectedRevision: string) {
-  const row = await currentSetup(t, projectId, expectedRevision);
+  const current = await currentSetup(t, projectId, expectedRevision);
+  const { row } = current;
   // Once more when a version was published between the reading of the configuration and of the draft.
   for (let left = 2; left > 0; left--) {
-    const { whole, at } = await publishedOf(t);
+    const published = await publishedOf(t);
+    const { whole, at } = published;
     // Only a new entry is refused for want of room, so a workspace over its limit has none.
     const entries = at === null ? 0 : (at.stack.doc as DraftView['doc']).objects.length;
     const room = Math.max(0, configLimitsOf(t.limits).objects - entries);
@@ -1033,7 +1168,15 @@ export async function opsOf(t: TenantContext, projectId: string, expectedRevisio
     if (readOnlyPreview(t) || missing.features.length > 0 || missing.grants.length > 0) {
       return { state: 'not_allowed' as const, missing };
     }
-    if (problems.length > 0) return { state: 'not_ready' as const, problems };
+    const twice = await madeTwice(t, current, published);
+    if (problems.length > 0 || twice.length > 0) {
+      const codes = new Map([...twice, ...problems].map(({ key, code }) => [key, code]));
+      const all = row.items.flatMap(({ key }) => {
+        const code = codes.get(key);
+        return code === undefined ? [] : [{ key, code }];
+      });
+      return { state: 'not_ready' as const, problems: all };
+    }
     if (batches.length === 0) return { state: 'nothing' as const };
     // Publishing would refuse these record types; a new proposal gives them new ids.
     const once = new Set(await publishedOnce(t.db, row, whole));
@@ -1238,7 +1381,7 @@ async function revert(
   const plan = planThatHolds(t, await planBefore(t.db, project.id), ready);
   const info = await readInfo(t.db, project.id);
   const start = withoutTakenBack(was, whole, { isReverted: true });
-  const made = await proposalOf(t, { plan, was: start, info, seen: seenOf(t, whole), hints });
+  const made = await proposalOf(t, { plan, was: start, info, whole, hints });
   const revision = newId();
   return savePlan(t.db, t.actor, {
     projectId: project.id,

@@ -422,8 +422,9 @@ describe('platform:', () => {
     expect(stages.options?.[0]).toEqual({ key: '00', label: 'New', order: 0 });
     expect(stages.options?.[5]).toEqual({ key: '05', label: 'Done', order: 5, outcome: 'won' });
     expect(stages.options?.[11]).toEqual({ key: '15', label: 'Done', order: 11, outcome: 'lost' });
-    // A stage deleted since stays as the rows hold it.
-    expect(stages.options?.[12]).toEqual({ key: '77', label: '77', order: 12 });
+    // A stage deleted since stays as the rows hold it: an id, so its name is open.
+    expect(stages.options?.[12]).toEqual({ key: '77', label: '77', order: 12, open: true });
+    expect(stages.options?.filter(({ open }) => open)).toHaveLength(1);
     expect(fieldOf(wishes, 'status')).not.toHaveProperty('role');
   });
 

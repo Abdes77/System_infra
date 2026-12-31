@@ -1041,6 +1041,24 @@ export function reviseSetup(
     return Object.fromEntries(Object.entries(optionIds).filter(([, id]) => id !== ''));
   };
 
+  /** Of the options an item adds: those without a name, and the names the person gave. */
+  const namesIn = (
+    { wished }: FieldSlot | OptionsSlot,
+    wanted: readonly WantedOption[],
+    optionIds: SetupItem['optionIds'],
+    adds: boolean,
+  ): SetupItem['optionNames'] => {
+    if (!adds || optionIds === undefined) return undefined;
+    const ids = new Map(Object.entries(optionIds));
+    // What is published already has its name.
+    const isOpen = (o: WantedOption) => o.open && !known.optionIds.has(ids.get(o.key) ?? '');
+    const open = new Set(wanted.filter(isOpen).flatMap(({ keys: all }) => all));
+    const names = wished.flatMap(({ key, label, given }): [string, string | null][] =>
+      open.has(key) ? [[key, null]] : given ? [[key, label]] : [],
+    );
+    return names.length > 0 ? Object.fromEntries(names) : undefined;
+  };
+
   const stageUse = (
     fieldId: string,
     wished: readonly WishOption[],
@@ -1076,7 +1094,8 @@ export function reviseSetup(
         ? lacking(matching.labelled(slot, fieldId), planOf(fieldId).base)
         : [];
     if (missing.length > 0) choice.order ??= 'last';
-    const notes = fieldNotes(i, slot, choice, known, matching);
+    const optionNames = namesIn(slot, wanted.options, optionIds, adds);
+    const notes = [...fieldNotes(i, slot, choice, known, matching), ...openNote(optionNames)];
     if (slot.role === 'stage' && optionIds !== undefined && fieldId !== undefined) {
       stages.push({ notes, use: stageUse(fieldId, slot.wished, wanted.options, adds) });
     }
@@ -1088,6 +1107,7 @@ export function reviseSetup(
       detail: labelList(missing) || (choice.choice === 'map' && body ? body.type : wanted.type),
       objectId: slot.objectId,
       ...(optionIds === undefined ? {} : { optionIds }),
+      ...(optionNames === undefined ? {} : { optionNames }),
       ...choice,
       notes,
     });
@@ -1101,7 +1121,9 @@ export function reviseSetup(
     const asks = choice.choice !== 'map' || choice.order !== undefined;
     const used = field !== undefined && choice.choice !== 'leave';
     const optionIds = used ? idsOf(fieldId, wanted, adds, pick) : undefined;
+    const optionNames = namesIn(slot, wanted, optionIds, adds);
     const notes: SetupNote[] = asks && !adds && matching.crowded(slot) ? ['too_many_options'] : [];
+    notes.push(...openNote(optionNames));
     if (used && pick) {
       stages.push({ notes, use: stageUse(fieldId, slot.wished, wanted, adds) });
     }
@@ -1112,6 +1134,7 @@ export function reviseSetup(
       detail: asks ? labelList(missing) : '',
       objectId: slot.objectId,
       ...(optionIds === undefined ? {} : { optionIds }),
+      ...(optionNames === undefined ? {} : { optionNames }),
       ...choice,
       notes,
     });
@@ -1139,8 +1162,12 @@ export function reviseSetup(
 const stored = (added: readonly { id: string; label: string }[]): FieldOption[] =>
   added.map(({ id, label }) => ({ id, label: { en: label } }));
 
+/** The names of options; an id is none. */
 const labelList = (options: readonly WantedOption[]): string =>
-  cleanLabel(options.map((o) => o.label).join(', '), DETAIL_MAX);
+  cleanLabel(options.flatMap((o) => (o.open ? [] : [o.label])).join(', '), DETAIL_MAX);
+
+const openNote = (names: SetupItem['optionNames'] = {}): SetupNote[] =>
+  Object.values(names).includes(null) ? ['names_open'] : [];
 
 function fieldNotes(
   i: number,
