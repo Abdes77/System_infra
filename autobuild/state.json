@@ -4,14 +4,7 @@
   "started_at": "2026-12-23T07:50:19Z",
   "runner": "016RdqYkcqe6DEDqu8GucHCx",
   "lean": true,
-  "current": {
-    "id": "TAB3S15",
-    "phase": "build",
-    "attempt": 1,
-    "base": "665914f4e7c4a3cad390499f332b95d9b72774f6",
-    "issued": true,
-    "issued_at": "2026-12-31T16:08:34Z"
-  },
+  "current": null,
   "steps": {
     "TAB3S02a": {
       "status": "done",
@@ -192,8 +185,12 @@
       "attempts": 0
     },
     "TAB3S15": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T20:07:17Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TAB3S16": {
       "status": "todo",

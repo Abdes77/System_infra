@@ -66,8 +66,8 @@
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 38.3,
-    "at": "2026-12-31T17:19:58.360Z",
+    "seconds": 33.7,
+    "at": "2026-12-31T20:04:39.877Z",
     "tail": "selftest: neutral-words/phrase fails as expected\nselftest: neutral-words/plural fails as expected\nselftest: neutral-words/string fails as expected\nselftest: neutral-words/swedish fails as expected\nselftest: neutral-words/table fails as expected\nselftest: neutral-words/template fails as expected\nselftest: neutral-words/unused-exception fails as expected\nselftest: personal-tables/access-folder fails as expected\nselftest: personal-tables/access-import fails as expected\nselftest: personal-tables/drizzle-name fails as expected\nselftest: personal-tables/list-differs fails as expected\nselftest: personal-tables/maker-import fails as expected\nselftest: personal-tables/naming-statement fails as expected\nselftest: personal-tables/other-table fails as expected\nselftest: personal-tables/personal-user-import fails as expected\nselftest: personal-tables/sql-file fails as expected\nselftest: personal-tables/sql-name fails as expected\nselftest: personal-tables/statement fails as expected\nselftest: personal-tables/webhook-topic fails as expected\nselftest ok: 312 fixtures of 49 checks"
   },
   {

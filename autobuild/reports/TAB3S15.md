@@ -2,7 +2,7 @@ STATUS: DONE
 
 TAB3S15, Acceptance. Measured on the code of commit 665914f4e7 (with `main` ac70546eec merged; `same-as-reviewed whole` passes). No file of packages, apps, tools or e2e was changed. Changed by command: docs/KPI_LOG.md, autobuild/kpi.json, docs/acceptance/experiments.json, docs/acceptance/suites.json. `findings --report --write` left docs/BUILD_REPORT.md as it was.
 
-Verify: runs
+Verify: exit 0 in 5588 s
 
 ## Readings
 
