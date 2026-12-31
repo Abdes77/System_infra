@@ -479,6 +479,17 @@ describe('photos through a link', () => {
     expect(view?.sections[0]?.items[0]?.photos.map(({ from }) => from)).toEqual(['link', 'link']);
   });
 
+  it('keep to the limit of the point when two links send at once', async () => {
+    const id = await begin();
+    await add(id, [photo('front', await upload())]);
+    const [one, two] = [await linkWith(1), await linkWith(1)];
+    await oneOf([addByLink(id, one.linkId, one.files), addByLink(id, two.linkId, two.files)], {
+      path: 'photos.0.itemKey',
+      code: 'too_many_for_item',
+    });
+    expect(await photosOf(id)).toHaveLength(2);
+  });
+
   it('are refused from another link, from a person, and for a checklist that is not there', async () => {
     const id = await begin();
     const { linkId, files } = await linkWith(1);
