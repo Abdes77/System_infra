@@ -142,6 +142,10 @@ describe('the rows', () => {
       'notifications.archive',
       'notifications.markRead',
       'notifications.prefsSet',
+      'personal.fields.create',
+      'personal.fields.restore',
+      'personal.fields.update',
+      'personal.values.set',
       'print.outputAttach',
       'print.render',
       'records.create',
@@ -428,6 +432,8 @@ describe('the rows whose second call does more than the first', () => {
       'knowledge.sources.crawl',
       // names no account: again it would close one connected after the first call
       'payments.account.disconnect',
+      // makes the new choices of an own field again, with other ids
+      'personal.fields.update',
       // every notification of the caller, also one that came after the first call
       'notifications.markRead',
       'notifications.test',
@@ -482,6 +488,19 @@ describe('the rows whose second call does more than the first', () => {
     for (const [path] of allRules()) if (path.startsWith('apiKeys.')) never.push(path);
     expect(never).toHaveLength(9);
     for (const path of never) expect(ruleOf(path)?.class, path).toBe('never');
+  });
+
+  // What a member writes for themselves alone is not read to a model; their own words for a field
+  // can name a record.
+  it('leave the own values of a member unread, and name no record for the own fields', () => {
+    expect(ruleOf('personal.values.get')?.class).toBe('never');
+    expect(ruleOf('personal.fields.remove')?.class).toBe('always');
+    const list = ruleOf('personal.fields.list');
+    expect(list?.class === 'read' && list.grounds).toBe('overflow');
+    // None of them runs without a question.
+    for (const [path, rule] of rules.filter(([path]) => path.startsWith('personal.'))) {
+      expect('covers' in rule && rule.covers, path).toBeFalsy();
+    }
   });
 
   // Money of the workspace's customers: a link into its Stripe account, and money given back.

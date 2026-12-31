@@ -625,6 +625,130 @@ describe('the card of a screen to share', () => {
   });
 });
 
+describe('the card of the own fields', () => {
+  const make = async (over: Obj = {}) => {
+    const input = { typeId: DEAL, label: 'How urgent', type: 'text', commandId: newId(), ...over };
+    return (await call('personal.fields.create', input)).field as {
+      id: string;
+      options: { id: string; label: string }[];
+    };
+  };
+
+  it('shows a new field with its type, name, kind and choices', async () => {
+    const input = {
+      ...{ typeId: DEAL, label: 'How urgent', type: 'choice', commandId: newId() },
+      options: [{ label: 'Now' }, { label: 'Later' }],
+    };
+    const card = await cardOf(owner, 'personal.fields.create', input);
+    expect(rowsOf(card)).toEqual([
+      { labelKey: 'assistant:card.type', value: 'Deal' },
+      { labelKey: 'assistant:card.label', value: 'How urgent' },
+      { labelKey: 'assistant:card.fieldType', value: 'choice' },
+      { labelKey: 'assistant:card.options', value: ['Now', 'Later'] },
+    ]);
+    expect(statementOf(card, 'en')).toBe(
+      'To be done: Add an own field: Type Deal, Name “How urgent”, Kind of field choice, Choices Now, Later.',
+    );
+    // A type the caller cannot read has no card.
+    const company = { ...input, typeId: COMPANY };
+    expect((await cardOf(owner, 'personal.fields.create', company)).kind).toBe('card');
+    expect(await cardOf(limited, 'personal.fields.create', company)).toEqual(HIDDEN);
+  });
+
+  it('shows what a change leaves out and what gets another name, and no id of a choice', async () => {
+    const field = await make({
+      type: 'choice',
+      options: [{ label: 'Now' }, { label: 'Later' }],
+    });
+    const [now, later] = field.options;
+    const change = {
+      ...{ id: field.id, label: 'Urgency' },
+      options: [{ id: later?.id, label: 'Some day' }, { label: 'Never' }],
+    };
+    const card = await cardOf(owner, 'personal.fields.update', change);
+    expect(rowsOf(card)).toEqual([
+      { labelKey: 'assistant:card.ownField', value: 'How urgent' },
+      { labelKey: 'assistant:card.label', value: 'Urgency', old: 'How urgent' },
+      {
+        ...{ labelKey: 'assistant:card.options', value: ['Some day', 'Never'] },
+        old: ['Now', 'Later'],
+      },
+      { labelKey: 'assistant:card.option', value: 'Some day', old: 'Later' },
+    ]);
+    // Two choices that change places by name: each has its row.
+    const swapped = await cardOf(owner, 'personal.fields.update', {
+      id: field.id,
+      options: [
+        { id: now?.id, label: 'Later' },
+        { id: later?.id, label: 'Now' },
+      ],
+    });
+    expect(rowsOf(swapped).slice(2)).toEqual([
+      { labelKey: 'assistant:card.option', value: 'Later', old: 'Now' },
+      { labelKey: 'assistant:card.option', value: 'Now', old: 'Later' },
+    ]);
+    for (const options of [[{ id: newId(), label: 'x' }], [{ label: 5 }], ['x'], 'x']) {
+      expect(await cardOf(owner, 'personal.fields.update', { id: field.id, options })).toEqual(
+        HIDDEN,
+      );
+    }
+  });
+
+  it('shows the new value of an own field by the name of the field, and never reads the old one', async () => {
+    const text = await make({ label: 'My note', type: 'longText' });
+    const choice = await make({ type: 'choice', options: [{ label: 'Now' }] });
+    const write = (values: Obj, recordId = deal.id, typeId = DEAL) => ({
+      ...{ typeId, recordId, values },
+    });
+    await call('personal.values.set', write({ [text.id]: 'OLD-WORDS' }));
+    const values = { [text.id]: 'New words', [choice.id]: choice.options[0]?.id };
+    const card = await cardOf(owner, 'personal.values.set', write(values));
+    expect(rowsOf(card)).toEqual([
+      { labelKey: 'assistant:card.type', value: 'Deal' },
+      { labelKey: 'assistant:card.record', value: 'Acme' },
+      { label: { en: 'My note' }, type: 'longText', value: 'New words' },
+      { label: { en: 'How urgent' }, type: 'choice', value: 'Now' },
+    ]);
+    expect(JSON.stringify(card)).not.toContain('OLD-WORDS');
+    const emptied = await cardOf(owner, 'personal.values.set', write({ [text.id]: null }));
+    expect(rowsOf(emptied).at(-1)).toEqual({
+      ...{ label: { en: 'My note' }, type: 'longText', value: null },
+    });
+    for (const input of [
+      // No own field, an option nobody has, a record nobody has, a field of another type.
+      write({ [NAME]: 'x' }),
+      write({ [choice.id]: newId() }),
+      write({ [text.id]: 'x' }, newId()),
+      write({ [text.id]: 'x' }, acme, COMPANY),
+    ]) {
+      expect(await cardOf(owner, 'personal.values.set', input)).toEqual(HIDDEN);
+    }
+  });
+
+  it('is hidden for a colleague’s field, and names one that is taken away to put it back', async () => {
+    const field = await make();
+    const { id } = field;
+    const cards = (ctx: TenantContext) =>
+      Promise.all([
+        cardOf(ctx, 'personal.fields.update', { id, label: 'x' }),
+        cardOf(ctx, 'personal.fields.remove', { id }),
+        cardOf(ctx, 'personal.fields.restore', { id }),
+        cardOf(ctx, 'personal.values.set', {
+          ...{ typeId: DEAL, recordId: deal.id, values: { [id]: 'x' } },
+        }),
+      ]);
+    expect((await cards(owner)).map(({ kind }) => kind)).toEqual(Array(4).fill('card'));
+    expect(await cards(limited)).toEqual(Array(4).fill(HIDDEN));
+    await call('personal.fields.remove', { id });
+    const [change, , back, write] = await cards(owner);
+    expect([change, write]).toEqual([HIDDEN, HIDDEN]);
+    expect(rowsOf(back as ActionCard)).toEqual([
+      { labelKey: 'assistant:card.ownField', value: 'How urgent' },
+      { labelKey: 'assistant:card.type', value: 'Deal' },
+    ]);
+  });
+});
+
 describe('what a card never leaves out', () => {
   // The action never gets it, so its name and its value would be the model's words and no more.
   it('F-64: an unknown member hides the card, for every row', async () => {

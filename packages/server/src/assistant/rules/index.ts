@@ -40,6 +40,7 @@ import './offline.ts';
 import './org.ts';
 import './payments.ts';
 import './people.ts';
+import './personal.ts';
 import './portalDomains.ts';
 import './portalLinks.ts';
 import './portalSettings.ts';
@@ -67,6 +68,7 @@ export type {
   ActionClass,
   ActionRule,
   CardOf,
+  CardOwnField,
   CardRow,
   CardTools,
   CardType,

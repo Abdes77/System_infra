@@ -8,7 +8,9 @@ import { ownRows, type PersonalUser, personalUser, type TenantDb } from '@erp/db
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { accessFor } from '../../src/context.ts';
 import type { RequestContext, TenantContext } from '../../src/middleware/context.ts';
+import { forgetFields, type OwnField, removeField } from '../../src/personal/fields.ts';
 import { type LoadPersonalOptions, loadOwn, loadPersonal } from '../../src/personal/load.ts';
 import { personalCaller } from '../../src/personal/makers.ts';
 import { PERSONAL_PARTS, type PersonalPartEntry } from '../../src/personal/parts.ts';
@@ -25,8 +27,10 @@ import * as switchModule from '../../src/personal/switch.ts';
 import { config as configProcedures, readOnlyView } from '../../src/procedures/config.ts';
 import { moduleSettingsFor } from '../../src/settings-module/resolver.ts';
 import { usePersonalSwitch } from '../../src/testing.ts';
+import { COMPANY, DEAL } from '../procedures/support.ts';
 import { removeSupportStaff } from '../support/staff-member.ts';
 import { countStatements } from '../support/statements.ts';
+import { addField, dropOwn, member } from './own-support.ts';
 import {
   ALL_ON,
   createPersonalWorld,
@@ -157,6 +161,8 @@ async function asProduct(parts: readonly PersonalPartEntry[], run: () => Promise
   }
 }
 
+/** The order in which own fields are answered: by the id of their type. */
+const byType = (a: { typeId: string }, b: { typeId: string }) => (a.typeId < b.typeId ? -1 : 1);
 const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {});
 
 describe('config.resolved and what the user made of the app', () => {
@@ -659,6 +665,83 @@ describe('config.resolved and what the user made of the app', () => {
     } finally {
       await gone(null);
     }
+  });
+});
+
+describe('the part fields', () => {
+  const partOf = PERSONAL_PARTS.find(({ key }) => key === 'fields') as Required<PersonalPartEntry>;
+  const desk = () => member({ tenantId: w.a.tenantId, db: w.a.db }, w.owner.userId);
+  const three = async () => {
+    await dropOwn(desk());
+    const [deal, removed, company, gone] = [
+      await addField(desk(), {
+        ...{ typeId: DEAL, label: 'Urgent', type: 'choice', options: [{ label: 'Now' }] },
+      }),
+      await addField(desk(), { typeId: DEAL }),
+      await addField(desk(), { typeId: COMPANY }),
+      await addField(desk(), { typeId: newId() }),
+    ];
+    await removeField(w.a.db, desk().actor, desk().who, removed);
+    return { deal, company, gone };
+  };
+
+  it('load: the own fields in use of the types the user can read now, in the form of the contract', async () => {
+    const { deal, company, gone } = await three();
+    const ctx = await w.contextOf(w.owner);
+    const shown = ({ removedAt: _, ...field }: OwnField) => field;
+    const both = await load(ctx);
+    expect(both?.fields).toEqual([shown(deal), shown(company)].sort(byType));
+    expect(JSON.stringify(both)).not.toContain(gone.typeId);
+    // Without the companies: a role that never had them is asked, not the list of before.
+    const { [COMPANY]: _, ...types } = ctx.policy.types;
+    const { store } = await accessFor({
+      ...{ tenantId: ctx.tenant.id, user: { id: viewer.userId }, features: ctx.features },
+      ...{ db: ctx.db, actor: ctx.actor },
+    });
+    const narrow = {
+      ...store,
+      allows: async (typeId: string, action: string) =>
+        typeId in types && (await store.allows(typeId, action)),
+    };
+    expect((await load(like(ctx, { store: narrow })))?.fields).toEqual([shown(deal)]);
+  });
+
+  it('load: one statement for the fields and none for the question which types can be read', async () => {
+    const { deal, company } = await three();
+    const ctx = await w.contextOf(w.owner);
+    const who = await personalCaller(ctx, 'read', 'fields');
+    const own = { fields: [], pages: [] };
+    let loaded: unknown;
+    const asked = await ctx.db.read(async (tx) => {
+      const texts: string[] = [];
+      const query: typeof tx.query = (text, params) => {
+        texts.push(text);
+        return tx.query(text, params);
+      };
+      // Every statement of the process, so also one that goes past `tx`.
+      const sent = await countStatements(async () => {
+        loaded = await partOf.load({ ...tx, query }, who, ctx, own);
+      });
+      return { texts: texts.length, sent };
+    });
+    expect(asked).toEqual({ texts: 1, sent: 1 });
+    expect((loaded as unknown[]).length).toBe(2);
+    const ids = [deal, company].sort(byType).map(({ id, typeId }) => ({ id, typeId }));
+    expect(partOf.own(loaded)).toEqual({ fields: ids });
+    // What a change of the layout is given is the same.
+    expect(await ctx.db.read((tx) => loadOwn(tx, who, ctx))).toEqual({ fields: ids, pages: [] });
+  });
+
+  it('load: an error of the question is no "cannot read", and forgetting takes the fields', async () => {
+    await three();
+    const ctx = await w.contextOf(w.owner);
+    const failing = { ...ctx.store, allows: () => Promise.reject(new Error('away')) };
+    quiet();
+    expect(await load(like(ctx, { store: failing }), { report: () => {} })).toBeUndefined();
+    expect(partOf.forget).toBe(forgetFields);
+    expect((await load(ctx))?.fields).toHaveLength(2);
+    await dropOwn(desk());
+    expect((await load(ctx))?.fields).toEqual([]);
   });
 });
 

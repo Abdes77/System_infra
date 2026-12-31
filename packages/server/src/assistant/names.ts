@@ -29,7 +29,14 @@ import { readDelivery } from '../webhooks/store.ts';
 import { webhookText } from '../webhooks/text.ts';
 import { listHooks } from '../workflows/hooks.ts';
 import { textIn } from '../workflows/render.ts';
-import type { CardRow, CardTools, CardType, CardValue, IdKind } from './rules/index.ts';
+import type {
+  CardOwnField,
+  CardRow,
+  CardTools,
+  CardType,
+  CardValue,
+  IdKind,
+} from './rules/index.ts';
 import { callAsUser, contractProcedures, GateRefusedError } from './run.ts';
 import { screenRows } from './screen-rows.ts';
 import { type SettingNow, settingRows } from './setting-rows.ts';
@@ -173,6 +180,27 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
     }
     return null;
   };
+
+  // ---------- the caller's own fields ----------
+
+  type OwnListed = {
+    id: string;
+    typeId: string;
+    label: string;
+    type: string;
+    options: { id: string; label: string }[];
+    usable: boolean;
+  };
+  const ownFields = async (given: { removed?: true }) =>
+    (await call<{ fields: OwnListed[] }>('personal.fields.list', given)).fields;
+  async function ownField(id: unknown): Promise<CardOwnField> {
+    const found = byId(await ownFields({}), String(id).toLowerCase()) ?? hide();
+    const { label, options } = found;
+    return {
+      ...{ id: found.id, typeId: found.typeId, type: found.type, name: { en: label } },
+      options: options.map((option) => ({ id: option.id, label: { en: option.label } })),
+    };
+  }
 
   // ---------- the objects of the draft ----------
 
@@ -477,6 +505,13 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
     },
     // Its own rows name it (`screenRows`); an id that comes here is one they left out.
     block: async () => null,
+    ownField: async (id) => {
+      const inUse = byId(await ownFields({}), id);
+      const found = inUse ?? byId(await ownFields({ removed: true }), id);
+      if (!found) return null;
+      const on = found.usable ? [row('type', text(type(found.typeId).name))] : [];
+      return nameOf(found.label, on);
+    },
     filter: async (id, beside) => {
       const field = fieldOf(String(beside.typeId), id);
       if (field) return field;
@@ -506,6 +541,7 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
     lang,
     named,
     type,
+    ownField,
     values,
     text,
     own,

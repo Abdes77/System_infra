@@ -3162,6 +3162,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `notifications` (feature `notifications.inbox`, grant `customize`) | `defaultsGet`, `defaultsSet` (the workspace defaults per kind, the kind's own default where none is set; `locked` makes them apply to everyone) |
 | `push` (feature `notifications.push`) | `subscribe`, `unsubscribe` (the caller's own devices only; an endpoint is stored only on a host of `PUSH_HOSTS` whose addresses are public, else `VALIDATION` code `push_host`, and only with the VAPID variables set, else `push_off`; an endpoint another member registered moves to the caller; a support session is refused with `FORBIDDEN`) |
 | `comments` (feature `records.comments`) | `list`, `create`, `edit`, `remove` (only when the record store's `get` answers the record for the caller, else `NOT_FOUND`; `edit` by the author, `remove` by the author or grant `customize`; a support session writes nothing) |
+| `personal` (feature `personal.fields`; every member, for themselves alone) | `fields.list`, `fields.create`, `fields.update`, `fields.remove`, `fields.restore`, `values.get`, `values.set` (own fields and own values, "The personal layer"; no input names a user, and a field of somebody else answers as one that never was: `NOT_FOUND`, in `values.set` `VALIDATION` `unknown_field` at `values`; a record out of reach is left out of `values.get` and `NOT_FOUND` in `values.set`; `list` answers a field whose type is gone or not readable now with `usable: false` and the bare type id; a support session reads and changes nothing) |
 | `billing` (lock-exempt) | `status`, `portal`, `checkout` |
 | `billing` (lock-exempt, feature `billing.self_service`) | `plans`, `preview`, `change` |
 | `changes` (feature `changes.feed`, no grant) | `since` (track T06A, docs/design/part-06.md 2.2, 2.5, 4.1: `{ cursor }`, at most 120 characters; answers `cursor`, `reset`, `all`, `types` (per record type the caller may read, the changed ids `getMany` of the caller's own store returned, at most 200, with `partial`), `subjects`, `permissionsVersion`, `configVersion` and `pollSeconds`; `packages/server/src/feed/`) |
@@ -16514,10 +16515,10 @@ changed: `docs/HOWTO.md`, "Move the posting wire of Meta to a new API version".
 ## The personal layer (track TUP5; docs/design/part-47.md)
 
 The base on which a member of a workspace may make their own version of their role's app: an order and hidden
-entries, own fields, own pages, and showing an own page to colleagues. TUP1 to TUP4 build those four parts. In this
-track they are empty (`packages/server/src/personal/parts/`), and **people using the app see nothing yet**: the
-features `personal.layout`, `personal.fields`, `personal.pages` and `personal.share` start off, and no role's app
-changes. How a track adds its part: `docs/HOWTO.md`, "Add a part of the personal layer".
+entries, own fields, own pages, and showing an own page to colleagues. TUP1 to TUP4 build those four parts
+(`packages/server/src/personal/parts/`). TUP5 left them empty; own fields have their procedures since TUP2. **People
+using the app see nothing yet**: the features `personal.layout`, `personal.fields`, `personal.pages` and
+`personal.share` start off, and no role's app changes. How a track adds its part: `docs/HOWTO.md`, "Add a part of the personal layer".
 
 ### Whose rows
 
@@ -16532,7 +16533,7 @@ The database separates tenants, not the users of one tenant. Between two colleag
 
 | Maker | Why it exists | Importer |
 | --- | --- | --- |
-| `personalCaller` | a request: the signed-in user | each `personal.` procedure (none yet) |
+| `personalCaller` | a request: the signed-in user | each `personal.` procedure |
 | `personalReader` | the answer of `config.resolved` | `load.ts` |
 | `sweepUser` | the daily sweep goes through a tenant's users | `sweep.ts` |
 | `forgetUser` | a person who left or is erased | `forget.ts` |
@@ -16574,6 +16575,14 @@ the workspace's settings, the user's row by its key, then the parts of `PERSONAL
 are on (`fields`, `pages`, then `layout`, which is given what the two answered). `keep` holds the ids of
 `keepVisible` that stand in this user's app. `loadOwn` answers the user's own field and page ids exactly as the
 part `layout` gets them, for TUP1's change procedure.
+
+The part `fields` (TUP2, `packages/server/src/personal/parts/fields.ts`) answers the user's own fields in use, without a
+value, of the types they can read now: one statement, and none for the question which types those are
+(`readableTypes` asks `allows` of the request's record store). An own option is `{ id, label }` with one text as its
+label, as the field's own label is. The procedures are `packages/server/src/procedures/personal/fields.ts`; those of
+values go through `createPersonalValues` (`docs/contracts/records.md` §6.18). `values.set` asks twice whether the record
+is in reach, and for the second time, behind the commit, loads the caller's access anew with caches of that question
+alone: the caches of the process keep roles and attributes for up to 30 seconds.
 
 `personal` is absent when none of the four features is on, for a preview, for whoever is no member, for a member in
 `offFor`, when nothing is on, and when loading fails (logged as `personal.load_failed` or `personal.reader_failed`;

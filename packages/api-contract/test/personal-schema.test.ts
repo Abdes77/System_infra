@@ -15,7 +15,7 @@ const whole: PersonalAnswer = {
   fields: [
     {
       ...{ id: `${ID}6`, typeId: `${ID}7`, label: 'My mark', type: 'choice', position: 2 },
-      options: [{ id: `${ID}8`, label: { en: 'Later' } }],
+      options: [{ id: `${ID}8`, label: 'Later' }],
     },
   ],
   pages: [{ id: `${ID}9`, title: 'My week', position: 1 }],
@@ -43,6 +43,9 @@ describe('the schema of personal', () => {
       mark: { can: { ...whole.can, layout: 'yes' } },
       type: { fields: [{ ...field, type: 'colour' }] },
       options: { fields: [{ ...field, options: ['Later'] }] },
+      'a language map as the label of an option': {
+        fields: [{ ...field, options: [{ id: `${ID}8`, label: { en: 'Later' } }] }],
+      },
       layout: { layouts: { navigation: { root: { order: [] } } } },
       keep: { keep: [1] },
     })) {

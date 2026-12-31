@@ -37,6 +37,7 @@ import { offline } from './offline.ts';
 import { org } from './org.ts';
 import { payments } from './payments.ts';
 import { people } from './people.ts';
+import { ownFieldProcedures, ownValueProcedures } from './personal/fields.ts';
 import { portalDomains } from './portal-domains.ts';
 import { portalLinks } from './portal-links.ts';
 import { portalSettings, portalUsers } from './portal-users.ts';
@@ -80,6 +81,7 @@ export const contract = {
   screens: { ...screens, ...sharedScreens },
   domains,
   people,
+  personal: { fields: ownFieldProcedures, values: ownValueProcedures },
   notifications,
   push,
   comments,

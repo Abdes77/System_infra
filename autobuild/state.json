@@ -4,7 +4,16 @@
   "started_at": "2026-12-31T13:50:52Z",
   "runner": "016RdqYjt2vHSekhMn2ZYt3L",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUP2S04",
+    "phase": "review",
+    "attempt": 1,
+    "base": "0bcb4c71db253828f7e653e441edf93f3ae75121",
+    "issued": false,
+    "issued_at": "2026-12-31T18:47:36Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUP2S01": {
       "status": "done",
@@ -32,7 +41,7 @@
     },
     "TUP2S04": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescued": true
     },
     "TUP2S05": {

@@ -30,6 +30,7 @@ import {
   OWN_FIELD_COLUMNS,
   type OwnFieldRow,
   ownFieldOf,
+  type RecordStore,
   writeOwnRow,
 } from '@erp/records';
 import {
@@ -104,6 +105,25 @@ export async function ownFields(
     [...own.params, typeId ?? null, removed],
   );
   return rows.map((row) => fieldOf(row, tx.tenantId)).filter((field) => field !== null);
+}
+
+/**
+ * The types among those of `things` whose records the caller can read now. A type there is not is
+ * left out like one they cannot read. It asks what `store` holds in memory, never the database.
+ */
+export async function readableTypes(
+  store: Pick<RecordStore, 'allows'>,
+  things: readonly { typeId: string }[],
+): Promise<Set<string>> {
+  const readable = new Set<string>();
+  for (const typeId of new Set(things.map((thing) => thing.typeId))) {
+    try {
+      if (await store.allows(typeId, 'read')) readable.add(typeId);
+    } catch (error) {
+      if (!(error instanceof NotFoundError)) throw error;
+    }
+  }
+  return readable;
 }
 
 /**

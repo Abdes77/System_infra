@@ -92,6 +92,8 @@ export type IdKind =
   | 'share'
   /** An id in the blocks of a screen: only `CardTools.screen` names it, so a card without is hidden. */
   | 'block'
+  /** A field the caller added for themselves, in use or taken away. */
+  | 'ownField'
   /** What a filter on the type in `typeId` compares: a field, a record, a person, a unit. */
   | 'filter';
 
@@ -118,6 +120,12 @@ export interface CardType {
   }[];
 }
 
+/** An own field of the caller, in the form of a type's field; its labels are in no language. */
+export type CardOwnField = CardType['fields'][number] & {
+  typeId: string;
+  options: { id: string; label: Record<string, string> }[];
+};
+
 /**
  * What a row's own `card` reads names with, always with the caller's rights and at the moment of
  * the call. What cannot be read ends the card: it is `hidden`, and the function need not look.
@@ -125,6 +133,8 @@ export interface CardType {
 export interface CardTools {
   /** The type; ends the card for one the caller may not read. */
   type(id: unknown): CardType;
+  /** A field in use that the caller added for themselves; ends the card for any other id. */
+  ownField(id: unknown): Promise<CardOwnField>;
   /** The values of a record by field id, without hidden ones; ends the card without the record. */
   values(typeId: string, id: unknown): Promise<Record<string, unknown>>;
   /** The name of an id; `beside` holds the members next to it. Without a name: `otherwise`, or the end. */

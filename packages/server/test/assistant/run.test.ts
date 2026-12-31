@@ -396,8 +396,8 @@ describe('point 4: the approval', () => {
   it('F-45: a permit allows no write row that has no way to be covered', async () => {
     const writes = [...allRules()].filter(([, rule]) => rule.class === 'write');
     const uncovered = writes.filter(([, rule]) => !('covers' in rule)).map(([path]) => path);
-    expect(writes).toHaveLength(9);
-    expect(uncovered).toHaveLength(7);
+    expect(writes).toHaveLength(13);
+    expect(uncovered).toHaveLength(11);
     const holdsGrant = vi.fn(async () => true);
     for (const path of uncovered) {
       const result = await runAction(contexts.admin, path, {}, 'permit', { holdsGrant });

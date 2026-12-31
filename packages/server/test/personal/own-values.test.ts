@@ -594,6 +594,56 @@ describe('own values: reach lost while writing', () => {
   });
 });
 
+describe('own values: the access of now', () => {
+  /** Two stores that say when they are asked, the first the real one. */
+  const asked = (me: Desk, later: () => Promise<RecordRow[]> | undefined) => {
+    const steps: string[] = [];
+    const real = storeOf(me);
+    const told = (
+      name: string,
+      answer: (typeId: string, ids: string[]) => Promise<RecordRow[]>,
+    ) => ({
+      getMany: (typeId: string, ids: string[]) => {
+        steps.push(name);
+        return answer(typeId, ids);
+      },
+    });
+    const values = valuesOf(me, {
+      store: told('store', (typeId, ids) => real.getMany(typeId, ids)),
+      storeNow: async () => {
+        steps.push(`load ${JSON.stringify((await rowOf(me))?.data)}`);
+        return told('now', (typeId, ids) => later() ?? real.getMany(typeId, ids));
+      },
+    });
+    return { steps, values };
+  };
+
+  it('own values 37: loaded anew for the second question of set alone, behind its commit', async () => {
+    const { me, field, id } = await world();
+    const { steps, values } = asked(me, () => undefined);
+    await values.set(TYPE, id, { [field]: 'one' });
+    expect(steps.splice(0)).toEqual(['store', `load {"${field}":"one"}`, 'now']);
+    expect(await values.get(TYPE, [id])).toEqual({ [id]: { [field]: 'one' } });
+    expect(steps.splice(0)).toEqual(['store']);
+    // Out of reach at once: nothing is loaded for it.
+    expect(await refusal(values.set(TYPE, newId(), { [field]: 'two' }))).toBe(NOT_FOUND);
+    expect(steps).toEqual(['store']);
+  });
+
+  it('own values 38: what it says holds: out of reach takes back, an error is thrown and the value stays', async () => {
+    const { me, field, id, values: plain } = await world();
+    await plain.set(TYPE, id, { [field]: 'before' });
+    const lost = asked(me, async () => []).values;
+    expect(await refusal(lost.set(TYPE, id, { [field]: 'after' }))).toBe(NOT_FOUND);
+    expect((await rowOf(me))?.data).toEqual({ [field]: 'before' });
+    for (const failure of [new Error('the access is away'), new NotFoundError()]) {
+      const failing = valuesOf(me, { storeNow: () => Promise.reject(failure) });
+      await expect(failing.set(TYPE, id, { [field]: 'stays' })).rejects.toBe(failure);
+      expect((await rowOf(me))?.data).toEqual({ [field]: 'stays' });
+    }
+  });
+});
+
 describe('own values: beside others', () => {
   /** Holds the exclusive lock of a record on a connection of its own while `fn` runs. */
   const holding = (recordId: string, fn: () => Promise<void>) =>

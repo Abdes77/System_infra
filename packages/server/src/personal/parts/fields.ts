@@ -1,9 +1,23 @@
-// The part `fields` of the personal layer: a user's own fields and their values. It holds nothing yet, so
-// there is nothing to load, sweep or forget; track TUP2 replaces this file and no other.
+// The part `fields` of the personal layer (track TUP2; autobuild/SPEC.md Q47.205): a user's own
+// fields and their values. `config.resolved` names the fields the user can use now, never a value;
+// `../fields.ts` holds the statements. It has no sweep yet.
+import type { PersonalAnswer } from '@erp/api-contract';
+import { forgetFields, ownFields, readableTypes } from '../fields.ts';
 import type { PersonalPartEntry } from '../parts.ts';
+
+type Loaded = PersonalAnswer['fields'];
 
 export const fieldsPart: PersonalPartEntry = {
   key: 'fields',
   feature: 'personal.fields',
-  forget: async () => ({ read: 0, deleted: 0 }),
+  /** Without a field whose type is gone or taken from the user: `personal.fields.list` tells of it. */
+  async load(tx, who, ctx): Promise<Loaded> {
+    const fields = await ownFields(tx, who);
+    const readable = await readableTypes(ctx.store, fields);
+    return fields
+      .filter((field) => readable.has(field.typeId))
+      .map(({ removedAt: _, ...field }) => field);
+  },
+  own: (loaded) => ({ fields: (loaded as Loaded).map(({ id, typeId }) => ({ id, typeId })) }),
+  forget: forgetFields,
 };

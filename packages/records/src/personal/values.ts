@@ -49,6 +49,12 @@ export interface PersonalValuesDeps {
   db: TenantDb;
   /** The store of the caller: what it answers is what `who` can read now. */
   store: Pick<RecordStore, 'getMany'>;
+  /**
+   * The store with the access of the caller loaded anew, for the second question of `set` alone:
+   * `store` keeps the rights of when it was made, so a role taken away since would be missed.
+   * `store` is asked again when absent. What it throws is thrown on, never taken for an answer.
+   */
+  storeNow?: () => Promise<Pick<RecordStore, 'getMany'>>;
   who: PersonalUser;
   actor: Actor;
   limits: PersonalValueLimits;
@@ -297,19 +303,23 @@ const isSame = (a: Kept | null, b: Kept): boolean =>
   a !== null && a.at === b.at && JSON.stringify(a.data) === JSON.stringify(b.data);
 
 export function createPersonalValues(deps: PersonalValuesDeps): PersonalValues {
-  const { db, store, who, actor, limits, now } = deps;
+  const { db, store, storeNow, who, actor, limits, now } = deps;
 
   /** The ids of the records the caller can read now; none for a type there is not. */
-  async function reachable(typeId: string, recordIds: readonly string[]): Promise<string[]> {
+  async function reachable(
+    typeId: string,
+    recordIds: readonly string[],
+    asked: Pick<RecordStore, 'getMany'> = store,
+  ): Promise<string[]> {
     try {
-      return (await store.getMany(typeId, [...recordIds])).map((record) => record.id);
+      return (await asked.getMany(typeId, [...recordIds])).map((record) => record.id);
     } catch (error) {
       if (error instanceof NotFoundError) return [];
       throw error;
     }
   }
-  const inReach = async (typeId: string, recordId: string) =>
-    (await reachable(typeId, [recordId])).length > 0;
+  const inReach = async (typeId: string, recordId: string, asked = store) =>
+    (await reachable(typeId, [recordId], asked)).length > 0;
 
   /** The change of `set`: the row as it was, and as it is now. */
   async function write(
@@ -407,8 +417,9 @@ export function createPersonalValues(deps: PersonalValuesDeps): PersonalValues {
         write(tx, typeId, recordId, given),
       );
       // A role can be taken away between the first question and the write. An error of this second
-      // one never means "out of reach": it is thrown on and the value stays.
-      if (await inReach(typeId, recordId)) return;
+      // one, also of loading the access for it, never means "out of reach": it is thrown on and the
+      // value stays.
+      if (await inReach(typeId, recordId, await storeNow?.())) return;
       await takeBack(typeId, recordId, written);
       throw new NotFoundError();
     },

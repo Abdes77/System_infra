@@ -10,7 +10,7 @@ type Field = CardType['fields'][number];
 type Members = Record<string, unknown>;
 
 /** The value of a field as people read it: whatever stands for something else by its name. */
-async function shownValue(
+export async function shownValue(
   field: Field,
   value: unknown,
   tools: CardTools,

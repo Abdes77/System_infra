@@ -158,6 +158,17 @@ export const seed = <T>(t: OwnTenant, apply: (tx: TenantWriteTx) => Promise<T>):
 export const sql = (t: OwnTenant, text: string, params: unknown[] = []): Promise<unknown> =>
   seed(t, (tx) => tx.query(text, params));
 
+/** Deletes every own field and own value of the user, so that a case starts with none. */
+export const dropOwn = (desk: Desk) =>
+  seed(desk.t, async (tx) => {
+    for (const table of ['personal_values', 'personal_fields']) {
+      await tx.query(
+        `delete from tenant.${table} where tenant_id = $1::uuid and user_id = $2::uuid`,
+        [desk.t.tenantId, desk.userId],
+      );
+    }
+  });
+
 /** `count` rows of own fields of the user, in use or taken away at `removedAt`. */
 export const seedFields = (
   desk: Desk,

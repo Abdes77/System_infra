@@ -40,6 +40,8 @@ export const IDS_SHOWN: Readonly<Record<string, string>> = {
   'emailSenders.create.id': 'the id the new sender address will have; no sender has it yet',
   'screens.share.screen.root.id':
     'the id of a block of the screen: it names nothing, the screen is kept with new ones, and the row leaves it out',
+  'personal.fields.update.options[].id':
+    'the id of a choice the field has: its row says what the choice is called, now and then, and leaves the id out',
   'builder.draftApply.ops':
     'inside the body of an object only: the id of a part (a block, a step, an option, a rule) that this same body brings with it',
 };

@@ -51,6 +51,10 @@ const WRITE_ROWS = [
   'notifications.markRead',
   'notifications.prefsSet',
   'inbox.leads.markRead',
+  'personal.fields.create',
+  'personal.fields.update',
+  'personal.fields.restore',
+  'personal.values.set',
 ];
 /** The rows a permit can cover. */
 const COVERS_ROWS = ['records.create', 'records.update'];

@@ -4,11 +4,13 @@
 // ids may be named is judged by the server. The user's own names are the text they typed, in no
 // language.
 import { z } from 'zod';
-import { fieldOptionSchema } from './config.ts';
 import { fieldTypeKeySchema } from './records.ts';
 
 /** The order and what is left out of one list of the app (a menu, the children of a block). */
 const personalListSchema = z.object({ order: z.array(z.string()), hidden: z.array(z.string()) });
+
+/** An option of an own field: its label is one text, the owner's words, as the field's label is. */
+export const personalOptionSchema = z.object({ id: z.string(), label: z.string() });
 
 export const personalSchema = z.object({
   /** What the features, the workspace's settings and the stop for all let this user do. */
@@ -28,7 +30,7 @@ export const personalSchema = z.object({
       typeId: z.string(),
       label: z.string(),
       type: fieldTypeKeySchema,
-      options: z.array(fieldOptionSchema),
+      options: z.array(personalOptionSchema),
       position: z.number(),
     }),
   ),
