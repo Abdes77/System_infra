@@ -3,6 +3,7 @@
 import type { LiveObject } from '@erp/config';
 import { type IntakePlan, type OptionRef, type PlanField, planSchema } from '@erp/intake';
 import { describe, expect, it } from 'vitest';
+import { intakeSetupViewSchema } from '../../../api-contract/src/contract/intake/setup.ts';
 import { deepFreeze, Rng } from '../../../config/test/gen.ts';
 import { needsOf } from '../../src/intake/plan.ts';
 import { placesOf, type SourceInfoPage, wishesOf } from '../../src/intake/setup-wishes.ts';
@@ -737,6 +738,17 @@ describe('hostile:', () => {
     const items = proposeSetup(wishes, [...LIVE], hintsOf(CRM), ids());
     expect(Object.keys(items[1]?.optionIds ?? {})).toHaveLength(4);
   });
+
+  it('leaves no name open that nobody could give: the contract passes the key __proto__ over', () => {
+    const map = fresh('__PROTO__', '7');
+    const plan = planOf(table('a', toNew('a'), added('K', 'choice', one(map))));
+    const { wishes } = wish(plan, [fieldsPage('a', said('K', { type: 'reference' }))]);
+    const [, item] = proposeSetup(wishes, [...LIVE], hintsOf(CRM), ids());
+    expect(Object.entries(item?.optionNames ?? {})).toEqual([['7', null]]);
+    expect(Object.keys(item?.optionIds ?? {}).sort()).toEqual(['7', '__proto__']);
+    const { shape } = intakeSetupViewSchema.shape.items.element;
+    expect(shape.optionNames.parse(item?.optionNames)).toEqual({ 7: null });
+  });
 });
 
 /** The text of a `jsonb` as PostgreSQL gives it, for values without `:` or `,` in a text. */
@@ -756,6 +768,74 @@ describe('limits:', () => {
     const { wishes, passedOver } = wish(plan, [pipelinesPage(...many)]);
     const { role, options } = fieldOf(wishes, 'stage_id');
     expect([role, (options?.length ?? 0) + passedOver]).toEqual(['stage', 200_000]);
+  });
+
+  /** Three tables with 500 choice fields and their types, table by table all from one column. */
+  const wide = () => {
+    const kinds = (t: number) =>
+      Array.from({ length: 167 }, (_, f) =>
+        planned({ newField: { key: `f${f}`, type: 'choice', label: `Kind ${f}` } }, 'C', one({})),
+      ).slice(t === 0 ? 1 : 0);
+    return planOf(...[0, 1, 2].map((t) => table(`t${t}`, toNew(`t${t}`), ...kinds(t))));
+  };
+  const column = (count: number, length: number) =>
+    said('C', {
+      type: 'choice',
+      options: labelled(...Array.from({ length: count }, (_, i) => `${i} ${'x'.repeat(length)}`)),
+    });
+  // A request has about 2 s for all it does. Read anew for every field, these took 6 and 34 s.
+  it.each([
+    ['10,000 options', 10_000, 0],
+    ['40 options of 100,000 characters', 40, 100_000],
+  ])('reads a column of %s once for the 500 fields that use it', (_, count, length) => {
+    const others = Array.from({ length: 9_999 }, (_, i) => said(`c${i}`));
+    const info = [0, 1, 2].map((t) => fieldsPage(`t${t}`, column(count, length), ...others));
+    const start = performance.now();
+    const { wishes, more, passedOver } = wish(wide(), info);
+    expect(performance.now() - start).toBeLessThan(2_000);
+    expect(Buffer.byteLength(stored(wishes))).toBeGreaterThan(900_000);
+    const { types, fields } = wishes;
+    expect(types.length + fields.length + more).toBe(503);
+    // A field takes 200, and one more shows that there are too many. All the others are told.
+    expect(new Set(fields.map((field) => field.options?.length))).toEqual(
+      new Set([Math.min(count, 201)]),
+    );
+    expect(passedOver).toBe(500 * Math.max(0, count - 201));
+  });
+
+  it('reads no more of a list than its wishes can take, for as many fields as a plan holds', () => {
+    // Without a bound every one of 2,400 fields is compared with every one of 10,000 options.
+    const kinds = Array.from({ length: 200 }, (_, f) =>
+      planned({ newField: { key: `f${f}`, type: 'choice', label: `${f}` } }, 'C', one({})),
+    );
+    const tables = Array.from({ length: 12 }, (_, t) => `t${t}`);
+    const plan = planOf(...tables.map((key) => table(key, toNew(key), ...kinds)));
+    const info = tables.map((key) => fieldsPage(key, column(10_000, 0)));
+    const start = performance.now();
+    const { passedOver } = wish(plan, info);
+    expect(performance.now() - start).toBeLessThan(2_000);
+    expect(passedOver).toBe(2_400 * (10_000 - 201));
+  });
+
+  it('keeps of the options of a long list those the plan names, wherever they stand', () => {
+    const stages = Array.from({ length: 5_000 }, (_, i) =>
+      stage(`${i}`, `Stage ${i}`, i, i === 4_321 ? 'won' : 'open'),
+    );
+    const { options } = live('deal', 'stage');
+    const cells = { 4321: { newOption: '4321' }, 4999: { optionId: options[0]?.id as string } };
+    const to = planned({ fieldKey: 'stage' }, 'st', one(cells));
+    const plan = planOf(table('deals', { typeKey: 'deal' }, to));
+    const { wishes, passedOver } = wish(plan, [
+      pipelinesPage({ id: 'p', label: 'P', object: 'deals', field: 'pipe', stages }),
+    ]);
+    const wished = wishes.options[0]?.options ?? [];
+    expect(wished).toHaveLength(200 - options.length);
+    expect(wished.find(({ key }) => key === '4321')).toMatchObject({
+      label: 'Stage 4321',
+      outcome: 'won',
+    });
+    // The plan has a place for the last one already, so it is neither wished nor passed over.
+    expect(passedOver).toBe(4_999 - wished.length);
   });
 
   it('counts the bytes as the column of the wishes does, with the spaces of jsonb', () => {

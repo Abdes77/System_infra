@@ -157,9 +157,14 @@ describe('the way back', () => {
       expect(end).toEqual({ state: 'back' });
       expect(trace).toEqual(CALLS);
       expect(undo).toEqual([
-        { possible: true, toVersion: before.version, next: 'rollback' },
-        { possible: true, toVersion: null, next: 'revert' },
-        { possible: false, toVersion: null, next: null },
+        {
+          possible: true,
+          toVersion: before.version,
+          expectedVersion: before.version + 1,
+          next: 'rollback',
+        },
+        { possible: true, toVersion: null, expectedVersion: null, next: 'revert' },
+        { possible: false, toVersion: null, expectedVersion: null, next: null },
       ]);
       expect(stand.published).toEqual(before.live);
       expect(stand.plan).toEqual(OLD_SYSTEM.plan);
@@ -221,19 +226,18 @@ describe('the way back', () => {
     );
   }
 
-  // The same call again: a rollback publishes the same once more, a revert finds nothing to do.
-  for (const [path, second] of [
-    [ROLLBACK, ROLLBACK],
-    [REVERT, `${REVERT} 409`],
-  ] as const) {
+  // The same call again: the version it names is not the published one any more, a revert finds nothing.
+  for (const path of [ROLLBACK, REVERT]) {
+    const second = `${path} 409`;
     it(
       `cut back: the answer of ${path} is lost and the same call sent again`,
       async () => {
-        const { place, owner, projectId } = await settled();
+        const { place, owner, projectId, before } = await settled();
         const { send, trace } = wireOf(place, owner, { lose: [path] });
         expect(await takeBack(send, projectId)).toEqual({ state: 'back' });
         expect(trace).toEqual(CALLS.flatMap((call) => (call === path ? [call, second] : [call])));
         expect(await standOf(place, projectId)).toEqual((await whole()).stand);
+        expect(await versionIn(place)).toBe(before.version + 2);
       },
       TEST_MS,
     );
@@ -302,6 +306,44 @@ describe('a colleague in the builder', () => {
       const end = await unchangedBy(place, 'the client', () => takeBack(send, projectId));
       expect(end).toEqual({ state: 'later_version' });
       expect(trace).toEqual([GET]);
+    },
+    TEST_MS,
+  );
+
+  it(
+    'colleague back: publishes between the answer and the call: `stale_base`, their change stays, and the client says so',
+    async () => {
+      const { place, owner, projectId, before, live } = await settled();
+      const theirs = newId();
+      let published: Published = [];
+      const { send, trace } = wireOf(place, owner, {
+        before: {
+          [ROLLBACK]: async () => {
+            await publishes(
+              place,
+              place.people.colleague,
+              recordType(theirs, 'x_theirs', 'Theirs'),
+            );
+            published = await publishedIn(place);
+          },
+        },
+      });
+      const answers: unknown[] = [];
+      const seen: Send = async (path, input) => {
+        const answer = await send(path, input);
+        if (path === ROLLBACK) answers.push(answer);
+        return answer;
+      };
+      expect(await takeBack(seen, projectId)).toEqual({ state: 'later_version' });
+      expect(answers).toMatchObject([
+        { status: 409, data: { code: 'CONFLICT', data: { reason: 'stale_base' } } },
+      ]);
+      expect(trace).toEqual([GET, `${ROLLBACK} 409`, GET]);
+      // Theirs beside all that the set-up made: nothing was undone.
+      expect(published.map(({ id }) => id)).toContain(theirs);
+      expect(published).toHaveLength(live.length + 1);
+      expect(await publishedIn(place)).toEqual(published);
+      expect(await versionIn(place)).toBe(before.version + 2);
     },
     TEST_MS,
   );

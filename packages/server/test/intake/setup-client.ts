@@ -71,6 +71,7 @@ export interface View {
   undo: {
     possible: boolean;
     toVersion: number | null;
+    expectedVersion: number | null;
     next: 'rollback' | 'revert' | null;
     reason?: 'later_version' | 'records_stand' | 'records_kept';
   };
@@ -215,9 +216,9 @@ export async function takeBack(send: Send, projectId: string): Promise<BackEnd> 
     if (view === null || view.undo.next === null) return { state: view?.undo.reason ?? 'back' };
     // Only now, for the last step may have been the one that ended it.
     if (steps === TURNS) throw refused ?? new Error('the way back does not end');
-    const { next, toVersion } = view.undo;
+    const { next, toVersion, expectedVersion } = view.undo;
     try {
-      if (next === 'rollback') await ask('builder.rollback', { toVersion });
+      if (next === 'rollback') await ask('builder.rollback', { toVersion, expectedVersion });
       else await ask('intake.setup.revert', { expectedRevision: view.revision });
     } catch (error) {
       if (!(error instanceof Refused)) throw error;

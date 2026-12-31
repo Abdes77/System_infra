@@ -104,6 +104,7 @@ const named = (): IntakePlan => planOf(table('sites', SITE, fills('Name', { fiel
 interface Undo {
   possible: boolean;
   toVersion: number | null;
+  expectedVersion: number | null;
   next: string | null;
   reason?: string;
 }
@@ -123,12 +124,18 @@ interface Ready {
   expectedRev: number;
   batches: DraftOp[][];
 }
-const NONE: Undo = { possible: false, toVersion: null, next: null };
+const NONE: Undo = { possible: false, toVersion: null, expectedVersion: null, next: null };
 const LATER: Undo = { ...NONE, reason: 'later_version' };
 const STANDS: Undo = { ...NONE, reason: 'records_stand' };
 const KEPT: Undo = { ...NONE, reason: 'records_kept' };
-const REVERT: Undo = { possible: true, toVersion: null, next: 'revert' };
-const rollbackTo = (toVersion: number): Undo => ({ possible: true, toVersion, next: 'rollback' });
+const REVERT: Undo = { ...NONE, possible: true, next: 'revert' };
+/** Of a round whose version is the one after `toVersion`, and still published. */
+const rollbackTo = (toVersion: number): Undo => ({
+  possible: true,
+  toVersion,
+  expectedVersion: toVersion + 1,
+  next: 'rollback',
+});
 
 const versionOf = async (at: Here = ws) => (await getPublished(at.db))?.version as number;
 const idsIn = async (at: Here = ws) => JSON.stringify(await liveOf(at));
@@ -181,9 +188,9 @@ class Client {
     await this.valid('intake.setup.settle', { expectedRevision });
   };
   rollback = async (who = this.who) => {
-    const { toVersion } = await this.undo();
-    expect(toVersion).toEqual(expect.any(Number));
-    await validCall(this.at, who, 'builder.rollback', { toVersion });
+    const { toVersion, expectedVersion } = await this.undo();
+    expect([toVersion, expectedVersion]).toEqual([expect.any(Number), expect.any(Number)]);
+    await validCall(this.at, who, 'builder.rollback', { toVersion, expectedVersion });
   };
   /** The answer of `revert`, with the revision of now or this one. */
   ask = async (revision?: string) => {
@@ -499,7 +506,6 @@ describe('a load', () => {
   it('load stands: not once an undo that is done took it back, unless that kept records', async () => {
     const { id } = await withLoad(wrote(2));
     const kept = (reasons: object) => ({ undo: { removed: 1, restored: 0, kept: reasons } });
-    expect(await undone(id, 'done')).toEqual(rollbackTo(before));
     expect(await undone(id, 'done', kept({}))).toEqual(rollbackTo(before));
     expect(await undone(id, 'done', kept({ gone: 2, changed: 0 }))).toEqual(rollbackTo(before));
     expect(await undone(id, 'done', kept({ gone: 1, changed: 1 }))).toEqual(KEPT);
@@ -510,11 +516,27 @@ describe('a load', () => {
     expect(refusalOf(await p.refused())).toBe('CONFLICT records_stand');
   });
 
+  it('load stands: when an undo that is done does not say what it kept', async () => {
+    const { id } = await withLoad(wrote(2));
+    const parts = [{}, { undo: {} }, { undo: null }, { undo: { removed: 2, restored: 0 } }];
+    const odd = [null, 'none', 0, [], ['changed']].map((kept) => ({ undo: { kept } }));
+    for (const counts of [...parts, ...odd]) {
+      expect(await undone(id, 'done', counts), JSON.stringify(counts)).toEqual(KEPT);
+    }
+    expect(refusalOf(await p.refused())).toBe('CONFLICT records_kept');
+  });
+
   it('load stands: when its undo failed, or is of another project', async () => {
     const { id } = await withLoad(wrote(2));
-    expect(await undone(id, 'failed')).toEqual(STANDS);
+    // What it says it kept is no answer while it is not done.
+    expect(await undone(id, 'failed', { undo: { kept: {} } })).toEqual(STANDS);
     const other = await projectOf(here, here.people.owner, pier());
-    const elsewhere = await addRun(p.tenant, { projectId: other, kind: 'undo', state: 'done' });
+    const elsewhere = await addRun(p.tenant, {
+      projectId: other,
+      kind: 'undo',
+      state: 'done',
+      counts: { undo: { removed: 2, restored: 0, kept: {} } },
+    });
     await p.setRun(id, 'undone_by_run_id = $3::uuid', elsewhere);
     expect(await p.undo()).toEqual(STANDS);
   });
@@ -553,7 +575,7 @@ describe('a load', () => {
     const kept = { ...run, isUndone: true, kept: 'all' };
     expect(isStanding(kept)).toBe(true);
     // An undo leaves the load its batch.
-    expect(isStanding({ ...run, isUndone: true, hasBatch: true })).toBe(false);
+    expect(isStanding({ ...run, isUndone: true, kept: {}, hasBatch: true })).toBe(false);
     expect([[run], [run, kept], [...runs, kept]].map(holdOf)).toEqual([
       null,
       'records_kept',

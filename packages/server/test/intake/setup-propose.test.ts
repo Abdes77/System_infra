@@ -243,7 +243,7 @@ describe('propose', () => {
         key,
         code: 'no_setting_yet',
       })),
-      undo: { possible: false, toVersion: null, next: null },
+      undo: { possible: false, toVersion: null, expectedVersion: null, next: null },
     });
     expect(view.items).toHaveLength(5);
     const boat = itemOf(view.items, 'x_boat');

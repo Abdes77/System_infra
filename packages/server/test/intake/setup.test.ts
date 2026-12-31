@@ -594,6 +594,7 @@ describe('a colleague in the builder', () => {
       expect((await viewOf(place, projectId)).undo).toEqual({
         possible: false,
         toVersion: null,
+        expectedVersion: null,
         next: null,
         reason: 'later_version',
       });

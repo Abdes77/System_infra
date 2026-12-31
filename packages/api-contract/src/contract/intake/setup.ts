@@ -84,8 +84,8 @@ export const intakeSetupViewSchema = z.object({
   /** How many things had no room; they come in a further round, once these are settled. */
   more: count,
   /**
-   * How many things have no place: wrong or unplaced ones of the old system, and what the plan needs in
-   * a record type or field the person may not import into.
+   * How many things have no place: wrong or unplaced ones of the old system, options for which a field has
+   * no room, and what the plan needs in a record type or field the person may not import into.
    */
   passedOver: count,
   /**
@@ -103,17 +103,20 @@ export const intakeSetupViewSchema = z.object({
   ),
   /**
    * Whether the last settled round can be taken back, whatever `state` says, and by which step next:
-   * `rollback`: `builder.rollback` with `toVersion`; `revert`: `intake.setup.revert`, as nothing the round
-   * made is published any more, whoever took it away. `reason` says why not: `records_stand` while
+   * `rollback`: `builder.rollback` with `toVersion` and `expectedVersion`, the version that is published now:
+   * what a colleague publishes before that call is then not undone unseen (`CONFLICT` `stale_base`). Of any
+   * other step both are null. `revert`: `intake.setup.revert`, as nothing the round made is published any
+   * more, whoever took it away. `reason` says why not: `records_stand` while
    * records of a load of this project may be there: undo the load first. `records_kept` when the load was
-   * undone, but that undo kept records: it stays so, also once somebody deletes them, for nothing here asks
-   * whether they are still there. A person can then delete them by hand, remove in the builder what the
-   * set-up made, and begin again with a new project. `later_version` when something else was published
+   * undone, but that undo kept records, or does not say whether it did: it stays so, also once somebody
+   * deletes them, for nothing here asks whether they are still there. A person can then delete them by hand,
+   * remove in the builder what the set-up made, and begin again with a new project. `later_version` when something else was published
    * since, or with the round. No reason: no round is settled.
    */
   undo: z.object({
     possible: z.boolean(),
     toVersion: count.nullable(),
+    expectedVersion: count.nullable(),
     next: z.enum(['rollback', 'revert']).nullable(),
     reason: z.enum(['later_version', 'records_stand', 'records_kept']).optional(),
   }),
@@ -284,8 +287,9 @@ export const setup = {
    * anew with what the person chose and the look; every id is a new one, for publishing refuses one that
    * an older version held.
    *
-   * What a client does: `get`; at `undo.next` `rollback` call `builder.rollback` with `toVersion`, at
-   * `revert` this; after each call, whatever it answered, `get` again; at null it is finished, or `reason`
+   * What a client does: `get`; at `undo.next` `rollback` call `builder.rollback` with
+   * `toVersion` and `expectedVersion`, at `revert` this; after each call, whatever it answered (`stale_base`
+   * too: somebody published in between), `get` again; at null it is finished, or `reason`
    * is to be shown. So a repeat that is answered `nothing_settled` is finished too.
    *
    * `CONFLICT`, in this order: `nothing_settled` when no settled round is left; `project_closed`,

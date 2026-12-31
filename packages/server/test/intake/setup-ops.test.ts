@@ -9,7 +9,7 @@ import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { storageOf, toRows } from '../../../config/src/server/convert.ts';
-import { PREVIEW_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
+import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
 import type { SetupItem, Wishes } from '../../src/intake-setup/index.ts';
 import { testApp } from '../../src/testing.ts';
 import { CRM } from '../intake-setup/support.ts';
@@ -496,16 +496,28 @@ describe('rights', () => {
     expect(await readsFor(full, note, 'ready')).toBe(1);
   });
 
-  it('rights: a read-only preview is not allowed, whatever the person may do', async () => {
+  it('rights: a preview that is read-only or as other roles is not allowed, whatever the person may do', async () => {
     const { full } = ws.people;
     const { input } = await asked(ws, full, await setupFor(ws, NOTE));
-    const as = (header: string) =>
+    const as = (header: string, more: Record<string, string> = {}) =>
       callAs(
         ws.app,
-        { host: ws.host, cookie: full.session.cookie, headers: { [PREVIEW_HEADER]: header } },
+        {
+          host: ws.host,
+          cookie: full.session.cookie,
+          headers: { [PREVIEW_HEADER]: header, ...more },
+        },
         'intake.setup.ops',
         input,
       );
+    // Also as roles that may do everything themselves, and `live`.
+    for (const role of [ROLE.full, ROLE.colleague, ROLE.clerk]) {
+      const { live, readOnly } = PREVIEW_VALUES;
+      for (const header of [live, readOnly]) {
+        const { status, data } = await as(header, { [PREVIEW_ROLES_HEADER]: role });
+        expect([status, (data as { state: string }).state]).toEqual([200, 'not_allowed']);
+      }
+    }
     expect(await as(PREVIEW_VALUES.readOnly)).toEqual({ status: 200, data: lacks({}) });
     expect(await as(PREVIEW_VALUES.live)).toMatchObject({ data: { state: 'ready' } });
   });

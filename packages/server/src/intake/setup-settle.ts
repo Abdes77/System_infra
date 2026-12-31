@@ -486,11 +486,12 @@ function wroteNothing({ isOver, hasBatch, objects }: LoadRun): boolean {
   );
 }
 
-/** Whether records an undo left are there; those that were `gone` before it are not. */
+/**
+ * Whether records an undo left are there; those that were `gone` before it are not. An undo that does not
+ * say what it kept may have kept some.
+ */
 const keptSome = (kept: unknown): boolean =>
-  kept !== undefined &&
-  kept !== null &&
-  (membersOf(kept)?.some(([reason, count]) => reason !== 'gone' && count !== 0) ?? true);
+  membersOf(kept)?.some(([reason, count]) => reason !== 'gone' && count !== 0) ?? true;
 
 /**
  * Whether records of a load may hold on to what a round made (D37). What is not known counts as
@@ -518,26 +519,35 @@ export interface Round {
   publishedVersion: number | null;
 }
 
-/** Whether a round can be taken back, and by which step next (D32); null: none was settled. */
+/**
+ * Whether a round can be taken back, and by which step next (D32); null: none was settled. A `rollback` is
+ * only right for the version this was worked out on: `expectedVersion` names it for the call.
+ */
 export function undoOf(
   round: Round | null,
   now: { live: LiveObject[]; version: number | null; hold: Hold | null },
 ): {
   possible: boolean;
   toVersion: number | null;
+  expectedVersion: number | null;
   next: 'rollback' | 'revert' | null;
   reason?: 'later_version' | Hold;
 } {
-  const no = { possible: false, toVersion: null, next: null };
+  const no = { possible: false, toVersion: null, expectedVersion: null, next: null };
   if (round === null) return no;
   if (now.hold !== null) return { ...no, reason: now.hold };
   // Whoever rolled back, and also when the client was cut off after it: the number is a new one then.
   if (stillLive(round.made, now.live).length === 0) {
-    return { possible: true, toVersion: null, next: 'revert' };
+    return { possible: true, toVersion: null, expectedVersion: null, next: 'revert' };
   }
   const { baseVersion, publishedVersion } = round;
   if (baseVersion === null || publishedVersion !== now.version) {
     return { ...no, reason: 'later_version' };
   }
-  return { possible: true, toVersion: baseVersion, next: 'rollback' };
+  return {
+    possible: true,
+    toVersion: baseVersion,
+    expectedVersion: publishedVersion,
+    next: 'rollback',
+  };
 }

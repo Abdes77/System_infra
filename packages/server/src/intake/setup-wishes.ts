@@ -38,6 +38,11 @@ const LABEL_MAX = 200;
 const OPTIONS_MAX = 200;
 /** The most options of a wish the platform adds to; equal labels count each. */
 const JOINED_MAX = 500;
+/**
+ * The most options of one column that are read beside those the plan names: more than a wish takes, for a
+ * field may have up to 200 of them already. The platform sets no bound, and many fields can read one column.
+ */
+const SAID_MAX = 750;
 
 // ---------- texts ----------
 
@@ -116,11 +121,18 @@ const pipelineShape = z.object({
 type InfoField = z.infer<typeof fieldShape>;
 type InfoPipeline = z.infer<typeof pipelineShape>;
 
-/** An option the platform names. */
+/**
+ * An option the platform names. Its texts are cut and compared once, when its column is read: they can be
+ * long, and every field that reads the column asks for them.
+ */
 interface Said {
-  /** What a row holds for it. */
+  /** What a row holds for it, as `labelKey`. */
   cell: string;
+  /** The `labelKey` of the label the platform gives. */
+  given: string;
+  /** The label as a wish holds it, and the `labelKey` of that. */
   label: string;
+  name: string;
   outcome?: WishOption['outcome'];
   /** A stage or pipeline: another one with the same label is one more. */
   own: boolean;
@@ -129,14 +141,19 @@ interface Said {
 }
 /** What the platform says of one column. */
 interface Column {
-  key?: string;
+  /** The platform's key of it is one of tags. */
+  isTags?: boolean;
   label?: string;
   role?: 'stage' | 'pipeline';
   options: Said[];
+  /** How many more it has, which are not read (`SAID_MAX`). */
+  left: number;
   /** Its rows are known to hold ids of the platform, by its type and never by how they look. */
   holdsIds?: boolean;
 }
 type Table = IntakePlan['objects'][number];
+
+const TAGS = new Set(['tag', 'tags']);
 
 const mapOf = ({ transform }: PlanField): Record<string, OptionRef> | undefined =>
   'map' in transform ? transform.map : undefined;
@@ -170,16 +187,23 @@ function heldAs(map: Record<string, OptionRef>, { ids, labels }: Names) {
   return { ids: count(ids), labels: count(labels), of: entries.length };
 }
 
-const saidOf = (
+function saidOf(cell: string, text: string, own: boolean, outcome?: WishOption['outcome'] | null) {
+  const label = tidy(text);
+  const said: Said = {
+    cell: labelKey(cell),
+    given: labelKey(text),
+    label,
+    name: labelKey(label),
+    own,
+    ...(outcome && { outcome }),
+  };
+  return said;
+}
+const stageOf = (
   { id, label }: { id: string; label: string },
   byId: boolean,
   outcome?: WishOption['outcome'] | null,
-): Said => ({
-  cell: byId ? id : cellOf(label),
-  label,
-  own: true,
-  ...(outcome && { outcome }),
-});
+): Said => saidOf(byId ? id : cellOf(label), label, true, outcome);
 
 /** The pipelines of one table, put to the column that names the pipeline and to that of the stages. */
 class Pipelines {
@@ -207,7 +231,7 @@ class Pipelines {
       this.give(
         column,
         'pipeline',
-        those.map((one) => saidOf(one, byId)),
+        those.map((one) => stageOf(one, byId)),
         byId,
       );
     }
@@ -220,7 +244,7 @@ class Pipelines {
     this.give(
       found.column,
       'stage',
-      stages.map((stage) => saidOf(stage, found.byId, stage.outcome)),
+      stages.map((stage) => stageOf(stage, found.byId, stage.outcome)),
       found.byId,
     );
     return 0;
@@ -258,8 +282,42 @@ class Pipelines {
   }
 }
 
-/** What the platform says of the columns of the plan's tables, by table and column. */
-function readInfo(plan: IntakePlan, info: readonly SourceInfoPage[]) {
+/**
+ * What the plan names of the options of each column it reads: the cells, and the new options of the fields
+ * the column fills. By table and column, as `labelKey`.
+ */
+function namedIn(drafts: Iterable<Draft>): Map<string, Set<string>> {
+  const named = new Map<string, Set<string>>();
+  for (const { uses, options } of drafts) {
+    for (const { source, column, cells } of uses) {
+      if (column === undefined) continue;
+      const names = getOr(named, idOf(source, column), () => new Set());
+      for (const cell of cells.keys()) names.add(cell);
+      for (const option of options.keys()) names.add(option);
+    }
+  }
+  return named;
+}
+
+/** Leaves of the options of a column those the plan names, and the first others there is room for. */
+function cutOptions(column: Column, named: ReadonlySet<string>): void {
+  let room = SAID_MAX;
+  const read = column.options.filter(
+    ({ cell, given }) => named.has(cell) || named.has(given) || room-- > 0,
+  );
+  column.left = column.options.length - read.length;
+  column.options = read;
+}
+
+/**
+ * What the platform says of the columns the plan reads (`named`), by table and column: of the others
+ * nothing is asked.
+ */
+function readInfo(
+  plan: IntakePlan,
+  info: readonly SourceInfoPage[],
+  named: ReadonlyMap<string, ReadonlySet<string>>,
+) {
   const fields = new Map<string, Map<string, InfoField>>();
   const pipelines = new Map<string, InfoPipeline[]>();
   let passedOver = 0;
@@ -284,15 +342,21 @@ function readInfo(plan: IntakePlan, info: readonly SourceInfoPage[]) {
     const { source } = table;
     const own = fields.get(source) ?? new Map<string, InfoField>();
     const column = (of: string) =>
-      getOr(columns, idOf(source, of), (): Column => ({ options: [] }));
+      getOr(columns, idOf(source, of), (): Column => ({ options: [], left: 0 }));
     for (const [of, { key, label, type, options = [] }] of own) {
-      const said = options.map((o): Said => ({ cell: o.label, label: o.label, own: false }));
+      if (!named.has(idOf(source, of))) continue;
+      const said = options.map((o) => saidOf(o.label, o.label, false));
       // A source writes the id of what a row refers to (`SourceField`), and has a list of names elsewhere.
       const holdsIds = type === 'reference' && options.length === 0;
-      Object.assign(column(of), { key, label, options: said, holdsIds });
+      const isTags = TAGS.has(labelKey(key));
+      Object.assign(column(of), { isTags, label: tidy(label), options: said, holdsIds });
     }
     const those = pipelines.get(source);
     if (those) passedOver += new Pipelines(table, own, those, column).put();
+  }
+  for (const [id, names] of named) {
+    const column = columns.get(id);
+    if (column) cutOptions(column, names);
   }
   return { columns, passedOver };
 }
@@ -426,17 +490,21 @@ function readPlan(plan: IntakePlan, targets: readonly LiveObject[]) {
 // ---------- the two together ----------
 
 /** An option the platform names, and the plan's option it is; null: the plan has a place for it. */
-type Met = Said & { at: string | null | undefined };
+type Met = { said: Said; at: string | null | undefined };
 
 /** By what a row holds, then by the label. */
 function meet({ options }: Draft, { cells }: Use, said: Said): Met {
-  const names = [labelKey(said.cell), labelKey(said.label)];
-  for (const one of names) {
-    const ref = cells.get(one);
-    if (ref) return { ...said, at: 'optionId' in ref ? null : labelKey(ref.newOption) };
-  }
-  return { ...said, at: names.find((one) => options.has(one)) };
+  const { cell, given } = said;
+  const ref = cells.get(cell) ?? cells.get(given);
+  if (ref) return { said, at: 'optionId' in ref ? null : labelKey(ref.newOption) };
+  return { said, at: options.has(cell) ? cell : options.has(given) ? given : undefined };
 }
+
+/**
+ * The one key a record of the contract passes over: an option with it could not be named by anybody, and so
+ * would never stop being open.
+ */
+const UNNAMEABLE = '__proto__';
 
 /**
  * The new options of the plan whose text is still the cell of a column that holds ids. A text that another
@@ -451,7 +519,7 @@ function idsIn({ uses }: Draft, columns: ReadonlyMap<string, Column>): Set<strin
       if ('optionId' in ref) continue;
       const key = labelKey(ref.newOption);
       if (!holdsIds) names.add(key);
-      else if (cell === key) ids.add(key);
+      else if (cell === key && key !== UNNAMEABLE) ids.add(key);
     }
   }
   for (const name of names) ids.delete(name);
@@ -483,17 +551,18 @@ function joinOptions(
   );
   const renamed = new Set(given.keys());
   const open = new Set([...ids].filter((key) => !given.has(key)));
-  for (const { at, cell, label, open: isOpen } of met) {
+  for (const { at, said } of met) {
+    const { label } = said;
     // The plan's label is still what the rows hold, maybe an id.
-    if (typeof at !== 'string' || renamed.has(at) || labelKey(cell) !== at) continue;
+    if (typeof at !== 'string' || renamed.has(at) || said.cell !== at) continue;
     renamed.add(at);
-    const name = tidy(label);
-    if (name !== '') labels.set(at, name);
-    if (isOpen) open.add(at);
-    else if (name !== '') open.delete(at);
+    if (label !== '') labels.set(at, label);
+    if (said.open) open.add(at);
+    else if (label !== '') open.delete(at);
   }
   const room = draft.fieldId === undefined ? OPTIONS_MAX + 1 : OPTIONS_MAX - live.count;
-  const named = new Set([...labels.values()].map(labelKey).filter((one) => !live.labels.has(one)));
+  const names = new Map([...labels].map(([key, label]) => [key, labelKey(label)]));
+  const named = new Set([...names.values()].filter((one) => !live.labels.has(one)));
   const options: WishOption[] = [];
   const used = new Set<string>();
   const add = (key: string, label: string, outcome?: WishOption['outcome']) => {
@@ -518,14 +587,15 @@ function joinOptions(
   };
 
   let left = 0;
-  for (const { at, cell, label: raw, outcome, own } of met) {
+  for (const { at, said } of met) {
     if (at === null) continue;
-    const label = at === undefined ? tidy(raw) : (labels.get(at) as string);
+    const { cell, outcome, own } = said;
+    const label = at === undefined ? said.label : (labels.get(at) as string);
     if (at !== undefined && !used.has(at)) {
       add(at, label, outcome);
       continue;
     }
-    const name = labelKey(label);
+    const name = at === undefined ? said.name : (names.get(at) as string);
     if (label !== '' && (live.labels.has(name) || (!own && named.has(name)))) continue;
     const isFull = !named.has(name) && named.size >= room;
     if (label === '' || isFull || options.length >= JOINED_MAX) {
@@ -533,40 +603,42 @@ function joinOptions(
       continue;
     }
     named.add(name);
-    add(freeKey(labelKey(cell)), label, outcome);
+    add(freeKey(cell), label, outcome);
   }
   for (const [key, label] of labels) if (!used.has(key)) add(key, label);
   return { options, left };
 }
 
-const TAGS = new Set(['tag', 'tags']);
-
 /** Whether the label is still the name of the column it was made from, so nobody chose it. */
 const isColumnName = (label: string, uses: readonly Use[]): boolean =>
   uses.some(({ column }) => column !== undefined && tidy(column) === tidy(label));
 
-/** Puts what the platform says to the draft, and answers the options it names. */
-function applyInfo(draft: Draft, columns: ReadonlyMap<string, Column>): Met[] {
+/** Puts what the platform says to the draft; answers the options it names, and how many were not read. */
+function applyInfo(
+  draft: Draft,
+  columns: ReadonlyMap<string, Column>,
+): { met: Met[]; left: number } {
   const isGiven = !isColumnName(draft.label, draft.uses);
   const met: Met[] = [];
+  let left = 0;
   let label: string | undefined;
   for (const use of draft.uses) {
     if (use.column === undefined) continue;
     const said = columns.get(idOf(use.source, use.column));
     if (draft.type === 'multiChoice') {
-      const isTags = [use.column, said?.key ?? ''].some((one) => TAGS.has(labelKey(one)));
-      if (isTags) draft.role ??= 'tags';
+      if (said?.isTags || TAGS.has(labelKey(use.column))) draft.role ??= 'tags';
     }
     if (said === undefined) continue;
-    if (!isGiven) label ??= tidy(said.label ?? '') || undefined;
+    if (!isGiven) label ??= said.label || undefined;
     // A column can fill two fields: only the one that is a choice holds the stage.
     if (said.role === 'pipeline' || draft.type === 'choice') draft.role ??= said.role;
     if (isChoice(draft) || said.role === 'pipeline') {
       for (const one of said.options) met.push(meet(draft, use, one));
+      left += said.left;
     }
   }
   if (label !== undefined) draft.label = label;
-  return met;
+  return { met, left };
 }
 
 /** The wishes of the last proposal by what they are of. */
@@ -596,14 +668,8 @@ function applyBefore(draft: Draft, was: Pick<WishField, 'label' | 'role' | 'opti
   const cells = new Map(first?.cells);
   for (const use of others) for (const [cell, ref] of use.cells) getOr(cells, cell, () => ref);
   return (was.options ?? []).flatMap(({ key, label, outcome, open, given }) => {
-    const said: Said = {
-      cell: key,
-      label,
-      own: true,
-      ...(outcome && { outcome }),
-      ...(open && { open }),
-    };
-    if (draft.options.has(key)) return [{ ...said, at: key }];
+    const said: Said = { ...saidOf(key, label, true, outcome), ...(open && { open }) };
+    if (draft.options.has(key)) return [{ said, at: key }];
     // Only the plan had it: no platform named it.
     return open || given ? [] : [meet(draft, { source: '', cells }, said)];
   });
@@ -636,6 +702,11 @@ class Room {
 
   /** Whether there was room for the wish. */
   take(wish: unknown): boolean {
+    // Its size does not matter any more.
+    if (this.isFull) {
+      this.more++;
+      return false;
+    }
     // With the comma and the space before the next one.
     const size = bytesOf(wish) + 2;
     // One that fits into no round must not keep the others waiting for ever.
@@ -780,7 +851,7 @@ export function wishesOf(input: {
 }): { wishes: Wishes; more: number; passedOver: number } {
   const { plan, info, targets, language, before, kept = new Set<string>() } = input;
   const { types, drafts, passedOver: unseen } = readPlan(plan, targets);
-  const { columns, passedOver: wrong } = readInfo(plan, info);
+  const { columns, passedOver: wrong } = readInfo(plan, info, namedIn(drafts.values()));
   const isSwept = info.every(({ items }) => items.length === 0);
   const wasOf = readBefore(before);
   let passedOver = unseen + wrong;
@@ -791,12 +862,12 @@ export function wishesOf(input: {
   for (const draft of drafts.values()) {
     const { owner, fieldId, key, type } = draft;
     const isOfPlan = fieldId === undefined || draft.options.size > 0;
-    const met = applyInfo(draft, columns);
+    const { met, left } = applyInfo(draft, columns);
     const was = isOfPlan ? wasOf(draft) : undefined;
     const names = { ids: idsIn(draft, columns), given: givenIn(draft, was) };
     if (was && isSwept) met.push(...applyBefore(draft, was));
     const joined = joinOptions(draft, met, names);
-    passedOver += joined.left;
+    passedOver += left + joined.left;
     if (fieldId === undefined) {
       fields.push({
         key,

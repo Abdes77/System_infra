@@ -640,6 +640,27 @@ describe('the look', () => {
     }
   });
 
+  it('look: a logo that was removed since, or is not known to be clean, is no logo', async () => {
+    const p = await proposed(PLAN);
+    const logoFileId = await upload(ws, 'logo', 40);
+    const setFile = async (what: string) => {
+      const rows = await sql(
+        ws,
+        `update tenant.file_objects set ${what} where tenant_id = $1::uuid and id = $2::uuid returning 1`,
+        [logoFileId],
+      );
+      expect(rows, 'the logo is a row of this table').toHaveLength(1);
+    };
+    const answer = () => p.refused({ look: { logoFileId } });
+    for (const what of ['deleted_at = now()', `status = 'scanning'`, `status = 'infected'`]) {
+      await setFile(what);
+      expect(await answer(), what).toBe('VALIDATION look.logoFileId:unknown_file');
+      await setFile(`deleted_at = null, status = 'clean'`);
+    }
+    // The control: as it was, it can be used.
+    expect((await p.save({ look: { logoFileId } })).look).toEqual({ logoFileId });
+  });
+
   it('look: only `null` takes it away; one of which nothing is left is refused', async () => {
     const p = await proposed(PLAN);
     await p.save({ look: { appName: 'Harbour' } });
