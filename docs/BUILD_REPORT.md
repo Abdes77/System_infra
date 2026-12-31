@@ -85,10 +85,10 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
 | test:portal | `pnpm test:portal` | pass | 267.9 | track TUI23: the portal in the browser, 61 passed, 0 failed, 0 flaky, 0 skipped, its database made included; the gate's reading of 2026-12-31T20:02:10Z (TUI23S21); the builder's, 2026-12-31T19:41:54Z, was 247.4 s. `docs/acceptance/suites.json` holds the last reading: a later run of the gate replaces it |
-| test:e2e | `pnpm test:e2e` | pass | 2331 | quoted from `docs/acceptance/suites.json` (2026-12-30T11:29:09Z, main's entry, not run by track TUI23; added by TUI23S21 so that the first row of this id says what the file says): 266 passed, fewer than the 269 that `tools/accept/suites.json` asks for on main today; the older rows of this id below stay |
+| test:e2e | `pnpm test:e2e` | pass | 2235.8 | quoted from `docs/acceptance/suites.json` (2026-12-31T17:17:15Z, main's entry since bundle 20, not run by track TUI23; row added by TUI23S21 so that the first row of this id says what the file says): 275 passed, none failed (at least 269 asked for); the older rows of this id below stay |
 | test:pwa | `pnpm test:pwa` | fail | 60 | quoted from `docs/acceptance/suites.json` (2026-12-30T12:38:38Z, main's entry, not run by track TUI23; added by TUI23S21 so that the first row of this id says what the file says): stopped at its limit of 60 s; the older rows of this id below stay |
-| kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | quoted from `docs/acceptance/suites.json` (2026-12-29T16:30:15Z, main's entry, not run by track TUI23; added by TUI23S21 so that the first row of this id says what the file says): stopped at its limit of 240 s; this track's own K1 reading is the row TUI23S21 of `docs/KPI_LOG.md`; the older rows of this id below stay |
-| kpi:k2 | `pnpm kpi:k2` | fail | 100.1 | quoted from `docs/acceptance/suites.json` (2026-12-29T16:31:55Z, main's entry, not run by track TUI23; added by TUI23S21 so that the first row of this id says what the file says): stopped at its limit of 100 s; this track's own K2 reading is the row TUI23S21 of `docs/KPI_LOG.md`; the older rows of this id below stay |
+| kpi:k1 | `pnpm kpi:k1` | pass | 236.8 | quoted from `docs/acceptance/suites.json` (2026-12-31T17:29:36Z, main's entry since bundle 20, not run by track TUI23; row added by TUI23S21 so that the first row of this id says what the file says): 0 leaks of 4,908 cases; this track's own K1 reading is the row TUI23S21 of `docs/KPI_LOG.md`; the older rows of this id below stay |
+| kpi:k2 | `pnpm kpi:k2` | pass | 61 | quoted from `docs/acceptance/suites.json` (2026-12-31T17:30:37Z, main's entry since bundle 20, not run by track TUI23; row added by TUI23S21 so that the first row of this id says what the file says): 26,275 of 26,275 matrix cases; this track's own K2 reading is the row TUI23S21 of `docs/KPI_LOG.md`; the older rows of this id below stay |
 | kpi:k1 | `pnpm kpi:k1` | pass | 221 | 30 December 2026, closing of track T20D on main 13d894911: 0 leaks of 4,678 cases, the reading of `docs/acceptance/suites.json` of 2026-12-30T00:44:50.539Z. Before it: main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06"). 29 December 2026 (T20DS07), the reading of the acceptance run of track T20D of 2026-12-29T22:12:44Z: pass, 227.3 s; `suites.json` keeps main's entry |
 | kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06") |
 | kpi:k1 | `pnpm kpi:k1` | pass | 195.5 | quoted from `docs/acceptance/suites.json` (2026-12-29T19:58:44Z, track TUI18, TUI18S24): 0 leaks, 4,547 cases. The builder of S24 saw the suite run stop at 240 s (missed on time) and its complete run `pnpm kpi:k1 --gate` pass in 243 s; the older rows of this id below stay |
@@ -10085,9 +10085,10 @@ searched for by the link tests, not over the traffic of the whole suite. `pnpm v
 final content (`autobuild/archive/TUI23/reports/TUI23-verify.md`): the last whole local one, on 080a5d3677 (before the repairs of
 the independent review and the last merge of main), was red by six tests of
 `packages/server/test/advertising/funds/dodges.test.ts`, a file of main this track does not touch. `pnpm test:e2e`
-and `pnpm test:a11y` were not run on the final content either; main's last readings of them, 266 and 64 passed, are
-below the 269 and 67 that `tools/accept/suites.json` asks for, so `node tools/accept/run.mjs --floor` is red, as on
-main. The track session starts the last run on GitHub after this step.
+and `pnpm test:a11y` were not run whole on the final content either; main's last readings of them, 275 and 69 passed,
+come with bundle 20, and with them `node tools/accept/run.mjs --floor` passes. The whole run on GitHub is that of the
+bundle this track lands with. `autobuild/kpi.json` holds the readings of bundle 20 since that merge; this track's own
+are the rows TUI23S21 of `docs/KPI_LOG.md`.
 
 ## Final build, track TBLK1
 

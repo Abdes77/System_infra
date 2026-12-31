@@ -505,7 +505,7 @@
     {
       "kind": "route",
       "name": "client /settings/portal",
-      "reason": "The people of the portal wait for a view of module data. Its values stay code: a security setting in its own table, which the portal's gate reads in another process.",
+      "reason": "The people of the portal wait for a view of module data. Its values are a security setting in the table `portal_settings`, which the settings registry cannot hold; they wait for operations or a bound module.",
       "track": "TBLK12",
       "added": "TUI23"
     },
