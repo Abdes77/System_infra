@@ -4,13 +4,11 @@
 // `erp_client`; its state is measured on the database itself and on the copy and kept 10 s.
 // Nothing here sets a tenant, and no result, error or log holds a URL. A read that falls back to the
 // database itself writes `reporting.fallback`, at most once per 10 s per database id.
-import postgres from 'postgres';
 import type { Env } from './env.ts';
 import { loadReportingUrls, positiveIntegerOr } from './env.ts';
-import { JSON_TYPES } from './json-types.ts';
 import { answerWithin } from './no-answer.ts';
 import { unsafeReason } from './role-check.ts';
-import { guardRegion, reportingStatement } from './tenant-db.ts';
+import { guardRegion, reportingStatement, withReportingConnection } from './tenant-db.ts';
 
 export const REPORTING_MAX_LAG_SECONDS_DEFAULT = 300;
 export const REPORTING_STATEMENT_TIMEOUT_MS_DEFAULT = 30_000;
@@ -124,18 +122,15 @@ async function askBoth<T>(
   limitMs: number,
   work: (askMain: Ask, askCopy: Ask) => Promise<T>,
 ): Promise<T> {
-  const own = postgres(url, { max: 1, onnotice: () => {}, types: JSON_TYPES });
-  try {
-    return await answerWithin(
+  return withReportingConnection(url, (own) =>
+    answerWithin(
       limitMs,
       work(
         (text, params) => reportingStatement(databaseId, env, null, text, params),
         (text, params) => reportingStatement(databaseId, env, url, text, params, own),
       ),
-    );
-  } finally {
-    own.end({ timeout: 0 }).catch(() => {});
-  }
+    ),
+  );
 }
 
 /** The cluster's `system_identifier`, or null when the role may not read it. */
