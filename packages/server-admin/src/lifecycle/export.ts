@@ -720,8 +720,16 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
 
     let c = cursorOf(operation.cursor);
     if (c.phase !== 'source' && c.rule !== EXPORT_RULE) {
-      // Begun by a release of another rule: its file, finished or not, is not gone on with.
-      await store.remove(exportKeyOf(operation));
+      // Begun by a release of another rule: its file, finished or not, is not gone on with. An
+      // unfinished one is begun anew by the writer. A finished one must go, or `finish` would take it
+      // for this export's; but it may be another worker's that took the operation over and ended it,
+      // so first a checkpoint proves that this one still holds it. That keeps the position as it is:
+      // a stop before or after the removal finds the other rule again, and comes back here.
+      const key = exportKeyOf(operation);
+      if (await store.stat(key)) {
+        await ctx.checkpoint(operation.cursor, operation.progress);
+        await store.remove(key);
+      }
       c = cursorOf({ source: c.source });
     }
     const room = () => ctx.left() >= EXPORT_SLICE_RESERVE_MS;

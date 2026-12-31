@@ -18453,6 +18453,8 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TS10BS28: an export asks with every page of a record table whether rows of it may be missing: a type that moved since is being cleaned (seven days later at the earliest) or moves back, or one that moved back has its own table emptied. Then it starts over with the types as they are, at most once for each such change, and removes no file: the only one under its key would be a finished one. No slice has an age limit, so an export that waited for days could else lack records and not say so.
 - TS10BS28: an export throws when a `moved` type has no table in the database: an archive without the records of a type must not end as `done`. The manifest names the types in `movedTypes` (`table`, `typeId`), only when there is one.
 - TS10BS28: the staff app shows the two new codes of a refused restore as codes, as it does for any code without words (`restore.run.code`); `pnpm tenant:restore` explains them (`explain.ts`). The brief allows no change under `apps/`.
+- TS10BS28c: an export of another rule that finds a finished file under its key writes a checkpoint first and removes the file only when that was accepted. "No removal" alone is not enough: `finish` takes a file under the key for its own, so the archive of the old rule would have ended as this one's.
+- TS10BS28c: that checkpoint keeps the position and progress exactly as they were, not the new start: a worker that stops before or after the removal leaves an operation that is still seen as another rule's, and the next one removes the file. Without a finished file nothing is written or removed; the writer begins the unfinished one anew.
 
 ## TUI05: merge of main 5067f0a71 (29 December 2026)
 
