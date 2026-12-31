@@ -19,6 +19,7 @@ import type {
 } from './contract.ts';
 import type { InboxAccess } from './inbox.ts';
 import type { MeetingsAccess } from './meetings.ts';
+import type { ModulesAccess } from './modules.ts';
 
 export type LoadStatus = 'pending' | 'success' | 'error';
 
@@ -817,6 +818,12 @@ export interface BlockRuntime {
   inbox?: InboxAccess;
   /** The meetings (`useMeetings`); absent without the feature `schedule.core` or its client. */
   meetings?: MeetingsAccess;
+  /**
+   * The data, operations and settings that modules name (`useModuleRows`, `useModuleRow`,
+   * `useOperation`, `useModuleSettings`); absent when the runtime's client has no `call`. It is
+   * there, or not, for as long as the runtime lives: what a person may not use is `null` in it.
+   */
+  modules?: ModulesAccess;
 }
 
 export const BlockRuntimeContext = createContext<BlockRuntime | null>(null);

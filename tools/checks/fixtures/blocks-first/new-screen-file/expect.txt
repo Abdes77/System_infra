@@ -1,0 +1,1 @@
+apps/client/src/screens/settings.prices.$id.tsx:1: route client /settings/prices/$id is drawn by another file.
