@@ -529,6 +529,26 @@ describe('what was heard', () => {
     expect(spokenOf(sends[2])).toEqual({ heardSeq: null });
   });
 
+  it('F-TAS1-06: the same seq of another conversation, answered meanwhile, was not heard', async () => {
+    const OTHER = '00000000-0000-7000-8000-0000000000ff';
+    const s = setup({ send: [said(2), said(2, OTHER), turn(), turn(), turn(), turn()] });
+    await s.runner.send(question);
+    await s.runner.send({ ...question, conversationId: OTHER });
+    // Without its conversation nobody can say which one it was: neither.
+    s.runner.heard(2);
+    await s.runner.send(speak);
+    await s.runner.send({ ...speak, conversationId: OTHER });
+    s.runner.heard(2, CONVERSATION);
+    await s.runner.send(speak);
+    await s.runner.send({ ...speak, conversationId: OTHER });
+    expect(s.of('send').slice(2).map(spokenOf)).toEqual([
+      { heardSeq: null },
+      { heardSeq: null },
+      { heardSeq: 2 },
+      { heardSeq: null },
+    ]);
+  });
+
   it('leaves a message typed whole without `spoken`', async () => {
     const s = setup({ send: [said(2), turn(), turn()] });
     await s.runner.send(question);

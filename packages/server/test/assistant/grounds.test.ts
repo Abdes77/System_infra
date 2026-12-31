@@ -8,7 +8,10 @@
 // The known case (docs/DECISIONS.md, TAS8S03): the value of a link field is the id of another
 // record whose type the output does not say. Such an id may stay unnamed only there, in a record
 // that is named itself; the last case prints how many it found.
+import dns from 'node:dns';
+import { Resolver } from 'node:dns/promises';
 import { once } from 'node:events';
+import { syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
 import { applyDraftOps, publish } from '@erp/config/server';
 import type { JsonObject } from '@erp/db';
@@ -501,16 +504,52 @@ describe('every read row only reads', () => {
   });
 });
 
+/**
+ * Notes every name that is asked of the DNS, which needs no socket of ours, and answers none but those of
+ * the databases: a name can carry a value out too. Gives back what undoes it.
+ */
+function watchDns(databases: ReadonlySet<string>, note: (what: string) => void): () => void {
+  type Asks = Record<string, unknown>;
+  const undo: (() => void)[] = [];
+  for (const [of, isPromise] of [
+    [dns, false],
+    [dns.promises, true],
+    [dns.Resolver.prototype, false],
+    [dns.promises.Resolver.prototype, true],
+  ] as const) {
+    const asks = of as unknown as Asks;
+    for (const [name, real] of Object.entries(asks)) {
+      if (!/^(lookup|resolve|reverse)/.test(name) || typeof real !== 'function') continue;
+      asks[name] = function (this: unknown, host: string, ...more: unknown[]) {
+        if (databases.has(host)) return Reflect.apply(real, this, [host, ...more]);
+        note(`dns ${host}`);
+        const failure = Object.assign(new Error('no network'), { code: 'ENOTFOUND' });
+        if (isPromise) return Promise.reject(failure);
+        const done = more.at(-1) as (error: Error) => void;
+        return void setImmediate(() => done(failure));
+      };
+      undo.push(() => {
+        asks[name] = real;
+      });
+    }
+  }
+  // What a module imported by name follows.
+  syncBuiltinESMExports();
+  return () => {
+    for (const each of undo) each();
+    syncBuiltinESMExports();
+  };
+}
+
 describe('every read row against a network that lets nothing out', () => {
   // A `read` runs unasked, so a planted text could send values out through one that hands its input to
   // an outside system (TAS1S05). Such a procedure is `always` or `never`.
   it('asks nobody; only the two of `billing`, which take no input, ask the payment provider', async () => {
-    const databases = new Set(
-      Object.values(process.env)
-        // Connection URLs only: `PGUSER=postgres` and the like are none.
-        .filter((value) => /^postgres(ql)?:\/\//.test(value ?? ''))
-        .map((value) => new URL(value as string).port || '5432'),
-    );
+    // Connection URLs only: `PGUSER=postgres` and the like are none.
+    const urls = Object.values(process.env)
+      .filter((value) => /^postgres(ql)?:\/\//.test(value ?? ''))
+      .map((value) => new URL(value as string));
+    const databases = new Set(urls.map(({ port }) => port || '5432'));
     let at = '';
     const asked = new Map<string, string[]>();
     const note = (what: string) => asked.set(at, [...(asked.get(at) ?? []), what]);
@@ -531,6 +570,8 @@ describe('every read row against a network that lets nothing out', () => {
       note(`connect ${first?.host}:${first?.port}`);
       return this.destroy(new Error('no network'));
     } as never);
+    const ofDatabases = new Set(urls.map(({ hostname }) => hostname));
+    const unwatch = watchDns(ofDatabases, note);
     const refusedRows: string[] = [];
     try {
       const ctx = await contextOf(w.a.owner, w.a.ids.host);
@@ -538,6 +579,8 @@ describe('every read row against a network that lets nothing out', () => {
       at = 'itself';
       await expect(fetch('https://example.com/')).rejects.toThrow('fetch failed');
       await expect(once(net.connect(443, 'example.com'), 'connect')).rejects.toThrow('no network');
+      await expect(dns.promises.resolveTxt('example.com')).rejects.toThrow('no network');
+      await expect(new Resolver().resolveMx('example.com')).rejects.toThrow('no network');
       for (const { path } of READS) {
         at = path;
         const report = () => {};
@@ -545,10 +588,16 @@ describe('every read row against a network that lets nothing out', () => {
         if (!result.ok) refusedRows.push(path);
       }
     } finally {
+      unwatch();
       spy.mockRestore();
       watchRequests();
     }
-    expect(asked.get('itself')).toEqual(['fetch example.com', 'connect example.com:443']);
+    expect(asked.get('itself')).toEqual([
+      'fetch example.com',
+      'connect example.com:443',
+      'dns example.com',
+      'dns example.com',
+    ]);
     asked.delete('itself');
     const billing = ['billing.plans', 'billing.status'];
     expect([...asked.keys()].filter((path) => !billing.includes(path))).toEqual([]);

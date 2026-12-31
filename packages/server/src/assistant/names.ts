@@ -414,9 +414,10 @@ export async function cardReader(
       const found = counters.find((c) => c.scope === scope && c.fieldId === fieldId);
       return nameOf(found?.sample);
     },
-    file: async (id, { typeId, recordId }) => {
+    file: async (id, { typeId, recordId, fieldId }) => {
       if (recordId !== undefined) {
-        const { files } = await call<{ files: Listed[] }>('files.info', { typeId, recordId });
+        const of = { typeId, recordId, fieldId };
+        const { files } = await call<{ files: Listed[] }>('files.info', of);
         const held = byId(files, id);
         if (held) return nameOf(held.name);
       }

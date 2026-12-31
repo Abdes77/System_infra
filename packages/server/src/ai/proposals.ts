@@ -682,7 +682,8 @@ async function takeOver(tx: TenantWriteTx, row: ProposalRow): Promise<ProposalRo
  * Opens a begun proposal of a turn again, when nothing of it was run or saved: nobody decided it, so it
  * can be confirmed or dismissed as before. Only one that is `running` and has left no evidence, both
  * looked at under the locks; with `lease` only while the caller holds that turn (`TurnLostError`). One
- * that the switch began gets a new hour: the user has never seen its card.
+ * that the switch began gets a new hour: the user has never seen its card. One that somebody else took
+ * over since the caller read it stays theirs: a press may be saving it.
  * Answers what the action gave when it was carried out after all, which is marked then; else null.
  */
 export async function reopenProposal(
@@ -695,6 +696,7 @@ export async function reopenProposal(
     const now = (await lockWithProposal(tx, ctx, row, lease)).locked.get(row.id);
     done = (now && resultOf(now)) ?? (await evidenceOf(tx, row));
     if (done !== null || now?.state !== 'running') return null;
+    if (now.decidedBy !== row.decidedBy) return null;
     const [raw] = await tx.query<RawProposal>(
       `update tenant.ai_proposals
           set state = 'proposed', decided_at = null, decided_by = null, result = null,
@@ -772,13 +774,23 @@ async function markConfirmed(
   done: ProposalResult,
 ): Promise<ProposalResult> {
   // One of a turn that was begun without a name for it was begun by a press.
-  const decidedBy = row.turnId === null ? null : (row.decidedBy ?? 'user');
+  const deciderOf = ({ turnId, decidedBy }: ProposalRow) =>
+    turnId === null ? null : (decidedBy ?? 'user');
+  const decidedBy = deciderOf(row);
   let result = done;
+  let other: ProposalRow | undefined;
   const action = decidedBy === 'switch' ? 'ai.action_auto' : 'ai.action_confirm';
   await decide(ctx, row.id, action, async (tx) => {
     const now = await lockProposal(tx, row);
     result = (now && resultOf(now)) ?? (await evidenceOf(tx, row)) ?? done;
     if (now?.state === 'confirmed') return null;
+    // A press took it over while the call of the switch was saving: the audit row would say that
+    // nobody was asked. The row of now names its own action.
+    // One that was opened again meanwhile names nobody: whoever saved it is the one who came with it.
+    if (now?.decidedBy && (deciderOf(now) === 'switch') !== (decidedBy === 'switch')) {
+      other = now;
+      return null;
+    }
     const marked = (await setState(tx, row, { state: 'confirmed', result, decidedBy })) ?? row;
     const by = marked.decidedBy ?? decidedBy;
     return {
@@ -792,7 +804,8 @@ async function markConfirmed(
       },
     };
   });
-  return result;
+  const taken = other as ProposalRow | undefined;
+  return taken ? markConfirmed(ctx, taken, done) : result;
 }
 
 /**

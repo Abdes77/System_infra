@@ -475,12 +475,8 @@ describe('no sentence, and a yes is answered with "press Confirm"', () => {
     expect((await stored(ORDER, empty.id)).values[NOTE]).toBe('Later');
   });
 
-  it('an organisation unit and a file; one that is taken out has a sentence', async () => {
-    const { id: unit } = await saveOrgUnit(ws.db, seeder, {
-      parentId: null,
-      kind: 'branch',
-      name: { en: 'North' },
-    });
+  /** A file of the member that stands on no record yet. */
+  async function newFile(): Promise<string> {
     const file = newId();
     await asOwner(
       ws.tenantId,
@@ -489,6 +485,21 @@ describe('no sentence, and a yes is answered with "press Confirm"', () => {
        values ($1::uuid, $2::uuid, 'attachment', 'plan.txt', 'text/plain', 12, 'clean', $3::uuid)`,
       [file, member.userId],
     );
+    return file;
+  }
+
+  it('F-TAS1-01: a file put on a saved record is proposed, and waits for the button', async () => {
+    const of = await job();
+    await mustPress(of, [update(of, { [FILES]: [await newFile()] })]);
+  });
+
+  it('an organisation unit and a file; one that is taken out has a sentence', async () => {
+    const { id: unit } = await saveOrgUnit(ws.db, seeder, {
+      parentId: null,
+      kind: 'branch',
+      name: { en: 'North' },
+    });
+    const file = await newFile();
     const of = await job();
     await mustPress(of, [update(of, { [UNIT]: unit })]);
     const values = { [ORDER_NAME]: only('Job'), [STAGE]: 'lead' };

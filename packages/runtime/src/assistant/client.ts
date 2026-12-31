@@ -139,6 +139,6 @@ export function createAssistantRunner(o: AssistantRunnerOptions): AssistantRunne
     confirm: (p) => told(runner.confirm(p)),
     confirmAll: (list) => runner.confirmAll(list),
     dismiss: (proposalId) => told(runner.dismiss(proposalId)),
-    heard: (seq) => runner.heard(seq),
+    heard: (seq, conversationId) => runner.heard(seq, conversationId),
   };
 }

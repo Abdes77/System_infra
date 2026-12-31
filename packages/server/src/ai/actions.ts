@@ -913,6 +913,8 @@ export async function confirmProposal(
   const { row: begun, started } = await beginProposal(ctx, row, by);
   const already = resultOf(begun);
   if (already) return answer(already);
+  // A press took it over since: that one saves it, or its user presses again.
+  if (bySwitch && begun.decidedBy !== 'switch') throw new ProposalRefusal('not_open');
   if (bySwitch && !(await mayStillSave(ctx, begun, by.lease, deps))) {
     const done = isAction && !beganNow ? null : await reopenProposal(ctx, begun, by.lease);
     if (done) return answer(done);
@@ -947,15 +949,28 @@ export async function confirmProposal(
  * Turns the caller's proposal `id` down; one that is dismissed already is left as it is. Throws
  * `ProposalRefusal`: `not_open` also for one whose Confirm was pressed. It asks no mode of staff: it saves
  * nothing, and a card can be put away while the assistant is off.
+ *
+ * What the switch began and nobody finished, because its call was killed, is opened again first: the user
+ * never said "yes" to it. Only when that call must be over, as a press waits for one (`PRESS_WAIT_S`),
+ * and only a record: of any other action nobody could say whether it was done.
  */
 export async function dismissProposal(ctx: TenantContext, id: string): Promise<void> {
   refuseUnlessAllowed(ctx);
-  const row = await ownProposal(ctx, id);
+  let row = await ownProposal(ctx, id);
   if (row.state === 'dismissed') return;
   const scope = await scopeOf(ctx, row);
-  const settled = await settle(ctx, row);
+  let settled = await settle(ctx, row);
   const outOfScope = refusalOfScope(scope);
   if (outOfScope) throw outOfScope;
+  const isLeft =
+    row.state === 'running' &&
+    row.decidedBy === 'switch' &&
+    row.kind !== 'action' &&
+    (row.begunFor ?? 0) >= PRESS_WAIT_S;
+  if (!settled && isLeft) {
+    settled = await reopenProposal(ctx, row);
+    row = await ownProposal(ctx, id);
+  }
   if (settled || isBegun(row)) throw new ProposalRefusal('not_open');
   refuseUnlessProposed(row);
   await markDismissed(ctx, row);

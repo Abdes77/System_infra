@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 127 findings, 117 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 133 findings, 123 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -501,6 +501,12 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-TSHO18-4 | medium | A telephone number with middle dots, other brackets or a date beside it was not marked | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
 | F-TSHO18-5 | medium | A web or e-mail address went unmarked by the sign behind it or a space in its brackets | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
 | F-TSHO18-6 | medium | The seller's name in capitals was not found when capitals write a letter as others | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
+| F-TAS1-01 | low | The assistant could not propose a file on a saved record | closed by TAS1S13 (`packages/server/test/assistant/turn-yes.test.ts`) |
+| F-TAS1-02 | medium | A stop during the last look before an unasked save was not seen | closed by TAS1S13 (`packages/server/test/assistant/turn-autosave.test.ts`) |
+| F-TAS1-03 | low | The audit could say "saved without a question" of a change the user had confirmed | closed by TAS1S13 (`packages/server/test/assistant/turn-autosave.test.ts`) |
+| F-TAS1-04 | low | An unasked change whose call was killed could be confirmed and not turned down | closed by TAS1S13 (`packages/server/test/assistant/turn-autosave.test.ts`) |
+| F-TAS1-05 | low | A change that a press had taken over could be opened again under it | closed by TAS1S13 (`packages/server/test/assistant/turn-autosave.test.ts`) |
+| F-TAS1-06 | low | A spoken yes could count a sentence as heard that was played in another conversation | closed by TAS1S13 (`packages/runtime/test/assistant/runner.test.ts`) |
 
 ## Skipped live checks
 

@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "4908 cases, 0 failed; tenant tables covered 164 of 164; tenant procedures covered 360 of 360; tenant jobs covered 83 of 83"
+    "detail": "4931 cases, 0 failed; tenant tables covered 165 of 165; tenant procedures covered 364 of 364; tenant jobs covered 84 of 84"
   },
   "K2": {
     "value": 100,
@@ -754,7 +754,7 @@
     },
     "target": "0 lost, 0 double: 200 turns with 60 saves, killed and sent twice",
     "pass": true,
-    "detail": "0 lost, 0 double; 200 turns, 60 of 60 saves (28 unasked), 182 times killed, 26 paused past the lease, 26 cancelled at 13 points in 231 s"
+    "detail": "0 lost, 0 double; 200 turns, 60 of 60 saves (28 unasked), 182 times killed, 26 paused past the lease, 26 cancelled at 13 points in 128 s"
   },
   "KAS8": {
     "value": {

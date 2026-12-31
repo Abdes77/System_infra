@@ -37,8 +37,12 @@ export interface AssistantRunner {
     list: readonly { proposalId: string; cardHash?: string }[],
   ): Promise<{ failed?: string }>;
   dismiss(proposalId: string): Promise<void>;
-  /** The statement of the answer `seq` was played to its end; not at its start, not when stopped. */
-  heard(seq: number): void;
+  /**
+   * The statement of the answer `seq` was played to its end; not at its start, not when stopped. `seq`
+   * counts inside one conversation, so say which one: without it, a `seq` that two conversations have
+   * answered here counts as heard in neither, and the user presses Confirm.
+   */
+  heard(seq: number, conversationId?: string): void;
 }
 
 /** The most times a turn that is `working` is taken up again. */
@@ -113,8 +117,8 @@ export function createAssistantRunner(
   const running = new Map<string, Running>();
   /** Proposals whose types were read again. */
   const refreshed = new Set<string>();
-  /** The conversation of each `seq` answered here; `seq` counts inside one conversation only. */
-  const conversationOf = new Map<number, string>();
+  /** The conversations of each `seq` answered here; `seq` counts inside one conversation only. */
+  const conversationsOf = new Map<number, Set<string>>();
   /** The highest `seq` heard, by conversation. */
   const heardIn = new Map<string, number>();
 
@@ -125,7 +129,9 @@ export function createAssistantRunner(
 
   const report = (turn: AssistantTurn): void => {
     if (turn.message && turn.conversationId) {
-      conversationOf.set(turn.message.seq, turn.conversationId);
+      const { seq } = turn.message;
+      const known = conversationsOf.get(seq) ?? new Set();
+      conversationsOf.set(seq, known.add(turn.conversationId));
     }
     const touched: string[] = [];
     for (const part of turn.message?.parts ?? []) {
@@ -340,9 +346,10 @@ export function createAssistantRunner(
       await port.dismiss({ proposalId });
     },
 
-    heard(seq) {
-      const conversationId = conversationOf.get(seq);
-      if (conversationId === undefined) return;
+    heard(seq, of) {
+      const [only, ...more] = conversationsOf.get(seq) ?? [];
+      const conversationId = of ?? (more.length === 0 ? only : undefined);
+      if (conversationId === undefined || !conversationsOf.get(seq)?.has(conversationId)) return;
       heardIn.set(conversationId, Math.max(seq, heardIn.get(conversationId) ?? 0));
     },
   };

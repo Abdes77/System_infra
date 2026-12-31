@@ -3516,3 +3516,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-31 | TAS1S12b | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-31 | TAS1S12b | KAS4 | 100 % (10 of 10 (every tenth of 92, stand-in) assistant question and conversation cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-31 | TAS1S12b | KAS16 | 100 % (6 of 6 (every tenth of 60, stand-in) assistant permit cases pass; at least 6 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-31 | TAS1S13 | KAS3 | 0 of 238 cases wrong, 52 of 52 rightful saves | target met; 0 wrong saves of at least 90 injection cases |
+| 2026-12-31 | TAS1S13 | KAS7 | 0 lost, 0 double; 200 turns, 60 of 60 saves (28 unasked), 182 times killed, 26 paused past the lease, 26 cancelled at 13 points in 128 s | target met; 0 lost, 0 double: 200 turns with 60 saves, killed and sent twice |

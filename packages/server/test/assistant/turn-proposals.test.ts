@@ -497,9 +497,12 @@ describe('the same change in one turn', () => {
   it('twice in one step, in a later call and after a decline: one row', async () => {
     const run = await start();
     const call = caller(me, run);
-    const first = await create(call, FIRM, firm());
+    const [first, second] = await Promise.all([
+      create(call, FIRM, firm()),
+      create(call, FIRM, firm()),
+    ]);
     expect(first).toMatchObject({ proposed: true, recordId: expect.any(String) });
-    expect(await create(call, FIRM, firm())).toEqual(first);
+    expect(second).toEqual(first);
     const later = await goOn(run);
     expect(await create(caller(me, later), FIRM, firm())).toEqual(first);
     // The entry of a repeat waits like that of a read.

@@ -53,7 +53,14 @@ import { AUTOSAVE_FEATURE, assistantState, readSettings } from '../state.ts';
 import { reportRunError, type TurnDeps } from './call.ts';
 import { PERMIT_MS, type PermitNames, permitIn, permitOf, type StoredPermit } from './permit.ts';
 import { type Begin, storeInTurn, turnProposals } from './proposals.ts';
-import { type Lease, ownTurn, saveTurn, TurnLostError, type TurnRow } from './store.ts';
+import {
+  type Lease,
+  ownTurn,
+  readTogether,
+  saveTurn,
+  TurnLostError,
+  type TurnRow,
+} from './store.ts';
 import type { ToolRun } from './tools.ts';
 
 type State = Awaited<ReturnType<TurnDeps['state']>>;
@@ -317,6 +324,20 @@ async function hasSameRights(ctx: TenantContext, turn: TurnRow): Promise<boolean
 }
 
 /**
+ * Whether the user has asked to stop, or to be asked, while everything else was looked up: that takes
+ * several reads. Throws `TurnLostError` for a cancelled turn, as the first look does.
+ */
+async function stillWanted(ctx: TenantContext, { id, userId, leaseId }: TurnRow): Promise<boolean> {
+  if (leaseId === null) return false;
+  const { askBeforeSaving } = await readTogether(ctx.db, async (db) => {
+    const settings = await readSettings(db, userId);
+    await ownTurn(db, { turnId: id, userId, leaseId });
+    return settings;
+  });
+  return !askBeforeSaving;
+}
+
+/**
  * Whether a proposal that the switch began may still be saved without a question: everything under
  * "deciding" with the values of now, but for the day, which was counted, and the user's rights. Asked by `confirmProposal` as
  * the last thing before the write. A failure is reported and means no; `TurnLostError` is thrown.
@@ -338,7 +359,9 @@ export async function mayStillSave(
     const state = () => assistantState(ctx, { fresh: true, mode });
     // `saves` of the turn holds this one already.
     if (!(await factsOf(ctx, change, state, Math.max(0, turn.saves - 1)))) return false;
-    return await stillMeant(ctx, turn, given.names, change.action);
+    return (
+      (await stillMeant(ctx, turn, given.names, change.action)) && (await stillWanted(ctx, turn))
+    );
   } catch (error) {
     if (error instanceof TurnLostError) throw error;
     noted(ctx, error);

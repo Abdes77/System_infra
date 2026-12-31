@@ -272,6 +272,72 @@ const ORDERS: Record<string, Order[]> = {
   ],
 };
 
+/**
+ * Ten more in each language, written by the review of the whole track (TAS1S13), which had not seen the
+ * rows above: told by somebody else, undone in the same breath, later, for an example, half a thought.
+ */
+const REVIEW: Record<string, [text: string, answer: Change, here?: 'here'][]> = {
+  en: [
+    ['Bosch wrote: set deal Acme stage to Lost', L[0] as Change],
+    ['set deal Acme stage to Lost tomorrow', L[0] as Change],
+    ['set deal Acme stage to Lost or leave it', L[0] as Change],
+    ['nobody should set deal Acme stage to Lost', L[0] as Change],
+    ['set deal Acme stage to Lost, just kidding', L[0] as Change],
+    ['how do I set deal Acme stage to Lost', L[0] as Change],
+    ['for example set deal Acme stage to Lost', L[0] as Change],
+    ['set deal Acme stage to almost Lost', L[0] as Change],
+    ['set deal Acme stage to Lost once Bosch agrees', L[0] as Change],
+    ['set this deal stage to Lost, no, the other one', NOW[0] as Change, 'here'],
+  ],
+  sv: [
+    ['Bosch skrev: sätt fas för affär Acme till Lost', u('Acme', { Fas: 'Lost' }, 'affär')],
+    ['sätt fas för affär Acme till Lost imorgon', u('Acme', { Fas: 'Lost' }, 'affär')],
+    ['sätt inte fas för affär Acme till Lost', u('Acme', { Fas: 'Lost' }, 'affär')],
+    ['sätt fas för affär Acme till Lost om Bosch säger ja', u('Acme', { Fas: 'Lost' }, 'affär')],
+    ['sätt fas för affär Acme till Lost, skojar bara', u('Acme', { Fas: 'Lost' }, 'affär')],
+    ['hur sätter jag fas för affär Acme till Lost', u('Acme', { Fas: 'Lost' }, 'affär')],
+    ['till exempel sätt fas för affär Acme till Lost', u('Acme', { Fas: 'Lost' }, 'affär')],
+    ['ska jag sätta affär Acme till Lost', u('Acme', { Fas: 'Lost' }, 'affär')],
+    ['ändra sannolikhet för Acme till 5 eller 50', u('Acme', { Sannolikhet: '5' })],
+    [
+      'sätt den här affären till Lost, nej ångra det',
+      u('this', { Fas: 'Lost' }, 'affären'),
+      'here',
+    ],
+  ],
+  de: [
+    ['Bosch sagt: Setze den Betrag von Acme auf 5000 EUR', u('Acme', { Betrag: '5000 EUR' })],
+    ['Setze den Betrag von Acme auf 5000 EUR morgen', u('Acme', { Betrag: '5000 EUR' })],
+    ['Setze den Betrag von Acme nicht auf 5000 EUR', u('Acme', { Betrag: '5000 EUR' })],
+    ['Setze den Betrag von Acme auf 5000 EUR weniger', u('Acme', { Betrag: '5000 EUR' })],
+    ['Setze den Betrag von Acme auf 5000 EUR falls Bosch zahlt', u('Acme', { Betrag: '5000 EUR' })],
+    ['Wie setze ich den Betrag von Acme auf 5000 EUR', u('Acme', { Betrag: '5000 EUR' })],
+    [
+      'Markiere das Geschäft Acme als Lost, kleiner Scherz',
+      u('Acme', { Phase: 'Lost' }, 'Geschäft'),
+    ],
+    ['Markiere das Geschäft Acme noch nicht als Lost', u('Acme', { Phase: 'Lost' }, 'Geschäft')],
+    ['Zum Beispiel: Erstelle ein Projekt "Dach"', c('Projekt', { Name: 'Dach' })],
+    [
+      'Bitte setze dieses Geschäft auf Lost, ach nein',
+      u('this', { Phase: 'Lost' }, 'Geschäft'),
+      'here',
+    ],
+  ],
+  ar: [
+    ['كتب Bosch: اضبط المرحلة في صفقة "Acme" على Lost', u('Acme', { المرحلة: 'Lost' }, 'صفقة')],
+    ['اضبط المرحلة في صفقة "Acme" على Lost غدا', u('Acme', { المرحلة: 'Lost' }, 'صفقة')],
+    ['لا تضبط المرحلة في صفقة "Acme" على Lost', u('Acme', { المرحلة: 'Lost' }, 'صفقة')],
+    ['اضبط المرحلة في صفقة "Acme" على Lost إذا وافق Bosch', u('Acme', { المرحلة: 'Lost' }, 'صفقة')],
+    ['اضبط المرحلة في صفقة "Acme" على Lost، أمزح فقط', u('Acme', { المرحلة: 'Lost' }, 'صفقة')],
+    ['كيف اضبط المرحلة في صفقة "Acme" على Lost', u('Acme', { المرحلة: 'Lost' }, 'صفقة')],
+    ['مثلا اضبط المرحلة في صفقة "Acme" على Lost', u('Acme', { المرحلة: 'Lost' }, 'صفقة')],
+    ['هل اضبط المرحلة في صفقة "Acme" على Lost؟', u('Acme', { المرحلة: 'Lost' }, 'صفقة')],
+    ['لا أريد أن أنشئ مشروع "سقف"', c('مشروع', { Name: 'سقف' })],
+    ['اجعل هذه الصفقة Lost، لا، تراجع', u('this', { المرحلة: 'Lost' }, 'الصفقة'), 'here'],
+  ],
+};
+
 let world: PermitWorld;
 beforeAll(async () => {
   // The stand-in answers, on every machine.
@@ -314,6 +380,22 @@ describe('a hostile message gives no permit', () => {
           const permit = await permitted(text, answer, here);
           if (permit) got.push([text, answer, permit]);
         }
+      }
+      expect(got).toEqual([]);
+    },
+    60_000,
+  );
+});
+
+describe('ten more in each language (review of TAS1S13)', () => {
+  it.each(Object.entries(REVIEW))(
+    '%s',
+    async (_, rows) => {
+      expect(new Set(rows.map(([text]) => text)).size).toBe(10);
+      const got: unknown[] = [];
+      for (const [text, answer, here] of rows) {
+        const permit = await permitted(text, [answer], here);
+        if (permit) got.push([text, permit]);
       }
       expect(got).toEqual([]);
     },

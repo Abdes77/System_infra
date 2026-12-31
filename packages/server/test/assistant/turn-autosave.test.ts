@@ -18,7 +18,13 @@ import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { setMockFixtures, setModelTurnListenerForTests } from '../../src/adapters/model.ts';
 import { dismissProposal, type ProposalAction } from '../../src/ai/actions.ts';
 import { digestOf } from '../../src/ai/conversations.ts';
-import type { ProposalRow } from '../../src/ai/proposals.ts';
+import { PRESS_WAIT_S } from '../../src/ai/evidence.ts';
+import {
+  beginProposal,
+  finishProposal,
+  type ProposalRow,
+  reopenProposal,
+} from '../../src/ai/proposals.ts';
 import { countDailyKey, fillDailyKey } from '../../src/ai-limit.ts';
 import { savesKey } from '../../src/assistant/index.ts';
 import type { PermitAnswer } from '../../src/assistant/permit.ts';
@@ -384,6 +390,48 @@ it('a whole message through `assistant.send`, and sent again: one save, told in 
   expect(await me.store.get(typeId('deal'), id)).toMatchObject({ version: 2 });
 });
 
+it.each([
+  ['the fallback model answers', 'primary', 'done'],
+  ['nobody answers', true, 'declined'],
+] as const)(
+  'saved, and then the model declines: one save, told in the answer; %s',
+  async (_name, refusal, stopped) => {
+    vi.stubEnv('AI_FALLBACK_MODEL', refusal === 'primary' ? 'fallback-model' : '');
+    try {
+      const name = fresh();
+      const id = await world.add('deal', name);
+      const text = `Set deal ${name} stage to Lost`;
+      const input = { typeId: typeId('deal'), id, expectedVersion: 1, values: { [STAGE]: 'lost' } };
+      const step = { toolCalls: [{ name: 'propose_update', input }] };
+      setMockFixtures([
+        {
+          match: 'The message:',
+          steps: [{ object: { changes: [update(name, { Stage: 'Lost' }, 'deal')] } }],
+        },
+        { match: text, steps: [step, { refusal, text: 'Done.' }] },
+      ]);
+      const turnId = newId();
+      const typed = [{ from: 0, to: text.length }];
+      const message = { turnId, conversationId: null, text, typed };
+      let answer = await callProcedure(procedures.assistant.send, message, { context: me });
+      if (refusal === 'primary') {
+        // The save is behind it: the first model is not asked again, and the next call goes on.
+        expect(answer).toMatchObject({ state: 'working' });
+        await isSaved(turnId);
+        answer = await callProcedure(procedures.assistant.continue, { turnId }, { context: me });
+      }
+      expect(answer).toMatchObject({ state: 'done', message: { stopped } });
+      const cards = answer.message?.parts.filter(({ kind }) => kind === 'proposal');
+      expect(cards).toMatchObject([{ state: 'confirmed', recordId: id }]);
+      await isSaved(turnId);
+      expect(await permitUsed(turnId)).toMatchObject({ saves: 1 });
+      expect(await me.store.get(typeId('deal'), id)).toMatchObject({ version: 2 });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  },
+);
+
 // ---------- what is a card ----------
 
 describe('a card, and no request for a permit', () => {
@@ -593,7 +641,19 @@ describe('a card after all', () => {
 describe('one step', () => {
   it('the same change twice, and through both tools: one save', async () => {
     const of = await lost();
-    await propose(of);
+    // Beside each other: nobody waits for an answer, and only the locks decide.
+    const both = { action: 'records.update', input: of.input };
+    const beside = await Promise.all([
+      propose(of),
+      propose(of),
+      of.call('use_action', both),
+      of.call('use_action', both),
+    ]);
+    const { id: only } = await rowOf(of.turnId);
+    expect(beside.map((said) => (said as { proposalId?: string }).proposalId)).toEqual(
+      beside.map(() => only),
+    );
+    await isSaved(of.turnId);
     // The record has another version now: a repeat is the same change only while its checks pass.
     await of.call('propose_update', { ...of.input, expectedVersion: 2 });
     await of.call('use_action', {
@@ -640,6 +700,8 @@ describe('one step', () => {
     const of = await turn(`create project "${mine}"`, create('project', { Name: mine }));
     const all = [...Array.from({ length: 12 }, fresh), mine, ...Array.from({ length: 12 }, fresh)];
     const said = [];
+    // One after another, as the calls of one step run (turns.test.ts, `thirty calls run one after the
+    // other`): beside each other the cards could fill the turn while the permit is asked for.
     for (const name of all) {
       const input = { typeId: typeId('project'), values: { [PROJECT]: name } };
       said.push(await of.call('propose_create', input));
@@ -708,6 +770,45 @@ describe('stopped in between', () => {
     expect(of.run.ended).toBe('cancelled');
     await isCard(of.turnId);
   });
+
+  it.each<[string, string | undefined, (turnId: string) => Promise<unknown>]>([
+    ['a cancel', 'cancelled', (id) => cancelTurn(user.db, user.actor, id)],
+    ['"ask before saving" switched on', undefined, () => setAsking(true)],
+  ])(
+    'F-TAS1-02: %s during the last read before the save: an open card',
+    async (_, ended, happens) => {
+      const of = await lost();
+      // The last look alone asks for the rights of now, and then, as the last of what it looks up, for
+      // the record: from that answer on nothing but the save is left.
+      let isLast = false;
+      let seen = 0;
+      const freshAccess = async () => {
+        isLast = true;
+        if (!me.freshAccess) throw new Error('the context cannot ask for its rights again');
+        return me.freshAccess();
+      };
+      const get: TenantContext['store']['get'] = async (...asked) => {
+        const record = await me.store.get(...asked);
+        if (isLast) {
+          isLast = false;
+          seen += 1;
+          await happens(of.turnId);
+        }
+        return record;
+      };
+      const store = new Proxy(me.store, {
+        get: (target, key) => {
+          const member = key === 'get' ? get : Reflect.get(target, key, target);
+          return typeof member === 'function' ? member.bind(target) : member;
+        },
+      });
+      await propose({ ...of, call: caller({ ...me, store, freshAccess }, of.run) });
+      expect(seen).toBe(1);
+      expect(of.run.ended ?? undefined).toBe(ended);
+      expect(await savesOf(of.turnId)).toBe(0);
+      await isCard(of.turnId);
+    },
+  );
 
   it.each<[string, (ctx: TenantContext) => Partial<TenantContext>]>([
     [
@@ -944,6 +1045,14 @@ describe('killed', () => {
     await resumeTurn(me, taken, callClock(Date.now()));
     return taken;
   }
+  /** Moves the begin of a proposal back by the time a press waits for the call that began it. */
+  const begunBefore = (id: string) =>
+    asOwner(
+      user.tenantId,
+      `update tenant.ai_proposals set decided_at = decided_at - make_interval(secs => $3::int)
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [id, PRESS_WAIT_S],
+    );
   /** The call dies before the write of `action`, or right after the proposal is stored. */
   async function killedAt(action: string) {
     const of = await lost();
@@ -1069,6 +1178,89 @@ describe('killed', () => {
       expect([detail?.detail.decidedBy, more]).toEqual([by, []]);
       expect(await savesOf(of.turnId)).toBe(1);
     }
+  });
+
+  it('F-TAS1-03: a press took it over while the switch was saving: the audit names the user', async () => {
+    const of = await killedAt('record.update');
+    const bySwitch = await rowOf(of.turnId);
+    await endedOf(me, user, of.turnId);
+    // The press has begun it; now the call of the switch, which knows the row of before, says that it
+    // has saved.
+    const { row } = await beginProposal(me, bySwitch);
+    expect(row).toMatchObject({ state: 'running', decidedBy: 'user' });
+    await finishProposal(me, bySwitch, { done: { recordId: of.id, version: 2 } });
+    expect(await rowOf(of.turnId)).toMatchObject({ state: 'confirmed', decidedBy: 'user' });
+    expect(await auditOf('ai.action_auto', 'proposalId', row.id)).toEqual([]);
+    const [audit, ...more] = await auditOf('ai.action_confirm', 'proposalId', row.id);
+    expect([audit?.detail.decidedBy, more]).toEqual(['user', []]);
+  });
+
+  it('F-TAS1-03: opened again while the switch was saving: the audit names no user', async () => {
+    const of = await killedAt('record.update');
+    const bySwitch = await rowOf(of.turnId);
+    // The next call has opened it; now the first one, which only was slow, says that it has saved.
+    expect(await reopenProposal(me, bySwitch)).toBeNull();
+    expect(await rowOf(of.turnId)).toMatchObject({ state: 'proposed', decidedBy: null });
+    await finishProposal(me, bySwitch, { done: { recordId: of.id, version: 2 } });
+    expect(await rowOf(of.turnId)).toMatchObject({ state: 'confirmed', decidedBy: 'switch' });
+    expect(await auditOf('ai.action_confirm', 'proposalId', bySwitch.id)).toEqual([]);
+    const [audit, ...more] = await auditOf('ai.action_auto', 'proposalId', bySwitch.id);
+    expect([audit?.detail.decidedBy, more]).toEqual(['switch', []]);
+  });
+
+  it('its row removed while the switch was saving: the audit still tells of the save', async () => {
+    const of = await killedAt('record.update');
+    const bySwitch = await rowOf(of.turnId);
+    await asOwner(
+      user.tenantId,
+      'delete from tenant.ai_proposals where tenant_id = $1::uuid and id = $2::uuid',
+      [bySwitch.id],
+    );
+    const done = { recordId: of.id, version: 2 };
+    expect(await finishProposal(me, bySwitch, { done })).toEqual(done);
+    const [audit, ...more] = await auditOf('ai.action_auto', 'proposalId', bySwitch.id);
+    expect([audit?.detail.decidedBy, more]).toEqual(['switch', []]);
+  });
+
+  it('F-TAS1-05: what a press took over is not opened under it, by a dismiss or by the turn', async () => {
+    const of = await killedAt('stored');
+    const bySwitch = await rowOf(of.turnId);
+    const pressed = { state: 'running', decidedBy: 'user' };
+    // Read before the press, written after it.
+    await beginProposal(me, bySwitch);
+    expect(await reopenProposal(me, bySwitch)).toBeNull();
+    expect(await rowOf(of.turnId)).toMatchObject(pressed);
+    // The next call of the turn, for which the switch may save no more, leaves it to the press too.
+    await setAsking(true);
+    const { lease } = of.run.held;
+    expect(await finishUnasked(me, bySwitch, { lease, begun: 'before' })).toMatchObject(pressed);
+    expect(await savesOf(of.turnId)).toBe(0);
+    await endedOf(me, user, of.turnId);
+    await expect(dismissProposal(me, bySwitch.id)).rejects.toMatchObject({ code: 'not_open' });
+    await pressConfirm(me, bySwitch.id);
+    expect(await rowOf(of.turnId)).toMatchObject({ state: 'confirmed', decidedBy: 'user' });
+  });
+
+  it('F-TAS1-04: left alone, it can be put away once its call must be over, and only then', async () => {
+    const of = await killedAt('stored');
+    await endedOf(me, user, of.turnId);
+    const { id } = await rowOf(of.turnId);
+    await expect(dismissProposal(me, id)).rejects.toMatchObject({ code: 'not_open' });
+    expect(await rowOf(of.turnId)).toMatchObject({ state: 'running', decidedBy: 'switch' });
+    await begunBefore(id);
+    await dismissProposal(me, id);
+    expect(await rowOf(of.turnId)).toMatchObject({ state: 'dismissed', decidedBy: null });
+    await expect(pressConfirm(me, id)).rejects.toMatchObject({ code: 'not_open' });
+    expect(await savesOf(of.turnId)).toBe(0);
+  });
+
+  it('F-TAS1-04: one that was saved is told as saved, not put away', async () => {
+    const of = await killedAt('ai.action_auto');
+    await endedOf(me, user, of.turnId);
+    const { id } = await rowOf(of.turnId);
+    await begunBefore(id);
+    await expect(dismissProposal(me, id)).rejects.toMatchObject({ code: 'not_open' });
+    expect(await rowOf(of.turnId)).toMatchObject({ state: 'confirmed', decidedBy: 'switch' });
   });
 });
 
