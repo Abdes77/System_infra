@@ -13,6 +13,10 @@ An agent that did not see the work has tried to make a view skip a row, give one
 
 - packages/server/test/module-views/break.test.ts, packages/runtime/test/modules/break.test.tsx (new); repairs in the files S12 names
 
+### Added after the merge of TBLK1
+
+- TBLK1 and `main` 2efc83bb8f are merged in since TBLK2S06 (e68674a5cb). TBLK1's run files lie in `autobuild/archive/TBLK1/`; main's text of a file it changed counts, not the line numbers here.
+
 ## Do not change
 
 - an expectation of a test that is there; the three `review-60.test` files of S11 (the gate protects them; is an expectation in one wrong: `STATUS: BLOCKED` with the finding's id); docs/contracts/**; packages/*/test/contract/**; TBLK1* files, tblk1.sh, tblk2.sh; code that is in `main` (a fault there: `PRIVATE FINDING` in your last message, nothing in a file)

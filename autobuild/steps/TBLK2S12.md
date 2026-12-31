@@ -13,6 +13,10 @@ Every finding of S11 is repaired at its cause, so that the next view cannot have
 
 - packages/server/src/module-views, packages/server/src/procedures/views, packages/server-admin/src/module-views, packages/server-admin/src/procedures/views, packages/runtime/src/data/modules.ts, packages/module-registry/src/modules, packages/api-contract/src/{meta,contract/views}.ts, packages/api-contract-admin/src/meta.ts, apps/*/src/module-call.ts, and the tests beside them; what a finding names beyond these, with its reason in the report
 
+### Added after the merge of TBLK1
+
+- TBLK1 and `main` 2efc83bb8f are merged in since TBLK2S06 (e68674a5cb). TBLK1's run files lie in `autobuild/archive/TBLK1/`; main's text of a file it changed counts, not the line numbers here.
+
 ## Do not change
 
 - the tests S11 wrote (the three `review-60.test` files; the gate protects them): they pass as they are. Is an expectation of one wrong, change nothing in it and build nothing around it: report `STATUS: BLOCKED` with the finding's id and why, so that somebody who did not build this decides; docs/contracts/**; packages/*/test/contract/** (a finding that needs one: the way of docs/HOWTO.md, and its path in the report); autobuild/reports/TBLK2S11.md; TBLK1* files, tblk1.sh, tblk2.sh

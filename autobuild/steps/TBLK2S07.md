@@ -9,7 +9,7 @@ A block that asks for a view by name gets its rows, page after page, kept fresh 
 - autobuild/SPEC.md Q60.28 and "Corrections", 14; docs/design/part-60.md section 4.3
 - packages/blocks/src/modules.ts, test/modules.test.tsx; packages/runtime/test/modules/cost.test.tsx
 - packages/runtime/src/data/{data-sources,keys,cache,errors,ahead}.ts, src/data/live/newest-page.ts; RuntimeDataProvider.tsx lines 60 to 120, 178 to 330, 660 to 720, 1455 to 1730 (memos hang on `api`)
-- packages/module-registry/src/catalogue.ts; apps/client/src/{module-call,api}.ts; autobuild/reports/TBLK1S07.md and TBLK1S07.review.md
+- packages/module-registry/src/catalogue.ts; apps/client/src/{module-call,api}.ts; autobuild/archive/TBLK1/reports/TBLK1S07.md and TBLK1S07.review.md
 
 ## Owns
 
@@ -20,6 +20,10 @@ A block that asks for a view by name gets its rows, page after page, kept fresh 
 
 - A `listView` over more than 500 rows answers `truncated` and a `nextCursor` that works within the 500: expect both together (SPEC Q60.23 says `nextCursor: null`; the code follows the brief of TBLK2S04).
 - A column absent from a row means "hidden from you". A value that there is none of is `null`.
+
+### Added after the merge of TBLK1
+
+- TBLK1 and `main` 2efc83bb8f are merged in since TBLK2S06 (e68674a5cb). TBLK1's run files lie in `autobuild/archive/TBLK1/`; main's text of a file it changed counts, not the line numbers here.
 
 ## Do not change
 

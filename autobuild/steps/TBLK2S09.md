@@ -25,6 +25,13 @@ Every way the design names of getting more out of a view than its twin gives is 
 - `packages/server/test/module-views/inbox.ts` makes a workspace with a bound inbox and people with a rule, a branch and hidden fields.
 - `inbox.leads`: whoever has `lastMessageAt` hidden has `lastInboundAt` hidden too, since it is often the same time (`hiddenWith` of `join`). Expect both in `hidden`. Look for the same in the other views: a value of a hidden column under another column's name.
 
+### Added after the merge of TBLK1
+
+- TBLK1 and `main` 2efc83bb8f are merged in since TBLK2S06 (e68674a5cb). TBLK1's run files lie in `autobuild/archive/TBLK1/`; main's text of a file it changed counts, not the line numbers here.
+- `recordView` also has `except` (records a view gives nobody) and `join.hiddenIf` (a joined column hidden for a reason no column tells): autobuild/reports/TBLK2.merge-1.md and TBLK2.merge-1.review.md.
+- `inbox.leads`: `lastInboundAt` is also hidden from a person who may read no message or from whom their text is hidden (`textless`, `messageless` in the seed), and merged leads are in no page: put both among the cases.
+- `sqlView` has `lookups`: a filter by a looked-up column (`health`) in every form, `in` with a constant on the left among them.
+
 ## Do not change
 
 - a twin or any other procedure of today; tools/kpi/**; docs/contracts/**; packages/*/test/contract/**; TBLK1* files, tblk1.sh, tblk2.sh

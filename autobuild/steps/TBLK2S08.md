@@ -16,6 +16,10 @@ A block is written once for records and for a module's data: one hook, one shape
 - packages/blocks/src/rows.ts (new), src/contract.ts, src/index.ts, src/modules.ts (one optional member); packages/blocks/test/rows.test.tsx (new); the frozen packages/blocks/test/contract/define.test.ts (cases added only), tools/contract-frozen.json, one record line in docs/DECISIONS.md
 - packages/runtime/src/nav/prefetch.ts, src/print/{printPage,tree}.ts, src/data/modules.ts (its query options, shared with the hook); packages/runtime/test/nav/ahead-modules.test.tsx (new), a case in test/print
 
+### Added after the merge of TBLK1
+
+- TBLK1 and `main` 2efc83bb8f are merged in since TBLK2S06 (e68674a5cb). TBLK1's run files lie in `autobuild/archive/TBLK1/`; main's text of a file it changed counts, not the line numbers here.
+
 ## Do not change
 
 - what a block of today reads or declares; any case of define.test.ts that is there; docs/contracts/**; every other file of packages/*/test/contract/; TBLK1* files, tblk1.sh, tblk2.sh

@@ -16,6 +16,12 @@ An agent that did not see the work has judged, before the merge, whether any per
 
 - autobuild/reports/TBLK2S11.md; packages/server/test/module-views/review-60.test.ts, packages/server-admin/test/module-views/review-60.test.ts, packages/runtime/test/modules/review-60.test.tsx (each only if a finding needs it)
 
+### Added after the merge of TBLK1
+
+- TBLK1 and `main` 2efc83bb8f are merged in since TBLK2S06 (e68674a5cb). TBLK1's run files lie in `autobuild/archive/TBLK1/`; main's text of a file it changed counts, not the line numbers here.
+- `recordView` also has `except` (records a view gives nobody) and `join.hiddenIf` (a joined column hidden for a reason no column tells): autobuild/reports/TBLK2.merge-1.md and TBLK2.merge-1.review.md.
+- Read `apps/client/src/api.ts` too, where `call` is wired in, and `packages/server/src/procedures/views/inbox.ts`, whose rules follow a change main made to the twin. `mergedAmong` there is a copy of a statement of `inbox/leads.ts`.
+
 ## Do not change
 
 - any file that is no test; any test that is there; TBLK1* files, tblk1.sh, tblk2.sh

@@ -25,7 +25,7 @@ git checkout HEAD -- 'autobuild/steps/TBLK2S*' autobuild/steps/tblk2.sh autobuil
 
 It ends with exit 0 only when the archive equals `main`'s, holds no file of TBLK2, and every file of this track under `autobuild/` is as in `HEAD`. `tblk2.sh publish` does the same when it has to merge main. Then, still before the commit:
 
-- TBLK1's files at their old places (`autobuild/steps/TBLK1S*`, `tblk1.sh`, `autobuild/reports/TBLK1*`, its handoff and spec) go with that merge, because `main` moved them; nobody deletes them before it.
+- TBLK1's files at their old places (`autobuild/steps/TBLK1S*`, `tblk1.sh`, `autobuild/archive/TBLK1/reports/TBLK1*`, its handoff and spec) go with that merge, because `main` moved them; nobody deletes them before it.
 - packages/ui, tools/checks/blocks-first*, docs: `main`'s side where TBLK1S08 to S10 changed them; docs/DECISIONS.md keeps both sides; `pnpm install`, `pnpm modules:catalogue`, `pnpm contract:record` (docs/HOWTO.md, "How to change a frozen contract", item 3).
 - `node tools/checks/blocks-first.mjs`, `module-catalogue.mjs`, `assistant-actions.mjs`, `frozen.mjs --reviewed` pass; `bash autobuild/steps/tblk2.sh joined` exits 0. The merge is committed.
 
@@ -39,6 +39,11 @@ If TBLK1 is not in `main` when S13 is closed, this step waits; nothing of TBLK2 
 ## Owns
 
 - packages/server/test/module-views/together.test.ts and packages/runtime/test/modules/together.test.tsx (new); any file of this track where the whole does not fit; no product code of another track
+
+### Added after the merge of TBLK1
+
+- TBLK1 and `main` 2efc83bb8f are merged in since TBLK2S06 (e68674a5cb). TBLK1's run files lie in `autobuild/archive/TBLK1/`; main's text of a file it changed counts, not the line numbers here.
+- The merge named in the first section is done (between S06 and S07). If `main` has moved in what this track touches (another repair of `inbox.leads.list` was on its way), the track session merges it again before this step. If `inbox/leads.ts` exports the statement of `mergedAmong` by then, use it.
 
 ## Do not change
 

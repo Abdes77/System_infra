@@ -29,6 +29,10 @@ The track's figures are measured on the final code and written down. You run eve
 
 **You do not run `pnpm verify`.** The whole run of S14 is one of this very code, and the gate compares every file. A test that fails is not a matter of time: find the cause, and when it lies in the code, report `STATUS: BLOCKED` with it, so that a step with a review repairs it.
 
+### Added after the merge of TBLK1
+
+- TBLK1 and `main` 2efc83bb8f are merged in since TBLK2S06 (e68674a5cb). TBLK1's run files lie in `autobuild/archive/TBLK1/`; main's text of a file it changed counts, not the line numbers here.
+
 ## Done when
 
 - the report has a table with target, reading and verdict for KB2 (all four readings), KB3 (K1, K2), KB4 (shell beside the merged main; no request more: the case of packages/runtime/test/modules/cost.test.tsx by name), "same as the twin" (rounds, differences), K3, K4, K6, K7 beside the readings of main ("not worse"), and the lines `KB2:`, `KB3:`, `KB4:`, `Deploy:` and `Not verified:`, each at the first column without markup

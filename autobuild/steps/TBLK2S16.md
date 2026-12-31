@@ -17,6 +17,12 @@ Somebody who builds a module can show its data in a block after reading one page
 
 - The HOWTO says: set `hiddenWith` of `join` when a joined value tells what a field of the record holds; `join` is `{ columns, read, hiddenWith? }`; the assistant's row of a `recordView` takes `grounds: toldGrounds`.
 
+### Added after the merge of TBLK1
+
+- TBLK1 and `main` 2efc83bb8f are merged in since TBLK2S06 (e68674a5cb). TBLK1's run files lie in `autobuild/archive/TBLK1/`; main's text of a file it changed counts, not the line numbers here.
+- `recordView` also has `except` (records a view gives nobody) and `join.hiddenIf` (a joined column hidden for a reason no column tells): autobuild/reports/TBLK2.merge-1.md and TBLK2.merge-1.review.md.
+- The HOWTO names `except`, `hiddenIf`, `lookups` of `sqlView`, and the staff's makers of `packages/server-admin/src/module-views`.
+
 ## Do not change
 
 - code, tests, tools; a sentence of another track, but where it is no longer true; docs/contracts/**; docs/design/part-60.md
