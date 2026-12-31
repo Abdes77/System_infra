@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TWS1",
-  "branch": "claude/final-build-tws1",
+  "branch": "claude/final-build-tws1-f",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro98ShsW5JcpgVULimLH",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYjYvDoenFRKhqWD1aQ",
   "requirements": {
     "Q45.101": "Platform tables: site_domains and site_switch with their functions; a name on one of the three surfaces only, refused in the functions",
     "Q45.102": "Seven tenant tables; versions, approvals and flags never change; a closed account is deleted whole; versions without an approval go after 180 days",
