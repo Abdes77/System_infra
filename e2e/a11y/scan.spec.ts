@@ -2,6 +2,7 @@
 // nothing on the same page without it. The pages are made with `page.setContent`.
 import { expect, type Page, test } from '@playwright/test';
 import { atRest, findings, scan } from './scan';
+import { type Watched, watch } from './watch';
 
 const pageWith = (input: string): string => `<!doctype html>
 <html lang="en">
@@ -99,7 +100,10 @@ for (const [name, sign] of [
   });
 }
 
-/** Puts a field without a name on the page `ms` from now: by a timer, or as the answer of a request. */
+/**
+ * Puts a field without a name on the page `ms` from now: by a timer, a few frames after one, as the
+ * answer of a request, or as the answer of a request that a timer sends.
+ */
 const fieldComes = {
   timer: (page: Page, ms: number) =>
     page.evaluate((ms) => {
@@ -108,31 +112,70 @@ const fieldComes = {
         if (parts) parts.innerHTML = '<input type="search">';
       }, ms);
     }, ms),
-  request: async (page: Page, ms: number) => {
-    await page.route('http://parts.test/', async (route) => {
-      await new Promise((done) => setTimeout(done, ms));
-      const headers = { 'access-control-allow-origin': '*' };
-      await route.fulfill({ headers, body: '<input type="search">' });
-    });
-    await page.evaluate(() => {
-      void fetch('http://parts.test/').then(async (answer) => {
+  'timer and five frames': (page: Page, ms: number) =>
+    page.evaluate((ms) => {
+      const show = (frames: number): void => {
+        if (frames > 0) return void requestAnimationFrame(() => show(frames - 1));
         const parts = document.getElementById('parts');
-        if (parts) parts.innerHTML = await answer.text();
-      });
-    });
-  },
+        if (parts) parts.innerHTML = '<input type="search">';
+      };
+      setTimeout(() => show(5), ms - 80);
+    }, ms),
+  request: (page: Page, ms: number) => fieldIsAsked(page, 0, ms),
+  'request that a timer sends': (page: Page, ms: number) => fieldIsAsked(page, 150, ms - 150),
 };
 
-for (const by of ['timer', 'request'] as const) {
-  for (const scanned of [false, true]) {
-    test(`what comes without any sign within half a second is seen too: by a ${by}, ${scanned ? 'on a page scanned before' : 'on a new page'}`, async ({
+/** Asks for the field, `after` ms from now or at once; the answer takes `ms`. */
+async function fieldIsAsked(page: Page, after: number, ms: number): Promise<void> {
+  await page.route('http://parts.test/', async (route) => {
+    await new Promise((done) => setTimeout(done, ms));
+    const headers = { 'access-control-allow-origin': '*' };
+    await route.fulfill({ headers, body: '<input type="search">' });
+  });
+  await page.evaluate((after) => {
+    const ask = async (): Promise<void> => {
+      const answer = await fetch('http://parts.test/');
+      const parts = document.getElementById('parts');
+      if (parts) parts.innerHTML = await answer.text();
+    };
+    if (after === 0) void ask();
+    else setTimeout(() => void ask(), after);
+  }, after);
+}
+
+const WAYS = ['timer', 'timer and five frames', 'request', 'request that a timer sends'] as const;
+for (const by of WAYS) {
+  for (const watched of [false, true]) {
+    test(`what comes without any sign within half a second is seen too: by a ${by}, ${watched ? 'on a page watched from its start' : 'on a new page'}`, async ({
       page,
     }) => {
+      if (watched) {
+        await watch(page);
+        await page.goto('about:blank');
+      }
       await page.setContent(pageWith('<div id="parts"></div><p hidden>Loading…</p>'));
-      if (scanned) await atRest(page);
+      if (watched)
+        await expect(page.evaluate(() => (window as Watched).__whole)).resolves.toBe(true);
+      // The first reading puts axe on the page, which takes time of its own.
+      await findings(page);
       await fieldComes[by](page, 400);
       await atRest(page);
       expect((await findings(page)).join('\n')).toContain('label');
     });
   }
+}
+
+test('a page is not known by a second look alone, and waits its half second again', async ({
+  page,
+}) => {
+  await page.setContent(pageWith('<div id="parts"></div>'));
+  expect(await restMs(page)).toBeGreaterThanOrEqual(500);
+  expect(await restMs(page)).toBeGreaterThanOrEqual(500);
+});
+
+/** How long the page took to come to rest. */
+async function restMs(page: Page): Promise<number> {
+  const began = performance.now();
+  await atRest(page);
+  return performance.now() - began;
 }

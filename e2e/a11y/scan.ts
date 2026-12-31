@@ -65,10 +65,11 @@ const LOADING_TEXT =
 
 /**
  * Waits until the page has come to rest, asked frame by frame: at least `AT_LEAST_MS` have passed,
- * or no request is on its way and no timer due before they have, and for `QUIET_MS` no animation or transition ran (a drawer sliding in or a fade changes colours
- * while it does; one that repeats for ever, as a waiting sign does, has no end and is not waited
- * for), no sign of loading was there, and nothing was added, removed or changed. A page that never
- * stops changing, as one with a clock, is scanned after `CHANGES_AT_MOST_MS`. A page that goes on
+ * or nothing is coming before they have: no request is on its way, no timer is due, and for
+ * `QUIET_MS` none ran, began or ended (watch.ts). And for `QUIET_MS` no animation or transition ran
+ * (a drawer sliding in or a fade changes colours while it does; one that repeats for ever, as a
+ * waiting sign does, has no end and is not waited for), no sign of loading was there, and nothing
+ * was added, removed or changed. A page that never stops changing, as one with a clock, is scanned after `CHANGES_AT_MOST_MS`. A page that goes on
  * loading or moving is never scanned: after `REST_WITHIN_MS` this throws and names what it saw.
  *
  * A request on its way shows no sign of its own, so a test first waits for what it scans.
@@ -78,31 +79,34 @@ export async function atRest(
   { withinMs = REST_WITHIN_MS, leastMs = AT_LEAST_MS } = {},
 ): Promise<void> {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  const { onTheWay, known, answered } = await watch(page);
+  const { onTheWay, steps, answered } = await watch(page);
   const began = performance.now();
   const passed = () => performance.now() - began;
   let held: string | null;
+  let before: number;
   do {
     // A request on its way has the least time to come back, and is known when it does.
     if (onTheWay.size > 0) await answered(leastMs - passed());
     const least = Math.max(0, leastMs - passed());
-    held = await restsFor(page, least, known, withinMs - passed());
-  } while (held === null && onTheWay.size > 0 && passed() < leastMs);
+    before = steps();
+    // A frame notes for itself, which the page's own notes do not hold.
+    held = await restsFor(page, least, page.frames().length === 1, withinMs - passed());
+  } while (held === null && (onTheWay.size > 0 || steps() !== before) && passed() < leastMs);
   if (held !== null) throw new Error(`the page did not come to rest in ${withinMs} ms: ${held}`);
 }
 
 /**
- * One wait of `atRest`: null once the page rests, else what it saw at the end of `withinMs`. `known`:
- * the page's timers are known, and no request is on its way.
+ * One wait of `atRest`: null once the page rests, else what it saw at the end of `withinMs`.
+ * `notes`: the page's own notes tell all of its timers, so it may end before `leastMs`.
  */
 async function restsFor(
   page: Page,
   leastMs: number,
-  known: boolean,
+  notes: boolean,
   withinMs: number,
 ): Promise<string | null> {
   return page.evaluate(
-    ([least, known, quietMs, changesMs, mostMs, marks, text]) =>
+    ([least, notes, quietMs, changesMs, mostMs, marks, text]) =>
       new Promise<string | null>((resolve) => {
         const started = performance.now();
         let changed = started;
@@ -139,10 +143,14 @@ async function restsFor(
           const seen = sign();
           if (seen !== null) busy = now;
           const quiet = now - changed >= quietMs || now - started >= changesMs;
-          const due = (window as Watched).__due;
-          const nothingDue = () =>
-            known && due !== undefined && [...due.values()].every((at) => at > started + least);
-          const given = now - started >= least || (now - started >= quietMs && nothingDue());
+          const { __due: due, __stirred: stirred = 0, __whole: whole } = window as Watched;
+          const nothingComes = () =>
+            notes &&
+            whole === true &&
+            now - stirred >= quietMs &&
+            due !== undefined &&
+            [...due.values()].every((at) => at > started + least);
+          const given = now - started >= least || (now - started >= quietMs && nothingComes());
           const rests = given && now - busy >= quietMs && quiet;
           if (!rests && now - started < mostMs) return void requestAnimationFrame(look);
           watch.disconnect();
@@ -150,7 +158,7 @@ async function restsFor(
         };
         requestAnimationFrame(look);
       }),
-    [leastMs, known, QUIET_MS, CHANGES_AT_MOST_MS, withinMs, LOADING, LOADING_TEXT] as const,
+    [leastMs, notes, QUIET_MS, CHANGES_AT_MOST_MS, withinMs, LOADING, LOADING_TEXT] as const,
   );
 }
 
