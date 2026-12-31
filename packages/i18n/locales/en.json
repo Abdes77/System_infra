@@ -74,6 +74,7 @@
     "sendFailed": "The code could not be sent. Try again.",
     "codeRefused": "That code was not accepted. Check it or ask for a new one.",
     "useAnotherEmail": "Use another email",
+    "workspaceSignIn": "Sign in here with the code we email you. Passkeys and Google or Microsoft sign-in work at your workspace's own address.",
     "secondFactor": {
       "title": {
         "checking": "Checking your sign-in",
@@ -200,6 +201,12 @@
       "saved": "Navigation saved.",
       "saveFailed": "The change could not be saved. Try again.",
       "conflict": "Someone else changed this setting. The page shows the newest values."
+    },
+    "chat": {
+      "menu": "AI chat",
+      "title": "AI chat",
+      "loading": "Loading the AI chat…",
+      "notInPlan": "The AI chat is not part of this workspace's plan. Ask your administrator."
     },
     "personal": {
       "layout": "Own layout",
@@ -989,6 +996,7 @@
       "you": "You:",
       "assistant": "Assistant:",
       "unavailable": "The chat is not available in this workspace.",
+      "badge": "AI",
       "error": {
         "failed": "The question could not be answered. Try again.",
         "dailyLimit": "The daily limit of questions for this workspace is used up. Try again tomorrow.",
@@ -998,11 +1006,60 @@
         "readOnly": "This workspace is read-only until the payment is made. Questions cannot be asked now.",
         "declined": "The assistant declined to answer this.",
         "unavailable": "The assistant is not available right now.",
-        "moving": "This workspace is being moved. Try again in a minute."
+        "moving": "This workspace is being moved. Try again in a minute.",
+        "noAnswer": "The assistant gave no answer. Ask in other words."
       },
       "history": {
         "closed": "This conversation ended because your access changed. Start a new one.",
-        "full": "This conversation is full. Start a new one."
+        "full": "This conversation is full. Start a new one.",
+        "gone": "This conversation no longer exists. Start a new one.",
+        "withheld": "This answer uses records you may no longer read, so it is not shown.",
+        "notKept": "This conversation is not kept: it ends when you leave this page.",
+        "notSaved": "This conversation is not kept: it ends at the latest when you reload or close this page.",
+        "loading": "Loading the conversation…",
+        "loadFailed": "The conversation could not be loaded.",
+        "retry": "Try again",
+        "new": "New conversation"
+      },
+      "parts": {
+        "unknown": "This part cannot be shown.",
+        "notAvailable": "Not available",
+        "empty": "Empty",
+        "open": "Open {{label}} ({{type}})",
+        "table": "Table: {{type}}",
+        "tableLoading": "Loading the table…",
+        "tableFailed": "The table could not be loaded.",
+        "showAll": "Show all {{total}}",
+        "showing": "Showing {{shown}} of {{total}} rows.",
+        "missing_one": "{{count}} record is not available.",
+        "missing_other": "{{count}} records are not available.",
+        "columns_one": "{{count}} column is not available.",
+        "columns_other": "{{count}} columns are not available.",
+        "most": "A table holds at most 20 records; there may be more."
+      },
+      "chart": {
+        "loading": "Loading the chart…",
+        "count": "Count",
+        "sum": "Sum of {{field}}",
+        "avg": "Average of {{field}}",
+        "caption": "{{type}}: {{measure}}",
+        "captionBy": "{{type}}: {{measure}} by {{field}}",
+        "figures": "Figures: {{caption}}",
+        "quarter": "Q{{quarter}} {{year}}",
+        "atLeast": "At least {{value}}",
+        "filtered": "Only some of the {{type}} are counted: this chart has a filter.",
+        "truncated": "Only the first groups are shown; there are more.",
+        "notConverted": "Not converted: {{currencies}}."
+      },
+      "said": {
+        "table_one": "With {{count}} table.",
+        "table_other": "With {{count}} tables.",
+        "chart_one": "With {{count}} chart.",
+        "chart_other": "With {{count}} charts.",
+        "record_one": "With {{count}} record.",
+        "record_other": "With {{count}} records.",
+        "proposal_one": "With {{count}} proposal.",
+        "proposal_other": "With {{count}} proposals."
       },
       "proposal": {
         "create": "Create {{type}}",
@@ -1014,10 +1071,14 @@
         "proposed": "Proposed value",
         "state": {
           "proposed": "Waiting for you to confirm.",
+          "notConfirmed": "Not confirmed. Nothing was changed.",
           "confirmed": "Confirmed.",
           "dismissed": "Dismissed. Nothing was changed.",
           "failed": "Failed.",
-          "expired": "Expired. Ask again."
+          "expired": "Expired. Ask again.",
+          "begun": "Confirm was pressed and the result is not known. Confirm again to find out; it is done once at most.",
+          "begunUnsure": "Confirm was pressed and the result is not known.",
+          "sent": "Sent. Waiting for the answer."
         },
         "error": {
           "conflict": "The record changed in the meantime. Ask again.",
@@ -1028,11 +1089,58 @@
           "notOpen": "This proposal can no longer be confirmed or dismissed.",
           "withheld": "This answer uses records you may no longer read. Ask again.",
           "failed": "This did not work. Try again."
+        },
+        "suggested": "Suggested by AI",
+        "starts": "This starts the workflow {{name}}.",
+        "field": "Field",
+        "set": "Set to",
+        "noChange": "No change",
+        "defaults": "Other fields get their default value or stay empty.",
+        "incomplete": "This proposal cannot be shown in full, so it cannot be confirmed here. Ask again, or make the change yourself.",
+        "created": "Created",
+        "updated": "Updated",
+        "started": "Started",
+        "until": "Can be confirmed until {{time}}",
+        "nothingYet": "Nothing changes until you confirm. It is then recorded as done by you.",
+        "again": "Confirm again",
+        "length_one": "{{value}} character in all.",
+        "length_other": "{{value}} characters in all.",
+        "showAll": "Show all",
+        "loading": "Loading the record…",
+        "recordFailed": "The record could not be loaded.",
+        "confirming": "Confirming…",
+        "dismissing": "Dismissing…",
+        "unknown": "It is not known whether this was done.",
+        "check": "Check again",
+        "askAgain": "Ask again",
+        "readFirst": "Show the whole text first. Then you can confirm.",
+        "changedSince": "This record changed after the proposal was made.",
+        "changed": "Changed",
+        "begunIncomplete": "This proposal cannot be shown in full, so it cannot be confirmed again here.",
+        "said": {
+          "create": "Created {{type}}: {{name}}.",
+          "update": "Updated {{type}}: {{name}}.",
+          "workflow": "Started {{name}}."
         }
       },
       "settings": {
         "title": "Title",
         "placeholder": "Input hint"
+      },
+      "list": {
+        "title": "Conversations",
+        "loading": "Loading the conversations…",
+        "none": "No conversations yet.",
+        "failed": "The conversations could not be loaded.",
+        "more": "Load more",
+        "moreFailed": "No more conversations could be loaded. Try again.",
+        "closed": "Closed",
+        "delete": "Delete: {{title}}",
+        "deleteTitle": "Delete this conversation?",
+        "deleteText": "It is deleted for good, with its answers. Proposals that are not confirmed end with it.",
+        "remove": "Delete",
+        "cancel": "Cancel",
+        "deleteFailed": "The conversation could not be deleted. Try again."
       }
     },
     "figure": {
@@ -1550,7 +1658,9 @@
         "purchase": "Purchase",
         "work_order": "Work order",
         "rental": "Rental",
-        "storage_set": "Storage set"
+        "storage_set": "Storage set",
+        "info": "Information",
+        "warning": "Warning"
       },
       "dataSource": {
         "none": "There are no data sources yet.",
@@ -1682,6 +1792,7 @@
         "meetings": "Meetings",
         "module_panels": "Record panels",
         "datasource.table": "Table of outside data",
+        "staffws.note": "Team note",
         "timeline": "Timeline"
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
@@ -2673,7 +2784,11 @@
       "created": "Created",
       "lastActive": "Last active",
       "firstPage": "First page",
-      "nextPage": "Next page"
+      "nextPage": "Next page",
+      "healthColumn": "Health",
+      "healthFilter": "Health",
+      "healthAll": "Every state",
+      "failed": "The tenants could not be loaded."
     },
     "create": {
       "open": "Create tenant",
@@ -2705,7 +2820,9 @@
         "plan": "Plan",
         "billing": "Billing",
         "audit": "Audit",
-        "usage": "Usage"
+        "usage": "Usage",
+        "health": "Health",
+        "restore": "Restore"
       }
     },
     "overview": {
@@ -2757,6 +2874,12 @@
         "confirm_other": "I know that this tenant has {{count}} posted documents."
       },
       "refused": {
+        "document_file_missing": "The deletion stopped before it removed anything: a stored file of a posted financial document is not in the file storage. Put it back, then delete the tenant again. When it is lost for good, the deletion needs a written reason and the number of lost files: see \"Posted documents of a deleted tenant\" in the runbook.",
+        "files_found": "Stored files looked for: {{files}}. Missing: {{missing}}. Altered: {{altered}}.",
+        "files_all_missing": "Every file is missing: this points to a wrong file storage here, not to lost files. Compare the bucket's name in the settings of the admin project and of the staff worker with that of the client project first.",
+        "document_file_altered": "The deletion stopped before it removed anything: a stored file of a posted financial document is not the one that was stored. Put the right file back, then delete the tenant again. When it is lost for good, the deletion needs a written reason and the number of lost files: see \"Posted documents of a deleted tenant\" in the runbook.",
+        "no_file_store": "The deletion stopped before it removed anything: this tenant has stored files of posted financial documents, but the file storage is not set up here. Ask the platform's owner to set it up, then delete the tenant again.",
+        "documents_incomplete": "The deletion stopped: the posted financial documents could not be kept exactly as they are. Look at the state of the tenant, then delete it again. When the same comes back, see \"Posted documents of a deleted tenant\" in the runbook.",
         "posted_unreadable": "The tenant was not deleted: its database did not say whether it has posted financial documents. Try again later.",
         "no_store": "The tenant was not deleted: the storage that keeps its audit log is not set up. Ask the platform's owner to set it up, then delete the tenant again.",
         "not_closed": "The tenant was not deleted: someone opened it again. If it had subscriptions at Stripe, they may be cancelled by now: look there.",
@@ -3050,6 +3173,9 @@
     "billingTab": {
       "state": "State",
       "states": {
+        "trialing": "Trial",
+        "active": "No payment is overdue",
+        "past_due": "Overdue, in the grace period",
         "restricted": "Read-only",
         "trialEnded": "Trial ended, read-only",
         "shut": "Shut",
@@ -3057,10 +3183,7 @@
         "ended": "No subscription any more (ended {{date}})",
         "endedNoDate": "No subscription any more",
         "paidEnds": "Paid, ends on {{date}}",
-        "trialEnds": "Trial cancelled, ends on {{date}}",
-        "trialing": "Trial",
-        "active": "No payment is overdue",
-        "past_due": "Overdue, in the grace period"
+        "trialEnds": "Trial cancelled, ends on {{date}}"
       },
       "stage": "Stage",
       "stages": {
@@ -3077,9 +3200,6 @@
       "shutAt": "Shut date",
       "shutDays": "Shut after (days)",
       "shutUntil": "Fixed shut date",
-      "shutDaysInput": "Shut after (days)",
-      "daysHelp": "Leave empty to use the policy's number.",
-      "daysMove": "With the policy chosen this becomes {{days}}, unless {{now}} is this customer's own number.",
       "pastDueSince": "Overdue since",
       "daysLeft": "Days left",
       "graceDays": "Grace period (days)",
@@ -3100,6 +3220,10 @@
       "asPlan": "As the plan ({{name}})",
       "asPlanShort": "as the plan",
       "policiesFailed": "The billing policies could not be loaded.",
+      "graceDaysInput": "Grace period (days)",
+      "shutDaysInput": "Shut after (days)",
+      "daysHelp": "Leave empty to use the policy's number.",
+      "daysMove": "With the policy chosen this becomes {{days}}, unless {{now}} is this customer's own number.",
       "extendBy": "Days to add (negative to shorten)",
       "extendHelp": "Now read-only from {{from}}.",
       "extendTo": "Read-only from {{to}} instead of {{from}}.",
@@ -3121,7 +3245,6 @@
       "newEnd": "The new end is {{end}}.",
       "notLater": "The new end must be later than the present one.",
       "noNewEnd": "Type the days to add, or the new end.",
-      "graceDaysInput": "Grace period (days)",
       "failed": "The billing of this customer could not be loaded.",
       "delay": "A change reaches the workspace within 30 seconds.",
       "issue": {
@@ -3662,332 +3785,6 @@
         }
       }
     },
-    "pageParts": {
-      "notAllowed": "Your role may not see this page.",
-      "meFailed": "Your permissions could not be loaded.",
-      "retry": "Try again",
-      "required": "Fields marked * are required.",
-      "closeForm": "Close the form",
-      "discardTitle": "Throw away what you typed?",
-      "discardText": "Your changes in this form are not saved.",
-      "discard": "Throw away",
-      "keepEditing": "Keep editing",
-      "reasonHelp": "1 to {{max}} characters.",
-      "newest": "Saved by someone else now: {{value}}.",
-      "newestHere": "The fields you did not touch now show the newest values. Save again to keep what you typed, or take the newest values.",
-      "takeNewest": "Take the newest values",
-      "nothing": "nothing",
-      "none": "–",
-      "issue": {
-        "unknown": "The change was not saved. Try again.",
-        "check": "Nothing was saved. Look at the marked fields.",
-        "forbidden": "Nothing was saved: your role may not change this.",
-        "not_found": "Nothing was saved: this no longer exists.",
-        "stale": "Someone else changed this while you had it open, so nothing was saved. What you typed is still here.",
-        "other_staff": "Somebody else is signed in now than when this was begun, so nothing was saved. Load the page again and start anew.",
-        "who_unread": "It could not be checked who is signed in, so nothing was saved. Try again.",
-        "required": "This is required.",
-        "too_long": "This text is too long.",
-        "invalid_key": "Begin with a lowercase letter; then lowercase letters, digits, - and _, 40 characters at most.",
-        "out_of_range": "This number is outside its range.",
-        "not_whole": "Type a whole number."
-      },
-      "refreshFailed": "The newest values could not be loaded. What you see may be out of date."
-    },
-    "billingPolicies": "Billing policies",
-    "policiesPage": {
-      "title": "Billing policies",
-      "intro": "What happens when a payment is overdue and when a trial ends. A plan follows the default policy unless it names another one.",
-      "loading": "Loading the billing policies…",
-      "failed": "The billing policies could not be loaded.",
-      "readOnly": "You can read the billing policies; changing them needs the permission to write plans.",
-      "create": "New policy",
-      "change": "Change",
-      "changeName": "Change {{name}}",
-      "changeTitle": "Billing policy {{name}}",
-      "view": "View",
-      "viewName": "View {{name}}",
-      "actions": "Actions",
-      "saved": "The billing policy {{name}} is saved.",
-      "emptyTitle": "Only the default policy so far",
-      "emptyText": "Every plan follows it. Make another policy to give some plans more time or other reminders.",
-      "emptyAction": "Create the first policy",
-      "name": "Name",
-      "key": "Key",
-      "keyHelp": "Typed once: it never changes. Lowercase letters, digits, - and _.",
-      "keyFixed": "The key never changes.",
-      "graceDays": "Days until read-only",
-      "graceDaysHelp": "After a payment failed: 0 to 365.",
-      "shutDays": "Days until shut",
-      "shutDaysHelp": "After a payment failed: from the days until read-only to 730.",
-      "trialReadonlyDays": "Read-only days after a trial",
-      "trialReadonlyDaysHelp": "How long the workspace can still be read when a trial ended without payment: 0 to 365.",
-      "reminders": "Reminders",
-      "afterFailure": "Days after a failed payment: {{days}}",
-      "beforeEnd": "Days before a trial ends: {{days}}",
-      "noReminder": "none",
-      "reminderDays": "Reminders after a failed payment",
-      "reminderDaysHelp": "The days after it on which a reminder goes out, with commas between them, in any order. Leave empty for none.",
-      "trialReminderDays": "Reminders before a trial ends",
-      "trialReminderDaysHelp": "The days before it on which a reminder goes out, with commas between them, in any order. Leave empty for none.",
-      "plans": "Plans",
-      "noPlans": "No plan yet",
-      "readonlyFeatures": "Features that stay on while read-only",
-      "allFeatures": "All features",
-      "someFeatures": "Only the chosen features",
-      "chosen_one": "{{count}} feature chosen",
-      "chosen_other": "{{count}} features chosen",
-      "issue": {
-        "nothing": "Nothing was saved: no field of this policy was changed.",
-        "policy_exists": "A billing policy with this key exists already. Choose another key.",
-        "unknown_policy": "This billing policy no longer exists.",
-        "unknown_feature": "One of the chosen features does not exist. Take it off the list.",
-        "too_many": "Give 20 different days at most.",
-        "name": {
-          "too_long": "200 characters at most."
-        },
-        "graceDays": {
-          "out_of_range": "Give 0 to 365 days."
-        },
-        "shutDays": {
-          "out_of_range": "Give at least the days until read-only and at most 730."
-        },
-        "trialReadonlyDays": {
-          "out_of_range": "Give 0 to 365 days."
-        },
-        "reminderDays": {
-          "out_of_range": "Each day must be 0 to 365.",
-          "not_whole": "Give whole numbers with commas between them."
-        },
-        "trialReminderDays": {
-          "out_of_range": "Each day must be 0 to 365.",
-          "not_whole": "Give whole numbers with commas between them."
-        }
-      }
-    },
-    "trials": "Trials",
-    "trialsPage": {
-      "title": "Trials",
-      "intro": "Trial offers for a campaign code, a plan or one person: how long the trial lasts and what it holds.",
-      "loading": "Loading the trial offers…",
-      "failed": "The trial offers could not be loaded.",
-      "readOnly": "You can read the trial offers; changing them needs the permission to write plans.",
-      "endedReadOnly": "This offer has ended, so nothing in it can be changed.",
-      "create": "New offer",
-      "change": "Change",
-      "changeName": "Change the offer {{who}}",
-      "changeTitle": "Change the offer",
-      "view": "View",
-      "viewName": "View the offer {{who}}",
-      "viewTitle": "Trial offer",
-      "copy": "Copy the signup link",
-      "copyName": "Copy the signup link of {{who}}",
-      "copied": "The signup link of {{code}} is copied.",
-      "copiedPath": "Only the path of the signup link of {{code}} is copied. Put the address of the customers' app before it.",
-      "copyFailed": "The browser did not allow copying. Copy the signup link of {{code}} that is shown below.",
-      "end": "End the offer",
-      "endName": "End the offer {{who}}",
-      "endTitle": "End the offer {{who}}?",
-      "endText": "No further signup gets this offer. You can still read it here, but it cannot be started again on this page.",
-      "ended": "The offer {{who}} has ended.",
-      "saved": "The offer {{who}} is saved.",
-      "empty": "No trial offers yet",
-      "emptyText": "An offer sets how long a trial lasts, whether it needs a card and what it leaves out.",
-      "emptyAction": "Create the first offer",
-      "noMatch": "No offer matches these filters",
-      "noMatchText": "Choose other filters, or show every offer.",
-      "showAll": "Show all offers",
-      "who": "For whom",
-      "everyone": "Everyone on {{plan}}",
-      "plan": "Plan",
-      "days": "Days",
-      "card": "Card",
-      "cardNeeded": "Card needed",
-      "noCard": "No card",
-      "used": "Used",
-      "usedOf": "{{uses}} of {{max}}",
-      "usedNoLimit": "{{uses}}, no limit",
-      "validUntil": "Valid until",
-      "noEnd": "No end date",
-      "status": "Status",
-      "actions": "Actions",
-      "allScopes": "All kinds",
-      "allStatuses": "Any status",
-      "allPlans": "All plans",
-      "scope": "Kind of offer",
-      "scopeFixed": "The kind is chosen once.",
-      "scopeValue": {
-        "campaign": "Campaign code",
-        "plan": "Everyone on a plan",
-        "prospect": "One person"
-      },
-      "statusValue": {
-        "active": "Active",
-        "ended": "Ended",
-        "expired": "Expired",
-        "usedUp": "Used up"
-      },
-      "field": {
-        "code": "Code",
-        "email": "Email address",
-        "days": "Days of the trial",
-        "maxUses": "Most uses",
-        "validUntil": "Valid until"
-      },
-      "codeHelp": "8 to 40 lowercase letters, digits and -. Choose one that nobody guesses. An older, shorter code may stay.",
-      "emailHelp": "Only this address gets the offer.",
-      "choosePlan": "Choose a plan",
-      "plansFailed": "The plans could not be loaded.",
-      "daysHelp": "1 to 90.",
-      "cardRequired": "A card is needed to start the trial",
-      "featuresOff": "Features that are off during the trial",
-      "limits": "Limits during the trial",
-      "newLimit": "Limit to add",
-      "addLimit": "Add limit",
-      "remove": "Remove",
-      "removeLimit": "Remove the limit {{name}}",
-      "guardsFilled": "A trial always has these limits. They are not in the list, so saving sets the default: {{limits}}.",
-      "maxUsesHelp": "Leave empty for no limit.",
-      "validUntilHelp": "In your time zone ({{zone}}). Leave empty for no end date.",
-      "issue": {
-        "nothing": "Nothing was saved: no field of this offer was changed.",
-        "invalid_code": "Use 8 to 40 lowercase letters, digits and -.",
-        "invalid_email": "This is no email address.",
-        "unknown_plan": "Choose a plan.",
-        "plan_retired": "This plan is retired: choose another one.",
-        "invalid_date": "This is no date and time.",
-        "unknown_feature": "A chosen feature does not exist.",
-        "unknown_offer": "Nothing was saved: this offer no longer exists.",
-        "not_allowed": "Nothing was saved: this kind of offer does not take one of the values.",
-        "immutable": "Nothing was saved: the kind of an offer cannot be changed.",
-        "code_taken": "Another offer has this code already.",
-        "plan_offer_exists": "This plan already has an active offer. End that one first.",
-        "days": {
-          "out_of_range": "Type 1 to 90 days."
-        },
-        "maxUses": {
-          "out_of_range": "Type 1 to 1,000,000, or leave it empty."
-        }
-      }
-    },
-    "limits": "Limits",
-    "limitsPage": {
-      "title": "Limits",
-      "intro": "How often a limit would have acted, counted while limits are not enforced. Days are UTC days. Open a workspace to see or change its plan.",
-      "range": "Period",
-      "days": {
-        "1": "Today",
-        "7": "Last 7 days",
-        "30": "Last 30 days"
-      },
-      "loading": "Loading the limits report…",
-      "failed": "The limits report could not be loaded.",
-      "empty": "No limit would have acted",
-      "emptyText": "Nothing was counted in this period. Where limits are enforced, a refusal is not counted here.",
-      "capped": "Only the {{max}} rows with the most are shown.",
-      "importInline": "Rows of an import written at once",
-      "workspace": "Workspace",
-      "plan": "Plan",
-      "limit": "Limit",
-      "times": "How often",
-      "lastDay": "Last day"
-    },
-    "presets": "Setting presets",
-    "presetsPage": {
-      "title": "Setting presets",
-      "intro": "What the settings of the modules start with, for a plan or for a preset with a name of its own. A change also reaches the workspaces that are there already; a value a workspace set itself goes before it.",
-      "newPreset": "New named preset",
-      "openNew": "Open preset",
-      "name": "Name of the preset",
-      "nameHelp": "Begins with a lowercase letter; then lowercase letters, digits, - and _, 40 characters at most.",
-      "newNote": "A new preset exists once its first value is set.",
-      "preset": "Preset",
-      "choose": "Choose a preset",
-      "ofPlans": "Of a plan",
-      "named": "Named",
-      "retired": "{{plan}} (retired)",
-      "wrongName": "“{{name}}” is not the name of a preset.",
-      "noPlan": "There is no plan for “{{name}}”.",
-      "loading": "Loading the settings of the modules…",
-      "failed": "The settings of the modules could not be loaded.",
-      "loadingValues": "Loading the values of this preset…",
-      "valuesFailed": "The values of this preset could not be loaded.",
-      "emptyTitle": "No module has settings yet",
-      "emptyText": "A preset gives the settings of a module a value to start with. When a module declares a setting, it stands here.",
-      "readOnly": "Your role may see the presets and not change them.",
-      "builtIn": "Built in",
-      "inPreset": "In this preset",
-      "unset": "Not set in this preset.",
-      "byWorkspace": "Set by each workspace: no preset holds it.",
-      "unfit": "The stored value does not fit this setting, so no workspace reads it and the built-in value applies. Set another one or remove it.",
-      "storedUnread": "A value is stored here all the same, and no workspace reads it.",
-      "set": "Set",
-      "view": "View",
-      "remove": "Remove",
-      "setName": "Set {{name}}",
-      "viewName": "View {{name}}",
-      "removeName": "Remove {{name}}",
-      "setTitle": "Set {{name}}",
-      "viewTitle": "{{name}}",
-      "saved": "Saved.",
-      "removed": "Removed.",
-      "keepBuiltIn": "Set today's built-in value",
-      "changedBy": "Changed {{when}} by {{who}}.",
-      "changedByYou": "Changed {{when}} by you.",
-      "changedAt": "Changed {{when}}.",
-      "changedOutside": "Changed {{when}}, outside the staff console.",
-      "removeTitle": "Remove the value of {{name}}?",
-      "removeText": "The preset then says nothing about this setting, and the built-in value applies.",
-      "removeUnread": "No workspace reads this value, so nothing changes for anyone.",
-      "onPlan_zero": "{{count}} workspaces are on the plan “{{plan}}”, closed ones included. The change reaches them at their next request, except those with a named preset or a value of their own.",
-      "onPlan_one": "{{count}} workspace is on the plan “{{plan}}”, closed ones included. The change reaches it at its next request, unless it has a named preset or a value of its own.",
-      "onPlan_two": "{{count}} workspaces are on the plan “{{plan}}”, closed ones included. The change reaches them at their next request, except those with a named preset or a value of their own.",
-      "onPlan_few": "{{count}} workspaces are on the plan “{{plan}}”, closed ones included. The change reaches them at their next request, except those with a named preset or a value of their own.",
-      "onPlan_many": "{{count}} workspaces are on the plan “{{plan}}”, closed ones included. The change reaches them at their next request, except those with a named preset or a value of their own.",
-      "onPlan_other": "{{count}} workspaces are on the plan “{{plan}}”, closed ones included. The change reaches them at their next request, except those with a named preset or a value of their own.",
-      "onNamed": "The change reaches every workspace that was given this preset at its next request, except those with a value of their own. How many that are cannot be seen here.",
-      "unused": "Stored values that no setting uses",
-      "unusedText": "No module declares these settings any more. No workspace reads them.",
-      "issue": {
-        "nothing": "Nothing was saved: the value was not changed.",
-        "built_in": "Nothing was saved: this is the built-in value, which already applies here. A value set in the preset stays as it is when a later version brings another built-in value. To hold it at today's, use the button below; else choose another value.",
-        "invalid_preset": "Begin with a lowercase letter; then lowercase letters, digits, - and _, 40 characters at most.",
-        "unknown_plan": "Nothing was saved: this plan no longer exists.",
-        "unknown_setting": "Nothing was saved: no module declares this setting any more.",
-        "scope_not_allowed": "Nothing was saved: no preset may hold this setting.",
-        "unchecked": "It could not be checked whether this was saved. Look at the value before you try again."
-      },
-      "field": {
-        "add": "Add: {{item}}",
-        "remove": "Remove entry {{n}}",
-        "moveUp": "Move entry {{n}} up",
-        "moveDown": "Move entry {{n}} down",
-        "entry": "Entry {{n}}",
-        "emptyList": "No entries.",
-        "currency": "Currency",
-        "amount": "Amount",
-        "on": "On",
-        "off": "Off",
-        "unit": "Unit",
-        "seconds": "Seconds",
-        "minutes": "Minutes",
-        "hours": "Hours",
-        "days": "Days"
-      },
-      "problems": {
-        "invalid_type": "Enter a number with digits only: no thousands separator, and a point for decimals.",
-        "invalid_value": "This value is not allowed. If it is an amount, write digits only: no thousands separator, and a point for decimals.",
-        "invalid_format": "This is not in the expected format.",
-        "too_small": "This is too small or too short.",
-        "too_big": "This is too large or too long.",
-        "too_large": "This value takes too much space.",
-        "single_line": "Use one line only.",
-        "unsavable_character": "This has a character that cannot be saved.",
-        "duplicate": "This is there twice.",
-        "currency": "Choose a currency that is allowed here.",
-        "unrecognized_keys": "This has parts that are not known."
-      }
-    },
     "design": "Design",
     "designPage": {
       "title": "Design",
@@ -4059,6 +3856,1644 @@
         "stopAll": "All four parts are stopped for all companies."
       },
       "changed": "The switch was changed while you were deciding, so your change was not sent. The page shows the state as it is now."
+    },
+    "phases": {
+      "state": {
+        "waiting": "Waiting",
+        "current": "In progress",
+        "done": "Done",
+        "failed": "Failed",
+        "stopped": "Stopped",
+        "skipped": "Skipped"
+      },
+      "tone": {
+        "running": "Running",
+        "waiting": "Waiting",
+        "done": "Done",
+        "failed": "Failed",
+        "cancelled": "Cancelled"
+      },
+      "count": "{{done}} of {{total}}",
+      "failed": "{{failed}} failed",
+      "at": "{{time}} UTC",
+      "readAt": "Read at {{time}} UTC",
+      "stale": "The newest state could not be read. This is the last answer.",
+      "none": "No steps have been reported yet."
+    },
+    "careParts": {
+      "health": {
+        "ok": "Well",
+        "watch": "To watch",
+        "bad": "In trouble",
+        "unknown": "Not measured yet"
+      },
+      "tone": {
+        "good": "Good",
+        "warning": "Needs a look",
+        "bad": "Problem"
+      },
+      "chart": {
+        "table": "Show as a table",
+        "day": "Day",
+        "none": "There are no numbers for these days."
+      }
+    },
+    "care": {
+      "names": "Customers",
+      "more_one": "and {{count}} more",
+      "more_other": "and {{count}} more",
+      "reasonHelp": "{{min}} to {{max}} characters.",
+      "tooShort_one": "Type at least {{count}} character.",
+      "tooShort_other": "Type at least {{count}} characters."
+    },
+    "alerts": {
+      "nav": "Alerts",
+      "navOpen_one": "Alerts, {{count}} open",
+      "navOpen_other": "Alerts, {{count}} open",
+      "title": "Alerts",
+      "intro": "What on the platform needs attention, and where it is settled. Times are in UTC.",
+      "readOnly": "You can read this page. Acknowledging or closing an alert and running the isolation check take the permission “{{permission}}”.",
+      "filter": {
+        "state": "State",
+        "severity": "Severity"
+      },
+      "state": {
+        "open": "Open",
+        "resolved": "Closed",
+        "all": "All"
+      },
+      "severity": {
+        "any": "Every severity",
+        "critical": "Critical",
+        "warning": "Warning",
+        "info": "For information"
+      },
+      "loading": "Loading the alerts...",
+      "failed": "The alerts could not be loaded.",
+      "stale": "The newest state could not be read. This is the answer of {{time}}.",
+      "empty": {
+        "open": "Nothing needs attention",
+        "openText": "When something goes wrong on the platform or at a customer, its alert stands here until the cause is gone or, for some alerts about payments, until staff close it.",
+        "filtered": "No alert fits this choice",
+        "filteredText": "Choose another state or severity.",
+        "showOpen": "Show all open alerts"
+      },
+      "listLabel": "Alerts",
+      "column": {
+        "alert": "Alert",
+        "about": "About",
+        "seen": "Seen",
+        "state": "State"
+      },
+      "about": {
+        "platform": "The whole platform",
+        "database": "Database {{id}}",
+        "tenant": "A customer",
+        "rollout": "An upgrade in waves",
+        "operation": "Work on the platform",
+        "signup": "A paid signup",
+        "payment": "A payment"
+      },
+      "lastSeen": "Last {{time}}",
+      "firstSeen": "First {{time}}",
+      "isOpen": "Open",
+      "resolvedAt": "Closed {{time}}",
+      "closedBy": {
+        "staff": "By staff",
+        "system": "By the system: its cause is gone",
+        "person": "By {{who}}"
+      },
+      "closedByStaff": "Staff closed this alert by hand. Who it was, and their note, stand in the staff audit log under {{entry}}. This console has no page for that log.",
+      "closedNote": "Closed by hand by {{who}}, with this note:",
+      "closedInLog": "The same stands in the staff audit log under {{entry}}. This console has no page for that log.",
+      "details": {
+        "intro": "This page has no words of its own for this kind of alert. This is what came with it:",
+        "code": "Code"
+      },
+      "nobody": "Not acknowledged",
+      "acknowledgedBy": "Acknowledged by {{who}}, {{time}}",
+      "who": {
+        "you": "you",
+        "colleague": "a colleague",
+        "gone": "a staff member who no longer exists"
+      },
+      "acknowledge": "Acknowledge",
+      "acknowledgeMeans": "Tells the others that you look after it. The alert stays open until its cause is gone.",
+      "acknowledged": "Acknowledged. The alert stays open until its cause is gone.",
+      "close": {
+        "button": "Close with a note",
+        "means": "Close it only when all of the above is done. A closed alert is not opened again.",
+        "acknowledgeMeans": "Tells the others that you look after it. The alert stays open until somebody closes it with a note.",
+        "acknowledged": "Acknowledged. The alert stays open until somebody closes it with a note.",
+        "title": "Close this alert?",
+        "look": "Look in Stripe first: the subscription {{subscription}} must say “Canceled” there.",
+        "lookUnknown": "Look in Stripe first: the subscription of this payment is not known here. Find it there; it must say “Canceled”.",
+        "mayStay": "Only a payment that was properly for something else may go on; then say so in the note.",
+        "later": "Nothing tells you later: a customer who is charged again next month raises no new alert.",
+        "settled": "Close it only when what it is about is settled. Nothing tells you later.",
+        "note": "What was done",
+        "hint": "Write what was done, when, and the invoice number of Stripe. No name, e-mail address or card number: the note can never be changed or erased.",
+        "confirm": "Close the alert",
+        "keep": "Keep it open",
+        "done": "The alert is closed. Your note is kept with it.",
+        "unsure": "No clear answer came, so it is not known whether the alert was closed. The list is read again. Your note is still here and you can send it once more: an alert is never closed twice.",
+        "issue": {
+          "unknown": "The alert was not closed. Try again.",
+          "forbidden": "The alert was not closed: your role may not close alerts.",
+          "not_found": "This alert no longer exists. Nothing was closed.",
+          "already_resolved": "This alert is closed already, by a colleague or by your own try before this one. This note was not added. The list shows the newest state.",
+          "not_allowed": "The alert was not closed: as it stands now, nobody can close it by hand. The list shows the newest state.",
+          "invalid_id": "The alert was not closed: the server does not know its number. Load the page again.",
+          "note": {
+            "required": "The alert was not closed: write a note.",
+            "too_short": "The alert was not closed: the note needs at least {{min}} characters.",
+            "too_long": "The alert was not closed: the note can have at most {{max}} characters."
+          }
+        }
+      },
+      "more": "Load more",
+      "moreFailed": "More alerts could not be loaded.",
+      "linked": {
+        "looking": "Looking for the alert of the link...",
+        "missing": "The alert of the link was not found. At most 500 alerts are looked through, the open ones first.",
+        "failed": "The alert of the link could not be looked for."
+      },
+      "place": {
+        "customer": {
+          "link": "Open the customer",
+          "named": "Health of {{name}}",
+          "who": "This is settled at the customer, by staff with the permission “{{permission}}”."
+        },
+        "waves": {
+          "link": "Open the upgrade in waves",
+          "who": "This is settled at the upgrade in waves, by staff with the permission “{{permission}}”."
+        },
+        "operations": {
+          "link": "Open the background jobs",
+          "who": "This is settled among the background jobs, by staff with the permission “{{permission}}”."
+        },
+        "credits": {
+          "link": "Open the service credits",
+          "who": "This is settled at the service credits, by staff with the permission “{{permission}}”."
+        },
+        "isolation": {
+          "link": "Show the last isolation checks",
+          "who": "This is settled at the isolation checks, by staff with the permission “{{permission}}”."
+        }
+      },
+      "check": {
+        "title": "Isolation check",
+        "intro": "Reads in every database whether the rules that keep customers apart are in place. It runs by itself every hour.",
+        "run": "Run the isolation check now",
+        "loading": "Loading the last checks...",
+        "listFailed": "The last checks could not be loaded.",
+        "none": "No check has run yet",
+        "noneText": "The last ten checks stand here, with what they found.",
+        "listLabel": "The last isolation checks",
+        "good": "No defect",
+        "bad": "Needs repair",
+        "databases_one": "{{count}} database",
+        "databases_other": "{{count}} databases",
+        "defects_one": "{{count}} defect",
+        "defects_other": "{{count}} defects",
+        "unchecked_one": "{{count}} could not be checked",
+        "unchecked_other": "{{count}} could not be checked",
+        "took": "took {{time}}",
+        "details": "Show what was found",
+        "notChecked": "Could not be checked ({{code}})",
+        "askTitle": "Run the isolation check now?",
+        "askAbout": "It reads the rules of every database that keep customers apart. It changes nothing at a customer. If it finds a defect, it raises an alert.",
+        "askConfirm": "Run the check",
+        "running": "The check is running. This can take a moment.",
+        "failed": "The check could not be run. Try again.",
+        "ranWell": "The isolation check found no defect: {{found}}.",
+        "ranBadly": "The isolation check needs a look: {{found}}."
+      },
+      "issue": {
+        "unknown": "The alert could not be acknowledged. Try again.",
+        "forbidden": "Your role may not acknowledge alerts.",
+        "not_found": "This alert no longer exists.",
+        "alert_resolved": "This alert was closed in the meantime. The list shows the newest state.",
+        "isolation_running": "An isolation check is already running. Its result comes into the list below by itself."
+      },
+      "billing": {
+        "billing_duplicate": {
+          "cause": {
+            "second_checkout": "This customer paid for a second subscription in a second checkout.",
+            "late_payment": "This customer paid late for an old subscription that had ended, while another one is in use.",
+            "other": "This customer paid for a second subscription."
+          }
+        },
+        "billing_unattached": {
+          "cause": {
+            "workspace_closed": "Somebody pays for this workspace, but it is closed: they have nothing for their money.",
+            "other_customer": "Somebody pays for this workspace as another Stripe customer than the workspace has: they have nothing for their money.",
+            "customer_of_another_workspace": "Somebody pays for this workspace, but their Stripe customer belongs to another workspace: they have nothing for their money.",
+            "other": "Somebody pays and has nothing for their money."
+          },
+          "next": {
+            "workspace_closed": "Cancel the subscription in Stripe at once, not at the end of the period.",
+            "other_customer": "See in Stripe who paid, then cancel the subscription there at once, not at the end of the period.",
+            "customer_of_another_workspace": "See in Stripe who paid and which workspace they meant, then cancel the subscription there at once, not at the end of the period.",
+            "other": "See in Stripe who paid and for what. Decide there whether to cancel the subscription and to refund what was paid: both are done at Stripe by hand. If you cancel it, do so at once, not at the end of the period."
+          }
+        },
+        "billing_unprovisioned": {
+          "cause": {
+            "address_taken": "A signup was paid, but its workspace could not be made: another workspace has the address that was chosen, so trying again does not help.",
+            "failed": "A signup was paid, but making its workspace failed. The platform tries it again by itself for three days.",
+            "other": "A signup was paid, but it has no workspace."
+          },
+          "next": {
+            "address_taken": "See in Stripe who paid, and look first whether they already have a workspace at that address, for example because they signed up twice. Cancel the subscription of this payment there at once, not at the end of the period. Whoever has that workspace paid twice: tell them so, not to sign up again. Anybody else can sign up again with another address.",
+            "failed": "Wait a day and refund nothing before that. If the workspace is still not made then, have the cause found in the server's log. If it cannot be made, cancel the subscription in Stripe at once, not at the end of the period, refund every paid invoice there by hand and write to the payer.",
+            "other": "See in Stripe who paid, and look whether their workspace exists. If it does not: decide there whether to cancel the subscription and to refund what was paid: both are done at Stripe by hand. If you cancel it, do so at once, not at the end of the period."
+          }
+        },
+        "billing_unmatched": {
+          "cause": {
+            "other_reference": "Somebody paid on a payment page that our signup did not make, for example through a payment link. Nothing was made for the payment.",
+            "workspace_deleted": "Somebody paid, but no signup belongs to the payment. Most likely staff deleted the workspace while its payment page was open. Nothing was made for the payment.",
+            "unknown_signup": "Somebody paid for a signup that does not exist. Nothing was made for the payment.",
+            "other_subscription": "Somebody paid, but the subscription names another signup than the payment page. Nothing was made for the payment.",
+            "other_purchase": "Somebody paid for another price or another number of seats than their signup chose. It can be an honest customer, on a page that was opened before its price was replaced. Nothing was made for the payment.",
+            "other": "Somebody paid, but the payment does not fit a signup. Nothing was made for it."
+          },
+          "next": {
+            "other_reference": "See in Stripe who paid and for what. If they properly bought something else from us, cancel nothing and refund nothing. If not, look whether they have signed up again and have their workspace, cancel the subscription there at once, not at the end of the period, refund every paid invoice by hand and write to the payer: without a workspace they can sign up again. A payment link that is sold to anybody who puts the number of a signup into its address is switched off in Stripe.",
+            "workspace_deleted": "See in Stripe who paid, then cancel the subscription there at once, not at the end of the period.",
+            "unknown_signup": "See in Stripe who paid, and look first whether they have signed up again and have their workspace. Cancel the subscription of this payment there at once, not at the end of the period. Without a workspace they can sign up again.",
+            "other_subscription": "See in Stripe who paid, and look first whether they have signed up again and have their workspace. Cancel the subscription of this payment there at once, not at the end of the period. Without a workspace they can sign up again.",
+            "other_purchase": "See in Stripe who paid, and look first whether they have signed up again and have their workspace. Cancel the subscription of this payment there at once, not at the end of the period. Without a workspace they can sign up again.",
+            "other": "See in Stripe who paid and for what. Decide there whether to cancel the subscription and to refund what was paid: both are done at Stripe by hand. If you cancel it, do so at once, not at the end of the period."
+          }
+        },
+        "unknownCause": "Reason: {{cause}}.",
+        "goesOn": "Nobody but staff ends the subscription {{subscription}}: it goes on charging.",
+        "state": {
+          "not_cancelled_yet": "The extra subscription is not cancelled yet and can be charged again. The platform tries again by itself to cancel it.",
+          "cancelled": "The extra subscription was cancelled and charges nothing more. The money is not returned by itself: a refund is made at Stripe by hand.",
+          "kept": "The other subscription had ended, so the extra one is now the customer's subscription.",
+          "other": "State: {{state}}. Look at both subscriptions in Stripe first."
+        },
+        "cancelFirst": "If it is still not cancelled after a day, cancel the extra subscription in Stripe at once, not at the end of the period, and never the one that stays.",
+        "refund": {
+          "second": "Refund invoice {{invoice}} at Stripe by hand and write to the payer: nobody has told them.",
+          "late": "See in Stripe which period invoice {{invoice}} is for. Refund it at Stripe by hand only if nothing was owed for that period, and write to the payer: nobody has told them.",
+          "every": "Refund every paid invoice of this subscription at Stripe by hand, not only {{invoice}}, and write to the payer.",
+          "decide": "Then decide there whether to refund invoice {{invoice}}: a refund is made at Stripe by hand."
+        },
+        "refundUnknown": {
+          "second": "No invoice of this payment is known. Look in Stripe what was paid for the extra subscription, refund it at Stripe by hand and write to the payer: nobody has told them.",
+          "late": "No invoice of this payment is known. Look in Stripe what was paid for the extra subscription and for which period. Refund it at Stripe by hand only if nothing was owed for that period, and write to the payer: nobody has told them.",
+          "every": "No invoice of this payment is known. Look in Stripe what was paid, refund every paid invoice at Stripe by hand and write to the payer.",
+          "decide": "No invoice of this payment is known. Look in Stripe what was paid, and decide there whether to refund it: a refund is made at Stripe by hand."
+        },
+        "noteSays": {
+          "late": "If it was owed, refund nothing and say so in the note.",
+          "other_reference": "If nothing was cancelled or refunded, say so in the note."
+        },
+        "thenAcknowledge": "Then acknowledge this alert.",
+        "thenClose": "Then close this alert with a note.",
+        "thenCloseThere": "Then open this alert and close it there with a note.",
+        "nothingToDo": "There is nothing left to do at this alert.",
+        "closedUnsettled": "This alert is closed, but it does not say that the extra subscription was cancelled. Look in Stripe whether it still runs: if it does, it goes on charging.",
+        "closedByStaff": "Staff closed this alert. What was returned to the payer stands in Stripe.",
+        "stays": {
+          "not_cancelled_yet": "Nobody can close this alert by hand while the subscription is not reported as cancelled, also not after cancelling it in Stripe: it stays open and can only be acknowledged.",
+          "failed": "Nobody can close this alert by hand: it closes by itself once the workspace is made. Until then, also after a refund, it stays open and can only be acknowledged."
+        },
+        "acknowledgeMeans": "Tells the others that you look after it. The alert stays open, also after a refund.",
+        "acknowledged": "Acknowledged. The alert stays open, also after a refund.",
+        "id": {
+          "workspace": "Workspace",
+          "keptSubscriptionId": "Subscription that stays",
+          "duplicateSubscriptionId": "Extra subscription",
+          "subscriptionId": "Subscription",
+          "invoiceId": "Invoice",
+          "sessionId": "Payment page",
+          "signupId": "Signup"
+        },
+        "notKnown": "Not known",
+        "copy": "Copy",
+        "copyNamed": "Copy {{label}}: {{id}}",
+        "copied": "{{label}} copied.",
+        "failed": "{{label}} could not be copied. Select the text instead."
+      }
+    },
+    "healthTab": {
+      "period": "Period",
+      "days_one": "Last {{count}} day",
+      "days_other": "Last {{count}} days",
+      "loading": "Loading the health...",
+      "failed": "The health could not be loaded.",
+      "closed": "This customer is closed. What stands here is its last measurement; a closed customer is not measured again.",
+      "none": {
+        "title": "Not measured yet",
+        "text": "Customers are measured about every 15 minutes. The state, its reasons and the figures stand here after the first measurement.",
+        "closed": "This customer was closed before it was measured, and a closed customer is not measured."
+      },
+      "measuredAt": "Measured {{time}} UTC",
+      "lastActive": "Last active on {{day}}",
+      "neverActive": "No activity recorded",
+      "noReasons": "Nothing stands against it.",
+      "reasonsLabel": "Why",
+      "reason": {
+        "errors_high_one": "Many server errors: {{formatted}} in the last 7 days.",
+        "errors_high_other": "Many server errors: {{formatted}} in the last 7 days.",
+        "jobs_failing_one": "Background jobs fail: {{formatted}} open failed job.",
+        "jobs_failing_other": "Background jobs fail: {{formatted}} open failed jobs.",
+        "near_limit": "Close to a limit: {{metric}} is at {{value}} of {{limit}}.",
+        "inactive": "Not in use: there has been no activity for a long time.",
+        "unreadable": "The data of this customer could not be read at the last measurement."
+      },
+      "figures": "Figures of the last measurement",
+      "figure": {
+        "calls": "API calls, 7 days",
+        "errors": "Server errors, 7 days",
+        "emails": "Emails, 30 days",
+        "aiTokens": "AI tokens, 30 days",
+        "records": "Records",
+        "seats": "Seats",
+        "storage": "Storage",
+        "failedJobs": "Open failed jobs",
+        "configVersion": "Configuration version"
+      },
+      "notMeasured": "Not measured",
+      "nonePublished": "None published",
+      "jobs": {
+        "title": "Open failed jobs",
+        "loading": "Loading the failed jobs...",
+        "failed": "The failed jobs could not be loaded.",
+        "none": "No open failed jobs",
+        "noneText": "A job of this customer that fails for good stands here until it runs again or is discarded.",
+        "line_one": "Failed {{time}} UTC after {{count}} attempt",
+        "line_other": "Failed {{time}} UTC after {{count}} attempts",
+        "newest_one": "Only the newest {{count}} is shown.",
+        "newest_other": "Only the newest {{count}} are shown.",
+        "all": "All background jobs",
+        "who": "The failed jobs themselves are seen by staff with the permission “{{permission}}”."
+      },
+      "alerts": {
+        "title": "Payments that need a person",
+        "loading": "Loading the alerts about payments...",
+        "failed": "The alerts about payments could not be loaded.",
+        "open": "Open this alert",
+        "none": "No open alert is about a payment of this customer."
+      }
+    },
+    "figures": {
+      "loading": "Loading the figures...",
+      "failed": "The figures of the platform could not be loaded.",
+      "customers": "Active customers by health",
+      "platform": "Alerts, measurements and checks",
+      "noCustomers": "There is no active customer yet. Their health is counted here once there is one.",
+      "ok": "Customers well",
+      "watch": "Customers to watch",
+      "bad": "Customers in trouble",
+      "unknown": "Customers not measured",
+      "critical": "Open critical alerts",
+      "warning": "Open warnings",
+      "info": "Open alerts for information",
+      "oldest": "Oldest measurement",
+      "noMeasurement": "None yet",
+      "at": "{{time}} UTC",
+      "isolation": "Last isolation check",
+      "isolationGood": "No defect",
+      "isolationBad": "Needs repair",
+      "isolationNone": "Not run yet"
+    },
+    "waves": {
+      "tabs": {
+        "label": "Ways to upgrade",
+        "single": "One after the other",
+        "waves": "In waves"
+      },
+      "title": "Upgrades in waves",
+      "intro": "A newer template version reaches customers a few at a time, with a check after each wave. Times are in UTC.",
+      "new": "New upgrade in waves",
+      "noTemplates": "You can read these upgrades; templates are shown by their id. Planning a new one takes the permission “{{permission}}”.",
+      "filter": "State",
+      "allStates": "Every state",
+      "state": {
+        "planning": "Planning",
+        "ready": "Ready to start",
+        "empty": "Nobody needs it",
+        "running": "Running",
+        "paused": "Paused",
+        "done": "Done",
+        "cancelled": "Cancelled"
+      },
+      "loading": "Loading the upgrades...",
+      "failed": "The upgrades in waves could not be loaded.",
+      "empty": {
+        "none": "No upgrades in waves yet",
+        "noneText": "Plan one to bring customers to a newer template version a few at a time.",
+        "filtered": "No upgrade is in this state",
+        "filteredText": "Choose another state.",
+        "showAll": "Show every state"
+      },
+      "listLabel": "Upgrades in waves",
+      "name": "{{template}}, version {{version}}",
+      "versionN": "Version {{version}}",
+      "column": {
+        "state": "State",
+        "customers": "Customers",
+        "wave": "Wave now",
+        "made": "Made"
+      },
+      "whom": {
+        "everybody": "Everybody on an older version",
+        "plans": "Plans: {{names}}",
+        "regions": "Regions: {{names}}",
+        "chosen_one": "{{count}} chosen customer",
+        "chosen_other": "{{count}} chosen customers",
+        "excluded_one": "{{count}} customer left out",
+        "excluded_other": "{{count}} customers left out"
+      },
+      "noWave": "Not started",
+      "waveN": "Wave {{wave}}",
+      "madeBy": "By {{who}}",
+      "more": "Load more",
+      "moreFailed": "More upgrades could not be loaded.",
+      "openOne": "Open {{name}} ({{state}})",
+      "form": {
+        "nothingChanges": "Nothing changes at a customer before you start.",
+        "template": "Template",
+        "pickTemplate": "Choose a template",
+        "templatesLoading": "Loading the templates...",
+        "noTemplates": "No template has a published version yet.",
+        "version": "Upgrade to",
+        "pickVersion": "Choose a version",
+        "versionsLoading": "Loading the versions...",
+        "readFailed": "This could not be loaded.",
+        "who": "For whom",
+        "whoIs": {
+          "everybody": "Everybody on an older version",
+          "plans": "Some plans",
+          "regions": "Some regions",
+          "chosen": "Chosen customers"
+        },
+        "everybodyOnly": "This upgrade is for everybody on an older version. Choosing or leaving out customers takes the permission “{{permission}}”.",
+        "plans": "Plans",
+        "plansLoading": "Loading the plans...",
+        "noPlans": "There is no plan.",
+        "region": "Region",
+        "regionHelp": "Type a region and add it.",
+        "addRegion": "Add region",
+        "regions": "Chosen regions",
+        "counting": "Counting the customers of region “{{region}}”...",
+        "regionNone": "No customer is in region “{{region}}”, so it was not added.",
+        "regionFailed": "The customers of region “{{region}}” could not be counted. Try again.",
+        "regionCount_one": "{{region}}: {{count}} customer",
+        "regionCount_other": "{{region}}: {{count}} customers",
+        "chosenSearch": "Find a customer to take",
+        "chosen": "Chosen customers",
+        "noneChosen": "No customer is chosen yet.",
+        "excludedSearch": "Find a customer to leave out",
+        "excluded": "Left out",
+        "noneExcluded": "Nobody is left out.",
+        "search": "Search",
+        "searching": "Searching...",
+        "searchFailed": "Customers could not be searched. Try again.",
+        "nothingFound": "No customer fits.",
+        "found_one": "{{count}} customer found",
+        "found_other": "{{count}} customers found",
+        "moreFound": "{{shown}} of {{total}} shown. Type more of the name.",
+        "results": "Customers found",
+        "add": "Add",
+        "addNamed": "Add {{name}}",
+        "remove": "Remove",
+        "removeNamed": "Remove {{name}}",
+        "sizes": "Sizes of the waves",
+        "sizesHelp": "Customers in each wave, 1 to 10 waves. Everybody left over makes one last wave.",
+        "sizeN": "Wave {{number}}",
+        "removeSizeN": "Remove wave {{number}}",
+        "addSize": "Add a size",
+        "observe": "Minutes to watch after each wave",
+        "observeHelp": "0 to 1,440.",
+        "maxFailures": "Failures allowed in a wave",
+        "maxFailuresHelp": "0 or more. With more failures the waves stop.",
+        "errorThreshold": "Errors that stop it",
+        "errorThresholdHelp": "1 or more.",
+        "note": "Note",
+        "noteHelp": "Only staff see it. At most {{max}} characters."
+      },
+      "issue": {
+        "rollout_open": "An upgrade in waves of this template is already open, so nothing was created.",
+        "unknown_template_version": "This version of the template is not published.",
+        "size": {
+          "out_of_range": "Type a whole number from 1 to 100,000."
+        },
+        "sizes": {
+          "out_of_range": "Give 1 to 10 sizes."
+        },
+        "observe": {
+          "out_of_range": "Type a whole number from 0 to 1,440."
+        },
+        "maxFailures": {
+          "out_of_range": "Type a whole number, 0 or more."
+        },
+        "errorThreshold": {
+          "out_of_range": "Type a whole number, 1 or more."
+        },
+        "plans": {
+          "required": "Choose at least one plan.",
+          "out_of_range": "Too many plans are chosen."
+        },
+        "regions": {
+          "required": "Add at least one region.",
+          "not_added": "Add the region you typed, or clear the field.",
+          "out_of_range": "At most 1,000 regions."
+        },
+        "chosen": {
+          "required": "Choose at least one customer.",
+          "out_of_range": "At most 1,000 customers."
+        },
+        "excluded": {
+          "out_of_range": "At most 1,000 customers."
+        }
+      }
+    },
+    "wave": {
+      "title": "Upgrade in waves",
+      "intro": "Who gets the new version, who does not, and why. Times are in UTC.",
+      "back": "All upgrades in waves",
+      "noTemplates": "The template is shown by its id: reading templates takes the permission “{{permission}}”.",
+      "loading": "Loading the upgrade...",
+      "failed": "The upgrade could not be loaded.",
+      "stale": "The newest state could not be read. This is the answer of {{time}}.",
+      "notFound": "This upgrade does not exist",
+      "notFoundText": "Check the address, or choose it from the list.",
+      "stateIs": "State: {{state}}",
+      "planning_one": "{{count}} customer looked at so far. The page reads again every 5 seconds.",
+      "planning_other": "{{count}} customers looked at so far. The page reads again every 5 seconds.",
+      "nobodyNeeds": "Nobody needs this version.",
+      "nobodyCan_one": "Nobody is upgraded: {{count}} customer cannot be upgraded. The reason is below.",
+      "nobodyCan_other": "Nobody is upgraded: {{count}} customers cannot be upgraded. The reasons are below.",
+      "ownWave": "Wave 0: our own workspace",
+      "sizes": "{{sizes}}; everybody left over makes one last wave",
+      "counts": "Customers by state",
+      "notRetried": "The waves do not try failed customers again. To upgrade one of them by itself, use",
+      "toUpgrades": "“Upgrades”",
+      "waves": "Waves",
+      "size_one": "{{count}} customer",
+      "size_other": "{{count}} customers",
+      "done": "Upgraded: {{applied}}, failed: {{failed}}",
+      "targetState": {
+        "pending": "Waiting",
+        "planned": "To be upgraded",
+        "blocked": "Cannot be upgraded",
+        "skipped": "Left out",
+        "applying": "Being upgraded",
+        "applied": "Upgraded",
+        "failed": "Failed",
+        "rolled_back": "Taken back"
+      },
+      "targets": {
+        "title": "Customers",
+        "byState": "State of the customer",
+        "byWave": "Wave",
+        "allWaves": "Every wave",
+        "loading": "Loading the customers...",
+        "failed": "The customers could not be loaded.",
+        "moreFailed": "More customers could not be loaded.",
+        "none": "No customer is listed",
+        "noneText": "This upgrade has no customer to report.",
+        "nonePlanning": "None has been looked at yet.",
+        "noneFiltered": "No customer fits these filters",
+        "noneFilteredText": "Choose another state or wave.",
+        "showAll": "Show every customer",
+        "listLabel": "Customers of this upgrade",
+        "customer": "Customer",
+        "deleted": "Deleted customer",
+        "noWave": "In no wave",
+        "from": "From",
+        "unknownVersion": "Version not known",
+        "changes": "What changes",
+        "noChangeList": "No change list",
+        "why": "Why",
+        "change": {
+          "added": "Added: {{count}}",
+          "changed": "Changed: {{count}}",
+          "removed": "Removed: {{count}}",
+          "kept": "Kept, the customer changed it: {{count}}",
+          "merged": "Merged with the customer's changes: {{count}}"
+        }
+      },
+      "code": {
+        "at_target": "Already has this version or a newer one",
+        "not_active": "The workspace is not active",
+        "workflow_issues": "The workflows would have issues",
+        "not_upgraded": "This upgrade did not change the workspace",
+        "not_provisioned": "The workspace has no configuration yet",
+        "VALIDATION": "The new configuration has issues",
+        "CONFLICT": "The configuration was changed at the same time",
+        "CONFIG_FORMAT": "The configuration could not be read",
+        "TENANT_NOT_FOUND": "The workspace no longer exists",
+        "ERROR": "Something went wrong",
+        "stale_base": "The configuration was changed at the same time",
+        "error": "Something went wrong"
+      },
+      "issue": {
+        "invalid_shape": "This part has the wrong form.",
+        "unsupported_version": "The format version is not supported.",
+        "invalid_id": "An id is not valid.",
+        "duplicate_id": "Two objects have the same id.",
+        "invalid_key": "A key is not valid.",
+        "invalid_condition": "A condition is not valid.",
+        "too_large": "This is larger than allowed.",
+        "invalid_base": "It builds on something it may not build on.",
+        "reserved_key": "This key is reserved.",
+        "duplicate_key": "Two objects have the same key.",
+        "missing_ref": "It refers to something that is not there.",
+        "invalid_nesting": "A block stands where it may not stand.",
+        "invalid_storage": "The way the field is stored is not allowed.",
+        "invalid_column": "A column is not valid.",
+        "invalid_options": "The options are not valid.",
+        "invalid_target": "The target is not valid.",
+        "invalid_label": "A label is not valid.",
+        "invalid_setting": "A setting is not valid.",
+        "kind_changed": "The kind of an object may not change.",
+        "key_changed": "A key may not change.",
+        "type_changed": "The type of a field may not change.",
+        "storage_changed": "The way a field is stored may not change.",
+        "duplicate_theme": "There is more than one theme.",
+        "invalid_formula": "A formula in a workflow is not valid.",
+        "invalid_workflow": "A workflow is not valid.",
+        "run_as_required": "The workflow does not say whom it runs as.",
+        "start_missing": "The workflow has no start.",
+        "trigger_needs_type": "The trigger of the workflow needs a record type.",
+        "invalid_view": "A view is not valid.",
+        "invalid_data_source": "A data source is not valid.",
+        "stale_patch": "A change of the customer no longer fits what it changes.",
+        "not_found": "Something it names does not exist.",
+        "out_of_range": "A value is outside what is allowed.",
+        "too_long": "A text is too long.",
+        "unknown_version": "This version does not exist.",
+        "unknown_template_version": "This template version is not published.",
+        "not_pinned": "The workspace does not use this template.",
+        "not_newer": "The workspace already has this version or a newer one.",
+        "feature_off": "A feature that this needs is off for this customer.",
+        "run_as_exceeds": "A workflow would be able to do more than it can now.",
+        "too_many_active": "More workflows would be live than the customer's limit allows.",
+        "formula_type": "A formula gives the wrong type of value.",
+        "formula_cycle": "Formulas depend on each other in a circle.",
+        "too_many_formulas": "There are more formulas than allowed.",
+        "needs_index": "A formula needs an index that is missing.",
+        "portal_role_grant": "A role for people of the customer portal gives a right it may not give.",
+        "audience_changed": "Who may hold a published role may not change."
+      }
+    },
+    "wavesRun": {
+      "progress": "Progress of the upgrade",
+      "action": {
+        "start": "Start",
+        "pause": "Pause",
+        "resume": "Go on",
+        "cancel": "Cancel the upgrade"
+      },
+      "ask": {
+        "keep": "Leave it as it is",
+        "start": {
+          "title": "Start this upgrade?",
+          "confirm": "Start the waves",
+          "touches_one": "{{count}} customer gets this version.",
+          "touches_other": "{{count}} customers get this version, wave by wave.",
+          "text": "After each wave the server watches and checks before it goes on. You can pause at any time."
+        },
+        "pause": {
+          "title": "Pause this upgrade?",
+          "confirm": "Pause the waves",
+          "touches_one": "{{count}} customer still to be upgraded waits.",
+          "touches_other": "{{count}} customers still to be upgraded wait.",
+          "text": "Customers who are being upgraded at this moment are finished first. Nobody loses the new version.",
+          "reason": "Why do you pause?",
+          "reserved": "This word is the server's own. Write the reason in other words."
+        },
+        "resume": {
+          "title": "Go on with this upgrade?",
+          "confirm": "Go on with the waves",
+          "touches_one": "{{count}} customer is still to be upgraded.",
+          "touches_other": "{{count}} customers are still to be upgraded.",
+          "accepts": "{{wave}}: the check found this: {{found}}. Going on accepts it, and this wave is not checked again.",
+          "text": "Customers who failed are not tried again."
+        },
+        "cancel": {
+          "title": "Cancel this upgrade?",
+          "confirm": "Cancel the upgrade",
+          "touches_one": "{{count}} customer still to be upgraded stays on the old version.",
+          "touches_other": "{{count}} customers still to be upgraded stay on their old version.",
+          "text": "Customers already upgraded keep the new version until it is taken back. A cancelled upgrade cannot go on."
+        },
+        "takeBack": {
+          "title": "Take this upgrade back?",
+          "confirm": "Take back",
+          "touches_one": "{{count}} customer goes back to the version before this upgrade.",
+          "touches_other": "{{count}} customers go back to the version before this upgrade.",
+          "text": "Each gets back the configuration from before the upgrade. Records are not changed. Who has changed the configuration since then is refused and stays as it is."
+        }
+      },
+      "said": {
+        "start": "{{name}} is started.",
+        "pause": "{{name}} is paused.",
+        "resume": "{{name}} goes on.",
+        "cancel": "{{name}} is cancelled."
+      },
+      "issue": {
+        "not_ready": "Not started: the upgrade is no longer waiting for its start. Somebody else was faster. The newest state is shown.",
+        "not_running": "Not paused: the upgrade is no longer running. The newest state is shown.",
+        "not_paused": "Not continued: the upgrade is no longer paused. Somebody else was faster. The newest state is shown.",
+        "not_open": "Not cancelled: the upgrade has already ended. The newest state is shown.",
+        "unknown": "The server did not confirm this. Look at the state before you try again.",
+        "forbidden": "Nothing was changed: your role may not do this.",
+        "not_found": "Nothing was changed: this upgrade no longer exists."
+      },
+      "found": {
+        "wave_failures": "more customers failed than allowed",
+        "job_failures": "background jobs of an upgraded customer failed",
+        "errors": "an upgraded customer had too many new errors"
+      },
+      "started": "Started.",
+      "wave": {
+        "watched": {
+          "running": "Watched until {{time}}. Then the server checks this wave.",
+          "paused": "Watched until {{time}}. The server checks this wave after the waves go on."
+        },
+        "notChecked": "Not checked: the upgrade was cancelled first.",
+        "checkFine": "The check found nothing.",
+        "checkStopped": "The check stopped the waves: {{found}}.",
+        "checkFound": "The check found this: {{found}}.",
+        "wentOn": "Went on although the check failed: {{found}}."
+      },
+      "status": {
+        "planning": "The server is looking at the customers.",
+        "ready": "Waits for its start. Nothing changes at a customer before that.",
+        "running": "{{wave}} is being upgraded.",
+        "watching": "{{wave}} is upgraded and watched until {{time}}.",
+        "finishing": "{{wave}} is upgraded. The server ends this wave.",
+        "stopped": "{{wave}}: the check stopped the waves: {{found}}. Go on, or cancel.",
+        "paused": "Paused by staff.",
+        "pausedWhy": "Paused by staff: {{reason}}",
+        "done": "Every wave is done. Customers who have the version: {{applied}}, failed: {{failed}}.",
+        "cancelled": "Cancelled.",
+        "cancelledAt": "Cancelled at {{time}}.",
+        "empty": "There was nothing to upgrade, so no wave was made."
+      },
+      "ticks": "The server works in steps, about 30 seconds apart. This page reads its state every 5 seconds.",
+      "underWay_one": "{{count}} customer was being upgraded when the upgrade was cancelled and is finished first.",
+      "underWay_other": "{{count}} customers were being upgraded when the upgrade was cancelled and are finished first.",
+      "readAgain": "Read again",
+      "takenBack_one": "Taken back from {{count}} customer. The waves above count only customers who still have the version.",
+      "takenBack_other": "Taken back from {{count}} customers. The waves above count only customers who still have the version.",
+      "takeBack": {
+        "title": "Take back",
+        "intro_one": "{{count}} customer has this version from this upgrade.",
+        "intro_other": "{{count}} customers have this version from this upgrade.",
+        "whom": "From whom",
+        "from": {
+          "all": "Everybody who has it",
+          "wave": "One wave",
+          "chosen": "Chosen customers"
+        },
+        "pickWave": "Choose a wave",
+        "customers": "Customers who have it",
+        "more": "Load more customers",
+        "chosen_one": "{{count}} customer chosen",
+        "chosen_other": "{{count}} customers chosen",
+        "ask": "Take back..."
+      },
+      "taking": {
+        "title": "Taking back",
+        "ended": "Result of taking back",
+        "reading": "Reading which customers have the version...",
+        "done": "Asked for: {{done}} of {{total}} customers",
+        "sums": "Taken back: {{back}}, refused: {{refused}}",
+        "others_one": "{{count}} customer no longer had the version when it was asked for.",
+        "others_other": "{{count}} customers no longer had the version when they were asked for.",
+        "waits": "The upgrade is busy with something else. The same request is sent again every {{seconds}} seconds, {{times}} times at most.",
+        "stay": "Keep this page open. Closing it stops after the request under way.",
+        "stop": "Stop after this request",
+        "left_one": "Not asked for, or without an answer: {{count}} customer. It can be taken back later.",
+        "left_other": "Not asked for, or without an answer: {{count}} customers. They can be taken back later.",
+        "refusedList": "Refused customers",
+        "end": {
+          "busy": "Stopped: the upgrade was still busy with something else. Wait two minutes and try again.",
+          "running": "Stopped: the waves are running again. Pause them first.",
+          "unread": "The customers could not be read. Nothing was taken back. Try again.",
+          "failed": "Stopped: a request had no proper answer. Its customers may have been taken back; the counts on this page are read again.",
+          "stopped": "Stopped, as you asked.",
+          "staff": "Stopped: somebody else may be signed in by now. Nobody was asked for after that. Load the page again before you go on."
+        }
+      },
+      "refused": {
+        "not_upgraded": "The configuration was changed since this upgrade, or was already taken back",
+        "workflow_issues": "Going back would give the workflows issues"
+      }
+    },
+    "changeSets": {
+      "tab": "Change sets",
+      "title": "Change sets",
+      "intro": "One change, written once, checked against templates and published to them. Times are in UTC.",
+      "new": "New change set",
+      "readOnly": "You can read and preview change sets. Making and applying them takes the permission “{{permission}}”.",
+      "loading": "Loading the change sets...",
+      "failed": "The change sets could not be loaded.",
+      "empty": "No change sets yet",
+      "emptyText": "A change set holds one change for several templates.",
+      "listLabel": "Change sets",
+      "madeBy": "By {{who}}",
+      "more": "Load more",
+      "moreFailed": "More change sets could not be loaded.",
+      "kind": {
+        "record_type": "record type",
+        "field": "field",
+        "nav_item": "menu entry",
+        "page": "page",
+        "role": "role",
+        "theme": "theme",
+        "workflow": "workflow",
+        "view": "view",
+        "data_source": "data source"
+      },
+      "opType": {
+        "add": "Add",
+        "update": "Change",
+        "remove": "Remove"
+      },
+      "ops": {
+        "list": "Operations",
+        "count_one": "{{count}} operation",
+        "count_other": "{{count}} operations",
+        "add": "Add the {{kind}} “{{key}}”",
+        "update": "Change the object {{id}}",
+        "remove": "Remove the object {{id}}",
+        "restore": "Restore the object {{id}}",
+        "place": "operation {{number}}",
+        "asJson": "Operation {{number}} as JSON",
+        "up": "Move up",
+        "upN": "Move operation {{number}} up",
+        "down": "Move down",
+        "downN": "Move operation {{number}} down",
+        "removeN": "Remove operation {{number}}"
+      },
+      "form": {
+        "nothingChanges": "Saving a change set publishes nothing.",
+        "name": "Name",
+        "paste": "Paste operations as JSON",
+        "pasteHelp": "A list of operations, or one. They are added to the list below.",
+        "addPasted": "Add pasted operations",
+        "build": "Build one operation",
+        "op": "What to do",
+        "kind": "Kind",
+        "key": "Key",
+        "id": "Id of the object",
+        "newId": "Id of the new object: {{id}}",
+        "body": "Body as JSON",
+        "bodyHelp": "The whole body of the object.",
+        "addBuilt": "Add this operation",
+        "issue": {
+          "broken": "This is not valid JSON.",
+          "none": "The list holds no operation.",
+          "too_many": "A change set holds at most {{max}} operations. Nothing was added.",
+          "shape": "Operation {{number}} is not right at “{{at}}”. Nothing was added.",
+          "shape_whole": "Operation {{number}} is not an operation. Nothing was added.",
+          "wrong": "This does not make an operation.",
+          "wrong_at": "This is not right at “{{at}}”.",
+          "not_added": "Add this to the list, or clear it.",
+          "no_ops": "Add at least one operation.",
+          "restore": "Operation {{number}} restores an object. A template has nothing below it to restore from: add the object again instead. Nothing was added."
+        }
+      },
+      "issue": {
+        "no_published_version": "The template has no published version.",
+        "name": {
+          "invalid_shape": "Type a name of 1 to 200 characters."
+        },
+        "op": {
+          "invalid_shape": "The server does not take this operation."
+        },
+        "ops": {
+          "out_of_range": "Give 1 to 200 operations."
+        }
+      },
+      "one": {
+        "title": "Change set",
+        "intro": "Preview what it does to templates, then publish it to them.",
+        "back": "All change sets",
+        "loading": "Loading the change set...",
+        "failed": "The change set could not be loaded.",
+        "stale": "The change set could not be read again; what is shown may be old.",
+        "notFound": "This change set does not exist.",
+        "made": "Change set “{{name}}” was made. Nothing is published yet.",
+        "templates": "Templates",
+        "templatesLoading": "Loading the templates...",
+        "templatesFailed": "The templates could not be loaded.",
+        "noTemplates": "No templates yet",
+        "noTemplatesText": "A change set is applied to templates.",
+        "choose": "Choose up to 50 templates.",
+        "unpublished": "no published version",
+        "draftOpen": "draft open",
+        "chosen_one": "{{count}} template chosen",
+        "chosen_other": "{{count}} templates chosen",
+        "chooseOne": "Choose at least one template.",
+        "tooMany": "Choose at most {{max}} templates at once.",
+        "preview": "Preview",
+        "previewing": "Previewing...",
+        "previewed_one": "Preview of {{count}} template is shown.",
+        "previewed_other": "Preview of {{count}} templates is shown.",
+        "previewFailed": "The preview could not be made. Try again.",
+        "previewTitle": "Preview",
+        "fits": "Fits",
+        "fitsNot": "Does not fit",
+        "draftSkips": "A draft is open, so applying skips this template.",
+        "base": "Applied to version {{version}}",
+        "noBase": "No version to apply to",
+        "counts": "Added: {{added}}. Changed: {{changed}}. Removed: {{removed}}.",
+        "issues": "Issues",
+        "noneApplicable": "It cannot be applied to any of these templates.",
+        "apply_one": "Apply to {{count}} template",
+        "apply_other": "Apply to {{count}} templates",
+        "askTitle": "Apply “{{name}}”?",
+        "askAbout": "This publishes a new version of these templates. No customer changes until you start the waves.",
+        "askTemplates": "Templates",
+        "askConfirm": "Publish new versions",
+        "refused": {
+          "FORBIDDEN": "Nothing was published: your role may not change templates.",
+          "NOT_FOUND": "Nothing was published: this change set no longer exists.",
+          "VALIDATION": "Nothing was published: the server did not take the choice of templates."
+        },
+        "applyUnknown": "No answer came. Some templates may have a new version. Applying again does not publish the change twice.",
+        "applied": "New versions published: {{made}} of {{total}} templates.",
+        "resultsTitle": "What applying did",
+        "runsTitle": "Earlier runs",
+        "appliedBy": "By {{who}}",
+        "newVersion": "New version {{version}}",
+        "skippedDraft": "Skipped: a draft is open.",
+        "alreadyApplied": "Skipped: already applied.",
+        "failedWith": "Failed: {{why}}",
+        "startWaves": "Start waves with version {{version}}"
+      },
+      "why": {
+        "issues": "the result would have these issues",
+        "not_found": "the template no longer exists"
+      }
+    },
+    "restore": {
+      "intro": "A restore puts this customer's data back to how it was at a past moment. First a preview says what would go, come back and stay. It changes nothing.",
+      "loading": "Reading whether restoring is allowed…",
+      "failed": "Whether restoring is allowed could not be read.",
+      "utc": "{{time}} UTC",
+      "both": "{{local}} ({{zone}}), {{utc}} UTC",
+      "openRun": "Open the restore",
+      "who": "Only staff with the permission to restore customers (the owner) can ask for a preview.",
+      "switch": {
+        "allowed": "Restoring is allowed for this customer.",
+        "allow": "Allow restoring for this customer",
+        "stop": "Stop allowing",
+        "title": {
+          "allow": "Allow restoring?",
+          "stop": "Stop allowing restoring?"
+        },
+        "text": {
+          "allow": "Restores of this customer can then be previewed and started. Nothing changes at the customer now.",
+          "stop": "While restoring is switched off, past restores, their reports and the way to undo them cannot be read. Nothing is deleted."
+        },
+        "said": {
+          "allow": "Restoring is now allowed for {{name}}.",
+          "stop": "Restoring is now switched off for {{name}}."
+        },
+        "fromPlan": "The customer's plan allows restoring, so it cannot be switched off here.",
+        "open": "A restore of this customer is not finished, so restoring cannot be switched off now.",
+        "unread": "Whether a restore is under way could not be read, so restoring cannot be switched off now.",
+        "checking": "Checking whether a restore is under way…",
+        "whoAllows": "Staff with the permission to change plans can allow restoring.",
+        "whoStops": "Restoring is allowed for this customer. Staff with the permission to change plans can switch it off."
+      },
+      "off": {
+        "title": "Restoring is switched off",
+        "text": "Restoring is switched off for this customer. Past restores, their reports and the way to undo them cannot be read until it is switched on again. Nothing is deleted.",
+        "noPermission": "What was last known can be read by staff who may read the audit log.",
+        "failed": "The audit log could not be read.",
+        "loading": "Reading the audit log…",
+        "fromLog": "From the customer's audit log",
+        "logNamesNone": "The customer's audit log names none.",
+        "older": "Older ones are in the tab Audit log",
+        "opened": "the one you opened",
+        "action": {
+          "requested": "Asked for. How far it got cannot be read here.",
+          "previewed": "The preview was finished. Nothing was changed.",
+          "applied": "The data was exchanged. Whether the rest was finished cannot be read here.",
+          "failed": "It failed. The reason cannot be read here.",
+          "cancelled": "Cancelled. Nothing was changed."
+        }
+      },
+      "form": {
+        "title": "Preview a restore",
+        "moment": "Restore to this moment",
+        "date": "Date",
+        "time": "Time",
+        "zone": "In your time zone ({{zone}}).",
+        "reason": "Reason",
+        "show": "Show what would change",
+        "confirmTitle": "Show what would change?",
+        "confirmText": "Preview for {{moment}}. A preview changes nothing at the customer.",
+        "skipped": "This time does not exist: the clocks went forward.",
+        "asked": "The preview was asked for. It appears below."
+      },
+      "issue": {
+        "at_in_future": "Choose a moment in the past.",
+        "at_too_old": "This moment is too long ago; the copies do not reach back that far. Choose a later one.",
+        "invalid_time": "This is not a valid time.",
+        "reason_length": "Write 3 to 500 characters.",
+        "source_unavailable": "No copy can be made at the moment. Nothing was changed. Try again later; if it stays so, tell the platform's operator.",
+        "run_open": "A restore of this customer is not finished yet. Wait until it has ended, or cancel it.",
+        "feature_off": "Restoring is not allowed for this customer.",
+        "invalid_id": "The address of this page names no customer. Open the customer again from the list.",
+        "other_region": "This customer's data is kept in another region, which this console does not reach. Nothing was changed. Ask for the preview in the console of that region.",
+        "deletion_begun": "A deletion of this customer has begun to remove its data, so nothing can be restored any more. Tell the platform's operator.",
+        "forbidden": "Nothing was changed: your role may not do this. Ask a colleague who may.",
+        "not_found": "Nothing was changed: this customer no longer exists. Open the list of customers again.",
+        "signed_out": "Nothing was changed: you are no longer signed in. Sign in and try again.",
+        "tenant_moving": "This customer's data is being moved, so nothing was begun. Try again when that is done.",
+        "rate_limited": "Nothing was changed: too many requests came in a short time. Wait a minute and try again."
+      },
+      "run": {
+        "name": "Restore {{id}}",
+        "loading": "Reading the restore…",
+        "failed": "The restore could not be read.",
+        "otherCustomer": "This restore belongs to another customer.",
+        "preview": "Preview",
+        "real": "Restore",
+        "moment": "Moment: {{moment}}",
+        "reason": "Reason: {{reason}}",
+        "code": "The restore stopped with the code {{code}}.",
+        "state": {
+          "requested": "Waiting to begin",
+          "snapshot": "Making the copy of that moment",
+          "checking": "Checking",
+          "counting": "Counting what would change",
+          "staging": "Preparing the data",
+          "swapping": "Exchanging the data",
+          "auth": "Putting access back",
+          "finishing": "Finishing",
+          "needs_command": "Waiting for the operator",
+          "done": "Finished",
+          "failed": "Failed",
+          "cancelled": "Cancelled"
+        }
+      },
+      "report": {
+        "tablesTitle": "Rows per table",
+        "recordsTitle": "Records per type",
+        "keptTitle": "Kept as it is today",
+        "eventsTitle": "Events",
+        "accessTitle": "People and access",
+        "filesTitle": "Files",
+        "schemaTitle": "Database",
+        "none": "None",
+        "formerMember": "a former member",
+        "absent": "This table did not exist at that moment.",
+        "notChecked": "Files were not checked.",
+        "rowsLabel": {
+          "removed": "Goes",
+          "added": "Comes back",
+          "kept": "In both",
+          "counterRemoved": "Only today"
+        },
+        "access": {
+          "membersRemoved": "Lose access",
+          "membersNotRestored": "Stay removed",
+          "membersMayReturn": "Members then, not now",
+          "membersRestored": "Get access back",
+          "rolesLowered": "Role goes down",
+          "rolesRaised": "Role goes up",
+          "rolesKeptLive": "Role unchanged",
+          "tenantRolesChanged": "Inside the workspace",
+          "invitationsRemoved": "Invitations",
+          "sessionsEnded": "Sign-ins",
+          "membersGone": "Never come back",
+          "ownersKept": "Stay owner",
+          "giveBack": "Can get back what they had",
+          "roleDefinitionsChanged": "Roles",
+          "orgUnitsChanged": "Org units",
+          "configAccessChanged": "Pages, menus, views, data and fields",
+          "linksRevoked": "Public links"
+        },
+        "removed_one": "{{count}} row made after this moment goes.",
+        "removed_other": "{{count}} rows made after this moment go.",
+        "added_one": "{{count}} row deleted since then comes back.",
+        "added_other": "{{count}} rows deleted since then come back.",
+        "kept_one": "{{count}} row is in both and gets the content it had then.",
+        "kept_other": "{{count}} rows are in both and get the content they had then.",
+        "counterRemoved_one": "{{count}} counter began after this moment and stays.",
+        "counterRemoved_other": "{{count}} counters began after this moment and stay.",
+        "counterKept_one": "{{count}} counter is in both and keeps the larger number, so that no number is given twice.",
+        "counterKept_other": "{{count}} counters are in both and keep the larger number, so that no number is given twice.",
+        "keepLive_one": "Never turned back: {{count}} table, for example the audit log and mail that was sent.",
+        "keepLive_other": "Never turned back: {{count}} tables, for example the audit log and mail that was sent.",
+        "setAside_one": "{{count}} event was not sent yet and will never be sent.",
+        "setAside_other": "{{count}} events were not sent yet and will never be sent.",
+        "membersRemoved_one": "This person joined later and loses access.",
+        "membersRemoved_other": "These people joined later and lose access.",
+        "membersNotRestored_one": "This person was removed later and stays removed.",
+        "membersNotRestored_other": "These people were removed later and stay removed.",
+        "membersMayReturn_one": "If this person still has an account and was not erased, they get their access back. An erased person or a deleted account never comes back.",
+        "membersMayReturn_other": "Whoever still has an account and was not erased gets their access back. An erased person or a deleted account never comes back.",
+        "membersRestored_one": "This person gets their access back.",
+        "membersRestored_other": "These people get their access back.",
+        "rolesLowered_one": "Their role goes down.",
+        "rolesLowered_other": "Their role goes down.",
+        "rolesRaised_one": "Their role goes up.",
+        "rolesRaised_other": "Their role goes up.",
+        "rolesKeptLive_one": "Their role stays as it is today.",
+        "rolesKeptLive_other": "Their role stays as it is today.",
+        "tenantRolesChanged_one": "Their roles, groups or units inside the workspace change.",
+        "tenantRolesChanged_other": "Their roles, groups or units inside the workspace change.",
+        "invitationsRemoved_one": "{{count}} invitation stops working.",
+        "invitationsRemoved_other": "{{count}} invitations stop working.",
+        "sessionsEnded_one": "{{count}} sign-in ends: everybody signs in again.",
+        "sessionsEnded_other": "{{count}} sign-ins end: everybody signs in again.",
+        "missing_one": "{{count}} file can no longer be found.",
+        "missing_other": "{{count}} files can no longer be found.",
+        "newerKept_one": "{{count}} newer file disappears from the workspace; its content is kept.",
+        "newerKept_other": "{{count}} newer files disappear from the workspace; their content is kept.",
+        "schema_one": "The database was changed {{count}} time since then.",
+        "schema_other": "The database was changed {{count}} times since then.",
+        "more_one": "{{count}} more",
+        "more_other": "{{count}} more",
+        "emptyTables_one": "{{count}} table with no rows",
+        "emptyTables_other": "{{count}} tables with no rows",
+        "deletedTitle": "Deleted since this moment",
+        "deletedNone": "No records, comments or files were deleted since this moment that would come back.",
+        "deletedByType": "Deleted records by type",
+        "ofType": "{{name}}: {{count}}",
+        "deleted": {
+          "records_one": "{{count}} record was deleted since.",
+          "records_other": "{{count}} records were deleted since.",
+          "comments_one": "{{count}} comment was deleted since.",
+          "comments_other": "{{count}} comments were deleted since.",
+          "files_one": "{{count}} file was taken off its record since.",
+          "files_other": "{{count}} files were taken off their records since."
+        },
+        "deletedUnknown": {
+          "records": "How many records were deleted since is not known.",
+          "comments": "How many comments were deleted since is not known.",
+          "files": "How many files were taken off their records since is not known."
+        },
+        "deletedIds": {
+          "records": "Ids of the deleted records",
+          "comments": "Ids of the deleted comments",
+          "files": "Ids of the files taken off"
+        },
+        "deletedAsk": "Who deleted the records and comments, and why, is not known here. Ask the customer which of them a person asked to have deleted: those must not come back. When the customer cannot say, let all of them stay deleted.",
+        "filesAsk": "Files come back with their records, whatever is chosen. Ask the customer which of them a person asked to have taken off: those have to be taken off again right after the restore.",
+        "deletedChoice": "Whether these records and comments stay deleted is chosen at the start. What is deleted after this preview stays deleted in any case.",
+        "keptDeletedNone": "No record stayed deleted.",
+        "keptDeleted_one": "{{count}} record stayed deleted.",
+        "keptDeleted_other": "{{count}} records stayed deleted.",
+        "keptAlong_one": "{{count}} of them was deleted only because of another one that stayed deleted.",
+        "keptAlong_other": "{{count}} of them were deleted only because of others that stayed deleted.",
+        "keptCommentsNone": "No comment stayed deleted.",
+        "keptComments_one": "{{count}} comment stayed deleted, without its text.",
+        "keptComments_other": "{{count}} comments stayed deleted, without their text.",
+        "filesAgain": "Files come back with their records. Those that a person asked to have taken off have to be taken off again now.",
+        "idsMore_one": "{{count}} more is not listed here.",
+        "idsMore_other": "{{count}} more are not listed here.",
+        "missingIds": "Ids of the files not found",
+        "newerIds": "Ids of the newer files",
+        "copyTitle": "Copy of that moment",
+        "snapshotLeft": "The copy that this restore was made from could not be removed. Tell the platform's operator to remove it.",
+        "changedTitle": "Changed since this moment",
+        "changedRecords_one": "{{count}} record that is still there gets back the content it had then, also a value that a person asked to have removed.",
+        "changedRecords_other": "{{count}} records that are still there get back the content they had then, also values that a person asked to have removed.",
+        "reopened_one": "{{count}} event that an earlier restore had held back is sent after all.",
+        "reopened_other": "{{count}} events that an earlier restore had held back are sent after all.",
+        "topics": "Events by kind",
+        "membersGone_one": "This person was erased or their account is deleted: no choice gives them their access back.",
+        "membersGone_other": "These people were erased or their accounts are deleted: no choice gives them their access back.",
+        "ownersKept_one": "This person stays owner, because nobody else would be one.",
+        "ownersKept_other": "These people stay owners, because nobody else would be one.",
+        "giveBack_one": "Only when the start gives removed people their access back, this person gets back what they had.",
+        "giveBack_other": "Only when the start gives removed people their access back, these people get back what they had.",
+        "giveBackMember": "{{name}}: member again, as {{role}}",
+        "giveBackRaise": "{{name}}: from {{from}} to {{to}}",
+        "roleDefinitionsChanged_one": "What this role may do goes back to what it was then, for everybody and everything that has it.",
+        "roleDefinitionsChanged_other": "What these roles may do goes back to what it was then, for everybody and everything that has them.",
+        "orgUnitsChanged_one": "This unit comes back, or goes back to its place of that moment. Whoever holds a unit above that place sees it again.",
+        "orgUnitsChanged_other": "These units come back, or go back to their places of that moment. Whoever holds a unit above such a place sees them again.",
+        "configAccessChanged_one": "Who sees this, or what can be reached through it, goes back to what it was then.",
+        "configAccessChanged_other": "Who sees these, or what can be reached through them, goes back to what it was then.",
+        "linksRevoked_one": "{{count}} public link ends and has to be made anew.",
+        "linksRevoked_other": "{{count}} public links end and have to be made anew.",
+        "bound": {
+          "apiKeys_one": "{{count}} API key",
+          "apiKeys_other": "{{count}} API keys",
+          "portalUsers_one": "{{count}} portal user",
+          "portalUsers_other": "{{count}} portal users",
+          "webhookEndpoints_one": "{{count}} webhook",
+          "webhookEndpoints_other": "{{count}} webhooks"
+        },
+        "object": {
+          "role": "Role {{name}}",
+          "page": "Page {{name}}",
+          "nav_item": "Menu item {{name}}",
+          "view": "View {{name}}",
+          "data_source": "Data source {{name}}",
+          "field": "Field {{name}}",
+          "unit": "Org unit {{name}}",
+          "other": "{{kind}} {{name}}"
+        }
+      }
+    },
+    "restoreRun": {
+      "progress": "Progress of the restore",
+      "phase": {
+        "requested": "Asked for",
+        "snapshot": "Copy of that moment",
+        "checking": "Check",
+        "counting": "Count what would change",
+        "staging": "Prepare the data",
+        "swapping": "Exchange the data",
+        "needs_command": "Wait for the operator",
+        "auth": "People's access",
+        "finishing": "Tidy up",
+        "done": "Finished"
+      },
+      "notReached": "Not reached.",
+      "tooLarge": "It took too long and was undone. Nothing is changed yet.",
+      "status": {
+        "previewDone": "The preview is finished. Nothing was changed at the customer.",
+        "done": "The restore is finished.",
+        "cancelled": "Cancelled. Nothing was changed at the customer.",
+        "needs_command": "The data is too large to be exchanged by itself. The platform's operator finishes the restore. Nothing is changed yet."
+      },
+      "why": {
+        "copy": "The copy of that moment could not be made.",
+        "setup": "Restoring is not set up correctly on the platform.",
+        "tenant_absent": "This customer does not exist.",
+        "tenant_absent_at": "This customer did not exist at that moment.",
+        "online_step_since": "The database was converted after that moment. Choose a later one.",
+        "changed_since": "This table was changed after that moment and is never turned back.",
+        "storage_state": "The way records are stored was changed after that moment. Choose a later one.",
+        "records_copying": "The customer's records are being moved. Try again when that is done.",
+        "no_owner_after": "The workspace would have no owner afterwards. If this was a restore, start it again and tick \"Give removed people their access back\". If it was a preview, choose another moment.",
+        "replay_missing": "An erased person could come back, so the restore was refused.",
+        "access_review_required": "The restore would change access in a way that its preview did not show. Make a new preview, read it and start again.",
+        "fault": "The restore stopped because of a fault. The platform's operator finds it under this run.",
+        "feature_off": "Restoring was switched off for this customer while it ran.",
+        "withId": "{{sentence}} ({{id}})",
+        "nothingChanged": "Nothing was changed at the customer.",
+        "also": "Also found",
+        "deleted_review_required": "A file was taken off its record after the preview and would come back. Make a new preview, read it and start again.",
+        "delete_rules_waiting": "Records are still being deleted together with one that stays deleted. Wait some minutes, make a new preview and start again. If it fails again, look under Operations at the failed jobs of this customer.",
+        "lifecycle_operation_open": "An export or the deletion of this customer is waiting or under way. Begin again when the export has ended.",
+        "deletion_begun": "A deletion of this customer has begun to remove its data, so nothing can be restored any more."
+      },
+      "command": "The operator runs this command, with their own email address:",
+      "readAgain": "Read again",
+      "askedBy": "Asked for by {{who}}, {{time}} UTC",
+      "off": {
+        "open": "This is the last state the server gave, read at {{time}} UTC. Restoring was switched off since; whether the restore goes on cannot be read here.",
+        "ended": "This is the last state the server gave, read at {{time}} UTC. Restoring was switched off since."
+      },
+      "start": {
+        "open": "Restore the customer...",
+        "intro": "This preview can be used to restore the customer until {{time}} UTC.",
+        "expired": "This preview is older than 24 hours. To restore the customer, ask for a new one.",
+        "who": "Only staff with the permission to restore customers (the owner) can start it.",
+        "title": "Restore this customer?",
+        "text": "The customer's data goes back to {{moment}}. What was made or changed after that moment goes, and everybody signs in again.",
+        "subdomain": "Type the subdomain {{subdomain}} to confirm",
+        "removed": "Give removed people their access back",
+        "removedHelp": "People who were removed, or whose role was lowered, since that moment get back what they had then. An erased person or a deleted account never comes back.",
+        "review": "I have read whose access changes, and what",
+        "people": "Whose access changes",
+        "nobody": "The preview found nobody whose access changes.",
+        "confirm": "Restore the customer",
+        "keep": "Do not restore",
+        "said": "The restore of {{name}} was asked for. How far it is stands below.",
+        "notCounted": "This preview is from before the platform counted what was deleted since, and can no longer be used. Ask for a new one.",
+        "accessUnknown": "This preview does not say everything about access. A new one does.",
+        "deleted": "What happens to the deleted records and comments?",
+        "stay": "They stay deleted",
+        "stayHelp": "All of them, as they are today. A record that points at one of them loses that link.",
+        "back": "They come back",
+        "backHelp": "All of them, with the content they had then, also those that a person asked to have deleted.",
+        "some": "To let only some of them stay deleted, do not start here: the platform's operator starts from this preview by command and names them.",
+        "files_one": "I have read that {{count}} file taken off its record comes back, whatever I choose",
+        "files_other": "I have read that {{count}} files taken off their records come back, whatever I choose",
+        "filesUnknown": "I have read that files taken off their records come back, whatever I choose",
+        "filesHelp": "A file belongs to its record and cannot be kept off. Ask the customer which of them a person asked to have taken off: those have to be taken off again right after the restore. Their ids are in the report.",
+        "choose": "Choose one of the two.",
+        "tickFiles": "Read this, then tick the box.",
+        "missing": "What was deleted is not answered yet. Nothing was sent."
+      },
+      "cancel": {
+        "open": "Cancel the run",
+        "title": {
+          "preview": "Cancel this preview?",
+          "real": "Cancel this restore?"
+        },
+        "text": "Nothing has been changed at the customer so far. A cancelled run cannot go on; it has to be asked for again.",
+        "confirm": "Cancel it now",
+        "keep": "Let it go on",
+        "exchanging": "It is too late: the data is being exchanged.",
+        "tooLate": "It is too late: this run can no longer be cancelled. The newest state is shown."
+      },
+      "undo": {
+        "title": "Undo this restore",
+        "moment": "Just before the data was exchanged: {{moment}}",
+        "text": "A new restore to this moment brings back what was there before this one. It begins with a preview, like every restore.",
+        "fill": "Restore to this moment to undo it",
+        "filled": "The moment is filled into the form. Nothing was sent yet."
+      },
+      "past": {
+        "title": "Past restores",
+        "loading": "Reading the past restores…",
+        "failed": "The past restores could not be read.",
+        "old": "The past restores could not be read again. This is the last answer.",
+        "none": "No restores yet",
+        "noneText": "Previews and restores of this customer will stand here.",
+        "preview": "Preview to {{local}}",
+        "real": "Restore to {{local}}",
+        "zones": "{{zone}}; {{utc}} UTC",
+        "asked": "Asked for {{time}} UTC",
+        "more": "Load more",
+        "moreFailed": "More past restores could not be read."
+      },
+      "issue": {
+        "preview_required": "This preview can no longer be used. Ask for a new one.",
+        "preview_expired": "This preview is older than 24 hours. Ask for a new one.",
+        "subdomain_mismatch": "This is not the customer's subdomain. Type it as it stands above this field.",
+        "access_review_required": "Access changes. Read whose and what, then tick this box.",
+        "at_too_old": "This moment is too long ago; the copies do not reach back that far. Ask for a preview of a later one.",
+        "source_unavailable": "No copy can be made at the moment. Nothing was changed. Try again later; if it stays so, tell the platform's operator.",
+        "run_open": "A restore of this customer is not finished yet. Wait until it has ended, or cancel it.",
+        "invalid_id": "This preview can no longer be used. Ask for a new one.",
+        "unknown": "The server did not confirm this. Look at the past restores before you try again.",
+        "forbidden": "Nothing was changed: your role may not do this. Ask a colleague who may.",
+        "not_found": "Nothing was changed: this customer or this run no longer exists. Open the list of customers again.",
+        "preview_used": "The customer was restored after this preview was made, so it can no longer be used. Nothing was changed. Ask for a new one and read it.",
+        "deleted_review_required": "Say what happens to what was deleted. If this comes again, ask for a new preview.",
+        "keep_deleted_unknown": "What was deleted no longer fits this preview. Nothing was changed. Ask for a new one.",
+        "lifecycle_operation_open": "An export or the deletion of this customer is waiting or under way. Nothing was changed. Wait until the export has ended, or cancel the export, then start again. Do not cancel the deletion of a closed customer for this: the platform's operator can put it off.",
+        "deletion_begun": "A deletion of this customer has begun to remove its data, so nothing can be restored any more. Tell the platform's operator.",
+        "other_region": "This customer's data is kept in another region, which this console does not reach. Nothing was changed. Start the restore in the console of that region.",
+        "signed_out": "Nothing was changed: you are no longer signed in. Sign in and try again.",
+        "tenant_moving": "This customer's data is being moved, so nothing was begun. Try again when that is done.",
+        "rate_limited": "Nothing was changed: too many requests came in a short time. Wait a minute and try again.",
+        "notShown": "The server refused this with the code {{code}}, about something that this preview does not show. Nothing was changed. Ask for a new preview; if it is refused again, tell the platform's operator.",
+        "unknownCode": "The server refused this with the code {{code}}, which this page has no words for. Nothing was changed. Try once more with a new preview; if it is refused again, tell the platform's operator the code.",
+        "unconfirmedCode": "The server did not confirm this; it answered {{code}}. Look at the past restores before you try again."
+      },
+      "changed": {
+        "title": "What stood in the way",
+        "user": "Roles, groups or units of {{name}} changed since the preview",
+        "member": "{{name}} would become a member again, which the preview did not show",
+        "raise": "{{name}} would get a higher role back, which the preview did not show",
+        "record": "Record {{id}}: what is deleted with it is not finished",
+        "file": "File {{id}}: taken off its record since the preview"
+      }
+    },
+    "catalogue": {
+      "nav": "Business catalogue",
+      "title": "Business catalogue",
+      "intro": "The places in which customers look for new leads. Whatever is changed here holds for every customer at once. Times are in UTC.",
+      "needs": "This page takes the permission “{{permission}}”.",
+      "readOnly": "You can read this page. Changing the catalogue takes the permission “{{permission}}”.",
+      "everyCustomer": "This holds for every customer at once.",
+      "stale": "The newest state could not be read. This is the answer of {{time}}.",
+      "notCounted": "Not counted",
+      "byAt": "By {{who}}, {{time}}",
+      "more": "Load more",
+      "moreFailed": "The next entries could not be loaded.",
+      "refused": "The server refused this ({{code}}). Nothing was changed.",
+      "parts": {
+        "label": "Parts of the business catalogue",
+        "releases": "Releases",
+        "changes": "Changes",
+        "removals": "Removed businesses"
+      },
+      "reason": {
+        "label": "Reason",
+        "kept": "The reason is kept: write no name, address or number of a business or a person into it.",
+        "required": "Give a reason.",
+        "too_short": "This reason is too short.",
+        "too_long": "This reason is too long."
+      },
+      "value": {
+        "place": "Place id {{id}}",
+        "record": "Record {{id}} of {{source}}",
+        "none": {
+          "catalogue": "No release in use",
+          "removal": "Not on the list",
+          "other": "Nothing"
+        }
+      },
+      "releases": {
+        "loading": "Loading the releases...",
+        "failed": "The releases could not be loaded.",
+        "empty": "No release has been imported yet",
+        "emptyText": "The import of the open data puts its releases here. One can then be put into use.",
+        "listLabel": "Releases, the newest first",
+        "cut": "These are the newest {{max}} releases. Older ones are not shown.",
+        "inUse": {
+          "one": "In use for every customer: {{release}}",
+          "none": "No release is in use.",
+          "unknown": "None of the {{max}} releases shown is in use."
+        },
+        "state": {
+          "importing": "Being imported",
+          "ready": "Ready",
+          "active": "In use",
+          "old": "In use before"
+        },
+        "from": {
+          "overture": "Overture Maps"
+        },
+        "why": {
+          "active": "It is in use now.",
+          "importing": "It is being imported. It can be put into use once it is ready.",
+          "filesRemoved": "Its files are gone. It can only be put into use after it was imported again."
+        },
+        "use": "Put into use",
+        "useNamed": "Put into use: {{release}}",
+        "places": "Places",
+        "source": "Source",
+        "imported": "Imported",
+        "notImported": {
+          "importing": "Not finished",
+          "other": "Not known"
+        },
+        "lastUsed": "Last put into use",
+        "notUsed": {
+          "sinceImport": "Not since this import",
+          "unknown": "Not known"
+        },
+        "noCountry": "No country is complete.",
+        "countries": "Complete countries: {{number}}",
+        "countriesOf": "Countries of the release {{release}}",
+        "column": {
+          "places": "Places",
+          "withSite": "With a website",
+          "withPhone": "With a phone number",
+          "packedBytes": "Size of its files"
+        }
+      },
+      "use": {
+        "title": "Put the release {{release}} into use?",
+        "text": "This holds for EVERY customer at once. From then on they find what this release holds.",
+        "now": "In use now",
+        "then": "In use afterwards",
+        "release": "{{release}} (places: {{places}})",
+        "none": "No release",
+        "unknown": "Not among the newest releases that are shown",
+        "confirm": "Put into use for every customer",
+        "done": "{{release}} is in use now, for every customer. Before it was {{previous}}.",
+        "doneFirst": "{{release}} is in use now, for every customer. Before it no release was in use.",
+        "already": "It was in use already. Nothing changed.",
+        "noAnswer": "No clear answer came, so it is not known whether {{release}} was put into use. Look at the list below, which is read again.",
+        "refused": {
+          "changed_since": "Nothing was changed: this release was imported again since you looked at it, or somebody else put another one into use. The list is read again. Look at it before you try once more.",
+          "files_changed": "Nothing was changed: the files of this release are not the ones that were imported, or cannot be read. The release in use stays. The list is read again.",
+          "not_ready": "Nothing was changed: this release is being imported, or its files are gone. The list is read again.",
+          "invalid_release": "Nothing was changed: the server does not take the name of this release.",
+          "not_found": "Nothing was changed: this release no longer exists. The list is read again.",
+          "forbidden": "Nothing was changed: your role may not put a release into use."
+        }
+      },
+      "changes": {
+        "loading": "Loading the changes...",
+        "failed": "The changes could not be loaded.",
+        "filter": "Kind of change",
+        "allKinds": "Every kind",
+        "kind": {
+          "catalogue": "Release in use",
+          "removal": "Removed business"
+        },
+        "empty": "Nothing has been changed yet",
+        "emptyText": "Every change that holds for all customers stands here, with its reason, and can be undone from here.",
+        "emptyKind": "No change of this kind",
+        "emptyKindText": "Choose another kind of change.",
+        "showAll": "Show every kind",
+        "listLabel": "Changes, the newest first",
+        "isUndo": "Undoes an earlier change",
+        "undone": "Was undone",
+        "before": "Before",
+        "after": "After",
+        "made": "Changed",
+        "undo": "Undo",
+        "undoNamed": "Undo: {{what}}, {{time}}"
+      },
+      "undo": {
+        "title": "Undo this change?",
+        "confirm": "Undo for every customer",
+        "afterwards": "What is true afterwards:",
+        "after": {
+          "release": "The release {{release}} is in use again, for every customer.",
+          "noRelease": "No release is in use, for any customer.",
+          "offList": "The business is off the list. Customers can get it again when the release in use has it. A release that was imported while the business was on the list does not have it.",
+          "onList": "The business is on the list again: {{place}}.",
+          "names": "The entry stays on the list and names: {{place}}.",
+          "withPlace": "No customer gets the place with this id.",
+          "stillThere": "Without a place id nothing is hidden in the release in use: the business stays visible until a release that is imported later is put into use.",
+          "value": "This value holds again: {{value}}"
+        },
+        "done": "The change was undone, for every customer. The undo stands in the list as a change of its own.",
+        "noAnswer": "No clear answer came, so it is not known whether the change was undone. Look at the list below, which is read again.",
+        "refused": {
+          "already_undone": "Nothing was changed: this change was undone already. The list is read again.",
+          "changed_since": "Nothing was changed: the value is another one by now, so this change can no longer be undone as it was. The list is read again.",
+          "not_undoable": "Nothing was changed: this change cannot be undone. The value before it can no longer be put back. The list is read again.",
+          "forbidden": "Nothing was changed: your role may not undo this change. The list is read again.",
+          "not_found": "Nothing was changed: this change no longer exists. The list is read again."
+        }
+      },
+      "removals": {
+        "loading": "Loading the removed businesses...",
+        "failed": "The removed businesses could not be loaded.",
+        "empty": "No business is taken out",
+        "emptyText": "A business that must not be shown to customers, for example because its owner asked for it, is taken out here.",
+        "listLabel": "Removed businesses, the newest first",
+        "record": "Source and record id",
+        "noPlaceId": "None",
+        "noRecord": "None",
+        "takenOut": "Taken out",
+        "putBack": "Put back",
+        "putBackNamed": "Put back: {{id}}",
+        "askTitle": "Put this business back?",
+        "completed": "Was a second id added to this entry later? Then only that is undone: the entry stays on the list and keeps what it named before.",
+        "putBackDone": "The change was undone, for every customer. An entry that had been completed later is still in the list, with what it named before."
+      },
+      "add": {
+        "title": "Take a business out",
+        "withPlace": "With the place id it is hidden for every customer at once.",
+        "recordAlone": "With the source and the record id alone it stays visible to every customer until a release that is imported after today is put into use.",
+        "placeIdHelp": "Its id in the open data: a UUID in small letters.",
+        "position": "Where the place lies",
+        "positionHelp": "Exactly as the catalogue has it. Only with the position can the server say whether anything was hidden. It is not stored.",
+        "sourceHelp": "The dataset as the open data names it. The place id may be another one in a later release, so give all three when you know them.",
+        "field": {
+          "placeId": "Place id",
+          "country": "Country",
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "source": "Source",
+          "recordId": "Record id"
+        },
+        "askTitle": "Take this business out for every customer?",
+        "askPosition": "Position: {{country}}, {{latitude}}, {{longitude}}",
+        "askNoPosition": "You gave no position, so nobody will look whether anything was hidden.",
+        "askReason": "Reason: {{reason}}",
+        "confirm": "Take it out for every customer",
+        "done": {
+          "hidden": "The business is hidden now, no customer gets it any more.",
+          "notHidden": "On the list, but NOTHING was hidden: the release in use has no place of this id at this position. Look at the id and the position again.",
+          "noPosition": "On the list. Nobody looked whether it was hidden, because no position was given.",
+          "noPlaceId": "On the list. Nobody looked whether it was hidden, because no place id was given.",
+          "notRead": "On the list. Nobody looked whether it was hidden, because the catalogue could not be read: no release is in use, it does not have this country, or its files cannot be read.",
+          "nextImport": "It stays visible to every customer until a release that is imported after today is put into use."
+        },
+        "noAnswer": "No clear answer came, so it is not known whether the business is on the list. Close this form and look at the list, which is read again.",
+        "refused": {
+          "already_removed": "Nothing was saved: all of this is on the list already.",
+          "cannot_join": "Nothing was saved: a part of this is on the list already, with another place id or another record. Give only what is missing there. When the place id and the record stand in two entries, nothing is missing.",
+          "forbidden": "Nothing was saved: your role may not take a business out."
+        },
+        "issue": {
+          "required": "This is required.",
+          "too_long": "This is too long.",
+          "invalid_id": "This is no id: it may hold no space and no invisible character.",
+          "half_position": "Give the country, the latitude and the longitude, or none of the three.",
+          "not_a_country": "Type the country as two capitals, for example DE.",
+          "not_degrees": "Type degrees with a point, for example 52.5163.",
+          "placeId": {
+            "required": "Give the place id, or the source and the record id.",
+            "invalid_id": "A place id is a UUID in small letters, for example 0b9e3c5a-1f2d-4c3b-8a7e-5d6f7a8b9c0d."
+          },
+          "source": {
+            "required": "Give the source that belongs to the record id.",
+            "invalid_id": "This holds an invisible character."
+          },
+          "recordId": {
+            "required": "Give the record id that belongs to the source."
+          },
+          "latitude": {
+            "out_of_range": "The latitude is from -90 to 90."
+          },
+          "longitude": {
+            "out_of_range": "The longitude is from -180 to 180."
+          },
+          "position": {
+            "invalid_position": "The server does not take this position: two capitals for the country, latitude from -90 to 90, longitude from -180 to 180."
+          },
+          "reason": {
+            "too_short": "Type at least {{min}} characters.",
+            "too_long": "Type at most {{max}} characters."
+          }
+        }
+      }
     },
     "reopen": {
       "kept": "Closed since {{when}}. It can be opened again until its data is deleted. That happens by itself, 30 days after the closing at the earliest.",
@@ -4653,6 +6088,332 @@
         "nothing": "Nothing is left to pay back.",
         "nothingNew": "No new money was paid back. A refund that failed is in the list with its code.",
         "done": "{{amount}} of advertising money is being paid back."
+      }
+    },
+    "pageParts": {
+      "notAllowed": "Your role may not see this page.",
+      "meFailed": "Your permissions could not be loaded.",
+      "retry": "Try again",
+      "required": "Fields marked * are required.",
+      "closeForm": "Close the form",
+      "discardTitle": "Throw away what you typed?",
+      "discardText": "Your changes in this form are not saved.",
+      "discard": "Throw away",
+      "keepEditing": "Keep editing",
+      "reasonHelp": "1 to {{max}} characters.",
+      "newest": "Saved by someone else now: {{value}}.",
+      "newestHere": "The fields you did not touch now show the newest values. Save again to keep what you typed, or take the newest values.",
+      "takeNewest": "Take the newest values",
+      "nothing": "nothing",
+      "none": "–",
+      "issue": {
+        "unknown": "The change was not saved. Try again.",
+        "check": "Nothing was saved. Look at the marked fields.",
+        "forbidden": "Nothing was saved: your role may not change this.",
+        "not_found": "Nothing was saved: this no longer exists.",
+        "stale": "Someone else changed this while you had it open, so nothing was saved. What you typed is still here.",
+        "other_staff": "Somebody else is signed in now than when this was begun, so nothing was saved. Load the page again and start anew.",
+        "who_unread": "It could not be checked who is signed in, so nothing was saved. Try again.",
+        "required": "This is required.",
+        "too_long": "This text is too long.",
+        "invalid_key": "Begin with a lowercase letter; then lowercase letters, digits, - and _, 40 characters at most.",
+        "out_of_range": "This number is outside its range.",
+        "not_whole": "Type a whole number."
+      },
+      "refreshFailed": "The newest values could not be loaded. What you see may be out of date."
+    },
+    "billingPolicies": "Billing policies",
+    "policiesPage": {
+      "title": "Billing policies",
+      "intro": "What happens when a payment is overdue and when a trial ends. A plan follows the default policy unless it names another one.",
+      "loading": "Loading the billing policies…",
+      "failed": "The billing policies could not be loaded.",
+      "readOnly": "You can read the billing policies; changing them needs the permission to write plans.",
+      "create": "New policy",
+      "change": "Change",
+      "changeName": "Change {{name}}",
+      "changeTitle": "Billing policy {{name}}",
+      "view": "View",
+      "viewName": "View {{name}}",
+      "actions": "Actions",
+      "saved": "The billing policy {{name}} is saved.",
+      "emptyTitle": "Only the default policy so far",
+      "emptyText": "Every plan follows it. Make another policy to give some plans more time or other reminders.",
+      "emptyAction": "Create the first policy",
+      "name": "Name",
+      "key": "Key",
+      "keyHelp": "Typed once: it never changes. Lowercase letters, digits, - and _.",
+      "keyFixed": "The key never changes.",
+      "graceDays": "Days until read-only",
+      "graceDaysHelp": "After a payment failed: 0 to 365.",
+      "shutDays": "Days until shut",
+      "shutDaysHelp": "After a payment failed: from the days until read-only to 730.",
+      "trialReadonlyDays": "Read-only days after a trial",
+      "trialReadonlyDaysHelp": "How long the workspace can still be read when a trial ended without payment: 0 to 365.",
+      "reminders": "Reminders",
+      "afterFailure": "Days after a failed payment: {{days}}",
+      "beforeEnd": "Days before a trial ends: {{days}}",
+      "noReminder": "none",
+      "reminderDays": "Reminders after a failed payment",
+      "reminderDaysHelp": "The days after it on which a reminder goes out, with commas between them, in any order. Leave empty for none.",
+      "trialReminderDays": "Reminders before a trial ends",
+      "trialReminderDaysHelp": "The days before it on which a reminder goes out, with commas between them, in any order. Leave empty for none.",
+      "plans": "Plans",
+      "noPlans": "No plan yet",
+      "readonlyFeatures": "Features that stay on while read-only",
+      "allFeatures": "All features",
+      "someFeatures": "Only the chosen features",
+      "chosen_one": "{{count}} feature chosen",
+      "chosen_other": "{{count}} features chosen",
+      "issue": {
+        "nothing": "Nothing was saved: no field of this policy was changed.",
+        "policy_exists": "A billing policy with this key exists already. Choose another key.",
+        "unknown_policy": "This billing policy no longer exists.",
+        "unknown_feature": "One of the chosen features does not exist. Take it off the list.",
+        "too_many": "Give 20 different days at most.",
+        "name": {
+          "too_long": "200 characters at most."
+        },
+        "graceDays": {
+          "out_of_range": "Give 0 to 365 days."
+        },
+        "shutDays": {
+          "out_of_range": "Give at least the days until read-only and at most 730."
+        },
+        "trialReadonlyDays": {
+          "out_of_range": "Give 0 to 365 days."
+        },
+        "reminderDays": {
+          "out_of_range": "Each day must be 0 to 365.",
+          "not_whole": "Give whole numbers with commas between them."
+        },
+        "trialReminderDays": {
+          "out_of_range": "Each day must be 0 to 365.",
+          "not_whole": "Give whole numbers with commas between them."
+        }
+      }
+    },
+    "trials": "Trials",
+    "trialsPage": {
+      "title": "Trials",
+      "intro": "Trial offers for a campaign code, a plan or one person: how long the trial lasts and what it holds.",
+      "loading": "Loading the trial offers…",
+      "failed": "The trial offers could not be loaded.",
+      "readOnly": "You can read the trial offers; changing them needs the permission to write plans.",
+      "endedReadOnly": "This offer has ended, so nothing in it can be changed.",
+      "create": "New offer",
+      "change": "Change",
+      "changeName": "Change the offer {{who}}",
+      "changeTitle": "Change the offer",
+      "view": "View",
+      "viewName": "View the offer {{who}}",
+      "viewTitle": "Trial offer",
+      "copy": "Copy the signup link",
+      "copyName": "Copy the signup link of {{who}}",
+      "copied": "The signup link of {{code}} is copied.",
+      "copiedPath": "Only the path of the signup link of {{code}} is copied. Put the address of the customers' app before it.",
+      "copyFailed": "The browser did not allow copying. Copy the signup link of {{code}} that is shown below.",
+      "end": "End the offer",
+      "endName": "End the offer {{who}}",
+      "endTitle": "End the offer {{who}}?",
+      "endText": "No further signup gets this offer. You can still read it here, but it cannot be started again on this page.",
+      "ended": "The offer {{who}} has ended.",
+      "saved": "The offer {{who}} is saved.",
+      "empty": "No trial offers yet",
+      "emptyText": "An offer sets how long a trial lasts, whether it needs a card and what it leaves out.",
+      "emptyAction": "Create the first offer",
+      "noMatch": "No offer matches these filters",
+      "noMatchText": "Choose other filters, or show every offer.",
+      "showAll": "Show all offers",
+      "who": "For whom",
+      "everyone": "Everyone on {{plan}}",
+      "plan": "Plan",
+      "days": "Days",
+      "card": "Card",
+      "cardNeeded": "Card needed",
+      "noCard": "No card",
+      "used": "Used",
+      "usedOf": "{{uses}} of {{max}}",
+      "usedNoLimit": "{{uses}}, no limit",
+      "validUntil": "Valid until",
+      "noEnd": "No end date",
+      "status": "Status",
+      "actions": "Actions",
+      "allScopes": "All kinds",
+      "allStatuses": "Any status",
+      "allPlans": "All plans",
+      "scope": "Kind of offer",
+      "scopeFixed": "The kind is chosen once.",
+      "scopeValue": {
+        "campaign": "Campaign code",
+        "plan": "Everyone on a plan",
+        "prospect": "One person"
+      },
+      "statusValue": {
+        "active": "Active",
+        "ended": "Ended",
+        "expired": "Expired",
+        "usedUp": "Used up"
+      },
+      "field": {
+        "code": "Code",
+        "email": "Email address",
+        "days": "Days of the trial",
+        "maxUses": "Most uses",
+        "validUntil": "Valid until"
+      },
+      "codeHelp": "8 to 40 lowercase letters, digits and -. Choose one that nobody guesses. An older, shorter code may stay.",
+      "emailHelp": "Only this address gets the offer.",
+      "choosePlan": "Choose a plan",
+      "plansFailed": "The plans could not be loaded.",
+      "daysHelp": "1 to 90.",
+      "cardRequired": "A card is needed to start the trial",
+      "featuresOff": "Features that are off during the trial",
+      "limits": "Limits during the trial",
+      "newLimit": "Limit to add",
+      "addLimit": "Add limit",
+      "remove": "Remove",
+      "removeLimit": "Remove the limit {{name}}",
+      "guardsFilled": "A trial always has these limits. They are not in the list, so saving sets the default: {{limits}}.",
+      "maxUsesHelp": "Leave empty for no limit.",
+      "validUntilHelp": "In your time zone ({{zone}}). Leave empty for no end date.",
+      "issue": {
+        "nothing": "Nothing was saved: no field of this offer was changed.",
+        "invalid_code": "Use 8 to 40 lowercase letters, digits and -.",
+        "invalid_email": "This is no email address.",
+        "unknown_plan": "Choose a plan.",
+        "plan_retired": "This plan is retired: choose another one.",
+        "invalid_date": "This is no date and time.",
+        "unknown_feature": "A chosen feature does not exist.",
+        "unknown_offer": "Nothing was saved: this offer no longer exists.",
+        "not_allowed": "Nothing was saved: this kind of offer does not take one of the values.",
+        "immutable": "Nothing was saved: the kind of an offer cannot be changed.",
+        "code_taken": "Another offer has this code already.",
+        "plan_offer_exists": "This plan already has an active offer. End that one first.",
+        "days": {
+          "out_of_range": "Type 1 to 90 days."
+        },
+        "maxUses": {
+          "out_of_range": "Type 1 to 1,000,000, or leave it empty."
+        }
+      }
+    },
+    "limits": "Limits",
+    "limitsPage": {
+      "title": "Limits",
+      "intro": "How often a limit would have acted, counted while limits are not enforced. Days are UTC days. Open a workspace to see or change its plan.",
+      "range": "Period",
+      "days": {
+        "1": "Today",
+        "7": "Last 7 days",
+        "30": "Last 30 days"
+      },
+      "loading": "Loading the limits report…",
+      "failed": "The limits report could not be loaded.",
+      "empty": "No limit would have acted",
+      "emptyText": "Nothing was counted in this period. Where limits are enforced, a refusal is not counted here.",
+      "capped": "Only the {{max}} rows with the most are shown.",
+      "importInline": "Rows of an import written at once",
+      "workspace": "Workspace",
+      "plan": "Plan",
+      "limit": "Limit",
+      "times": "How often",
+      "lastDay": "Last day"
+    },
+    "presets": "Setting presets",
+    "presetsPage": {
+      "title": "Setting presets",
+      "intro": "What the settings of the modules start with, for a plan or for a preset with a name of its own. A change also reaches the workspaces that are there already; a value a workspace set itself goes before it.",
+      "newPreset": "New named preset",
+      "openNew": "Open preset",
+      "name": "Name of the preset",
+      "nameHelp": "Begins with a lowercase letter; then lowercase letters, digits, - and _, 40 characters at most.",
+      "newNote": "A new preset exists once its first value is set.",
+      "preset": "Preset",
+      "choose": "Choose a preset",
+      "ofPlans": "Of a plan",
+      "named": "Named",
+      "retired": "{{plan}} (retired)",
+      "wrongName": "“{{name}}” is not the name of a preset.",
+      "noPlan": "There is no plan for “{{name}}”.",
+      "loading": "Loading the settings of the modules…",
+      "failed": "The settings of the modules could not be loaded.",
+      "loadingValues": "Loading the values of this preset…",
+      "valuesFailed": "The values of this preset could not be loaded.",
+      "emptyTitle": "No module has settings yet",
+      "emptyText": "A preset gives the settings of a module a value to start with. When a module declares a setting, it stands here.",
+      "readOnly": "Your role may see the presets and not change them.",
+      "builtIn": "Built in",
+      "inPreset": "In this preset",
+      "unset": "Not set in this preset.",
+      "byWorkspace": "Set by each workspace: no preset holds it.",
+      "unfit": "The stored value does not fit this setting, so no workspace reads it and the built-in value applies. Set another one or remove it.",
+      "storedUnread": "A value is stored here all the same, and no workspace reads it.",
+      "set": "Set",
+      "view": "View",
+      "remove": "Remove",
+      "setName": "Set {{name}}",
+      "viewName": "View {{name}}",
+      "removeName": "Remove {{name}}",
+      "setTitle": "Set {{name}}",
+      "viewTitle": "{{name}}",
+      "saved": "Saved.",
+      "removed": "Removed.",
+      "keepBuiltIn": "Set today's built-in value",
+      "changedBy": "Changed {{when}} by {{who}}.",
+      "changedByYou": "Changed {{when}} by you.",
+      "changedAt": "Changed {{when}}.",
+      "changedOutside": "Changed {{when}}, outside the staff console.",
+      "removeTitle": "Remove the value of {{name}}?",
+      "removeText": "The preset then says nothing about this setting, and the built-in value applies.",
+      "removeUnread": "No workspace reads this value, so nothing changes for anyone.",
+      "onPlan_zero": "{{count}} workspaces are on the plan “{{plan}}”, closed ones included. The change reaches them at their next request, except those with a named preset or a value of their own.",
+      "onPlan_one": "{{count}} workspace is on the plan “{{plan}}”, closed ones included. The change reaches it at its next request, unless it has a named preset or a value of its own.",
+      "onPlan_two": "{{count}} workspaces are on the plan “{{plan}}”, closed ones included. The change reaches them at their next request, except those with a named preset or a value of their own.",
+      "onPlan_few": "{{count}} workspaces are on the plan “{{plan}}”, closed ones included. The change reaches them at their next request, except those with a named preset or a value of their own.",
+      "onPlan_many": "{{count}} workspaces are on the plan “{{plan}}”, closed ones included. The change reaches them at their next request, except those with a named preset or a value of their own.",
+      "onPlan_other": "{{count}} workspaces are on the plan “{{plan}}”, closed ones included. The change reaches them at their next request, except those with a named preset or a value of their own.",
+      "onNamed": "The change reaches every workspace that was given this preset at its next request, except those with a value of their own. How many that are cannot be seen here.",
+      "unused": "Stored values that no setting uses",
+      "unusedText": "No module declares these settings any more. No workspace reads them.",
+      "issue": {
+        "nothing": "Nothing was saved: the value was not changed.",
+        "built_in": "Nothing was saved: this is the built-in value, which already applies here. A value set in the preset stays as it is when a later version brings another built-in value. To hold it at today's, use the button below; else choose another value.",
+        "invalid_preset": "Begin with a lowercase letter; then lowercase letters, digits, - and _, 40 characters at most.",
+        "unknown_plan": "Nothing was saved: this plan no longer exists.",
+        "unknown_setting": "Nothing was saved: no module declares this setting any more.",
+        "scope_not_allowed": "Nothing was saved: no preset may hold this setting.",
+        "unchecked": "It could not be checked whether this was saved. Look at the value before you try again."
+      },
+      "field": {
+        "add": "Add: {{item}}",
+        "remove": "Remove entry {{n}}",
+        "moveUp": "Move entry {{n}} up",
+        "moveDown": "Move entry {{n}} down",
+        "entry": "Entry {{n}}",
+        "emptyList": "No entries.",
+        "currency": "Currency",
+        "amount": "Amount",
+        "on": "On",
+        "off": "Off",
+        "unit": "Unit",
+        "seconds": "Seconds",
+        "minutes": "Minutes",
+        "hours": "Hours",
+        "days": "Days"
+      },
+      "problems": {
+        "invalid_type": "Enter a number with digits only: no thousands separator, and a point for decimals.",
+        "invalid_value": "This value is not allowed. If it is an amount, write digits only: no thousands separator, and a point for decimals.",
+        "invalid_format": "This is not in the expected format.",
+        "too_small": "This is too small or too short.",
+        "too_big": "This is too large or too long.",
+        "too_large": "This value takes too much space.",
+        "single_line": "Use one line only.",
+        "unsavable_character": "This has a character that cannot be saved.",
+        "duplicate": "This is there twice.",
+        "currency": "Choose a currency that is allowed here.",
+        "unrecognized_keys": "This has parts that are not known."
       }
     }
   },
@@ -6594,7 +8355,8 @@
         },
         "settings": {
           "get": "Show the inbox setup",
-          "bind": "Set up the inbox"
+          "bind": "Set up the inbox",
+          "bindLeads": "Set up the assessment of leads"
         },
         "channels": {
           "list": "List message channels",
@@ -6621,7 +8383,19 @@
         "leads": {
           "list": "List leads by latest message",
           "timeline": "Read all messages of a lead",
-          "markRead": "Mark a lead as read"
+          "markRead": "Mark a lead as read",
+          "settings": {
+            "get": "Show what qualifies a lead",
+            "set": "Change what qualifies a lead"
+          },
+          "assessment": {
+            "get": "Show the assessment of a lead"
+          },
+          "assessNow": "Assess a lead now",
+          "suggestions": {
+            "list": "List leads that may be the same person",
+            "dismiss": "Dismiss a suggested pair of leads"
+          }
         },
         "test": {
           "receive": "Receive a test message"
@@ -6878,6 +8652,7 @@
       "channel": "Channel",
       "conversation": "Conversation",
       "lead": "Lead",
+      "suggestion": "Leads",
       "message": "Message",
       "comment": "Comment",
       "fact": "Fact",
@@ -7133,7 +8908,8 @@
       "screen": "Screen",
       "to": "Shared by",
       "emails": "Email addresses",
-      "createdAt": "Created"
+      "createdAt": "Created",
+      "map": "Fields"
     },
     "statement": {
       "create": "To be created: {{what}}.",
@@ -8306,6 +10082,19 @@
       "formatOption": {
         "json": "JSON",
         "csv": "CSV"
+      }
+    }
+  },
+  "staffws": {
+    "note": {
+      "empty": "This note has no text yet.",
+      "tone": {
+        "info": "Information",
+        "warning": "Warning"
+      },
+      "settings": {
+        "markdown": "Text",
+        "tone": "Tone"
       }
     }
   },

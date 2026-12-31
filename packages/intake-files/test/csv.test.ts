@@ -199,6 +199,8 @@ describe('the table', () => {
 it('a cut text does not keep the long one in memory', () => {
   setFlagsFromString('--expose_gc');
   const collect = runInNewContext('gc') as () => void;
+  // The flag is the whole process's: a later file of this worker would run with it too.
+  setFlagsFromString('--no-expose-gc');
   const used = () => {
     collect();
     const { heapUsed, external } = process.memoryUsage();

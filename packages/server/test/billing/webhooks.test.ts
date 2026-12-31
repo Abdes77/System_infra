@@ -752,7 +752,10 @@ describe('an event whose work failed or is still running', () => {
 
   it('an old seat change whose claim could not be written does not undo a newer one when it comes back', async () => {
     const { tenantId, sub } = await paidSignup(2);
+    // Its time does not show that it is the older one (Stripe counts whole seconds, and an event of an
+    // earlier second is dropped before anything is read): only Stripe's present state can tell.
     const earlier = seatEvent(sub, 6);
+    earlier.created += 60;
     const deps = failingOnce('billing_event_begin');
     await expect(onBillingEvent(earlier, deps)).rejects.toThrow('no answer');
     await rig.mock.setQuantity(sub, 4);

@@ -1,0 +1,48 @@
+[
+  {
+    "name": "members.remove",
+    "kind": "operation",
+    "procedure": "members.remove",
+    "labelKey": "members:operations.remove",
+    "feature": "core",
+    "effect": "change",
+    "scope": "tenant",
+    "grant": "members.manage",
+    "args": {
+      "userId": {
+        "field": {
+          "kind": "text",
+          "format": "plain",
+          "multiline": false,
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "labelKey": "members:args.user"
+      }
+    },
+    "row": {
+      "idArg": "userId"
+    },
+    "refresh": [
+      "members.seats"
+    ],
+    "doneKey": "members:done.removed"
+  },
+  {
+    "name": "members.seats",
+    "kind": "one",
+    "procedure": "views.members.seats",
+    "labelKey": "members:views.seats",
+    "feature": "core",
+    "effect": "read",
+    "scope": "tenant",
+    "grant": "members.manage",
+    "columns": {
+      "used": {
+        "type": "number",
+        "labelKey": "members:columns.used"
+      }
+    },
+    "title": "used"
+  }
+]

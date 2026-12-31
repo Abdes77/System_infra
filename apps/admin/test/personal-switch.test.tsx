@@ -3,7 +3,7 @@
 // `src/api.ts`. Only `fetch` is faked, by a small server that keeps the four values, so every case
 // reads what was sent, or that nothing was. Each test loads the app's modules afresh.
 import { readFileSync } from 'node:fs';
-import { personalSwitchInputSchema } from '@erp/api-contract-admin';
+import { adminContract, contractToJson, personalSwitchInputSchema } from '@erp/api-contract-admin';
 import { I18nextProvider, initI18n } from '@erp/i18n';
 import { onlineManager, type QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
@@ -620,37 +620,37 @@ describe('the staff page that stops the personal layer', () => {
     expect(gets()).toBe(read + 1);
   });
 
-  it('personal switch page: its menu label holds no other entry’s label, and none holds it', () => {
-    const { admin } = en;
-    const nav = (key: string) => (admin[key] as Texts).nav as string;
-    const own = nav('personalSwitch').toLowerCase();
-    const others = [
-      ...[
-        'tenants',
-        'templates',
-        'upgrades',
-        'connectors',
-        'plans',
-        'billingPolicies',
-        'trials',
-        'limits',
-        'presets',
-        'design',
-        'credits',
-        'money',
-        'staff',
-      ].map((key) => admin[key] as string),
-      nav('email'),
-      nav('operations'),
-      nav('automations'),
+  it('personal switch page: its menu label holds no other entry’s label, none holds it, and so for every entry of the menu', async () => {
+    // Every permission of the staff contract, so that the menu draws every entry it has.
+    server.me.permissions = [
+      ...new Set(
+        contractToJson(adminContract).procedures.flatMap(
+          (p) => (p.meta as { permission?: string } | undefined)?.permission ?? [],
+        ),
+      ),
     ];
-    // The entries of the sidebar, so that a new one is not forgotten here.
+    const { host } = await open();
+    const links = [...host.querySelectorAll('[data-slot="sidebar"] a[href]')];
+    // All of them: those `shell.tsx` writes itself and those of `care/nav.ts`.
+    const { careNav } = await import('../src/views/care/nav');
     const shell = readFileSync('apps/admin/src/views/shell.tsx', 'utf8');
-    expect(shell.match(/href: '\//g)).toHaveLength(others.length + 1);
-    for (const other of others) {
-      expect(typeof other).toBe('string');
-      expect(own).not.toContain(other.toLowerCase());
-      expect(other.toLowerCase()).not.toContain(own);
-    }
+    expect(links).toHaveLength((shell.match(/href: '\//g)?.length ?? 0) + careNav.length);
+    const mine = links.filter((a) => a.getAttribute('href') === '/personal-switch');
+    expect(mine.map((a) => a.textContent)).toEqual([i18n.t('admin:personalSwitch.nav')]);
+    // The words each entry can carry; an entry of `care/nav.ts` also with its number.
+    const words = links.map((a) => {
+      const countKey = careNav.find(({ to }) => to === a.getAttribute('href'))?.countKey;
+      const counted = countKey ? [1, 3].map((count) => i18n.t(`admin:${countKey}`, { count })) : [];
+      return [a.textContent ?? '', ...counted].map((label) => label.toLowerCase());
+    });
+    expect(words.flat()).not.toContain('');
+    const clashes = words.flatMap((own, i) =>
+      words.flatMap((others, j) =>
+        i === j
+          ? []
+          : own.flatMap((a) => others.filter((b) => a.includes(b)).map((b) => `${a} holds ${b}`)),
+      ),
+    );
+    expect(clashes).toEqual([]);
   });
 });

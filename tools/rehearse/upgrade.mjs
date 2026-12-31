@@ -373,8 +373,8 @@ export function nextBuildId(previous, now = new Date()) {
  * As `run`, without blocking this process: the load's progress messages keep arriving while
  * the command runs, so the requests made meanwhile are counted.
  */
-async function runAsync(command, args) {
-  const child = spawn(command, args, { cwd: root, env, stdio: 'inherit' });
+async function runAsync(command, args, extra = {}) {
+  const child = spawn(command, args, { cwd: root, env: { ...env, ...extra }, stdio: 'inherit' });
   const status = await new Promise((resolve) => {
     child.once('error', () => resolve(-1));
     child.once('exit', (code) => resolve(code));
@@ -1660,7 +1660,11 @@ async function archiveUnderLoad({ archive, load, proxy, api, worker }) {
   const t2 = Date.now();
   let reads;
   try {
-    await runAsync('pnpm', ['db:parts', '--target', 'rehearsal']);
+    // It looks for the month's files where the ticks wrote them.
+    await runAsync('pnpm', ['db:parts', '--target', 'rehearsal'], {
+      OPS_DIR: OPS,
+      OPS_S3_BUCKET: '',
+    });
   } finally {
     load.phase('dropped');
     reads = await reader.stop();

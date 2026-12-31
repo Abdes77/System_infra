@@ -43,6 +43,7 @@ export {
 } from './store/audit-detail.ts';
 export {
   applyDefaults,
+  type ComputeContext,
   type ComputedChange,
   computeJobValues,
   FieldNotReadyError,
@@ -160,7 +161,7 @@ export {
 } from './store/numbering.ts';
 export { checkOrgUnitValues, fillDefaultOrgUnit } from './store/org-units.ts';
 export { type SetOwnerInput, setRecordOwner } from './store/owner.ts';
-export { checkWrite, type DryWrite, holdReadable, mayWrite } from './store/rights.ts';
+export { checkWrite, type DryWrite, holdReadable, mayAllLinked, mayWrite } from './store/rights.ts';
 export {
   matchesQuery,
   QUERY_WORDS_MAX,

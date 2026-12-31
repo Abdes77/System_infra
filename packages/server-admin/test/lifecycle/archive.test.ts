@@ -484,7 +484,9 @@ describe('the archive of old audit months: the copy (T11FS09)', () => {
     );
     expect(summary.perTick.archiveSlice?.detail?.stopped).toBe('budget');
     expect(await runRow()).toMatchObject({ state: 'running', expected: {}, lease: null });
-    expect(await opsStore()?.stat(keyOf([a, b].sort()[0] as string))).toBeNull();
+    // It stands whole until the new one takes its place.
+    const first = [a, b].sort()[0] as string;
+    expect(await fileText(first)).toEqual(before.get(first));
     const rest = await tick(later(1_001_000), { pageSize: 1_000 });
     expect(rest.perTick.archiveSlice).toMatchObject({ ran: true, detail: { copied: 1 } });
     await expectCopied();
@@ -858,7 +860,8 @@ describe('the expiry of retained files (T11FS09)', () => {
     const raced = await tick(
       over(9, HOUR),
       null,
-      {},
+      // The tick's time moves with its clock: held still, so that the time noted is exactly this one.
+      { clock: () => 0 },
       {
         retainedExpiry: createRetainedExpiry({
           store: () => {

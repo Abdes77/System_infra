@@ -48,6 +48,8 @@
   "ops-role",
   "automations-registered",
   "neutral-words",
+  "blocks-first",
+  "module-catalogue",
   "personal-tables",
   "selftest"
 ]

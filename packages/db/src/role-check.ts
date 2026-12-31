@@ -11,6 +11,7 @@
 import postgres, { type ISql } from 'postgres';
 import type { UnsafeDbRoleReason } from './contract.ts';
 import { JSON_TYPES } from './json-types.ts';
+import { NoAnswerError } from './no-answer.ts';
 
 /** The login role of kind `ops`, and of no other kind (tenancy.md §1.1). */
 const OPS_ROLE = 'erp_ops';
@@ -215,21 +216,34 @@ export function unsafeRoleReason(
 
 /**
  * Why the role that `url` connects as is unsafe for `kind`, or null. Internal to this package:
- * `assertSafeDbRole` and the identity check of a reporting copy (reporting.ts) call it.
+ * `assertSafeDbRole` and the identity check of a reporting copy (reporting.ts) call it. It rejects
+ * with NoAnswerError after `limitMs`.
  */
 export async function unsafeReason(
   url: string,
   kind: CheckedKind,
   limitMs?: number,
+  signal?: AbortSignal,
 ): Promise<UnsafeDbRoleReason | null> {
   const sql = postgres(url, { max: 1, onnotice: () => {}, types: JSON_TYPES });
   // Drops the connection whatever it waits for: to open, to sign in or for the answer.
+  const drop = () => void sql.end({ timeout: 0 });
+  let late: NoAnswerError | undefined;
   const timer =
-    limitMs === undefined ? undefined : setTimeout(() => void sql.end({ timeout: 0 }), limitMs);
+    limitMs === undefined
+      ? undefined
+      : setTimeout(() => {
+          late = new NoAnswerError(limitMs);
+          drop();
+        }, limitMs);
+  signal?.addEventListener('abort', drop, { once: true });
   try {
     return await reasonOver(sql, null, kind);
+  } catch (error) {
+    throw late ?? error;
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', drop);
     await sql.end({ timeout: 5 });
   }
 }
