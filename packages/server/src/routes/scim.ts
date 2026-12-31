@@ -99,7 +99,7 @@ interface Request extends ScimContext {
 type Handler = (c: Context<AppEnv>, request: Request) => Promise<Response> | Response;
 
 export interface ScimRouteOptions {
-  /** The clock of the tenants' budget. */
+  /** The clock of the tenants' budget and of the count of refused tokens. */
   now?: () => number;
   /** What a change of a user does to the person; `provisioningHooks()` unless a test gives others. */
   hooks?: UserHooks;
@@ -184,6 +184,7 @@ export function scimRouteWith({
           max: SCIM_FAILURES_PER_MINUTE,
           windowSeconds: 60,
           keyByHost: true,
+          ...(now ? { now } : {}),
           refuse: (_c, seconds) => errorAnswer(tooManyScimRequests(seconds)),
         }),
       );
