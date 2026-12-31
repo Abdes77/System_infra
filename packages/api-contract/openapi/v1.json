@@ -1263,6 +1263,9 @@
                 "path": {
                   "type": "string"
                 },
+                "peopleKey": {
+                  "type": "string"
+                },
                 "ruleId": {
                   "type": "string"
                 }

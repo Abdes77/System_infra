@@ -11,6 +11,7 @@ import {
   columnsOf,
   type Draft,
   draft,
+  leadStatus,
   link,
   newOption,
   option,
@@ -60,6 +61,8 @@ export interface Part {
   cell: Cell;
   /** Expected of every field the column fills; a function where the fields differ. */
   value?: IntakeValue | ((field: string) => IntakeValue);
+  /** By field, the issue it gets in place of a value. */
+  issues?: Record<string, RowIssue['code']>;
   /** Among columns that fill one field, those of the lowest rank decide it. */
   rank?: number;
 }
@@ -117,12 +120,17 @@ export function assemble(
     const row = draft(null, {}, {});
     const found = new Map<string, { rank: number; values: IntakeValue[] }>();
     for (const { header, to, parts } of written) {
-      const { cell, value, rank = 0 } = parts[i] ?? { cell: null };
+      const { cell, value, issues = {}, rank = 0 } = parts[i] ?? { cell: null };
       row.cells[header] = cell;
       const filled = (cell ?? '').trim();
       if (to === 'sourceId') row.sourceId = filled || null;
       if (!Array.isArray(to) || !filled || value === undefined) continue;
       for (const field of to) {
+        const code = issues[field];
+        if (code !== undefined) {
+          row.issues.push({ to: field, code });
+          continue;
+        }
         const said = typeof value === 'function' ? value(field) : value;
         const before = found.get(field);
         if (!before || rank < before.rank) found.set(field, { rank, values: [said] });
@@ -411,6 +419,12 @@ function contacts(): ExportTable {
 // ---------- leads ----------
 
 const LEAD_STATUSES = ['Open - Not Contacted', 'Working - Contacted', 'Closed - Not Converted'];
+/** What the words mean in the template; none of its options means `Working - Contacted`. */
+const LEAD_OPTIONS = {
+  'Open - Not Contacted': 'new',
+  'Closed - Converted': 'qualified',
+  'Closed - Not Converted': 'lost',
+};
 const RATINGS = ['Hot', 'Warm', 'Cold'];
 const LEADS = 44;
 
@@ -459,8 +473,11 @@ function leads(): ExportTable {
       ['LeadSource', ['source'], (i) => choice(nth(SOURCES, i))],
       [
         'Status',
-        ['status'],
-        (i) => choice(convertedTo(i) === null ? nth(LEAD_STATUSES, i) : 'Closed - Converted'),
+        ['status', 'old_status'],
+        (i) => {
+          const word = convertedTo(i) === null ? nth(LEAD_STATUSES, i) : 'Closed - Converted';
+          return { cell: word, ...leadStatus(LEAD_OPTIONS, word) };
+        },
       ],
       ['Industry', ['industry'], (i) => choice(employer(i).industry)],
       ['Rating', ['rating'], (i) => choice(nth(RATINGS, i))],

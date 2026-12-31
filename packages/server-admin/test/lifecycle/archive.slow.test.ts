@@ -264,8 +264,11 @@ describe('old audit months leave the database into retained files (T11FS09)', ()
     expect(await dbParts()).toEqual({ code: 0, lines: [line(-15, 'dropped 3 rows')] });
     expect(runOf(-15)).toMatchObject({ state: 'done', code: null, finished: true });
     expect(attached(-15)).toBe(false);
-    expect(await retainedLines(keyOf(a, -15))).toEqual(rows);
-    const files = (await registered(a)).filter((f) => f.object_key === keyOf(a, -15));
+    // The second copy has a name of its own, and the first one is gone.
+    const second = keyOf(a, -15).replace('-archive', '-archive-2');
+    expect(await retainedLines(second)).toEqual(rows);
+    await expect(retainedLines(keyOf(a, -15))).rejects.toThrow('no retained file');
+    const files = (await registered(a)).filter((f) => f.object_key === second);
     expect(files.map((f) => Number(f.rows))).toEqual([3]);
     await expectAllForced((text) => mig.unsafe(text) as Promise<unknown[]>);
   }, 60_000);

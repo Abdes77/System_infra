@@ -48,6 +48,7 @@ import {
   tenantTables,
 } from '../../../db/test/lifecycle/support.ts';
 import { type FleetTickSummary, runFleetTick, startFleetTicks } from '../../src/fleet/tick.ts';
+import { archiveLook } from '../../src/lifecycle/archive-look.ts';
 import { EXPORT_BRANCH_PREFIX } from '../../src/lifecycle/branch.ts';
 import { EXPORT_ENTRY_ROWS } from '../../src/lifecycle/export.ts';
 import { LIFECYCLE_HOURLY } from '../../src/lifecycle/index.ts';
@@ -65,6 +66,8 @@ import {
   registered,
   retainedLines,
   setAutoDelete,
+  settlePlantedCharge,
+  settlePlantedRefund,
   stubStores,
   unique,
   useFakeInbox,
@@ -84,10 +87,14 @@ useFakeInbox();
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** Audit rows of tenant B: many more pages than INLINE_MS leaves time for. */
-const BULK = 100_000;
-/** The most a tick gets while B is deleted, so its deletion takes several ticks. */
-const SHORT_TICK_MS = 3_200;
+/** Audit rows of tenant B: many more pages than one tick of SHORT_TICK_MS leaves time for. */
+const BULK = 250_000;
+/**
+ * The most a tick gets while B is deleted, so its deletion takes several ticks. Three quarters of it
+ * are the slice's, which settles advertising money only with 3.5 s (`open-funds.ts`). INLINE_MS is
+ * less than that, so the request itself never gets past the money.
+ */
+const SHORT_TICK_MS = 6_000;
 const SECRET = unique('t11f-stack-secret-');
 const PROJECT = 't11f-stack-project';
 /** The staff worker's timer here (the product's is LIFECYCLE_WORKER_EVERY_MS, 30 s). */
@@ -296,6 +303,11 @@ describe.each([
       await plantObject(t.tenantId);
       await plantAuditAt(t.tenantId, inOldMonth, rows);
     }
+    // An open refund would hold their deletions (refunds.test.ts shows that one waits).
+    for (const t of [b, c]) {
+      await settlePlantedCharge(t.tenantId);
+      await settlePlantedRefund(t.tenantId);
+    }
     await plantAuditAt(b.tenantId, new Date(now.getTime() - 2 * HOUR), BULK);
     for (const t of [a, b, c]) {
       const log = await auditLog(t.tenantId);
@@ -431,7 +443,7 @@ describe.each([
     expect(wait).toBeGreaterThanOrEqual(30 * DAY);
     expect(wait).toBeLessThan(30 * DAY + HOUR);
 
-    expect(await finishArchiveRuns({ env: db.env, now: clock() })).toEqual([
+    expect(await finishArchiveRuns({ env: db.env, now: clock(), look: archiveLook() })).toEqual([
       { databaseId: 'main', part, outcome: 'waits', for: 'deletion' },
     ]);
 
@@ -498,7 +510,7 @@ describe.each([
       ).map((x) => x.part);
     await until(`the copy of ${due.join(', ')}`, async () => (await copied()).length >= due.length);
     expect(await copied()).toEqual(due);
-    expect(await finishArchiveRuns({ env: db.env, now: clock() })).toEqual(
+    expect(await finishArchiveRuns({ env: db.env, now: clock(), look: archiveLook() })).toEqual(
       due.map((x) => ({
         databaseId: 'main',
         part: x,
