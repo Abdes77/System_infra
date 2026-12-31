@@ -76,9 +76,9 @@ const PRODUCT = [
   ':(exclude)tools/accept/suites.json',
 ];
 
-/** Tests of the main this branch holds, without this track's (`playwright test --list` of 5067f0a710):
+/** Tests of the main this branch holds, without this track's (`playwright test --list` of ac70546eec):
  *  counted again at every merge of main. */
-const BEFORE = { 'test:e2e': 234, 'test:a11y': 45 };
+const BEFORE = { 'test:e2e': 266, 'test:a11y': 64 };
 
 const PARTS = ['typecheck', 'lint', 'check', 'test --shard 1/3', 'test --shard 2/3', 'test --shard 3/3'];
 /** Everything `pnpm verify` runs, one part after the other; the first red part ends it. */
@@ -361,7 +361,7 @@ async function beside() {
 const LAZY = { 'an inner print block': 'print.pageBreak', 'a report model': 'reports:chart.altSeries' };
 /** Main's first load, `pnpm bundle:report` on that main alone: measured again at every merge of main
  *  (docs/DECISIONS.md, "TUI10 (25 December 2026, ruled by chain E's session)"). */
-const MAIN = { commit: '5067f0a710', kb: 344.25 };
+const MAIN = { commit: 'ac70546eec', kb: 341.96 };
 
 async function shell() {
   stepId(args[0]);
