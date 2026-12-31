@@ -1,0 +1,1 @@
+@erp/blocks-staff/parts: subpath:workspace->blocks-staff

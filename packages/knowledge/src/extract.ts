@@ -62,11 +62,16 @@ const ProposedFact = z.object({
 
 /**
  * Whether `quote` appears on the page as whole words, ignoring case, punctuation, accents and
- * line breaks. A quote of fewer than three words is never on the page.
+ * line breaks. A quote of fewer than `minWords` words (three unless given) is never on the page; the
+ * inbox passes 1, because in a chat a single word ("asap", an email address) is a whole answer.
  */
-export function quoteIsOnPage(quote: string, pageText: string): boolean {
+export function quoteIsOnPage(
+  quote: string,
+  pageText: string,
+  minWords: number = MIN_QUOTE_WORDS,
+): boolean {
   const wanted = comparable(quote);
-  if (wanted.length === 0 || wanted.split(' ').length < MIN_QUOTE_WORDS) return false;
+  if (wanted.length === 0 || wanted.split(' ').length < minWords) return false;
   return ` ${comparable(pageText)} `.includes(` ${wanted} `);
 }
 

@@ -5,8 +5,8 @@ import { DATA_SOURCE_PATH_MAX } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
 import { Button, Input, Label } from '@erp/ui';
+import { SELECT_CLASS } from '@erp/ui/page-parts';
 import { useEffect, useId, useRef } from 'react';
-import { SELECT_CLASS } from '../parts/controls';
 import {
   type Errors,
   fillable,

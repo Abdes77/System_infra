@@ -22,7 +22,7 @@ export interface DeletionEntry extends ListedDeletion {
   at: string;
   rows: Record<string, number>;
   filesRemoved: number;
-  retained: readonly { key: string; rows: number; bytes: number; sha256: string }[];
+  retained: readonly { key: string; rows: number; bytes: number; sha256: string; lost?: number }[];
 }
 
 /** Writes the entry of a deletion whose data is gone. */

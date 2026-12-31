@@ -12,7 +12,7 @@ export const QUOTA_SITES = {
   /** Stored file bytes. */
   'storage.bytes': ['files.uploadStart', 'intake.files.start', 'intake.documents.addText'],
   /** AI tokens of the calendar month (UTC). */
-  'ai.tokens_month': ['ai.ask', 'ai.converse', 'aiBuilder.propose'],
+  'ai.tokens_month': ['ai.ask', 'ai.converse', 'aiBuilder.propose', 'inbox.leads.assessNow'],
   /** Calls of data sources and import previews to outside systems of the calendar month (UTC). */
   'datasources.calls_month': ['dataSources.rows', 'importSchedules.preview'],
   /** Seconds of speech, heard and spoken, of the calendar month (UTC). */
