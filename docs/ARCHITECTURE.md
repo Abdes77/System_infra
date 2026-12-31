@@ -561,6 +561,7 @@ a migration.
 | `offline_working_sets` | `type_id`, `filter jsonb` (an expression document, or null; the JSON value `false` marks a removed set, since `erp_client` has no delete), `max_rows int` (default 500, check 1 to 2000), `updated_at`, `updated_by` (primary key `tenant_id`, `type_id`); the record types a device may keep, written by `offline.workingSetSet` and `offline.workingSetRemove`; no delete for `erp_client`, staff read only, restore kind `keep`; migration `2100_offline.sql`, track T21B (`tenant.offline_working_sets`) |
 | `offline_devices` | `id`, `user_id`, `label text` (check 1 to 80 characters), `created_at`, `last_check_at`, `revoked_at`, `revoked_by`, `revoked_reason` (check null or `user`, `admin`, `settings`); a partial index on active devices per user; a revoked device keeps its row, nothing deletes it (no delete for `erp_client`, staff read only); written by `offline.enroll` and `offline.deviceRevoke`; restore kind `keep`; migration `2100_offline.sql`, track T21B (`tenant.offline_devices`) |
 | `personal_users` | `user_id`, `has_layout`, `has_fields`, `has_pages` (`bool`, default false), `gone_since`, `swept_at` (null); primary key `(tenant_id, user_id)`, index `(tenant_id, swept_at nulls first, user_id)` for the sweep; one row per user with a layer of their own over their role's app, a member without a row has none; the marks are written by `markPersonal` (`packages/db/src/personal.ts`) as the first write of every change of a part; restore kind `restore`; migration `4700_personal_users.sql`, track TUP5 (`tenant.personal_users`) |
+| `personal_layouts` | `user_id`, `target text` (`navigation` or a page id), `layout jsonb`, `previous jsonb` (null at the first), `version int` (default 1), `updated_at`; primary key `(tenant_id, user_id, target)`; how a member arranged the menu or a page for themselves; every statement on it is in `packages/server/src/personal/layouts.ts`; restore kind `restore`, in no archive; migration `4710_personal_layouts.sql`, track TUP1 (`tenant.personal_layouts`) |
 
 `tenant_fn.purge_tenant(tenant_id)` deletes every row of one tenant; only `erp_admin` may run it.
 It is `SECURITY DEFINER`, sets the tenant for its own transaction (the forced policy binds the
@@ -14206,7 +14207,7 @@ The frame of the client, in the look of `autobuild/designs/vanyre/`. How a scree
 
 ### The menu, the user menu, Settings
 
-- **One function builds the menu.** `menuOf(navigation, shell, options)` (`packages/runtime/src/nav/menu.ts`): the company's own items, then the modules (open before locked), then the group "Administration"; a locked module stands in place of the company's items of its page; a member's own arrangement (`own`, which nothing passes yet).
+- **One function builds the menu.** `menuOf(navigation, shell, options)` (`packages/runtime/src/nav/menu.ts`): the company's own items, then the modules (open before locked), then the group "Administration"; a locked module stands in place of the company's items of its page; a member's own arrangement (`own` for the top level, `laid` for what lies deeper; "Order and hiding over the role (track TUP1)").
 - **One "Settings".** A top-level company item with the label of an admin entry becomes one branch with it, "All settings" first. `/settings` lists `me.shell.settings`, and its entry is there only while that list is not empty. The user menu is `me.shell.user` and signing out.
 - **Texts and icons.** `useShellTexts` loads the catalog namespaces the answer names; an entry without its text is left out, never drawn as its key. `NAV_ICONS` of `@erp/ui` has a picture for every name of `NAV_ICON_NAMES` of `@erp/config`; `navIcon` of `@erp/runtime`, which imports both, does not compile while one is missing. All pictures are in the first load (81 cost 8.8 kB).
 - **Numbers and locks** are drawn wherever the menu is; the list of `/settings` draws the locks but no number, the user menu neither. Screen readers hear their text after the label. "More" and a group of the bottom bar show a dot when an entry under them has a number.
@@ -16624,11 +16625,12 @@ changed: `docs/HOWTO.md`, "Move the posting wire of Meta to a new API version".
 
 ## The personal layer (track TUP5; docs/design/part-47.md)
 
-The base on which a member of a workspace may make their own version of their role's app: an order and hidden
-entries, own fields, own pages, and showing an own page to colleagues. TUP1 to TUP4 build those four parts. In this
-track they are empty (`packages/server/src/personal/parts/`), and **people using the app see nothing yet**: the
-features `personal.layout`, `personal.fields`, `personal.pages` and `personal.share` start off, and no role's app
-changes. How a track adds its part: `docs/HOWTO.md`, "Add a part of the personal layer".
+The base on which a member of a workspace may make their own version of their role's app: an order and hidden entries,
+own fields, own pages, and showing an own page to colleagues. TUP1 to TUP4 build those four parts
+(`packages/server/src/personal/parts/`): `layout` is built ("Order and hiding over the role (track TUP1)" below), the
+other three are empty, and **people using the app see nothing yet**: the features `personal.layout`, `personal.fields`,
+`personal.pages` and `personal.share` start off, and no role's app changes. How a track adds its part: `docs/HOWTO.md`,
+"Add a part of the personal layer".
 
 ### Whose rows
 
@@ -16657,10 +16659,10 @@ person, the test that a shared page exists).
 
 ### The table and its marks
 
-`tenant.personal_users` (migration 4700; restore kind `restore`): one row for each user who ever made something,
-with `has_layout`, `has_fields`, `has_pages`, `gone_since` and `swept_at`. `markPersonal` sets one mark and is the
-first write of every change that writes a row of a part: it takes the lock of the user's row that an erasure waits on.
-`share` has no mark: a shared page is one of the user's pages.
+`tenant.personal_users` (migration 4700; restore kind `restore`): one row for each user who ever made something, with
+`has_layout`, `has_fields`, `has_pages`, `gone_since` and `swept_at`. `markPersonal` sets one mark, takes `gone_since`
+off and is the first write of every change that writes a row of a part: it takes the lock of the user's row that an
+erasure waits on. `share` has no mark: a shared page is one of the user's pages.
 
 ### Who may use what
 
@@ -16711,12 +16713,13 @@ sends 20 statements with the features off, as before the track, and 28 with them
 `me.get` tells the features without what staff stopped (`toldFeatures`, `procedures/me.ts`), and the entries of the
 shell are judged by the same told list (`shellOf`), so a stopped part leaves no entry; the locks go on reading the
 context ("The shell (track TUI01)" says how the shell works). The client (`useConfigFollows`,
-`apps/client/src/views/shell.tsx`) reads `config.resolved` again when the `personal.*` features in `me` change, when
-the change feed names the subject `personal` (a setting changed; only with `changes.feed` and a `personal.*`
-feature), and when a `personal.*` call is refused with `NOT_FOUND` or `FORBIDDEN`. It asks `me` every 30 s, with the
-feed every 5 minutes, so it follows a stop or a feature taken away within 75 s, with the feed within 345 s, and a
-setting within 60 s with the feed; without the feed a setting is seen at the next start or refused call. `me.get` and `config.resolved` may be answered by processes whose memories differ
-for a moment, so whoever draws a part shows it only when `me.features` holds its key.
+`apps/client/src/views/shell.tsx`) reads `config.resolved` again when the `personal.*` features in `me` change, when the
+change feed names the subject `personal` (a setting changed, or this user arranged something, in another browser too;
+only with `changes.feed` and a `personal.*` feature), and when a `personal.*` call is refused with `NOT_FOUND` or
+`FORBIDDEN`. It asks `me` every 30 s, with the feed every 5 minutes, so it follows a stop or a feature taken away within
+75 s, with the feed within 345 s, and a setting within 60 s with the feed; without the feed a setting is seen at the
+next start or refused call. `me.get` and `config.resolved` may be answered by processes whose memories differ for a
+moment, so whoever draws a part shows it only when `me.features` holds its key.
 
 A screen shared by link (`assistant.share`) reads the published configuration only, never the personal layer. When a
 personal page can be shared (TUP3, TUP4), the two together must be attacked.
@@ -16730,23 +16733,23 @@ the action `personal.changed`, and rows whose detail names a procedure `personal
 in the statement, so neither a page's length nor its cursor tells of hidden rows. `auditDetails` cuts a restore's
 row of what it counts of members' own things.
 
-**The workspace's archive** (a correction to the paragraph "A member's own layer in the export" above, which says
-less): it holds no `personal_users`, no audit row that `hiddenFromTenant` names and no event `personal.*`, and it
-cuts a restore's row and its event as the log does (`restoreCut`, `lifecycle/export-columns.ts`). An undone
-restore's row also leaves out `outbox.reopened` for the tenant. What a member's own fields add to the archive
-(`docs/REQUIREMENTS.md` section 21, C47-4) is TUP2's to build. A restore puts `personal_users` back with the tenant's
-other rows.
+**The workspace's archive** (a correction to the paragraph "A member's own layer in the export" above, which says less):
+it holds no `personal_users`, no `personal_layouts`, no audit row that `hiddenFromTenant` names, no event `personal.*`
+and no row of the change feed about a member's own change, and it cuts a restore's row and its event as the log does
+(`restoreCut`, `lifecycle/export-columns.ts`). An undone restore's row also leaves out `outbox.reopened` for the tenant.
+What a member's own fields add to the archive (`docs/REQUIREMENTS.md` section 21, C47-4) is TUP2's to build. A restore
+puts `personal_users` and `personal_layouts` back with the tenant's other rows.
 
 ### The sweep and forgetting
 
 `personal.sweep` (queue `bulk`, once a day per tenant, feature `core`, `account: 'records'`, so it goes on for an
-account that does not pay) is started by its schedule only: a job started by an event counts as done at its first
-commit and would not be repeated. It does nothing for a workspace whose status is not `active`. A run takes at most
-200 users, oldest `swept_at` first (not those of the last 20 hours), starts nothing new after 12 s and asks for a
-next run while there is more. A user who is no member is noted in `gone_since` and forgotten 30 days later; for a
-member each part's `sweep` removes what they can no longer reach. A membership that cannot be read ends the run; a
-user whose access or part fails is left unstamped and the run throws at its end; one that goes on in a next run logs
-it only.
+account that does not pay) is started by its schedule only: a job started by an event counts as done at its first commit
+and would not be repeated. It does nothing for a workspace whose status is not `active`. A run takes at most 200 users,
+oldest `swept_at` first (not those of the last 20 hours), starts nothing new after 12 s and asks for a next run while
+there is more. A user who is no member is noted in `gone_since` and forgotten 30 days later; the note goes when a run
+meets them as a member again, or with their own next change (`markPersonal`). For a member each part's `sweep` removes
+what they can no longer reach. A membership that cannot be read ends the run; a user whose access or part fails is left
+unstamped and the run throws at its end; one that goes on in a next run logs it only.
 
 `forgetPersonal(tenantId, userId)` deletes every part's rows in batches and then, under the lock of the user's row,
 the row. Each batch is audited as `personal.changed` and sends `personal.swept`, without a user or a count.
@@ -16766,6 +16769,91 @@ Two screens: `/settings/personal` (client; `apps/client/src/screens/settings.per
 `.fields`, `.pages`; it shows no control for `share`) and the staff's `/personal-switch` (admin app, `jobs.manage`).
 The general pages of module settings leave the module out: `/settings/modules/personal` leads to `/settings/personal`
 (`views/settings/module-settings/own-pages.ts`), and `share` takes no preset.
+
+## Order and hiding over the role (track TUP1; docs/design/part-47.md)
+
+A member puts the menu and the contents of pages in their own order and hides what they do not need, for themselves
+alone. It is the part `layout` of the personal layer. Whose rows, who may call, the switches, the quiet log and the
+forgetting: "The personal layer (track TUP5)" above. The feature `personal.layout` is off.
+
+### What is stored, and how it is laid
+
+A layout holds by container `{ order, hidden }`, two lists of ids. The key of a container is, in the menu, `root` or the
+id of an item (its children); on a page, `<block id>/children`, `<block id>/<slot>` or `<block id>#<list>`. The lists
+are the closed table `PERSONAL_LISTS` (`packages/config/src/personal/lists.ts`): `list` `columns` (1 to 30), `detail`
+and `form` `fields` (all sections together, at most 60 a section), `board` `cardFieldIds` (0 to 3), `tabs` `tabs` (1 to
+20). A `list` with a `viewId` has none. Things move only inside their container, a field only inside its section.
+
+`applyPersonalNav` and `applyPersonalPage` (`apply.ts`, pure) lay a layout over the role's app. The three rules:
+
+1. the ids of `order` that are in the role's app, in the user's order;
+2. every other id behind its nearest predecessor of the role's order, else first, so what an admin adds is seen;
+3. without the ids in `hidden`. A menu group without a page of its own that is left with nothing goes, and so does an
+   emptied section; the last one of a list whose least number is 1 stays.
+
+An id that is not in its container has no effect. Only the user's own pages (top of the menu) and own fields (`columns`,
+and `fields` of a `detail`) can come in beside what the role gives. A thing the admin moves to another container is new
+there.
+
+### Changing and cutting
+
+- `applyPersonalOps(base, layout, ops, own, keep)` (`ops.ts`) applies `hide`, `show` and `place`, all or none. Its
+  issues: `unknown_id` (not in this user's app, whether or not it exists for others), `not_here` (not in that container,
+  or behind a field of another section), `must_stay`, `too_large`. The first `place` in a container writes its whole
+  order.
+- `mustStay(config, keepVisible)` (`stay.ts`) is the set nobody can hide: the ids of the setting `keepVisible` that are
+  in the app, the items, blocks and tabs that hold one, and each field a form cannot be saved without. It is `keep` of
+  the answer. The last one of a list, or of a menu group that must stay, stays too and is not in the set.
+- `reconcileLayout(base, layout, own, keep)` cuts a layout to the app the user has now. Every layout that is answered
+  went through it; the row keeps the ids that are gone, so an arrangement comes back with the role. Only a change that
+  leaves the layout above 32 kB cuts them from the row.
+
+### The table and the procedures
+
+`tenant.personal_layouts` (migration 4710) has one row for a user and a target (`navigation` or a page id), with
+`layout`, `previous` (what undo goes back to) and `version`. Limits: 200 targets and 64 kB a user, where a row counts as
+the larger of `layout` and `previous`; 500 ids in an `order` or a `hidden`; 50 operations a call. Every statement on it
+is in `packages/server/src/personal/layouts.ts`. Each function there that changes something calls `markPersonal` first
+(`forgetLayouts` alone does not): that locks the user's row of `personal_users`, so two requests of one user come one
+after the other, and takes `gone_since` off, so somebody who came back is counted anew when they leave again.
+
+| Procedure | What it does | What it leaves behind |
+| --- | --- | --- |
+| `personal.layout.change` | applies operations to one target, judged by the configuration of this request | the row; an equal layout writes no row, so undo keeps where it goes back to |
+| `personal.layout.undo` | swaps `layout` and `previous`; twice is where it began | the row; without a layout, or for a page that left the app, nothing at all |
+| `personal.layout.reset` | deletes one target, or with null all; cannot be undone | no row, and no `has_layout` when none is left |
+| `personal.admin.reset` | deletes all targets of a member, for whoever holds `manageMembers` | the same; nothing for an id that is no member |
+
+Each change writes an audit row with an empty detail (`personal.changed`, which the tenant's readers do not get; the
+admin's is `personal.reset`, which they do), the event `personal.changed` and a row of the change feed for that member
+alone; a reset does so also where there was nothing. None of these and no error names a target or an id of the app. The
+admin is not told whether there was an arrangement, nor does the time of the call tell it (finding TUP1-F6).
+
+A list whose `order` or `hidden` is full of ids that are gone answers `too_large` until the user resets the target; so
+does every change and undo of a user whose rows, written by hand, are above 64 kB (TUP1-F1, TUP1-F5 in
+`autobuild/FINDINGS.md`).
+
+### How it is drawn, and who does not get it
+
+`personalLayer` (`packages/runtime/src/personal/usePersonal.ts`) takes from the answer the parts that are on in `me`
+too. `personalRoot(page)` gives the root that `PageView`, `DrawerHost` and `ModalHost` draw; reading ahead uses the same
+root (`rootOf`), so a hidden block is not read (what stands in a hidden tab still is). `menuOf` gets `own` (the top
+level) and `laid` (what lies deeper). The code that lays a layer is a file of its own (`laying.ts`), loaded only for who
+has something of their own: the first drawing waits for it at most 3 s, then the role's app is drawn until it is there.
+`withPersonalLayout` puts an answered layout into the kept `['config']`; nothing in the product calls it yet.
+
+`config` stays the role's, and everything else reads that: which pages open (`openablePages`; a hidden page still opens
+by its address) and which page `/` leads to, the page of a record, actions, titles, print and PDF, reports, the CSV
+export, and the screens the assistant makes or shares. A preview, an API key and a visitor of the portal get no layer.
+No access decision reads it.
+
+**Archive and restore.** The workspace's archive holds no `personal_layouts`, and no feed row of a member's own change.
+A restore puts the rows back as they were, with a `version` above every earlier one it can count; no client holds that
+number.
+
+**Not built:** own pages in the menu (TUP3 gives them a title and an address; until then nothing is drawn for one),
+arranging the entries of modules (`personal.layout.change` knows only the configuration and answers `unknown_id`), and
+the editor ("Arrange", `autobuild/UI_DEFERRED.md`, "Part 47").
 
 ## Advertising funds (track TADY)
 

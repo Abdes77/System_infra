@@ -4270,7 +4270,7 @@ Answer by running it:
 
 ### Where other parts plug in
 
-- Part 47 (a member's own order of the menu): the option `own` of `menuOf` (`packages/runtime/src/nav/menu.ts`), an order and a hidden list for the container `root`, the top level: ids of company items, keys of entries. Nothing passes it yet. It only arranges or hides what the answer holds.
+- Part 47 (a member's own order of the menu): the option `own` of `menuOf` (`packages/runtime/src/nav/menu.ts`), an order and a hidden list for the container `root`, the top level: ids of company items, keys of entries. `personalMenu` (`packages/runtime/src/personal/usePersonal.ts`) passes it, with `laid` for what lies deeper. It only arranges or hides what the answer holds.
 - TAS7 (the assistant): `ask` of `me.shell` says whether the button "Ask" is there, and `apps/client/src/views/ask-panel.tsx` is the panel it opens.
 
 ## Take a payment for a module
@@ -4755,6 +4755,22 @@ K10R1).
   is recorded as done at its first commit. Send it with `ref: null`, as the schedule does
   (`packages/server/test/personal/sweep-support.ts`).
 - A measure is a file `tools/kpi/personal/<id in lower case>.mjs` that exports `id`, `target` and `measure`.
+
+
+## Let users order one more list of a block
+
+How it works: `docs/ARCHITECTURE.md`, "Order and hiding over the role (track TUP1)". Each member of the list needs an id
+that stays.
+
+1. Add the block's line to `PERSONAL_LISTS` (`packages/config/src/personal/lists.ts`), by `oneArray` for one array: the
+   list's name, the least and the largest number, how an item names its id, and `make` only where an own field may
+   stand. A new name goes into the type of `PersonalList.list` too. A block has one list.
+2. The numbers are those of the block's own schema. `packages/blocks/test/personal-lists.test.ts` compares them: move
+   the block from its table `WITHOUT` to `WITH`, with valid settings around the list.
+3. Add the block to the cases of `packages/config/test/personal-lists.test.ts` (read, put back, damaged settings) and to
+   the generator and the reader beside it (`personal-gen.ts`, `personal-support.ts`), so that "never wider" and "follows
+   the admin" cover it.
+4. When something may not be hidden there, add it to `mustStay` (`stay.ts`); what draws the block needs no change.
 
 
 ## Work on advertising funds
