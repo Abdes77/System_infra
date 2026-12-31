@@ -84,7 +84,9 @@ async function lookAll(looks: readonly Look[]): Promise<void> {
 /**
  * How long a database that the environment names may take for the check, and before it the list of
  * databases. One that goes silent after the sign-in never answers, and every later caller would share
- * that one wait: the check must end, with an error, so that the next call looks again.
+ * that one wait: the check must end, with an error, so that a later call looks again. The list and the
+ * credentials are asked for the whole process (registry.ts); one of those that never came is asked
+ * again once `PENDING_SHARE_MS` is over.
  */
 const CHECK_MS = 10_000;
 
