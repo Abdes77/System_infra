@@ -10185,6 +10185,8 @@ Built: the evaluation set of the inbox's AI in `packages/server/test/inbox-eval/
 
 Readings of TEVL2S08 (`autobuild/archive/TEVL2/reports/TEVL2S08.md` and `TEVL2S08.review.md`):
 
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
 | verify | exit 0 in 3,541 s (builder) and 3,133 s (reviewer); 115,300 tests passed, 0 failed | under 1,000 s | missed on time, every test passed |
 | test:e2e | 212 passed, 0 failed, 0 flaky, 2,246.7 s of the suite's 2,400 s | exit 0 | pass |
 | check:selftest | 219 fixtures of 41 checks, 20.1 s | exit 0 | pass |
@@ -10208,5 +10210,15 @@ Reviews: every step review of TEVL2S01 to S08 ran on Opus at high, none on Fable
 Open points:
 
 - `electrical.ready_to_book` and `roofing.ready_to_book` of `inbox.leads` can fail `facts_captured` and `outcome_expected` in a live run, because they expect a name and a phone number that nothing in the inbox's prompt tells the bot to ask for (`autobuild/archive/TEVL2/reports/TEVL2S07b.md`, point 4).
-- The track does not go to `main` before TINB4 (`docs/DECISIONS.md`); after TINB4's last merge the checks of TEVL2S06 and S07 run again.
 - `test:e2e` is near its limit (2,246.7 s of 2,400 s).
+
+Closing, 31 December 2026: TINB4 is in `main` since that day, and `main` 2efc83bb8f is merged (`docs/DECISIONS.md`). On the merged tree, with the stand-in model only:
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| KE3 | 45 of 45 scenarios (35 reply, 10 lead), each task in 12 s, both side by side | under 60 s | pass |
+| KE4 | stand-in reports of both tasks written; live run skipped | a report with every field, live | not verified without a key |
+| tests of the inbox, its evaluation and isolation, `@erp/ai-evals` and `tools/seed` | 3,448 passed, 0 failed | 0 failed | pass |
+| typecheck, lint, check, `frozen --reviewed`, `e2e-gate --reviewed`, `blocks-first` | exit 0 | exit 0 | pass |
+
+`inbox.ai.reply` and `inbox.ai.leads` stay off; no live model was called.
