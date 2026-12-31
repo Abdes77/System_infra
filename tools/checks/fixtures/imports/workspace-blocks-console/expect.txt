@@ -1,0 +1,2 @@
+packages/blocks-staff/src/workspace/index.ts -> @erp/blocks-staff/chart: workspace-blocks-own-folder
+  packages/blocks-staff/src/workspace/index.ts -> packages/blocks-staff/src/parts/index.ts: workspace-blocks-own-folder

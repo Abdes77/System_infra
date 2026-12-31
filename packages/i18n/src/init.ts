@@ -31,8 +31,10 @@ export const NAMESPACES = [
   'datasources',
   'imports',
   'assistant',
+  'staffws',
   'hosting',
   'sharing',
+  'channels',
 ] as const;
 
 export type InitOptions = {

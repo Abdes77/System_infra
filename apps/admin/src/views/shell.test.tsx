@@ -1,5 +1,5 @@
 // The sidebar of the admin app against a fake staff session: Tenants, Templates, Upgrades, Email
-// (track T09C) and Connectors (track T08A) are always there; Operations needs `jobs.read`, Service credits `credits.read` and Staff
+// (track T09C) and Connectors (track T08A) are always there; Personal changes (track TUP5) needs `jobs.manage`, Operations `jobs.read`, Service credits `credits.read` and Staff
 // `staff.manage`. Staff roles are rows that staff edit (track T12A), so a role can hold any mix of
 // these, also none: an entry whose page would only answer "not allowed" is not offered.
 import { readFileSync } from 'node:fs';
@@ -123,13 +123,51 @@ describe('the sidebar of the admin app', () => {
     ['usage.read', '/limits'],
     ['jobs.read', '/operations'],
     ['credits.read', '/credits'],
+    ['automations.read', '/automations'],
     ['staff.manage', '/staff'],
   ])('offers the entry of %s, and only that one, to a role that holds it', async (name, href) => {
     expect(await entries([name])).toEqual([...ALWAYS, href]);
   });
 
+  it('offers our catalogue of businesses, then Money, both and nothing else, to a role that holds advertising.read', async () => {
+    expect(await entries(['advertising.read'])).toEqual([...ALWAYS, '/catalogue', '/money']);
+  });
+
   it('does not take the manage names for the read names', async () => {
-    expect(await entries(['jobs.manage', 'credits.manage'])).toEqual(ALWAYS);
+    // `jobs.manage` is the permission of an entry of its own (track TUP5), and of no other.
+    expect(await entries(['jobs.manage', 'credits.manage'])).toEqual([
+      ...ALWAYS,
+      '/personal-switch',
+    ]);
+  });
+
+  it('offers Personal changes to a role that holds jobs.manage, after Design and before Operations', async () => {
+    expect(await entries(['tenants.read', 'jobs.read', 'jobs.manage'])).toEqual([
+      ...ALWAYS,
+      '/plans',
+      '/billing-policies',
+      '/trials',
+      '/setting-presets',
+      '/design',
+      '/personal-switch',
+      '/operations',
+    ]);
+    const link = host.querySelector('[data-slot="sidebar"] a[href="/personal-switch"]');
+    expect(link?.textContent).toBe('Personal changes');
+    // Both procedures of its page name that permission.
+    expect(permissionOf('personalSwitch.get')).toBe('jobs.manage');
+    expect(permissionOf('personalSwitch.set')).toBe('jobs.manage');
+  });
+
+  it('does not offer Personal changes to a role that holds every permission but jobs.manage', async () => {
+    const all = contractToJson(adminContract).procedures.flatMap(
+      (p) => (p.meta as { permission?: string } | undefined)?.permission ?? [],
+    );
+    expect(all).toContain('jobs.manage');
+    const others = [...new Set(all)].filter((name) => name !== 'jobs.manage');
+    const offered = await entries(others, 'owner');
+    expect(offered).toContain('/operations');
+    expect(offered).not.toContain('/personal-switch');
   });
 
   it('offers all eight, in order, to a role that holds the three', async () => {

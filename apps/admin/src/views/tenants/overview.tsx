@@ -16,7 +16,7 @@ import {
   Label,
 } from '@erp/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, errorCode, issuesOf } from '../../api';
 import { conflictReason, REFUSALS } from '../page-parts';
@@ -120,6 +120,47 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
       <dt className="text-sm text-muted-foreground">{label}</dt>
       <dd>{children}</dd>
     </div>
+  );
+}
+
+/**
+ * Why the deletion was refused or waits: advertising money that is not settled and posted documents
+ * (`posted`: how many the system counted) have texts of their own, all else is `deletionProblem`.
+ */
+function DeletionRefused({
+  error,
+  tenantId,
+  posted,
+}: {
+  error: unknown;
+  tenantId: string;
+  posted: number | null;
+}) {
+  const { t } = useTranslation('admin');
+  const reason =
+    errorCode(error) === 'CONFLICT'
+      ? (error as { data?: { reason?: unknown } }).data?.reason
+      : undefined;
+  const text =
+    reason === 'advertising_not_settled'
+      ? t('delete.advertisingOpen')
+      : reason === 'advertising_refund_open'
+        ? t('delete.advertisingRefund')
+        : posted !== null && postedDocuments(error) !== null
+          ? t('delete.posted.found', { count: posted })
+          : t(deletionProblem(error), { subscription: namedSubscription(error) });
+  return (
+    <p role="alert" className="text-sm text-destructive">
+      {text}
+      {reason === 'advertising_refund_open' ? (
+        <>
+          {' '}
+          <Link to="/money/$tenantId" params={{ tenantId }} className="underline">
+            {t('delete.advertisingLink')}
+          </Link>
+        </>
+      ) : null}
+    </p>
   );
 }
 
@@ -309,13 +350,11 @@ export function OverviewTab({
                     onChange={(event) => setTyped(event.target.value)}
                   />
                   {remove.isError ? (
-                    <p role="alert" className="text-sm text-destructive">
-                      {posted && postedDocuments(remove.error) !== null
-                        ? t('delete.posted.found', { count: posted.count })
-                        : t(deletionProblem(remove.error), {
-                            subscription: namedSubscription(remove.error),
-                          })}
-                    </p>
+                    <DeletionRefused
+                      error={remove.error}
+                      tenantId={tenant.id}
+                      posted={posted?.count ?? null}
+                    />
                   ) : null}
                   {posted ? (
                     <div className="flex items-start gap-2">

@@ -47,7 +47,12 @@ export function jsonBody(request: WireRequest): unknown {
       ? body
       : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(body);
   const value: unknown = JSON.parse(text);
-  const bare = text.replace(/("(?:[^"\\]|\\.)*")|\s+/g, '$1');
+  // Whitespace outside strings goes. No pattern spans a whole string: that overflows the stack on a large image.
+  let inside = false;
+  const bare = text.replace(/\\.|"|\s+/g, (m) => {
+    if (m === '"') inside = !inside;
+    return inside || m === '"' ? m : '';
+  });
   if (JSON.stringify(value) !== bare) {
     throw new Error('the body holds a member twice, or a number or text in another form than JSON');
   }

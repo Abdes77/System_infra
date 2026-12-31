@@ -898,7 +898,8 @@ describe('the expiry of retained files (T11FS09)', () => {
     const raced = await tick(
       over(9, HOUR),
       null,
-      {},
+      // The tick's time moves with its clock: held still, so that the time noted is exactly this one.
+      { clock: () => 0 },
       {
         retainedExpiry: createRetainedExpiry({
           store: () => {

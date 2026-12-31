@@ -39,20 +39,28 @@ const signatures = await withConn('migrator', 'platform', (c) =>
 );
 const catalog = signatures.map((r) => String(r.name));
 
+/** The UTC day `ago` days before today. */
+const dayOf = (ago: number): string =>
+  new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+
 /**
  * The world asked the model for A and B: that use is from before their plans billed it and is never
- * owed. Taken out of the open transaction, so that the amounts below are the cases' own.
+ * owed. Taken out of the open transaction, so that the amounts below are the cases' own. Yesterday's
+ * too: a world made before midnight asked on the day before, and a subscription that began a day ago
+ * bills that day.
  */
-const noAiUseToday = (c: SqlRunner, tenantIds: string[]) =>
+const noAiUseSoFar = (c: SqlRunner, tenantIds: string[]) =>
   c.query('select platform_api.usage_add($1::jsonb)', [
     JSON.stringify(
-      tenantIds.map((tenantId) => ({
-        tenantId,
-        day: new Date().toISOString().slice(0, 10),
-        metric: 'ai_tokens',
-        value: 0,
-        set: true,
-      })),
+      tenantIds.flatMap((tenantId) =>
+        [0, 1].map((ago) => ({
+          tenantId,
+          day: dayOf(ago),
+          metric: 'ai_tokens',
+          value: 0,
+          set: true,
+        })),
+      ),
     ),
   ]);
 
@@ -491,7 +499,13 @@ describe('the platform functions, as erp_client', () => {
           `select to_char(now() at time zone 'utc', 'YYYY-MM-DD') as day`,
         );
         const day = String(now?.day);
-        await noAiUseToday(c, [w.a.ids.tenantId]);
+        // As in a run over midnight: the world of A asked the model on the day before.
+        await c.query('select platform_api.usage_add($1::jsonb)', [
+          JSON.stringify([
+            { tenantId: w.a.ids.tenantId, day: dayOf(1), metric: 'ai_tokens', value: 7_803 },
+          ]),
+        ]);
+        await noAiUseSoFar(c, [w.a.ids.tenantId]);
         // The change of the plan notes A at once (the triggers of 0670): its row is there from now on.
         const first = await writesOf(c);
         await c.query('select platform_api.tenant_set_plan($1::uuid, $2::text)', [
@@ -575,7 +589,7 @@ describe('the platform functions, as erp_client', () => {
     try {
       await rolledBack('migrator', async (c) => {
         const both = [w.a.ids.tenantId, w.b.ids.tenantId];
-        await noAiUseToday(c, both);
+        await noAiUseSoFar(c, both);
         for (const id of both) {
           await c.query('select platform_api.tenant_set_plan($1::uuid, $2::text)', [id, plan]);
         }

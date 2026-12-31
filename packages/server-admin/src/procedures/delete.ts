@@ -15,7 +15,9 @@
 // the tick goes on with it. A Stripe subscription that could not be cancelled ends it `failed`
 // before anything was removed, answered as before: `CONFLICT` `stripe_cancel_failed` naming the
 // subscription; any other end without a deletion answers `CONFLICT` with the operation's code
-// and id. The request's staff audit row names the operation; the deletion itself writes
+// and id. One that waits for the tenant's prepaid advertising money (`../lifecycle/open-funds.ts`) answers
+// `CONFLICT` with the reason, `advertising_not_settled` or `advertising_refund_open`, and the operation's id:
+// it goes on by itself, and nothing was cancelled or removed yet. The request's staff audit row names the operation; the deletion itself writes
 // the row `lifecycle.delete` with the Stripe ids and the counts, and the certificate.
 import { authDb } from '@erp/db';
 import { scrubError } from '@erp/server/adapters';
@@ -169,5 +171,16 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
     target: `tenant:${tenantId}`,
     detail: { operationId, deleted: state === 'done', postedDocuments: posted },
   });
+  if (state === 'queued') {
+    // The deletion was asked for and stands (the audit row above); staff see what it waits for.
+    const [waiting] = await authDb('admin').query<{ reason: string | null }>(
+      `select progress->>'advertising' as reason from platform.tenant_operations
+        where id = $1::uuid and progress->>'waitingFor' = 'advertising'`,
+      [operationId],
+    );
+    if (waiting?.reason) {
+      throw errors.CONFLICT({ data: { reason: waiting.reason, fields: [operationId] } });
+    }
+  }
   return { deleted: state === 'done', operationId };
 });

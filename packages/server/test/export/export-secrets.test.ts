@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto';
 import type { ConfigObject } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
-import { getTenantDb, TRANSIENT_TABLES } from '@erp/db';
+import { getTenantDb, TRANSIENT_TABLES, UNEXPORTED_PERSONAL_TABLES } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
@@ -567,7 +567,13 @@ describe('a table or a column nobody has named', () => {
       ),
     );
     // Kept voice recordings are the speaker's alone (server-admin's voice-recordings.test.ts).
-    const without = [...DERIVED_TABLES, ...TRANSIENT_TABLES, RECORDINGS_TABLE];
+    // Who has a personal layer is not told to whoever gets the archive (TUP5).
+    const without = [
+      ...DERIVED_TABLES,
+      ...TRANSIENT_TABLES,
+      RECORDINGS_TABLE,
+      ...UNEXPORTED_PERSONAL_TABLES,
+    ];
     const inDatabase = rows.filter((r) => !without.includes(r.name));
     // Red for a new table: give it a line in TENANT_COLUMNS.
     expect(Object.keys(TENANT_COLUMNS).sort()).toEqual(inDatabase.map((r) => r.name).sort());
@@ -588,8 +594,9 @@ describe('a table or a column nobody has named', () => {
   const SUSPECT =
     /secret|token|hash|_box$|staff|waived_by|endpoint|route_key|caller_key|password|credential|signature|nonce|private_key|digest/;
   const HARMLESS = [
-    'ai_conversations.tokens', // how many the model used, as in the next two
+    'ai_conversations.tokens', // how many the model used, as in the next three
     'ai_messages.tokens',
+    'automation_units.tokens',
     'inbox_ai_turns.tokens',
     'computed_fields.formula_hash', // hashes of plain data or of a definition
     'email_messages.recipient_hash',
@@ -630,6 +637,8 @@ describe('a table or a column nobody has named', () => {
         ({ table, column }) => `${table}.${column}`,
       ),
     ).toEqual([
+      'ads_charges.payment_url', // the address of an open payment page
+      'ads_funds.note', // the reason staff wrote for a correction, for our own books
       'files.bytes', // the bytes are entries of their own
       'payments.session_url', // the address of an open payment page: who knows it can open it
     ]);

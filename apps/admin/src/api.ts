@@ -1,7 +1,7 @@
 // The client of the staff API (`/api/rpc`) with TanStack Query, and the calls of the staff sign-in
 // (`/api/auth`): the email code, then the authenticator code; a first sign-in enrols an
 // authenticator. An answer of `UNAUTHENTICATED` becomes an app event that the shell listens to.
-import type { AdminContract } from '@erp/api-contract-admin';
+import type { AdminContract, HealthStateValue } from '@erp/api-contract-admin';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
@@ -33,8 +33,19 @@ export function issuesOf(error: unknown): { path: string; code: string }[] {
   return Array.isArray(data?.issues) ? (data.issues as { path: string; code: string }[]) : [];
 }
 
-const link = new RPCLink({
+/** What a call can say of itself, as its second argument: `{ context: { requestId } }`. */
+export interface CallContext {
+  /**
+   * The id of the request (`x-request-id`); without one the server makes it. A write that books once
+   * for each id is sent again with the id of the press before it.
+   */
+  requestId?: string;
+}
+
+const link = new RPCLink<CallContext>({
   url: () => `${window.location.origin}/api/rpc`,
+  headers: ({ context }) =>
+    context.requestId === undefined ? {} : { 'x-request-id': context.requestId },
   interceptors: [
     async ({ next }) => {
       try {
@@ -47,7 +58,7 @@ const link = new RPCLink({
   ],
 });
 
-export const api: ContractRouterClient<AdminContract> = createORPCClient(link);
+export const api: ContractRouterClient<AdminContract, CallContext> = createORPCClient(link);
 
 // No staff save is kept to be sent by itself later, by then perhaps as somebody else: by default
 // TanStack Query holds a mutation back without a connection. It fails at once and is said.
@@ -82,6 +93,7 @@ export type TenantsFilter = {
   planKey?: string;
   region?: string;
   databaseId?: string;
+  health?: HealthStateValue;
   sort?: 'created_desc' | 'name_asc';
   /** The `nextCursor` of the page before; absent for the first page. */
   cursor?: string;
@@ -96,6 +108,7 @@ export const tenantsQuery = (filter: TenantsFilter) =>
       if (filter.planKey) input.planKey = filter.planKey;
       if (filter.region) input.region = filter.region;
       if (filter.databaseId) input.databaseId = filter.databaseId;
+      if (filter.health) input.health = filter.health;
       if (filter.sort) input.sort = filter.sort;
       if (filter.cursor) input.cursor = filter.cursor;
       return api.tenants.list(input);

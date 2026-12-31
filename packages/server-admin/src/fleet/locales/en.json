@@ -76,6 +76,14 @@
       "title": "A request for a foreign advertising account was refused",
       "body": "Tenant {{tenantId}}, platform {{platform}}: {{count}} requests of today and yesterday (UTC) named an account or object that is not this tenant's, and none of them was sent. Check first the row of the tenant's advertising account (its account and manager ids at the platform against what the tenant connected or we opened), then the server's log lines ads.wrong_account of this tenant, which name our id of the account. A wrong row or a mistake in the code that builds the request is the usual cause; treat a case you cannot explain as an attempt to reach another tenant's account."
     },
+    "ads_funds_alarm": {
+      "title": "Prepaid advertising money needs a person: {{code}}",
+      "body": "Tenant {{tenantId}}, code {{code}}: {{count}} times today and yesterday (UTC). Open the money of this workspace in the staff app; the log lines advertising.funds.alarm of this tenant name the invoice, refund or dispute. invoice_mismatch: an advertising invoice does not fit its charge, so nothing was booked. paid_without_money: an invoice counts as paid, but no money for it is in Stripe. refund_failed: money we paid back did not arrive. dispute: the customer had their bank take a payment back, and the answer has a deadline at Stripe. fee_missing: no fee is set, so the next month cannot be charged. share_open: lead finding did not finish, so the rest is not paid back. A second one of the same code sends no new mail while this alert is open (refund_failed and dispute: on the same day): look for all of them. What to do for each code: docs/RUNBOOK.md, \"Alarms of prepaid advertising money\"."
+    },
+    "ads_funds_stranger": {
+      "title": "An advertising invoice at Stripe belongs to no workspace",
+      "body": "{{count}} times today and yesterday (UTC) Stripe reported an advertising invoice whose customer leads to no workspace, so nothing was booked. The log lines advertising.funds.alarm without a tenant name the invoice. What to do: docs/RUNBOOK.md, \"Alarms of prepaid advertising money\", code invoice_mismatch."
+    },
     "database_last_open": {
       "title": "Database {{databaseId}} is nearly full and is the last one open",
       "body": "The shared database {{databaseId}} is at {{percent}} percent of its limit of {{reason}}, and no other shared database of its region takes new tenants. It stays open, so that sign-ups keep working. Add a shared database to the region, or raise the limit."
@@ -131,6 +139,10 @@
     "deletion_refunds": {
       "title": "A deletion waits for refunds nobody knows the end of",
       "body": "Tenant {{tenantId}} is to be deleted, but the deletion has waited for 30 days: refunds that were asked for and are not settled: {{refunds}}. It goes on by itself when they are settled or cancelled. What to do: docs/RUNBOOK.md, \"A deletion waits for refunds\"."
+    },
+    "deletion_advertising": {
+      "title": "A deletion waits for prepaid advertising money",
+      "body": "Tenant {{tenantId}} is to be deleted, but its prepaid advertising money is not settled, and that takes longer than it should. The deletion goes on by itself once it is. Usually a refund failed: pay it back again or book it out on the page of its money. What to do: docs/RUNBOOK.md, \"A deletion waits for advertising money\"."
     },
     "deletion_undone": {
       "title": "A deleted tenant stands in the list again",

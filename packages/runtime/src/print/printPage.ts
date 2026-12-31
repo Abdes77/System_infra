@@ -2,6 +2,7 @@
 // API (so hidden fields stay removed), builds the print layout and downloads it as a PDF.
 import type { BlockRegistry, DataNeed, PrintContext, RecordsQuery, Scope } from '@erp/blocks';
 import type { ResolvedPage, ResolvedRecordType } from '@erp/config';
+import { text as pickText } from '@erp/i18n';
 import { evaluate } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
 import type { RuntimeApi } from '../data/index.ts';
@@ -220,4 +221,14 @@ export function pdfFilename(title: string): string {
     .replace(/[^A-Za-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
   return `${slug || 'page'}.pdf`;
+}
+
+/**
+ * Prints the open page and saves the file, unless `mine` says by then that the page belongs to
+ * somebody who is no longer signed in.
+ */
+export async function savePagePdf(env: Omit<PrintEnv, 'title'>, mine: () => boolean) {
+  const title = pickText(env.page.title, env.lang) || env.page.key;
+  const blob = await makePagePdf({ ...env, title });
+  if (mine()) downloadBlob(blob, pdfFilename(title));
 }

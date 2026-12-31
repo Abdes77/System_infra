@@ -752,7 +752,10 @@ describe('an event whose work failed or is still running', () => {
 
   it('an old seat change whose claim could not be written does not undo a newer one when it comes back', async () => {
     const { tenantId, sub } = await paidSignup(2);
+    // Its time does not show that it is the older one (Stripe counts whole seconds, and an event of an
+    // earlier second is dropped before anything is read): only Stripe's present state can tell.
     const earlier = seatEvent(sub, 6);
+    earlier.created += 60;
     const deps = failingOnce('billing_event_begin');
     await expect(onBillingEvent(earlier, deps)).rejects.toThrow('no answer');
     await rig.mock.setQuantity(sub, 4);
@@ -1196,13 +1199,11 @@ describe('an event whose work failed or is still running', () => {
     ).toBe(true);
     expect(lists).toBe(3);
     expect(await pastDueOf(tenantId)).toEqual(since);
-    await expect(
-      onBillingEvent(invoiceEventOf('invoice.paid', sub, 'paid'), answering([])),
-    ).rejects.toThrow('stopped before its end');
+    const cut = invoiceEventOf('invoice.paid', sub, 'paid');
+    await expect(onBillingEvent(cut, answering([]))).rejects.toThrow('stopped before its end');
     expect(await pastDueOf(tenantId)).toEqual(since);
-    expect(
-      await onBillingEvent(invoiceEventOf('invoice.paid', sub, 'paid'), answering([false, false])),
-    ).toBe(true);
+    // Stripe sends the same event again, and now the whole list is read.
+    expect(await onBillingEvent(cut, answering([false, false]))).toBe(true);
     expect(await pastDueOf(tenantId)).toBeNull();
   });
 

@@ -1,6 +1,7 @@
 // Shared by tools/db/*.mjs: how to reach the local PostgreSQL as its superuser, and the fixed
 // local roles and databases. Local passwords are not secrets: they only protect a dev machine.
 import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -44,20 +45,43 @@ export function hasCommand(name) {
   return spawnSync('sh', ['-c', `command -v ${name}`], { stdio: 'ignore' }).status === 0;
 }
 
+/** Whether `runuser` is there: asked once a process, not before every command. */
+let runuser;
+const hasRunuser = () => {
+  runuser ??= hasCommand('runuser');
+  return runuser;
+};
+
+/**
+ * psql itself where Debian and Ubuntu put it. Their `psql` in the path is a Perl script that looks for
+ * the cluster first, which takes three quarters of a call, and a test run makes thousands.
+ */
+const PSQL_16 = '/usr/lib/postgresql/16/bin/psql';
+/** The command `psql`; the script decides after all where somebody names a cluster (`PGCLUSTER`). */
+export const psqlCommandName = (env = process.env, exists = existsSync) =>
+  !env.PGCLUSTER && exists(PSQL_16) ? PSQL_16 : 'psql';
+
 // The command line that runs `cmd` as the local superuser. As root (the build machine) that is
 // the `postgres` operating-system user (`runuser`); elsewhere the current user is expected to be
 // one. Run it with `cwd: '/'`: `postgres` may not read the current folder.
 export function asPostgres(cmd, args) {
   const asRoot = typeof process.getuid === 'function' && process.getuid() === 0;
-  return asRoot && hasCommand('runuser')
-    ? ['runuser', ['-u', 'postgres', '--', cmd, ...args]]
-    : [cmd, args];
+  return asRoot && hasRunuser() ? ['runuser', ['-u', 'postgres', '--', cmd, ...args]] : [cmd, args];
 }
 
 /** The command line that runs `sql` (one text or several) with psql as the local superuser. */
 function psqlCommand(sql, db) {
   const commands = [sql].flat().flatMap((text) => ['-c', text]);
-  return asPostgres('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At', '-d', db, ...commands]);
+  return asPostgres(psqlCommandName(), [
+    '-X',
+    '-q',
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-At',
+    '-d',
+    db,
+    ...commands,
+  ]);
 }
 
 // Runs psql as the local superuser over the socket. An array is run one after the other in one

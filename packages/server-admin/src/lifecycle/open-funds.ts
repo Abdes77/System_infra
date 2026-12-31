@@ -1,0 +1,67 @@
+// The prepaid advertising money a deletion waits for (track TADY, autobuild/SPEC.md Q41.522): while the
+// customer's money is with us, or an invoice of it can still be paid, the rows that say so may not go. The
+// engine settles it (`settleFundsForDeletion` of `@erp/server`): it ends collection, reads what Stripe
+// knows and pays back what is left, a slice at a time. The deletion calls it in `check`, before anything
+// is cancelled at Stripe, and again right before its line; `fundsUnsettled` asks the database alone, in
+// the transaction that ends the tenant's writes.
+import {
+  FundsNotSettledError,
+  type FundsNotSettledReason,
+  hasFunds,
+  settleFundsForDeletion,
+} from '@erp/server';
+import { scrubError } from '@erp/server/adapters';
+
+/**
+ * How long a deletion waits before it asks again. The engine counts an invoice as read for 7 days
+ * (`READ_DAYS`), so a tenant with more invoices than one slice can read gets through in 168 calls.
+ */
+export const DELETE_FUNDS_WAIT_MS = 3_600_000;
+/** Settled money is not asked for again at Stripe for so long: the closing asks the database. */
+export const FUNDS_FRESH_MS = 3_600_000;
+/** What a call has begun when its time is over ends within this. */
+export const FUNDS_RESERVE_MS = 2_500;
+/** A call with less time than this does not begin. */
+export const FUNDS_LEAST_MS = 1_000;
+
+/** Why the money holds the deletion, and whether Stripe or the database gave no answer. */
+export interface FundsHold {
+  reason: FundsNotSettledReason;
+  unanswered: boolean;
+}
+
+/**
+ * Whether there may be anything to settle, so that a tenant without such money is held up by nothing,
+ * however short the slice. No answer is not "none".
+ */
+export async function mayHaveFunds(tenantId: string): Promise<boolean> {
+  try {
+    return await hasFunds(tenantId);
+  } catch (error) {
+    console.error(`lifecycle: funds.unread tenant ${tenantId} ${scrubError(error)}`);
+    return true;
+  }
+}
+
+/**
+ * One slice of settling: null when nothing of the money is left, else why the deletion has to wait. It
+ * never throws: whatever goes wrong here, the money is not known to be settled, and that is a reason to
+ * wait and to be asked again, never one to fail or to go on.
+ */
+export async function settleFunds(tenantId: string, sliceMs: number): Promise<FundsHold | null> {
+  try {
+    await settleFundsForDeletion(tenantId, {}, { sliceMs });
+    return null;
+  } catch (error) {
+    if (error instanceof FundsNotSettledError) {
+      const unanswered = error.cause !== undefined;
+      if (unanswered) {
+        const cause = scrubError(error.cause);
+        console.error(`lifecycle: funds.unanswered tenant ${tenantId} ${cause}`);
+      }
+      return { reason: error.reason, unanswered };
+    }
+    console.error(`lifecycle: funds.unsettled tenant ${tenantId} ${scrubError(error)}`);
+    return { reason: 'advertising_not_settled', unanswered: true };
+  }
+}

@@ -100,6 +100,7 @@ export {
   type AuditPage,
   type AuditPageFilter,
   type AuditPartRowsOptions,
+  type AuditReader,
   type AuditTable,
   auditDateOf,
   auditListQuery,
@@ -110,6 +111,7 @@ export {
   type DatedPartsWarning,
   datedPartsReport,
   decodeAuditCursor,
+  hiddenFromTenant,
   LOG_FLAG_CACHE_MS,
   type LogFlag,
   type LogSweepCounts,
@@ -151,6 +153,16 @@ export {
   pausedDeletionSql,
   removalBegunSql,
 } from './paused-deletion.ts';
+export {
+  markPersonal,
+  type OwnParams,
+  ownColumns,
+  ownRows,
+  type PersonalPart,
+  type PersonalTable,
+  type PersonalUser,
+  personalUser,
+} from './personal.ts';
 export {
   type AuthDb,
   authDb,
@@ -232,6 +244,7 @@ export {
   type TenantTableInfo,
   TRANSIENT_TABLES,
   tenantTableIssues,
+  UNEXPORTED_PERSONAL_TABLES,
 } from './tenant-tables.ts';
 export {
   setTenantWorkLimit,

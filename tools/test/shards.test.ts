@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { closeConnections } from '../../packages/db/src/testing.ts';
 import config from '../../vitest.config.ts';
+import { whyNotWhole } from './shard-durations.mjs';
 import { DURATIONS_FILE, readDurations, splitShards } from './shard-split.mjs';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -89,6 +90,18 @@ describe('the shards of the test phase on GitHub', () => {
     for (const { length } of shards) {
       expect(length).toBeGreaterThanOrEqual(mean / 2);
       expect(length).toBeLessThanOrEqual(mean * 2);
+    }
+  });
+
+  // The durations are made anew from the logs of every shard: one forgotten would cost its files theirs.
+  it('give no new durations when any one of them is missing', () => {
+    const files = whole.map((f) => fileOf(f).path);
+    const given = (some: string[][]) =>
+      Object.fromEntries(some.flat().map((f) => [fileOf(f).path, 1]));
+    expect(whyNotWhole(given(shards), files)).toBeNull();
+    for (let n = 0; n < count; n++) {
+      const why = whyNotWhole(given(shards.filter((_, i) => i !== n)), files);
+      expect(why, `without shard ${n + 1}`).toContain('give every shard of a run');
     }
   });
 

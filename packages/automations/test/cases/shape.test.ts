@@ -163,7 +163,7 @@ const definition = members(
     limits: list(limit),
     figures: list(figure),
   },
-  { quietEnds: list(text), needsRelease: text, toolNames: list(text) },
+  { quietEnds: list(text), failureCodes: list(text), needsRelease: text, toolNames: list(text) },
 );
 
 const versionRow = members({

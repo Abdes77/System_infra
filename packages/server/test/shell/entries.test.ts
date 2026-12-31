@@ -4,7 +4,10 @@
 // is shut for non-payment. The expected keys are written out from `apps/client/src/views/shell.tsx`
 // as it was, not computed; `scheduling` came later, with the page of TUI17, which had no entry, as did
 // `legal-entities`, `currencies` and `imports` with those of TUI06, `voice` with that of TAS3,
-// `shared` with that of TAS5, and `usage` and `modules` with those of TUI08.
+// `shared` with that of TAS5, `usage` and `modules` with those of TUI08, and `channels`, `ai-replies`
+// and `knowledge` with those of TUI18.
+// `personal` came with the page of TUP5; its own cases are personal.test.ts.
+// `chat` with that of TUI16.
 import type { FeatureKey } from '@erp/config';
 import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -33,12 +36,18 @@ const KEYS = [
   'money.entities',
   'money.currencies',
   'settings.module',
+  'personal.layout',
+  'personal.fields',
+  'personal.pages',
   'design.packs',
   'domains.custom',
   'email.domains',
   'connectors.core',
+  'inbox.core',
   'imports.scheduled',
+  'inbox.ai.reply',
   'schedule.core',
+  'knowledge.core',
   'assistant.voice',
   'assistant.share',
   'device.copy',
@@ -54,8 +63,8 @@ const ROWS: Row[] = [
   [
     'all',
     KEYS,
-    'builder',
-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections imports scheduling voice shared device',
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   ['none', [], '', 'members usage', false],
@@ -68,132 +77,156 @@ const ROWS: Row[] = [
   ['only domains.custom', ['domains.custom'], '', 'members usage domain', false],
   ['only email.domains', ['email.domains'], '', 'members usage email', false],
   ['only connectors.core', ['connectors.core'], '', 'members usage connections', false],
+  ['only inbox.core', ['inbox.core'], '', 'members usage channels', false],
   ['only imports.scheduled', ['imports.scheduled'], '', 'members usage imports', false],
+  ['only inbox.ai.reply', ['inbox.ai.reply'], '', 'members usage ai-replies', false],
   ['only schedule.core', ['schedule.core'], '', 'members usage scheduling', false],
+  ['only knowledge.core', ['knowledge.core'], '', 'members usage knowledge', false],
   ['only assistant.voice', ['assistant.voice'], '', 'members usage voice', false],
   ['only assistant.share', ['assistant.share'], '', 'members usage shared', false],
   ['only device.copy', ['device.copy'], '', 'members usage device', false],
-  ['only ai.chat', ['ai.chat'], '', 'members usage', true],
+  ['only ai.chat', ['ai.chat'], 'chat', 'members usage', true],
   [
     'all but builder',
     without('builder'),
-    '',
-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections imports scheduling voice shared device',
+    'chat',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but org.units',
     without('org.units'),
-    'builder',
-    'members usage legal-entities currencies navigation modules design domain email connections imports scheduling voice shared device',
+    'chat builder',
+    'members usage legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but money.entities',
     without('money.entities'),
-    'builder',
-    'members usage organisation groups currencies navigation modules design domain email connections imports scheduling voice shared device',
+    'chat builder',
+    'members usage organisation groups currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but money.currencies',
     without('money.currencies'),
-    'builder',
-    'members usage organisation groups legal-entities navigation modules design domain email connections imports scheduling voice shared device',
+    'chat builder',
+    'members usage organisation groups legal-entities navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but settings.module',
     without('settings.module'),
-    'builder',
-    'members usage organisation groups legal-entities currencies design domain email connections imports scheduling voice shared device',
+    'chat builder',
+    'members usage organisation groups legal-entities currencies design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but design.packs',
     without('design.packs'),
-    'builder',
-    'members usage organisation groups legal-entities currencies navigation modules domain email connections imports scheduling voice shared device',
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but domains.custom',
     without('domains.custom'),
-    'builder',
-    'members usage organisation groups legal-entities currencies navigation modules design email connections imports scheduling voice shared device',
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but email.domains',
     without('email.domains'),
-    'builder',
-    'members usage organisation groups legal-entities currencies navigation modules design domain connections imports scheduling voice shared device',
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but connectors.core',
     without('connectors.core'),
-    'builder',
-    'members usage organisation groups legal-entities currencies navigation modules design domain email imports scheduling voice shared device',
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email channels imports ai-replies scheduling knowledge voice shared device',
+    true,
+  ],
+  [
+    'all but inbox.core',
+    without('inbox.core'),
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but imports.scheduled',
     without('imports.scheduled'),
-    'builder',
-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections scheduling voice shared device',
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels ai-replies scheduling knowledge voice shared device',
+    true,
+  ],
+  [
+    'all but inbox.ai.reply',
+    without('inbox.ai.reply'),
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels imports scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but schedule.core',
     without('schedule.core'),
-    'builder',
-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections imports voice shared device',
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies knowledge voice shared device',
+    true,
+  ],
+  [
+    'all but knowledge.core',
+    without('knowledge.core'),
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling voice shared device',
     true,
   ],
   [
     'all but assistant.voice',
     without('assistant.voice'),
-    'builder',
-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections imports scheduling shared device',
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge shared device',
     true,
   ],
   [
     'all but assistant.share',
     without('assistant.share'),
-    'builder',
-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections imports scheduling voice device',
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge voice device',
     true,
   ],
   [
     'all but device.copy',
     without('device.copy'),
-    'builder',
-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections imports scheduling voice shared',
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge voice shared',
     true,
   ],
   [
     'all but ai.chat',
     without('ai.chat'),
     'builder',
-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections imports scheduling voice shared device',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     false,
   ],
 ];
 
 /** With every feature on, what a role with this one grant has (`customize` implies `config.*`). */
 const OF_GRANT: Record<GrantSet, [user: string, settings: string]> = {
-  none: ['', 'voice shared'],
+  none: ['chat', 'voice shared'],
   customize: [
-    'builder',
-    'legal-entities currencies navigation modules design domain email connections imports scheduling voice shared device',
+    'chat builder',
+    'legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
   ],
-  manageMembers: ['', 'members usage organisation groups voice shared'],
-  'config.edit.pages': ['builder', 'voice shared'],
-  'config.edit.data': ['builder', 'voice shared'],
-  'config.edit.workflows': ['builder', 'connections imports voice shared'],
-  'config.edit.roles': ['builder', 'voice shared'],
-  'config.publish': ['builder', 'voice shared'],
+  manageMembers: ['chat', 'members usage organisation groups voice shared'],
+  'config.edit.pages': ['chat builder', 'voice shared'],
+  'config.edit.data': ['chat builder', 'voice shared'],
+  'config.edit.workflows': ['chat builder', 'connections imports voice shared'],
+  'config.edit.roles': ['chat builder', 'voice shared'],
+  'config.publish': ['chat builder', 'voice shared'],
 };
 
 const states = (on: readonly Key[]) =>
@@ -218,7 +251,8 @@ describe('me.get shell', () => {
       for (const role of ROLE_NAMES) {
         const shell = await shellAnswer(g.ws.members[role].session, g.ws.host, app);
         const admin = role === 'admin';
-        // The entries without a right: every member's own recordings and shares.
+        // The entries without a right: the chat, and every member's own recordings and shares.
+        const chat = on.includes('ai.chat') ? 'chat' : '';
         const own = [
           ...(on.includes('assistant.voice') ? ['voice'] : []),
           ...(on.includes('assistant.share') ? ['shared'] : []),
@@ -233,7 +267,7 @@ describe('me.get shell', () => {
           },
           role,
         ).toEqual({
-          user: admin ? user : '',
+          user: admin ? user : chat,
           settings: admin ? settings : own,
           // No "Settings" for a member who has none.
           menu: admin || own !== '' ? 'settings' : '',
@@ -270,7 +304,10 @@ describe('me.get shell', () => {
       icon,
     });
     expect(shell).toEqual({
-      user: [{ key: 'builder', labelKey: 'shell:builder', to: '/builder' }],
+      user: [
+        { key: 'chat', labelKey: 'shell:chat.menu', to: '/chat' },
+        { key: 'builder', labelKey: 'shell:builder', to: '/builder' },
+      ],
       settings: [
         to('members', 'members', 'shell:members.menu', 'users'),
         to('usage', 'usage', 'billing:links.usage', 'gauge'),
@@ -280,12 +317,16 @@ describe('me.get shell', () => {
         to('currencies', 'currencies', 'money:currencies.menu', 'coins'),
         to('navigation', 'navigation', 'shell:navigation.menu', 'panel-left'),
         to('modules', 'modules', 'billing:links.modules', 'boxes'),
+        to('personal', 'personal', 'shell:personal.menu', 'pen-line'),
         to('design', 'design', 'shell:design.menu', 'palette'),
         to('domain', 'domain', 'shell:domain.menu', 'globe'),
         to('email', 'email', 'shell:email.menu', 'mail'),
         to('connections', 'connections', 'connectors:menu', 'plug'),
+        to('channels', 'channels', 'channels:menu.channels', 'messages-square'),
         to('imports', 'imports', 'imports:menu', 'download'),
+        to('ai-replies', 'ai-replies', 'channels:menu.ai', 'bot'),
         to('scheduling', 'scheduling', 'meetings:settings.title', 'calendar-clock'),
+        to('knowledge', 'knowledge', 'channels:menu.knowledge', 'book-open'),
         to('voice', 'voice', 'assistant:voice.page.menu', 'message-circle'),
         to('shared', 'shared', 'sharing:own.title', 'share-2'),
         to('device', 'device', 'device:menu', 'smartphone'),

@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { overTwice, type Room, WorkCounter, WorkLimitError } from '../../../tools/test/work.ts';
 import { accountOf } from '../src/account-of.ts';
 import { IMAGE_LIMITS, uploadImage } from '../src/media.ts';
 import type { WireResponse } from '../src/wire.ts';
@@ -45,19 +46,6 @@ describe('uploadImage', () => {
     expect(accountOf(request)).toBe(f.context.accountId);
     if (f.kind === 'build') expectRequest(request, f);
     else expect(uploadImage.parse(f.context, input, responseOf(f))).toEqual(f.answer);
-  });
-
-  it('builds the largest image in under a second, within the gate', () => {
-    expect(IMAGE_LIMITS).toEqual({ maxBytes: 4_700_000 });
-    const largest = bytes(4_700_000);
-    const begin = performance.now();
-    const request = uploadImage.build(CONTEXT, { ...INPUT, bytes: largest });
-    const took = performance.now() - begin;
-    expect(took).toBeLessThan(1_000);
-    expect(request.maxRequestBytes).toBe(6_291_456);
-    expect(new TextEncoder().encode(request.body as string).length).toBeLessThan(6_291_456);
-    const data = dataOf({ ...INPUT, bytes: largest });
-    expect(Buffer.from(data, 'base64').equals(largest)).toBe(true);
   });
 
   it('refuses one byte more, whatever comes back', () => {
@@ -108,4 +96,62 @@ describe('uploadImage', () => {
       error: { class: 'unknown', outcome: 'unknown' },
     });
   });
+});
+
+// The work is counted (`tools/test/work.ts`), not timed: beside other work on the machine a second
+// says nothing of the build. The name keeps the second, which the build is far from at any time.
+describe('uploadImage', () => {
+  /** The counts of the largest image in millions; each has room for less than twice as much. */
+  const TODAY: Room = { code: 0.0474, matching: 0.0001, builtIn: 9.4, memory: 377 };
+  const MOST_STEPS = 100_000_000;
+  const counter = new WorkCounter();
+  let counted: typeof uploadImage;
+  let largest: Uint8Array;
+  beforeAll(async () => {
+    largest = bytes(4_700_000);
+    counter.start();
+    vi.resetModules();
+    ({ uploadImage: counted } = await import('../src/media.ts'));
+  });
+  afterAll(() => counter.stop());
+
+  /** The counts of the build, or of the build and `more` beside it. */
+  const workOf = (more: () => void = () => {}) => {
+    const input = { ...INPUT, bytes: largest };
+    const run = (upload: typeof uploadImage) => () => {
+      more();
+      return upload.build(CONTEXT, input);
+    };
+    return counter.countLarge(run(counted), run(uploadImage), MOST_STEPS);
+  };
+  const CHUNK = 8_192;
+  const chunks = () =>
+    Array.from({ length: Math.ceil(largest.length / CHUNK) }, (_, i) =>
+      String.fromCharCode(...largest.subarray(i * CHUNK, (i + 1) * CHUNK)),
+    );
+
+  it('builds the largest image in under a second, within the gate', () => {
+    expect(IMAGE_LIMITS).toEqual({ maxBytes: 4_700_000 });
+    const { result: request, ...work } = workOf();
+    process.stdout.write(`work, largest image: ${JSON.stringify(work)}\n`);
+    expect(overTwice(work, TODAY)).toEqual({});
+    expect(request.maxRequestBytes).toBe(6_291_456);
+    expect(new TextEncoder().encode(request.body as string).length).toBeLessThan(6_291_456);
+    const data = dataOf({ ...INPUT, bytes: largest });
+    expect(Buffer.from(data, 'base64').equals(largest)).toBe(true);
+  }, 60_000);
+
+  it('the count finds a build that goes byte by byte, or again over what it has', () => {
+    const byByte = workOf(() => {
+      const parts: string[] = [];
+      for (const byte of largest) parts.push(String.fromCharCode(byte));
+      parts.join('');
+    });
+    expect(overTwice(byByte, TODAY)).toMatchObject({ builtIn: expect.any(Number) });
+    const again = () => {
+      let text = '';
+      for (const chunk of chunks()) text = [text, chunk].join('');
+    };
+    expect(() => workOf(again)).toThrow(WorkLimitError);
+  }, 60_000);
 });

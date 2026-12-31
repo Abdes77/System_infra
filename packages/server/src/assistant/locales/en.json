@@ -287,6 +287,9 @@
         "request": "Add a portal domain",
         "verify": "Verify a portal domain"
       },
+      "portalLinks": {
+        "list": "List public links"
+      },
       "portalSettings": {
         "get": "Show the portal settings",
         "set": "Change the portal settings"
@@ -580,6 +583,7 @@
         "assistant": "Voice",
         "intake": "Import",
         "knowledge": "Knowledge base",
+        "personal": "Personal changes",
         "shell": "Navigation"
       },
       "settingTexts": {
@@ -621,6 +625,19 @@
             "workspaceDefault": "Workspace default",
             "members": "Members with their own choice",
             "member": "Member"
+          },
+          "personal": {
+            "layout": "Own layout",
+            "fields": "Own fields",
+            "pages": "Own pages",
+            "share": "Showing own pages to others",
+            "shareModes": {
+              "off": "Nobody",
+              "users": "Colleagues",
+              "usersAndTeams": "Colleagues and teams"
+            },
+            "keepVisible": "Always visible",
+            "offFor": "Members this is off for"
           }
         }
       },

@@ -6,7 +6,8 @@
 import { tzOffset } from '@date-fns/tz';
 import { utc } from '@date-fns/utc';
 import { currencyDigits, isCurrency, isTimeZone, roundHalfAway } from '@erp/money';
-import { isValid, parse } from 'date-fns';
+import { isValid } from 'date-fns/isValid';
+import { parse } from 'date-fns/parse';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import { isDateFormat } from './date-format.ts';
 import { normalizeHeader } from './headers.ts';

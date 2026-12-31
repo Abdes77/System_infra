@@ -45,5 +45,8 @@
   "assistant-actions",
   "experiments-imports",
   "site-script",
+  "automations-registered",
+  "neutral-words",
+  "personal-tables",
   "selftest"
 ]

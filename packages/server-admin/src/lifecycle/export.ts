@@ -14,9 +14,10 @@
 //   tables    the tables of schema `tenant` from the catalog in name order, leaving out what is
 //             no tenant content (`DERIVED_TABLES`), the `TRANSIENT_TABLES` of `@erp/db` (the working
 //             rows of a restore run, which the admin role may not read, and the stored totals,
-//             which are derived from the records), the record table the tenant's layout does
-//             not use and every table and column nobody named (`export-columns.ts`: secrets and
-//             the hashes of tokens are out, the ids of staff are the word `staff`); keyset pages
+//             which are derived from the records), `UNEXPORTED_PERSONAL_TABLES` (who has a
+//             personal layer), the record table the tenant's layout does not use and every
+//             table and column nobody named (`export-columns.ts`: secrets and the hashes of
+//             tokens are out, the ids of staff are the word `staff`); keyset pages
 //             of EXPORT_PAGE_ROWS rows on the primary key, each page its own read transaction,
 //             into entries `tenant/<table>/<00001>.jsonl` of at most
 //             EXPORT_ENTRY_ROWS rows. An entry is appended and checkpointed as one unit, so it is
@@ -44,6 +45,10 @@
 // person who spoke alone, so neither staff nor whoever gets the archive hears or reads of them. Left
 // out are the table `voice_recordings`, the sound of every file of kind `voice_recording` and the
 // rows about one: its `file_objects` row, its audit rows and its events (`ROWS_KEPT_OUT`).
+// Nor does it tell what a member changed of the app for themselves (part 47, TUP5S09): the file goes
+// to the customer, whose admin does not get these rows in the log either. Left out are the audit
+// rows of `hiddenFromTenant` and the events `personal.*`; the table that says who has such a layer
+// is out whole (`UNEXPORTED_PERSONAL_TABLES`).
 //
 // A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
 // tenant that has begun (checked at every slice) fails it `deletion_running`. Its `cleanup`
@@ -61,7 +66,15 @@
 // Whether a unit is written is decided by the data only, never by the time left (that is only
 // looked at between units), so an export cut off and resumed writes the same bytes as one that
 // ran through. The hourly part `exportExpiry` removes export files 7 days after they finished.
-import { authDb, getTenantDb, type TenantDb, type TenantReadTx, TRANSIENT_TABLES } from '@erp/db';
+import {
+  authDb,
+  getTenantDb,
+  hiddenFromTenant,
+  type TenantDb,
+  type TenantReadTx,
+  TRANSIENT_TABLES,
+  UNEXPORTED_PERSONAL_TABLES,
+} from '@erp/db';
 import { VOICE_RECORDING_KIND } from '@erp/server';
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { exportAuthRows } from '../auth/tenant-data.ts';
@@ -256,12 +269,21 @@ const ABOUT_RECORDING = {
   audit: `object_kind = '${VOICE_RECORDING_KIND}'`,
   event: `topic like 'voice.recording%'`,
 };
+/**
+ * The rows about what a member made of the app for themselves, in the tables that hold other rows
+ * too, on the row `t` of a page: the audit rows a tenant's own readers do not get
+ * (`hiddenFromTenant`, the one predicate of the log), and the events of the personal layer.
+ */
+const ABOUT_PERSONAL = {
+  audit: hiddenFromTenant('t'),
+  event: `t.topic like 'personal.%'`,
+};
 const ROWS_KEPT_OUT: ReadonlyMap<string, string> = new Map([
   ['file_objects', ABOUT_RECORDING.file],
-  ['audit_log', ABOUT_RECORDING.audit],
-  ['audit_log_v2', ABOUT_RECORDING.audit],
-  ['outbox', ABOUT_RECORDING.event],
-  ['outbox_v2', ABOUT_RECORDING.event],
+  ['audit_log', `${ABOUT_RECORDING.audit} or ${ABOUT_PERSONAL.audit}`],
+  ['audit_log_v2', `${ABOUT_RECORDING.audit} or ${ABOUT_PERSONAL.audit}`],
+  ['outbox', `${ABOUT_RECORDING.event} or ${ABOUT_PERSONAL.event}`],
+  ['outbox_v2', `${ABOUT_RECORDING.event} or ${ABOUT_PERSONAL.event}`],
 ]);
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
@@ -271,6 +293,7 @@ const tablesLeftOut = (tx: TenantReadTx): string[] => [
   ...DERIVED_TABLES,
   ...TRANSIENT_TABLES,
   RECORDINGS_TABLE,
+  ...UNEXPORTED_PERSONAL_TABLES,
   unusedRecordTable(tx.storage),
 ];
 

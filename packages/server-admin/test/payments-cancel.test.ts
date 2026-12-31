@@ -7,6 +7,10 @@ import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
 import { registerServerJobs } from '@erp/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../src/index.ts';
+import {
+  paymentProvider,
+  setPaymentProviderForTests,
+} from '../../server/src/tenant-payments/provider/index.ts';
 import { refundPayment } from '../../server/src/tenant-payments/refunds.ts';
 import { dropDeletions, LINE, plantDeletion } from '../../server/test/tenant-payments/closing.ts';
 import {
@@ -86,13 +90,16 @@ const cancel = (t: PayingTenant, refundId: string, more: Record<string, unknown>
 async function asked(t: PayingTenant, made = false): Promise<{ p: Paid; refundId: string }> {
   const p = await rig.paid(t);
   rig.connect.fail('refunds.create', 503, { times: 5 });
+  // The limits of a job: Stripe's client asks once. With those of a request it asks three times with
+  // half a second between, and the refund is `asked` all the same; the 100 rounds slept 100 s so.
+  setPaymentProviderForTests(paymentProvider({ budgetMs: 20_000 }));
   await quietly(() =>
     refundPayment(
       t.db,
       { userId: newId(), staffId: null, requestId: 'cancel-test' },
       { paymentId: p.paymentId, amountMinor: HALF, commandId: newId() },
     ),
-  );
+  ).finally(() => setPaymentProviderForTests(undefined));
   rig.connect.clearFaults();
   const [row] = await refundRowsOf(p);
   expect(row).toMatchObject({ state: 'asked' });

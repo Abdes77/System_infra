@@ -26,7 +26,12 @@ import { sendEmail } from '../adapters/email.ts';
 import { scrubError, scrubSecrets } from '../adapters/scrub.ts';
 import { tenantLimits } from '../billing/index.ts';
 import { billingPlugin } from '../billing/plugin.ts';
-import { receiveWebhook, STRIPE_WEBHOOK_PATH, WebhookError } from '../billing/webhook.ts';
+import {
+  receiveWebhook,
+  STRIPE_WEBHOOK_PATH,
+  sayRefused,
+  WebhookError,
+} from '../billing/webhook.ts';
 import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
 import { appDomain as domainOf, platformAppHost, resolveWorkspace } from '../domain.ts';
 import {
@@ -596,7 +601,8 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
     onAPIError: { errorURL: `${platformOrigin()}/login` },
     // Limits per client address and path, on in every environment and counted in the database,
     // so every function instance on the host shares them (./rate-limit.ts). Answers above a
-    // limit are 429.
+    // limit are 429. Stripe's webhook has none: Stripe sends the events of every tenant from few
+    // addresses, and what is not signed is refused before any statement (../billing/webhook.ts).
     rateLimit: {
       enabled: true,
       window: 60,
@@ -611,6 +617,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         '/two-factor/*': { window: 60, max: 10 },
         '/passkey/verify-authentication': { window: 60, max: 20 },
         '/sign-in/social': { window: 60, max: 20 },
+        [STRIPE_WEBHOOK_PATH]: false,
       },
       customStorage: rateLimitStorage('auth', limitsDb),
     },
@@ -741,13 +748,11 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           return ctx.json(await receiveWebhook(ctx.request, deps.billing));
         } catch (error) {
           if (!(error instanceof WebhookError)) throw error;
-          const status =
-            error.status === 400
-              ? 'BAD_REQUEST'
-              : error.status === 409
-                ? 'CONFLICT'
-                : 'INTERNAL_SERVER_ERROR';
-          throw new APIError(status, { message: error.message });
+          if (error.status === 409) throw new APIError('CONFLICT', { message: error.message });
+          // A refused signature (400) or no secret (500): answered as the library answers a thrown
+          // error, without its log line for each one (`sayRefused` says it once a minute).
+          sayRefused(error.message);
+          return Response.json({ message: error.message }, { status: error.status });
         }
       }),
       // A right password forgets the address's count of wrong ones; a password set is told to

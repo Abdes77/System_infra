@@ -7,6 +7,10 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 
 **Changed on 22 December 2026** (the owner: "Fable should be used when it is required"): the reviews no longer wait for the end. `autobuild/COORDINATION.md` section 13 names the four kinds of review that are required on Fable; a line below of one of those kinds is still owed and is done now, as each account's Fable usage allows; every other line is closed as done on Opus. The keeper of main sorts the list once.
 
+Done on 30 December 2026 and taken off the list: the nineteen rows of track TADY, by one review of its whole money code on the merged head (`autobuild/archive/TADY/reports/MERGE29.review.md`; its repairs, reviewed as usual, in `MERGE29R.review.md`).
+
+Done on Fable on 29 December 2026 and taken off the list: the two rows of track TSI1, S11 with the two merges of main (`autobuild/archive/TSI1/reports/TSI1S11.fable.review.md`) and S12a (`autobuild/archive/TSI1/reports/TSI1S12a.fable.review.md`). No must finding; what they led to is in `autobuild/archive/TSI1/reports/TSI1.repairs2.md`.
+
 Done on 25 December 2026 and taken off the list: the five rows of track TS9C (its reports `autobuild/archive/TS9C/reports/*.fable.review.md`, no must finding).
 
 Done on 23 December 2026 and taken off the list: the design review of part 45 (`docs/design/part-45-review.md`, "Second review").
@@ -527,6 +531,9 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | T11F | T11FS10 (review) | independent review of the staff procedures and their permissions: done on Opus at high; reviewed on Fable at high on 23 December 2026 at commit 41ba16ad3: no must-fix finding, three findings of the track repaired as C, D and E (`autobuild/archive/T11F/reports/T11F-second-look.md`) | 4fc5ace9d, 829c7046f |
 | T11F | T11FS14a (review) | independent review of the archive drop's new lock order: done on Opus, sufficient by the rule of 22 December 2026 | 20cb8bd3f, 62abd3b87 |
 - TIMPCB plan review: completeness and architecture critic of the plan, run on opus high instead of fable — no commits (plan)
+| TUI18 | TUI18S07 | independent review of the field origin of inbox.settings.get (own tenant only, customize only) and the snippet done on Opus at high; second look on Fable done on 25 December 2026, verdict sufficient, nothing owed | commits: 6870d4372, f2240baa7 (`git log --oneline --grep '^TUI18S07:'`) |
+| TUI18 | TUI18S19 | independent review of the served script /widget/v1/chat.js done on Opus at high; second look on Fable done on 25 December 2026, verdict sufficient, nothing owed | commits: a061bd48c, 46e9ab952 (`git log --oneline --grep '^TUI18S19:'`) |
+| TUI18 | TUI18S20 | independent review of the isolation test of the chat script ran on Fable at high in the step itself, nothing owed | commits: ed0235dea, 875a7c82e (`git log --oneline --grep '^TUI18S20:'`) |
 | T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
 | TUI08 | TUI08S01 | contracts: what the customer's and the staff's plan and trial procedures give away (independent review done on Opus at high) | `git log --oneline --grep '^TUI08S01'` |
 | TUI08 | TUI08S12 | money: `billing.status` (`portal`, `subscribed`), the first payment and the state after paying (independent review done on Opus at high) | `packages/server/src/procedures/billing.ts`, `apps/client/src/views/billing` |
@@ -705,6 +712,7 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | keeper's repairs 10 | K10R1 (sign-in) | independent review done on Opus on 25 December 2026, accepted with low findings; one test added after it, not read again; Fable second look owed | faec684c5 and the commit after it |
 | keeper's repairs 10 | K10R2 (permissions) | independent review done on Opus on 25 December 2026, accepted with one low finding, repaired after it and not read again; Fable second look owed | 2c0005e23 and the second commit after it |
 | keeper's repairs 11 | K11R1 (sign-in), K11R2 (permissions) | independent review of both done on Opus on 25 December 2026, accepted; its two display findings repaired after it and read by a second such agent; Fable second look owed | git log --oneline --grep '^K11R' |
+| TUI18 | TUI18S23 | independent review of the hardening repairs of the served chat script on Opus at high, in the step itself, by an agent that did not see the work: sufficient by board orders 871, 874, 877, nothing owed | commits: 866d92906, 9dd7dac3a (`git log --oneline --grep '^TUI18S23:'`) |
 - TUI06 TUI06S07: review of client-side memory by tenant and user: the running import in the runtime's query client, its emptying and late answers, and its hand-over to the next user (TUI06S15d) (ran on opus high) — commits: 827f18c56, 5397f6ded, e80e13077, 8b083fd5d; `packages/runtime/src/data/import-jobs.ts`, `use-import-jobs.ts`; done on 25 December 2026: SOUND, `autobuild/archive/TUI06/reports/TUI06S07.isolation.review.md`
 - TUI06 last merge: second look at the isolation review of the merged browser memory (main's refusal rule and the running imports; `isOutsideFailure`), done on opus high because the week's usage was over 70 percent (order 886) — `autobuild/archive/TUI06/reports/TUI06MERGE2.review.md`, `packages/runtime/src/data/{cache.ts,errors.ts,RuntimeDataProvider.tsx}`
 - Bundle E1 last merge: second look at the review of the merge 6d93e2130 (tenant deletion with main's point of no return, quotas, isolation, permissions), done at high effort by an agent that did not see the work, because the week's usage was over 70 percent (order 886) — verdict and repairs in `autobuild/handoff/BUNDLE_E1/BUNDLE.md`
@@ -726,3 +734,5 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
 | TIMPVM | TIMPVMS03 (review) | independent review of the connector `microsoft_contacts`: the sign-in to Microsoft (addresses, scopes, refresh and rotation), only GET, only the fixed host, links cut to their token (runs on Opus at high) | 3e3fb9aa2, 9cfa0ae61 |
+| TIMPUR | TIMPURS01B (review) | the last part of the required review of a guard of part 44: limits of time and memory, damaged files, deliberate breaks against the tests (the Fable review ended early after the main part; these run on Opus at high). The review of the next step on the same guard, S01C, covers them again | the commit is named when it is in main |
+| TIMPUR | TIMPURS01C (review) | the required review of a guard of part 44, the step after S01B (runs on Opus at high: the Fable review of S01B ended early on this kind of work) | the commit is named when it is in main |

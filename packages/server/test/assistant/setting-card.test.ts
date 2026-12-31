@@ -144,6 +144,16 @@ describe('the card of a module setting', () => {
     expect(await setCard(MEMBERS, nobody)).toEqual(HIDDEN);
   });
 
+  it('names the members the personal layer is off for, and has no card for ids it cannot name', async () => {
+    const off = { module: 'personal', key: 'off_for' };
+    expect(read(await setCard(off, [t.members.sales.userId]))).toEqual([
+      ['Module', 'Personal changes'],
+      ['Members this is off for', [], ['"Ada, Phone: Both"']],
+    ]);
+    // A menu item or a block (docs/DECISIONS.md, TUP5, merge of main 5067f0a71).
+    expect(await setCard({ module: 'personal', key: 'keep_visible' }, [newId()])).toEqual(HIDDEN);
+  });
+
   it('is hidden for what the action refuses and for whoever may not read the settings', async () => {
     expect(await setCard(SENDS, 'everything')).toEqual(HIDDEN);
     expect(await setCard({ module: 'knowledge', key: 'ai.nothing' }, 'off')).toEqual(HIDDEN);
@@ -179,11 +189,34 @@ describe('every setting a workspace may change', () => {
     }
   });
 
+  /** A label may hold the word of its key ("Own layout"): such a setting has a case of its own. */
+  const labelOf = ({ labelKey }: { labelKey: string }) =>
+    assistantText(`assistant.card.settingTexts.${labelKey.replace(':', '.')}`);
+  const saysKey = (s: (typeof editable)[number]) => labelOf(s).includes(s.key);
+
   it('has a card with its label and no key', async () => {
-    for (const { module, key, default: value } of editable) {
+    for (const { module, key, default: value } of editable.filter((s) => !saysKey(s))) {
       const rows = read(await setCard({ module, key }, value));
       expect(rows, key).toHaveLength(2);
       expect(JSON.stringify(rows), key).not.toContain(key);
+    }
+  });
+
+  it('has a card with the key nowhere beside a label that holds the word of it', async () => {
+    const own = editable.filter(saysKey);
+    // Every setting of the workspace is in one of the two cases; a new one here is a choice.
+    expect(own.map(({ module, key }) => `${module}.${key}`).sort()).toEqual([
+      'personal.fields',
+      'personal.layout',
+      'personal.pages',
+    ]);
+    for (const setting of own) {
+      const { module, key, default: value } = setting;
+      const rows = read(await setCard({ module, key }, value));
+      expect(rows, key).toHaveLength(2);
+      const [first, [label, ...values] = []] = rows as unknown[][];
+      expect(label, key).toBe(labelOf(setting));
+      expect(JSON.stringify([first, values]), key).not.toContain(key);
     }
   });
 });

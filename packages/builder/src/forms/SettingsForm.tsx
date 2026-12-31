@@ -5,7 +5,7 @@ import { type AnyBlockDefinition, settingsJsonSchema } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import type { Expr } from '@erp/records/expr';
 import type { FieldTypeKey } from '@erp/records/model';
-import { Input, Switch } from '@erp/ui';
+import { Input, Switch, Textarea } from '@erp/ui';
 import { type ReactNode, useId, useMemo } from 'react';
 import type { ZodError } from 'zod';
 import { ActionEditor } from './ActionEditor.tsx';
@@ -213,6 +213,18 @@ function Node(props: NodeProps) {
     case 'text':
       control = (
         <Input
+          id={id}
+          aria-invalid={errors.length > 0 || undefined}
+          aria-describedby={errors.length > 0 ? errorId : undefined}
+          value={typeof value === 'string' ? value : ''}
+          {...(typeof schema.maxLength === 'number' ? { maxLength: schema.maxLength } : {})}
+          onChange={(e) => clear(e.target.value)}
+        />
+      );
+      break;
+    case 'longText':
+      control = (
+        <Textarea
           id={id}
           aria-invalid={errors.length > 0 || undefined}
           aria-describedby={errors.length > 0 ? errorId : undefined}

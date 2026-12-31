@@ -62,7 +62,7 @@ export async function portalWith(
 export function portalRequest(
   host: string,
   path: string,
-  opts: { cookie?: string | undefined; body?: unknown } = {},
+  opts: { cookie?: string | undefined; body?: unknown; headers?: Record<string, string> } = {},
 ): Request {
   const post = opts.body !== undefined;
   return new Request(`https://${host}${path}`, {
@@ -71,6 +71,7 @@ export function portalRequest(
       origin: `https://${host}`,
       ...(post ? { 'content-type': 'application/json' } : {}),
       ...(opts.cookie ? { cookie: opts.cookie } : {}),
+      ...opts.headers,
     },
     ...(post
       ? { body: typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body) }
@@ -131,6 +132,24 @@ export const STILL_RATE_STORE: RateStore = {
   }),
   peek: (_key, perMinute) => ({ limit: perMinute, remaining: perMinute, resetSeconds: 0 }),
 };
+
+/**
+ * `STILL_RATE_STORE` and the keys it was charged for. Two buckets with one limit give the same
+ * headers, so a case that means one bucket compares `hits` with its key (`rateKey`).
+ */
+export function stillBuckets(): { store: RateStore; hits: string[] } {
+  const hits: string[] = [];
+  return {
+    hits,
+    store: {
+      hit: (key, perMinute, cost) => {
+        hits.push(key);
+        return STILL_RATE_STORE.hit(key, perMinute, cost);
+      },
+      peek: STILL_RATE_STORE.peek,
+    },
+  };
+}
 
 /** One transaction of the tenant that holds its database place until `release()`. */
 export async function holdPlace(tenantId: string): Promise<{ release: () => Promise<void> }> {

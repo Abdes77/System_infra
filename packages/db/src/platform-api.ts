@@ -4,7 +4,11 @@
 import postgres from 'postgres';
 import { markInTransaction } from './connection-failure.ts';
 import type {
+  AdsAlarmCode,
+  AdsFundsAlarmCode,
   AdsManager,
+  AdsPlatformKey,
+  AutomationStateRow,
   BillingAdvance,
   BillingDuplicate,
   BillingEventApplied,
@@ -117,6 +121,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'TOO_MANY_OFFERS',
   'INVALID_OFFER',
   'SHELF_BUSY',
+  'INVALID_TOTALS',
 ]);
 
 /**
@@ -208,6 +213,9 @@ export const TOUCH_LIMIT_MS = 5000;
 
 /** How long `assistant_mode` waits for an answer, in milliseconds. */
 export const ASSISTANT_MODE_LIMIT_MS = 4000;
+
+/** How long `personal_switch` waits for an answer, in milliseconds. */
+export const PERSONAL_SWITCH_LIMIT_MS = 4000;
 
 /**
  * `select 1` on a pooled platform connection of `role`; it reads no table. It rejects when the
@@ -1512,6 +1520,10 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       return ((r as Row).preset as string | null) ?? null;
     },
+    async ads_fee_of(planKey) {
+      const r = await first('select platform_api.ads_fee_of($1::text) as fee_bp', [planKey]);
+      return ((r as Row).fee_bp as number | null) ?? null;
+    },
     async knowledge_playbook_published(segment) {
       const r = await first(
         'select version, document from platform_api.knowledge_playbook_published($1::text)',
@@ -1574,6 +1586,34 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         [tenantId, accountId, state, askedAt],
       );
       return (r as Row).stored as boolean;
+    },
+    async automation_state(key, tenantId) {
+      const r = await first('select platform_api.automation_state($1::text, $2::uuid) as state', [
+        key,
+        tenantId,
+      ]);
+      return ((r as Row).state as AutomationStateRow | null) ?? null;
+    },
+    async automation_content(key, number) {
+      const r = await first(
+        'select format, content, sha256 from platform_api.automation_content($1::text, $2::int)',
+        [key, number],
+      );
+      if (!r) return null;
+      return {
+        format: r.format as number,
+        content: r.content as JsonObject,
+        sha256: r.sha256 as string,
+      };
+    },
+    async automation_totals_put(tenantId, key, number, trialId, stage, day, seq, totals) {
+      const r = await first(
+        `select platform_api.automation_totals_put($1::uuid, $2::text, $3::int, $4::uuid, $5::int,
+                                                   $6::text::date, $7::bigint, $8::text::jsonb)
+             as written`,
+        [tenantId, key, number, trialId, stage, day, seq, jsonText(totals)],
+      );
+      return (r as Row).written as boolean;
     },
     async databases_list() {
       const result = await rows('select * from platform_api.databases_list()');
@@ -1709,7 +1749,11 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async ads_hold_clear(platform, account) {
       await rows('select platform_api.ads_hold_clear($1::text, $2::text)', [platform, account]);
     },
-    async ads_alarm_note(platform, tenantId, code) {
+    async ads_alarm_note(
+      platform: AdsPlatformKey | 'stripe',
+      tenantId: string | null,
+      code: AdsAlarmCode | AdsFundsAlarmCode,
+    ) {
       await rows('select platform_api.ads_alarm_note($1::text, $2::uuid, $3::text)', [
         platform,
         tenantId,
@@ -1995,6 +2039,18 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         signatures: r.signatures as string[],
         body: r.body as Json,
       }));
+    },
+    async personal_switch() {
+      // Cancelled when it takes too long: a stop that hangs must not keep the pool's connections.
+      const text = 'select layout, fields, pages, share from platform_api.personal_switch()';
+      const [r] = await rows(text, [], PERSONAL_SWITCH_LIMIT_MS);
+      const { layout, fields, pages, share } = r as Row;
+      return {
+        layout: layout === true,
+        fields: fields === true,
+        pages: pages === true,
+        share: share === true,
+      };
     },
   };
 }

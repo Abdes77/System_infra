@@ -981,6 +981,17 @@ export interface PlatformApi {
    */
   assistant_mode(): Promise<string>;
   /**
+   * Which parts of the personal layer may work at all (`platform.personal_switch`, set by staff);
+   * four times false when the row is missing, because it is the emergency stop. It rejects after
+   * 4 s without an answer, and its query is cancelled then.
+   */
+  personal_switch(): Promise<{
+    layout: boolean;
+    fields: boolean;
+    pages: boolean;
+    share: boolean;
+  }>;
+  /**
    * Adds a pending sending domain to an active tenant (`platform.email_domains`) and returns it.
    * `INVALID_DOMAIN` (not a lower-case DNS name), `DOMAIN_TAKEN` (a tenant, this one included,
    * holds it), `TOO_MANY_DOMAINS` (5 per tenant), `TENANT_NOT_FOUND`. The platform's own domains
@@ -1105,6 +1116,11 @@ export interface PlatformApi {
    */
   module_setting_preset_name(tenantId: string): Promise<string | null>;
   /**
+   * The advertising fee of a plan in basis points (`platform.ads_fees`, track TADY); null when none
+   * is set or the plan is unknown. A fee of 0 is a value. Platform data of no tenant.
+   */
+  ads_fee_of(planKey: string): Promise<number | null>;
+  /**
    * The published industry playbook of a segment (a trade): its version and document only; null
    * when the segment has none. Platform data of no tenant, the same for every caller (TKNW2).
    */
@@ -1188,6 +1204,37 @@ export interface PlatformApi {
   ): Promise<boolean>;
   /** Whether testing is off for all, for this kind or for this tenant; never which, why or by whom. */
   experiment_off(kind: string, tenantId: string | null): Promise<boolean>;
+  /**
+   * The state of an automation for one tenant, read before every run (docs/design/part-44.md
+   * section 7): null when the key is unknown or has no version in use. The tenant id is trusted:
+   * the server passes the host's tenant (or the job's own).
+   */
+  automation_state(key: string, tenantId: string): Promise<AutomationStateRow | null>;
+  /**
+   * The content of one version, which never changes; null for an unknown one. Platform data of no
+   * tenant, the same for every caller.
+   */
+  automation_content(
+    key: string,
+    number: number,
+  ): Promise<{ format: number; content: JsonObject; sha256: string } | null>;
+  /**
+   * Sets (never adds) what a version did for the tenant on one UTC day (`YYYY-MM-DD`); `trialId`
+   * is the zero id outside a trial. False, and nothing written, for a tenant that is unknown or
+   * not active, an unknown version, a day later than tomorrow or more than 181 days ago, and a
+   * `seq` lower than the stored one. `INVALID_TOTALS` for anything but whole counts and finite
+   * figures. The tenant id is trusted, as in `automation_state`.
+   */
+  automation_totals_put(
+    tenantId: string,
+    key: string,
+    number: number,
+    trialId: string,
+    stage: number,
+    day: string,
+    seq: number,
+    totals: AutomationTotals,
+  ): Promise<boolean>;
   /** Every tenant database of the registry that is not `retired`, by id (part 30, 3.1). */
   databases_list(): Promise<DatabaseEntry[]>;
   /**
@@ -1293,9 +1340,15 @@ export interface PlatformApi {
   ads_hold_clear(platform: AdsPlatformKey, account: string): Promise<void>;
   /**
    * Adds one to the tenant's count of the code on today (UTC), for the staff alarm, and removes the
-   * tenant's counts older than 30 days. Writes nothing for an id that names no tenant.
+   * tenant's counts older than 30 days. Writes nothing for an id that names no tenant. Under
+   * `stripe` (prepaid advertising money) the tenant may be null: counted under the nil id.
    */
   ads_alarm_note(platform: AdsPlatformKey, tenantId: string, code: AdsAlarmCode): Promise<void>;
+  ads_alarm_note(
+    platform: 'stripe',
+    tenantId: string | null,
+    code: AdsFundsAlarmCode,
+  ): Promise<void>;
   /**
    * Notes that the vendor of a connector type refused the platform's own OAuth client now, for the
    * staff alert `oauth_client_refused`; one row per connector type, naming no tenant.
@@ -1380,8 +1433,16 @@ export interface DoorCount {
 
 /** The advertising platforms the checks of migrations 4100 and 4101 know. */
 export type AdsPlatformKey = 'google' | 'meta' | 'microsoft' | 'tiktok' | 'linkedin' | 'amazon';
-/** What `platform.ads_alarms` counts. */
+/** What `platform.ads_alarms` counts for an advertising platform. */
 export type AdsAlarmCode = 'wrong_account';
+/** What it counts under `stripe`: the alarms of prepaid advertising money (migration 4173). */
+export type AdsFundsAlarmCode =
+  | 'invoice_mismatch'
+  | 'paid_without_money'
+  | 'refund_failed'
+  | 'dispute'
+  | 'fee_missing'
+  | 'share_open';
 /** The input of `ads_pace_take`; `tenant: null` skips the tenant's share. */
 export interface AdsPaceTake {
   platform: AdsPlatformKey;
@@ -1642,6 +1703,56 @@ export interface ModuleSettingPresetRow {
 export interface KnowledgePlaybookPublished {
   version: number;
   document: Json;
+}
+
+/** A version of an automation without its content; `limitsRev` is 0 when none was stored. */
+export interface AutomationVersionHead {
+  number: number;
+  origin: 'code' | 'improver' | 'staff';
+  sha256: string;
+  format: number;
+  state: string;
+  limitsRev: number;
+}
+/** What `automation_state` answers. */
+export interface AutomationStateRow {
+  rev: number;
+  inUse: AutomationVersionHead;
+  /** The version that comes back into use when `inUse` is returned; null: none. */
+  previous: AutomationVersionHead | null;
+  /** Some switch (all, the automation, the tenant, both) keeps the version in use. */
+  freeze: boolean;
+  /** Some switch, or the tick's own one for this tenant, asks for the text of the code. */
+  base: boolean;
+  /** The hash of every version that was returned, refused or set aside, whoever wrote it. */
+  returnedBases: string[];
+  /** The clock of the database, ISO UTC with milliseconds. */
+  now: string;
+}
+/** `n` units that have a value, their sum, sum of squares, and how many are not zero. */
+export interface AutomationFigureTotal {
+  n: number;
+  sum: number;
+  squares: number;
+  nonZero: number;
+}
+/** What `automation_totals_put` stores: counts and figures only, never a text of the tenant. */
+export interface AutomationTotals {
+  units: number;
+  counted: number;
+  runs: number;
+  /** Different units, not runs: with at least one failure, one touch, one act over a `most` limit. */
+  failures: number;
+  touches: number;
+  mosts: number;
+  /** Units per reason of a quiet ending; at most two reasons. */
+  quiet: Record<string, number>;
+  /** When the next figure of a unit of this row is finished; null: none is open. */
+  dueAt: string | null;
+  /** Units that can be graded in pairs, at most 5. */
+  pairs: number;
+  /** At most four figures, by name: over the counted units and over all. */
+  figures: Record<string, { counted: AutomationFigureTotal; all: AutomationFigureTotal }>;
 }
 
 /** What `schedule_route_find` answers: the tenant and connection of a route key, nothing else. */
@@ -1913,7 +2024,8 @@ export type PlatformErrorCode =
   | 'TOO_MANY_OFFERS'
   | 'INVALID_OFFER'
   /** The workspace's row or the shelf of import profiles is held: nothing changed, try again. */
-  | 'SHELF_BUSY';
+  | 'SHELF_BUSY'
+  | 'INVALID_TOTALS';
 
 // ---------- write path (tenancy.md §5) ----------
 

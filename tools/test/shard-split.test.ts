@@ -2,12 +2,14 @@
 // vitest.config.ts): every file once, the same split on every machine, balanced by the committed
 // durations; and how those are read from the logs of GitHub's runs (shard-durations.mjs). That
 // Vitest's own lists of the shards are together the whole run is shards.test.ts.
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { closeConnections } from '../../packages/db/src/testing.ts';
 import { SlowFirstSequencer } from '../../vitest.config.ts';
-import { meanSeconds, readingsOf } from './shard-durations.mjs';
+import { meanSeconds, readingsOf, whyNotWhole, withMissing } from './shard-durations.mjs';
 import { DURATIONS_FILE, medianSeconds, readDurations, splitShards } from './shard-split.mjs';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -145,6 +147,54 @@ describe('the durations of the split', () => {
       ['b.test.ts', 1.6],
     ]);
   });
+
+  it('are refused when they cover less than 95 % of the test files, or hold only zeros', () => {
+    const listed = Array.from({ length: 40 }, (_, i) => `t${i}.test.ts`);
+    const of = (paths: string[], seconds: number) =>
+      Object.fromEntries(paths.map((path) => [path, seconds]));
+    expect(whyNotWhole(of(listed, 1), listed)).toBeNull();
+    expect(whyNotWhole(of(listed.slice(2), 1), listed)).toBeNull();
+    // a file of two projects is listed twice and counts once
+    expect(whyNotWhole(of(listed.slice(2), 1), [...listed, 't0.test.ts', 't1.test.ts'])).toBeNull();
+    expect(whyNotWhole(of(listed.slice(3), 1), listed)).toContain('only 37 of the 40 test files');
+    // the files of another tree cover nothing
+    const others = listed.map((path) => `old/${path}`);
+    expect(whyNotWhole(of([...others, ...listed.slice(3)], 1), listed)).toContain('only 37 of');
+    expect(whyNotWhole({}, listed)).toContain('only 0 of');
+    expect(whyNotWhole({}, [])).toContain('only 0 of');
+    expect(whyNotWhole(of(listed, 0), listed)).toBe('every duration is 0');
+    expect(whyNotWhole({ ...of(listed, 0), 't4.test.ts': 0.1 }, listed)).toBeNull();
+  });
+
+  it('are only added to with --missing: what is known stays, a file that is gone is not added', () => {
+    const merged = withMissing({ b: 2, gone: 3 }, { a: 1, b: 9, old: 4 }, ['a', 'b', 'c', 'a']);
+    expect(Object.entries(merged)).toEqual([
+      ['a', 1],
+      ['b', 2],
+      ['gone', 3],
+    ]);
+  });
+
+  it('writes nothing for the log of one shard, and says why', () => {
+    const before = readFileSync(join(root, DURATIONS_FILE), 'utf8');
+    const dir = mkdtempSync(join(tmpdir(), 'one-shard-'));
+    try {
+      const log = join(dir, 'one.log');
+      writeFileSync(log, '✓ node tools/test/shard-split.test.ts (3 tests) 1200ms\n');
+      const ran = spawnSync(process.execPath, ['tools/test/shard-durations.mjs', log], {
+        cwd: root,
+        encoding: 'utf8',
+        env: Object.fromEntries(
+          Object.entries(process.env).filter(([name]) => !name.startsWith('VITEST')),
+        ),
+      });
+      expect(ran.status).toBe(1);
+      expect(ran.stderr).toMatch(/only 1 of the \d{4} test files .* nothing written/);
+      expect(readFileSync(join(root, DURATIONS_FILE), 'utf8')).toBe(before);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 
   it('are committed sorted, in tenths of a second, with the command that makes them anew', () => {
     const file = JSON.parse(readFileSync(join(root, DURATIONS_FILE), 'utf8'));

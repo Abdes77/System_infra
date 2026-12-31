@@ -172,6 +172,7 @@ describe('the part', () => {
       'rules',
       'experiments',
       'credits',
+      'automations',
       'revenue',
       'health',
       'sweep',

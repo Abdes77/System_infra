@@ -209,6 +209,7 @@ describe('a tenant restore and the imports of the restore point', () => {
         TOTALS_REBUILD,
         'notifications.sent.keep',
         'inbox.takeover.keep',
+        'portal.links.revoke',
         'intake.stop',
         'knowledge.audience',
       ]);

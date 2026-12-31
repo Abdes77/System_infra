@@ -9,12 +9,8 @@
 // retained file of the audit log: the deletion writes one with the sentinel, `lifecycle.archives`
 // and `lifecycle.certificate` name it without a value and `lifecycle.archiveLink` answers a link to
 // it. Every call that changed something left its `platform.staff_audit` row, and no read left one.
-// `templates.versions` and `upgrades.candidates` read the published configuration of every active
-// tenant, one tenant after another, and the shared `erp_test` holds the active tenants of every
-// file running at the same time (about 500 under the full suite): the case's run time grew with
-// them past its 5 s limit (TFX2S01). Their list of active tenants is narrowed to this file's own
-// tenant (`owned`): the list is still the answer of the real query, and every read of tenant data
-// stays real.
+// `templates.versions` and `upgrades.candidates` see this file's own tenant alone among the active
+// ones of the shared test database (`../own-tenants.ts`).
 import { gunzipSync } from 'node:zlib';
 import { adminContract, procedurePaths } from '@erp/api-contract-admin';
 import { commitChange, getTenantDb } from '@erp/db';
@@ -33,38 +29,13 @@ import {
 } from '../../src/testing.ts';
 import { ROOFING_PLAYBOOK } from '../fixtures/playbooks/documents.ts';
 import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
+import { owned } from '../own-tenants.ts';
 import { REFUSED_SETTINGS } from '../record-type-moves/inputs.ts';
 import { COMPANY, COMPANY_FIELDS, crmWorkspace, unique, type Workspace } from './support.ts';
 
-const owned = vi.hoisted(() => ({
-  ids: new Set<string>(),
-  /** The lists of active tenants narrowed so far. */
-  narrowed: 0,
-}));
-
-/** The query of the active tenants of `templates.versions` and `upgrades.candidates`. */
-const ACTIVE_TENANTS =
-  /^\s*select id::text as id\b[\s\S]*\bfrom platform\.tenants\s+where status = 'active'/;
-
-vi.mock('@erp/db', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@erp/db')>();
-  return {
-    ...real,
-    authDb(...args: Parameters<typeof real.authDb>) {
-      const db = real.authDb(...args);
-      const query: typeof db.query = async <R extends Record<string, unknown>>(
-        text: string,
-        params?: readonly unknown[],
-      ) => {
-        const rows = await db.query<R>(text, params);
-        if (!ACTIVE_TENANTS.test(text)) return rows;
-        owned.narrowed += 1;
-        return rows.filter((r) => owned.ids.has(String(r.id)));
-      };
-      return { ...db, query };
-    },
-  };
-});
+vi.mock('@erp/db', async (importOriginal) =>
+  (await import('../own-tenants.ts')).withOwnTenants(await importOriginal()),
+);
 
 const SENTINEL = 'zq9sentinel7x4k';
 /** Returns record data by design (S075): its archive must hold the sentinel. */
@@ -340,6 +311,10 @@ describe('no record data in a staff answer', () => {
         refreshToken: 'x',
       },
       'advertisingManagers.check': { platform: 'nr-no-such-platform' },
+      // The stop of the personal layer is read; the change is refused (a reason too short) and
+      // names the seeded values, so the one row every test file shares is never written here.
+      'personalSwitch.get': undefined,
+      'personalSwitch.set': { layout: true, fields: true, pages: true, share: true, reason: 'no' },
       'limits.report': { days: 7 },
       // The moves between databases: the list is read; the schedule is refused (the window has
       // passed), and there is no move of that id to change.
@@ -368,6 +343,22 @@ describe('no record data in a staff answer', () => {
         key: 'sentinel',
       },
       'staff.settingPresets.assign': { tenantId, preset: null },
+      // Fees hold no record data; `setPlan` is refused (an unknown plan), so no shared plan gets a
+      // fee here, and `setTenant` succeeds.
+      'advertisingFunds.fees.list': {},
+      'advertisingFunds.fees.setPlan': { planKey: 'nr-no-such-plan', feeBp: 1 },
+      'advertisingFunds.fees.setTenant': { tenantId, feeBp: null },
+      // The money of a tenant that never set a budget: the reads and the refund (of nothing) succeed,
+      // the correction is refused, since no currency is known.
+      'advertisingFunds.funds.get': { tenantId },
+      'advertisingFunds.funds.list': { tenantId },
+      'advertisingFunds.funds.adjust': { tenantId, mediaMinor: 1, reason: 'sentinel test' },
+      'advertisingFunds.funds.refund': { tenantId },
+      'advertisingFunds.funds.compare': {
+        lines: [
+          { tenantId, accountId: 'act_1', month: '2026-12', invoicedMinor: 0, currency: 'EUR' },
+        ],
+      },
       // Playbooks are platform content; every write is refused before a row is written: no model
       // to research with, a document that breaks a rule (a price outside the norms), no version.
       'staff.playbooks.list': { segment: 'sentinel-test' },
@@ -438,6 +429,17 @@ describe('no record data in a staff answer', () => {
       'finder.removals.list': {},
       // Refused too: a dataset without the id in it.
       'finder.removals.add': { source: 'meta', reason: 'sentinel test' },
+      // Automations are platform content; `tenantSwitches` names the tenant and its switches. Every
+      // write is refused: nobody has this automation.
+      'automations.list': undefined,
+      'automations.tenantSwitches': { tenantId },
+      'automations.get': { key: 'nr.no_such' },
+      'automations.versions': { key: 'nr.no_such' },
+      'automations.differences': { key: 'nr.no_such', number: 1 },
+      'automations.events': { limit: 5 },
+      'automations.write': { key: 'nr.no_such', basedOn: 1, content: {} },
+      'automations.putBack': { key: 'nr.no_such', number: 1, rev: 0, reason: 'sentinel test' },
+      'automations.switch': { scope: 'tenant', tenantId, key: 'nr.no_such', base: true, rev: 0 },
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter(
@@ -584,6 +586,8 @@ describe('no record data in a staff answer', () => {
         'finder.removals.list',
       ]),
     );
+    expect(succeeded).toContain('personalSwitch.get');
+    expect(refusal('personalSwitch.set')).toMatchObject({ status: 400 });
 
     // No move was asked for and the settings stay: only the two reads succeeded.
     expect(succeeded).toEqual(

@@ -170,6 +170,26 @@ async function settle(n = 10): Promise<void> {
     });
   }
 }
+/**
+ * Waits until the router shows the page it was sent to. A page is a chunk of its own, and on a busy
+ * machine its code takes longer than `settle`: until then the page before is still on screen. Not
+ * `vi.waitFor`, which moves the stopped clock of a test on.
+ */
+async function arrive(router: {
+  state: { status: string; resolvedLocation?: { href: string }; location: { href: string } };
+}): Promise<void> {
+  await settle();
+  const until = performance.now() + 4000;
+  const there = () =>
+    router.state.status === 'idle' &&
+    router.state.resolvedLocation?.href === router.state.location.href;
+  while (!there()) {
+    if (performance.now() > until)
+      throw new Error(`never arrived at ${router.state.location.href}`);
+    await settle(1);
+  }
+  await settle();
+}
 /** Holds the answers of a call; the function lets them go. */
 function hold(which: 'holdList' | 'holdRevoke'): () => Promise<void> {
   let release = () => {};
@@ -215,11 +235,11 @@ async function open(lang = 'en', path = '/settings/shared') {
       ),
     );
   });
-  await settle();
+  await arrive(router);
   const main = () => host.querySelector('main') as HTMLElement;
   const go = async (next: string) => {
     await act(async () => router.history.push(next));
-    await settle();
+    await arrive(router);
   };
   return { host, main, go, queryClient, router };
 }
@@ -254,7 +274,9 @@ const takeBack = (app: App, n = 0) =>
 const closeDialog = () => press(button(dialog() as HTMLElement, C.cancel as string));
 
 compileAppFirst(
+  () => import('../src/screens/settings.tsx'),
   () => import('../src/screens/settings.shared.tsx'),
+  () => import('../src/screens/settings.tsx'),
   () => import('../src/screens/shared.$shareId.tsx'),
 );
 
@@ -389,6 +411,12 @@ describe('own shares', () => {
     await press(button(app.main(), T.more));
     expect(listCalls()).toBe(2);
     await app.go('/settings');
+    // The first visit ends when the next page is drawn, and its code may still be loading.
+    await vi.waitFor(async () => {
+      await settle(1);
+      expect(app.router.state.resolvedLocation?.pathname).toBe('/settings');
+    });
+    await settle();
     await app.go('/settings/shared');
     expect(listCalls()).toBe(3);
     expect(rows(app)).toHaveLength(1);

@@ -1,11 +1,13 @@
-// The scans of the plan and billing pages (autobuild/specs/TUI08, section 8): accessibility readings
-// at desktop and phone width, in English and in the right-to-left test language, without loading
+// The scans of the plan and billing pages (autobuild/archive/TUI08, section 8) and, through
+// `care-pages.ts`, of the pages that look after customers and the staff workspace (track TUI19):
+// accessibility readings at desktop and phone width, in English and in the right-to-left test language, without loading
 // the page again. The language is chosen at desktop width, where the header always shows the
 // switch. At phone width each reading also fails when the page scrolls sideways and for a control
 // under 44 px high. Findings are soft, as in `a11y/scan.ts`: the test goes on and fails at its end
 // with all of them. Every scan leaves the page at desktop width, in English.
 // An open drawer or dialog hides the page behind it from the accessibility rules, so a page is
 // scanned with its drawer closed (`scanEverywhere`) and the drawer apart from it (`scanOpen`).
+// Which reading a scan does is the journey's own: `read` here, or the `Reading` that it hands in.
 import { basename } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
@@ -147,7 +149,10 @@ async function quickScan(page: Page, label: string, times: number[]): Promise<vo
   expect.soft(found, `${label}: accessibility findings\n${found.join('\n')}`).toEqual([]);
 }
 
-/** One accessibility reading: the first of a journey is `scan` unchanged, the others are quick. */
+/** One accessibility reading of the page as it stands, soft like `scan`. */
+export type Reading = (page: Page, label: string) => Promise<void>;
+
+/** The reading of a scan without its own: the first of a journey is `scan` unchanged, the others are quick. */
 async function read(page: Page, label: string): Promise<void> {
   const times = quickTimes.get(page);
   if (times) return quickScan(page, label, times);
@@ -180,11 +185,10 @@ async function phoneFindings(page: Page): Promise<string[]> {
     const controls =
       'button, a[href], input, select, textarea, [role="button"], [role="switch"], [role="checkbox"], [role="radio"], [role="tab"], [role="combobox"]';
     const seen = new Set<Element>();
-    // The page is the inner of the two `main`s: the shared shell has one around its header as well.
-    const page = 'main:not(:has(main))';
-    if (!document.querySelector(page))
+    if (!document.querySelector('main')) {
       found.push('the page has no main: nothing in it is measured');
-    for (const root of document.querySelectorAll(`${page}, [role="dialog"]`)) {
+    }
+    for (const root of document.querySelectorAll('main, [role="dialog"]')) {
       // A dialog stands apart from the page: outside the window it does not make the page wider.
       const { left: from, right: to } = root.getBoundingClientRect();
       const outside = from < -1 || to > window.innerWidth + 1;
@@ -195,6 +199,8 @@ async function phoneFindings(page: Page): Promise<string[]> {
         // The hidden twin that a drawn checkbox keeps for its form is no control for a person.
         if (seen.has(el) || el.getAttribute('aria-hidden') === 'true') continue;
         seen.add(el);
+        // The header of the shared frame stands inside its outer `main`; it is no part of a page.
+        if (el.closest('main[data-slot="sidebar-inset"] > header')) continue;
         const style = getComputedStyle(el);
         const box = el.getBoundingClientRect();
         if (style.visibility === 'hidden' || box.width === 0 || box.height === 0) continue;
@@ -219,9 +225,9 @@ async function expectSizes(page: Page, label: string): Promise<void> {
 }
 
 /** One reading at phone width, in the language that is chosen; back to desktop width after it. */
-async function readPhone(page: Page, label: string): Promise<void> {
+async function readPhone(page: Page, label: string, reading: Reading = read): Promise<void> {
   await page.setViewportSize(PHONE);
-  await read(page, label);
+  await reading(page, label);
   await expectSizes(page, label);
   await page.setViewportSize(DESKTOP);
 }
@@ -235,12 +241,27 @@ export async function sizePhone(page: Page, label: string): Promise<void> {
 }
 
 /** Four readings of the page as it stands: desktop and phone width, English and `ar-XB`. */
-export async function scanEverywhere(page: Page, label: string): Promise<void> {
-  await read(page, `${label} (desktop, en)`);
-  await readPhone(page, `${label} (phone, en)`);
+export async function scanEverywhere(
+  page: Page,
+  label: string,
+  reading: Reading = read,
+): Promise<void> {
+  await reading(page, `${label} (desktop, en)`);
+  await readPhone(page, `${label} (phone, en)`, reading);
   await choose(page, 'ar-XB');
-  await read(page, `${label} (desktop, ar-XB)`);
-  await readPhone(page, `${label} (phone, ar-XB)`);
+  await reading(page, `${label} (desktop, ar-XB)`);
+  await readPhone(page, `${label} (phone, ar-XB)`, reading);
+  await choose(page, 'en');
+}
+
+/**
+ * Two readings of a page without a drawer or dialog: desktop English, phone `ar-XB`. The two of
+ * `scanOpen`, for a page whose other two combinations nothing asks for.
+ */
+export async function scanTwice(page: Page, label: string, reading: Reading = read): Promise<void> {
+  await reading(page, `${label} (desktop, en)`);
+  await choose(page, 'ar-XB');
+  await readPhone(page, `${label} (phone, ar-XB)`, reading);
   await choose(page, 'en');
 }
 
@@ -284,13 +305,13 @@ export async function expectInWindowRtl(page: Page, label: string): Promise<void
  * Two readings of an open drawer or dialog, which stays open: desktop English, phone `ar-XB`. Its
  * box is read right to left at both widths (at phone width with the sizes).
  */
-export async function scanOpen(page: Page, label: string): Promise<void> {
+export async function scanOpen(page: Page, label: string, reading: Reading = read): Promise<void> {
   const open = page.getByRole('dialog');
   await expect(open).toBeVisible();
-  await read(page, `${label} (desktop, en)`);
+  await reading(page, `${label} (desktop, en)`);
   await choose(page, 'ar-XB');
   await expectInWindow(page, `${label} (desktop, ar-XB)`);
-  await readPhone(page, `${label} (phone, ar-XB)`);
+  await readPhone(page, `${label} (phone, ar-XB)`, reading);
   await choose(page, 'en');
   await expect(open).toBeVisible();
 }

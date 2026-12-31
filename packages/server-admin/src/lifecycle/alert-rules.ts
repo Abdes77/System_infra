@@ -21,6 +21,9 @@
 //   deletion_refunds  warning, tenant   3600 s  a deletion has waited 30 days for refunds nobody knows
 //                                                 the end of; until they are settled or staff cancel
 //                                                 them, or the deletion ends another way
+//   deletion_advertising warning, tenant 3600 s  a deletion waits for prepaid advertising money: 14 days
+//                                                 for a refund, 40 days for anything else, longer than
+//                                                 it can take by itself; until it goes on or ends
 //   deletion_stuck    warning, tenant   3600 s  a closed tenant with the key that can be told should have
 //                                                 had its deletion made a day ago, or should have been
 //                                                 deleted a day ago, and nothing holds it off: its database
@@ -70,6 +73,13 @@ export const LIFECYCLE_FAILED_DAYS = 7;
 export const DELETION_DUE_DAYS = 7;
 /** `deletion_refunds`: a deletion that has waited this many days for refunds. */
 export const DELETION_REFUNDS_DAYS = 30;
+/**
+ * `deletion_advertising`: a refund that has not arrived for this many days failed or hangs, and staff
+ * pay it back again or book it out.
+ */
+export const DELETION_ADVERTISING_REFUND_DAYS = 14;
+/** The same for any other reason: spending can come for 35 days after the stop, and no longer. */
+export const DELETION_ADVERTISING_DAYS = 40;
 
 /**
  * The error codes of the runners of the deletion and the export, their stores and sources, and of
@@ -264,7 +274,8 @@ export const DELETION_DUE_RULE: AlertRule = defineAlertRule({
     // Automatic: no staff member asked for it. An overdue one still queued counts. Not
     // one its switch holds, nor one nobody was told about whose address is gone or whose first day
     // passed: they delete nothing, and `deletion_untold` speaks of the latter. Nor one that waits for
-    // refunds: its next look is no day of a deletion, and `deletion_refunds` speaks of it.
+    // refunds or advertising money: its next look is no day of a deletion, and `deletion_refunds` and
+    // `deletion_advertising` speak of it.
     const rows = await authDb('admin').query<{ tenant_id: string; day: string }>(
       `select o.tenant_id::text as tenant_id,
               to_char(o.not_before at time zone 'UTC', 'YYYY-MM-DD') as day
@@ -398,6 +409,40 @@ export const DELETION_REFUNDS_RULE: AlertRule = defineAlertRule({
   },
 });
 
+/** Only of a deletion that waits for prepaid advertising money (`open-funds.ts`), as above. */
+export const DELETION_ADVERTISING_RULE: AlertRule = defineAlertRule({
+  code: 'deletion_advertising',
+  severity: 'warning',
+  subjectKind: 'tenant',
+  everySeconds: 3600,
+  params: { tenantId: 'uuid' },
+  async evaluate(ctx) {
+    const before = (days: number) => new Date(ctx.now.getTime() - days * DAY_MS).toISOString();
+    const rows = await authDb('admin').query<{ tenant_id: string }>(
+      `select o.tenant_id::text as tenant_id
+         from platform.tenant_operations o
+         join platform.tenants t on t.id = o.tenant_id and t.status = 'closed'
+        where o.kind = 'delete' and o.state in ('queued', 'running')
+          and o.progress->>'waitingFor' = 'advertising'
+          and (o.progress->>'waitingSince')::timestamptz <=
+              case when o.progress->>'advertising' = 'advertising_refund_open'
+                   then $1::timestamptz else $2::timestamptz end
+          and ($3::uuid[] is null or o.tenant_id = any($3::uuid[]))
+        order by o.tenant_id`,
+      [
+        before(DELETION_ADVERTISING_REFUND_DAYS),
+        before(DELETION_ADVERTISING_DAYS),
+        restriction(ctx.tenantIds),
+      ],
+    );
+    return rows.map((r) => ({
+      key: `deletion_advertising:${r.tenant_id}`,
+      subjectId: r.tenant_id,
+      params: { tenantId: r.tenant_id },
+    }));
+  },
+});
+
 /** `deletion_stuck`: how long what the hourly part or the tick owes may be late. */
 export const DELETION_STUCK_MS = DAY_MS;
 
@@ -410,9 +455,9 @@ export const DELETION_STUCK_RULE: AlertRule = defineAlertRule({
   async evaluate(ctx) {
     // Platform rows alone, for the tenant's own database may be what gives no answer. Either no deletion
     // was made though the hourly part would make one (`dueSql`, `blockedSql`, asked for a day ago), or one
-    // whose notice went out waits a day past its time, but not for refunds alone (`deletion_refunds`): one
-    // that waits for a move as well counts. What changed within the last day has its day first: the switch,
-    // the retention, a deletion that ended.
+    // whose notice went out waits a day past its time, but not for refunds or advertising money alone
+    // (`deletion_refunds`, `deletion_advertising`): one that waits for a move as well counts. What changed
+    // within the last day has its day first: the switch, the retention, a deletion that ended.
     const late = `make_interval(secs => ${DELETION_STUCK_MS / 1000})`;
     const lead = `make_interval(secs => ${NOTICE_LEAD_MS / 1000})`;
     const rows = await authDb('admin').query<{ tenant_id: string; day: string }>(
@@ -488,6 +533,7 @@ export const LIFECYCLE_RULES: readonly AlertRule[] = Object.freeze([
   DELETION_UNTOLD_RULE,
   DELETION_WITHHELD_RULE,
   DELETION_REFUNDS_RULE,
+  DELETION_ADVERTISING_RULE,
   DELETION_STUCK_RULE,
   DELETION_UNDONE_RULE,
 ]);

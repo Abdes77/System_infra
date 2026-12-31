@@ -1,6 +1,29 @@
 import type { stripeClient } from './billing/index.ts';
 
 export {
+  adjustFunds,
+  checkInvoiced,
+  compareSpend,
+  type FeeSource,
+  FUNDS_INVOICE_KIND,
+  FundsError,
+  FundsNotSettledError,
+  type FundsNotSettledReason,
+  feeOf,
+  feeOfTenant,
+  fundsOverview,
+  fundsRows,
+  fundsUnsettled,
+  hasFunds,
+  ledgerSpendOf,
+  resolveFee,
+  setFeeOverride,
+  settleFundsForDeletion,
+  staffRefund,
+  startFundsPort,
+} from './advertising/funds/index.ts';
+export { type FundsPort, fundsPort, registerFundsPort } from './advertising/funds-port.ts';
+export {
   allowedKindsOf,
   BUILDER_MAX_STEPS,
   BuilderRunError,
@@ -12,6 +35,8 @@ export {
 } from './ai/builder-help.ts';
 export { countDailyKey } from './ai-limit.ts';
 export { type AppDeps, createApp } from './app.ts';
+export { AUTOMATION_DEFINITIONS, baseSha256, contentSha256 } from './automations/index.ts';
+export { AUTOMATIONS_RESULTS_JOB } from './automations/results-job.ts';
 export {
   DEFAULT_GRACE_DAYS,
   DEFAULT_SHUT_DAYS,
@@ -123,6 +148,7 @@ export {
   packRegistry,
   requirePack,
 } from './packs/index.ts';
+export { forgetPersonal, forgetPersonalIn } from './personal/forget.ts';
 export { procedures } from './procedures/index.ts';
 export {
   ProvisionError,

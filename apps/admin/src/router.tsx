@@ -1,6 +1,7 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
-// `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
-// `/operations`, `/billing-policies`, `/trials`, `/limits`, `/setting-presets`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
+// `/tenants`, `/tenants/<id>?tab=&days=&run=`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
+// `/personal-switch`, `/operations`, `/billing-policies`, `/trials`, `/limits`, `/setting-presets`, `/credits`, `/credits/<month>`, `/automations`, `/automations/<key>/<number>`, `/money`, `/money/<tenant id>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`,
+// and the pages of `views/care/routes.tsx` (`/alerts`).
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import {
   createRootRoute,
@@ -17,6 +18,8 @@ import {
   staffUsersQuery,
   tenantQuery,
 } from './api';
+import { AutomationsPage } from './routes/automations/page';
+import { VersionPage } from './routes/automations/version';
 import { policiesQuery } from './routes/billing-policies/queries';
 import { ConnectorsPage } from './routes/connectors';
 import { CreditsMonthPage } from './routes/credits/month';
@@ -24,7 +27,10 @@ import { CreditsPage } from './routes/credits/page';
 import { DesignPage, platformGetQuery } from './routes/design/page';
 import { EmailPage } from './routes/email/page';
 import { validateLimitsSearch } from './routes/limits/queries';
+import { MoneyPage } from './routes/money/page';
+import { MoneyTenantPage } from './routes/money/tenant';
 import { OperationsPage } from './routes/operations/page';
+import { PersonalSwitchPage } from './routes/personal-switch/page';
 import { PlanPage, PlansPage } from './routes/plans/page';
 import { planQuery, plansListQuery } from './routes/plans/queries';
 import { validatePresetsSearch } from './routes/setting-presets/queries';
@@ -35,6 +41,8 @@ import { templateQuery, templateVersionsQuery } from './routes/templates/queries
 import { offersQuery, validateTrialsSearch } from './routes/trials/queries';
 import { UpgradesPage } from './routes/upgrades/page';
 import { ReviewPage } from './routes/upgrades/review';
+import { careRoutes } from './views/care/routes';
+import { validateTenantSearch } from './views/care/tenant-tabs';
 import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
 import { Root } from './views/root';
@@ -42,7 +50,7 @@ import { StaffShell } from './views/shell';
 import { StaffLayout } from './views/staff/layout';
 import { RolesPage } from './views/staff/roles';
 import { UsersPage } from './views/staff/users';
-import { TenantPage, validateTenantSearch } from './views/tenants/detail';
+import { TenantPage } from './views/tenants/detail';
 import { TenantsPage, validateTenantsSearch } from './views/tenants/list';
 import { overridesQuery } from './views/tenants/overrides-query';
 
@@ -118,8 +126,7 @@ const tenantsRoute = createRoute({
 const tenantRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/tenants/$tenantId',
-  // `?tab=`. Typed as no search of its own, as `/trials` is.
-  validateSearch: validateTenantSearch as (raw: Record<string, unknown>) => object,
+  validateSearch: validateTenantSearch,
   // The plan and billing tabs draw `overrides.get` and the plans; they load with the tenant.
   gcTime: 0,
   // A tab chosen on the page changes only the search, which runs no loader: it asks for its own data.
@@ -131,7 +138,8 @@ const tenantRoute = createRoute({
     ]),
   component: function Tenant() {
     const { tenantId } = tenantRoute.useParams();
-    const { tab } = validateTenantSearch(tenantRoute.useSearch() as Record<string, unknown>);
+    // The router hands on what `validateSearch` dropped, so it is dropped here once more.
+    const { tab } = validateTenantSearch(tenantRoute.useSearch());
     return <TenantPage tenantId={tenantId} tab={tab} />;
   },
 });
@@ -277,6 +285,12 @@ const settingPresetsRoute = createRoute({
   ),
 });
 
+const personalSwitchRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/personal-switch',
+  component: PersonalSwitchPage,
+});
+
 const operationsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/operations',
@@ -295,6 +309,38 @@ const creditsMonthRoute = createRoute({
   component: function CreditsMonth() {
     const { month } = creditsMonthRoute.useParams();
     return <CreditsMonthPage month={month} />;
+  },
+});
+
+const moneyRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/money',
+  component: MoneyPage,
+});
+
+const moneyTenantRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/money/$tenantId',
+  component: function MoneyTenant() {
+    const { tenantId } = moneyTenantRoute.useParams();
+    // A page per workspace: no dialog or message of another one carries over.
+    return <MoneyTenantPage key={tenantId} tenantId={tenantId} />;
+  },
+});
+
+const automationsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/automations',
+  component: AutomationsPage,
+});
+
+const automationVersionRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/automations/$key/$number',
+  component: function AutomationVersionPage() {
+    const { key, number } = automationVersionRoute.useParams();
+    // A page per version: no drawer, question or message of another one carries over.
+    return <VersionPage key={`${key}/${number}`} automationKey={key} number={number} />;
   },
 });
 
@@ -349,10 +395,16 @@ export const router = createRouter({
       trialsRoute,
       limitsRoute,
       settingPresetsRoute,
+      personalSwitchRoute,
       operationsRoute,
       creditsRoute,
       creditsMonthRoute,
+      automationsRoute,
+      automationVersionRoute,
+      moneyRoute,
+      moneyTenantRoute,
       staffRoute.addChildren([staffIndexRoute, staffRolesRoute, staffUsersRoute]),
+      ...careRoutes(authRoute),
     ]),
   ]),
 });

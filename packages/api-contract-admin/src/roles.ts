@@ -30,6 +30,8 @@ export const STAFF_PERMISSIONS = [
   'experiments.read',
   'experiments.manage',
   'experiments.limits',
+  'automations.read',
+  'automations.manage',
   'staff.manage',
   'totals.manage',
   'databases.read',
@@ -43,7 +45,7 @@ export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
 /**
  * The roles as first inserted. `owner` holds all of them (`staff.manage`, `tenants.restore`,
- * `totals.manage`, `databases.read`, `databases.move` and `payments.refunds` only here); `support` holds the read side and the support sign-in, and sees the background jobs (`jobs.read`) without
+ * `totals.manage`, `databases.read`, `databases.move`, `payments.refunds` and the two of the automations only here); `support` holds the read side and the support sign-in, and sees the background jobs (`jobs.read`) without
  * retrying or discarding them (`jobs.manage`), reads the fleet (`fleet.read`) and acknowledges its
  * alerts and runs the isolation check (`alerts.manage`), sees the moves of large record types
  * (`recordTypeMoves.read`) without acting on them (`recordTypeMoves.manage`), reads the tests with

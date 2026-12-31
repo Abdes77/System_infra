@@ -25,6 +25,7 @@ import { INBOX_SEND_JOB, runSend } from '../../../src/inbox/send/job.ts';
 import { type StageChannel, stageInbound } from '../../../src/inbox/stage.ts';
 import { inboxText } from '../../../src/inbox/text.ts';
 import type { TenantState } from '../../../src/middleware/tenant-state.ts';
+import { withoutChance } from '../../without-ids.ts';
 import {
   addChannel,
   emailMessage,
@@ -248,7 +249,7 @@ describe('the AI sees only what a proven key joins', () => {
       const text = await told(conversationId);
       expect(text).toContain(own);
       for (const secret of ['4417', 'Biscuit', 'Vera', 'Email', '"email","test"', ...notOwn]) {
-        expect(text, `${own} is told ${secret}`).not.toContain(secret);
+        expect(withoutChance(text), `${own} is told ${secret}`).not.toContain(secret);
       }
     }
     for (const conversationId of [v, v2]) {

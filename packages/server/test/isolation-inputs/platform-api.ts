@@ -1609,6 +1609,19 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // The advertising fee of a plan (TADYS01) is platform data of no tenant, read by plan key: the
+  // key `k1-<tenant id>` carries A's id and names no plan, so the call answers null, and with B's
+  // id in its place it answers null too and nothing of B.
+  ads_fee_of: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
   // Industry playbooks (TKNW2S02). A published playbook is platform data of no tenant, read by its
   // segment: the segment `k1-<tenant id>` (a valid one) carries A's id, and with B's id in its
   // place the call answers only the playbook of the segment so named, nothing of B's.
@@ -1719,6 +1732,58 @@ export const functions: PlatformInputs = {
       { type: 'text', value: () => 'closed' },
       { type: 'timestamptz', value: () => later(0) },
     ],
+  },
+  // Automations (track TSI1, migration 4401). The tenant id is the one the server passes: B's own
+  // answers the state of an automation with B's switches (two booleans), nothing else of B.
+  automation_state: {
+    args: [
+      { type: 'text', value: () => 'isolation.unknown' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // A version's content is platform data of no tenant, read by key and number: a key made of B's
+  // ids names no automation.
+  automation_content: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1.${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'int', value: () => 1 },
+    ],
+  },
+  // The totals of a tenant's day, set by the tenant id the server passes: of an unknown version
+  // nothing is written and the answer is false, with B's id too; B's ids of another kind name no
+  // tenant (false as well). The writes are proven in packages/db/test/automation-tables.test.ts.
+  automation_totals_put: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'isolation.unknown' },
+      { type: 'int', value: () => 1 },
+      { type: 'uuid', value: () => '00000000-0000-0000-0000-000000000000' },
+      { type: 'int', value: () => 0 },
+      { type: 'date', value: () => new Date().toISOString().slice(0, 10) },
+      { type: 'bigint', value: () => 1 },
+      {
+        type: 'jsonb',
+        value: () => ({
+          units: 1,
+          counted: 1,
+          runs: 1,
+          failures: 0,
+          touches: 0,
+          mosts: 0,
+          quiet: {},
+          dueAt: null,
+          pairs: 0,
+          figures: {},
+        }),
+      },
+    ],
+    trusted: ['tenantId'],
   },
   // The registry of tenant databases (track TS6A, migration 3000). `databases_list` takes no
   // argument and answers database rows only (ids, kinds, hosts, regions, states), nothing of any
@@ -2007,6 +2072,9 @@ export const functions: PlatformInputs = {
   // The assistant's mode for everyone (migration 4601): no argument, so no id of B to swap; it
   // answers one of four words, the same for every caller. Its case is the no-argument case too.
   assistant_mode: { args: [] },
+  // The stop of the personal layer for everyone (migration 4701): no argument, so no id of B to
+  // swap; it answers four booleans, the same for every caller. Its case is the no-argument case too.
+  personal_switch: { args: [] },
   // Tests with real visitors (TAB1S04, migration 4303). The open tests are platform data, the same
   // for every caller: no argument, so the no-argument case of isolation/platform-api.test.ts.
   experiments_open: { args: [] },
