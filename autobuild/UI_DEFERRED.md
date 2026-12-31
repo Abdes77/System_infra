@@ -497,3 +497,10 @@ The `UI deferred:` lines of the track's reports. No procedure lists payments or 
 | Track | Step | What the screen must do | API procedures |
 | --- | --- | --- | --- |
 | TAS8 | TAS8S09r | Staff: show and change the mode with a reason | assistantSwitch.get, assistantSwitch.set |
+
+### Track TAB3 (limits and going back), added by TAB3S16
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TAB3 | TAB3S16 | Limits and modes: the kinds with their mode and whether the list is complete; change a mode; the list of a kind with suggested values, save it with a reason, its history. Show `breaks` and `codes` of a refused save beside the values; after `changed_since` read the list again | `experiments.kinds.list`, `experiments.kinds.setMode`, `experiments.limits.get`, `experiments.limits.save`, `experiments.limits.history` |
+| TAB3 | TAB3S16 | One test: decide a winner that waits, undo an apply, the list of applies, start with confirmation. Show the amounts of `limits_missing` and `changed_since` anew each time and send them back unchanged; show `breaks` after an undo, and `undone: false` after a stop | `experiments.decide`, `experiments.undo`, `experiments.applies.list`, `experiments.start` with `confirm` |

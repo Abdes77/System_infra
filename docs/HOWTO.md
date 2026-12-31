@@ -4758,3 +4758,42 @@ sends `camera=(self)`.
    `e2e/camera.ts`, before `page.goto`; more in `e2e/README.md`, "A camera".
 7. **A frame in the client** of our own address or with `srcdoc` that shows foreign content needs `sandbox` without
    `allow-same-origin`, or it has our origin and may use the camera.
+
+## Add a hard limit
+
+A limit is an act, a fact about it, a comparison and a value (track TAB3; `docs/ARCHITECTURE.md`, "Tests of everything:
+limits, applying and going back"). The kind `demo.seat` **does not exist**; it shows both sorts.
+
+```ts
+limits: [
+  // Of the code: the value stands here, staff cannot change it.
+  { code: 'trial_most', kind: 'most', act: 'use', fact: 'trialDays', op: 'at_most', value: { fixed: 90 } },
+  // Of the staff: the value is saved with experiments.limits.save, per currency under price_floor:EUR.
+  { code: 'price_floor', kind: 'never', act: 'use', fact: 'price', op: 'at_least',
+    value: { staff: true, type: 'number', per: 'currency', min: 1 } },
+  { code: 'charge_most', kind: 'never', act: 'charge', fact: 'price', op: 'at_most', value: { fixed: 100_000 } },
+],
+acts: ['use', 'charge'],
+facts: async (_read, version) => ({ price: 2900, currency: 'EUR', trialDays: 14 }),
+```
+
+- `kind`: `never` drops a version that breaks it, `most` is counted.
+- Ship the fact with the limit: a missing fact refuses (`fact_missing` at a start; in an act under the limit's code, so
+  a `most` limit can send back a right version). Test every fact of every limit of your kind, in every act.
+- Every act needs one: an act in `acts` (and `use`) that no limit names is refused for the version in use too
+  (`no_guard` at a start).
+- `per: 'currency'` needs the fact `currency`, and `currencies` of the kind: without it, or while it names none, the list
+  is not complete. Not for a tenant's kind.
+- `subjects`: the things whose version in use a save of the list is checked against; a kind of the platform that
+  leaves it out lets staff save a list that stops them. `amounts`: what staff confirm at a start when `confirmsMissing`
+  is true (platform only).
+- An incomplete list keeps the mode `staff_first`; only staff apply then.
+- To apply a version, register `apply`, `undo` and `finish`: `registerPlatformApply`
+  (`packages/server-admin/src/experiments`, no package entry of its own yet) or `registerTenantApply`
+  (`@erp/server/experiments`). `apply` compares `replaces` under the lock of the thing and throws
+  `ExperimentError('changed_since')` when it is another one; `undo` answers `changed_since` when `after` is no longer in use;
+  `finish` only closes what was kept for `a`. Model: `swapFns` in `packages/server-admin/test/experiments/apply-kinds.ts`.
+  Code that changes the thing by hand takes `lockSubject` too; `current` answers the applied `ref` and `content`.
+- Tests: `pnpm test packages/server/test/experiments packages/server-admin/test/experiments packages/experiment-rules`,
+  `node tools/kpi/experiment-rules.mjs --only KTB6 --gate`, `node tools/kpi/experiments.mjs --only KTB7 --gate`.
+- A condition never stands outside `packages/experiment-rules`: a rule that is missing is added there with its tests.

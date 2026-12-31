@@ -2123,6 +2123,9 @@ Nothing here is needed to start any app; without the two variables a hosted app 
 
 ## Part 43: tests with real visitors and companies
 
+43-1 (**owner** or his staff; no condition for anything; after TAB5 has registered the kinds `price`, `offer` and `plan`) **Write the hard limits of the kinds `price`, `offer` and `plan`** in the admin app (`experiments.limits.save`; the price floor follows C10). Until then the AI applies nothing there, and each test of a price or an offer asks a staff member to confirm its amounts.
+   - Confirm: `experiments.kinds.list` says `complete` for each of the three kinds.
+
 43-2 (**owner**, after item 5.3) **Let Stripe tell us about refunds and disputes, and read the past once.** Without this item the figures of what companies paid are still complete, a day later: a daily reading fetches what the webhook did not bring. Only what was paid more than 30 days before the first daily reading needs the command of point 2.
    1. In Stripe, Developers, Webhooks, open the endpoint of item 5.3, point 3, and add the events `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.funds_withdrawn` and `charge.dispute.funds_reinstated`. Do it in test mode and again in live mode.
    2. Then Claude Code runs once, in the environment of the staff process, `pnpm billing:revenue --from <the day of the first payment>` (`docs/RUNBOOK.md`, "Revenue from Stripe").

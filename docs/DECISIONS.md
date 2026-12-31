@@ -19431,3 +19431,40 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TUI19, merge of main ce3475a2dd: the staff workspace app keeps the camera closed as it does the microphone (the client may use it since Q48.1004); its header test says so.
 - Keeper, order 1187 (tenant isolation): `assertSafeDbRole` checks every database side by side and tells an unsafe role also when another database cannot be reached, whichever comes first; before, the first error ended the check, so the health route said only that a database was away. The error is told when no role is unsafe. One that hangs hides nothing either: once one database had an unsafe role or could not be reached, the others have two seconds left, so the readiness route (5 s) says `role-unsafe`. The same for the sealed credentials of a regional deployment when a named database is away (`packages/db/src/role-safety.ts`).
 - TSHO18 (repair): the growth checks of `packages/market/test/hostile.test.ts` and `speed.test.ts` count the work (`tools/test/work.ts`) and besides read the CPU time in turns, because the counter takes `normalize` for linear: of the large input, and of as many small ones, each made by itself, as it is larger (one small input called again and again is known to V8 by heart, which made "members of no name" 15 times in place of 9); the 5 ms and 200 ms are asked of the clock first and, when it says no, of the CPU time (`packages/market/test/measure.ts`). Limits, values and sizes are as before; a block holds 250 values in place of 1,000, and the count of `speed.test.ts` runs on a fourth of the length and a fortieth of the pairs. `parse.ts` no longer looks a symbol up among the names of the documents; all 80,000 answers are the same.
+
+## Final build, track TAB3
+
+- TAB3S16: `ApplyFns.apply` is told in `replaces` the version `a` the engine found in use (null without a test), and the kind compares it under the lock of its own thing, because a change by hand without `lockSubject` is else overwritten (TAB3S14a, judged).
+- TAB3S16: the argument `p_never` of `experiment_touch` comes from the caller, because the limits stand in code; a caller that lies brings back the version in use, which is always allowed.
+- TAB3S16: no caller hands over a verdict: an apply and the watch read it from the server's stored figures.
+- TAB3S16: a stop of a test whose winner is watched takes the winner back first, in the same transaction.
+- TAB3S16: a stop with the outcome `applied` keeps the winner and calls the kind's `finish`; every other outcome undoes first.
+- TAB3S16: an apply or undo beside an open test of the subject that is not the test of the apply is `in_test`, because version `a` of that test would no longer be what is in use.
+- TAB3S16: the start compares version `a` with what is in use (`current` of the kind, ref and content) and answers `changed_since` otherwise.
+- TAB3S16: `rev` of a mode or list starts at 0: a row only a lock made reads like no row.
+- TAB3S16: `return_wanted` is added by the migrations of the touch (4323 on the platform, 4324 in a tenant), not by 4320 and 4322, because the touch is what writes it.
+- TAB3S16: `packages/experiment-rules` got `valueFaults`, `withEngineValues`, `engineLimitsHold`, `touchEffect`, `recheckEffect`, `heldTo`, `modeInForce`, `applyRefusal`, `leftToStaff`, `mayFinish`, `refusalsToJudge` and `ENGINE_LIMITS`, so that no condition of a rule stands outside it.
+- TAB3S16: one lock order for every transaction: `lockSubject`, the test's row, the starts of the AI in a tenant, the rows of the list, the apply's row and what the kind locks, then touch, events and audit.
+- TAB3S16: a save of the list is checked against every version in use now or coming back with a return, so also against the old version of a watched test.
+- TAB3S16: a start sets `watched_until` itself, because the versions were checked this moment.
+- TAB3S16: the confirmation of a watch changes no `rev`, so staff who look at a test are not refused for it.
+- TAB3S16: a platform transaction asks a kind over its own connection (`platformApiIn(tx)`), never a second one: the pool has 4 and a waiting chain would hang without a deadlock.
+- TAB3S16: a start takes the subject's lock before the test's row, so that nothing of the subject is put into use or taken back while the gate looks.
+- TAB3S16: `by` of a tenant's functions is read from the actor (a staff id is staff; a system actor may say `ai` or `watch`, else it is a kind), and the closing of a tenant acts as `watch`.
+- TAB3S16: `platform.experiment_applies` got two checks (without a test only staff apply; a test applies only `b` to `d`) and two indexes (refused undos, the list by time); the tenant's table got the two checks in 4328.
+- TAB3S16: a visitor and the person noted at the very same moment may both count; no limit is passed and each unit keeps its version.
+- TAB3S16: the tick steps take a seam `kinds`, so that a test file moves only the platform tests of its own kinds in the shared database.
+- TAB3S16: `no_guard` now means a kind with an act (`use` among them) that no limit names.
+- TAB3S16: a kind says `subjects`, `currencies` and `amounts` itself; a save checks what is in use of `subjects`, a list per currency needs `currencies`, a confirmation needs `amounts`.
+- TAB3S16: a kind of the tenants never confirms amounts (`confirmsMissing` is for the platform only).
+- TAB3S16: the engine's two limits (the challengers' share of a stage, the open tests) count shares in parts of 10,000.
+- TAB3S16: a winner that cannot be taken back, because something else is in use, ends the test as `stopped`, `undo_blocked`.
+- TAB3S16: the mode and limits of a tenant's apply are read from the platform, another database, once the locks are held; a mode changed after that moment did not hold when the AI decided.
+- TAB3S16: the events `off` and `on` of the watch give `offMs`, the time without testing, which the days of a watch do not count.
+- TAB3S16: acts are not counted: the units of a version stand for them when the watch judges refusals.
+- TAB3S16: a tenant's silent watch has no alert: rules read platform tables only and the old version is given after 3 hours (TAB3-F3).
+- TAB3S16: `watchTenantTest` is exported for one look at one tenant's test (a kind, the tick); it confirms nothing.
+- TAB3S16: `defineTestKind` refuses a key `automation:...` of another family, because the mode of the family the key names would never be asked.
+- TAB3S16: new shares cannot take a watched winner to 0; a stop, an undo or a return brings back the version before.
+- TAB3S16: the steps of this track ran in another order than the outline: S02 and S03 are cut apart (the tables and the missing rules before the stories), the check before an act came after the report of a touch, S09c and S09d were added, and acceptance comes before the documents.
+- TAB3S16: KTB 7 to KTB 9 are not in the acceptance list, like KTB 1 to 4: its time is full (16,200 of 16,200 s).
