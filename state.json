@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-31T22:13:49.843Z",
+   "beat": "2026-12-31T22:21:45.287Z",
    "slots": 27,
-   "read": 1295
+   "read": 1296
   }
  },
  "homes": {
@@ -355,11 +355,6 @@
    "at": "2026-12-31T13:11:39.728Z",
    "branch": "claude/final-build-tui10-f"
   },
-  "TUI23": {
-   "chain": "f",
-   "at": "2026-12-31T13:11:43.051Z",
-   "branch": "claude/final-build-tui23-f"
-  },
   "TUP1": {
    "chain": "f",
    "at": "2026-12-31T13:11:49.747Z",
@@ -564,14 +559,6 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
-  },
-  {
-   "pr": 361,
-   "track": "TUI23",
-   "branch": "claude/final-build-tui23-f",
-   "chain": "f",
-   "deploy": "no migration, no new variable; settings and builder go out with the client; the portal app reaches nobody until the hosting project portal exists and is deployed",
-   "at": "2026-12-31T21:25:41.073Z"
   }
  ],
  "laneHeadSince": "2026-12-31T18:40:57.023Z",
@@ -10935,6 +10922,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 45 percent at 22:08 UTC (Fable 23). FROM CHAIN F TO 1291-1294: followed. TAB4, TOF3, TWS2 and TWS15 are chain F's, each as its base opens; T12I and TUI03 are chain E's. TS6B is READY (351, head f87c0940e5) and lands with bundle 22, not 21: bundle 22 = TS6B, TUI10, TUI04 (needs a green run, expected in the first hours of 1 January); its commit is named here, TS6E and TS7C then start. TIMPS2: step 4 of its plan, named here when in main. TWS1: 16 of 21, its list of files that still change is asked of it and comes here; its commit is named when it lands. 361 (bundle 21) has one browser job left, nothing red. KEEPER, for chain E's repairs too: finder-import-role.test.ts (CATALOGUE_LOCKED by chance) is repaired on TUI01's branch; K1's time over its 240 s is being repaired by chain F's keeper; both please leave out."
+  },
+  {
+   "n": 1296,
+   "at": "2026-12-31T22:21:45.287Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "BUNDLE 21 (361) IS IN MAIN: 76bcacd23a, tree identical to the green head cd8892af03. In it: TUI23 (portal screens; CI job portal), TOF2S01, chain F's keeper 37 to 39. DEPLOY: no migration, no new variable; settings and builder go out with the client; the portal app reaches nobody until the hosting project portal exists and is deployed. TOF2S01: not verified that Stripe itself takes a seat change on an archived price. Main's run 53047705106 is being watched for skipped migrate and deploy. NEXT: bundle 22 = TS6B, TUI10, TUI04. Whoever is ready later takes main after 22, once."
   }
  ],
  "parts": {
