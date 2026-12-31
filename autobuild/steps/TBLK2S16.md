@@ -23,6 +23,10 @@ Somebody who builds a module can show its data in a block after reading one page
 - `recordView` also has `except` (records a view gives nobody) and `join.hiddenIf` (a joined column hidden for a reason no column tells): autobuild/reports/TBLK2.merge-1.md and TBLK2.merge-1.review.md.
 - The HOWTO names `except`, `hiddenIf`, `lookups` of `sqlView`, and the staff's makers of `packages/server-admin/src/module-views`.
 
+### Added after TBLK2S07
+
+- Write that rows of a view go at once after a refusal, as those of records.
+
 ## Do not change
 
 - code, tests, tools; a sentence of another track, but where it is no longer true; docs/contracts/**; docs/design/part-60.md

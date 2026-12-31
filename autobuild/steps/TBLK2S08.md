@@ -20,6 +20,12 @@ A block is written once for records and for a module's data: one hook, one shape
 
 - TBLK1 and `main` 2efc83bb8f are merged in since TBLK2S06 (e68674a5cb). TBLK1's run files lie in `autobuild/archive/TBLK1/`; main's text of a file it changed counts, not the line numbers here.
 
+### Added after TBLK2S07
+
+- A hook that asks nothing (`enabled: false`) uses `MODULE_NOT_ASKED_KEY`, never the key of the view it names: TanStack Query keeps one set of options per key. The same holds for the branch of `useRows` that is not in use, and for reading ahead.
+- After a refusal the rows go at once (`followRefusals`, as for records); after lost and wrong answers and `QUOTA_EXCEEDED` they stay.
+- `packages/runtime/test/modules/stand-in.ts` has `viewServer`, `viewEntry`, `viewRow`, `refusal`. Measure `Shell:` against 342.58 kB of the merged main; the track is at 343.7, so at most 344.58.
+
 ## Do not change
 
 - what a block of today reads or declares; any case of define.test.ts that is there; docs/contracts/**; every other file of packages/*/test/contract/; TBLK1* files, tblk1.sh, tblk2.sh
