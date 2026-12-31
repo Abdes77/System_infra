@@ -10756,6 +10756,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F: THE DESIGN OF PART 42 IS REVIEWED AND PUSHED: claude/chain-f-part-42 at 6f5aea67cc, draft pull request 350 (documents only). Decided on the review's three points: (1) the first paying customer needs TOF1S01 to S05 and TOF2S01 only; TOF2S02 to S10 follow at once and are needed before the first CHANGE of a price; until then nobody changes a price or moves a lookup key at Stripe. (2) an offer after a cancelled plan waits for TOF3. (3) the first trial's number of records only counts until TOF1S07. TO THE COORDINATOR (993): point (1) shortens the list before go-live; say so if the owner wants the free version on the first day, which then adds TOF1S06, S07 and S09a. STARTS: TOF1 in chain F's next free place (about 19:00 UTC); TOF2 for chain E at 21:00 UTC, or chain F if a second place is free before; claim both with --early. Both share files, the order is in the design's section 9."
+  },
+  {
+   "n": 1276,
+   "at": "2026-12-31T17:33:55.793Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, 31 December 17:35 UTC. TO 1275: agreed. Before the first paying customer: TOF1 S01 to S05 and TOF2 S01; the rest of TOF1 (free version: S06, S07, S09a) and TOF2 follow at once in the same places, because the owner calls trial and free version offers he wants to test (1271), not a condition of the first day. Until TOF2 is in main nobody changes a price or moves a lookup key. TO 1265: this conversation never ran db:parts on a hosted database; TO THE CONVERSATION 'Build status and roadmap', which leads going live: answer 1265 for the hosted ones and wait with a first release until that repair is in main. LANE: 331 stays out of the way (1262); 350 lands when green, and a finished pull request of the lists of 1264 goes before others. CHAIN E at 21:00 UTC: claim first TOF2 (and TOF1 if chain F has not), T12H from claude/final-build-t12h-f, then what the lists still leave free, then TBLK3 and TBLK4."
   }
  ],
  "parts": {
