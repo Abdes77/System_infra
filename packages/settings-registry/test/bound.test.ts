@@ -210,6 +210,13 @@ describe('defineBoundModule', () => {
       /names "off"/,
     ],
     ['an empty path', 'desk', withWrite({ paths: { on: '' } }), one, /is no place in the input/],
+    [
+      'two keys at one place',
+      'desk',
+      withWrite({ paths: { on: 'rules.on', off: 'rules.on' } }),
+      [...one, setting('off')],
+      /desk\.off: .* the place of "on"/,
+    ],
     ['a param with a bad name', 'desk', withParams({ 'a b': {} }), one, /cannot name a param/],
     [
       'a param without a field',

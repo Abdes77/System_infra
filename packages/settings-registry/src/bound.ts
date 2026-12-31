@@ -112,11 +112,17 @@ function checkPaths(
   for (const key of keys) {
     if (!Object.hasOwn(paths, key)) refuse(`${module}.${key}: write.paths does not name it.`);
   }
+  const taken = new Map<string, string>();
   for (const [key, place] of Object.entries(paths)) {
     if (!keys.has(key)) refuse(`${module}: write.paths names "${key}", which is no setting.`);
     if (typeof place !== 'string' || !PLACE_PATTERN.test(place)) {
       refuse(`${module}.${key}: "${String(place)}" is no place in the input.`);
     }
+    const other = taken.get(place);
+    if (other !== undefined) {
+      refuse(`${module}.${key}: write.paths gives it "${place}", the place of "${other}".`);
+    }
+    taken.set(place, key);
   }
 }
 

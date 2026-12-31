@@ -51,3 +51,8 @@ You never run the whole verify and never wait for one. If you are called because
 ## Out of scope
 
 - The builder (S08, S10); the action `runOperation` in the same rule (TBLK3).
+
+## Agreed with the chain session on 31 December 2026
+
+- This step writes the rule for `blocks.general` in `config-edit-rules.ts`. TBLK3 adds beside it one call of its own finder, for the action `runOperation` only, with its own test. Keep our call a separate line, so that both stand side by side at the join; do not write TBLK3's part.
+- The report lists every way a draft or a published configuration is written (editor, import, template, rollback, the assistant's proposals, API) and says for each whether the rule is asked, with the test, or why not. Rollback passes, as said above.
