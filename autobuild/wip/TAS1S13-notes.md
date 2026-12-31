@@ -8,3 +8,10 @@ Collected by the track's session; they belong to the brief `autobuild/steps/TAS1
 4. TAS1S08: a turn killed right after its transaction that nobody continues leaves a `running` row that can be confirmed and not dismissed.
 5. TAS1S07: a name without quotation marks is saved unasked beside a name that has two words more ("Sol" beside "Sol Syd AB"); one word more is asked (rule 9 of the frozen injection cases). Say whether that is right to ship.
 6. Review of TAS1S05: the test that no read row asks an outside system does not catch a DNS query.
+
+From chain F, 31 December 2026:
+
+7. Work begun on this step and never reviewed: `autobuild/handoff/TAS1/TAS1S13-wip-not-reviewed.patch` (F-TAS1-01 to -04, each with a test). Apply it first (`git apply --exclude=docs/DECISIONS.md`, and add its DECISIONS lines by hand), then judge it as if somebody else had written it. Which questions its author answered is not known: answer all thirteen.
+8. `autobuild/wip/TAS1-points.md` was checked against the code by a second reader (47 met, 7 partly: S13, S21, P14, S25, P3, P6, P11). Take the table over; look yourself at the seven, and give each its line in DECISIONS or its repair.
+9. Tests that prove less than their title: turn-autosave:594 and :638, turn-proposals:497 and :733 (calls one after another, not in one step), turn-tools:704, grounds:507 (the patch adds the DNS watch), turn-resume:787, turn-yes:409, turn-stop:673; S23 has no test of a save followed by a refusal of the model. Repair those that guard a save, a permit or the stop; say of the others why they may stay.
+10. The merge of main ac70546ee (reviewed: `autobuild/reports/TAS1mergeF1.review.md`) belongs to what is read: `ai/shown.ts`, `adapters/model.ts`, the chat's card in `packages/blocks`.
