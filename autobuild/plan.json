@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TS10B",
-  "branch": "claude/final-build-ts10b-e-a",
+  "branch": "claude/final-build-ts10b-f",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "[skip ci]\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmjwb5yH8whsiYYDi6r",
+  "commit_trailer": "[skip ci]\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYkwkw53gF2W8oRymQQ",
   "requirements": {
     "Q33.40": "The trigger of migration 3302 notes changed records in copying and ready and refuses app-role writes in switching, reverting and moved (a delete in moved only with the cleaning setting of that type), with and without the prologue setting",
     "Q33.41": "tx.storage.types and currentTypePlacement(typeId), read after the shared lock with the setting erp.type_moves, a cache keyed by tenant, type and rev, and no extra round trip without a placement",

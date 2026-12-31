@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T00:09:29Z",
-  "runner": "016VpDmjwb5yH8whsiYYDi6r",
-  "lean": true,
+  "runner": "016RdqYkwkw53gF2W8oRymQQ",
+  "lean": false,
   "current": {
     "id": "TS10BS24",
     "phase": "review",
     "attempt": 1,
     "base": "1f1e5d7710911dce6075e7650eb4a4953b5f796c",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-30T17:35:55Z",
     "idle": 0,
     "review_try": 1,
@@ -380,8 +380,8 @@
     "TS10BS35",
     "TS10BS36"
   ],
-  "watchdog": "trig_01EPMYqr8wErAmThHeipVgPJ",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T00:09:32Z",
-  "taken_over_at": "2026-12-29T16:07:44Z",
+  "taken_over_at": "2026-12-31T13:18:38Z",
   "reason": "board order 1206: chain A stops until 5 January 2027, 16:00 UTC; the track is released; read autobuild/handoff/TS10B/HANDOVER.md"
 }
