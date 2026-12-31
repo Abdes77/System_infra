@@ -5,12 +5,15 @@
 // matrix.test.ts.
 import { Socket } from 'node:net';
 import type { PersonalLayout } from '@erp/config';
+import { applyDraftOps, publish } from '@erp/config/server';
 import { AUDIT_LOG_SOURCE, getTenantDb, OUTBOX_SOURCE, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NAVIGATION } from '../../src/personal/layouts.ts';
 import { PERSONAL_OFF_FOR } from '../../src/personal/settings.ts';
+import { ROLE_IDS } from '../procedures/support.ts';
 import { asMigrator } from '../settings-module/rows.ts';
 import { removeSupportStaff } from '../support/staff-member.ts';
 import {
@@ -62,6 +65,9 @@ let member: Person;
 let third: Person;
 /** A layout of each of two pages of the member's app, and one of the menu. */
 let arrangement: Readonly<Record<string, PersonalLayout>>;
+/** Roles with one grant each: the template's admin has both, so it cannot tell which one is asked. */
+const ONE_GRANT = { manageMembers: newId(), customize: newId() };
+const actor = { userId: null, staffId: null, requestId: 'personal-admin-reset' };
 
 beforeAll(async () => {
   Socket.prototype.write = function write(this: Socket, ...args: unknown[]) {
@@ -70,6 +76,17 @@ beforeAll(async () => {
   } as typeof realWrite;
   w = await createPersonalWorld(['audit.log']);
   ({ db } = w.a);
+  const draft = await applyDraftOps(db, actor, {
+    expectedRev: 0,
+    ops: Object.entries(ONE_GRANT).map(([grant, id]) => ({
+      op: 'add' as const,
+      object: {
+        ...{ id, kind: 'role' as const, key: `x_${grant.toLowerCase()}` },
+        body: { name: { en: grant }, grants: { [grant]: true }, rules: {} },
+      },
+    })),
+  });
+  await publish(db, actor, { baseVersion: 1, expectedRev: draft.rev });
   admin = w.owner;
   const person = ({ userId, session }: (typeof w.a.members)['sales']): Person => ({
     ...{ ...admin, userId, cookie: session.cookie },
@@ -280,6 +297,19 @@ describe('personal.admin.reset', () => {
     // The control: with it they are reset.
     expect(await reset(admin, third.userId)).toEqual(OK);
     expect(await rows(third.userId)).toEqual({});
+
+    // It is `manageMembers` that is asked for: another grant does not do, and that one is enough.
+    const hold = (...roles: string[]) => setUserRoles(db, actor, third.userId, roles);
+    try {
+      await hold(ROLE_IDS.viewer, ONE_GRANT.customize);
+      const refused = await writesNothing(() => reset(third, member.userId));
+      expect(refused).toMatchObject({ status: 403, data: { code: 'FORBIDDEN' } });
+      await hold(ROLE_IDS.viewer, ONE_GRANT.manageMembers);
+      expect(await reset(third, member.userId)).toEqual(OK);
+      expect(await rows(member.userId)).toEqual({});
+    } finally {
+      await hold(ROLE_IDS.viewer);
+    }
   });
 
   it('admin reset 6: the member’s own fields and pages stay, and so do their marks', async () => {

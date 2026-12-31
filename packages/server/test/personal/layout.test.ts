@@ -609,6 +609,9 @@ describe('whose it is, and who is told', () => {
     for (const [path, row] of Object.entries(layoutMatrix)) {
       // Its right answer to a colleague is the owner's: the state tells, not the answer.
       if (row.sameAnswer !== undefined && row.differs !== undefined) {
+        // So it may be nobody but a colleague who may change the owner's things.
+        expect(Object.keys(row.differs), path).toEqual(['colleague']);
+        expect(row.differs.colleague?.changesOwner, path).toBe(true);
         same.push(path);
         continue;
       }
