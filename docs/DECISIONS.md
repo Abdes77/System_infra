@@ -17220,6 +17220,9 @@ The corrections of the payment events after their required review (R14c), decide
 - TIMPCS07: the rows of the walk hold a stage and a pipeline by its id, and the names and outcomes come from the source info alone, as from a platform; the label two stages share is an open one, and each pipeline has a won and a lost stage of its own.
 - TIMPCS07 review: `setup.ops` answers `not_ready` with `id_taken` for a new record type that was published and taken back (a rollback, or removed in the builder) before the set-up was settled, and `propose` gives such an item new ids. Before, `ops` was `ready` and `builder.publish` refused the id each time (`exceeds_own_rights`, D15), with no way out but a new project, for fresh ids were given after a settled round alone.
 - TIMPCS07 review: the client of the walk proposes once more at `not_ready`, as the contract says, and stops only when that does not help.
+- TIMPCS07a: the client of the walk sends a call on the way back once more when no answer came, as on the way there: a second `builder.rollback` publishes the same content once more, a second `revert` is `nothing_settled`. After that, and after a refusal, it goes by the view alone, at most four times.
+- TIMPCS07a: the client asks a person what becomes of the items only when `may` of the view says that something proposed may not be made; without an answer it ends at `not_allowed`, as before.
+- TIMPCS07a: "without the feature or the grants" is tried as two workspaces, one without the builder and one where the person has the role `sales`; the numbers in `needs` are counted by hand from the plan, not taken from the items.
 
 ## Final build, track T15D
 

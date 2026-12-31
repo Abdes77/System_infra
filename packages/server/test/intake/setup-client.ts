@@ -1,7 +1,8 @@
 // The client of an import's set-up, as a screen or another program would be it (autobuild/SPEC.md
 // Q40.525, Q40.526): it is given the id of a project, asks the server where the set-up stands, and goes
-// on from there. It holds nothing between two lives, so a client that was cut off is one that is called
-// again. All it knows of the server is what `Send` answers; what only a person can say, it asks of `Asks`.
+// on from there, to its end (`setUp`) or back to where it began (`takeBack`). It holds nothing between two
+// lives, so a client that was cut off is one that is called again. All it knows of the server is what
+// `Send` answers; what only a person can say, it asks of `Asks`.
 //
 // Below the client: the wire it is tried on, which can be cut, and what every such test starts from: a
 // workspace on the CRM template and the tables, words and plan of an old system.
@@ -37,10 +38,14 @@ export interface Look {
   appName?: string;
   logoFileId?: string;
 }
+/** What a person sets for one item. */
+export type Choice = Pick<SetupItem, 'key' | 'choice' | 'mapTo'>;
 /** What the person at the screen says, asked only when the server does not have it yet. */
 export interface Asks {
   plan: () => IntakePlan;
   look?: () => Look;
+  /** What becomes of the items, when there is one of which the person may not have the thing made. */
+  choices?: (items: readonly SetupItem[]) => Choice[];
 }
 
 /** What `intake.setup.get`, `.propose` and `.save` answer, as far as it is read here. */
@@ -54,7 +59,13 @@ export interface View {
   problems: { key: string; code: string }[];
   more: number;
   passedOver: number;
-  undo: { possible: boolean; toVersion: number | null; next: string | null; reason?: string };
+  may: { create: boolean; roles: boolean; look: boolean };
+  undo: {
+    possible: boolean;
+    toVersion: number | null;
+    next: 'rollback' | 'revert' | null;
+    reason?: 'later_version' | 'records_stand' | 'records_kept';
+  };
 }
 export interface PlanView {
   plan: IntakePlan | null;
@@ -75,6 +86,8 @@ type Ops =
 export type End =
   | { state: 'settled'; plan: PlanView }
   | { state: 'draft_open' | 'not_allowed' | 'not_ready' };
+/** How the way back ended: nothing is left to take back, or why it cannot be. */
+export type BackEnd = { state: 'back' | NonNullable<View['undo']['reason']> };
 
 class Refused extends Error {
   constructor(
@@ -85,7 +98,7 @@ class Refused extends Error {
     super(`${path} was answered ${status}: ${JSON.stringify(data)}`);
   }
 }
-/** How often the client asks anew because somebody was faster. */
+/** How often the client asks anew because somebody was faster; on the way back, how often it asks at all. */
 const TURNS = 4;
 
 /** Calls on the project: sent once more when no answer came, as it was. */
@@ -130,6 +143,10 @@ async function goOn(ask: Ask, asks: Asks): Promise<End> {
       const save = { expectedRevision: view.revision, choices: [], look: asks.look() };
       view = await ask<View>('intake.setup.save', save);
     }
+    if (asks.choices && asksTooMuch(view)) {
+      const save = { expectedRevision: view.revision, choices: asks.choices(view.items) };
+      view = await ask<View>('intake.setup.save', save);
+    }
     let stopped = await publish(ask, view.revision);
     if (stopped?.state === 'not_ready') {
       // The workspace is another one than when this was proposed: once more on what there is now.
@@ -141,6 +158,14 @@ async function goOn(ask: Ask, asks: Asks): Promise<End> {
   }
   return { state: 'settled', plan: await ask<PlanView>('intake.plan.get') };
 }
+
+/** Whether an item is to make or add something this person may not have made. */
+const asksTooMuch = ({ items, may }: View): boolean =>
+  items.some(({ kind, choice, order }) => {
+    if (kind === 'look') return choice !== 'leave' && !may.look;
+    const adds = choice === 'create' || (choice === 'map' && order !== undefined);
+    return adds && !(kind === 'type' ? may.roles : may.create);
+  });
 
 /** Publishes what the set-up still lacks; answers only when it may not. */
 async function publish(ask: Ask, expectedRevision: string): Promise<End | undefined> {
@@ -159,6 +184,28 @@ async function publish(ask: Ask, expectedRevision: string): Promise<End | undefi
   }
   await ask('builder.publish', { baseVersion: ops.baseVersion, expectedRev });
   return undefined;
+}
+
+/**
+ * Takes the last settled round of a project back from wherever that stands. The view alone says what is
+ * next: after each call, whatever it answered, the client looks again.
+ */
+export async function takeBack(send: Send, projectId: string): Promise<BackEnd> {
+  const ask = asker(send, projectId);
+  let refused: unknown;
+  for (let turn = 1; turn <= TURNS; turn++) {
+    const view = await ask<View | null>('intake.setup.get');
+    if (view === null || view.undo.next === null) return { state: view?.undo.reason ?? 'back' };
+    const { next, toVersion } = view.undo;
+    try {
+      if (next === 'rollback') await ask('builder.rollback', { toVersion });
+      else await ask('intake.setup.revert', { expectedRevision: view.revision });
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error;
+      refused = error;
+    }
+  }
+  throw refused ?? new Error('the way back does not end');
 }
 
 // ---------- the wire ----------
@@ -205,14 +252,23 @@ export function wireOf(
 
 const app = { app: testApp() } as SetupWorld;
 export type Here = Place<'owner' | 'colleague'>;
-/** A workspace on the CRM template with two administrators, whose role holds `customize`. */
-export const crmPlace = async (): Promise<Here> =>
+/**
+ * A workspace on the CRM template with two administrators, whose role holds `customize`. `owner`: another
+ * role for the first of them; `builder`: whether the workspace has the builder.
+ */
+export const crmPlace = async ({
+  owner = ROLE_IDS.admin,
+  builder = true,
+}: {
+  owner?: string;
+  builder?: boolean;
+} = {}): Promise<Here> =>
   makePlace(app, {
     pins: [{ templateId: CRM.id, version: await crmVersion() }],
     doc: { schemaVersion: 1, objects: [] },
-    people: { owner: ROLE_IDS.admin, colleague: ROLE_IDS.admin },
+    people: { owner, colleague: ROLE_IDS.admin },
     // `intake.core` too: the plan holds it only once the world of the isolation suite was made.
-    features: { 'intake.core': true, builder: true, 'builder.theme': true },
+    features: { 'intake.core': true, builder, 'builder.theme': builder },
   });
 
 // ---------- the old system ----------
