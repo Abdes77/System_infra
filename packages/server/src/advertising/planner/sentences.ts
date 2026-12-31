@@ -3,6 +3,7 @@
 // sentences. Pure. Whatever is found is given by its place in the text, so that what is kept of a
 // fact is always a piece of it, character for character. Every expression here is linear.
 import { comparable } from '@erp/knowledge';
+import { hashed, numberBy, numberOf, VOCABULARY, wordNumbered } from './vocabulary.ts';
 import phrases from './words/phrases.json' with { type: 'json' };
 
 /** `words` are compared through `comparable`; `signs` hold `%`, `#`, `$` or `/` and stand as they are. */
@@ -11,54 +12,150 @@ export interface WordList {
   signs: readonly string[];
 }
 const [CAPITAL_FIRST, SMALL_ONLY, TWO_CAPITALS] = [1, 2, 4];
-/** A number from 0 to 1023 for a word: most words begin no entry of a list, which it shows at once. */
-const hashOf = (text: string) =>
-  (text.charCodeAt(0) * 37 + text.charCodeAt(text.length - 1) * 7 + text.length * 151) & 1023;
 
-/** A text holds thousands of them, so what is asked of each is kept in one number. */
+/** One word of a text, for whoever asks more of it than `Text` answers by its place. */
 export class Word {
   /** As `comparable` leaves it. */
   readonly text: string;
   readonly from: number;
   readonly to: number;
-  /** Eight times its hash, and the three below. */
-  readonly bits: number;
+  readonly #bits: number;
   constructor(text: string, from: number, to: number, bits: number) {
     this.text = text;
     this.from = from;
     this.to = to;
-    this.bits = bits;
+    this.#bits = bits;
   }
 
   /** Starts with a capital in the text. */
   get capital(): boolean {
-    return (this.bits & CAPITAL_FIRST) !== 0;
+    return (this.#bits & CAPITAL_FIRST) !== 0;
   }
 
   /** Written in small letters, and in no address or path. */
   get small(): boolean {
-    return (this.bits & SMALL_ONLY) !== 0;
+    return (this.#bits & SMALL_ONLY) !== 0;
   }
 
   /** Two capitals: "FL". */
   get code(): boolean {
-    return (this.bits & TWO_CAPITALS) !== 0;
-  }
-
-  get hash(): number {
-    return this.bits >> 3;
-  }
-
-  /** The same word in a piece of the text that begins at `start`. */
-  within(start: number): Word {
-    return new Word(this.text, this.from - start, this.to - start, this.bits);
+    return (this.#bits & TWO_CAPITALS) !== 0;
   }
 }
-export interface Text {
+
+/**
+ * What was read of a text. It holds thousands of words, so three numbers are kept of each, one
+ * after the other: where it begins, where it ends, and eight times its number in our vocabulary
+ * with the three signs above. A word in none of our lists is cut out only when somebody asks.
+ */
+interface Reading {
   raw: string;
-  words: Word[];
+  numbers: number[];
+  /** The words that are not folded letter by letter ("™" is "tm"), by their place. */
+  odd: ReadonlyMap<number, string>;
+}
+const EACH = 3;
+const NONE_ODD: ReadonlyMap<number, string> = new Map();
+
+/** A text and its words, or a piece of one: a sentence shares the reading of its text. */
+export class Text {
+  readonly raw: string;
   /** Which signs `raw` holds (`MARK`). */
-  marks: number;
+  readonly marks: number;
+  /** How many words it has. */
+  readonly size: number;
+  readonly #reading: Reading;
+  /** Which word is its first, and where the text begins, in what was read. */
+  readonly #first: number;
+  readonly #start: number;
+  #words: readonly Word[] | null = null;
+  constructor(
+    raw: string,
+    marks: number,
+    reading: Reading,
+    { first, size, start }: { first: number; size: number; start: number },
+  ) {
+    this.raw = raw;
+    this.marks = marks;
+    this.size = size;
+    this.#reading = reading;
+    this.#first = first;
+    this.#start = start;
+  }
+
+  get words(): readonly Word[] {
+    if (this.#words) return this.#words;
+    const words: Word[] = [];
+    for (let at = 0; at < this.size; at += 1) {
+      words.push(new Word(this.wordAt(at), this.from(at), this.to(at), this.#bits(at)));
+    }
+    this.#words = words;
+    return words;
+  }
+
+  #bits(at: number): number {
+    return this.#reading.numbers[(this.#first + at) * EACH + 2] as number;
+  }
+
+  /** The number of a word in our vocabulary; 0: none of our lists holds it. */
+  number(at: number): number {
+    return this.#bits(at) >> 3;
+  }
+
+  isCapital(at: number): boolean {
+    return (this.#bits(at) & CAPITAL_FIRST) !== 0;
+  }
+
+  isSmall(at: number): boolean {
+    return (this.#bits(at) & SMALL_ONLY) !== 0;
+  }
+
+  from(at: number): number {
+    return (this.#reading.numbers[(this.#first + at) * EACH] as number) - this.#start;
+  }
+
+  to(at: number): number {
+    return (this.#reading.numbers[(this.#first + at) * EACH + 1] as number) - this.#start;
+  }
+
+  /** The word as `comparable` leaves it. */
+  wordAt(at: number): string {
+    const number = this.number(at);
+    if (number > 0) return wordNumbered(number);
+    const { raw, odd } = this.#reading;
+    return (
+      odd.get(this.#first + at) ?? fold(raw, this.from(at) + this.#start, this.to(at) + this.#start)
+    );
+  }
+
+  /** The same words where the text has something else between them, or less behind them. */
+  as(raw: string, marks: number = marksOf(raw, signsIn(raw))): Text {
+    const place = { first: this.#first, size: this.size, start: this.#start };
+    return new Text(raw, marks, this.#reading, place);
+  }
+
+  /**
+   * The words that are left where some were covered (`isCover`) in `raw`, which is as long as the
+   * text. No character of it may be strange, for one beside a cover may then be read in another way.
+   */
+  uncovered(raw: string): Text {
+    const all = this.#reading.numbers;
+    const numbers: number[] = [];
+    for (let at = 0; at < this.size; at += 1) {
+      if (isCover(raw.charCodeAt(this.from(at)))) continue;
+      const i = (this.#first + at) * EACH;
+      numbers.push(all[i] as number, all[i + 1] as number, all[i + 2] as number);
+    }
+    const reading = { raw: this.#reading.raw, numbers, odd: NONE_ODD };
+    const place = { first: 0, size: numbers.length / EACH, start: this.#start };
+    return new Text(raw, marksOf(raw, signsIn(raw)), reading, place);
+  }
+
+  /** The words `first`..`end` as those of the piece `raw`, which begins at `start`. */
+  piece(raw: string, marks: number, first: number, end: number, start: number): Text {
+    const place = { first: this.#first + first, size: end - first, start: this.#start + start };
+    return new Text(raw, marks, this.#reading, place);
+  }
 }
 /** An entry in a text: the piece `from`..`to`, which is the words `first`..`end` (without `end`). */
 export interface Hit {
@@ -70,11 +167,11 @@ export interface Hit {
 
 export const setOf = (words: string): ReadonlySet<string> => new Set(words.split(' '));
 /** The words of an entry that was found, as `comparable` leaves them. */
-export const entryAs = ({ words }: Text, { first, end }: Hit): string =>
-  words
-    .slice(first, end)
-    .map(({ text }) => text)
-    .join(' ');
+export function entryAs(text: Text, { first, end }: Hit): string {
+  let entry = text.wordAt(first);
+  for (let at = first + 1; at < end; at += 1) entry += ` ${text.wordAt(at)}`;
+  return entry;
+}
 /** A year of our time: "Prices 2019", "Mayor 2026". */
 export const isYear = ({ text }: { text: string }) => /^(?:19|20)\d{2}$/.test(text);
 
@@ -95,8 +192,14 @@ const [A_LETTER, A_NUMBER, A_MARK] = [1, 2, 4];
 // What `comparable` makes of a character that it reads alike in every place: a letter or digit
 // ("é" is "e"), or nothing (a sign). A word made of these needs no call of its own.
 const [ASK, BLANK, SIGN, LETTER, CAPITAL_LETTER] = [0, 1, 2, 3, 4];
-const KINDS = new Uint8Array(ENTRIES);
-const FOLDED: string[] = Array.from({ length: ENTRIES }, () => '');
+const KIND = 7;
+/** Added for a sign that says something: it has a mark, may end a sentence or breaks a line. */
+const TELLS = 8;
+/** Added for a letter that may be another one in small letters without its accent: "é". */
+const FOLDS = 16;
+/** What the reader asks of each character: its kind, and the two above. */
+const ABOUT = new Uint8Array(ENTRIES);
+const FOLDED = new Uint16Array(ENTRIES);
 
 /** Signs a text may hold: where one is missing, nobody looks for what is made of it. */
 export const MARK = {
@@ -108,7 +211,7 @@ export const MARK = {
   at: 8,
   /** What not everybody sees. */
   unseen: 16,
-  /** A character that is not in these tables: it may be any of them. */
+  /** A character these tables do not know, or not in every place: it may be any of them. */
   strange: 32,
 } as const;
 const MARKS = new Uint8Array(ENTRIES);
@@ -153,8 +256,8 @@ function foldedOf(char: string): string | null {
   if (/[\s\p{C}]/u.test(char)) return null;
   const folded = comparable(char);
   const isWord = /[\p{L}\p{N}]/u.test(char);
-  // "½" is two words, "ŀ" ends one, "Σ" is another letter at the end of one.
-  if (isWord !== (folded !== '') || folded.includes(' ')) return null;
+  // "½" is two words, "ĳ" two letters, "ŀ" ends a word, "Σ" is another letter at the end of one.
+  if (isWord !== (folded !== '') || folded.length > 1) return null;
   const [inside, atEnd] = isWord ? [`a${folded}a`, `a${folded}`] : ['a a', 'a'];
   const isAlike = comparable(`a${char}a`) === inside && comparable(`a${char}`) === atEnd;
   // "ℤ" is a capital letter that has no small one.
@@ -162,9 +265,13 @@ function foldedOf(char: string): string | null {
   return isAlike && isUsualCase ? folded : null;
 }
 
+/** `LINE_BREAK` for the code of a character. */
+const isLineBreak = (code: number) =>
+  (code >= 10 && code <= 13) || code === 0x85 || code === 0x2028 || code === 0x2029;
+
 for (let code = 0; code < ENTRIES; code += 1) {
   const char = String.fromCharCode(code);
-  if (/\s/.test(char)) KINDS[code] = BLANK;
+  let kind: number = /\s/.test(char) ? BLANK : ASK;
   if (/\p{L}/u.test(char)) PARTS[code] = A_LETTER;
   else if (/\p{N}/u.test(char)) PARTS[code] = A_NUMBER;
   else if (/\p{M}/u.test(char)) PARTS[code] = A_MARK;
@@ -174,21 +281,28 @@ for (let code = 0; code < ENTRIES; code += 1) {
         SEEN.test(char) ? 0 : MARK.unseen,
       )
     : MARK.strange;
-  if (!isUsual(code)) continue;
-  CLASSES[code] = classOf(char);
-  const folded = foldedOf(char);
-  if (folded === null) continue;
-  KINDS[code] = folded === '' ? SIGN : /[\p{Lu}\p{Lt}]/u.test(char) ? CAPITAL_LETTER : LETTER;
-  FOLDED[code] = folded;
+  if (isUsual(code)) {
+    CLASSES[code] = classOf(char);
+    const folded = foldedOf(char);
+    if (folded !== null) {
+      kind = folded === '' ? SIGN : /[\p{Lu}\p{Lt}]/u.test(char) ? CAPITAL_LETTER : LETTER;
+      FOLDED[code] = folded.charCodeAt(0);
+    }
+  }
+  if (kind === ASK) MARKS[code] = (MARKS[code] as number) | MARK.strange;
+  const [marks, sign] = [MARKS[code] as number, CLASSES[code] as number];
+  const says = marks > 0 || sign === UNSURE || sign >= END || isLineBreak(code);
+  ABOUT[code] = kind | (says ? TELLS : 0) | (kind >= LETTER && code > 126 ? FOLDS : 0);
 }
 
 /** The private characters `persons.ts` covers something with: signs that say nothing. */
 const isCover = (code: number) => code >= 0xe000 && code <= 0xe002;
-function kindOf(code: number): number {
-  if (code < ENTRIES) return KINDS[code] as number;
-  if (isCover(code)) return SIGN;
-  return code === 0x3000 || code === 0xfeff ? BLANK : ASK;
+function aboutOf(code: number): number {
+  if (code < ENTRIES) return ABOUT[code] as number;
+  if (isCover(code)) return SIGN | TELLS;
+  return (code === 0x3000 || code === 0xfeff ? BLANK : ASK) | TELLS;
 }
+const kindOf = (code: number) => aboutOf(code) & KIND;
 const isBlankAt = (raw: string, at: number) => kindOf(raw.charCodeAt(at)) === BLANK;
 /** Where the piece that begins here ends: at the next blank. */
 function pieceEnd(raw: string, from: number): number {
@@ -197,18 +311,31 @@ function pieceEnd(raw: string, from: number): number {
   return end;
 }
 
-function marksOf(raw: string): number {
-  let marks = 0;
-  for (let at = 0; at < raw.length; at += 1) {
-    const code = raw.charCodeAt(at);
-    if (code < ENTRIES) marks |= MARKS[code] as number;
-    else if (!isCover(code)) marks |= MARK.strange;
-  }
-  return marks;
+/** Bound here, because it is called for every letter. */
+const nextHash = hashed;
+
+/** Where the signs stand that say something, so that nobody walks over the letters again. */
+type Signs = number[];
+function noteSigns(raw: string, from: number, to: number, signs: Signs): void {
+  for (let at = from; at < to; at += 1)
+    if ((aboutOf(raw.charCodeAt(at)) & TELLS) !== 0) signs.push(at);
 }
-export const textOf = (raw: string, words: Word[]): Text => ({ raw, words, marks: marksOf(raw) });
+function signsIn(raw: string): Signs {
+  const signs: Signs = [];
+  noteSigns(raw, 0, raw.length, signs);
+  return signs;
+}
+function marksAt(raw: string, at: number): number {
+  const code = raw.charCodeAt(at);
+  if (code < ENTRIES) return MARKS[code] as number;
+  return isCover(code) ? 0 : MARK.strange;
+}
+const marksOf = (raw: string, signs: Signs) =>
+  signs.reduce((marks, at) => marks | marksAt(raw, at), 0);
 /** May the text hold one of these signs? */
 export const mayHold = ({ marks }: Text, sign: number) => (marks & (sign | MARK.strange)) !== 0;
+export const holdsDigit = ({ marks, raw }: Text): boolean =>
+  (marks & MARK.digit) !== 0 || ((marks & MARK.strange) !== 0 && /\p{Nd}/u.test(raw));
 
 /** How many letters it holds. */
 export function lettersIn(text: string): number {
@@ -230,71 +357,40 @@ export function holdsNumber(text: string): boolean {
   return false;
 }
 
-function wordOf(
-  text: string,
+const signsOf = (capital: boolean, small: boolean, code: boolean) =>
+  (capital ? CAPITAL_FIRST : 0) | (small ? SMALL_ONLY : 0) | (code ? TWO_CAPITALS : 0);
+
+/** The word that stands here in letters `ABOUT` knows, as `comparable` leaves it. */
+function fold(raw: string, from: number, to: number): string {
+  let folded = '';
+  for (let at = from; at < to; at += 1) {
+    if ((aboutOf(raw.charCodeAt(at)) & FOLDS) === 0) continue;
+    for (let each = from; each < to; each += 1) {
+      folded += String.fromCharCode(FOLDED[raw.charCodeAt(each)] as number);
+    }
+    return folded;
+  }
+  return raw.slice(from, to).toLowerCase();
+}
+/** The number of that word in our vocabulary, or 0; `hash` is that of its letters. */
+function numberAt(raw: string, from: number, to: number, hash: number): number {
+  const number = numberBy(hash);
+  if (number === 0) return 0;
+  const word = wordNumbered(number);
+  if (word.length !== to - from) return 0;
+  for (let at = 0; at < word.length; at += 1) {
+    if (FOLDED[raw.charCodeAt(from + at)] !== word.charCodeAt(at)) return 0;
+  }
+  return number;
+}
+
+/** The words of a piece that holds a character `ABOUT` does not know, by `comparable` itself. */
+function slowly(
+  { raw, numbers }: Reading,
+  odd: Map<number, string>,
   from: number,
   to: number,
-  capital: boolean,
-  small: boolean,
-  code: boolean,
-): Word {
-  const said = (capital ? CAPITAL_FIRST : 0) | (small ? SMALL_ONLY : 0) | (code ? TWO_CAPITALS : 0);
-  return new Word(text, from, to, (hashOf(text) << 3) | said);
-}
-
-/**
- * The words of the piece that begins at `from`, one character after the other; the answer is where
- * it ends, at the next blank.
- */
-function readPiece(raw: string, from: number, words: Word[]): number {
-  const before = words.length;
-  let start = -1;
-  let folded: string | null = null;
-  let capitals = 0;
-  let isText = true;
-  for (let at = from; ; at += 1) {
-    const char = at < raw.length ? raw.charCodeAt(at) : 32;
-    const kind = kindOf(char);
-    if (kind >= LETTER) {
-      if (start < 0) {
-        start = at;
-        folded = null;
-        capitals = 0;
-      }
-      if (kind === CAPITAL_LETTER) capitals += 1;
-      if (folded !== null) folded += FOLDED[char];
-      else if (char > 126) folded = raw.slice(start, at).toLowerCase() + FOLDED[char];
-      continue;
-    }
-    if (kind === ASK) {
-      words.length = before;
-      const to = pieceEnd(raw, at);
-      slowly(raw, from, to, words);
-      return to;
-    }
-    // "@", "/", "_", and "." with a letter or digit on both sides: "maria@acme", "acme.example".
-    if (char === 64 || char === 47 || char === 95) isText = false;
-    if (start >= 0) {
-      if (char === 46 && at + 1 < raw.length && kindOf(raw.charCodeAt(at + 1)) >= LETTER)
-        isText = false;
-      const written = folded ?? raw.slice(start, at);
-      const capital = capitals > 0 && KINDS[raw.charCodeAt(start)] === CAPITAL_LETTER;
-      const text = folded === null && capitals > 0 ? written.toLowerCase() : written;
-      const isCode = capitals === 2 && at - start === 2;
-      words.push(wordOf(text, start, at, capital, capitals === 0, isCode));
-      start = -1;
-    }
-    if (kind !== BLANK) continue;
-    for (let i = isText ? words.length : before; i < words.length; i += 1) {
-      const { text, from: start, to, capital, code } = words[i] as Word;
-      words[i] = wordOf(text, start, to, capital, false, code);
-    }
-    return at;
-  }
-}
-
-/** The words of a piece that holds a character `KINDS` does not know, by `comparable` itself. */
-function slowly(raw: string, from: number, to: number, words: Word[]): void {
+): void {
   const chunk = raw.slice(from, to);
   const whole = comparable(chunk);
   if (whole === '') return;
@@ -303,7 +399,11 @@ function slowly(raw: string, from: number, to: number, words: Word[]): void {
     const [end, capital] = [start + piece.length, CAPITAL.test(piece)];
     const small = isText && !capital && piece === piece.toLowerCase();
     const code = /^[\p{Lu}\p{Lt}]{2}$/u.test(piece);
-    for (const text of texts) words.push(wordOf(text, start, end, capital, small, code));
+    for (const text of texts) {
+      const number = numberOf(text);
+      if (number === 0) odd.set(numbers.length / EACH, text);
+      numbers.push(start, end, (number << 3) | signsOf(capital, small, code));
+    }
   };
   const tokens = [...chunk.matchAll(TOKEN)];
   const texts = tokens.map((m) => comparable(m[0]).split(' '));
@@ -312,13 +412,69 @@ function slowly(raw: string, from: number, to: number, words: Word[]): void {
   else for (const [i, m] of tokens.entries()) push(m[0], from + m.index, texts[i] ?? []);
 }
 
-/** The words of a text: joined with blanks they are its `comparable`. */
-export function read(raw: string): Text {
-  const words: Word[] = [];
-  for (let at = 0; at < raw.length; at += 1) {
-    if (!isBlankAt(raw, at)) at = readPiece(raw, at, words);
+/**
+ * The words of a text, one character after the other: joined with blanks they are its `comparable`.
+ * Its signs go into `signs`.
+ */
+export function read(raw: string, signs: Signs = []): Text {
+  const numbers: number[] = [];
+  const odd = new Map<number, string>();
+  const reading: Reading = { raw, numbers, odd };
+  /** Where the piece begins that stands between two blanks, and its first word. */
+  let piece = 0;
+  let before = 0;
+  let isText = true;
+  /** Where the word begins, or -1; then its capitals and its hash. */
+  let start = -1;
+  let capitals = 0;
+  let hash = 0;
+  for (let at = 0; at <= raw.length; at += 1) {
+    const char = at < raw.length ? raw.charCodeAt(at) : 32;
+    const about = aboutOf(char);
+    const kind = about & KIND;
+    if ((about & TELLS) !== 0) signs.push(at);
+    if (kind >= LETTER) {
+      if (start < 0) {
+        start = at;
+        capitals = 0;
+        hash = 0;
+      }
+      if (kind === CAPITAL_LETTER) capitals += 1;
+      hash = nextHash(hash, FOLDED[char] as number);
+      continue;
+    }
+    if (kind === ASK) {
+      const to = pieceEnd(raw, at);
+      numbers.length = before;
+      slowly(reading, odd, piece, to);
+      noteSigns(raw, at + 1, to, signs);
+      start = -1;
+      isText = true;
+      at = to - 1;
+      continue;
+    }
+    // "@", "/", "_", and "." with a letter or digit on both sides: "maria@acme", "acme.example".
+    if (char === 64 || char === 47 || char === 95) isText = false;
+    if (start >= 0) {
+      if (char === 46 && at + 1 < raw.length && kindOf(raw.charCodeAt(at + 1)) >= LETTER)
+        isText = false;
+      const capital = capitals > 0 && kindOf(raw.charCodeAt(start)) === CAPITAL_LETTER;
+      const said = signsOf(capital, capitals === 0, capitals === 2 && at - start === 2);
+      numbers.push(start, at, (numberAt(raw, start, at, hash) << 3) | said);
+      start = -1;
+    }
+    if (kind !== BLANK) continue;
+    if (!isText) {
+      for (let i = before + 2; i < numbers.length; i += EACH) {
+        numbers[i] = (numbers[i] as number) & ~SMALL_ONLY;
+      }
+      isText = true;
+    }
+    piece = at + 1;
+    before = numbers.length;
   }
-  return textOf(raw, words);
+  const place = { first: 0, size: numbers.length / EACH, start: 0 };
+  return new Text(raw, marksOf(raw, signs), reading, place);
 }
 
 export const asText = (text: string | Text): Text => (typeof text === 'string' ? read(text) : text);
@@ -355,8 +511,15 @@ function goesOnAt(raw: string, at: number): boolean {
 
 const pairOf = (first: number, second: number) => (first * 31 + second) & 1023;
 
-/** Puts something else for each piece found; `by` gets it and the place behind it. */
-export type Replacer = (raw: string, by: (piece: string, end: number) => string) => string;
+/**
+ * Puts something else for each piece found; `by` gets it and the place behind it. Who has read the
+ * text gives its words, and only where one begins is looked.
+ */
+export type Replacer = (
+  raw: string,
+  by: (piece: string, end: number) => string,
+  read?: Text,
+) => string;
 
 /**
  * Replaces what `literal` finds, in capitals and small letters as given. It looks only where a
@@ -371,22 +534,21 @@ export function replacer(pieces: readonly string[]): Replacer {
       raw.replace(expression, (piece: string, at: number) => by(piece, at + piece.length));
   }
   const byFirst = new Map<number, { parts: string[]; opens: boolean; ends: boolean }[]>();
-  for (const piece of all) {
-    const code = piece.charCodeAt(0);
-    const same = byFirst.get(code) ?? [];
-    byFirst.set(code, same);
-    same.push({
-      parts: piece.split(/\s+/),
-      opens: /^[\p{L}\p{N}]/u.test(piece),
-      ends: /[\p{L}\p{M}\p{N}]$/u.test(piece),
-    });
-  }
   // By the first two characters: hardly a sentence holds both side by side. Where the second is a
   // blank or none, anything may follow.
   const begins = new Uint8Array(1024);
+  let isAtWords = true;
   for (const piece of all) {
-    if (/^.(?:\s|$)/s.test(piece)) begins.fill(1);
-    else begins[pairOf(piece.charCodeAt(0), piece.charCodeAt(1))] = 1;
+    const code = piece.charCodeAt(0);
+    const parts = piece.split(/\s+/);
+    const opens = goesOnAt(piece, 0);
+    if (!opens) isAtWords = false;
+    if (parts[0]?.length === 1) begins.fill(1);
+    else begins[pairOf(code, piece.charCodeAt(1))] = 1;
+    const one = { parts, opens, ends: /[\p{L}\p{M}\p{N}]$/u.test(piece) };
+    const same = byFirst.get(code);
+    if (same) same.push(one);
+    else byFirst.set(code, [one]);
   }
 
   const endOf = (raw: string, from: number, parts: readonly string[]): number => {
@@ -403,25 +565,25 @@ export function replacer(pieces: readonly string[]): Replacer {
     }
     return at;
   };
-  return (raw, by) => {
+  return (raw, by, read) => {
     let out = '';
     let done = 0;
-    let behind = raw.charCodeAt(0);
-    for (let at = 0; at < raw.length; at += 1) {
-      const code = behind;
-      behind = at + 1 < raw.length ? raw.charCodeAt(at + 1) : 0;
-      if (begins[pairOf(code, behind)] === 0) continue;
+    const lookAt = (at: number) => {
+      const code = raw.charCodeAt(at);
+      if (at < done || begins[pairOf(code, raw.charCodeAt(at + 1))] === 0) return;
       for (const { parts, opens, ends } of byFirst.get(code) ?? []) {
         if (opens && isBehindWord(raw, at)) continue;
         const end = endOf(raw, at, parts);
         if (end < 0 || (ends && goesOnAt(raw, end))) continue;
         out += raw.slice(done, at) + by(raw.slice(at, end), end);
         done = end;
-        at = end - 1;
-        behind = end < raw.length ? raw.charCodeAt(end) : 0;
-        break;
+        return;
       }
-    }
+    };
+    // A strange character may stand inside a word, and a piece right behind it.
+    if (read && isAtWords && !mayHold(read, 0)) {
+      for (let word = 0; word < read.size; word += 1) lookAt(read.from(word));
+    } else for (let at = 0; at < raw.length; at += 1) lookAt(at);
     return done === 0 ? raw : out + raw.slice(done);
   };
 }
@@ -444,45 +606,64 @@ export const NUMBER_CUES: ReadonlySet<string> = new Set(phrases.numberCues.words
 const NUMBER = /[\s.:#]{0,3}(\S{0,40})/y;
 
 /** "No. 5", "Nº 5", "No #5", "license no CFC-1428" number something: that "no" is no negation. */
-function numbers({ raw, words }: Text, at: number): boolean {
-  const word = words[at];
-  if (word?.text !== 'no') return false;
-  if (NUMBER_CUES.has(words[at - 1]?.text ?? '')) {
-    NUMBER.lastIndex = word.to;
+function numbers(text: Text, at: number): boolean {
+  if (text.wordAt(at) !== 'no') return false;
+  const { raw } = text;
+  const to = text.to(at);
+  if (at > 0 && NUMBER_CUES.has(text.wordAt(at - 1))) {
+    NUMBER.lastIndex = to;
     return /\p{N}/u.test(NUMBER.exec(raw)?.[1] ?? '');
   }
-  if (!/\p{N}/u.test(words[at + 1]?.text ?? '')) return false;
-  const written = raw.slice(word.from, word.to);
-  return (
-    written === 'Nº' ||
-    (/^N[oO]$/.test(written) && /^(\.|\s?#)/.test(raw.slice(word.to, word.to + 3)))
-  );
+  if (at + 1 === text.size || !/\p{N}/u.test(text.wordAt(at + 1))) return false;
+  const written = raw.slice(text.from(at), to);
+  return written === 'Nº' || (/^N[oO]$/.test(written) && /^(\.|\s?#)/.test(raw.slice(to, to + 3)));
 }
 
-const NONE: readonly Hit[] = [];
-/** The first of these entries that stands here. */
-function entryAt(
-  words: readonly Word[],
-  first: number,
-  entries: readonly (readonly string[])[],
-): readonly string[] | null {
-  for (const entry of entries) {
-    let at = 1;
-    while (at < entry.length && words[first + at]?.text === entry[at]) at += 1;
-    if (at === entry.length) return entry;
-  }
-  return null;
+/** An entry of a list: its words, and the number of each in our vocabulary. */
+interface Entry {
+  words: readonly string[];
+  numbers: readonly number[];
 }
-/** What a list says of a word, by its `comparable`. */
+const entryOf = (words: readonly string[]): Entry => ({ words, numbers: words.map(numberOf) });
+const mostWordsFirst = (a: Entry, b: Entry) => b.words.length - a.words.length;
+
+const NONE: readonly Hit[] = [];
+/** The first of these entries that stands here, whose first word is known to; how many words it has. */
+function lengthAt(text: Text, first: number, entries: readonly Entry[]): number {
+  for (const { words, numbers } of entries) {
+    if (first + words.length > text.size) continue;
+    let at = 1;
+    while (at < words.length && text.number(first + at) === numbers[at]) {
+      if (numbers[at] === 0 && text.wordAt(first + at) !== words[at]) break;
+      at += 1;
+    }
+    if (at === words.length) return at;
+  }
+  return 0;
+}
+/** What a list says of a word of a text, by its `comparable`. */
 export function wordMap<T>(entries: Iterable<readonly [string, T]>) {
-  const all = new Map(entries);
-  const known = new Uint8Array(1024);
-  for (const text of all.keys()) known[hashOf(text)] = 1;
-  return ({ hash, text }: Word): T | undefined => (known[hash] === 1 ? all.get(text) : undefined);
+  const byNumber = Array.from({ length: VOCABULARY }, (): T | undefined => undefined);
+  /** What stands in none of our files. */
+  const others = new Map<string, T>();
+  for (const [text, value] of entries) {
+    const number = numberOf(text);
+    if (number > 0) byNumber[number] = value;
+    else others.set(text, value);
+  }
+  return (text: Text, at: number): T | undefined => {
+    const number = text.number(at);
+    return number > 0 || others.size === 0 ? byNumber[number] : others.get(text.wordAt(at));
+  };
 }
 
 /** The entries of each list in a text, the longest at each place, in the order they stand. */
 export type Hits<K extends string> = Readonly<Record<K, readonly Hit[]>>;
+
+function addTo<K extends string>(hits: Record<K, Hit[]>, name: K, hit: Hit): void {
+  if (hits[name] === NONE) hits[name] = [hit];
+  else hits[name].push(hit);
+}
 
 /** Finds the entries of several lists in one pass over the words. */
 export function scanner<K extends string>(
@@ -490,7 +671,7 @@ export function scanner<K extends string>(
 ): (text: string | Text) => Hits<K> {
   const names = Object.keys(lists) as K[];
   /** By the first word of an entry: for each list that has one, those entries, the longest first. */
-  const entries = new Map<string, { name: K; same: string[][] }[]>();
+  const entries = new Map<string, { name: K; same: Entry[] }[]>();
   for (const name of names) {
     for (const entry of lists[name].words) {
       const parts = comparable(entry).split(' ');
@@ -499,12 +680,12 @@ export function scanner<K extends string>(
       const all = entries.get(first) ?? [];
       entries.set(first, all);
       const known = all.find((one) => one.name === name);
-      if (known) known.same.push(parts);
-      else all.push({ name, same: [parts] });
+      if (known) known.same.push(entryOf(parts));
+      else all.push({ name, same: [entryOf(parts)] });
     }
   }
   for (const all of entries.values()) {
-    for (const { same } of all) same.sort((a, b) => b.length - a.length);
+    for (const { same } of all) same.sort(mostWordsFirst);
   }
   const startsWith = wordMap(entries);
   const signs = names.flatMap((name) => {
@@ -518,39 +699,35 @@ export function scanner<K extends string>(
 
   return (given) => {
     const text = asText(given);
-    const { raw, words } = text;
-    const found: { hits: Record<K, Hit[]> | null } = { hits: null };
-    const add = (name: K, hit: Hit) => {
-      found.hits ??= { ...nothing } as Record<K, Hit[]>;
-      if (found.hits[name] === NONE) found.hits[name] = [hit];
-      else found.hits[name].push(hit);
-    };
-    for (let first = 0; first < words.length; first += 1) {
-      const word = words[first] as Word;
-      const starts = startsWith(word);
+    const { raw, size } = text;
+    let hits: Record<K, Hit[]> | null = null;
+    for (let first = 0; first < size; first += 1) {
+      const starts = startsWith(text, first);
       if (!starts) continue;
       for (const { name, same } of starts) {
-        const entry = entryAt(words, first, same);
-        if (!entry || (entry.length === 1 && numbers(text, first))) continue;
-        const end = first + entry.length;
-        add(name, { from: word.from, to: words[end - 1]?.to ?? word.to, first, end });
+        const length = lengthAt(text, first, same);
+        if (length === 0 || (length === 1 && numbers(text, first))) continue;
+        const end = first + length;
+        hits ??= { ...nothing } as Record<K, Hit[]>;
+        addTo(hits, name, { from: text.from(first), to: text.to(end - 1), first, end });
       }
     }
     if (signs.length > 0 && mayHold(text, MARK.sign)) {
       for (const { name, expression } of signs) {
-        const before = found.hits?.[name].length ?? 0;
+        hits ??= { ...nothing } as Record<K, Hit[]>;
+        const before = hits[name].length;
         let first = 0;
         for (const { 0: sign, index: from } of matchesOf(expression, raw)) {
           const to = from + sign.length;
-          while (first < words.length && (words[first]?.to ?? 0) <= from) first += 1;
+          while (first < size && text.to(first) <= from) first += 1;
           let end = first;
-          while (end < words.length && (words[end]?.from ?? to) < to) end += 1;
-          add(name, { from, to, first, end });
+          while (end < size && text.from(end) < to) end += 1;
+          addTo(hits, name, { from, to, first, end });
         }
-        if (before > 0) found.hits?.[name].sort((a, b) => a.from - b.from);
+        if (before > 0) hits[name].sort((a, b) => a.from - b.from);
       }
     }
-    return found.hits ?? nothing;
+    return hits ?? nothing;
   };
 }
 
@@ -562,17 +739,18 @@ export function finder(list: WordList): (text: string | Text) => readonly Hit[] 
 
 /** How many words the entry has with which a text begins, or 0; it looks at its first words only. */
 export function opener(list: WordList, most: number): (text: Text) => number {
-  const entries = new Map<string, string[][]>();
+  const entries = new Map<string, Entry[]>();
   for (const entry of list.words) {
     const parts = comparable(entry).split(' ');
     const same = entries.get(parts[0] ?? '') ?? [];
     entries.set(parts[0] ?? '', same);
-    if (parts.length <= most) same.push(parts);
+    if (parts.length <= most) same.push(entryOf(parts));
   }
-  for (const same of entries.values()) same.sort((a, b) => b.length - a.length);
+  for (const same of entries.values()) same.sort(mostWordsFirst);
+  const startsWith = wordMap(entries);
   return (text) => {
-    const entry = entryAt(text.words, 0, entries.get(text.words[0]?.text ?? '') ?? []);
-    return !entry || (entry.length === 1 && numbers(text, 0)) ? 0 : entry.length;
+    const length = text.size > 0 ? lengthAt(text, 0, startsWith(text, 0) ?? []) : 0;
+    return length === 1 && numbers(text, 0) ? 0 : length;
   };
 }
 
@@ -602,16 +780,14 @@ const PERCENT_AFTER = new RegExp(
 );
 
 const NUMBERS = /\p{Nd}(?:[\p{Nd}.,]*\p{Nd})?/gu;
-/** A letter or a sign stands close enough to say what the number counts. */
-const MAY_COUNT_BEFORE = new RegExp(`^${BESIDE}[^\\s\\p{N}]`, 'u');
-const MAY_COUNT_BEHIND = /[^\s:\p{N}][\s:]{0,3}$/u;
+/** What stands beside most numbers begins and ends like none of these words, and is no such sign. */
+const MAY_COUNT_BEFORE = new RegExp(`^${BESIDE}[\\p{Sc}%％﹪٪abcdegkmnpqtu]`, 'iu');
+const MAY_COUNT_BEHIND = /[\p{Sc}dnoprst][\s:]{0,3}$/iu;
 
 /** The numbers of a text: a price has a currency sign or word beside it, a percentage its sign or word. */
 export function numbersIn(raw: string): NumberIn[] {
-  if (!/\p{Nd}/u.test(raw)) return [];
   return matchesOf(NUMBERS, raw).map(({ 0: digits, index: from }) => {
     const to = from + digits.length;
-    // Most numbers have no word and no sign beside them.
     const after = raw.slice(to, to + 24);
     const isBefore = MAY_COUNT_BEFORE.test(after);
     if (isBefore && PERCENT_AFTER.test(after)) return { from, to, kind: 'percentage' };
@@ -637,9 +813,6 @@ export const isQuestion = (sentence: string) => /[?？؟]/.test(sentence);
 export const isHeading = (sentence: string) => /[:：]\s*$/.test(sentence);
 
 export const LINE_BREAK = /[\n\r\v\f\u0085\u2028\u2029]/;
-/** The same for the code of a character. */
-const isLineBreak = (code: number) =>
-  (code >= 10 && code <= 13) || code === 0x85 || code === 0x2028 || code === 0x2029;
 const listed = (entries: readonly string[]) => entries.map(escaped).join('|');
 const ABBREVIATION = new RegExp(
   `(?:(?<![\\p{L}\\p{M}\\p{N}])(?:${listed(phrases.abbreviations.words)})|(?<=\\p{Nd})[ap]\\.m\\.)$`,
@@ -683,7 +856,7 @@ function mayBeOpen(text: string, from: number, to: number): boolean {
     start -= 1;
     if (to - 1 - start > MOST_LETTERS) return false;
   }
-  if (to - 1 - start === 1 && KINDS[text.charCodeAt(start)] !== LETTER) return true;
+  if (to - 1 - start === 1 && kindOf(text.charCodeAt(start)) !== LETTER) return true;
   return LAST_LETTERS.has(text.slice(start, to - 1).toLowerCase());
 }
 const tailOf = (text: string, from: number, to: number) => text.slice(Math.max(from, to - 16), to);
@@ -695,21 +868,28 @@ function classAt(text: string, at: number): number {
 /**
  * Where the segments of a line end, as `Intl.Segmenter` cuts it, which is asked only when the line
  * holds a character that is in no class: for a line of five words its call costs more than the rest.
+ * The signs of the line are those from number `first` on.
  */
-function segmentsIn(text: string, from: number, to: number): number[] {
+function segmentsIn(text: string, from: number, to: number, signs: Signs, first: number): number[] {
   const ends: number[] = [];
+  /** All before it is seen. */
+  let seen = from;
   const asked = () => {
     const line = text.slice(from, to);
     return [...SEGMENTER.segment(line)].map(({ segment, index }) => from + index + segment.length);
   };
-  for (let at = from; at < to; at += 1) {
+  for (let i = first; i < signs.length; i += 1) {
+    const at = signs[i] as number;
+    if (at >= to) break;
+    if (at < seen) continue;
     const sign = classAt(text, at);
     if (sign === UNSURE) return asked();
     if (sign < END) continue;
     let next = at + 1;
     if (sign === STOP && next < to) {
       // "4.9", "U.S"
-      const [before, behind] = [at > from ? classAt(text, at - 1) : PLAIN, classAt(text, next)];
+      const before = at > from ? classAt(text, at - 1) : PLAIN;
+      const behind = classAt(text, next);
       if (behind === DIGIT || (behind === LARGE && (before === SMALL || before === LARGE)))
         continue;
     }
@@ -717,7 +897,7 @@ function segmentsIn(text: string, from: number, to: number): number[] {
     while (next < to && classAt(text, next) === GAP) next += 1;
     if (next === to) break;
     const behind = classAt(text, next);
-    at = next - 1;
+    seen = next;
     if (behind === GOES_ON || behind >= END) continue;
     if (sign === STOP) {
       // Behind a full stop a small letter goes on, whatever sign or digit stands before it.
@@ -734,10 +914,11 @@ const IS_BETWEEN = new Uint8Array(STOP + 1);
 for (const one of [PLAIN, DIGIT, GAP, CLOSE, GOES_ON]) IS_BETWEEN[one] = 1;
 
 /** The sentences of a text; none spans a line break and only blanks stand between them. */
-export function sentencesOf(text: string): Sentence[] {
+export function sentencesOf(text: string, signs: Signs = signsIn(text)): Sentence[] {
   const out: Sentence[] = [];
   const add = (start: number, end: number) => {
-    let [from, to] = [start, end];
+    let from = start;
+    let to = end;
     while (from < to && isBlankAt(text, from)) from += 1;
     while (to > from && isBlankAt(text, to - 1)) to -= 1;
     if (from === to) return;
@@ -748,23 +929,30 @@ export function sentencesOf(text: string): Sentence[] {
       !(mayBeOpen(text, from, to) && ABBREVIATION.test(tailOf(text, from, to)));
     out.push({ text: text.slice(from, stop ? to - 1 : to), from, to });
   };
-  for (let start = 0, at = 0; at <= text.length; at += 1) {
-    if (at < text.length && !isLineBreak(text.charCodeAt(at))) continue;
-    if (at > start) {
-      let [from, last] = [start, start];
-      for (const end of segmentsIn(text, start, at)) {
-        let to = end;
-        while (to > last && isBlankAt(text, to - 1)) to -= 1;
-        const tail = mayBeOpen(text, last, to) ? tailOf(text, last, to) : '';
-        last = end;
-        if (tail !== '' && OPEN_ENDINGS.some((ending) => ending.test(tail))) continue;
-        add(from, end);
-        from = end;
-      }
-      add(from, at);
+  const addLine = (start: number, end: number, first: number) => {
+    let from = start;
+    let last = start;
+    for (const next of segmentsIn(text, start, end, signs, first)) {
+      let to = next;
+      while (to > last && isBlankAt(text, to - 1)) to -= 1;
+      const tail = mayBeOpen(text, last, to) ? tailOf(text, last, to) : '';
+      last = next;
+      if (tail !== '' && OPEN_ENDINGS.some((ending) => ending.test(tail))) continue;
+      add(from, next);
+      from = next;
     }
+    add(from, end);
+  };
+  let start = 0;
+  let first = 0;
+  for (let i = 0; i < signs.length; i += 1) {
+    const at = signs[i] as number;
+    if (!isLineBreak(text.charCodeAt(at))) continue;
+    if (at > start) addLine(start, at, first);
     start = at + 1;
+    first = i + 1;
   }
+  if (text.length > start) addLine(start, text.length, first);
   return out;
 }
 
@@ -776,6 +964,7 @@ export interface ReadSentence extends Sentence {
 /** A text that is read once, however many ask for its words and sentences. */
 export class Passage {
   readonly raw: string;
+  readonly #signs: Signs = [];
   #text: Text | null = null;
   #sentences: ReadSentence[] | null = null;
   constructor(raw: string) {
@@ -783,28 +972,37 @@ export class Passage {
   }
 
   get text(): Text {
-    this.#text ??= read(this.raw);
+    this.#text ??= read(this.raw, this.#signs);
     return this.#text;
   }
 
   get sentences(): ReadSentence[] {
     if (this.#sentences) return this.#sentences;
-    const { words } = this.text;
+    const { text: whole } = this;
+    const signs = this.#signs;
     let next = 0;
-    this.#sentences = sentencesOf(this.raw).map(({ text, from, to }) => {
+    let sign = 0;
+    this.#sentences = sentencesOf(this.raw, signs).map(({ text, from, to }) => {
       const raw = to - from === text.length ? text : this.raw.slice(from, to);
-      const own: Word[] = [];
+      const first = next;
       let isCut = false;
-      while (next < words.length) {
-        const word = words[next] as Word;
-        if (word.from >= to) break;
+      while (next < whole.size && whole.from(next) < to) {
         // "Acme™.We": one piece of the text, two sentences.
-        if (word.from < from || word.to > to) isCut = true;
-        if (word.to > to) break;
-        own.push(word.within(from));
+        if (whole.from(next) < from || whole.to(next) > to) isCut = true;
+        if (whole.to(next) > to) break;
         next += 1;
       }
-      return { text, from, to, words: isCut ? read(raw) : textOf(raw, own) };
+      let marks = 0;
+      for (; sign < signs.length && (signs[sign] as number) < to; sign += 1) {
+        const at = signs[sign] as number;
+        if (at >= from) marks |= marksAt(this.raw, at);
+      }
+      return {
+        text,
+        from,
+        to,
+        words: isCut ? read(raw) : whole.piece(raw, marks, first, next, from),
+      };
     });
     return this.#sentences;
   }
@@ -832,7 +1030,12 @@ export function passagesOf(fact: FactText): FactPassages {
   return made;
 }
 
-const isSmallWord = ({ small, text }: Word) => small && text.length >= 4 && !holdsNumber(text);
+/** Written in small letters, four letters or more, and no number. */
+function isSmallWord(text: Text, at: number): boolean {
+  if (!text.isSmall(at)) return false;
+  const word = text.wordAt(at);
+  return word.length >= 4 && !holdsNumber(word);
+}
 
 /**
  * The words the texts write in small letters, four letters or more: with a capital they are no name
@@ -840,9 +1043,14 @@ const isSmallWord = ({ small, text }: Word) => small && text.length >= 4 && !hol
  */
 export function smallWordsIn(texts: Iterable<Text>): ReadonlySet<string> {
   const found = new Set<string>();
-  for (const { words } of texts) {
-    for (const word of words) {
-      if (word.small && !found.has(word.text) && isSmallWord(word)) found.add(word.text);
+  const isSeen = new Uint8Array(VOCABULARY);
+  for (const text of texts) {
+    for (let at = 0; at < text.size; at += 1) {
+      if (!text.isSmall(at)) continue;
+      const number = text.number(at);
+      if (number === 0 ? found.has(text.wordAt(at)) : isSeen[number] === 1) continue;
+      isSeen[number] = 1;
+      if (isSmallWord(text, at)) found.add(text.wordAt(at));
     }
   }
   return found;
@@ -885,7 +1093,10 @@ export function smallWordsOf(texts: readonly string[]): ReadonlySet<string> {
       from = to;
       if (seen.has(piece)) continue;
       seen.add(piece);
-      for (const word of read(piece).words) if (isSmallWord(word)) found.add(word.text);
+      const text = read(piece);
+      for (let at = 0; at < text.size; at += 1) {
+        if (isSmallWord(text, at)) found.add(text.wordAt(at));
+      }
     }
   }
   return found;

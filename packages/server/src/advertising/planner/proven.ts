@@ -8,13 +8,12 @@ import {
   type Hit,
   type Hits,
   holder,
+  holdsDigit,
   isHeading,
   isQuestion,
   isYear,
   LINE_BREAK,
-  MARK,
   matchesOf,
-  mayHold,
   numbersIn,
   passagesOf,
   type ReadSentence,
@@ -99,10 +98,8 @@ const OPEN = setOf('open abierto abierta abiertos abiertas abre abrimos');
 function isAlwaysOpen(text: Text, { always }: SentenceHits): boolean {
   if (always.length === 0) return false;
   if (text.words.some(({ text: word }) => OPEN.has(word))) return true;
-  return isMadeOf([...always, ...scanShort(text).open])(text.words.length);
+  return isMadeOf([...always, ...scanShort(text).open])(text.size);
 }
-
-const holdsDigit = (text: Text) => mayHold(text, MARK.digit) && /\p{Nd}/u.test(text.raw);
 
 /** "$49*", "20% off†": the condition stands where nobody sees it. A star that opens a line is a bullet. */
 const NOTED = /[^\s*†‡][*†‡]/;
@@ -112,8 +109,8 @@ const isNoted = (text: string) => /[*†‡]/.test(text) && NOTED.test(text);
 
 const WEB =
   /:\/\/|www\.|[\p{L}\p{N}]\.(?:com|net|org|info|biz)(?![\p{L}\p{N}])|(?<!\p{L})(?:dot|punto)\s(?:com|net|org)(?!\p{L})/iu;
-/** "acme.example", but neither "EE.UU." nor "insured.Call us". */
-const WEB_NAME = /[\p{L}\p{N}]\.[a-z]{2,}(?!\p{L})/u;
+/** "acme.example", but neither "EE.UU." nor "insured.Call us"; the full stop is found first. */
+const WEB_NAME = /\.(?<=[\p{L}\p{N}]\.)[a-z]{2,}(?!\p{L})/u;
 const NAMED_SCRIPTS = ['Latin', 'Greek', 'Cyrillic', 'Armenian', 'Cherokee', 'Coptic'].map(
   (name) => `\\p{Script=${name}}`,
 );
@@ -140,8 +137,9 @@ export const isHidden = (text: string) =>
 const STREETS = setOf('street avenue boulevard blvd highway hwy calle avenida carretera bulevar');
 
 /** "12 Main Street", "Calle Ocho 123"; "$450. Court filing fees" is none. */
-function holdsStreet({ raw, words }: Text, { streets }: SentenceHits): boolean {
+function holdsStreet(text: Text, { streets }: SentenceHits): boolean {
   if (streets.length === 0) return false;
+  const { raw, words } = text;
   const named = streets.flatMap(({ first }) => {
     const word = words[first];
     if (!word) return [];
@@ -178,11 +176,11 @@ const FORBIDDEN: readonly Forbids[] = [
   looksLikeInstruction,
   (text: string) => /[<>{}]/.test(text),
   (text: string) => MAY_BE_WEB.test(text) && (WEB.test(text) || WEB_NAME.test(text)),
-  isHidden,
 ];
 /** Asks of a piece of the text only what holds somewhere in the whole of it. */
-function forbiddenIn(text: Text): Forbids | null {
+function forbiddenIn(text: Text, isHiddenIn: boolean): Forbids | null {
   const found = FORBIDDEN.filter((forbids) => forbids(text.raw));
+  if (isHiddenIn) found.push(isHidden);
   if (orders(text)) found.push(orders);
   return found.length === 0 ? null : (piece) => found.some((forbids) => forbids(piece));
 }
@@ -190,6 +188,8 @@ function forbiddenIn(text: Text): Forbids | null {
 // --- Point 4: the four short forms ---------------------------------------------------------------
 
 const YEAR = '(?:1[5-9]|20)\\d{2}(?![\\p{L}\\p{N}]|[-–/.,]\\d)';
+/** Most sentences with a number hold none. */
+const A_YEAR = /(?:1[5-9]|20)\d{2}/;
 const SINCE = new RegExp(`(?<!\\p{L})(?:since|desde)\\s+${YEAR}`, 'giu');
 const FOUNDED = new RegExp(
   `(?<!\\p{L})(?:established in|founded in|fundad[ao] en|establecid[ao] en)\\s+${YEAR}`,
@@ -219,27 +219,33 @@ function isClosed(behind: string): boolean {
 }
 
 function shortForms(text: Text, hits: SentenceHits): Piece[] {
-  const { raw: sentence, words } = text;
+  const { raw: sentence } = text;
   // Each form has a number in it, or two licence words.
   const isNumbered = holdsDigit(text);
   if (!isNumbered && hits.licence.length < 2) return [];
+  const pieces = (expression: RegExp, isAsked: boolean) =>
+    (isAsked ? matchesOf(expression, sentence) : []).map((m) => ({
+      from: m.index,
+      to: m.index + m[0].length,
+      m,
+    }));
+
+  const holdsYear = isNumbered && A_YEAR.test(sentence);
+  const since = pieces(SINCE, holdsYear);
+  const founded = pieces(FOUNDED, holdsYear);
+  const licences = pieces(LICENCE_NUMBER, isNumbered);
   const { founding: began, own: ours, experience } = scanShort(text);
+  const found = since.length + founded.length + licences.length + experience.length;
+  if (found === 0 && hits.licence.length < 2) return [];
+
+  const { words } = text;
   /** How many words stand before this place. */
   const before = (from: number) => {
     const at = words.findIndex((word) => word.to > from);
     return at < 0 ? words.length : at;
   };
   const between = (at: number) => sentence.slice(words[at - 1]?.to ?? 0, words[at]?.from);
-  const pieces = (expression: RegExp) =>
-    (isNumbered ? matchesOf(expression, sentence) : []).map((m) => ({
-      from: m.index,
-      to: m.index + m[0].length,
-      m,
-    }));
-
   const isBegun = isMadeOf(began);
-  const since = pieces(SINCE);
-  const founded = pieces(FOUNDED);
   const years = [...since.filter(({ from }) => before(from) > 0), ...founded].filter(({ from }) =>
     isBegun(before(from)),
   );
@@ -263,7 +269,7 @@ function shortForms(text: Text, hits: SentenceHits): Piece[] {
   });
 
   const isHeld = isMadeOf(ours);
-  const numbers = pieces(LICENCE_NUMBER).filter(
+  const numbers = licences.filter(
     ({ from, to, m }) =>
       /\p{Nd}/u.test(m[1] ?? '') && isHeld(before(from)) && isClosed(sentence.slice(to)),
   );
@@ -386,7 +392,7 @@ function phrasesOf(fact: BusinessFact, { wanted, persons, reviewed }: Asked) {
 
   // Asked once of a fact, and of a sentence only when something in the fact may not be said.
   const isQuoted = quotedIn(content);
-  const forbids = forbiddenIn(read.content.text);
+  const forbids = forbiddenIn(read.content.text, isHiddenIn);
   const isPerson = (category === 'reviews' ? reviewed : persons)(read.content);
   const judged = new Map<number, boolean>();
   const isBadAt = (at: number) => {
@@ -440,7 +446,7 @@ function phrasesOf(fact: BusinessFact, { wanted, persons, reviewed }: Asked) {
     }
     if (whole.bad) continue;
     if (isWhole) values.push(phrase);
-    const pieces = mayCut ? shortForms({ ...words, raw: text }, hits) : [];
+    const pieces = mayCut ? shortForms(words.as(text, words.marks), hits) : [];
     values.push(...pieces.map(({ from, to: until }) => text.slice(from, until)));
   }
   return values;

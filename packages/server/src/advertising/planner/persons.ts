@@ -5,6 +5,7 @@
 import { comparable } from '@erp/knowledge';
 import {
   finder,
+  holdsDigit,
   holdsNumber,
   LINE_BREAK,
   MARK,
@@ -23,9 +24,9 @@ import {
   setOf,
   smallWordsOf,
   type Text,
-  textOf,
   type Word,
   type WordList,
+  wordMap,
 } from './sentences.ts';
 import trades from './trades.json' with { type: 'json' };
 import phrases from './words/phrases.json' with { type: 'json' };
@@ -94,6 +95,17 @@ const knowerOf =
 
 const SITES = replacer(phrases.reviewSites.words);
 const PLACES = replacer(phrases.knownPlaces.words);
+const beginsOurs = wordMap(
+  [...phrases.reviewSites.words, ...phrases.knownPlaces.words].map(
+    (name) => [comparable(name).split(' ')[0] ?? '', true] as const,
+  ),
+);
+/** May a review site or a known place stand in it? In most sentences none of their words does. */
+function mayHoldOurs(text: Text): boolean {
+  if (mayHold(text, MARK.strange)) return true;
+  for (let at = 0; at < text.size; at += 1) if (beginsOurs(text, at)) return true;
+  return false;
+}
 const ofLength = (by: string) => (name: string) => by.repeat(name.length);
 
 /** The sentence with the names covered that may stay: the business's own, review sites, places. */
@@ -111,9 +123,15 @@ function covererOf(names: readonly string[], isKnown: IsKnown): (sentence: Text)
   return (sentence) => {
     const { raw } = sentence;
     own ??= replacer(names);
-    const free = own(raw, (name, end) => (goesOn(raw, name, end) ? name : OWN.repeat(name.length)));
-    const bare = PLACES(SITES(free, ofLength(OWN)), ofLength(PLACE));
-    return bare === raw ? sentence : read(bare);
+    const cover = (name: string, end: number) =>
+      goesOn(raw, name, end) ? name : OWN.repeat(name.length);
+    // A cover is as long as the name, so the words of the sentence keep their places.
+    const free = own(raw, cover, sentence);
+    const bare = mayHoldOurs(sentence)
+      ? PLACES(SITES(free, ofLength(OWN), sentence), ofLength(PLACE), sentence)
+      : free;
+    if (bare === raw) return sentence;
+    return mayHold(sentence, MARK.strange) ? read(bare) : sentence.uncovered(bare);
   };
 }
 
@@ -143,6 +161,17 @@ const CALL =
 const LETTER_NUMBER =
   /(?<!\p{Nd})(?:(?:1[-. ])?8\p{Nd}{2}[-.]|1[-. ]\(?8\p{Nd}{2}\)?[-. ]|\(8\p{Nd}{2}\)\s?)\p{Lu}[\p{Lu}-]{4}/u;
 
+/** At most so many digits it holds: a character of another script may be one, and counts for all. */
+function mostDigits(text: string): number {
+  let count = 0;
+  for (let at = 0; at < text.length; at += 1) {
+    const code = text.charCodeAt(at);
+    if (code > 0x24f) return text.length;
+    if (code >= 48 && code <= 57) count += 1;
+  }
+  return count;
+}
+
 /** "CFC-" of "License No. CFC-1428210". */
 const NUMBER_LETTERS = /\p{Lu}{1,5}[-/ ]?$/u;
 
@@ -150,8 +179,9 @@ const GROUPS = /\p{Nd}+(?:[\s()./*_\u00b7\u2022\u2010-\u2015\u2212-]{1,3}\p{Nd}+
 
 /** Seven digits or more, set as telephone numbers are; no price, date, postal or licence number. */
 function holdsPhone(text: string): boolean {
-  if (!/\p{Nd}/u.test(text)) return false;
-  if (LETTER_NUMBER.test(text)) return true;
+  const count = mostDigits(text);
+  if (count >= 3 && LETTER_NUMBER.test(text)) return true;
+  if (count < 7) return false;
   for (const m of matchesOf(GROUPS, text)) {
     const groups = m[0].match(/\p{Nd}+/gu) ?? [];
     const sizes = groups.map((g) => g.length);
@@ -239,6 +269,7 @@ const COVERED_PLACES = /\ue001+/g;
 const PARTICLES = new Set(phrases.particles.words.map(comparable));
 /** Every word of them: "de", "la". */
 const PARTICLE = new Set(wordsOf(phrases.particles.words));
+const isParticle = wordMap([...PARTICLE].map((word) => [word, true]));
 const PLACE_STARTS = new Set(phrases.placeStarts.words.map(comparable));
 const PLACE_ENDS = new Set(phrases.placeEnds.words.map(comparable));
 
@@ -256,10 +287,12 @@ const BEHIND_HONORIFIC = /^[\s.]*$/;
 const BEHIND_ROLE = /^\s*[,:]?\s*$/;
 
 function holdsFirstName(
-  words: readonly Word[],
+  text: Text,
   hits: Found['firstNames'],
   wanted: (word: Word) => boolean,
 ): boolean {
+  if (hits.length === 0) return false;
+  const { words } = text;
   return hits.some(({ first }) => {
     const word = words[first];
     return !!word && wanted(word) && !SAINTS.has(words[first - 1]?.text ?? '');
@@ -278,11 +311,12 @@ interface Run extends Row {
 
 const NUMBER_WORDS = setOf('no number numero num');
 /** Is there a row of two, or a particle where two may be joined? Most sentences have neither. */
-const mayHoldRun = (words: readonly Word[]) =>
-  words.some((word, at) => {
-    const next = words[at + 1];
-    return word.capital && !!next && (next.capital || PARTICLE.has(next.text));
-  });
+function mayHoldRun(text: Text): boolean {
+  for (let at = 1; at < text.size; at += 1) {
+    if (text.isCapital(at - 1) && (text.isCapital(at) || isParticle(text, at))) return true;
+  }
+  return false;
+}
 
 /** The capitalised words in a row, without those that are never part of one; one word is a row too. */
 function rowsIn(text: Text, { calendar }: Found, isKnown: IsKnown) {
@@ -327,7 +361,7 @@ function runsOf(
   rows: readonly Row[],
   isUnknown: (at: number) => boolean,
 ): Run[] {
-  const isParticle = (from: number, to: number) => {
+  const isLinked = (from: number, to: number) => {
     if (to - from < 1 || to - from > 2) return false;
     const between = words.slice(from, to).map(({ text }) => text);
     return (
@@ -347,7 +381,7 @@ function runsOf(
       if (unknown && before >= 0) mayBeName = true;
       before = unknown ? at : -1;
     }
-    if (last && isUnknown(last.end - 1) && isUnknown(first) && isParticle(last.end, first)) {
+    if (last && isUnknown(last.end - 1) && isUnknown(first) && isLinked(last.end, first)) {
       last.end = end;
       last.mayBeName = true;
     } else runs.push({ first, end, mayBeName });
@@ -453,20 +487,20 @@ function judgeOf(rules: SentenceRules): (sentence: Text) => boolean {
   const coverNames = covererOf(rules.names, isKnown);
   return (sentence) => {
     const text = coverNames(sentence);
-    const { raw, words } = text;
+    const { raw } = text;
     if (mayHold(text, MARK.unseen) && holdsInvisible(raw)) return true;
-    if (mayHold(text, MARK.digit) && holdsPhone(raw)) return true;
+    if (holdsDigit(text) && holdsPhone(raw)) return true;
     if (mayHold(text, MARK.quotation) && QUOTATION.test(raw)) return true;
     if (holdsEmail(text)) return true;
     const hits = scan(text);
-    if (hits.said.length > 0 || holdsFirstName(words, hits.firstNames, isName)) return true;
+    if (hits.said.length > 0 || holdsFirstName(text, hits.firstNames, isName)) return true;
     if (hits.honorifics.some((hit) => isTitleOf(text, hit, BEHIND_HONORIFIC))) return true;
     const isPersonOf = (hit: Found['roles'][number]) => {
       const next = isTitleOf(text, hit, BEHIND_ROLE);
       return !!next && !isKnown(next);
     };
     if (hits.roles.some(isPersonOf)) return true;
-    if (!mayHoldRun(words)) return false;
+    if (!mayHoldRun(text)) return false;
     const { rows, isUnknown } = rowsIn(text, hits, isKnown);
     const runs = runsOf(text, rows, isUnknown);
     const long = runs.filter((run) => run.end - run.first >= 2);
@@ -483,7 +517,7 @@ export function personsBy(rules: SentenceRules): PersonsIn {
     const isQuoted = quotedIn(text);
     return ({ from, to, words }) =>
       isQuoted({ from, to }) ||
-      isPersonalOne(text === passage.raw ? words : textOf(text.slice(from, to), words.words));
+      isPersonalOne(text === passage.raw ? words : words.as(text.slice(from, to)));
   };
 }
 
@@ -593,7 +627,7 @@ export function isPersonPage(path: string, names: readonly string[]): boolean {
       );
       const [title = '', name = ''] = rest.split(' ');
       if (HONORIFICS.has(title) && /^\p{L}{2}/u.test(name)) return true;
-      const { words } = read(rest);
-      return holdsFirstName(words, firstNames(rest), () => true);
+      const text = read(rest);
+      return holdsFirstName(text, firstNames(text), () => true);
     });
 }

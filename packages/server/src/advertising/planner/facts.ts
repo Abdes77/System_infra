@@ -9,11 +9,11 @@ import {
   entryAs,
   finder,
   lettersIn,
+  matchesOf,
   Passage,
   passagesOf,
   type ReadSentence,
   smallWordsIn,
-  textOf,
   wordMap,
 } from './sentences.ts';
 import customers from './words/customers.json' with { type: 'json' };
@@ -52,9 +52,9 @@ function voteOf(fact: BusinessFact): FactLanguage | null {
   if (isOtherScript(`${fact.title}\n${fact.content}`)) return 'other';
   const counts = { en: 0, es: 0, other: 0 };
   const { title, content } = passagesOf(fact);
-  for (const { words } of [title.text, content.text]) {
-    for (const word of words) {
-      const language = languageOfWord(word);
+  for (const text of [title.text, content.text]) {
+    for (let at = 0; at < text.size; at += 1) {
+      const language = languageOfWord(text, at);
       if (language) counts[language] += 1;
     }
   }
@@ -74,8 +74,7 @@ export function languageOf(facts: readonly BusinessFact[]): FactLanguage | null 
 const LONGEST_BRAND = 40;
 const MOST_BRANDS = 60;
 /** Between two names of a list. */
-const BETWEEN = /[,;&]|(?<!\S)(?:and|y)(?!\S)/iu;
-const BETWEEN_AT = new RegExp(BETWEEN.source, 'iuy');
+const BETWEEN = /[,;&]|(?<!\S)(?:and|y)(?!\S)/giu;
 const EDGES = /^[^\p{L}\p{N}]+|(?<![^\p{L}\p{N}])[^\p{L}\p{N}]+$/gu;
 
 /** Nothing stands at its edges; most tokens are such. */
@@ -131,15 +130,15 @@ function nameIn(piece: string, opens: boolean): string | null {
 
 /** The names a sentence of a fact `brands` lists, up to where it begins to speak of a person. */
 function* namesOf({ text: sentence, words }: ReadSentence): Generator<string> {
-  const person = personBehind(textOf(sentence, words.words)) ?? sentence.length + 1;
-  let from = 0;
-  for (const [at, piece] of sentence.split(BETWEEN).entries()) {
+  const person = personBehind(words.as(sentence, words.marks)) ?? sentence.length + 1;
+  const signs = matchesOf(BETWEEN, sentence);
+  for (let i = 0, from = 0; i <= signs.length; i += 1) {
+    const to = signs[i]?.index ?? sentence.length;
     // The piece in which a person stands gives no name, nor does one behind it.
-    if (person <= from + piece.length) return;
-    const name = nameIn(piece, at === 0);
+    if (person <= to) return;
+    const name = nameIn(sentence.slice(from, to), i === 0);
     if (name !== null) yield name;
-    BETWEEN_AT.lastIndex = from + piece.length;
-    from += piece.length + (BETWEEN_AT.exec(sentence)?.[0].length ?? 0);
+    from = to + (signs[i]?.[0].length ?? 0);
   }
 }
 

@@ -17482,6 +17482,7 @@ The stores know no stage, cause or wait by name and read no clock: every functio
 off or `ai.sends` is `off`. All else is pure and works by word lists
 (`trades.json`, `words/*.json`), without a model. Where a rule cannot decide, the answer is the safe one:
 
+- `vocabulary.ts`: every word of our own lists with a number, by which a list asks for a word of a text.
 - `sentences.ts`: words, entries of a list, sentences and prices of a text. A fact is read once for all
   who ask, kept under the fact object itself, never under a text, an id or a tenant.
 - `facts.ts`: language, what the business does, whom it serves, its brands.
