@@ -239,6 +239,39 @@ describe('recordView over a store that keeps what it is asked', () => {
     expect(asked).toHaveLength(1);
   });
 
+  it('an id or a list of ids fits a column of its own type alone', async () => {
+    const people = defineView({
+      ...base,
+      name: 'people',
+      columns: { name: col('text', {}), who: col('user', { filter: true }) },
+    });
+    const gives = async (type: FieldTypeKey) => {
+      const fields = [field(F.name, 'text'), field(F.other, type)];
+      const answer = { rows: [record(1, { [F.other]: uuid(0x77) })], nextCursor: null };
+      return callView(
+        recordView(people, { type: () => TYPE, fields: () => ({ name: F.name, who: F.other }) }),
+        {
+          read: () => Promise.reject(new Error('it reads nothing but the store')),
+          userId: ME,
+          more: {
+            schema: { types: [{ ...schema.types[0], fields }] },
+            policy: { types: { [TYPE]: { read: { allow: true }, hidden: [] } } },
+            store: { list: async () => answer },
+          },
+        },
+      );
+    };
+    expect(await gives('user')).toMatchObject({
+      hidden: [],
+      rows: [{ values: { who: uuid(0x77) } }],
+    });
+    for (const type of ['reference', 'orgUnit', 'legalEntity'] as const) {
+      const page = await gives(type);
+      expect(page.hidden, type).toEqual(['who']);
+      expect(JSON.stringify(page.rows), type).not.toContain(uuid(0x77));
+    }
+  });
+
   it('a hidden order of the view: refused without a sort, answered with one that is seen', async () => {
     const { ask, asked } = world({ hidden: [F.at] });
     for (const sort of [undefined, [], [{ column: 'at', dir: 'desc' }]]) {
@@ -286,6 +319,22 @@ describe('recordView over a store that keeps what it is asked', () => {
       [uuid(2), 5],
     ]);
     expect(JSON.stringify(page)).not.toContain(uuid(77));
+  });
+
+  it('a joined column that tells what a hidden one holds is hidden with it', async () => {
+    const read = async () => new Map([[uuid(1), { opens: 5 }]]);
+    const join = { columns: ['opens'], read, hiddenWith: { opens: 'note' } } as const;
+    const sort = [{ column: 'name', dir: 'asc' }];
+    const open = await world({ options: { join } }).ask({ sort });
+    expect([open.hidden, open.rows[0]?.values.opens]).toEqual([[], 5]);
+    for (const given of [{ hidden: [F.note] }, { ids: { note: null } }]) {
+      const page = await world({ ...given, options: { join } }).ask({ sort });
+      expect(page.hidden).toEqual(['note', 'opens']);
+      expect(page.rows.map(({ values }) => Object.keys(values))).toEqual([
+        ['name', 'at'],
+        ['name', 'at'],
+      ]);
+    }
   });
 
   it('join is not asked for no rows, and may give no other column', async () => {
@@ -374,6 +423,10 @@ describe('recordView over a store that keeps what it is asked', () => {
     expect(() => start(columns({ sort: true }), join)).toThrow('"opens" is joined');
     expect(() => start(columns({ filter: true }), join)).toThrow('"opens" is joined');
     expect(() => start({}, join)).toThrow('join names "opens"');
+    const tied = (hiddenWith: object) => ({ join: { ...join.join, hiddenWith } });
+    for (const wrong of [{ opens: 'nope' }, { opens: 'opens' }, { name: 'name' }]) {
+      expect(() => start(columns({}), tied(wrong))).toThrow('hiddenWith');
+    }
     expect(() => start({ columns: { name: col('longText', { sort: true }) } })).toThrow(
       'it has no order',
     );
@@ -582,6 +635,10 @@ describe('inbox.leads', () => {
       expect(everyText([cursor])).toContain('"k"');
       expect(everyText([cursor])).not.toMatch(time);
     }
+    // Nor in a row: a lead whose customer wrote last has that very time as `lastInboundAt`.
+    expect((await ok(timeless, byName)).hidden).toEqual(['lastMessageAt', 'lastInboundAt']);
+    expect(everyText(rows)).not.toMatch(time);
+    expect(rows.some(({ values }) => Number(values.unreadCount) > 0)).toBe(true);
     // The check finds one where there is one.
     const { cursors: open } = await walk(admin, { limit: 6 });
     expect(everyText(open)).toMatch(time);

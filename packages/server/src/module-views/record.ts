@@ -11,6 +11,7 @@ import {
 } from '@erp/module-registry';
 import {
   FIELD_TYPES,
+  type FieldTypeKey,
   type ListQuery,
   type ListResult,
   NotFoundError,
@@ -44,6 +45,11 @@ export interface RecordJoin<S extends ModuleViewSpec, J extends Column<S>> {
     ctx: TenantContext,
     rows: readonly ViewRow<S>[],
   ) => Promise<ReadonlyMap<string, { [K in J]?: unknown }>>;
+  /**
+   * By joined column, the column of the record it tells something of: where that is hidden from this
+   * person, or not bound, the joined one is hidden with it.
+   */
+  hiddenWith?: { readonly [K in J]?: Exclude<Column<S>, J> };
 }
 
 export interface RecordViewOptions<S extends ModuleViewSpec, J extends Column<S>> {
@@ -66,14 +72,35 @@ type FieldIds<S extends ModuleViewSpec, J extends Column<S>> = {
   readonly [K in Exclude<Column<S>, J>]: string | null | undefined;
 };
 
+/**
+ * Whether a field holds the kind of value of a column. An id or a list of ids says nothing of what
+ * it names, so there the types have to be the same: a record is no person.
+ */
+function sameKind(field: FieldTypeKey, column: FieldTypeKey): boolean {
+  const { class: cls } = FIELD_TYPES[column];
+  if (cls === 'id' || cls === 'multiChoice') return field === column;
+  return FIELD_TYPES[field].class === cls;
+}
+
 /** Throws for what is wrong in the code of a view, when the server starts. */
-function checkSpec(spec: ModuleViewSpec, joined: ReadonlySet<string>): void {
+function checkSpec(
+  spec: ModuleViewSpec,
+  joined: ReadonlySet<string>,
+  hiddenWith: Readonly<Record<string, string | undefined>>,
+): void {
   const fault = (what: string) => new Error(`view ${spec.fullName}: ${what}`);
   for (const name of joined) {
     const column = Object.hasOwn(spec.columns, name) ? spec.columns[name] : undefined;
     if (!column) throw fault(`join names "${name}", no column of it`);
     if (column.sort || column.filter) {
       throw fault(`"${name}" is joined, so nobody can sort or filter by it`);
+    }
+  }
+  for (const [name, other] of Object.entries(hiddenWith)) {
+    const isStored =
+      other !== undefined && Object.hasOwn(spec.columns, other) && !joined.has(other);
+    if (!joined.has(name) || !isStored) {
+      throw fault(`hiddenWith ties "${name}" to "${other}": a joined column to one of the record`);
     }
   }
   for (const [name, { type, sort }] of Object.entries(spec.columns)) {
@@ -115,7 +142,8 @@ export function recordView<const S extends ModuleViewSpec, const J extends Colum
   parts: readonly ModuleParts[] = MODULE_PARTS,
 ): ViewHandler<S> {
   const joined = new Set<string>(join?.columns);
-  checkSpec(spec, joined);
+  const hiddenWith: Readonly<Record<string, string | undefined>> = join?.hiddenWith ?? {};
+  checkSpec(spec, joined, hiddenWith);
   const stored = Object.keys(spec.columns).filter((name) => !joined.has(name)) as Column<S>[];
 
   /** The rows as the view has them, with what is joined. */
@@ -163,9 +191,7 @@ export function recordView<const S extends ModuleViewSpec, const J extends Colum
     for (const name of stored) {
       const field = seen.get(ids[name] ?? '');
       const { type: columnType } = spec.columns[name] as ModuleViewSpec['columns'][string];
-      if (field && FIELD_TYPES[field.type].class === FIELD_TYPES[columnType].class) {
-        fieldOf.set(name, field.id);
-      }
+      if (field && sameKind(field.type, columnType)) fieldOf.set(name, field.id);
     }
 
     /** The field of a column the filter or the sort names: `readQuery` let only those here pass. */
@@ -206,7 +232,9 @@ export function recordView<const S extends ModuleViewSpec, const J extends Colum
           page.nextCursor !== null && last ? makeCursor(query, [page.nextCursor], last.id) : null,
       };
     };
-    return { hidden: stored.filter((name) => !fieldOf.has(name)), load };
+    const told = Object.keys(hiddenWith).filter((name) => !fieldOf.has(hiddenWith[name] ?? ''));
+    const hidden = [...stored.filter((name) => !fieldOf.has(name)), ...(told as Column<S>[])];
+    return { hidden, load };
   }
 
   return preparedRowsHandler(

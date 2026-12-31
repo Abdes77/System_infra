@@ -76,7 +76,7 @@ export interface InboxPerson {
   userId: string;
   ask: Ask;
   /** The columns hidden from them, in the order of the view. */
-  hidden: FieldColumn[];
+  hidden: (FieldColumn | 'lastInboundAt')[];
   /** Whether a lead is theirs to read; absent for somebody who may read none. */
   reads?: (lead: Lead) => boolean;
 }
@@ -151,7 +151,7 @@ export async function inboxPlace(seed: number, count: number): Promise<InboxPlac
   });
   const person = async (
     name: keyof typeof ROLES,
-    hidden: FieldColumn[],
+    hidden: InboxPerson['hidden'],
     reads: (lead: Lead) => boolean,
   ): Promise<InboxPerson> => ({
     name,
@@ -189,7 +189,8 @@ export async function inboxPlace(seed: number, count: number): Promise<InboxPlac
     desk: await person('desk', ['lastMessagePreview'], byEmail),
     branch: await person('branch', [], (lead) => lead.unit === north || lead.unit === city),
     blind: await person('blind', ['name', 'channels', 'assignee'], all),
-    timeless: await person('timeless', ['lastMessageAt'], all),
+    // The time the customer last wrote is often that of the last message, so it goes with it.
+    timeless: await person('timeless', ['lastMessageAt', 'lastInboundAt'], all),
     support: {
       name: 'support',
       userId: admin.userId,

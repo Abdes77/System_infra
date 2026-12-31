@@ -40,6 +40,8 @@ const leads = recordView(inboxLeads, {
       const none = { unreadCount: 0, lastInboundAt: null };
       return new Map(ids.map((id) => [id, states.get(id) ?? none]));
     },
+    // Where the customer wrote last, the two are the same time.
+    hiddenWith: { lastInboundAt: 'lastMessageAt' },
   },
 });
 
