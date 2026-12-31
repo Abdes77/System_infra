@@ -37,6 +37,8 @@ A user's own pages stand in their menu behind the role's entries and open inside
 - **It saves nothing, acts on nothing and leads nowhere.** The server does not judge what a text says, so a text block may hold a Markdown link: `AnswerScreen` draws its plain words. Cases: such a link, a bare address, an `autolink` and a `javascript:` one in the text, a heading and a list → no `a[href]` inside the page; an action, an event and a button-like setting planted into the answer → nothing can be pressed.
 - Width as at `/shared/<id>`: a wide block scrolls in its own box; phone width; both directions of writing.
 
+**State of `main` (31 December 2026):** TUP1 is not in it, so this step passes the pages itself. `withOwnPages` does not drop doubles (TUP3S01's review): each own page is handed over once; a case with an answer that names one page twice shows one entry.
+
 **The menu.** shell.tsx passes `config.data.personal?.pages` only when `me.data.features` holds `personal.pages`; order, place and opening are TUP3S01's. `openablePages`, the landing page, the builder and printing do not know own pages: assert it.
 The orchestrator looks at `main` before this step and corrects this brief when TUP1's `applyPersonalNav` has landed. Not there: pass the pages and write under `For the chain session:` that whichever track lands second joins them: `withOwnPages` is then not called for a menu `applyPersonalNav` draws, own entries take `ownPageHref`, and a page the user hid stays hidden, with a case for both.
 
