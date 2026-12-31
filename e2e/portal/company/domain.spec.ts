@@ -74,5 +74,8 @@ test('an address of the company: its record, its end, a failing check, removed',
   await question.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(page.getByText(`${name} was removed.`)).toBeVisible();
   await expect(row).toHaveCount(0);
+  // Its button went with it, and maybe before the question had closed: what is said has the focus.
+  await expect(question).toHaveCount(0);
+  await expect(page.locator('[data-slot="domain-said"]')).toBeFocused();
   await expect(page.locator('[data-slot="standard-address"]')).toBeVisible();
 });

@@ -158,7 +158,7 @@ export function domainPage(surface: DomainSurface) {
     const [hostname, setHostname] = useState('');
     const [removing, setRemoving] = useState<Domain | null>(null);
     const said = useRef<HTMLDivElement>(null);
-    const returnFocus = useReturnFocus();
+    const returnFocus = useReturnFocus(() => said.current);
     // The pressed button is disabled while the call runs and may be gone after it: the focus that was
     // lost with it goes to what is said.
     useEffect(() => {
@@ -188,9 +188,13 @@ export function domainPage(surface: DomainSurface) {
     });
     const remove = useMutation({
       mutationFn: (name: string) => surface.api.remove({ hostname: name }),
-      onSuccess: (result) => setNotice({ kind: 'removed', hostname: result.hostname }),
-      onError: (error) => setNotice({ kind: 'error', error, call: 'remove' }),
-      onSettled: refresh,
+      // The row goes first: the question may still be closing when the answer comes, and its closing
+      // must find either the button it was opened with or what is said.
+      onSettled: async (result, error) => {
+        await refresh();
+        if (result) setNotice({ kind: 'removed', hostname: result.hostname });
+        else setNotice({ kind: 'error', error, call: 'remove' });
+      },
     });
 
     if (!me.data) return null;
