@@ -8,7 +8,8 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus"
+    "opus",
+    "fable"
   ],
   "notes": [
     "FABLE, two reviews: of the first part in TUI02S13c, before it lands, and of the access pages of the second part in TUI02S17 (COORDINATION.md section 13, item 1). (1) TUI02S13b is of kind integrate, so its last gate answers \"milestone_closed\" and issues nothing. Then, before \"next\": read the week's Fable usage, add \"fable\" to models, set the review of TUI02S13c to { \"model\": \"fable\", \"effort\": \"high\" }, run \"node autobuild/ab.mjs replan\". (2) When TUI02S13d has closed and before S11a is issued (note LANDING): take \"fable\" out of models, set the reviews of TUI02S13c and TUI02S17 to opus at high (\"validate\" holds closed steps to models too), \"replan\". The record stays: tui02-checks fable reads the plan as the last commit of the step holds it. (3) At the \"milestone_closed\" of TUI02S16, before \"next\": read the usage again, add \"fable\" to models, set the review of TUI02S17 to fable at high, \"replan\". At (1) and (3), with the account's Fable usage of the week at 70 % or more: leave models and the review as they are and add the line \"| TUI02 | <step> | independent review of the <first or second> part, done on Opus | <commits> |\" to autobuild/FABLE_OWED.md. The gate of TUI02S13d asks for the first review, that of TUI02S18 for both (tui02-checks fable <step>).",
@@ -2379,7 +2380,7 @@
         }
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       },
       "skip_verify": true,
