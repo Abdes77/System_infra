@@ -1377,6 +1377,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - TUP3: chain f, since 2026-12-31T13:11Z
 - TWS1: chain f, since 2026-12-31T13:12Z
 - TWS11: chain f, since 2026-12-31T13:12Z
+- TWS12: chain e, since 2026-12-31T21:13Z
 - TWS3: chain e, since 2026-12-31T21:12Z
 - TWS8: chain f, since 2026-12-31T20:57Z
 
