@@ -2209,7 +2209,7 @@
       "reach": {
         "units": "Records of my units",
         "unitsBelow": "Records of my units and the units below",
-        "colleagues": "Records owned by colleagues (people in my units and groups)",
+        "colleagues": "Records owned by colleagues (people in my units and groups, and in the units below where my membership includes them)",
         "linked": "Records linked through a field",
         "portalRecord": "The portal user's own record",
         "chooseNew": "Choose what replaces it",

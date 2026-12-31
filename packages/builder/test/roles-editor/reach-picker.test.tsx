@@ -165,7 +165,9 @@ describe('the choices', () => {
       'Own records',
       'Records of my units',
       'Records of my units and the units below',
-      'Records owned by colleagues (people in my units and groups)',
+      // As `user.colleagues` is filled (`ATTRIBUTES_SQL` of `@erp/permissions/server`): the units
+      // below count where the person's own membership includes them.
+      'Records owned by colleagues (people in my units and groups, and in the units below where my membership includes them)',
       'Records linked through a field',
       'Records that match a condition',
     ]);
@@ -491,6 +493,59 @@ describe('without the key access.rules', () => {
       expect(source.calls).toEqual([]);
     });
   }
+
+  // QU02.1, review of TUI02S13c: every change is a save of the whole role, so what the admin
+  // cannot change here must go back exactly as it is stored, or the role would widen (or the
+  // server would refuse the save, `feature_off`).
+  it('sends every rule the keys govern back as stored when the rest of the role is saved', async () => {
+    const typeRule = {
+      read: { allow: true },
+      update: { allow: true, when: unitIn(BRANCH, 'user.orgUnitsBelow') },
+      delete: { allow: true, when: unitIn('ownerId', 'user.colleagues') },
+      actions: { export: { allow: true, via: [{ field: COMPANY }] } },
+      tags: { x_mine: 'readonly' },
+    };
+    const tagRules = { personal: 'hidden' };
+    const body = { name: { en: 'Rules' }, grants: {}, rules: { [TYPE_ID]: typeRule }, tagRules };
+    // Neither `access.rules` nor `access.tags`.
+    const { host, source } = await opened({}, KEYLESS, [
+      { op: 'update', id: RULE_ROLE, body: body as unknown as RoleBody },
+    ]);
+    await expand(host, 'Export');
+    await expand(host, 'Fields');
+    // What the admin sees: the rules in words, said to hold, and nothing to change them with.
+    for (const action of ['update', 'delete', 'actions.export']) {
+      expect(textOf(host, action), action).toContain(
+        'Your plan does not include rules by unit, colleague or link',
+      );
+      expect(actionOf(host, action).querySelector('select, button, input'), action).toBeNull();
+    }
+    expect(textOf(host, 'update')).toContain('my units and the units below');
+    expect(textOf(host, 'delete')).toContain('my colleagues');
+    expect(textOf(host, 'actions.export')).toContain('linked through Company');
+    const tagBoxes = [...host.querySelectorAll('[data-slot="role-tags"]')];
+    expect(tagBoxes.map((box) => box.textContent).join(' ')).toContain('Personal data: Hidden');
+    expect(tagBoxes.map((box) => box.textContent).join(' ')).toContain('x_mine: Read-only');
+    expect(host.querySelectorAll('[data-slot="role-tags"] select')).toHaveLength(0);
+    expect(source.calls).toEqual([]);
+
+    // The rest of the role is saved three times: an action, a grant and a field.
+    await chooseReach(host, 'create', 'all');
+    await settle();
+    await click(host.querySelector('[data-slot="role-grants"] input[type="checkbox"]'));
+    await settle();
+    await setValue(host.querySelector('select[aria-label="Title in Deals"]'), 'hidden');
+    await settle();
+    expect(source.calls.length).toBeGreaterThanOrEqual(3);
+    const after = ruleRoleIn(source) as RoleBody & { tagRules?: unknown };
+    expect(after.rules[TYPE_ID]).toStrictEqual({
+      ...typeRule,
+      create: { allow: true },
+      fields: { [TITLE]: 'hidden' },
+    });
+    expect(after.tagRules).toStrictEqual(tagRules);
+    expect(Object.values(after.grants)).toEqual([true]);
+  });
 });
 
 describe('a rule that allows nothing, without the key', () => {

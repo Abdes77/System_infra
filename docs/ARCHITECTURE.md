@@ -2554,8 +2554,8 @@ short form of this subsection.
 
 - Role variables (`packages/permissions/src/vars.ts`, pure and browser-safe). `ROLE_VARIABLES` lists
   the six variables and nothing else names them (`user.portalRecord`: see "Portal roles and data (track T20B)"): `user.orgUnits`, `user.orgUnitsBelow`,
-  `user.groups` and `user.colleagues` (lists, usable only as entries of the right side of `in`,
-  `hasAny` or `hasAll`) and `user.primaryOrgUnit` (a value, usable as any value operand). A variable
+  `user.groups` and `user.colleagues` (lists, usable only as entries of the right side of `in`;
+  in `hasAny` and `hasAll` they are refused, permissions.md §1.5) and `user.primaryOrgUnit` (a value, usable as any value operand). A variable
   never stands on the left, and an unknown `user.*` name is refused; each misuse is a `RoleVarsError`
   (`unknown_variable`, `misplaced_variable`, `too_many_ids`). `expandRoleVars(when, attrs)` replaces the
   variables by the ids in the raw JSON before `parseExpr`, so the condition format stays at version 1

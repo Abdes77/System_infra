@@ -332,7 +332,7 @@ replaces by the member's own ids before the condition is checked (`docs/ARCHITEC
 "Scopes and link rules (track T12C)"). Part 20 adds its variables this way.
 
 1. Add one entry to `ROLE_VARIABLES` in `packages/permissions/src/vars.ts`: `name` (`user.<name>`),
-   `kind` (`list` stands as an entry of the right side of `in`, `hasAny` or `hasAll`; `value` stands as
+   `kind` (`list` stands as an entry of the right side of `in` and nowhere else; `value` stands as
    any value operand) and `attribute`, the member of `UserAttributes`. The configuration check
    (`packages/api-contract/src/schemas/config.ts`), `buildAccessPolicy`, `buildServicePolicy` and the
    attribute flag read this list; none of them names a variable again.
@@ -343,7 +343,8 @@ replaces by the member's own ids before the condition is checked (`docs/ARCHITEC
    cap `ORG_ATTRIBUTES_CAP` if it is a list. Keep it a plain list of ids or one id or null; a role
    condition never gets anything else.
 3. A variable may stand where `expandRoleVars` allows it and nowhere else: a list variable only inside
-   the right side of `in`, `hasAny` or `hasAll`, a value variable as a value operand, never on the left
+   the right side of `in` (in `hasAny` and `hasAll` it is refused, `expandList` of `vars.ts`;
+   permissions.md §1.5), a value variable as a value operand, never on the left
    and never as a field name. It is replaced on the server only, from the tenant's own tables; nothing a
    request carries may become its value. A null or empty value decides its node (records.md §4.5);
    `expandRoleVarsChecked` keeps such a node for the type check.

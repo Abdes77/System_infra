@@ -3,7 +3,7 @@
 // CSV of the day holds the row. An admin whose role hides the field sees neither its name nor its
 // value, on the page and in the file.
 import { readFileSync } from 'node:fs';
-import { type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { type BrowserContext, expect, type Locator, type Page, test } from '@playwright/test';
 import postgres from 'postgres';
 import { picture } from './flow-picture';
 import { openSettings, signIn, unique } from './helpers';
@@ -89,6 +89,92 @@ async function csvOf(page: Page, day: string): Promise<string> {
 }
 
 const rowsOf = (page: Page) => page.getByRole('main').locator('tbody tr[data-audit]');
+
+/** Presses `key` until `target` has the focus: nothing is pointed at. */
+async function keyTo(page: Page, target: Locator, key: 'Tab' | 'Shift+Tab' = 'Tab') {
+  for (let presses = 0; presses < 150; presses += 1) {
+    if (await target.evaluate((el) => el === document.activeElement)) return;
+    await page.keyboard.press(key);
+  }
+  throw new Error(`the keyboard does not reach ${target}`);
+}
+
+// QU02.11, review of TUI02S13c: the page had no test that works it without a pointer.
+test('the audit log by keyboard alone: filters, details and the export', async ({ page }) => {
+  test.setTimeout(180_000);
+  const admin = await adminSession();
+  const made = await ok(admin, 'records.create', {
+    typeId: COMPANY_TYPE,
+    values: { [COMPANY_NAME]: unique('Keyed') },
+  });
+  const changed = await ok(admin, 'records.update', {
+    typeId: COMPANY_TYPE,
+    id: made.id,
+    expectedVersion: made.version,
+    values: { [COMPANY_PHONE]: '+46700000001' },
+  });
+  undo.push(async () => {
+    await ok(admin, 'records.remove', {
+      typeId: COMPANY_TYPE,
+      id: made.id,
+      expectedVersion: changed.version,
+    });
+  });
+
+  await signIn(page, 'admin@nordic.test', NORDIC);
+  await openSettings(page, NORDIC, 'Audit log');
+  const main = page.getByRole('main');
+  await expect(rowsOf(page).first()).toBeVisible();
+
+  // --- A filter is set and taken away again; the button that goes away leaves the focus at the
+  // first filter, not at the top of the page.
+  const staff = main.getByRole('checkbox', { name: 'Only support staff' });
+  await keyTo(page, staff);
+  await page.keyboard.press('Space');
+  await expect(page).toHaveURL(/staff=true/);
+  await expect(staff).toBeFocused();
+  const clear = main.getByRole('button', { name: 'Clear filters' }).first();
+  await keyTo(page, clear);
+  await page.keyboard.press('Enter');
+  await expect(page).not.toHaveURL(/staff=true/);
+  await expect(main.getByLabel('From')).toBeFocused();
+
+  // --- A choice from a list by typing its first letters; the focus stays in the list.
+  const what = main.getByLabel('What happened');
+  await keyTo(page, what);
+  await page.keyboard.type('Rec');
+  await expect(what).toHaveValue('record.update');
+  await expect(page).toHaveURL(/action=record\.update/);
+  await expect(rowsOf(page).first()).toContainText('Record changed');
+  await expect(what).toBeFocused();
+
+  // --- The details open and close with Enter, and the focus stays on their button.
+  const details = rowsOf(page)
+    .first()
+    .getByRole('button', { name: /^Details/ });
+  await keyTo(page, details);
+  await page.keyboard.press('Enter');
+  await expect(details).toHaveAttribute('aria-expanded', 'true');
+  const shown = main.locator('tbody tr[data-audit] + tr:not([data-audit])');
+  await expect(shown).toHaveCount(1);
+  await expect(shown).toBeVisible();
+  await expect(details).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(details).toHaveAttribute('aria-expanded', 'false');
+  await expect(shown).toHaveCount(0);
+  await expect(details).toBeFocused();
+
+  // --- The export opens with the focus inside it; Escape closes it and gives the focus back.
+  const open = main.getByRole('button', { name: 'Export' });
+  await keyTo(page, open, 'Shift+Tab');
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(':focus')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(open).toBeFocused();
+});
 
 test('who did what: filters, pages, details and the file', async ({ page, browser }) => {
   test.setTimeout(240_000);

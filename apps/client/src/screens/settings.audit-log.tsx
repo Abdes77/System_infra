@@ -112,6 +112,7 @@ function Log() {
   const [started, setStarted] = useState(false);
   const [issues, setIssues] = useState<Issue[]>([]);
   const returnFocus = useReturnFocus();
+  const body = useRef<HTMLDivElement>(null);
 
   const change = (next: Filters) => {
     setStarted(false);
@@ -144,7 +145,7 @@ function Log() {
         </Button>
       }
     >
-      <div className="flex min-w-0 flex-col gap-4">
+      <div ref={body} className="flex min-w-0 flex-col gap-4">
         {phone ? (
           <>
             <div>
@@ -177,7 +178,12 @@ function Log() {
           key={JSON.stringify(queryOf(filters))}
           filters={filters}
           phone={phone}
-          onClear={() => change(NO_FILTERS)}
+          onClear={() => {
+            change(NO_FILTERS);
+            // The button goes away with the filters: the focus goes on at the first filter, on a
+            // phone at the button that opens them.
+            body.current?.querySelector<HTMLElement>('input, select, button')?.focus();
+          }}
           onIssues={setIssues}
         />
       </div>

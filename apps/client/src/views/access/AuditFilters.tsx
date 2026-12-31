@@ -20,7 +20,7 @@ import {
 } from '@erp/ui';
 import { SELECT_CLASS, useReturnFocus } from '@erp/ui/page-parts';
 import { useQuery } from '@tanstack/react-query';
-import { type FormEvent, useEffect, useId, useState } from 'react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { api, queryClient } from '../../api';
 import { AUDIT_ACTIONS, AUDIT_KINDS, actionKey, kindKey } from './audit-words';
 
@@ -149,6 +149,13 @@ function PersonPicker({
   const { t } = useTranslation('access');
   const id = useId();
   const [text, setText] = useState('');
+  // A person's button and "Clear person" go away with their press: the focus goes on in the field.
+  const input = useRef<HTMLInputElement>(null);
+  const choose = (person: string) => {
+    setText('');
+    onChange(person);
+    input.current?.focus();
+  };
   const name = useName(value);
   const query = text.trim();
   const found = useQuery(
@@ -164,6 +171,7 @@ function PersonPicker({
       <Label htmlFor={id}>{t('audit.who')}</Label>
       <Input
         id={id}
+        ref={input}
         className="h-9"
         autoComplete="off"
         placeholder={t('audit.whoHint')}
@@ -181,10 +189,7 @@ function PersonPicker({
                   type="button"
                   variant="outline"
                   className="h-9 w-full justify-start"
-                  onClick={() => {
-                    setText('');
-                    onChange(person.id);
-                  }}
+                  onClick={() => choose(person.id)}
                 >
                   <bdi>{person.name || t('audit.by.member')}</bdi>
                 </Button>
@@ -200,7 +205,7 @@ function PersonPicker({
       {value !== '' && name !== null ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span data-slot="audit-who">{t('audit.whoChosen', { name })}</span>
-          <Button type="button" variant="outline" className="h-9" onClick={() => onChange('')}>
+          <Button type="button" variant="outline" className="h-9" onClick={() => choose('')}>
             {t('audit.whoClear')}
           </Button>
         </div>
@@ -337,8 +342,10 @@ export function AuditFilters({
   const words = useCodeText();
   const staffId = useId();
   const set = (patch: Partial<Filters>) => onChange({ ...filters, ...patch });
+  const box = useRef<HTMLDivElement>(null);
   return (
     <div
+      ref={box}
       data-slot="audit-filters"
       className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-start"
     >
@@ -386,7 +393,11 @@ export function AuditFilters({
           type="button"
           variant="outline"
           className="h-9 md:mt-5"
-          onClick={() => onChange(NO_FILTERS)}
+          onClick={() => {
+            onChange(NO_FILTERS);
+            // The button goes away with the filters: the focus goes on at the first of them.
+            box.current?.querySelector<HTMLElement>('input, select')?.focus();
+          }}
         >
           {t('audit.clear')}
         </Button>

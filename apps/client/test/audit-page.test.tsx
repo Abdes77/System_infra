@@ -23,6 +23,8 @@ const fake = vi.hoisted(() => ({
   listed: [] as Record<string, unknown>[],
   asked: [] as Record<string, unknown>[],
   counts: {} as Record<string, number>,
+  /** While it is pending, `audit.list` gives no answer. */
+  hold: null as Promise<void> | null,
 }));
 
 /** The fake `api`: `api.<group>.<procedure>(input)`. */
@@ -44,6 +46,7 @@ function fakeApi(): unknown {
         return [];
       case 'audit.list': {
         fake.listed.push(structuredClone(input) as Record<string, unknown>);
+        await fake.hold;
         const page = fake.list(input as Record<string, unknown>) as Page;
         if ('code' in page) return fail(page.code, page.data);
         return structuredClone(page);
@@ -277,6 +280,7 @@ beforeEach(() => {
   fake.listed = [];
   fake.asked = [];
   fake.counts = {};
+  fake.hold = null;
 });
 
 afterEach(async () => {
@@ -298,6 +302,51 @@ describe('who sees the page', () => {
     await mount();
     expect(said()).toContain('Page not found');
     expect([calls(), fake.asked.length]).toEqual([0, 0]);
+  });
+});
+
+describe('loading', () => {
+  /** Holds the answers of `audit.list` back until it is called. */
+  const held = () => {
+    let release = () => {};
+    fake.hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return () => {
+      release();
+      fake.hold = null;
+    };
+  };
+
+  // QU02.11, review of TUI02S13c: the page had no test of its loading state.
+  it('says that the log loads on arrival, and again while a filter is answered', async () => {
+    let release = held();
+    await mount();
+    // The route waits for the first page and says so after its usual delay.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1100)));
+    expect(said()).toContain(text.loading);
+    expect(rows()).toHaveLength(0);
+    expect(said()).not.toContain(text.none);
+    release();
+    // The loading text stays for the router's shortest time.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    await settle();
+    expect(said()).not.toContain(text.loading);
+    expect(rows()).toHaveLength(1);
+
+    // Another filter is another list: until it is here the page says that it loads, shows no row
+    // of the list before and does not say that nothing matches. The filters stay to be used.
+    release = held();
+    fake.list = () => page([row(2), row(3)]);
+    await type(field(text.actionFilter), 'record.update');
+    expect(rows()).toHaveLength(0);
+    expect(statuses()).toContain(en.common.loading);
+    expect(said()).not.toContain(text.noneFiltered);
+    expect(field(text.actionFilter).value).toBe('record.update');
+    release();
+    await settle();
+    expect(rows()).toHaveLength(2);
+    expect(statuses()).not.toContain(en.common.loading);
   });
 });
 
@@ -439,6 +488,46 @@ describe('the filters', () => {
     await click(button(text.clear));
     expect(window.location.search).toBe('');
     expect(field(text.from).value).toBe('');
+  });
+
+  // QU02.11, review of TUI02S13c: a button that goes away with its press took the focus with it,
+  // and somebody who works by keyboard or with a screen reader began again at the top of the page.
+  it('keep the focus when the button that was pressed goes away', async () => {
+    await mount();
+    await type(field(text.who), 'bo');
+    await click(button('Bob Berg'));
+    expect(document.activeElement).toBe(field(text.who));
+    await click(button(text.whoClear));
+    expect(window.location.search).toBe('');
+    expect(document.activeElement).toBe(field(text.who));
+    await click(field(text.staff));
+    await click(button(text.clear));
+    expect(window.location.search).toBe('');
+    expect(document.activeElement).toBe(field(text.from));
+    // The same button where nothing matches: it stands in the place of the rows.
+    fake.list = (input) => page(input.action ? [] : [row(1)]);
+    await type(field(text.actionFilter), 'record.create');
+    expect(said()).toContain(text.noneFiltered);
+    const [, below] = [...main().querySelectorAll('button')].filter(
+      (b) => b.textContent === text.clear,
+    );
+    await click(below as HTMLButtonElement);
+    expect(rows()).toHaveLength(1);
+    expect(document.activeElement).toBe(field(text.from));
+  });
+
+  it('are worked by the keys of the page: the details open and close under the focus', async () => {
+    await mount();
+    const toggle = rows()[0]?.querySelector('button') as HTMLButtonElement;
+    toggle.focus();
+    await click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(document.getElementById(toggle.getAttribute('aria-controls') as string)).not.toBeNull();
+    expect(document.activeElement).toBe(toggle);
+    await click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.hasAttribute('aria-controls')).toBe(false);
+    expect(document.activeElement).toBe(toggle);
   });
 
   it.each([
