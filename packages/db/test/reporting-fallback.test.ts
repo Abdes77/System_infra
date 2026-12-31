@@ -276,6 +276,34 @@ describe('TS9AS02: fallback line, recovery-conflict rerun and connection rerun o
     },
   );
 
+  it.each([
+    ['how far it is', 'pg_is_in_recovery'],
+    ['which server it is', 'pg_postmaster_start_time'],
+  ])(
+    'a proven copy that goes silent when asked %s keeps no connection',
+    async (_question, word) => {
+      const url = standInUrl();
+      const { port, swallow, held, close } = await relay(standInUrl());
+      url.hostname = '127.0.0.1';
+      url.port = String(port);
+      vi.stubEnv(MAIN_VAR, url.toString());
+      const usableNow = async () => {
+        dropReportingState(tenant.databaseId);
+        return (await reportingState(tenant.databaseId)).usable;
+      };
+      try {
+        expect(await usableNow()).toBe(true);
+        swallow(word);
+        expect(await usableNow()).toBe(false);
+        await vi.waitFor(() => expect(held()).toBe(false), { timeout: 1_000 });
+        expect(await usableNow()).toBe(true);
+      } finally {
+        await endReportingPools();
+        await close();
+      }
+    },
+  );
+
   it('not configured writes nothing', async () => {
     vi.stubEnv(MAIN_VAR, '');
     expectMain(await read());
