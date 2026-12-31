@@ -1,6 +1,6 @@
 // A workspace whose inbox is bound, with leads and people of several roles, for the tests of the view
-// `inbox.leads`: one role reads only some leads, one only those of its unit, and three have fields
-// hidden from them.
+// `inbox.leads`: one role reads only some leads, one only those of its unit, three have fields of a
+// lead hidden from them, one the text of messages, and one may read no message.
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -18,6 +18,10 @@ import { type Ask, prng } from './support.ts';
 
 export const LEAD = objectOf('record_type', 'lead').id;
 const field = (key: string) => objectOf('field', key, LEAD).id;
+/** The status of a lead, no column of the view; it is hidden from `blind`. */
+export const STATUS = field('status');
+const MESSAGE = objectOf('record_type', 'inbox_message').id;
+const MESSAGE_TEXT = objectOf('field', 'body', MESSAGE).id;
 export const FIELD = {
   name: field('name'),
   channels: field('channels'),
@@ -31,7 +35,15 @@ export const CHANNELS = ['email', 'whatsapp', 'messenger', 'instagram', 'widget'
 
 /** The tenant's own field: the unit a lead belongs to. */
 const BRANCH = newId();
-const role = (key: string, read: object, hidden: FieldColumn[] = []) =>
+/** What a role may do with messages: read them whole, or without their text; none by a rule absent. */
+const MESSAGES = { [MESSAGE]: { read: { allow: true } } };
+const NO_TEXT = { [MESSAGE]: { read: { allow: true }, fields: { [MESSAGE_TEXT]: 'hidden' } } };
+const role = (
+  key: string,
+  read: object,
+  hidden: (FieldColumn | 'status')[] = [],
+  messages: object = MESSAGES,
+) =>
   ({
     id: newId(),
     kind: 'role',
@@ -43,8 +55,11 @@ const role = (key: string, read: object, hidden: FieldColumn[] = []) =>
       rules: {
         [LEAD]: {
           read: { allow: true, ...read },
-          fields: Object.fromEntries(hidden.map((name) => [FIELD[name], 'hidden'])),
+          fields: Object.fromEntries(
+            hidden.map((name) => [name === 'status' ? STATUS : FIELD[name], 'hidden']),
+          ),
         },
+        ...messages,
       },
     },
   }) as ConfigObject;
@@ -59,8 +74,10 @@ const ROLES = {
     'branch',
     when({ op: 'in', left: { field: BRANCH }, right: [{ var: 'user.orgUnitsBelow' }] }),
   ),
-  blind: role('blind', {}, ['name', 'channels', 'assignee']),
+  blind: role('blind', {}, ['name', 'channels', 'assignee', 'status']),
   timeless: role('timeless', {}, ['lastMessageAt']),
+  textless: role('textless', {}, [], NO_TEXT),
+  messageless: role('messageless', {}, [], {}),
 };
 
 export interface Lead {
@@ -96,7 +113,11 @@ export interface InboxPlace {
 const actor = { userId: null, staffId: null, requestId: 'inbox-view-seed' };
 const FIRST = ['Ann', 'ann', 'Åsa', 'Örjan', 'Zoë', 'محمد', 'Γιώργος', '100% "x"'];
 
-/** `count` random leads: often of the same time, of none, of nobody, or never written to. */
+/**
+ * `count` random leads: often of the same time, of none, of nobody, or never written to. Some have a
+ * `lastInboundAt` and no `lastMessageAt`: what arrives writes both, but the second is a field of the
+ * record, which a person may empty, and the inbox may be bound to another field.
+ */
 export async function inboxPlace(seed: number, count: number): Promise<InboxPlace> {
   const app = testApp();
   const branch = {
@@ -145,6 +166,8 @@ export async function inboxPlace(seed: number, count: number): Promise<InboxPlac
     branch: await join('branch'),
     blind: await join('blind'),
     timeless: await join('timeless'),
+    textless: await join('textless'),
+    messageless: await join('messageless'),
   };
   await setMembership(db, actor, made.branch.userId, [{ orgUnitId: north, isPrimary: true }], {
     groupIds: [],
@@ -191,6 +214,9 @@ export async function inboxPlace(seed: number, count: number): Promise<InboxPlac
     blind: await person('blind', ['name', 'channels', 'assignee'], all),
     // The time the customer last wrote is often that of the last message, so it goes with it.
     timeless: await person('timeless', ['lastMessageAt', 'lastInboundAt'], all),
+    // It is the time of a message, so it goes with their text and with the right to read them.
+    textless: await person('textless', ['lastInboundAt'], all),
+    messageless: await person('messageless', ['lastInboundAt'], all),
     support: {
       name: 'support',
       userId: admin.userId,

@@ -50,6 +50,22 @@ export interface RecordJoin<S extends ModuleViewSpec, J extends Column<S>> {
    * person, or not bound, the joined one is hidden with it.
    */
   hiddenWith?: { readonly [K in J]?: Exclude<Column<S>, J> };
+  /**
+   * By joined column, whether it is hidden from this person for a reason no column of the record
+   * tells. Asked once for a call, before any row is read, and not for a column hidden already.
+   */
+  hiddenIf?: { readonly [K in J]?: (ctx: TenantContext) => boolean | Promise<boolean> };
+}
+
+/** Records a view gives nobody: those that hold `value` in the field `fieldId`, column or not. */
+export interface RecordExcept {
+  fieldId: string;
+  value: string;
+  /**
+   * Which of these ids are such records. The store takes no question about a field from a person who
+   * does not see it, so for them the rows it returned are held against this: their page may be short.
+   */
+  among: (ids: readonly string[]) => Promise<ReadonlySet<string>>;
 }
 
 export interface RecordViewOptions<S extends ModuleViewSpec, J extends Column<S>> {
@@ -65,6 +81,8 @@ export interface RecordViewOptions<S extends ModuleViewSpec, J extends Column<S>
    * hidden from this person is refused as if they had asked for it.
    */
   where?: (ctx: TenantContext, params: PartValues<S['params']>) => ExprNode | null;
+  /** Asked per call; null when there are none to leave out. */
+  except?: (ctx: TenantContext) => Promise<RecordExcept | null>;
   join?: RecordJoin<S, J>;
   can?: CanRun<S>;
 }
@@ -87,6 +105,7 @@ function checkSpec(
   spec: ModuleViewSpec,
   joined: ReadonlySet<string>,
   hiddenWith: Readonly<Record<string, string | undefined>>,
+  hiddenIf: Readonly<Record<string, unknown>>,
 ): void {
   const fault = (what: string) => new Error(`view ${spec.fullName}: ${what}`);
   for (const name of joined) {
@@ -101,6 +120,11 @@ function checkSpec(
       other !== undefined && Object.hasOwn(spec.columns, other) && !joined.has(other);
     if (!joined.has(name) || !isStored) {
       throw fault(`hiddenWith ties "${name}" to "${other}": a joined column to one of the record`);
+    }
+  }
+  for (const [name, asks] of Object.entries(hiddenIf)) {
+    if (!joined.has(name) || typeof asks !== 'function') {
+      throw fault(`hiddenIf asks for "${name}": it takes a joined column and a function`);
     }
   }
   for (const [name, { type, sort }] of Object.entries(spec.columns)) {
@@ -138,12 +162,15 @@ async function inViewWords(list: () => Promise<ListResult>): Promise<ListResult>
  */
 export function recordView<const S extends ModuleViewSpec, const J extends Column<S> = never>(
   spec: S,
-  { type, fields, where, join, can }: RecordViewOptions<S, J>,
+  { type, fields, where, except, join, can }: RecordViewOptions<S, J>,
   parts: readonly ModuleParts[] = MODULE_PARTS,
 ): ViewHandler<S> {
   const joined = new Set<string>(join?.columns);
   const hiddenWith: Readonly<Record<string, string | undefined>> = join?.hiddenWith ?? {};
-  checkSpec(spec, joined, hiddenWith);
+  const hiddenIf: Readonly<
+    Record<string, ((ctx: TenantContext) => boolean | Promise<boolean>) | undefined>
+  > = join?.hiddenIf ?? {};
+  checkSpec(spec, joined, hiddenWith, hiddenIf);
   const stored = Object.keys(spec.columns).filter((name) => !joined.has(name)) as Column<S>[];
 
   /** The rows as the view has them, with what is joined. */
@@ -205,8 +232,16 @@ export function recordView<const S extends ModuleViewSpec, const J extends Colum
     };
 
     const load = async ({ query, params }: RowsCall<S>): Promise<RowsPage<S>> => {
-      const conditions = [query.filter?.root, where?.(ctx, params)].filter((node) => node != null);
-      const [first, ...others] = conditions.map((node) => renamed(node, fieldIn));
+      const left = (await except?.(ctx)) ?? null;
+      const asksStore = left !== null && seen.has(left.fieldId);
+      const conditions = [query.filter?.root, where?.(ctx, params)]
+        .filter((node) => node != null)
+        .map((node) => renamed(node, fieldIn));
+      if (asksStore) {
+        // `ne` also holds for a record without a value.
+        conditions.push({ op: 'ne', left: { field: left.fieldId }, right: { value: left.value } });
+      }
+      const [first, ...others] = conditions;
       const filter: Expr | undefined = first && {
         v: 1,
         root: others.length === 0 ? first : { op: 'and', args: [first, ...others] },
@@ -220,20 +255,34 @@ export function recordView<const S extends ModuleViewSpec, const J extends Colum
         ...(query.after && { cursor: query.after.k[0] as string }),
       };
       const page = await inViewWords(() => ctx.store.list(question));
-      // The rows of a view do not say of which type they are.
+      const gone =
+        left === null || asksStore || page.rows.length === 0
+          ? new Set<string>()
+          : await left.among(page.rows.map(({ id }) => id));
+      // The rows of a view do not say of which type they are. One left out is told too: the cursor
+      // may name it.
       ctx.tellRecords?.(
         typeId,
         page.rows.map(({ id }) => id),
       );
       const last = page.rows.at(-1);
       return {
-        rows: await rowsOf(ctx, page.rows, fieldOf),
+        rows: await rowsOf(
+          ctx,
+          page.rows.filter(({ id }) => !gone.has(id)),
+          fieldOf,
+        ),
         nextCursor:
           page.nextCursor !== null && last ? makeCursor(query, [page.nextCursor], last.id) : null,
       };
     };
-    const told = Object.keys(hiddenWith).filter((name) => !fieldOf.has(hiddenWith[name] ?? ''));
-    const hidden = [...stored.filter((name) => !fieldOf.has(name)), ...(told as Column<S>[])];
+    const told = new Set(
+      Object.keys(hiddenWith).filter((name) => !fieldOf.has(hiddenWith[name] ?? '')),
+    );
+    for (const [name, isHidden] of Object.entries(hiddenIf)) {
+      if (!told.has(name) && (await isHidden?.(ctx))) told.add(name);
+    }
+    const hidden = [...stored.filter((name) => !fieldOf.has(name)), ...([...told] as Column<S>[])];
     return { hidden, load };
   }
 

@@ -12,6 +12,7 @@ import { encodeCursor, queryFingerprint } from '@erp/records/query';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addOrganizationMember, findOrCreateUser } from '../../src/auth/index.ts';
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER } from '../../src/context.ts';
+import { inboxRecords } from '../../src/inbox/records.ts';
 import { clearPeopleCache } from '../../src/notifications/people.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { supportSession } from '../device/support.ts';
@@ -27,6 +28,7 @@ import {
   type InboxPlace,
   inboxPlace,
   LEAD,
+  STATUS,
 } from './inbox.ts';
 import { type Ask, compareTwins, type Input, prng } from './support.ts';
 
@@ -987,7 +989,7 @@ describe(`inbox.leads beside inbox.leads.list, seed ${SEED}`, () => {
   }
   const seenBy = ({ hidden }: InboxPerson, values: Record<string, unknown>) => {
     for (const name of hidden) {
-      // No field of the record: the view alone hides it, with the time of the last message.
+      // No field of the record: `twinRows` holds the twin to it, `records.list` has no such value.
       if (name === 'lastInboundAt') continue;
       expect(values[name] ?? null, `${name} in the twin`).toBeNull();
     }
@@ -995,19 +997,38 @@ describe(`inbox.leads beside inbox.leads.list, seed ${SEED}`, () => {
       Object.entries(values).filter(([name]) => !(hidden as string[]).includes(name)),
     );
   };
-  /** The rows of the twin; `name` and `assignee` it gives in the record alone. */
-  const twinRows = (person: InboxPerson) => (data: unknown) =>
-    (data as { items: TwinItem[] }).items.map(({ row, ...item }) => {
-      const values = {
-        ...item,
-        name: row.values[FIELD.name] ?? null,
-        assignee: row.values[FIELD.assignee] ?? null,
-        // The twin says an empty list where the record has no value; the view says none.
-        channels: row.values[FIELD.channels] ?? null,
-      };
-      expect(values.channels ?? []).toEqual(item.channels);
-      return { id: row.id, version: row.version, values: seenBy(person, values) };
-    });
+  /**
+   * The rows of the twin; `name` and `assignee` it gives in the record alone.
+   *
+   * One value differs, and only so: on a page where no lead has a `lastMessageAt` the twin gives
+   * nobody a `lastInboundAt`. What a person sees in a view does not hang on the rest of the page, so
+   * the view gives it there to who has it on every other page; `times` counts the times the view alone
+   * gives, and those of both.
+   */
+  const twinRows =
+    (person: InboxPerson, times?: { both: number; view: number }) => (data: unknown) => {
+      const { items } = data as { items: TwinItem[] };
+      const isUntimed = items.every(({ row }) => row.values[FIELD.lastMessageAt] === undefined);
+      const mayKnow = !person.hidden.includes('lastInboundAt');
+      return items.map(({ row, ...item }) => {
+        if (isUntimed || !mayKnow) expect(item.lastInboundAt, 'the time in the twin').toBeNull();
+        const lastInboundAt =
+          isUntimed && mayKnow
+            ? (place.leads.find(({ id }) => id === row.id)?.state.lastInboundAt ?? null)
+            : item.lastInboundAt;
+        if (times && lastInboundAt !== null) times[isUntimed ? 'view' : 'both'] += 1;
+        const values = {
+          ...item,
+          lastInboundAt,
+          name: row.values[FIELD.name] ?? null,
+          assignee: row.values[FIELD.assignee] ?? null,
+          // The twin says an empty list where the record has no value; the view says none.
+          channels: row.values[FIELD.channels] ?? null,
+        };
+        expect(values.channels ?? []).toEqual(item.channels);
+        return { id: row.id, version: row.version, values: seenBy(person, values) };
+      });
+    };
 
   const field = (column: string) => ({ field: column });
   const joined = (args: object[]) => {
@@ -1019,6 +1040,7 @@ describe(`inbox.leads beside inbox.leads.list, seed ${SEED}`, () => {
     const rnd = prng(SEED);
     const everybody = Object.values(place.people);
     const seen = { rows: 0, later: 0, empty: 0 };
+    const times = { both: 0, view: 0 };
     const asked = new Map<string, number>();
     const count = (key: string) => asked.set(key, (asked.get(key) ?? 0) + 1);
     for (let round = 0; round < 260; round++) {
@@ -1059,7 +1081,7 @@ describe(`inbox.leads beside inbox.leads.list, seed ${SEED}`, () => {
           procedure: 'inbox.leads.list',
           input: { ...(args.length > 0 && { filter: twin }), limit, ...wrong },
         },
-        rowsOf: twinRows(person),
+        rowsOf: twinRows(person, times),
         hidden: person.hidden,
         pages: 200,
       });
@@ -1080,6 +1102,9 @@ describe(`inbox.leads beside inbox.leads.list, seed ${SEED}`, () => {
     expect(seen.rows).toBeGreaterThan(100);
     expect(seen.later).toBeGreaterThan(60);
     expect(seen.empty).toBeGreaterThan(3);
+    // The one difference is met, and it is rare: nearly every time is that of the twin.
+    expect(times.view).toBeGreaterThan(0);
+    expect(times.both).toBeGreaterThan(20 * times.view);
     for (const { name } of everybody) {
       const codes = ['FORBIDDEN', 'VALIDATION'].filter((code) => asked.has(`${name}: ${code}`));
       if (name === 'limited') expect([asked.has(name), codes]).toEqual([false, ['FORBIDDEN']]);
@@ -1140,7 +1165,15 @@ describe(`inbox.leads beside inbox.leads.list, seed ${SEED}`, () => {
       const key = 'refused' in result ? `${person.name}: ${result.refused}` : person.name;
       answered.set(key, (answered.get(key) ?? 0) + 1);
     }
-    for (const name of ['admin', 'desk', 'branch', 'timeless', 'preview']) {
+    for (const name of [
+      'admin',
+      'desk',
+      'branch',
+      'timeless',
+      'preview',
+      'textless',
+      'messageless',
+    ]) {
       expect(answered.get(name), name).toBeGreaterThan(1);
     }
     for (const name of ['timeless', 'blind']) {
@@ -1148,6 +1181,107 @@ describe(`inbox.leads beside inbox.leads.list, seed ${SEED}`, () => {
     }
     expect(answered.has('blind')).toBe(false);
   }, 120_000);
+
+  it('when the customer last wrote: told by neither to who may not read the text of messages', async () => {
+    const { textless, messageless, admin, limited } = place.people;
+    // Nobody gave them a lead.
+    const nobody = limited.userId;
+    const twinTimes = async ({ ask }: InboxPerson) => {
+      const { status, data } = await ask('inbox.leads.list', { limit: 50 });
+      expect(status).toBe(200);
+      return (data as { items: TwinItem[] }).items.filter((item) => item.lastInboundAt !== null);
+    };
+    expect((await twinTimes(admin)).length).toBeGreaterThan(5);
+    for (const person of [textless, messageless]) {
+      expect(await twinTimes(person), person.name).toEqual([]);
+      // An empty page hides the same.
+      for (const [filter, root] of [
+        [{}, null],
+        [{ assignee: nobody }, { op: 'eq', left: field('assignee'), right: { value: nobody } }],
+      ] as const) {
+        const result = await compareTwins({
+          what: person.name,
+          ask: person.ask,
+          view: { procedure: VIEW, input: { ...joined(root ? [root] : []), limit: 50 } },
+          twin: { procedure: 'inbox.leads.list', input: { filter, limit: 50 } },
+          rowsOf: twinRows(person),
+          hidden: ['lastInboundAt'],
+        });
+        expect(result).toMatchObject({ rows: root ? 0 : place.leads.length });
+      }
+    }
+  });
+
+  it('leads merged into another one are left out, as by the twin', async () => {
+    const { tenantId } = place.workspace;
+    const { store } = await inboxRecords(tenantId);
+    // Two that a merge moved, and one whose status somebody set by hand: the inbox knows of no merge.
+    const [kept, moved, other, byHand] = place.leads.map(({ id }) => id) as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    const statusTo = async (status: string) => {
+      for (const id of [moved, other, byHand]) {
+        const row = await store.get(LEAD, id);
+        await store.update(LEAD, id, {
+          expectedVersion: (row as { version: number }).version,
+          values: { [STATUS]: status },
+        } as never);
+      }
+    };
+    const bind = (binding: object) =>
+      place.asOwner(
+        `update tenant.inbox_settings set lead_binding = $2::jsonb
+          where tenant_id = $1::uuid returning 1`,
+        [JSON.stringify(binding)],
+      );
+    await statusTo('merged');
+    await place.asOwner(
+      `insert into tenant.inbox_merge_suggestions
+         (tenant_id, id, type_id, lead_id, other_lead_id, reason, state, keep_lead_id)
+       select $1::uuid, s.id, $2::uuid, least(s.lead, $5::uuid), greatest(s.lead, $5::uuid),
+              'member', 'merged', $5::uuid
+         from unnest($3::uuid[], $4::uuid[]) as s(id, lead)`,
+      [LEAD, [newId(), newId()], [moved, other], kept],
+    );
+    expect(
+      await bind({ typeId: LEAD, statusFieldId: STATUS, values: { merged: 'merged' } }),
+    ).toHaveLength(1);
+    try {
+      const gone = new Map<string, number>();
+      for (const person of Object.values(place.people)) {
+        for (const limit of [3, 50]) {
+          const result = await compareTwins({
+            what: `${person.name}, ${limit}`,
+            ask: person.ask,
+            view: { procedure: VIEW, input: { limit } },
+            twin: { procedure: 'inbox.leads.list', input: { limit } },
+            rowsOf: twinRows(person),
+            hidden: person.hidden,
+          });
+          if ('refused' in result) continue;
+          const theirs = place.leads.filter((lead) => person.reads?.(lead)).length;
+          gone.set(person.name, theirs - result.rows);
+        }
+      }
+      expect(gone.get('admin')).toBe(3);
+      // The status is hidden from them: they do not see what only the status says.
+      expect(gone.get('blind')).toBe(2);
+      // Also in another order, which the twin does not have.
+      const byName = await place.people.timeless.ask(VIEW, {
+        sort: [{ column: 'name', dir: 'asc' }],
+        limit: 100,
+      });
+      const ids = (byName.data as { rows: { id: string }[] }).rows.map(({ id }) => id);
+      expect(ids).toHaveLength(place.leads.length - 3);
+      for (const id of [moved, other, byHand]) expect(ids).not.toContain(id);
+    } finally {
+      await bind({});
+      await statusTo('new');
+    }
+  }, 60_000);
 
   it('is refused with the feature off, as its twin', async () => {
     const { workspace } = place;

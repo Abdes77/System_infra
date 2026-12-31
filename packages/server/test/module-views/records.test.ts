@@ -337,6 +337,67 @@ describe('recordView over a store that keeps what it is asked', () => {
     }
   });
 
+  it('a joined column is hidden for another reason too, asked once and only when it matters', async () => {
+    const read = async () => new Map([[uuid(1), { opens: 5 }]]);
+    const isHidden = vi.fn(async (ctx: { user: { id: string } }) => ctx.user.id === ME);
+    const join = {
+      columns: ['opens'],
+      read,
+      hiddenWith: { opens: 'note' },
+      hiddenIf: { opens: isHidden },
+    } as unknown as NonNullable<Options['join']>;
+    const page = await world({ options: { join } }).ask();
+    expect(page.hidden).toEqual(['opens']);
+    expect(page.rows.map(({ values }) => Object.keys(values))).toEqual([
+      ['name', 'at', 'note'],
+      ['name', 'at', 'note'],
+    ]);
+    const none = await world({ options: { join }, answer: { rows: [], nextCursor: null } }).ask();
+    expect(none).toEqual({ rows: [], nextCursor: null, hidden: ['opens'] });
+    expect(isHidden).toHaveBeenCalledTimes(2);
+
+    isHidden.mockResolvedValue(false);
+    const open = await world({ options: { join } }).ask();
+    expect([open.hidden, open.rows[0]?.values.opens]).toEqual([[], 5]);
+    expect(isHidden).toHaveBeenCalledTimes(3);
+    // Hidden with its column already: there is nothing to ask.
+    expect((await world({ options: { join }, hidden: [F.note] }).ask()).hidden).toEqual([
+      'note',
+      'opens',
+    ]);
+    expect(isHidden).toHaveBeenCalledTimes(3);
+  });
+
+  it('except leaves records out by the store, and by `among` where the field is not seen', async () => {
+    const among = vi.fn(async (_ids: readonly string[]) => new Set([uuid(2)]));
+    const except: Options['except'] = async () => ({ fieldId: F.other, value: 'x', among });
+    const not = { op: 'ne', left: { field: F.other }, right: { value: 'x' } };
+    const seen = world({ options: { except } });
+    await seen.ask();
+    await seen.ask({ filter: filter(eq('name', 'a')) });
+    expect(seen.asked.map((query) => query.filter)).toEqual([
+      filter(not),
+      filter({ op: 'and', args: [eq(F.name, 'a'), not] }),
+    ]);
+    expect(among).not.toHaveBeenCalled();
+
+    const tellRecords = vi.fn();
+    const theirs = encodeCursor('store', { k: ['card 2'], id: uuid(2) });
+    const answer = { rows: [record(1), record(2)], nextCursor: theirs };
+    const blind = world({ options: { except }, hidden: [F.other], answer, tellRecords });
+    const page = await blind.ask();
+    expect(blind.asked[0]).not.toHaveProperty('filter');
+    expect(among.mock.calls).toEqual([[[uuid(1), uuid(2)]]]);
+    expect(page.rows.map(({ id }) => id)).toEqual([uuid(1)]);
+    // The next page begins after the last record the store gave, so that one is told as well.
+    expect(decoded(page.nextCursor as string)).toMatchObject({ k: [theirs], id: uuid(2) });
+    expect(tellRecords.mock.calls).toEqual([[TYPE, [uuid(1), uuid(2)]]]);
+
+    const none = world({ options: { except: async () => null }, hidden: [F.other] });
+    expect((await none.ask()).rows).toHaveLength(2);
+    expect(among).toHaveBeenCalledTimes(1);
+  });
+
   it('join is not asked for no rows, and may give no other column', async () => {
     const read = vi.fn(async () => new Map([[uuid(1), { name: 'other' }]]));
     const join = { columns: ['opens'], read } as never;
@@ -426,6 +487,10 @@ describe('recordView over a store that keeps what it is asked', () => {
     const tied = (hiddenWith: object) => ({ join: { ...join.join, hiddenWith } });
     for (const wrong of [{ opens: 'nope' }, { opens: 'opens' }, { name: 'name' }]) {
       expect(() => start(columns({}), tied(wrong))).toThrow('hiddenWith');
+    }
+    const asking = (hiddenIf: object) => ({ join: { ...join.join, hiddenIf } });
+    for (const wrong of [{ nope: () => true }, { name: () => true }, { opens: 'name' }]) {
+      expect(() => start(columns({}), asking(wrong))).toThrow('hiddenIf');
     }
     expect(() => start({ columns: { name: col('longText', { sort: true }) } })).toThrow(
       'it has no order',
@@ -642,6 +707,36 @@ describe('inbox.leads', () => {
     // The check finds one where there is one.
     const { cursors: open } = await walk(admin, { limit: 6 });
     expect(everyText(open)).toMatch(time);
+  });
+
+  it('no text of messages, or no message at all: no time the customer wrote, anywhere', async () => {
+    const { textless, messageless, admin, limited } = place.people;
+    // A time that is no lead's `lastMessageAt`, which these two do see.
+    const only = '2026-02-03T04:05:06.789Z';
+    const lead = place.leads.find(({ state }) => state.lastInboundAt !== null) as Lead;
+    await place.asOwner(
+      `update tenant.inbox_lead_state set last_inbound_at = $3::timestamptz
+        where tenant_id = $1::uuid and lead_id = $2::uuid returning 1`,
+      [lead.id, only],
+    );
+    lead.state.lastInboundAt = only;
+    const newest = { limit: 6 };
+    expect(everyText((await walk(admin, newest)).rows)).toContain(only);
+    for (const person of [textless, messageless]) {
+      const nobody = { filter: filter(eq('assignee', limited.userId)) };
+      for (const input of [newest, byName, nobody]) {
+        const page = await ok(person, input);
+        expect(page.hidden, person.name).toEqual(['lastInboundAt']);
+        expect(page.rows.length, person.name).toBe(input === nobody ? 0 : 6);
+      }
+      for (const input of [newest, byName]) {
+        const { rows, cursors } = await walk(person, input);
+        expect([...rows].sort(byId), person.name).toEqual(theirs(person));
+        for (const { values } of rows) expect(values).not.toHaveProperty('lastInboundAt');
+        expect(cursors.length).toBeGreaterThan(3);
+        expect(everyText([rows, cursors]), person.name).not.toContain(only);
+      }
+    }
   });
 
   it('a cursor of another person, of another question or of a list of records opens nothing', async () => {
