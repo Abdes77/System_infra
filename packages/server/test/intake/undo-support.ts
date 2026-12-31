@@ -9,7 +9,7 @@ import { resetLoaderCaches } from '@erp/config/server';
 import { commitChange, registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { JobContext, JobResult } from '@erp/jobs';
-import { setUserRoles } from '@erp/permissions/server';
+import { saveOrgUnit, setMembership, setUserRoles } from '@erp/permissions/server';
 import type { RecordStore } from '@erp/records';
 import { startIntakeRun, UNDO_JOB } from '../../src/intake/store.ts';
 import { type IntakeUndoOptions, runIntakeUndo } from '../../src/jobs/intake-undo.ts';
@@ -34,11 +34,12 @@ export const F = {
   clear: newId(),
   cascade: newId(),
   list: newId(),
+  branch: newId(),
   oldName: newId(),
   serial: newId(),
 };
-/** `keeper` deletes nothing, `blind` reads nothing. */
-export const ROLES = { all: newId(), keeper: newId(), blind: newId() };
+/** `keeper` deletes nothing, `blind` reads nothing, `placed` deletes what is of their own unit. */
+export const ROLES = { all: newId(), keeper: newId(), blind: newId(), placed: newId() };
 
 const en = (text: string) => ({ en: text });
 const object = (id: string, kind: string, key: string, body: object) =>
@@ -71,6 +72,7 @@ const WORKFLOWS = [workflow('created'), workflow('deleted')];
 
 function objects({ old = true, serial = false } = {}): ConfigObject[] {
   const may = { read: yes, create: yes, update: yes, delete: yes };
+  const ofUnit = { op: 'in', left: { field: F.branch }, right: [{ var: 'user.orgUnitsBelow' }] };
   return [
     type(ITEM, 'item', F.name),
     field(ITEM, F.name, 'name'),
@@ -78,11 +80,19 @@ function objects({ old = true, serial = false } = {}): ConfigObject[] {
     pointer(F.clear, 'clear'),
     pointer(F.cascade, 'cascade'),
     pointer(F.list, 'clear', true),
+    field(ITEM, F.branch, 'branch', { type: 'orgUnit' }),
     ...(serial ? [field(ITEM, F.serial, 'serial', { type: 'text', autoNumber: {} })] : []),
     ...(old ? [type(OLD, 'old', F.oldName), field(OLD, F.oldName, 'old_name')] : []),
     role(ROLES.all, 'all', may, old),
     role(ROLES.keeper, 'keeper', { read: yes, create: yes, update: yes }, old),
     role(ROLES.blind, 'blind', { create: yes, update: yes, delete: yes }, old),
+    // Of the items alone: the type `OLD` has no unit.
+    role(
+      ROLES.placed,
+      'placed',
+      { ...may, delete: { allow: true, when: { v: 1, root: ofUnit } } },
+      false,
+    ),
     ...WORKFLOWS,
   ];
 }
@@ -99,6 +109,14 @@ const actor = { userId: null, staffId: null, requestId: 'undo-support' };
 /** The roles of the owner. What keeps roles for 30 seconds in this process still has those before. */
 export const roleOfOwner = (ws: UndoWorkspace, roleId: string): Promise<unknown> =>
   setUserRoles(ws.db, actor, ws.ownerId, [ROLE_IDS.admin, BULK_READER, roleId]);
+
+/** Puts the owner into a new unit, whose id it gives: the attributes change, the roles do not. */
+export async function moveOwner(ws: UndoWorkspace): Promise<string> {
+  const name = en(`Unit ${newId().slice(-8)}`);
+  const { id } = await saveOrgUnit(ws.db, actor, { parentId: null, kind: 'department', name });
+  await setMembership(ws.db, actor, ws.ownerId, [{ orgUnitId: id, isPrimary: true }]);
+  return id;
+}
 
 /** Stores of the configuration as it is now. */
 async function openStores(ws: UndoWorkspace): Promise<void> {

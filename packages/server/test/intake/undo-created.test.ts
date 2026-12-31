@@ -8,13 +8,14 @@ import { newId } from '@erp/db/id';
 import { closeConnections, scratchQueue, withConn } from '@erp/db/testing';
 import { dispatchOnce, enqueueJob, jobByName, runJob } from '@erp/jobs';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
-import { applyDeleteRules, fillNumbers, writesSince } from '@erp/records';
+import { applyDeleteRules, fillNumbers, WRITES_SINCE_MAX, writesSince } from '@erp/records';
 import { recordTablesOf } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { publishedSchema } from '../../src/inbox/binding.ts';
 import { cancelRun, UNDO_JOB } from '../../src/intake/store.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { registerIntakeUndoJob } from '../../src/jobs/intake-undo.ts';
+import { recipientAccess } from '../../src/notifications/recipient.ts';
 import { reportEnv, requestReport } from '../reports/support.ts';
 import type { LoadedRun } from './loaded-run.ts';
 import { closeTriggerJob, handled, startedBy, useTriggerJob } from './mark-support.ts';
@@ -34,6 +35,7 @@ import {
   items,
   linkedIn,
   load,
+  moveOwner,
   OLD,
   publishWith,
   ROLES,
@@ -174,6 +176,48 @@ describe('what goes and what stays', () => {
     expect(await deletedOf(ws, idsIn(run))).toEqual([free]);
   });
 
+  it("a link of the row that is another record's by now says nothing of this one", async () => {
+    const run = await items(ws, 1);
+    const [id] = idsIn(run) as [string];
+    // Both records are at version 2: only the record the link names tells them apart.
+    const version = await save(ws.colleague, id);
+    await sql(
+      ws,
+      `update tenant.intake_links set record_id = $3::uuid, record_version = $4::int
+        where tenant_id = $1::uuid and record_id = $2::uuid`,
+      [id, newId(), version],
+    );
+    await undo(ws, run);
+    expect(await endsOf(ws, run.runId)).toEqual(['kept changed']);
+    expect(await versionsOf(ws, [id])).toEqual({ [id]: 2 });
+  });
+
+  it('more later writes than are asked for are a change, whatever the first of them are', async () => {
+    const run = await items(ws, 1);
+    const [id] = idsIn(run) as [string];
+    // A thousand by the system, which do not count, and after them one of a person.
+    const last = 1 + WRITES_SINCE_MAX + 1;
+    await sql(
+      ws,
+      `insert into tenant.record_versions
+         (tenant_id, type_id, record_id, version, action, cause, actor_user_id)
+       select $1::uuid, $2::uuid, $3::uuid, v, 'update',
+              case when v < $4::int then '{"kind":"number"}'::jsonb end,
+              case when v = $4::int then $5::uuid end
+         from generate_series(2, $4::int) v`,
+      [ITEM, id, last, ws.mover.userId],
+    );
+    const { records } = await recordTablesOf(ws.db);
+    await sql(
+      ws,
+      `update ${records} set version = $3::int where tenant_id = $1::uuid and id = $2::uuid`,
+      [id, last],
+    );
+    await undo(ws, run);
+    expect(await endsOf(ws, run.runId)).toEqual(['kept changed']);
+    expect(await versionsOf(ws, [id])).toEqual({ [id]: last });
+  });
+
   it('a value a delete rule cleared is a change', async () => {
     const pointedAt = await create(ws.colleague);
     const run = await load(ws, [item({ [F.clear]: pointedAt })]);
@@ -231,6 +275,23 @@ describe('what goes and what stays', () => {
       await roleOfOwner(ws, ROLES.all);
     }
     expect(await endsOf(ws, run.runId)).toEqual(['kept forbidden', 'undone']);
+  });
+
+  it('the unit of the owner is that of the moment too', async () => {
+    await roleOfOwner(ws, ROLES.placed);
+    try {
+      // From here on, if not before, this process has the owner's unit for 30 seconds: none, or an
+      // earlier one. A right that came with the new unit tells which one the undo goes by.
+      expect(
+        await recipientAccess(ws.db, ws.tenantId, ws.ownerId, 'undo-created-test'),
+      ).not.toBeNull();
+      const [old, unit] = [await moveOwner(ws), await moveOwner(ws)];
+      const run = await load(ws, [item({ [F.branch]: old }), item({ [F.branch]: unit })]);
+      await undo(ws, run);
+      expect(await endsOf(ws, run.runId)).toEqual(['kept forbidden', 'undone']);
+    } finally {
+      await roleOfOwner(ws, ROLES.all);
+    }
   });
 
   it('a refusal of the store that is none of these keeps the record as cannot_restore', async () => {
@@ -365,17 +426,28 @@ describe('what the intake itself wrote is no change', () => {
     expect(await endsOf(ws, next.runId)).toEqual(['kept changed']);
   });
 
-  it('what a run of kind people added goes with the record; not that of another project', async () => {
-    const run = await items(ws, 1);
-    await second(run, 'people');
-    await undo(ws, run);
-    expect(await endsOf(ws, run.runId)).toEqual(['undone']);
+  it.each(['people', 'files'])(
+    'what a run of kind %s added goes with the record; not that of another project',
+    async (kind) => {
+      const run = await items(ws, 1);
+      await setRun((await second(run, 'people')).runId, `kind = '${kind}'`);
+      // Its link is behind, as after a write in between: the ledger alone tells whose write it was.
+      await sql(
+        ws,
+        `update tenant.intake_links set record_version = 1
+        where tenant_id = $1::uuid and record_id = $2::uuid`,
+        [at(idsIn(run), 0)],
+      );
+      await undo(ws, run);
+      expect(await endsOf(ws, run.runId)).toEqual(['undone']);
 
-    const next = await items(ws, 1);
-    await second({ ...next, projectId: run.projectId }, 'people');
-    await undo(ws, next);
-    expect(await endsOf(ws, next.runId)).toEqual(['kept changed']);
-  });
+      const next = await items(ws, 1);
+      const other = await second({ ...next, projectId: run.projectId }, 'people');
+      await setRun(other.runId, `kind = '${kind}'`);
+      await undo(ws, next);
+      expect(await endsOf(ws, next.runId)).toEqual(['kept changed']);
+    },
+  );
 
   it('a record that got its number after the load goes all the same', async () => {
     const run = await items(ws, 2);
@@ -551,6 +623,24 @@ describe('a stop, and a second run', () => {
     expect(await runRow(ws, undoRun)).toMatchObject({ state: 'failed', error: 'stalled' });
   });
 
+  it('a slice that is cut off deletes nothing more, and records nothing', async () => {
+    const run = await items(ws, 3);
+    const undoRun = await startUndo(ws, run);
+    const runner = new AbortController();
+    await expect(
+      during(
+        { action: 'record.delete' },
+        async () => runner.abort(),
+        () => slice(ws, undoRun, {}, { signal: runner.signal }),
+      ),
+    ).rejects.toThrow('the slice was cut off');
+    expect(await deletedOf(ws, idsIn(run))).toEqual([at(idsIn(run), -1)]);
+    expect(await endsOf(ws, run.runId)).toEqual(['written', 'written', 'written']);
+    await finish(ws, undoRun);
+    expect(await endsOf(ws, run.runId)).toEqual(['undone', 'undone', 'undone']);
+    expect(await deletedOf(ws, idsIn(run))).toEqual(idsIn(run).reverse());
+  });
+
   it('an error after the last page: only the end is made again', async () => {
     const run = await items(ws, 2);
     const undoRun = await startUndo(ws, run);
@@ -655,6 +745,27 @@ describe('what a load left unsettled', () => {
     expect(await endsOf(ws, run.runId)).toEqual(['undone']);
   });
 
+  it('settles no longer than a slice lasts', async () => {
+    const run = await items(ws, 1);
+    // One more than `settleRun` takes in a commit; none of them was ever written.
+    await sql(
+      ws,
+      `insert into tenant.intake_writes
+         (tenant_id, command_id, run_id, seq, object_no, row_no, type_id, record_id,
+          source_object, source_key)
+       select $1::uuid, gen_random_uuid(), $2::uuid, n + 1, 1, n + 1, $3::uuid,
+              gen_random_uuid(), 'Secret table', n::text
+         from generate_series(1, 1001) n`,
+      [run.runId, ITEM],
+    );
+    const undoRun = await startUndo(ws, run);
+    expect(await slice(ws, undoRun, { sliceMs: 0 })).toEqual({ again: { afterSeconds: 0 } });
+    expect((await endsOf(ws, run.runId)).filter((end) => end === 'handed')).toHaveLength(1);
+    expect((await runRow(ws, undoRun)).cursor).toEqual({ phase: 'settle', done: 0, total: 2 });
+    await finish(ws, undoRun);
+    expect((await runRow(ws, undoRun)).undo).toEqual({ ...none, removed: 1 });
+  });
+
   it('settles older runs of the project first, and each once', async () => {
     const old = await items(ws, 1, { unsettled: true, finishedDaysAgo: 3 });
     const more = { projectId: old.projectId, unsettled: true };
@@ -744,7 +855,8 @@ describe('the run', () => {
     );
     const undoRun = await undo(ws, run);
     expect(await endsOf(ws, run.runId)).toEqual(['kept gone', 'undone', 'undone']);
-    expect(await runRow(ws, undoRun)).toMatchObject({ undo: { ...none, removed: 2 } });
+    // `toEqual`: the pages told of one kept as well, the end does not.
+    expect((await runRow(ws, undoRun)).undo).toEqual({ ...none, removed: 2 });
     const pages = (await logOf(ws, undoRun)).filter((l) => l.name === 'intake.run.take_back');
     expect(pages.map((l) => l.detail.removed)).toEqual([2, 0]);
   });

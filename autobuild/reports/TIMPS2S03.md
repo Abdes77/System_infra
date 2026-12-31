@@ -1,6 +1,6 @@
 STATUS: DONE
 
-Verify: exit 0 in 4712 s (tenants 8831 before, 1798 after; run of TIMPS2S03, tree e64e04e51cbc)
+Verify: exit 0 in 4431 s (tenants 120 before, 46 after; run of TIMPS2S03, tree 97d0280fa4b6)
 
 # TIMPS2S03 · The undo job, and records the import created
 
