@@ -34,6 +34,8 @@ Examine, by trying and not only by reading:
 
 Remove `ready.ts`, both ready folders and `TIMPS_CASES` (its line in `.env.example` too): every case runs always. **One** line in FABLE_OWED.md for the whole track: `| TIMPS | TIMPSS12a | whole track: isolation, permissions, the import mark (steps S02, S03, S05 to S09b), done on Opus at high | <commits> |`.
 
+**The review on Fable** (COORDINATION section 13; chain session, 31 December 2026). An agent on Fable that did not see the work has examined the same change before this step; its findings are in `autobuild/reports/TIMPSS12a.fable.md`. Read that file only after your own findings are written down. Every MUST of it is repaired here with a test, or refuted with a test; each SHOULD is repaired or answered in `Findings:`. The steps of a fault that is also in main stay out of every file: number, area and severity only, and `Chain session:` in the report says that there is one. So the line of FABLE_OWED.md ends: `done on Fable at high before the step, repairs reviewed on Opus`; the session has the repairs read on Fable afterwards.
+
 ## Done when
 
 - The gate's `cases preview:7 preview:13 preview:16 load:2 load:4 load:5 load:6 load:16 load:17 load:18 report:14`, `matrix preview load`, `switched`, `owed`, `untouched` and `owns TIMPSS12a` pass

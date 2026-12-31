@@ -1960,7 +1960,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "NOT OPTIONAL (REQUIREMENTS section 12): by an agent that did not see the work, in place of Fable, with one line in FABLE_OWED.md; before undo, because it needs nothing of it.",
+      "why": "NOT OPTIONAL (REQUIREMENTS section 12): by an agent that did not see the work, with the Fable review the session runs before it (reports/TIMPSS12a.fable.md) and one line in FABLE_OWED.md; before undo, because it needs nothing of it.",
       "depends_on": [
         "TIMPSS10"
       ],
