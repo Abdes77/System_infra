@@ -29,3 +29,7 @@ closes only with one full `pnpm verify` at exit 0 and `pnpm test:e2e`.
 | T12HS04b | 7da1b0e6fab798fe6d782ebd42f6c96304c0cc4f | 52696457957 | success | yes | b7b7de539b9230d006aee5d5e409dd51e8951c4b |
 | T12HS04c | 7da1b0e6fab798fe6d782ebd42f6c96304c0cc4f | 52696457957 | success | yes | b7b7de539b9230d006aee5d5e409dd51e8951c4b |
 | T12HS05 | 7da1b0e6fab798fe6d782ebd42f6c96304c0cc4f | 52696457957 | success | yes | b7b7de539b9230d006aee5d5e409dd51e8951c4b |
+| T12HS06 | 5b2fae51efff748a887ce5de48a843ac5cba907c | 52799384703 | success | yes | 44b7b2e62cd7eb4ea2c109ae3f6781240d9644b2 |
+| T12HS07a | 5b2fae51efff748a887ce5de48a843ac5cba907c | 52799384703 | success | yes | 44b7b2e62cd7eb4ea2c109ae3f6781240d9644b2 |
+| T12HS07b | 5b2fae51efff748a887ce5de48a843ac5cba907c | 52799384703 | success | yes | 44b7b2e62cd7eb4ea2c109ae3f6781240d9644b2 |
+| T12HS08a | 5b2fae51efff748a887ce5de48a843ac5cba907c | 52799384703 | success | yes | 44b7b2e62cd7eb4ea2c109ae3f6781240d9644b2 |

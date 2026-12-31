@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-T12H",
-  "branch": "claude/final-build-t12h-a",
+  "branch": "claude/final-build-t12h-e",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -11,7 +11,7 @@
     "opus",
     "fable"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmk55mo5t1eGGm4N9x1",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex2PjHXpvggELkkWZx1",
   "requirements": {
     "Q12.89": "The login role erp_ops: made by pnpm db:setup, DbRole 'ops', OPS_PLATFORM_DATABASE_URL and OPS_TENANT_DATABASE_URL[_<ID>] without a fallback to the plain names, assertSafeDbRole('ops') with the plain-role test",
     "Q12.90": "erp_ops holds in every tenant database what erp_admin holds and nothing else: given after every migrate run (no migration needs the role), the same on a fresh and on a migrated database; the state and, after the revoke, the full list of rights stand in a record that only the migrator writes",
