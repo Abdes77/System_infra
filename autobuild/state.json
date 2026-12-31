@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T21:21:44Z",
   "runner": "016RdqYkBn17q7hWDxqyay77",
   "lean": true,
@@ -224,13 +224,12 @@
     "TUI02S08b",
     "TUI02S09",
     "TUI02S10",
-    "TUI02S11",
-    "TUI02S12a",
-    "TUI02S12b",
-    "TUI02S13",
-    "TUI02S14",
-    "TUI02S15",
-    "TUI02S15a",
+    "TUI02S13a",
+    "TUI02S13b",
+    "TUI02S13c",
+    "TUI02S13d",
+    "TUI02S11a",
+    "TUI02S12c",
     "TUI02S16",
     "TUI02S17",
     "TUI02S18",
@@ -238,6 +237,5 @@
   ],
   "watchdog": "trig_015dVT2TTLDwed2whXfXsZWj",
   "runner_started_at": "2026-12-23T21:21:52Z",
-  "taken_over_at": "2026-12-31T13:20:45Z",
-  "reason": "plan change after S10: first part lands alone (order 1264)"
+  "taken_over_at": "2026-12-31T13:20:45Z"
 }
