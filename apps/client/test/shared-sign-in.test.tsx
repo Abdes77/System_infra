@@ -233,6 +233,7 @@ const opened = (app: Awaited<ReturnType<typeof open>>) =>
 compileAppFirst(
   () => import('../src/screens/shared.$shareId.tsx'),
   () => import('../src/views/login-second-factor.tsx'),
+  () => import('../src/views/picker.tsx'),
 );
 
 beforeEach(() => {
@@ -337,8 +338,11 @@ describe('back to the shared screen after sign-in', () => {
     const app = await open(SHARED);
     expect(app.at()).toBe('/login');
     await app.signIn();
-    expect(app.at()).toBe('/');
-    expect(app.host.textContent).toContain('Globex');
+    // The choice is a chunk of its own: for the first second the form stays in its place (router.tsx).
+    await until(() => {
+      expect(app.at()).toBe('/');
+      expect(app.host.textContent).toContain('Globex');
+    });
     expect(fake.asked).toEqual([]);
   });
 

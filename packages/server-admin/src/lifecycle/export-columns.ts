@@ -103,13 +103,19 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id id kind name status external_id connection_id settings secret_names cursor last_ok_at last_error_code version created_at updated_at created_by updated_by verify_sent_at verify_expires_at ai_mode',
   inbox_identities:
     'tenant_id id channel_id external_id display_name phone email opted_out_at blocked first_seen_at last_seen_at lead_id lead_type_id lead_command_id channel_kind',
-  inbox_identity_keys: 'tenant_id kind value identity_id lead_id',
+  inbox_identity_confirmations:
+    'tenant_id suggestion_id identity_id from_lead_id confirmed_by confirmed_at',
+  inbox_identity_keys: 'tenant_id kind value identity_id lead_id source',
+  inbox_lead_assessments:
+    'tenant_id lead_id type_id assessed_seq writing_seq command_id pending_values pending_base_version written_values written_version assessment_hash not_a_fit_code requested_at last_run_at error_code updated_at assessed_at from_unproven unconfirmed',
   inbox_lead_state:
     'tenant_id lead_id type_id unread_count last_inbound_at last_message_at last_read_at last_read_by updated_at',
+  inbox_merge_suggestions:
+    'tenant_id id type_id lead_id other_lead_id reason key_kind state keep_lead_id merge_cursor decided_by decided_at created_at updated_at',
   inbox_message_parts: 'tenant_id message_id part external_id state sent_at error_code',
   inbox_messages:
-    'tenant_id message_id type_id conversation_id channel_id direction state external_id command_id conversation_command_id payload attempts error_code received_at queued_at sent_at delivered_at read_at failed_at created_at updated_at sender_proven automated seq',
-  inbox_settings: 'tenant_id bindings version updated_at updated_by ai',
+    'tenant_id message_id type_id conversation_id channel_id direction state external_id command_id conversation_command_id payload attempts error_code received_at queued_at sent_at delivered_at read_at failed_at created_at updated_at sender_proven automated seq sent_again other_sender names_bookings names_cancelled',
+  inbox_settings: 'tenant_id bindings version updated_at updated_by ai lead_binding leads',
   inbox_threads:
     'tenant_id conversation_id type_id channel_id identity_id external_thread_id state message_seq last_inbound_at last_outbound_at last_message_at created_at updated_at last_human_reply_at ai_paused_until ai_paused_by ai_paused_reason reply_lease_until handled_through_seq',
   inbox_wa_templates:
@@ -208,7 +214,7 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   schedule_calendly:
     'tenant_id connection_id subscription_uri synced_at error_code created_at updated_at',
   schedule_holds:
-    'tenant_id booking_id type_id starts_at ends_at state source external_id calendar_event_id command_id created_by created_at updated_at caller_kind caller_key calendar_error_code',
+    'tenant_id booking_id type_id starts_at ends_at state source external_id calendar_event_id command_id created_by created_at updated_at caller_kind caller_key calendar_error_code visitor_keys',
   schedule_offers: 'tenant_id caller_kind caller_key slot_id expires_at created_at',
   schedule_settings: 'tenant_id bindings rules version updated_at updated_by',
   scim_tokens: 'tenant_id id name created_at created_by last_used_at revoked_at',
