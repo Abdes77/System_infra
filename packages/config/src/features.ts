@@ -315,6 +315,11 @@ export const FEATURES = [
       "The portal of the tenant: its settings and portal users, for the tenant's own customers; off unless granted",
   },
   {
+    key: 'portal.links',
+    description:
+      'Public links of the portal: a member shares one record through a portal role, read-only, until the link ends; off unless granted',
+  },
+  {
     key: 'portal.domains',
     description: "The portal on the tenant's own domain names; off unless granted",
   },
@@ -322,6 +327,11 @@ export const FEATURES = [
     key: 'ai.route_eu',
     description:
       'AI requests of this workspace are processed in the EU (Amazon Bedrock, Frankfurt); off unless granted',
+  },
+  {
+    key: 'advertising.funds',
+    description:
+      'Advertising money: a monthly advertising budget paid in advance, its renewal and its ledger; off unless granted',
   },
   { key: 'workflows.ai', description: 'The AI step in workflows; off unless granted' },
   {
@@ -526,6 +536,66 @@ export const FEATURES = [
     key: 'intake.documents',
     description:
       'Read the tables out of a document (PDF, Word, email or text) with AI, to import them; off unless granted',
+  },
+  {
+    key: 'assistant.share',
+    description:
+      'Sharing a screen of blocks as a link that shows what the viewer may see, or as a PDF copy by e-mail; works only with assistant.screens; off unless granted',
+  },
+  {
+    key: 'intake.google_sheets',
+    description:
+      'Reading the sheets a person links from Google Sheets for an import, after a sign-in and never writing; off unless granted',
+  },
+  {
+    key: 'intake.google_contacts',
+    description:
+      "Reading a person's address book from Google Contacts for an import, after a sign-in and never writing; off unless granted",
+  },
+  {
+    key: 'intake.microsoft_contacts',
+    description:
+      "Reading a person's Outlook contacts for an import, signed in at Microsoft and never writing; off unless granted",
+  },
+  {
+    key: 'automations.trials',
+    description:
+      'New versions of an automation are tried on a share of the real cases of this workspace, and what became of its cases is counted; off unless granted',
+  },
+  {
+    key: 'automations.replay',
+    description:
+      'A new version of an automation is tried on past cases of this workspace before it is used, without any effect; off unless granted',
+  },
+  {
+    key: 'personal.layout',
+    description:
+      "A user's own order of the menu and the blocks, and what they hide, over the app of their role; off unless granted",
+  },
+  {
+    key: 'personal.fields',
+    description:
+      'Own fields: notes, dates and marks a user adds to records and alone sees; off unless granted',
+  },
+  {
+    key: 'personal.pages',
+    description:
+      "Own pages: screens a user makes from blocks, shown with the user's own rights; off unless granted",
+  },
+  {
+    key: 'personal.share',
+    description:
+      'Showing own pages to colleagues and teams, each of whom sees them with their own rights; needs personal.pages; off unless granted',
+  },
+  {
+    key: 'blocks.general',
+    description:
+      "Building pages from the modules' own lists, operations and settings, with the blocks layout, lines, summary and settings; off unless granted",
+  },
+  {
+    key: 'inbox.ai.leads',
+    description:
+      'Lead qualification in the inbox: the AI collects the facts of a lead from its conversations and scores it by the qualification settings; off unless granted',
   },
 ] as const satisfies readonly FeatureInfo[];
 

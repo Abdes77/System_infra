@@ -1296,5 +1296,170 @@
     "test": "packages/server/test/assistant/reactions.test.ts (F-95: is asked for the condition of a named action too)",
     "step": "TAS8S11r",
     "closedBy": "packages/server/test/assistant/reactions.test.ts"
+  },
+  {
+    "id": "F-TAS5-14",
+    "title": "A typed title could still put a web address in the subject of our mail",
+    "severity": "low",
+    "boundary": "Shared screens of the assistant (track TAS5)",
+    "where": "packages/server/src/share/plain-line.ts",
+    "fix": "The title a sender types for a shared screen is the subject of a mail in the workspace's name, unless it holds a web address (`holdsWebAddress`). The rule missed three forms a mail program may make a link of: a host that ends in a dot (`evil.test./login`), four numbers with a path or a port (`1.2.3.4/login`), and a backslash in the place of a slash (`evil.test\\a`, `\\\\evil.test\\share`). Only a member of the workspace who may share can send such a mail, to five addresses at most, and the body holds the title as a quote of theirs. Closed by TAS5S14r: all three count as an address, and the subject falls back to the text of the catalog.",
+    "test": "packages/server/test/share/mail.test.ts (F-TAS5-14: leaves %s out of the subject too)",
+    "step": "TAS5S14r",
+    "closedBy": "packages/server/test/share/mail.test.ts"
+  },
+  {
+    "id": "F-TAS5-15",
+    "title": "A repeated press answered with a link that was already taken back",
+    "severity": "low",
+    "boundary": "Shared screens of the assistant (track TAS5)",
+    "where": "packages/server/src/share/store.ts",
+    "fix": "`screens.share` answers a repeat of a command with its first share. It did so too when that share had been taken back or had expired in between (a press with an unknown result, the link taken back in another tab, the press again), so the form said that the link was ready and gave a dead address. Nothing was opened to anybody. Closed by TAS5S14r: a repeat of a share that is over is refused as `commandId` `key_reused`, and the form takes a new command.",
+    "test": "packages/server/test/share/store.test.ts (F-TAS5-15: is refused once the share was taken back, with the log and without it)",
+    "step": "TAS5S14r",
+    "closedBy": "packages/server/test/share/store.test.ts"
+  },
+  {
+    "id": "F-TAS5-16",
+    "title": "The card of a share showed two addresses where one mail goes out",
+    "severity": "low",
+    "boundary": "Shared screens of the assistant (track TAS5)",
+    "where": "packages/server/src/assistant/rules/screens.ts",
+    "fix": "The card a person confirms before the assistant shares a screen listed the addresses as the model wrote them, so one address in two spellings stood there as two people although the store keeps it once. The card showed more than happens, never less. Closed by TAS5S14r: the card shows each address once, by the same rule as the store, and its case compares the two.",
+    "test": "packages/server/test/assistant/card.test.ts (F-TAS5-16: shows an address of two spellings once, as one mail goes to it)",
+    "step": "TAS5S14r",
+    "closedBy": "packages/server/test/assistant/card.test.ts"
+  },
+  {
+    "id": "F-TSHO18-1",
+    "title": "Without a reserve the answer to a bid said that the reserve was reached",
+    "severity": "low",
+    "boundary": "The market's documents and rules (track TSHO18)",
+    "where": "packages/market/src/auction.ts",
+    "fix": "`checkBid` answered `reached: true` for every bid in an auction without a reserve, so a caller that passes it on would tell the seller or a bidder of a reserve that was never set. The amount of a reserve was in no answer. Closed by TSHO18S06: `reached` is true only at or above a reserve that there is; without one the answer is the same as under one, and that there is none is said by the word `none` of `shownState` alone, as the spec has it.",
+    "test": "packages/market/test/auction.test.ts (F-TSHO18-1: never answers a bid that a reserve is reached)",
+    "step": "TSHO18S06",
+    "closedBy": "packages/market/test/auction.test.ts"
+  },
+  {
+    "id": "F-TSHO18-2",
+    "title": "A member held by a prototype vanished without an issue",
+    "severity": "low",
+    "boundary": "The market's documents and rules (track TSHO18)",
+    "where": "packages/market/src/parse.ts, packages/market/src/auction.ts",
+    "fix": "A list with a prototype of its own, or an object whose prototype copied one name of `Object.prototype`, passed the parsers and `checkAuctionPlan` as plain data, and what its prototype held was dropped without a word although nothing may be. The value was in no result, and JSON cannot make such an input. Closed by TSHO18S06: `plain.ts` takes only the prototypes of the language, of any realm, with nothing added; anything else is `wrong_type`.",
+    "test": "packages/market/test/docs.test.ts (F-TSHO18-2: is refused also where a prototype holds it, in an object and in a list)",
+    "step": "TSHO18S06",
+    "closedBy": "packages/market/test/docs.test.ts"
+  },
+  {
+    "id": "F-TSHO18-3",
+    "title": "Marks without width hid a telephone number or an address",
+    "severity": "low",
+    "boundary": "The market's documents and rules (track TSHO18)",
+    "where": "packages/market/src/text-fold.ts, packages/market/src/form.ts",
+    "fix": "The finder took out the characters that Unicode calls ignorable. U+FFF9 to U+FFFB and U+13430 to U+1343F have no width either and are not among them, so one of them within a telephone number or before the sign of an e-mail address left it unmarked, and it was stored too. Closed by TSHO18S06: both are taken out in the searched form and in the stored text, by one definition.",
+    "test": "packages/market/test/text.test.ts (F-TSHO18-3: marks without width that Unicode does not count as ignorable)",
+    "step": "TSHO18S06",
+    "closedBy": "packages/market/test/text.test.ts"
+  },
+  {
+    "id": "F-TSHO18-4",
+    "title": "A telephone number with middle dots, other brackets or a date beside it was not marked",
+    "severity": "medium",
+    "boundary": "The market's documents and rules (track TSHO18)",
+    "where": "packages/market/src/text-phone.ts",
+    "fix": "The rule promises numbers with dots and brackets between the digits, and only the full stop and three kinds of brackets were known: `070·123·45·67` left the business unmarked. A number of nine digits that begins with no 0 was lost too when a date stood beside it, because the two together have more than 15 digits. Closed by TSHO18S06: dots at any height and brackets of every kind part a number, and what stands beside a date is looked at alone.",
+    "test": "packages/market/test/text.test.ts (F-TSHO18-4: other dots and brackets within a number, and a date beside it)",
+    "step": "TSHO18S06",
+    "closedBy": "packages/market/test/text.test.ts"
+  },
+  {
+    "id": "F-TSHO18-5",
+    "title": "A web or e-mail address went unmarked by the sign behind it or a space in its brackets",
+    "severity": "medium",
+    "boundary": "The market's documents and rules (track TSHO18)",
+    "where": "packages/market/src/text-address.ts",
+    "fix": "A name with a known ending counted only before a short list of signs, so `<example.com>`, `example.com#x` and an address before an Arabic comma or an emoji were missed, and so was an e-mail address written with `( at )` or `{at}`. Closed by TSHO18S06: any sign ends a name but a letter, a digit, a dash or a low line, and `at` and `dot` are read in brackets of every kind, with or without spaces in them.",
+    "test": "packages/market/test/text.test.ts (F-TSHO18-5: other signs behind a web address, and spaces or braces at a spelled sign)",
+    "step": "TSHO18S06",
+    "closedBy": "packages/market/test/text.test.ts"
+  },
+  {
+    "id": "F-TSHO18-6",
+    "title": "The seller's name in capitals was not found when capitals write a letter as others",
+    "severity": "medium",
+    "boundary": "The market's documents and rules (track TSHO18)",
+    "where": "packages/market/src/text-fold.ts",
+    "fix": "Names and identifiers are compared without case, but by lower case alone: a name with a sharp s in capitals (`GROSSMANN`), or one with a dotless i, was another text, so a seller who hides the name could give it away in capitals. Closed by TSHO18S06: every letter goes through its capital, so both forms are one.",
+    "test": "packages/market/test/text.test.ts (F-TSHO18-6: a name whose capitals are written with other letters)",
+    "step": "TSHO18S06",
+    "closedBy": "packages/market/test/text.test.ts"
+  },
+  {
+    "id": "F-TINB4-1",
+    "title": "A customer's message left unanswered without a notice when the last reply run died",
+    "severity": "medium",
+    "boundary": "AI replies of the inbox (track TINB4)",
+    "where": "packages/server/src/inbox/sweep.ts",
+    "fix": "A run of the job `inbox.reply` whose worker ended in its last attempt, and that had booked nothing, left the customer's message without an answer, and nobody on the staff was told. Closed by TINB4S09: the sweep of the inbox finds such a conversation by the lease the run never gave back, and tells staff once by the notice for unanswered messages; no new reply run starts.",
+    "test": "packages/server/test/inbox/dead-run.test.ts (F-TINB4-1: of a customer's message whose last run died, staff are told, once)",
+    "step": "TINB4S09",
+    "closedBy": "packages/server/test/inbox/dead-run.test.ts"
+  },
+  {
+    "id": "F-TINB4-2",
+    "title": "A workspace's own rule on leads stopped a merge half-way for good",
+    "severity": "medium",
+    "boundary": "Leads of the inbox (track TINB4)",
+    "where": "packages/server/src/inbox/leads/merge.ts",
+    "fix": "When a rule of the workspace that names no field, or one the kept lead broke already, refused what the merged lead gives, step 6 of a merge failed on every run: people, bookings and conversations had moved, the merged lead was not marked, and both leads were refused for any other merge. Closed by the review of TINB4S09: the kept lead stays as it is then and the merge ends.",
+    "test": "packages/server/test/inbox/leads-merge-refused.test.ts (F-TINB4-2: a rule that names no field refuses what the merged lead gives)",
+    "step": "TINB4S09",
+    "closedBy": "packages/server/test/inbox/leads-merge-refused.test.ts"
+  },
+  {
+    "id": "F-TINB4-12",
+    "title": "The cursor of the unread leads named the time of the last message to a member from whom it is hidden",
+    "severity": "medium",
+    "boundary": "Members of one company, field rights in the inbox (track TINB4)",
+    "where": "packages/server/src/inbox/leads.ts",
+    "fix": "The list of unread leads pages by the time of a lead's last message, and its cursor held that time readable, also for a member whose role hides the field; a cursor with a time of their own choice found it out too. Closed by TINB4S09: such a member gets a cursor that names the lead alone, whose time the server reads again, and one that names a time is refused.",
+    "test": "packages/server/test/procedures/inbox-unread-cursor.test.ts (F-TINB4-12: a cursor names no time to a member from whom it is hidden, who gets every page)",
+    "step": "TINB4S09",
+    "closedBy": "packages/server/test/procedures/inbox-unread-cursor.test.ts"
+  },
+  {
+    "id": "F-TINB4-13",
+    "title": "A customer's message left unanswered without a notice when the last reply run could not write its failure",
+    "severity": "medium",
+    "boundary": "AI replies of the inbox (track TINB4)",
+    "where": "packages/server/src/inbox/ai/reply/job.ts",
+    "fix": "The last attempt of a run of `inbox.reply` gave its lease back before it wrote its failure and told staff. When that write failed, or the worker ended in between, nothing was left for the sweep to find, and nobody was told. Closed by TINB4S09: the last attempt gives its lease back only once staff were told; else the sweep finds the conversation as that of a run that died.",
+    "test": "packages/server/test/inbox/given-up.test.ts (F-TINB4-13: of a message whose last run failed as it asked the model and could tell nobody, the sweep tells staff, once)",
+    "step": "TINB4S09",
+    "closedBy": "packages/server/test/inbox/given-up.test.ts"
+  },
+  {
+    "id": "F-TINB4-14",
+    "title": "A merge of two leads wrote for a member what their role does not let them write",
+    "severity": "medium",
+    "boundary": "Members of one company, record and field rights in the inbox (track TINB4)",
+    "where": "packages/server/src/inbox/leads/api.ts",
+    "fix": "A member's merge asked only for the update right on both leads, and then wrote with the inbox's own store: the lead's status and its reference to the kept lead, also where the role locks or hides them, the lead of every conversation that moved, also of ones the member may not update or see, and values into fields of the kept lead the member may not write. It also joined the member's own lead with one whose conversations or message texts they may not read, from which the AI then answered. Closed by the review before the merge of TINB4: the merge is refused without those rights and without the right to read the conversations of both leads and the text of messages, alike for every reason, and a value for a field the member may not write stays on the merged lead.",
+    "test": "packages/server/test/procedures/inbox-merge-rights.test.ts (F-TINB4-14: a merge by who may update both leads)",
+    "step": "TINB4S11r",
+    "closedBy": "packages/server/test/procedures/inbox-merge-rights.test.ts"
+  },
+  {
+    "id": "F-TINB4-15",
+    "title": "A website visitor who typed another person's address could have their lead marked as not a fit",
+    "severity": "medium",
+    "boundary": "AI assessment of leads in the inbox (track TINB4)",
+    "where": "packages/server/src/inbox/leads/job.ts",
+    "fix": "The AI's mark of not being a fit lasts for the whole lead, and the assessment took it from any conversation of a lead nobody proved. A second website visitor who typed the first one's address and sent spam gave the first one's lead the mark and the status, and one who came first gave it to the owner of the address. Closed by the review before the merge of TINB4: the mark is taken only while the lead is one person's, ends with its status when a second visitor joins, and on a lead with unproven emails only when a message comes in another conversation than the marked one.",
+    "test": "packages/server/test/inbox/leads/job.test.ts (F-TINB4-15: a mark of not being a fit)",
+    "step": "TINB4S11r",
+    "closedBy": "packages/server/test/inbox/leads/job.test.ts"
   }
 ]

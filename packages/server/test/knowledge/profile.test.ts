@@ -4,8 +4,9 @@
 // and the pictures as readers get them.
 import { ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { ProfileFrom } from '@erp/knowledge';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KnowledgeConflictError } from '../../src/knowledge/errors.ts';
 import {
   type ProfileInput,
@@ -14,6 +15,13 @@ import {
   saveProfile,
 } from '../../src/knowledge/profile.ts';
 import { asMigrator, inChange, type KnowledgeTenant, knowledgeTenant, rows } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const ORIGINS = ['website', 'public', 'answer', 'person'] as const;
 const AT = '2026-12-01T08:00:00.000Z';

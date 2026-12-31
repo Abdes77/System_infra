@@ -10,13 +10,16 @@ import {
   followOwner,
   leaveTo,
   onOtherUser,
+  ownerOf,
   wipeOnSignOut,
   wipeOnUnauthenticated,
 } from '@erp/runtime';
+import { errorCode } from '@erp/ui/problem';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
 import { MutationCache, QueryClient, type QueryKey, queryOptions } from '@tanstack/react-query';
+import { type ModuleCall, withCall } from './module-call';
 import { offlineView } from './offline-view';
 
 export type AppEventName =
@@ -27,7 +30,9 @@ export type AppEventName =
   | 'signed-out'
   | 'read-only-refused'
   | 'service-unavailable'
-  | 'limits-refused';
+  | 'limits-refused'
+  /** A call of the personal layer (`personal.*`) was refused: a part of it may be off by now. */
+  | 'personal-refused';
 
 /** What a `limits-refused` event carries: the refusal's code and, for a quota, its key. */
 export interface LimitsRefusal {
@@ -53,11 +58,8 @@ export function onAppEvent<T = undefined>(
   return () => events.removeEventListener(name, handler);
 }
 
-/** The error code of an API answer, when it is one of ours. */
-export function errorCode(error: unknown): string | undefined {
-  const code = (error as { code?: unknown } | null)?.code;
-  return typeof code === 'string' ? code : undefined;
-}
+/** The error code of an API answer; its importers find it here, beside the client. */
+export { errorCode };
 
 /** Hears how the requests of the API client end: what the page's connection is told (offline.ts). */
 export interface RequestWatcher {
@@ -132,16 +134,15 @@ function retryAfter(_failureCount: number, error: unknown): number {
  */
 const QUOTA_SHOWN_BY_CALLER: readonly string[] = ['dataSources.rows', 'importSchedules.preview'];
 
+/** One call as the link hands it to an interceptor; `path` is the procedure's (`me.get`: two). */
+interface InterceptedCall {
+  next: () => Promise<unknown>;
+  signal?: AbortSignal | undefined;
+  path?: readonly string[];
+}
+
 const interceptors = [
-  async ({
-    path,
-    next,
-    signal,
-  }: {
-    path?: readonly string[];
-    next: () => Promise<unknown>;
-    signal?: AbortSignal | undefined;
-  }) => {
+  async ({ next, signal, path }: InterceptedCall) => {
     const began = Date.now();
     try {
       const answer = await next();
@@ -162,6 +163,11 @@ const interceptors = [
       if (code === 'QUOTA_EXCEEDED' && !QUOTA_SHOWN_BY_CALLER.includes(path?.join('.') ?? '')) {
         emitAppEvent('limits-refused', limitsRefusalOf(error));
       }
+      // Switched off, or the thing is gone: the shell reads the configuration again either way.
+      // That reading (`config.resolved`) is no such call, so it can never ask for another.
+      if (path?.[0] === 'personal' && (code === 'NOT_FOUND' || code === 'FORBIDDEN')) {
+        emitAppEvent('personal-refused');
+      }
       throw error;
     }
   },
@@ -173,15 +179,25 @@ const link = new RPCLink({
   interceptors,
 });
 
-export const api: ContractRouterClient<TenantContract> = createORPCClient(link);
+/** The client of the tenant API, with the `call` that takes a name of the module catalogue. */
+export type AppApi = ContractRouterClient<TenantContract> & { call: ModuleCall };
+
+export const api: AppApi = withCall(
+  createORPCClient<ContractRouterClient<TenantContract>>(link),
+  link,
+);
 
 /**
- * `schedule.settings.bind`, as a client of its own: the oRPC client gives the names `bind`,
- * `valueOf`, `toString` and `toJSON` to JavaScript's own functions, so `api.schedule.settings.bind()`
- * sends no request and hands back a function.
+ * `schedule.settings.bind` and `inbox.settings.bind`, each a client of its own, called by its path:
+ * the oRPC client gives the names `bind`, `valueOf`, `toString` and `toJSON` to JavaScript's own
+ * functions, so `api.schedule.settings.bind()` sends no request and hands back a function.
  */
-export const bindSchedule: ContractRouterClient<TenantContract>['schedule']['settings']['bind'] =
-  createORPCClient(link, { path: ['schedule', 'settings', 'bind'] });
+export const bindSchedule: typeof api.schedule.settings.bind = createORPCClient(link, {
+  path: ['schedule', 'settings', 'bind'],
+});
+export const bindInbox: typeof api.inbox.settings.bind = createORPCClient(link, {
+  path: ['inbox', 'settings', 'bind'],
+});
 
 /** What a preview client asks for (configuration.md §8.3). */
 export interface PreviewRequest {
@@ -194,7 +210,7 @@ export interface PreviewRequest {
   roles?: readonly string[];
 }
 
-const previewClients = new Map<string, ContractRouterClient<TenantContract>>();
+const previewClients = new Map<string, AppApi>();
 
 /**
  * The same API with `x-config-preview: 1` (read-only) or `live`, and with `roles` the header
@@ -202,10 +218,7 @@ const previewClients = new Map<string, ContractRouterClient<TenantContract>>();
  * published version (§8.3). One client per kind
  * and set of roles, so a component that depends on it draws once.
  */
-export function previewApiFor({
-  live,
-  roles = [],
-}: PreviewRequest): ContractRouterClient<TenantContract> {
+export function previewApiFor({ live, roles = [] }: PreviewRequest): AppApi {
   const value = live === true ? 'live' : '1';
   const asRoles = [...new Set(roles)].sort().join(',');
   const cacheKey = `${value}|${asRoles}`;
@@ -220,14 +233,17 @@ export function previewApiFor({
       }),
       interceptors,
     });
-    client = createORPCClient(previewLink) as ContractRouterClient<TenantContract>;
+    client = withCall(
+      createORPCClient<ContractRouterClient<TenantContract>>(previewLink),
+      previewLink,
+    );
     previewClients.set(cacheKey, client);
   }
   return client;
 }
 
 /** The read-only preview client: `previewApiFor({})`. */
-export const previewApi: ContractRouterClient<TenantContract> = previewApiFor({});
+export const previewApi: AppApi = previewApiFor({});
 
 export const queryClient = new QueryClient({
   // A write refused by a rate limit shows one toast (see Root); a write is never tried again by
@@ -293,8 +309,21 @@ onAppEvent('unauthenticated', () => {
   void bounded(wipeOnUnauthenticated());
 });
 
-export const meQuery = () =>
-  queryOptions({ queryKey: ['me'], queryFn: () => api.me.get(), staleTime: 30_000 });
+/**
+ * Reads `me`. When it names somebody else than before, `followOwner` above empties this client in
+ * the tick the answer is kept. A configuration held while nobody was known is not covered there (no
+ * user before, so nothing to leave), and it may hold what somebody made for themselves
+ * (`personal`): it is dropped before anybody is told who is signed in, and read anew where shown.
+ */
+async function readMe() {
+  const me = await api.me.get();
+  if (!ownerOf(queryClient)) {
+    void queryClient.resetQueries({ queryKey: ['config'], exact: true });
+  }
+  return me;
+}
+
+export const meQuery = () => queryOptions({ queryKey: ['me'], queryFn: readMe, staleTime: 30_000 });
 export const configQuery = () =>
   queryOptions({ queryKey: ['config'], queryFn: () => api.config.resolved(), staleTime: 30_000 });
 export const myTenantsQuery = () =>
@@ -417,6 +446,15 @@ export async function signInWithCode(
   }
 }
 
+/** Drops what the signup form kept of a user (`views/signup/rules.ts`): not for the next one. */
+export function forgetSignup(): void {
+  try {
+    window.sessionStorage.removeItem('signup.asked');
+  } catch {
+    // Without a storage nothing was kept; whatever follows a sign-out goes on.
+  }
+}
+
 /**
  * Ends the session and forgets everything fetched while it lasted: the cache, and all this address
  * keeps on the device, whether or not the server answered (it rejects when it did not). With unsent
@@ -439,6 +477,7 @@ export async function signOut({ before }: { before?: () => Promise<void> } = {})
   } finally {
     clearTimeout(limit);
     queryClient.clear();
+    forgetSignup();
     emitAppEvent('signed-out');
     // The binding first: what it is still writing would land after the wipe.
     await bounded(Promise.resolve(offlineView().ending?.ended).then(wipeOnSignOut));

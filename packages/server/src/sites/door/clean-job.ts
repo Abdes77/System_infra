@@ -49,6 +49,7 @@ export interface DoorCleanOptions {
 export function doorCleanJob(opts: DoorCleanOptions = {}): CronJob {
   return {
     name: DOOR_CLEAN_JOB,
+    perDeployment: true,
     // The tenant id is ignored on purpose: the table belongs to no tenant.
     async run(_tenantId: string, budget: Budget) {
       const memory = opts.memory ?? processMemory;

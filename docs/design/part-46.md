@@ -127,7 +127,7 @@ takes or returns a secret or a link that works by itself (`connections.create`, 
 `inbox.channels.create`, `.update`, `workflowHooks.create`, `.rotate`, `files.download`, `print.outputDownload`,
 `files.upload*`); mass data in one call (`records.exportCsv`, `.importCsv`, `.importStart`,
 `config.resolved`, `changes.since`); `ai.*`, `assistant.*`, `assistantFiles.*`, `voice.*` and `aiBuilder.propose` themselves;
-every procedure that is not of scope `tenant`. `screens.check`, `screens.sharedGet` and `screens.sharedList` are `read`.
+every procedure that is not of scope `tenant`. `screens.check` and `screens.sharedList` are `read`; `screens.sharedGet` is `never`, because it notes who opened the link (F-55; docs/DECISIONS.md, TAS5 merge of main c235e15c7).
 So the assistant cannot change its own switch.
 *Reason for `never`:* "every existing action is a tool" is the goal; a password typed into a chat, a
 self-working link shown to a model, and a changed switch are where it would harm. The user still
@@ -542,7 +542,7 @@ assistant runs a procedure only through the gate of the request path and with th
 class. A procedure of class `never`, or without a class, is not run. A procedure that deletes, sends, publishes, or changes access,
 money or what others use is run only after the user confirmed exactly the stored input. A change of class `write` is run without a
 confirmation only when the user switched asking off, nothing reacts to it, and it is either literally in the user's own message or one record
-taken from a file sent without words. Conversations and turns keep references, calls and proposed inputs, never results or cards." TAS5 adds "**5.7** A shared
+taken from a file sent without words. Conversations and turns keep references, calls and proposed inputs, never results or cards." TAS5 adds "**5.8** A shared
 screen holds references. Its viewer gets only blocks and fields their own policy allows, read through their own store, and no title, caption, text or typed filter value written
 for the sender." Each with its `- CONTRACT` line. No other frozen file changes; `ProcedureMeta` stays.
 
@@ -609,7 +609,8 @@ tenant until a live report with KAS4, KAS11 and KAS16 at their targets exists** 
 | all | a personal change does **not** change `accessDigest` (T13D) nor `permissionsVersion`; otherwise each change would close the user's conversations and throw away their files | TAS1, TAS5, TAS6 |
 
 **Assumed.** T13B and T13D as their specs say; where the code differs, the code is right and the planner maps the name. T13D's branch
-has clause 5.5. TIMPU1 reads in its own process only when the owner answered question D12; until then TAS12's reader says `reading_off`.
+has clause 5.5. Documents are read on a machine outside the server (`docs/design/part-40.md`, section 15; the owner's yes to D12 of 26 December 2026 is a yes to build and test it).
+Until its trial (15.8) has passed and reading is switched on as a step of its own, TAS12's reader says `reading_off`; TIMPU1's own process is used by no running server.
 
 **Shared files.** `packages/server/src/adapters/model.ts` (TAS1: the option `stepTimeoutMs`, passed to the AI SDK's `timeout.stepMs`, its callers unchanged; TIMPU3 edits the same file), `knowledge/model.ts` (the word `export`), `packages/config/src/features.ts`, `docs/DECISIONS.md`, `ai/tasks.ts`, `quota.ts`, `api-contract/src/contract/index.ts`,
 `packages/i18n/locales/*.json`, `apps/client/vercel.json` (TAS3), `docs/contracts/permissions.md` (TAS8, TAS5): added lines only.

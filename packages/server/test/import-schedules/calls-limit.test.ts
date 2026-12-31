@@ -1,9 +1,16 @@
 // H3: a firing of a scheduled import is a call to an outside system like that of a data source: it
 // asks the quota `datasources.calls_month` before it calls, and is counted once it left.
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { type FireWorld, fireWorld, R, replyOf, rowsOf, tag } from './fire-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.setConfig({ testTimeout: 60_000 });
 

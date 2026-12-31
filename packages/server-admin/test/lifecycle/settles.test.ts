@@ -4,7 +4,7 @@
 // stops it nor leaves a row behind. The client app and the deletion each have their connections.
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../src/index.ts';
 import {
@@ -24,6 +24,19 @@ import {
   setStatus,
   stubStores,
 } from './delete-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => vi.restoreAllMocks());
 afterAll(() => {

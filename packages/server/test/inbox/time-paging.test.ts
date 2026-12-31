@@ -3,13 +3,21 @@
 // value as it is shown, to the millisecond, and refuses a finer one, so the pages give every record once, also when a batch
 // wrote many records with one time (track "keeper's repairs 5", the parent's question of order 448).
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { ListQuery, RecordStore } from '@erp/records';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { conversationMessages, listLeads } from '../../src/inbox/leads.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
 import { scheduleRecords } from '../../src/schedule/records.ts';
 import { type InboxTenant, inboxTenant } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const actor = { userId: null, staffId: null, requestId: 'time-paging-test' };
 /** Six records of one time, then the next millisecond, then a later one. */

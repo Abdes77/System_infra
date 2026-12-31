@@ -25,6 +25,8 @@ const LONG = [
   'PDF: a million objects',
   'PDF: 10 million text operators on a page',
   'PDF: a page that unpacks to 800 MB, between two others',
+  'PDF: 2 million lines, drawn',
+  'PDF: 2 million lines, drawn without a clock',
 ];
 
 const names = Object.keys(ATTACKS);

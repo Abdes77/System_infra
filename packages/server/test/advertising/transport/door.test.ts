@@ -12,12 +12,21 @@
 // The rows are those of the samples: the account the request names, below the manager it names. A call
 // of our manager's own, which has no row, is asked for the tenant's account it names, else for a made-up
 // one. Our Business Center at TikTok is the one of the manager's samples.
-import { describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { checkAccount } from '../../../src/advertising/transport/accounts.ts';
 import type { BuiltAdsPlatform } from '../../../src/advertising/transport/platforms.ts';
 import { staysInAccount } from '../../../src/advertising/transport/reach.ts';
 import { SAMPLES, type Sample } from './requests.ts';
 import { MANAGERS, PLATFORMS } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const TABLE: Readonly<Record<BuiltAdsPlatform, string>> = {
   google: `

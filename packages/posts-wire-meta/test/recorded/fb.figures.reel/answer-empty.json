@@ -1,0 +1,30 @@
+{
+  "page": "https://developers.facebook.com/documentation/video-api/guides/insights.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows an empty answer of this edge.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": []
+    }
+  },
+  "value": [
+    {
+      "externalId": "8001",
+      "figure": "shown",
+      "value": null
+    },
+    {
+      "externalId": "8001",
+      "figure": "reached",
+      "value": null
+    },
+    {
+      "externalId": "8001",
+      "figure": "clicks",
+      "value": null
+    }
+  ]
+}

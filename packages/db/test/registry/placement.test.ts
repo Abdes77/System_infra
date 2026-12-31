@@ -15,7 +15,7 @@
 // `lock_timeout` of a few seconds and every case an explicit timeout.
 import { randomBytes } from 'node:crypto';
 import postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PlatformApiError } from '../../src/contract.ts';
 import { newId } from '../../src/id.ts';
 import { platformApi } from '../../src/platform-api.ts';
@@ -27,6 +27,11 @@ import {
   platformUrlFor,
   SCRATCH_TIMEOUT_MS,
 } from './scratch.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const SCRATCH_PREFIX = 'erp_ts6a_place_';
 const CASE_TIMEOUT_MS = 30_000;

@@ -4,6 +4,7 @@
 import { authDb, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
+  closeConnections,
   createTestTenant,
   grantTenantFeature,
   purgeTenant,
@@ -40,6 +41,14 @@ import {
 } from '../../src/experiments/tick.ts';
 import { readCursor, takeLease } from '../../src/fleet/cursors.ts';
 import { defaultFleetParts, FLEET_STOP_MARGIN_MS, runFleetTick } from '../../src/fleet/tick.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const seam = vi.hoisted(() => ({
   /** The tenants whose features were asked for, in order. */
@@ -154,14 +163,18 @@ describe('the part', () => {
       'rules',
       'experiments',
       'credits',
+      'automations',
       'revenue',
       'health',
       'sweep',
     ]);
     expect(PLATFORM_TICK_STEPS.map(({ name }) => name)).toEqual([
+      'returns',
       'closing',
       'due-units',
       'verdicts',
+      'recheck',
+      'watch',
       'purge-units',
       'upkeep',
       'mend-index',
@@ -336,7 +349,7 @@ describe('closeTenantTests', () => {
     });
 
     expect(await closeTenantTests(t.tenantId, now)).toEqual({ closed: 0 });
-    expect(await eventsOf(t, open)).toEqual([{ event: 'stopped', origin: 'kind' }]);
+    expect(await eventsOf(t, open)).toEqual([{ event: 'stopped', origin: 'watch' }]);
   });
 
   it('two at once, or one that was killed half-way, end each test once', async () => {

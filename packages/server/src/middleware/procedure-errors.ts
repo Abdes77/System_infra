@@ -5,7 +5,13 @@ import { isDbUnavailable } from '@erp/db';
 import { ORPCError } from '@orpc/server';
 import { busySeconds } from './busy.ts';
 import { serviceUnavailableError, tenantBusyError } from './errors.ts';
-import { hostingRefusal, hostingRefusalError, logDatabaseMismatch } from './hosting.ts';
+import {
+  hostingRefusal,
+  hostingRefusalError,
+  logDatabaseMismatch,
+  WRONG_REGION_ERROR,
+  wrongRegionRefusal,
+} from './hosting.ts';
 import type { ErrorReporter } from './report.ts';
 
 /**
@@ -32,7 +38,8 @@ export function busyRefusal(thrown: unknown): ORPCError<'TENANT_BUSY', unknown> 
  * the app's `onError` never sees it: the interceptor hands it to the reporter first (never awaited,
  * a failing reporter changes no answer). A refusal of the tenant's database (a move or restore,
  * design part 30, 2.4) becomes `TENANT_MOVING` and one of the database cap `TENANT_BUSY` before
- * that: answers to retry, not reported. A save that ran out of time waiting for the tenant's locks
+ * that: answers to retry, not reported. A database another region serves (part 31, 2.18) is
+ * `NOT_FOUND`, as an unknown host, and not reported either. A save that ran out of time waiting for the tenant's locks
  * (`isWriteHeldUp`: a tenant restore is swapping the rows) is `TENANT_BUSY` too: that change wrote
  * nothing, though the request may have saved another one before it;
  * any other end by the time limit stays a 500. A connection failure of the database is reported and
@@ -46,6 +53,7 @@ export function procedureErrors(deps: { report?: ErrorReporter | undefined }) {
     } catch (thrown) {
       const refusal = hostingRefusal(thrown);
       if (refusal) throw new ORPCError(...hostingRefusalError(options.context, refusal));
+      if (wrongRegionRefusal(thrown)) throw new ORPCError(...WRONG_REGION_ERROR);
       logDatabaseMismatch(thrown);
       const error = busyRefusal(thrown) ?? thrown;
       const report = deps.report;

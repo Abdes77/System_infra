@@ -20,6 +20,7 @@
 // Guards answer codes only.
 import type { Row, SqlRunner, TenantDb, TenantTableInfo, TenantWriteTx } from '@erp/db';
 import { REFUSAL_CODE } from './errors.ts';
+import { LINKS_REVOKE } from './links.ts';
 import { SENT_KEEP, TAKEOVER_KEEP } from './outcomes.ts';
 
 /** What a guard reads: the tenant and the run, live and in the snapshot, all read only. */
@@ -117,6 +118,7 @@ export const BUILT_IN_REPLAYS: ReadonlySet<string> = new Set([
   TOTALS_REBUILD,
   SENT_KEEP,
   TAKEOVER_KEEP,
+  LINKS_REVOKE,
 ]);
 
 /** A live table of schema `tenant` that needs the replay hook of that name (design 2.10). */
@@ -343,16 +345,17 @@ export async function lockedGuardPrints(
 /**
  * The first `guard` table that a swap did not leave exactly as `before` had it, or null. A row
  * written after `before` was read and then deleted by the swap shows in `deleted`, the rows the
- * swap deleted per table.
+ * swap deleted per table; null for a table it did not write, whose rows are compared only.
  */
 export async function guardTableRewound(
   query: Query,
   before: ReadonlyMap<string, string>,
-  deleted: (table: string) => number,
+  deleted: (table: string) => number | null,
   tenantId: string,
 ): Promise<string | null> {
   for (const [table, print] of before) {
-    if (deleted(table) !== Number(print.split(':', 1)[0])) return table;
+    const gone = deleted(table);
+    if (gone !== null && gone !== Number(print.split(':', 1)[0])) return table;
     if ((await fingerprint(query, table, tenantId, [])) !== print) return table;
   }
   return null;

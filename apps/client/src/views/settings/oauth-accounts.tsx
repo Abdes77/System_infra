@@ -6,10 +6,11 @@
 import { useTranslation } from '@erp/i18n';
 import { ownCache } from '@erp/runtime';
 import { Alert, AlertDescription, Button } from '@erp/ui';
+import { issuesOf } from '@erp/ui/problem';
 import { useMutation, useQueries, useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { api, queryClient } from '../../api';
-import { issuesOf } from './parts/problem';
+import { goTo } from '../../outgoing';
 
 type Status = Awaited<ReturnType<typeof api.connections.oauth.status>>;
 type Translate = ReturnType<typeof useTranslation>['t'];
@@ -136,8 +137,7 @@ function ConnectButton({ id, label, name }: { id: string; label: string; name: s
     onSuccess: ({ url }, _none, cache) => {
       // Somebody else signed in meanwhile: their browser is not sent to a sign-in they did not begin.
       if (!cache.mine()) return;
-      if (isHttps(url)) window.location.assign(url);
-      else stop();
+      if (!isHttps(url) || !goTo(url)) stop();
     },
     onError: stop,
   });

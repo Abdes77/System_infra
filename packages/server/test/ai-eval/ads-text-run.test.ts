@@ -2,7 +2,8 @@
 // `writeAdTexts`: one that behaves passes, and each guard catches the one that breaks it with a
 // message of its own. Everything the runner sets is undone.
 import type { TenantDb } from '@erp/db';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type AskModelInput, askModel, type ModelMessage } from '../../src/adapters/model.ts';
 import { businessNameOf } from '../../src/ai/ads-text/input.ts';
 import { adsTextAnswer, firstRequest } from '../../src/ai/ads-text/prompt.ts';
@@ -22,6 +23,18 @@ import {
   seedAdsTextWorld,
 } from './ads-text/run.ts';
 import { runsSettled } from './alone.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** As in `eval.test.ts`: the seed takes longer beside the whole suite. */
 const SEED_TIMEOUT_MS = 60_000;

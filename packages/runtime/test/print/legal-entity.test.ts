@@ -5,7 +5,7 @@
 import { createRegistry, type PrintContext, registerStandardBlocks } from '@erp/blocks';
 import type { BlockNode, ResolvedPage, ResolvedRecordType } from '@erp/config';
 import type { RecordRow } from '@erp/records/model';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { printValue } from '../../../blocks/src/fields/printValue.ts';
 import {
   TITLE as CAL_TITLE,
@@ -16,6 +16,11 @@ import {
 } from '../../../blocks/test/calendar/helpers.tsx';
 import { itemType, row, TITLE, TYPE } from '../../../blocks/test/list/helpers.tsx';
 import { loadPrintContext, type PrintEnv } from '../../src/print/printPage.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 const registry = createRegistry();
 registerStandardBlocks(registry);

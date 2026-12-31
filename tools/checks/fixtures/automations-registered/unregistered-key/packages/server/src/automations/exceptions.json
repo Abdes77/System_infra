@@ -1,0 +1,11 @@
+{
+  "registered": [
+    {
+      "key": "things.ask",
+      "files": [
+        "packages/server/src/things/ask.ts"
+      ],
+      "jobs": []
+    }
+  ]
+}

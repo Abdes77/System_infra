@@ -14,7 +14,10 @@ export interface BuilderContextValue {
   /** Where the document lives; the version history reads it too. */
   source: DraftSource;
   registry: BlockRegistry;
-  /** The read-only preview client; "Try it" of a data source reads through it. */
+  /**
+   * The read-only preview client (`BuilderProps.previewApi`); undefined: none. "Try it" of a data
+   * source and the preview of a saved view read through it.
+   */
   previewApi?: PreviewApi | undefined;
   /** The feature keys that are on for the tenant: the blocks to offer. */
   features: readonly string[];
@@ -29,6 +32,8 @@ export interface BuilderContextValue {
   setNewBlockType(type: string): void;
   /** The start of the key of an object the editor adds (`DraftSource.keyPrefix`). */
   keyPrefix?: string | undefined;
+  /** A line under the view pickers, when the source has one to say (`BuilderProps.viewsNote`). */
+  viewsNote?: string | undefined;
 }
 
 const Context = createContext<BuilderContextValue | null>(null);

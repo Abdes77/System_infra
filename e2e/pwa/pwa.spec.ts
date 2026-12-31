@@ -421,3 +421,45 @@ test('on the app host the manifest and the page keep the defaults, and the app i
     rmSync(profile, { recursive: true, force: true });
   }
 });
+
+test('no file of the build is lost on its way to the page while the worker collects garbage', async () => {
+  test.setTimeout(180_000);
+  const browser = await chromium.launch({
+    executablePath: '/opt/pw-browsers/chromium',
+    args: ['--js-flags=--expose-gc'],
+  });
+  try {
+    const { context, page } = await visit(browser);
+    await page.goto(`${HOME}/login`);
+    await controlled(page);
+    const [worker] = context.serviceWorkers();
+    if (!worker) throw new Error('no service worker to collect garbage in');
+    // Chromium could lose a response of the cache here: about one load in five was then blank.
+    await worker.evaluate(() => {
+      const scope = globalThis as unknown as { gc(): void };
+      // Once at once: without the browser's flag this throws, and the test proves nothing.
+      scope.gc();
+      setInterval(() => scope.gc(), 3);
+    });
+    const lost: string[] = [];
+    page.on('requestfailed', (r) => {
+      const { pathname } = new URL(r.url());
+      if (/^\/(assets|locales)\//.test(pathname))
+        lost.push(`${pathname} ${r.failure()?.errorText}`);
+    });
+    for (let load = 0; load < 30; load += 1) {
+      await page.goto(`${HOME}/login`, { waitUntil: 'load' });
+      await expect(page.locator('#root'), `load ${load}, lost: ${lost}`).not.toBeEmpty();
+      // The next navigation would cut off a font that is still on its way: that is no lost file.
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      // Nor is the library of the messages, which comes when the browser is idle; it must come.
+      await expect(
+        page.locator('[data-slot="messages"] > section'),
+        `load ${load}, lost: ${lost}`,
+      ).toBeAttached();
+    }
+    expect(lost).toEqual([]);
+  } finally {
+    await browser.close();
+  }
+});

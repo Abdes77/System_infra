@@ -34,14 +34,14 @@ export const PORTAL_NAME_MAX = 100;
 
 /** Who the caller is on a portal host, and what the portal offers them (design 4.3). */
 export const portalMeSchema = z.object({
-  /** The signed-in portal user; null for a public link (T20D). */
+  /** The signed-in portal user; null for a public link, whatever cookie the request carries. */
   portalUser: z.object({ id: z.string(), name: z.string(), email: z.string() }).nullable(),
-  /** The public link of the request (T20D); null for a signed-in portal user. */
+  /** The public link of the request; null for a signed-in portal user. */
   link: z.object({ id: z.string(), expiresAt: z.string() }).nullable(),
   tenant: z.object({ id: z.string(), name: z.string() }),
   /**
-   * The record the portal user stands for; `label` as they may read it, null when the record or its
-   * type is gone or not readable for them.
+   * The record the portal user stands for, or the one the link shows; `label` as they may read it,
+   * null when the record or its type is gone or not readable for them.
    */
   record: z.object({ typeId: z.string(), id: z.string(), label: z.string().nullable() }).nullable(),
   /** The tenant's feature keys a portal reads: `core` and the keys starting with `portal`. */
@@ -52,6 +52,20 @@ export const portalMeSchema = z.object({
   configVersion: z.number().int(),
   /** The portal is shut for non-payment (`stage === 'shut'`). */
   locked: z.boolean(),
+});
+
+/** What the public link of the request opens: one record on one page (design 2.19, 2.21). */
+export const portalLinkOpenSchema = z.object({
+  link: z.object({
+    id: z.string(),
+    /** When the link ends (UTC, ISO 8601). */
+    expiresAt: z.string(),
+    typeId: z.string(),
+    recordId: z.string(),
+    pageId: z.string(),
+    /** The `id` parameter of the page that takes the record. */
+    paramName: z.string(),
+  }),
 });
 
 /** A portal user's own name: trimmed, 1 to 100 characters. */
@@ -69,6 +83,12 @@ const write = { feature: 'portal', access: 'session', effect: 'change' } as cons
 export const portalContract = {
   portal: {
     me: portalProcedure(read).output(portalMeSchema),
+    /**
+     * The first call of a page opened by a link: where to go. The link is the one of the header
+     * `x-portal-link`; `NOT_FOUND` without one, a signed-in portal user included, and for every reason
+     * why a link does not open.
+     */
+    linkOpen: portalProcedure({ ...read, feature: 'portal.links' }).output(portalLinkOpenSchema),
     profileSet: portalProcedure(write)
       .input(portalProfileSetInputSchema)
       .output(z.object({ name: z.string() })),

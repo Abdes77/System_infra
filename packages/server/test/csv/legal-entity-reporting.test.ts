@@ -4,13 +4,27 @@
 // database under this run's `application_name`, which tells which of the two a read asked.
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
-import { endReportingPools, reportingStandInEnv, setReportingProbeForTests } from '@erp/db/testing';
+import {
+  closeConnections,
+  endReportingPools,
+  reportingStandInEnv,
+  setReportingProbeForTests,
+} from '@erp/db/testing';
 import type * as EntitiesModule from '@erp/records/entities';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { parseCsv } from '../../src/procedures/csv.ts';
 import { testApp } from '../../src/testing.ts';
 import { grantFeatures } from '../print/support.ts';
 import { answer, crmWorkspace, DEAL, NAME, STAGE, type Workspace } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** Each read of entities by their ids: the `application_name` of its connection and its `asOf`. */
 const seam = vi.hoisted(() => ({ reads: [] as { name: string | undefined; asOf?: Date }[] }));

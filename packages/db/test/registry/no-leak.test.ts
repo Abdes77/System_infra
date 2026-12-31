@@ -24,6 +24,7 @@ import {
 } from '../../src/registry.ts';
 import { credentialAad, loadSecretKeys, openSecret, sealSecret } from '../../src/seal.ts';
 import { endTenantPools, openTenantPool } from '../../src/tenant-db.ts';
+import { closeConnections } from '../../src/testing.ts';
 import { passwordsOf, scrubUrlText } from '../../src/url-scrub.ts';
 import {
   createScratch,
@@ -32,6 +33,15 @@ import {
   platformUrlFor,
   SCRATCH_TIMEOUT_MS,
 } from './scratch.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SCRATCH_PREFIX = 'erp_ts6a_noleak_';
 const run = `n${randomBytes(4).toString('hex')}`;

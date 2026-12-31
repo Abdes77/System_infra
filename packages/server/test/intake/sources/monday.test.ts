@@ -3,7 +3,8 @@
 // question shows. The numbers of the requests are written out by hand. Subitems, levels and the cases
 // of the kit are in files of their own (TIMPVDS03d).
 import type { Json, JsonObject } from '@erp/config';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getIntakeSource,
   type SourceField,
@@ -36,6 +37,14 @@ import {
   type StartedSource,
   startSource,
 } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const found = getIntakeSource('monday');
 if (found === undefined) throw new Error('the source monday is not registered');

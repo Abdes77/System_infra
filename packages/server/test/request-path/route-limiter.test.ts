@@ -2,7 +2,8 @@
 // The two `createMemoryRateLimiter` cases are ported from the owner's repository
 // (`packages/observability/src/observability.test.ts`, see THIRD_PARTY.md).
 import { newId } from '@erp/db/id';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { refusalHooks } from '../../src/inbox/refusal.ts';
 import {
   addressKey,
@@ -13,6 +14,14 @@ import {
 import { healthRouteWith } from '../../src/routes/health.ts';
 import type { RouteModule } from '../../src/routes/types.ts';
 import { testApp } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.useRealTimers();
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -148,9 +157,20 @@ describe('addressKey', () => {
 describe('OPEN_ROUTE_LIMITS', () => {
   it('lists the open webhook prefixes, the widget calls, single sign-on and the pay addresses, each per minute', () => {
     expect(OPEN_ROUTE_LIMITS).toEqual([
-      { route: '/api/inbox/hooks/*', windowSeconds: 60, max: 600 },
+      {
+        route: '/api/inbox/hooks/*',
+        windowSeconds: 60,
+        max: 600,
+        except: ['POST /api/inbox/hooks/meta'],
+      },
       { route: '/api/schedule/hooks/*', windowSeconds: 60, max: 600 },
-      { route: '/api/hooks/*', windowSeconds: 60, max: 600, keyByHost: true },
+      {
+        route: '/api/hooks/*',
+        windowSeconds: 60,
+        max: 600,
+        keyByHost: true,
+        except: ['POST /api/hooks/payments'],
+      },
       { route: '/api/inbox/widget/session', windowSeconds: 60, max: 20 },
       { route: '/api/inbox/widget/config', windowSeconds: 60, max: 60 },
       { route: '/api/v1/*', windowSeconds: 60, max: 6000, keyByHost: true },

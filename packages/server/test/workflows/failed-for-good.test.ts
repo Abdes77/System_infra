@@ -7,7 +7,7 @@
 import type { ConfigObject } from '@erp/config';
 import { failEvent, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { registeredSchedules, runJob } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
@@ -38,6 +38,13 @@ import { WORKFLOWS_FIRE_JOB } from '../../src/workflows/schedules.ts';
 import { setStepRuntime } from '../../src/workflows/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, DEAL, type Workspace } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const ROLE = newId();
 const role = {

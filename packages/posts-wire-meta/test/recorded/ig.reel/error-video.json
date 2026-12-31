@@ -1,0 +1,27 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/error-codes.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The body is put together from the error page's form; the code and its meaning are the page's.",
+  "answer": {
+    "status": 400,
+    "headers": {},
+    "body": {
+      "error": {
+        "message": "Text",
+        "type": "OAuthException",
+        "code": 352,
+        "error_subcode": 2207026,
+        "is_transient": false,
+        "error_user_title": "Text",
+        "error_user_msg": "Text",
+        "fbtrace_id": "AbC"
+      }
+    }
+  },
+  "error": {
+    "class": "refused",
+    "code": "media",
+    "retryAfterMs": null
+  }
+}

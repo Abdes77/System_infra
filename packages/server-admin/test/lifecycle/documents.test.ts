@@ -8,18 +8,16 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import type { JsonObject, SqlRunner } from '@erp/db';
+import type { SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { TYPED_TABLES, type TypedTableDef } from '@erp/records/model';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   closedInvoice,
   documentWrite,
-  fullRow,
   must,
   newEntity,
-  put,
 } from '../../../db/test/documents/support.ts';
 import { fingerprint, rowCounts, tenantTables } from '../../../db/test/lifecycle/support.ts';
 import '../../src/index.ts';
@@ -41,7 +39,10 @@ import {
   inTenant,
   newTenant,
   operationRow,
+  type PlantedFile,
   plantAudit,
+  plantDocument,
+  plantDocumentFile,
   platformCount,
   quietly,
   registered,
@@ -52,6 +53,19 @@ import {
 } from './delete-support.ts';
 import { untar } from './export-support.ts';
 import { fakeS3 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What the object store does for this file: 'none' is there, or it does not answer from a read on. */
 const files = vi.hoisted(() => ({ none: false, failFrom: Number.POSITIVE_INFINITY, reads: 0 }));
@@ -145,86 +159,7 @@ const store = (): OpsStore => opsStore() as OpsStore;
 const sql = <T extends Record<string, unknown>>(text: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (c) => c.query<T>(text, params));
 
-/** An invoice of the tenant in `state`, posted at `at`, with two lines, one more that was removed, and a tax row. */
-async function plantDocument(
-  tenantId: string,
-  at: string,
-  state: 'draft' | 'posted' | 'reversed' = 'posted',
-  entity?: string,
-): Promise<string> {
-  return inTenant(tenantId, async (query) => {
-    const c = { query } as SqlRunner;
-    const owner = entity ?? (await newEntity(c, tenantId));
-    await documentWrite(c, true);
-    const invoice = await fullRow(c, 'rt_invoice', tenantId, {
-      legal_entity_id: owner,
-      status: 'draft',
-      number: `F-${newId()}`,
-      posted_at: at,
-    });
-    await put(c, 'rt_invoice', invoice);
-    const own = { invoice_id: invoice.id as string };
-    // The one with the later place first: the file has them by place.
-    for (const over of [{ position: '2' }, { position: '1' }, { position: '3', deleted_at: at }]) {
-      await put(
-        c,
-        'rt_invoice_line',
-        await fullRow(c, 'rt_invoice_line', tenantId, { ...own, ...over } as JsonObject),
-      );
-    }
-    await put(c, 'rt_invoice_tax', await fullRow(c, 'rt_invoice_tax', tenantId, own));
-    const steps = { draft: [], posted: ['posted'], reversed: ['posted', 'reversed'] }[state];
-    for (const status of steps) {
-      await must(c, 'update tenant.rt_invoice set status = $2 where id = $1::uuid', [
-        invoice.id,
-        status,
-      ]);
-    }
-    await documentWrite(c, false);
-    return String(invoice.id);
-  });
-}
-
-/** A stored file of a document: its object and both rows, as `storeDocumentFile` writes them. */
-async function plantFile(
-  tenantId: string,
-  documentId: string,
-  kind: string,
-  text: string,
-): Promise<{ fileId: string; path: string }> {
-  const fileId = newId();
-  const bytes = Buffer.from(text);
-  const contentType = kind === 'pdf' ? 'application/pdf' : 'application/xml';
-  await stores.objects.write({ tenantId, fileId, contentType, bytes: new Uint8Array(bytes) });
-  await inTenant(tenantId, async (q) => {
-    await q(
-      `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status)
-       values ($1, $2, 'document', $3, $4, $5, 'clean')`,
-      [tenantId, fileId, `Invoice ${kind}`, contentType, bytes.length],
-    );
-    await q(
-      `insert into tenant.document_renders
-         (tenant_id, id, type_id, document_id, kind, file_id, content_type, bytes, sha256)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [
-        tenantId,
-        newId(),
-        newId(),
-        documentId,
-        kind,
-        fileId,
-        contentType,
-        bytes.length,
-        createHash('sha256').update(bytes).digest('hex'),
-      ],
-    );
-  });
-  const path = readdirSync(join(stores.objectsDir, 't', tenantId), { recursive: true })
-    .map(String)
-    .find((name) => name.endsWith(fileId));
-  if (!path) throw new Error('the object is not in its folder');
-  return { fileId, path: join(stores.objectsDir, 't', tenantId, path) };
-}
+const plantFile = (...of: PlantedFile) => plantDocumentFile(stores, ...of);
 
 type Line = {
   document: Record<string, unknown>;

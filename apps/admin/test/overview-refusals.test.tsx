@@ -1,8 +1,7 @@
-// The Overview tab of a tenant says in words why an export or a deletion did not happen when the
-// hosted system has no storage for it (`no_store`), in the place of its own error text and from
-// the catalog, in every language the catalog has; any other failure keeps the general text. The
-// staff API is a fake whose answers have the shape of the real ones: `lifecycle.exportLink` names
-// the code of a failed export in `fields`, `tenants.delete` in `reason`.
+// The Overview tab of a tenant says in words why an export or a deletion did not happen, from the
+// catalog, in every language the catalog has; of a deletion that may have done something it says so.
+// The staff API is a fake whose answers have the shape of the real ones: `lifecycle.exportLink` names
+// the code of a failed export in `fields`, `tenants.delete` its own in `reason`.
 import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -11,14 +10,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const fake = vi.hoisted(() => ({
-  data: {} as Record<string, unknown>,
+  code: 'CONFLICT' as string | undefined,
+  data: {} as Record<string, unknown> | undefined,
   /** The input of each call of `tenants.delete`. */
   deletions: [] as unknown[],
 }));
 
 vi.mock('@orpc/client', () => {
   const refuse = async () => {
-    throw Object.assign(new Error('CONFLICT'), { code: 'CONFLICT', data: fake.data });
+    throw Object.assign(new Error('refused'), { code: fake.code, data: fake.data });
   };
   return {
     createORPCClient: () => ({
@@ -45,8 +45,9 @@ import { OverviewTab } from '../src/views/tenants/overview';
 type Texts = {
   open: string;
   failed: string;
+  unsure: string;
   confirm: string;
-  refused: { no_store: string; posted_unreadable: string };
+  refused: Record<string, string>;
   posted: Record<'found_one' | 'found_other' | 'confirm_one' | 'confirm_other', string>;
 };
 const catalogs = Object.fromEntries(
@@ -146,6 +147,7 @@ describe.each(['en', 'ar-XB'])('the refusals of the Overview tab in %s', (lang) 
     ['the link has no storage', { reason: 'no_store' }, true],
     ['the export failed otherwise', { reason: 'export_failed', fields: ['source_failed'] }, false],
   ])('export: %s', async (_name, data, noStore) => {
+    fake.code = 'CONFLICT';
     fake.data = data;
     await mount(lang);
     await press(texts().export.open);
@@ -154,19 +156,76 @@ describe.each(['en', 'ar-XB'])('the refusals of the Overview tab in %s', (lang) 
   });
 
   it.each([
-    ['without a storage', { reason: 'no_store', fields: ['op1'] }, true],
-    ['for another reason', { reason: 'restore_open' }, false],
-  ])('deletion refused %s', async (_name, data, noStore) => {
+    ['CONFLICT', { reason: 'no_store', fields: ['op1'] }, 'no_store'],
+    ['CONFLICT', { reason: 'restore_open' }, 'restore_open'],
+    ['CONFLICT', { reason: 'operation_open' }, 'operation_open'],
+    ['CONFLICT', { reason: 'not_closed', fields: ['op1'] }, 'not_closed'],
+    ['VALIDATION', { issues: [{ path: 'tenantId', code: 'not_closed' }] }, 'not_closed'],
+    ['CONFLICT', { reason: 'stripe_cancel_failed', fields: ['sub_7'] }, 'stripe_cancel_failed'],
+    ['CONFLICT', { reason: 'tenant_gone', fields: ['op1'] }, 'tenant_gone'],
+    ...[
+      'document_file_missing',
+      'document_file_altered',
+      'no_file_store',
+      'documents_incomplete',
+    ].map((reason): [string, object, string] => ['CONFLICT', { reason, fields: ['op1'] }, reason]),
+    ['NOT_FOUND', undefined, 'tenant_gone'],
+  ])('deletion refused with %s %o: %s', async (code, data, words) => {
+    fake.code = code;
+    fake.data = data;
+    await mount(lang);
+    await press(texts().delete.open);
+    await typeSubdomain();
+    await press(texts().delete.confirm);
+    const text = texts().delete.refused[words];
+    expect(text).toBeTruthy();
+    expect(alertText()).toBe(text?.replace('{{subscription}}', 'sub_7'));
+  });
+
+  it.each([
+    ['document_file_missing', [2, 1, 7], false],
+    ['document_file_altered', [0, 3, 3], false],
+    ['document_file_missing', [7, 0, 7], true],
+    ['document_file_missing', [0, 0, 0], false],
+  ] as const)(
+    'deletion refused with %s and the numbers %o: said, and when all are missing what that points to',
+    async (reason, [missing, altered, inAll], all) => {
+      fake.code = 'CONFLICT';
+      fake.data = { reason, fields: ['op1', ...[missing, altered, inAll].map(String)] };
+      await mount(lang);
+      await press(texts().delete.open);
+      await typeSubdomain();
+      await press(texts().delete.confirm);
+      const said = texts().delete.refused;
+      const found = said.files_found
+        ?.replace('{{missing}}', String(missing))
+        .replace('{{altered}}', String(altered))
+        .replace('{{files}}', String(inAll));
+      expect(found).toBeTruthy();
+      expect(said.files_all_missing).toBeTruthy();
+      expect(alertText()).toBe(
+        [said[reason], found, ...(all ? [said.files_all_missing] : [])].join(' '),
+      );
+    },
+  );
+
+  it.each([
+    ['nothing happened: the call was not taken', 'FORBIDDEN', undefined, 'failed'],
+    ['it stopped somewhere', 'CONFLICT', { reason: 'cursor_lost', fields: ['op1'] }, 'unsure'],
+    ['there was no answer', undefined, undefined, 'unsure'],
+  ] as const)('deletion: %s', async (_name, code, data, words) => {
+    fake.code = code;
     fake.data = data;
     await mount(lang);
     await press(texts().delete.open);
     await typeSubdomain();
     await press(texts().delete.confirm);
     expect(alertText()).toBeTruthy();
-    expect(alertText()).toBe(noStore ? texts().delete.refused.no_store : texts().delete.failed);
+    expect(alertText()).toBe(texts().delete[words]);
   });
 
   it('a database that does not say whether there are posted documents: said so, nothing to confirm', async () => {
+    fake.code = 'CONFLICT';
     fake.data = { reason: 'posted_unreadable' };
     await mount(lang);
     await press(texts().delete.open);
@@ -188,6 +247,7 @@ describe.each(['en', 'ar-XB'])('the refusals of the Overview tab in %s', (lang) 
           (b) => b.textContent === texts().delete.confirm,
         ) as HTMLButtonElement;
       const box = () => document.querySelector<HTMLButtonElement>('#delete-posted');
+      fake.code = 'CONFLICT';
       fake.data = { reason: 'posted_documents', fields: [String(count)] };
       fake.deletions.length = 0;
       await mount(lang);

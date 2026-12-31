@@ -4,12 +4,33 @@ import { adminContract } from '@erp/api-contract-admin';
 import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
 import {
+  feesList,
+  feesSetPlan,
+  feesSetTenant,
+  fundsAdjust,
+  fundsCompare,
+  fundsGet,
+  fundsList,
+  fundsRefund,
+} from './advertising/funds.ts';
+import {
   advertisingManagersCheck,
   advertisingManagersList,
   advertisingManagersSetCredential,
 } from './advertising/managers.ts';
 import { assistantSwitchGet, assistantSwitchSet } from './assistant-switch.ts';
 import { auditList } from './audit.ts';
+import {
+  automationsDifferences,
+  automationsEvents,
+  automationsGet,
+  automationsList,
+  automationsPutBack,
+  automationsSwitch,
+  automationsTenantSwitches,
+  automationsVersions,
+  automationsWrite,
+} from './automations.ts';
 import { type AdminContext, impl } from './base.ts';
 import { billingPoliciesList, billingPoliciesSave } from './billing-policies.ts';
 import {
@@ -42,16 +63,24 @@ import {
   experimentsResults,
 } from './experiment-proposals.ts';
 import {
+  experimentsAppliesList,
   experimentsCreate,
+  experimentsDecide,
   experimentsEvents,
   experimentsForecast,
   experimentsGet,
+  experimentsKindsList,
+  experimentsKindsSetMode,
+  experimentsLimitsGet,
+  experimentsLimitsHistory,
+  experimentsLimitsSave,
   experimentsList,
   experimentsReport,
   experimentsSetShares,
   experimentsStart,
   experimentsStop,
   experimentsSwitch,
+  experimentsUndo,
 } from './experiments.ts';
 import { tenantsExport } from './export.ts';
 import {
@@ -65,6 +94,7 @@ import {
 import {
   alertsAcknowledge,
   alertsList,
+  alertsResolve,
   fleetHealth,
   fleetOverview,
   isolationChecks,
@@ -102,6 +132,7 @@ import {
   overridesSetStage,
 } from './overrides.ts';
 import { paymentsRefundsCancel, paymentsRefundsOpen } from './payments.ts';
+import { personalSwitchGet, personalSwitchSet } from './personal-switch.ts';
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
@@ -114,6 +145,7 @@ import {
   recordTypeMovesSettings,
   recordTypeMovesSettingsSet,
 } from './record-type-moves.ts';
+import { tenantsReopen } from './reopen.ts';
 import { reportingStatus } from './reporting.ts';
 import {
   rolloutsCancel,
@@ -129,6 +161,7 @@ import {
 import {
   settingPresetsAssign,
   settingPresetsList,
+  settingPresetsModules,
   settingPresetsRemove,
   settingPresetsSet,
 } from './setting-presets.ts';
@@ -185,6 +218,7 @@ export const implemented: Tree = {
   staff: {
     me: staffMe,
     settingPresets: {
+      modules: settingPresetsModules,
       list: settingPresetsList,
       set: settingPresetsSet,
       remove: settingPresetsRemove,
@@ -220,6 +254,7 @@ export const implemented: Tree = {
     plans: tenantsPlans,
     create: tenantsCreate,
     close: tenantsClose,
+    reopen: tenantsReopen,
     export: tenantsExport,
     delete: tenantsDelete,
   },
@@ -321,10 +356,21 @@ export const implemented: Tree = {
     extend: trialsExtend,
   },
   fleet: { overview: fleetOverview, health: fleetHealth },
-  alerts: { list: alertsList, acknowledge: alertsAcknowledge },
+  alerts: { list: alertsList, acknowledge: alertsAcknowledge, resolve: alertsResolve },
   isolation: { checks: isolationChecks, run: isolationRun },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
+  advertisingFunds: {
+    fees: { list: feesList, setPlan: feesSetPlan, setTenant: feesSetTenant },
+    funds: {
+      get: fundsGet,
+      list: fundsList,
+      adjust: fundsAdjust,
+      refund: fundsRefund,
+      compare: fundsCompare,
+    },
+  },
   assistantSwitch: { get: assistantSwitchGet, set: assistantSwitchSet },
+  personalSwitch: { get: personalSwitchGet, set: personalSwitchSet },
   lifecycle: {
     retention: lifecycleRetention,
     setRetention: lifecycleSetRetention,
@@ -369,10 +415,19 @@ export const implemented: Tree = {
     start: experimentsStart,
     setShares: experimentsSetShares,
     stop: experimentsStop,
+    decide: experimentsDecide,
+    undo: experimentsUndo,
     switch: experimentsSwitch,
     results: experimentsResults,
     proposals: { list: experimentsProposalsList, decide: experimentsProposalsDecide },
     ai: { get: experimentsAiGet, set: experimentsAiSet },
+    kinds: { list: experimentsKindsList, setMode: experimentsKindsSetMode },
+    limits: {
+      get: experimentsLimitsGet,
+      save: experimentsLimitsSave,
+      history: experimentsLimitsHistory,
+    },
+    applies: { list: experimentsAppliesList },
   },
   advertisingManagers: {
     list: advertisingManagersList,
@@ -381,6 +436,17 @@ export const implemented: Tree = {
   },
   payments: {
     refunds: { open: paymentsRefundsOpen, cancel: paymentsRefundsCancel },
+  },
+  automations: {
+    list: automationsList,
+    tenantSwitches: automationsTenantSwitches,
+    get: automationsGet,
+    versions: automationsVersions,
+    differences: automationsDifferences,
+    events: automationsEvents,
+    write: automationsWrite,
+    putBack: automationsPutBack,
+    switch: automationsSwitch,
   },
 };
 

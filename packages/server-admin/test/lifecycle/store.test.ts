@@ -4,9 +4,10 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { createS3Client, signLinkToken } from '@erp/server/adapters';
 import { Hono } from 'hono';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { mountOpsLocalRoute } from '../../src/lifecycle/ops-local-route.ts';
 import {
   createLocalOpsStore,
@@ -20,6 +21,14 @@ import {
 } from '../../src/lifecycle/ops-store.ts';
 import { adminTestApp } from '../../src/testing.ts';
 import { fakeS3, tempDir } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -120,7 +129,7 @@ function callsWith(store: OpsStore, key: unknown): (() => Promise<unknown>)[] {
     calls.push(
       () => store.resetPending(k, 0),
       () => store.writePending(k, 0, bytes),
-      () => store.promotePending(k),
+      () => store.promotePending(k, 0, 0),
     );
   }
   return calls;

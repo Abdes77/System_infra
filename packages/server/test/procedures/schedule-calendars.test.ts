@@ -6,7 +6,7 @@
 // token, a verifier or a state.
 import { AUDIT_LOG_SOURCE, commitChange, OUTBOX_SOURCE } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppDeps } from '../../src/app.ts';
@@ -41,6 +41,14 @@ import {
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
 import { actor, asMigrator, testRules } from '../schedule/support.ts';
 import { answer, crmWorkspace, type Member, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Link {
   connected: boolean;

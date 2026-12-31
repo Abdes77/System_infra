@@ -5,7 +5,7 @@
 import type { ConfigObject } from '@erp/config';
 import { type Actor, type Change, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { createRecordStore, type RecordRow, type RecordStore } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -37,6 +37,14 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // ---------- the seam ----------
 

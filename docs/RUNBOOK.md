@@ -46,9 +46,14 @@ into a new branch, look at it, and only then switch to it.
 
    Each one it names is in the restored copy again, with its people and its data. See "After a
    restore: deleted workspaces that stand again" and do its step 2 before you switch.
+
+   Then end the public links of the portal in the branch, before it serves anybody: "Public links after
+   a restore of a whole database".
 5. Switch to it. In Vercel, open each of the two projects, then Settings, then Environment
    Variables. Replace `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` (and every
    `TENANT_DATABASE_URL_<ID>`) with the pooled address of the new branch. Redeploy both projects.
+   A portal project has the same variables: change them there too and redeploy it, never before
+   the links are ended.
 6. Open the application and sign in to a customer. Keep the old branch for a week, then delete
    it in the console.
 
@@ -92,6 +97,71 @@ confirm their number. Invoices the customer keeps as records of a type of its ow
 Never delete a tenant only because it has not paid: non-payment restricts and then shuts
 access but keeps the data (`docs/REQUIREMENTS.md` section 9).
 
+## Open a closed tenant again
+
+A closed tenant can be opened again until its data is deleted (`docs/OPEN_QUESTIONS.md`, C59P-3). Closing removes
+nothing, so its members find everything as it was, and a session that has not run out goes on.
+Only prepaid advertising money goes its own way: read "After reopening, look at the advertising money" in
+"Before you reopen a tenant" below.
+
+1. In the staff application open the tenant (Tenants, state "Closed"), tab Overview, and choose **Open tenant
+   again**. It needs the right to close one (`tenants.write`, the owner role).
+2. Type a reason. For a trial nobody paid for, also say until when the trial runs: the old one is over, and without
+   a new end the workspace would stay shut. After that day it can be read for the days of its billing policy
+   (30), then it closes again.
+3. It reaches the members within 30 seconds. An overdue payment still counts: such a workspace opens read-only or
+   shut, as before (tab Billing). One whose subscription has ended opens in full, and nothing is charged until the
+   customer subscribes again: agree on that with him first.
+
+**What happens to its deletion.** A closed tenant is deleted by itself ("Automatic deletion of closed tenants, and how to
+hold it" below). One that nobody paid for has this long, with the standard settings:
+
+| When | What |
+| --- | --- |
+| the trial ends | it can only be read, for the days of its billing policy (30) |
+| 30 days later | it closes |
+| 23 days after closing | its deletion is planned, and the person responsible for payment gets an email that names the day |
+| 30 days after closing, and never sooner than 7 days after that email | its data is deleted |
+
+So 60 days after the end of the trial at the earliest, and 30 days after closing for a tenant that staff closed; later when
+staff gave it more days (`lifecycle.setRetention`) or stopped the deletion (`lifecycle.cancel`). Without the storage
+`OPS_S3_BUCKET` nothing is planned, mailed or deleted.
+
+Opening the tenant ends a deletion that is planned, also one that staff asked for, and one that runs but has removed
+nothing yet. `lifecycle.operations { tenantId }` shows it as `cancelled` with `not_closed`. After a later closing the days
+count anew, with a new email. **Nobody writes to the customer that the day no longer holds: when an email went out, tell
+him.** It did when that list shows a deletion with the `reason` `automatic` that ended so, unless its `progress` says
+`notice: no_billing_user` (or it was planned within the hour and its email could not be sent yet). What stays as it is: the days staff set for this tenant, and an export
+under way.
+
+It is refused when somebody else opened or closed the tenant since the page was read; while its data is being
+restored; and once a deletion has begun to remove data, also when that failed half-way: then only the deletion can go
+on, by itself or with **Delete** (a restore brings the rows back but not the files, so it does not make such a tenant open
+again). If a deletion was running when staff opened the tenant, or an earlier one had failed, its subscriptions may be cancelled
+already. The tab Billing does not say so: its state stays "Paid" for a customer whose subscription has ended. Look at the
+customer in Stripe.
+
+- A restore of a closed tenant does not go on by itself, because the job workers skip closed tenants. While it waits,
+  neither opening nor deleting works. Finish it with `pnpm tenant:restore resume`, or end it with `cancel` (see the
+  section on restoring one tenant).
+- A deletion is known by its row in `platform.tenant_operations` (migration `1130`). One that failed on an older version
+  left no row, and none in the staff audit log. Before you open a tenant that was closed before that migration, export it
+  and look into `manifest.json`. Its data is gone already, and it can only be deleted, when nearly every count whose name
+  begins with `tenant.` is 0, or when `objects` (the uploaded files in the archive) is 0 although `tenant.file_objects`
+  counts some.
+- Never open a tenant by hand in the database: a deletion that has looked at it for the last time would go on ("A tenant
+  reopened while it is being deleted" below). The button and `tenants.reopen` keep that from happening.
+
+"Extend the trial" and "Change the rules" do not open a closed tenant (the first is refused; the second is stored
+and opens nothing).
+
+What passed the tenant by while it was closed does not come back by itself: messages and webhooks from outside were
+refused (the sender may repeat them), an access to a mailbox, calendar or channel may have run out at the provider
+(the customer connects it again). An online step that ran in that time skipped the tenant, and `pnpm db:online` does
+not repeat a finished step: before you open a tenant that was closed during a release, look in this runbook how each
+step of that release is repaired for one tenant. The events that waited are sent again; when the server's log says
+`tenants.reopen_events_failed`, run `pnpm jobs:rebuild --tenant <id>`.
+
 ## Run migrations and online steps
 
 Migrations change the database structure. They need the direct, non-pooled database URL: a
@@ -115,6 +185,13 @@ A new column with `default now()`, `gen_random_uuid()` or an identity on a table
 The online step `0100_launch_tenant_domain_hosts` needs both `APP_DOMAIN` and `TENANT_DOMAIN` set in the operator's shell (`export APP_DOMAIN=<the app domain>` and `export TENANT_DOMAIN=<the workspace domain>`, the values the hosts have): on a hosted database it stops with `TENANT_DOMAIN is not set` and stays not done until they are.
 A run of that step that was stopped must be finished with the `TENANT_DOMAIN` it began with; with another value it stops with `an earlier run began with TENANT_DOMAIN=<value>` and stays not done. If the first value was wrong, start the step over as the migrator role, then run `pnpm db:online` with the right value: `delete from meta.online_steps where id = '0100_launch_tenant_domain_hosts';` and `select platform_api.job_cursor_set('online:meta:0100_launch_tenant_domain_hosts', '');`. The same two statements make a finished step run again (a step that finished with a wrong value is marked done). Rows it added under the wrong domain stay in `platform.tenant_domains`; each belongs to its own tenant, remove them by hand.
 
+If `platform/0646_limits_zero.sql` stops with `cannot call jsonb_each on a non-object`, an old server
+stored the limits of a trial offer as text after `0646_limits_text.sql` had run (a save that was open at
+that moment). Run that one file again by hand as the migrator role (`psql "$MIGRATOR_PLATFORM_DATABASE_URL"
+-1 -f packages/db/migrations/platform/0646_limits_text.sql`; it is safe to repeat), then `pnpm db:migrate`
+again. If the file itself stops with `limits that are no JSON object, to be set by hand first`, it names
+the rows: nobody can know what was meant there, set them to the right object and run it again.
+
 On a database where an earlier build ran the former example step, `pnpm db:online` prints one
 line such as `online: 1 recorded step(s) without a file, left as they are: 0001_example`. That
 step's file is gone on purpose; its row in `meta.online_steps` is left as it is. Nothing is to
@@ -134,6 +211,13 @@ Since track T09F `pnpm db:migrate` mends an index that a file writes with `creat
 not exists` (such as `0952_imports_schedule_idx.sql`) by itself: it drops an invalid index of that name
 and builds it again, and it fails, instead of recording the file, when it cannot
 (`packages/db/src/migrate.ts`).
+
+`3112_tenants_region_idx.sql` of track TS7B builds the index `tenants_region_status_idx` on
+`platform.tenants` the same way. After a cut connection or a lock timeout every later
+`pnpm db:migrate` fails on that name. Recover with the same two commands:
+`drop index concurrently platform.tenants_region_status_idx;`, then `pnpm db:migrate` again. Until
+it exists the sweep of a region's tenants (`platform_api.sweep_region_tenants`) still works, only
+slower.
 
 Migration `0931_webhook_deliveries_due.sql` of track T09E (the index `webhook_deliveries_due_idx` on
 `tenant.webhook_deliveries`) is written that way too: after a failure run `pnpm db:migrate` again. Until
@@ -267,6 +351,11 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
    the tenants that have an internal fact or a setting other than `public` (the old extraction runs under
    `knowledge.crawl` alone), or archive the internal facts: the old code treats every fact as public. Archiving
    does not help a tenant whose setting is not `public`: the old code does not know the setting.
+11. Track TUI05 (formulas, saved views, AI help): the blocks `list`, `board`, `chart` and `figure`
+   are at version 2, and a page of an older build shows its placeholder for one stored in that
+   version. Its release sets `MIN_CLIENT_BUILD` to its own build id once (`docs/HUMAN_TODO.md` item
+   5.TUI05-1). Before a rollback to an older build set `MIN_CLIENT_BUILD` back to `0`, else that build
+   is refused with "refresh required" for everyone. The track has no migration and no new variable.
 
 ## Roll a release back
 
@@ -303,6 +392,201 @@ the note is missing.
 `... are on different histories` means that the history of `main` was rewritten: when the commit is right, set
 `RELEASE_ROLLBACK_TO` to it as above and run the job again.
 
+## Release migrations 5980 and 5981 (tracks TUI08S12a and TUI08S12c)
+
+**The whole release of track TUI08 in its order.** The reasons and details stand below.
+
+Before it, in Stripe's test mode: check 9.TUI08-1 (10) of `docs/HUMAN_TODO.md`. On a payment page of our own `payment_link` must
+be empty; were it not, nobody who pays would get a workspace.
+
+1. Apply the platform migrations 5980 to 5989 (`pnpm db:migrate`). First, because the new code calls their
+   functions; without 5989 **nobody gets from the list of workspaces into one** (500); without 5986, for example, a signup that names a plan that is not public gets an error (500), and
+   without 5988 so do the list of plans on `/billing` and the payment of a workspace whose own plan is not public.
+   - Without 5987 the new code still makes the workspace of a signup that paid its own page. A payment that belongs to no
+     signup, and an event that would end an overdue debt, answer 500, change nothing and come again (Stripe tries for up
+     to three days).
+   - They need PostgreSQL 16 or later (5984 and its repair use `pg_input_is_valid`): `show server_version_num;` must
+     say 160000 or more. On an older one 5984 fails and changes nothing.
+   - 5981 can meet a workspace that is being made at that moment (a deadlock: PostgreSQL ends one of the two). Nothing
+     is lost: `pnpm db:migrate` tries again by itself, and Stripe sends the event of the payment again.
+2. Add `invoice.voided` and `invoice.marked_uncollectible` to the events of the webhook endpoint in the Stripe dashboard
+   (Developers, Webhooks, the endpoint; `docs/HUMAN_TODO.md`, item 5.3). No script does this. The old code ignores both. If
+   it is forgotten, a customer who paid can stay locked after staff void or forgive an older invoice.
+3. Deploy the new code everywhere: all applications and the job worker.
+   From here until a day after step 4 change no price at Stripe: a payment page of the old code can be paid for 24 hours.
+   When the price has moved to another product or lookup key meanwhile, a new customer who pays such a page gets no workspace
+   but the alert `billing_unmatched`, and a workspace that buys another plan on it stays on the plan it had.
+   Deleting a workspace and opening a closed one again are safe beside an old server that knows the data lifecycle (part 11):
+   its deletions are rows of `platform.tenant_operations`, which the new code reads. It is an older one when
+   `select to_regclass('platform.tenant_operations');` gave nothing before step 1. Then delete no workspace and open no
+   closed one from here until step 4 is done, nor after going back to that code: such a server leaves no row when it deletes, so
+   a half deleted workspace could be opened.
+   Do not set OPS_S3_BUCKET on any hosted app before chain F's lifecycle repairs are in main and the closed accounts were looked through:
+   within the hour every account closed 23 days ago or longer gets its notice.
+   This goes before point 8 of the list above. Until then an export and **Delete** by staff answer that the storage is not set up
+   (`no_store`), and no closed workspace is deleted.
+4. Stop every server of the old version.
+   A deletion that failed on a version without `platform.tenant_operations` left no row either. Before you open such a workspace again, export
+   it and look whether its data is whole ("Open a closed tenant again").
+5. Run `pnpm db:repair-5984` with the address of the database it is meant for; without one it refuses.
+6. Run the two read-only queries below ("Look yourself"): no row, except a description that is plain text. The next
+   day, run step 5 and these two once more, and the queries for "one day after the release".
+   Look also for events the old servers lost ("Events an old server lost", below).
+7. From the day of the release, every working day: the list of open payment alerts ("Every working day", under "Close by
+   hand"). The staff app shows them on `/alerts` (TUI19); nobody is told of them otherwise.
+8. When both queries of step 6 give no row at all, ask Claude Code for the migration that keeps it so ("Then lock the two columns", below).
+
+The rule: **migrations 5980 and 5981 first, then the new code; once they are applied, no server of
+the old version keeps running.** The new code calls the functions of both, so it fails without them.
+The old code runs on the migrated database exactly as before, so nothing breaks in the minutes
+between, and a deploy that fails leaves the platform as it was. But an old server repairs nothing.
+While one still answers, it can:
+
+- sell a second Checkout session that the new servers do not know. It can be paid for 24 hours, also
+  after the last old server is gone. A new server cancels the second subscription, with the alert;
+- receive the event of a second payment itself. For a workspace it drops it and the subscription goes
+  on charging, until its next paid invoice reaches a new server, which cancels it with the alert. For
+  a signup it keeps both subscriptions as current, and **nothing finds that later** (query 1);
+- record an event, then fail to apply it. The new servers take a recorded event for applied, so it is
+  lost, also when it is sent again from Stripe (queries 2 and 3);
+- write an old state over a newer one. The next event of that subscription puts it right, since the
+  new servers then ask Stripe; after the last event of a cancelled subscription there is no next one.
+
+So: deploy right after the migrations, let the endpoint in Stripe name the production address and never
+the address of one deployment, and do not go back to the old code afterwards. If you must, the
+migrations stay (they harm nothing), and the points above hold again from that moment.
+
+Migration 5986 (TUI08S14) belongs to the same release: apply it before the new code, whose signup calls
+its functions for a plan that is not public. The old code runs beside it unchanged. New code without
+the migration still sells public plans; a signup that names any other plan gets an error (500) and
+leaves nothing.
+
+Migration 5983 (TUI08S13b) belongs to the same release and the same rule: apply it before the new code,
+which calls its functions for every event of a subscription. To see the events that came late and were
+rightly not applied: `select * from platform.billing_events where outcome = 'older'`. Events that were
+received and never applied: `select f.* from platform.billing_event_failures f where not exists (select 1
+from platform.billing_events e where e.event_id = f.event_id)`; with a wrong Stripe key every event about a
+subscription ends up there, so repair `STRIPE_SECRET_KEY` and send them again from Stripe. A subscription
+ended because Stripe has none of that id: `outcome = 'missing'`; look for it at Stripe by hand.
+
+Migration 5984 (TUI08S06) belongs to the same release: it repairs limits of trial offers and descriptions
+of plans that were stored as a JSON string, and **the trials that run on a repaired offer get its limits at
+that moment** (the offer is read live, not copied at the start of a trial; mail to outside addresses is held,
+for example, unless the offer allows it). A log line `platform.not_a_map` afterwards names a row that an old
+server saved since (`pnpm db:repair-5984`, below), or a description that is plain text (save that plan once more).
+A line without a row comes from a trial: opening Trials in the staff application logs the offer's id.
+
+What a customer in such a trial notices. Nothing stored is deleted or hidden, also when the workspace is
+over a limit already. Mail to outside addresses stops at once: each message is refused as `held`, stands so
+in the workspace's email log and is **not sent later**, and no new sending domain can be added; mail to
+members goes on. The other three only refuse where limits are enforced (`LIMITS_ENFORCE=1`, or
+`limits.enforce` of the workspace; else they are only counted): no new files above 1 GiB, no AI answers once
+the tokens of this calendar month, those used before the migration included, reach 200,000, and 60 calls a
+minute per API key. All of it ends with the trial's change to a paid plan. To see beforehand whom it
+concerns, ask the platform database before the migration (reading only); a customer who should keep one of
+these gets another value on the offer (Trials, in the staff application), which holds for every trial on it:
+
+```sql
+select t.id, t.subdomain, o.id as offer, o.limits #>> '{}' as limits, b.trial_ends_at
+  from platform.tenant_billing b
+  join platform.trial_offers o on o.id = b.trial_offer_id
+  join platform.tenants t on t.id = b.tenant_id
+ where jsonb_typeof(o.limits) = 'string' and t.status = 'active'
+   and (b.trial_ends_at > now() or exists (
+         select 1 from auth.subscription s where s.reference_id = t.id and s.status = 'trialing'));
+```
+
+**When the new code runs everywhere, run 5984 once more.** An old server that still answers after the
+migration stores strings again, and `pnpm db:migrate` skips a file it has applied. So, in this order:
+
+1. Deploy the new code everywhere (all applications and the job worker).
+2. Stop every server of the old version: no old deployment gets traffic or runs jobs any more.
+3. In the shell in which you ran `pnpm db:migrate`, or after setting the same two variables again ("Run
+   migrations and online steps": the direct address of the primary, never the pooled one, migrator role):
+
+   ```
+   export MIGRATOR_PLATFORM_DATABASE_URL="<direct address, migrator role>"
+   export MIGRATOR_TENANT_DATABASE_URL="<direct address, migrator role>"
+   pnpm db:repair-5984
+   echo $?
+   ```
+
+   It runs the statements of 5984 itself and prints the host and the database (**check that they are the ones
+   you mean**), how many plans and offers it repaired and how many strings are left, never a value. The last
+   line is the exit code. 0: at that moment none was left that holds an object. 1: one was stored during the
+   run (an old server still runs: back to step 2), or nothing was done (it says why). It may run at any time
+   and any number of times. The trials that run on an offer it repairs get the limits at that moment, as above.
+   0 does not prove that the old servers are gone, as they store a string only when staff save a plan or an
+   offer: run it again the next day. If it repairs something then, one still runs: back to step 2.
+4. Look yourself (reading only). Both must give no row, except a description that is plain text:
+
+   ```sql
+   select key, status from platform.plans where jsonb_typeof(description) <> 'object';
+   select id, scope, status from platform.trial_offers where jsonb_typeof(limits) <> 'object';
+   ```
+
+**Then lock the two columns.** Not in this release: an old server beside it could no longer save a plan or an offer, and
+a description that is plain text (5984 leaves it alone) would refuse every later change of its row. When no old server
+runs and both queries give no row (open a plan with a plain-text description in the staff application and save it once
+more), a later migration, with the next free number, takes exactly these statements. Never type them by hand; one that
+meets a wrong row fails and changes nothing:
+
+```sql
+alter table platform.plans
+  add constraint plans_description_object check (jsonb_typeof(description) = 'object');
+alter table platform.trial_offers
+  add constraint trial_offers_limits_object check (jsonb_typeof(limits) = 'object');
+```
+
+Migration 5985 (TUI08S07b) belongs to the same release: from it on the fixed lock and shut dates staff gave a
+customer end with the debt, also with an old server: cleared when the overdue payment is settled, and when a new
+debt starts after them. It clears once the stored dates that no debt of now needs, so a customer who is read-only
+or shut only because of an old date is open again at that moment; the shut date of a trial that ended unpaid
+stays. So does an older date that staff gave while the present debt ran, as `platform.staff_audit` tells (the billing
+tab before this release took dates in the past, "shut since last week"): nobody whom staff shut on purpose for this debt is
+opened. A date somebody wrote into the table by hand has no such row: give it again on the billing tab before the
+release, or afterwards. To see beforehand which dates have passed: `select o.tenant_id, o.grace_until, o.shut_until,
+b.past_due_since from platform.tenant_overrides o left join platform.tenant_billing b on b.tenant_id =
+o.tenant_id where o.grace_until < now() or o.shut_until < now()`; with a `past_due_since`, only a date before it is
+cleared, and only when staff gave no date since.
+
+**Events an old server lost.** An old server records an event before it applies it. When applying then fails, the event is
+lost, and **the database cannot show it**: in `platform.billing_events` such a row looks the same as an applied one. Only
+Stripe knows, because the old server answered that delivery with an error. After step 4 of the release, in the Stripe
+dashboard: Developers, Webhooks, our endpoint, the deliveries that failed, from the day before the release to the stop of the last old
+server. For each event id there (`evt_...`):
+
+```sql
+select event_id, received_at, outcome from platform.billing_events where event_id = 'evt_...';
+```
+
+- No row: a new server never applied it either. Send it again from Stripe.
+- `outcome` is `older` or `missing`: a new server judged it. Nothing to do.
+- A row with an empty `outcome`, and `received_at` before the last old server stopped: it may be lost. Sending it again does
+  nothing, because it counts as done. Compare the workspace with Stripe: is it paid there and overdue here, ended there and
+  current here, or are plan or seats different? When all is the same, nothing is lost. When not, ask Claude Code to repair that
+  workspace; the next event of the subscription also puts its state right, but may be a month away.
+
+The three queries below find two of the results of such a loss (a paid signup without a workspace or without a subscription),
+not an overdue mark that stayed after a payment. For that, compare these with Stripe too:
+`select tenant_id, past_due_since from platform.tenant_billing where past_due_since is not null`.
+
+One day after the release, ask the platform database (reading only) and compare each row with Stripe:
+
+```sql
+-- 1. Two current subscriptions: cancel the one the customer did not mean, unless staff made it.
+select reference_id as workspace, array_agg(stripe_subscription_id) as subscriptions
+  from auth.subscription where status in ('active', 'trialing', 'past_due')
+ group by reference_id having count(*) > 1;
+-- 2. Paid, and no workspace.
+select id as signup, created_at from platform.signups where status = 'paid' order by created_at;
+-- 3. A workspace from a paid signup that has no subscription here.
+select s.id as signup, s.tenant_id as workspace
+  from platform.signups s join platform.tenant_billing b on b.tenant_id = s.tenant_id
+ where s.status = 'provisioned' and b.trial_ends_at is null
+   and not exists (select 1 from auth.subscription a where a.reference_id = s.tenant_id);
+```
+
 ## Extend a tenant's grace period
 
 When a customer's payment failed, their workspace locks after the grace period (14 days by
@@ -317,6 +601,55 @@ except the payment page. On the same Overrides page, "Shut after (days)" (`shutD
 from the failed payment; below the grace days the workspace shuts when the grace ends) or "Fixed
 shut date" (`shutUntil`; clear it to go back to the days) move the shut date; extending the grace period moves both dates.
 The page shows the stage and both dates.
+
+## A customer paid and is still read-only
+
+A running clock of non-payment (`platform.tenant_billing.past_due_since`) stops only when Stripe, asked then, says that
+nothing is owed (`nothingOwed` in `packages/server/src/billing/events.ts`). It is asked at a paid invoice, at a voided one,
+at one written off, at a failed payment that is not owed any more, when a subscription is active again, and when one of several has ended. What staff look at in Stripe, and do there, is item 1.TUI08-8 of
+`docs/HUMAN_TODO.md`. The states in which a customer who paid stays read-only:
+
+- an older invoice of one of the workspace's subscriptions is still open after a try, or its due date has passed. Void it, or
+  have it paid;
+- one of them was written off ("uncollectible"). Only one that staff forgave by hand is no debt (Stripe then gives the reason
+  `user_forgiven`), however long ago it was: forgive it in Stripe, or have it paid;
+- the subscription is `unpaid` or `past_due`, and its newest invoice is a draft: finalize it, then pay or void it. When the
+  workspace bought another subscription since and paid it, the draft of the `unpaid` one holds nothing up; an open invoice of it does.
+  A subscription that staff made by hand in Stripe does not count as bought: when it really takes the place of the old one,
+  cancel the old one in Stripe or void its draft;
+- the payment was a one-off invoice, which belongs to no subscription: it settles nothing by itself. Void what it stands for, or
+  mark that invoice as paid;
+- the workspace has more than one subscription (staff made one in Stripe beside the one it bought; it may belong to another
+  customer there) and one of the others is owed for. The days until read-only are counted for the workspace, so whatever its own
+  subscriptions owe must be settled, whichever the customer paid now. The query below lists those it runs on. Have the open invoice of the
+  other one paid, or void it;
+- a subscription that has ended still has an open invoice. The end settles nothing: void or forgive that invoice, or have it
+  paid. It holds nothing up once the workspace runs on another subscription that was paid (a trial whose first invoice was
+  nothing is not paid yet);
+- a bank debit of another open invoice is still under way: it opens when that money has arrived;
+- the paid invoice belongs to a subscription that is not the workspace's (it has no row here): mark the workspace's own invoice
+  as paid, or void it;
+- the event failed: Stripe did not answer, or the key may not read invoices or subscriptions (403). Stripe sends it again for
+  three days. After that, repair the cause and send it again from Stripe (Developers, Webhooks). The query for such
+  events is under "Release migrations 5980 and 5981". An event that was applied, but found something owed, does nothing
+  when it is sent again;
+- `invoice.voided` or `invoice.marked_uncollectible` is not among the events of the endpoint at Stripe
+  (`docs/HUMAN_TODO.md`, item 5.3): then an invoice that was voided or forgiven is
+  noticed at the next payment, or when the subscription changes.
+
+The subscriptions a workspace runs on (platform database, as `erp_migrator`; look up each id in Stripe):
+
+```sql
+select stripe_subscription_id, stripe_customer_id, status, seats, period_end
+  from auth.subscription
+ where reference_id = '<tenant id>' and status in ('active', 'trialing', 'past_due');
+```
+
+A row whose subscription Stripe does not know holds nothing up. One of another Stripe
+account does (Stripe finds neither it nor its customer): then each payment event fails, and Claude Code repairs the row.
+
+Until it is found, a later lock date ("Extend a tenant's grace period", above) opens the workspace at once; it is cleared by
+itself when the debt is settled.
 
 ## When the scheduled job stops
 
@@ -421,6 +754,8 @@ It is safe to run again: a job that already did an event does not do it twice.
    itself, because a long backlog is written in one change per workspace.
 4. The pointers are picked up by a worker, or by the scheduled call within a minute. Confirm:
    Operations shows the waiting pointers go down to 0.
+
+With more than one region (track TS7B): run `pnpm jobs:rebuild` once per region, with that project's variables (in a regional one `APP_REGION`, `PLATFORM_DATABASE_URL` and `DATABASE_SECRET_KEYS`). It ends with `jobs:rebuild ok region=<id> (client): <n> tenant(s), <n> pointer(s)`; `--staff` runs once for all regions (`region=all`), `--tenant <id>` prints `tenant=<id>`. North America is closed until track TS6B has landed, so today there is one region to run.
 
 ### Open rows of staff jobs
 
@@ -564,6 +899,8 @@ address calls them too often. The limits are the rows of `OPEN_ROUTE_LIMITS` in
 | Route | Limit per address and minute |
 | --- | --- |
 | `/api/inbox/hooks/*`, `/api/schedule/hooks/*`, `/api/hooks/*` (webhooks) | 600 |
+| `POST /api/inbox/hooks/meta` | 60 refused signatures (`SIGNED_ROUTE_LIMITS`); signed events are not counted |
+| `POST /api/auth/stripe/webhook`, `POST /api/hooks/payments` (Stripe) | none |
 | `/api/inbox/widget/session` | 20 |
 | `/api/inbox/widget/config` | 60 |
 
@@ -577,14 +914,35 @@ prefix. The address is the entry of `x-forwarded-for` that is `TRUSTED_PROXY_HOP
 `CLIENT_IP_HEADER` when the edge sets one (letters, digits and `-`, 2 to 64 characters, not
 `x-forwarded-for` or `forwarded`; any other value is ignored). The provider prefixes share one
 count per address across tenants (accepted, `docs/DECISIONS.md`, track TOBX). A request without
-any address header is not counted.
+any address header is not counted. The tries with an offer code at sign-up (60 a minute from one address)
+and the free trials without a card (three in 24 hours) are counted by the same address, so with too few
+`TRUSTED_PROXY_HOPS` all visitors share one count.
 
 The sign-in limits of the client and the staff project take the client address by the same two
 settings (`countedAddress`, `packages/server/src/network.ts`), with one difference: no `x-real-ip`,
 and requests without a usable address share one count. If nobody can ask for a sign-in code and
 every refusal is a `429`, the settings do not fit the proxies in front of the project: with too few
 hops everybody is one client. Set both settings on the admin project too when a proxy stands in
-front of it.
+front of it. Stripe's webhook (`/api/auth/stripe/webhook`) has no such limit.
+
+Stripe's two webhooks never answer `429`, however many wrong signatures come. Stripe does not ask
+whether an address belongs to the account that enters it: a stranger can enter ours in an account of
+their own, and Stripe then sends us their events, signed with their secret, from the same addresses
+as ours. A limit on those would refuse our own events. What bounds a flood is the cost of a request:
+a body of at most 2 MB, one signature check, no database call on the platform's address, and at most
+one log line a minute.
+
+- The log line `billing: webhook_refused: invalid signature` (at most one a minute per process) alone
+  is no fault of ours: it can be a stranger. Look at the endpoint in **our own** Stripe account. When
+  its deliveries are answered `400`, `STRIPE_WEBHOOK_SECRET` is wrong (for the payments webhook, which
+  logs nothing here, `STRIPE_CONNECT_WEBHOOK_SECRET`); when they are answered `200`, nothing is to be
+  repaired. Do not block the sender's address: it is Stripe's.
+- `billing: webhook_refused: no webhook secret is set`: set `STRIPE_WEBHOOK_SECRET`.
+- A `429` on `POST /api/inbox/hooks/meta` means that 60 requests of that address had a wrong signature
+  in that minute; signed ones of the address wait for its end too, and Meta sends them again. Meta posts
+  only to an address that answered its handshake, so strangers' events do not come from Meta's
+  addresses. If Meta's own deliveries are answered `401` and then `429`, `META_APP_SECRET` is wrong. If only
+  some are refused, look at `TRUSTED_PROXY_HOPS`: with too few hops all callers count as one address.
 
 The database counters (the sign-in limit and the webhook endpoint's 120 calls a minute) stay the
 deployment-wide limits. To change a limit, edit `middleware/route-limiter.ts` and release; there is
@@ -955,11 +1313,14 @@ checks that the cron runs: do that check only then), or AI use is lost or billed
    Before the application is pointed at the copy, run on each restored database as `erp_migrator`
    (the copy carries the old database's standby role, and with it `standby:cleanup` or `standby:init --rebuild` could close or empty the live database):
    `drop publication if exists erp_standby; update standby.state set role = 'none', pair = null, changed_at = now() where id = 1;`
+   Then end the public links of the portal in each restored database, with the variables of step 5:
+   "Public links after a restore of a whole database".
 7. Replace the database variables in both hosting projects (Settings, then Environment
    Variables) with the pooled addresses of `erp_client` (client project) and `erp_admin` (admin
    project) at the new host: `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` and every
    `TENANT_DATABASE_URL_<ID>`. In GitHub, replace the migrator secret (the direct address of
-   `erp_migrator`) that the migration workflow reads. In the copy job, change `BACKUP_DATABASES`
+   `erp_migrator`) that the migration workflow reads. A portal project has the same variables: change
+   them too, never before the links are ended (step 6), and redeploy it with the others. In the copy job, change `BACKUP_DATABASES`
    to the addresses of the new host (the direct address of the backup role there; create that
    role first, connected as the host's admin role:
    `CREATE ROLE erp_backup LOGIN BYPASSRLS PASSWORD '<new>'; GRANT pg_read_all_data TO erp_backup`,
@@ -1670,6 +2031,7 @@ The live mailbox check is `pnpm test:live inbox-email` (`docs/HUMAN_TODO.md`, 9.
 ## Inbox: personal data and deleting a tenant
 
 `tenant.inbox_identities` and `tenant.inbox_identity_keys` hold personal data (names, email addresses, phone numbers). The erasure of one person (T12I) must erase their rows in both tables, as well as their records. Deleting a tenant (`packages/server-admin/src/procedures/delete.ts`) removes its `platform.inbox_routes` rows since TINBS01.
+Since TINB4: `tenant.inbox_lead_assessments.written_values` (and `pending_values` of a write under way) and the conversation keys of `tenant.inbox_identity_keys` hold personal data too, so an erasure of one person (T12I) clears them, with that person's rows of `tenant.inbox_identity_confirmations`.
 
 ## Inbox: a Meta token was revoked (track TINB2)
 
@@ -1776,6 +2138,33 @@ above, which puts the whole database at an earlier host state; use that one when
 wider than one tenant. Only a staff member with the `owner` role holds the permission
 `tenants.restore`; `support` does not.
 
+**On the screen** (track TUI19): the customer's tab "Restore" (`/tenants/<id>?tab=restore`) has "Allow
+restoring for this customer" (point 1), the moment and reason with "Show what would change" (point 3), the
+report (point 4), the start (point 5), progress by phase, cancel before the swap (point 6), past runs and their
+undo point (point 8). It does not offer to switch the feature off while the newest run has not ended. The
+customer's plan tab can still switch it off then: do not. A run in `needs_command` is still finished by the
+command of point 7; the screen shows it.
+
+The start asks for the subdomain and for what the preview makes necessary. Nothing is chosen or ticked
+beforehand, and what was deleted has to be answered before anything is sent:
+
+- Records or comments were deleted since: "They stay deleted" (`keepDeleted: "all"`) or "They come back"
+  (`confirmDeleted: true`), for all of them together. Ask the company first (point 4). To keep only some of
+  them deleted, start from the same preview with the command of point 5, with `--keep-deleted <id,id>` for
+  those and `--confirm-deleted` for the others, which come back (without it: `deleted_review_required`), and
+  `--confirm-access-changes` when access changes. The report on the screen lists the first 200 ids of each
+  kind, `tenantRestore.get` up to 10,000.
+- Files were taken off a record: they come back whatever is chosen, and that has a tick of its own
+  (`confirmDeleted: true`). Have those that must not return taken off again right after the restore.
+- Roles, groups or units of people, what a role may do, org units, pages and the like change back: the screen
+  lists them and has the tick "I have read whose access changes, and what" (`confirmAccessChanges: true`);
+  without the tick the server refuses. Org units, and people who are no members now, have no name there:
+  `tenantRestore.get` (`{ runId }`) gives their whole ids. Members who lose access, lowered roles and public
+  links that end are listed too, but the server asks no tick for them: read them.
+- "Give removed people their access back" (`restoreRemovedAccess: true`) is needed only when the workspace would
+  have no owner without it: the run then ends `no_owner_after`, nothing changed; start again from the same
+  preview with it. With it the screen names who gets what back (`access.giveBack`).
+
 1. **Switch the feature on for that tenant.** The feature `tenant_restore` is off for every
    tenant and every plan. In the admin app (or `overrides.setFeature` with
    `{ tenantId, key: "tenant_restore", enabled: true }`, permission `plans.write`; the change is
@@ -1819,6 +2208,9 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
      that were moved, removed or changed since. `configAccessChanged`: the pages, data sources and
      other parts of the configuration whose access differs. `giveBack`: the memberships and roles
      that `restoreRemovedAccess` gives back. What is in none of these lists does not come back.
+   - `links`: `revoked`, how many public links of the portal the restore ends: all that are open or
+     suspended now. The command prints the number as `linksRevoked`, and no `linksRevoked` when there is
+     none. With one or more, tell the company before you start: these addresses never open again, also not after an undo.
    - `objects`: `missing` (a restored file row whose bytes are gone from the object store) and
      `newerKept` (files uploaded after `at`: their rows go, their bytes stay).
    - `schema`: migrations and online steps done since `at`.
@@ -1938,11 +2330,15 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    Files uploaded after the first `at` kept their bytes, so the second run finds them. The events
    the first restore had set aside and that `undoAt` holds as not yet sent are sent after the undo
    (`outbox.reopened` in the report). Not brought back by itself: members the first restore removed
-   (give `restoreRemovedAccess`) and invitations it deleted (invite again).
+   (give `restoreRemovedAccess`), invitations it deleted (invite again) and public links (make new ones).
 9. **What happens to people.** Everyone of the tenant is signed out (all their sessions are
    deleted) and signs in again; the new session has a new device key, so every device copy of the
    tenant is wiped at its next start (`## Device copies: AUTH_SECRET rotation and switching them
    off`). They see the workspace as it was at `at`. Invitations made after `at` stop working.
+   Every public link of the portal has ended, whoever made it (`links.revoked` in the report). When the
+   number is not 0, tell the company: each shared address must be made anew and sent again. Their
+   `portalLinks.list` with `includeEnded: true` shows which records were shared, by whom and with
+   which note; the links this restore ended have its time as `revokedAt`.
    A change that began before `at` and was saved after it is undone too: the restore point is what
    had been saved by then. Saves made during the swap wait for it, at most 5 seconds, then they
    are answered `TENANT_BUSY` (try again) and nothing of them is saved. A form that was open before the restore cannot be saved
@@ -1965,6 +2361,7 @@ What is restored and what is not (design 2.4, 2.8, 2.9):
   `running` or `waiting` at `at` and whose step, wait or escalation job ran after `at` comes back
   with no job left to move it on: list the open runs started before `at` with `workflows.runs`
   and end each one that does not move within a few minutes with `workflows.cancel` (`runId`).
+- Ended: every public link of the portal; a link revoked before stays revoked.
 - Never rewound (workflows): the signing secrets of workflow hooks, the receipts that refuse a
   replayed call, and the usage the limits count (`workflow_usage`).
 - Never rewound: the tenant's audit log (the restore adds its own entries
@@ -1996,6 +2393,13 @@ Variables (`docs/ARCHITECTURE.md` section 18): `RESTORE_SOURCE` (`none`, `fake`,
 `NEON_PROJECT_ID` (and `NEON_PROJECT_ID_<DATABASE ID>` for another tenant database), `NEON_API_URL`
 (empty: Neon's own) and the secret `NEON_API_KEY`. The live check on Neon is
 `docs/HUMAN_TODO.md` item 12.TRST1-1.
+
+Merged leads (track TINB4). A restore to a time before a merge brings both lead records back unmerged, with the
+merge suggestion as it stood then (both lead tables are `restore`), and the next run of `inbox.leads.merge` (an
+automatic pair) or a member merges them again; a suggestion written after that time is gone, and a member merges.
+The people (`inbox_identities`, `keep`) stay with the kept lead and the bookings (`schedule_holds`, `restore`) go
+back to the merged one, so until that second merge the AI neither names nor cancels those meetings; a member does,
+in the schedule. Open: F-TINB4-mergemain-6 (restore, merge suggestions; low).
 
 ## Passkeys and the platform domain (track T05)
 
@@ -2076,11 +2480,13 @@ needs to go down; idle tabs already poll every 60 s.
 
 Every AI turn of the inbox counts one request on the same counter as `ai.ask` (`ai-requests:<tenant id>:<UTC day>`). The limit is `limits.aiRequests` of the tenant's plan, default 200 a day. Past it the model is not asked, the turn is recorded as `limit` in `tenant.inbox_ai_turns`, the conversation is handed over to people, and the notification `inbox.handoff` with reason `ai_limit` goes out once a UTC day (key `inbox.handoff:ai_limit:<day>`).
 
+More precisely (TINB4S06d): past the limit the conversation is not handed over; the customer gets the fixed safety notice, the message stays unanswered until a later run reaches the model, and staff get `inbox.unanswered` with the cause `limit`, at most once an hour per conversation, instead of the once-a-day notice. This also replaces what the correction below says of the message counting as handled.
+
 Correction (review of TINB3S12): past the limit the conversation is not held. The customer's message counts as handled (`handled_through_seq` moves to it) and is left to members, with no hold set; the AI answers the customer's next message once the limit allows.
 
 To raise the limit for one tenant: `overrides.setLimit` (admin app, Tenants, the tenant, Plan; permission `plans.write`) with the tenant, key `aiRequests` and a whole number; `value: null` takes the override off. The change shows within the tenant's runtime cache time (30 seconds). The counter resets at 00:00 UTC.
 
-The month's AI tokens (`ai.tokens_month`) stop a turn in the same way, with the same turn `limit` and the same notice, once a UTC day until the month ends or the limit is raised. The notice names the first conversation of the day only; the others are left to the members in the inbox. It acts only where limits are enforced ("Tenant limits").
+The month's AI tokens (`ai.tokens_month`) stop a turn in the same way, until the month ends or the limit is raised, and only where limits are enforced ("Tenant limits"). The turn is recorded as `limit`, and the message stays unanswered until a later run reaches the model. The customer gets the fixed safety notice, at most once an hour per conversation, again with a message they write after that hour. Staff get `inbox.unanswered` with the cause `limit` for each such conversation, also at most once an hour. An hour brings at most 5 of these notices for website chats and 30 for all other channels together, each cap shared with the other causes except forged mail; past a cap one closing notice stands for the rest. A long stop can therefore bring many notices: raise the limit, or set the channel's `ai_mode` to `off` and let the team answer.
 
 ## Inbox AI: a stuck lease or an unanswered conversation
 
@@ -2133,8 +2539,8 @@ staff worker every 30 seconds) evaluates its rules and refreshes each tenant's h
 (`docs/ARCHITECTURE.md`, "The fleet tick, health and alerts"). Warning and critical alerts are
 emailed once to the addresses in `ALERT_EMAILS` (admin project; without it they are only shown in
 the app). Staff with `fleet.read` (owner, support) read alerts with `alerts.list`; `alerts.manage`
-acknowledges one. The email's link `/alerts?id=<id>` opens a screen that is not built yet (it waits
-for the owner's mockups); until then read the alert through `alerts.list`.
+acknowledges one. The email's link `/alerts?id=<id>` opens that alert on the page "Alerts" of the staff
+app (track TUI19), where it is read, acknowledged and, for a payment, closed with a note.
 
 **What each alert means and what to do.**
 
@@ -2155,6 +2561,10 @@ for the owner's mockups); until then read the alert through `alerts.list`.
 - `credits_pending` (info, no email): a month's service credits are computed and still not applied 6
   days after the month ended. Open the credits ("Service credits each month"), then apply, hold or
   waive them. It resolves when the month is applied or waived.
+- `signup_plan_unavailable` (critical): the plan with the key `standard` is missing, retired or not
+  public, so every signup whose link names no plan is refused; no other plan is taken instead. In the
+  admin app open Plans, then `standard`, and make it active and public; if it is missing, run
+  `pnpm seed:platform`. It resolves within five minutes. Not raised where self-signup is off.
 - `billing_event_open` (warning): payment events of Stripe were first taken more than an hour ago and
   their work is still not done; the alert names how many. A customer may have paid and wait. Follow
   "A payment event that is never done". It resolves at the next look (hourly) after the last of them
@@ -2197,18 +2607,105 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   account until shown otherwise: ask who of the tenant acted and keep the logs. Never widen
   `transport/reach.ts` or `accounts.ts` to silence it. It resolves when no count of today or
   yesterday (UTC) is above 0.
+- `ads_funds_alarm` (critical) and `ads_funds_stranger` (critical): the prepaid advertising money of a
+  tenant, or an advertising invoice that leads to no tenant, needs a person. What to do for each code:
+  "Alarms of prepaid advertising money" below. They resolve when no count of today or yesterday (UTC)
+  is above 0, whether or not somebody acted.
 - `experiment_figures_missing` (warning): of an open test of the platform more than 2 % of the results
   that decide it never came, a week after they were due. The test names no winner until then. Find out
   why the source of these results has no answer. It resolves when the share is 2 % or less again, or the
   test ends (looked at every hour).
   For a test of a tenant there is no alert: the error reports hold a line with the same code and the kind of
   test, once per test and day, and no tenant. Look for a fault in the source of that kind's results.
+- `experiment_waits`, `experiment_applied`, `experiment_returned`, `experiment_worse`,
+  `experiment_undo_blocked` (warning) and `experiment_none_allowed`, `experiment_watch_silent` (critical):
+  about tests of the platform and of tenants. Each says in its text what happened; the test is named by
+  its id, a tenant by the detail `tenantId`. Nothing has to be answered to stay safe, and each closes by
+  itself. `experiment_undo_blocked` also stands for a winner that was not put into use, because somebody changed
+  what was in use during its test (the test ended as `stopped`, code `changed_since`), and for one that was in use no more when its 14 days were over (code `undo_blocked`), on the platform and in a tenant. A tenant's silent watch has no alert: after 3 hours the old version is given, and failing jobs
+  raise `jobs_failing` from 20 open failures on.
 
 **Acknowledge.** `alerts.acknowledge` (permission `alerts.manage`, audited as `alert:<id>`) marks an
-open alert as seen, with who and when; it does not close it. An alert closes only when its rule no
-longer finds the condition (the times above); a resolved alert is never reopened: if the condition
-returns, a new alert is opened and a new email is sent. While an alert stays open and unchanged, no
-second email is sent. If an email failed, the next evaluation sends it again.
+open alert as seen, with who and when; it does not close it. Apart from the payment alerts below, an
+alert closes only when its rule no longer finds the condition (the times above); a resolved alert is
+never reopened: if the condition returns, a new alert is opened and a new email is sent. While an
+alert stays open and unchanged, no second email is sent. If an email failed, the next evaluation sends
+it again.
+
+**Close by hand.** `alerts.resolve` (permission `alerts.manage`) closes the alerts about a payment that
+only a person can settle, once you did what the alert says in Stripe, with a note of what you did (3 to
+500 characters, kept in the staff audit log only): `billing_duplicate` and `billing_duplicate_late` in
+state `cancelled`, `billing_unattached`, `billing_unmatched`, and `billing_unprovisioned` with reason `address_taken`. Every
+other alert answers `not_allowed`: it closes when its cause is gone. The same condition does not open the
+alert again (migrations `5982` and, for `billing_unmatched`, `5987`, applied before the new code like the others).
+
+- **Look in Stripe before you close.** The subscription the alert names must say "Canceled". For
+  `billing_unattached`, `billing_unmatched` and `address_taken` nobody cancels it but you, and **nothing tells you later**: a
+  customer who is charged again next month raises no new alert. Refund every invoice that was paid, not
+  only the one the alert names: it may have charged more than once before you came to it.
+- `billing_unmatched`: somebody paid on a page that names a signup, but not what that signup bought, so nothing was
+  made for it. Look up the payment page (`cs_...`) or the subscription in Stripe and see who paid, and what for:
+  - `other_reference` with no signup (`none`): most likely the customer paid for a workspace that staff had deleted
+    while his payment page was open. Cancel and refund as below, and write to him;
+  - `other_reference` otherwise: the page came from a payment link, or names two signups. When that link is one of ours for
+    something else, the customer may have bought that properly: then nothing is cancelled or refunded, and the note says so. If
+    the link is sold to anybody who puts a signup's number into its address, switch it off in Stripe;
+  - `other_purchase`: another price or number of seats than the signup chose. Around the release this can be an
+    honest customer, on a page that was opened before it and whose price was replaced meanwhile by one of another product;
+  - `other_subscription`, `unknown_signup`: staff copied our data onto something in Stripe, or the signup was
+    deleted.
+
+  In every other case: cancel the subscription at once (not at the end of the period), refund every paid invoice, and write to
+  the customer that he can sign up again; look first whether he has done so already and has his workspace. No
+  payment of the signup's own page closes this alert, because the first payment still needs its refund.
+- `billing_duplicate_late`: first check which period the invoice is for. Money that is owed is not
+  refunded; then the note says so.
+- **No name, e-mail address or card number in the note.** The audit log cannot be changed or erased
+  afterwards. Write what was done, when, and the invoice number of Stripe.
+- Two alerts cannot be closed by hand though their text lets you cancel in Stripe yourself:
+  `billing_duplicate` (or `_late`) in state `not_cancelled_yet`, and `billing_unprovisioned` with reason
+  `failed`. Such a one can then stay open for good (a known limit): nothing but a payment event that is
+  still to come ends it. Acknowledge it, and do not take it for a new case.
+
+**Every working day, from the day of the release: look at the open payment alerts.** Staff see them on the
+page "Alerts" (`/alerts`, tab "Open") of the staff app, and no e-mail is sent. The query below reads the same,
+reading only, on the platform database:
+
+```sql
+select a.first_seen_at, a.code, coalesce(a.params ->> 'reason', a.params ->> 'state') as why,
+       coalesce(a.params ->> 'tenantId', 'none') as workspace, coalesce(a.params ->> 'signupId', 'none') as signup,
+       coalesce(a.params ->> 'duplicateSubscriptionId', a.params ->> 'subscriptionId') as subscription,
+       a.params ->> 'keptSubscriptionId' as keep_this_one, a.params ->> 'invoiceId' as invoice,
+       a.params ->> 'sessionId' as payment_page, a.acknowledged_at,
+       case a.code || ' ' || coalesce(a.params ->> 'reason', a.params ->> 'state')
+         when 'billing_duplicate cancelled' then 'refund the invoice at Stripe; the payer may not see it in his portal and nobody told him: write to him; close'
+         when 'billing_duplicate_late cancelled' then 'see which period the invoice is for; refund it only if nothing was owed, and write to the payer; close'
+         when 'billing_duplicate not_cancelled_yet' then 'wait a day; then cancel this subscription at Stripe, never the one to keep; refund and write as above'
+         when 'billing_duplicate_late not_cancelled_yet' then 'wait a day; then cancel this subscription at Stripe, never the one to keep'
+         when 'billing_unprovisioned address_taken' then 'cancel, refund every paid invoice, write to the customer; close (HUMAN_TODO 1.TUI08-3)'
+         when 'billing_unprovisioned failed' then 'wait a day, it is tried again; then ask Claude Code; no refund before that'
+         when 'billing_unattached workspace_closed' then 'he paid for a closed workspace: cancel, refund every paid invoice, write to him; close'
+         when 'billing_unattached other_customer' then 'the workspace belongs to another Stripe customer: see who paid; cancel, refund every paid invoice, write to him; close'
+         when 'billing_unattached customer_of_another_workspace' then 'the payer is the customer of another workspace: see which he meant; cancel, refund every paid invoice, write to him; close'
+         when 'billing_unmatched other_reference' then 'see at Stripe who paid and for what, and what other_reference means ("Close by hand"); then close'
+         when 'billing_unmatched other_purchase' then 'see at Stripe who paid and for what, and what other_purchase means ("Close by hand"); then close'
+         when 'billing_unmatched other_subscription' then 'see at Stripe who paid and for what, and what other_subscription means ("Close by hand"); then close'
+         when 'billing_unmatched unknown_signup' then 'see at Stripe who paid and for what, and what unknown_signup means ("Close by hand"); then close'
+         else 'not in this list: ask Claude Code'
+       end as what_to_do
+  from platform.alerts a
+ where a.resolved_at is null
+   and a.rule in ('billing_duplicate', 'billing_unattached', 'billing_unmatched', 'billing_unprovisioned')
+ order by a.first_seen_at;
+```
+
+Which customer paid is on the subscription at Stripe: the alert names ids only. A test runs this query as it stands here
+(`alerts-resolve.test.ts`), so change it here and nowhere else.
+
+No row: nothing to do. An alert you dealt with and could not close stays in the list: note its date.
+
+In the staff app: `/alerts`, open the alert, "Close with a note" (role with `alerts.manage`). Where the
+page offers no button, it says why a person cannot close that alert.
 
 **Read a tenant's health.** `tenants.list` shows `health: { state, reasons }` for each tenant (`null`
 before its first snapshot, at most 15 minutes after the tenant is created) and takes the filter
@@ -2219,6 +2716,9 @@ usage metric is at 90 % or more of its plan limit; the reason names the metric),
 no call for 14 days) and `unreadable` (watch: the tenant's database could not be read; look at the
 platform logs). A tenant without a snapshot, or one older than an hour, means the tick is not running:
 check the staff worker (`worker_down`) and `FLEET_TICKS` (it must not be `off`).
+
+On the screen: the customer list shows health and can filter by it; a customer's tab "Health"
+(`/tenants/<id>?tab=health`) shows the reasons, the figures and 30 or 90 days of each metric.
 
 **Credits.** The daily credits call is now made by the fleet tick (the sentence under "Service
 credits each month" that nothing calls it yet no longer holds); `pnpm credits:run` stays for a
@@ -2243,6 +2743,8 @@ A defect or an error opens the critical alert `isolation_defect` for that databa
 `isolation_running` when a check is already running, and its lease ends after 15 minutes). From a
 terminal on demand: `pnpm isolation:probe --role admin` with the admin database variables set (see
 "Check tenant isolation on a running database"; this one prints but does not store a row).
+
+On the screen: `/alerts`, "Run the isolation check now"; the last ten checks are listed below it.
 
 **On a defect.** Do not wait for the next hour. Read the check's `databases` (`isolation.checks`):
 each defect names the table or role, never a tenant's data. Fix it (a missing policy or a changed role
@@ -2396,7 +2898,8 @@ schedule of `docs/HUMAN_TODO.md` section 6 runs
 
 (plus `MIGRATOR_TENANT_DATABASE_URL_<ID>` for each further tenant database; `--target <t>` for a local
 target; `--from YYYY-MM-DD` also makes the months back to that day, for a database that was restored
-from older data). It prints one line per action, `database <id>: <action> <part> (<detail>)`, or
+from older data; and the settings of the ops store, without which no archived audit month is dropped:
+"Archive runs of old audit months"). It prints one line per action, `database <id>: <action> <part> (<detail>)`, or
 `database <id>: nothing to do`, and exits 1 when any database failed (the others are still done).
 Parts are made 24 months ahead for the audit log and 45 days for the outbox, so a gap of a few weeks
 between runs does no harm; a save beyond the last part still succeeds and lands in the default part.
@@ -2720,7 +3223,7 @@ then gone from this list although its work may have failed; that case is the fir
 
 The non-payment clock (`platform.tenant_billing.past_due_since`) is the only thing that ever shuts
 a workspace that does not pay. It is cleared only when Stripe shows that nothing is owed: of the
-workspace's subscriptions no invoice whose payment was tried is open, and none is written off
+workspace's subscriptions no invoice is open whose payment was tried or whose due date has passed, and none is written off
 ("uncollectible") for another reason than that a person forgave it. Stripe is less strict: by
 default the subscription's status follows its most recent invoice, so a customer who pays the
 newest invoice (with a new card, say) while an older one that failed is still open reads
@@ -2774,14 +3277,17 @@ For each row:
 last try) stays overdue and is shut: the end of a subscription settles nothing. The clock ends when
 the old invoices are paid or voided, or when the customer pays a new subscription through
 `billing.checkout`; the workspace is then judged by the new one, and the old debt stays in
-Stripe for a person to follow up. The billing page has no button for a new subscription yet, only
-the one to Stripe's payment page: until it has, send the customer the old invoice's page. A Checkout that was begun and not paid changes nothing. When the
+Stripe for a person to follow up. The billing page (`/billing`) sells one: the person who pays chooses a plan there and
+goes on to Stripe's payment page. A Checkout that was begun and not paid changes nothing. When the
 old subscription still stands in Stripe as `unpaid`, paying a new one does not end the clock: settle
 the old invoices, or cancel the old subscription: that clears the clock when the new one is paid.
 
 **A second subscription of the same customer** (made by hand at Stripe, or paid twice) is not the
 workspace's: while the workspace runs on one, the second one gets no row, gives no seats, and none of
 its invoices starts or clears the clock. Cancel and refund the one that is too many.
+The server cancels one by itself when it was bought on our payment page, or when it names the
+workspace in its metadata and an invoice of it is paid; staff then have the alert `billing_duplicate` or
+`billing_duplicate_late` and look at the refund by hand.
 
 **A subscription made by hand for a workspace** (a replacement, an offer of its own) counts only when it
 names the workspace: in Stripe, on the subscription (not on the customer), add the metadata `tenantId`
@@ -2814,6 +3320,12 @@ must have these eight events selected; the server does nothing with any other
 | `invoice.voided` | the same: staff voided the invoice that was owed |
 | `invoice.marked_uncollectible` | the same, when staff wrote it off by hand; an invoice Stripe wrote off by itself, for any reason, clears nothing |
 
+Besides these eight, the endpoint takes those named under "Revenue from Stripe" and, for prepaid advertising
+money, the twelve of TADY-2 in `docs/HUMAN_TODO.md`. Without the events of advertising money its two jobs still
+read the invoices themselves, only later: an unfinished one every 15 minutes (once a day for a closed workspace
+or one without the key), a paid one once a day while it is younger than 150 days (longer after a refund of ours
+or a dispute). What happens to an older paid invoice is then not booked.
+
 An event that is not selected is never sent, and nothing here notices that it is missing. Without
 the last two, a customer whose debt staff forgave at Stripe stays overdue, and is shut in the end,
 until the next event of the subscription: a month, or a year on a yearly plan. Look at
@@ -2823,19 +3335,36 @@ days), or do as in step 4 of the section above.
 
 ## Plans, trial offers, stage overrides and the billing sweep (track T06B)
 
-The staff pages for these are deferred (`autobuild/UI_DEFERRED.md`); until they are built, call the staff API procedures named below with a staff session (`plans.*` and `trials.offers.save`/`end` need `plans.write`, the owner role; `overrides.setStage` and `trials.extend` need `billing.override`, which support also holds). Each call is audited with its reason.
+The staff pages are described in "Plans, trials and presets on the staff pages" below. Behind them stand the staff API procedures named here (`plans.*` and `trials.offers.save`/`end` need `plans.write`, the owner role; `overrides.setStage` and `trials.extend` need `billing.override`, which support also holds). Each call is audited with its reason.
 
-**Make a plan.** `plans.save` (key, name, description as a language map, `seatMin`, `seatMax`, `sort`, `public`, `status`, `billingPolicy`; null policy means `default`), then `plans.setFeature` once per feature and `plans.setLimit` once per limit (`plans.get` shows the result, `plans.list` the tenant counts). A plan is listed to tenants only when it is `public` and `active`, and it needs a Stripe price whose lookup key equals the plan key (`docs/HUMAN_TODO.md` item 5.3). No plan has the feature `billing.self_service` until the owner decides: giving it with `plans.setFeature` is what switches the billing user's plan and seat changes on for that plan's tenants. `billingPolicies.save` changes the grace days, shut days, trial read-only days, reminder days and the features kept in read-only mode (`expectedUpdatedAt` guards two people editing).
+**Make a plan.** `plans.save` (key, name, description as a language map, `seatMin`, `seatMax`, `sort`, `public`, `status`, `billingPolicy`; null policy means `default`), then `plans.setFeature` once per feature and `plans.setLimit` once per limit (`plans.get` shows the result, `plans.list` the tenant counts). A plan is listed to tenants only when it is `public` and `active`, and it needs a Stripe price whose lookup key equals the plan key (`docs/HUMAN_TODO.md` item 5.3). The workspace that is on a plan keeps it: it can pay for it and change its seats also when the plan is not public; once it is retired, only a running subscription may still change its seats. So leave the price of a plan active in Stripe while a customer is on it: without one both are refused (`no_price`). Every other plan that is not public stays closed. No plan has the feature `billing.self_service` until the owner decides: giving it with `plans.setFeature` is what switches the billing user's plan and seat changes on for that plan's tenants. `billingPolicies.save` changes the grace days, shut days, trial read-only days, reminder days and the features kept in read-only mode (`expectedUpdatedAt` guards two people editing).
 
-**Make a trial offer.** Three scopes, all with `trials.offers.save`: a campaign offer (a code the visitor puts in the signup link, `?offer=<code>`), a prospect offer (one email address) and a plan offer (every signup for that plan; one active per plan). Set the days, `cardRequired` (false makes a card-less trial: a code is sent to the address and `signup.verify` checks it), `featuresOff`, `limits`, `maxUses` and `validUntil`. `trials.offers.list` shows uses; `trials.offers.end` stops one (the tenants already on it keep their trial). The scope of an offer cannot change: end it and make a new one. A card-less trial is refused (and the visitor is offered the normal Checkout) when the address had a card-less trial before, or a fourth comes from one network address within 24 hours.
+**Make a trial offer.** Three scopes, all with `trials.offers.save`: a campaign offer (a code the visitor puts in the signup link, `?offer=<code>`; a new one has at least 8 characters: take one nobody guesses, not the name of the campaign alone, and end an offer whose code is shorter), a prospect offer (one email address) and a plan offer (every signup for that plan; one active per plan). A plan that is not public can be signed up for only with a campaign code or a prospect offer for that plan; the key in a link is not enough, a plan offer does not open it, and a retired plan is refused with a code too (`plans.save` can retire a plan whose offers still run: end those). Set the days, `cardRequired` (false makes a card-less trial: a code is sent to the address and `signup.verify` checks it), `featuresOff`, `limits`, `maxUses` and `validUntil`. `trials.offers.list` shows uses; `trials.offers.end` stops one (the tenants already on it keep their trial). The scope of an offer cannot change: end it and make a new one. A card-less trial is refused (and the visitor is offered the normal Checkout) when the address had a card-less trial before, or a fourth comes from one network address within 24 hours.
 
-**Override a stage.** `overrides.setStage` for a tenant: `policy` (a key of `billingPolicies.list`, or null for the plan's), `graceDays` and `shutDays` (0 to 3650, or null for the policy's), `graceUntil` and `shutUntil` (a future ISO time, or null to clear) and a `reason` (1 to 500 characters; required with an `until`; at least one field must be sent). Who, when and why are stored and shown by `overrides.get`. It changes what the tenant may do at once (the state is computed, not stored by a job); the tenant's cached state is at most 30 s old.
+**Override a stage.** `overrides.setStage` for a tenant: `policy` (a key of `billingPolicies.list`, or null for the plan's), `graceDays` and `shutDays` (0 to 3650, or null for the policy's), `graceUntil` and `shutUntil` (a future ISO time, or null to clear) and a `reason` (1 to 500 characters; required with an `until`; at least one field must be sent). Who, when and why are stored and shown by `overrides.get`. It changes what the tenant may do at once (the state is computed, not stored by a job); the tenant's cached state is at most 30 s old. The two dates end with the debt: they are cleared when the overdue payment is settled (migration `5985`), while the policy and the day counts stay; given to a tenant that owes nothing they stay, and count for its next debt unless they passed before that began.
 
-**Extend a trial.** `trials.extend` with `tenantId`, a new end `until` (an ISO time) and a `reason`: only for a card-less trial that never paid and is not yet closed (`no_trial` otherwise; a tenant already past its read-only days is refused, even before the sweep has closed it).
+**Extend a trial.** `trials.extend` with `tenantId`, a new end `until` (an ISO time) and a `reason`: only for a card-less trial that never paid and is not yet closed (`no_trial` otherwise; a tenant already past its read-only days is refused, even before the sweep has closed it; see "Open a closed tenant again").
 
 **What the sweep does.** `billing-advance` runs from the every-minute cron but at most once in ten minutes for the whole installation. It stores each tenant's computed state, closes a card-less trial whose read-only time is over (never a failed payment), and sends the reminder notices: payment failed (policy days after the failure), trial ending (days before the end) and the moves to `restricted`, `shut` and `closed`. Each notice is mailed once per recipient. To see what it sent: the audit rows with action `billing.notice` in the tenant's audit log, the `platform.billing_notices` rows (`sent_at` null means not yet mailed; it is claimed again after an hour, three times at most) and the mail provider's log (idempotency key `billing-notice:<tenant>:<key>:<recipient>`). A failed notice is logged as `billing.notice_failed` with its kind and error code. `pnpm kpi:billing` runs the sweep against 200 tenants and kills the worker five times.
 
 **Deleting a tenant cancels its subscriptions.** `tenants.delete` now cancels each open Stripe subscription before it removes anything, so the manual step 12.8 of the launch checklist is gone. If Stripe refuses, the answer is `CONFLICT` with reason `stripe_cancel_failed` and the subscription id in `fields`, and nothing was deleted: cancel that subscription in the Stripe dashboard (or fix the key, `STRIPE_SECRET_KEY`), then call `tenants.delete` again; a subscription Stripe already cancelled counts as done. Cancelling the customer is still the accounts team's choice. `trial_uses` rows stay, so a deleted tenant's address cannot take a second card-less trial.
+
+**A deletion waits for advertising money** (alert `deletion_advertising`, or `progress.waitingFor` is `advertising`). A deletion, automatic or of staff, settles the tenant's prepaid advertising money first: nothing is cancelled or removed meanwhile. `tenants.delete` answers `CONFLICT` with the reason, but the deletion stands: it asks again every hour, goes on where it ended, and never fails for it. You need not call it again; doing so asks at once. You are told after 14 days of `advertising_refund_open` and after 40 days of `advertising_not_settled`.
+
+- `advertising_not_settled`: the first look stops collection and voids unpaid invoices. It takes 7 days; when days of spending are missing or lead finding does not finish, at most 35 days from the stop. When it takes longer, Stripe does not answer: look in the log for `lifecycle: funds.unanswered` and `funds.unsettled`, and check `STRIPE_SECRET_KEY`.
+- `advertising_refund_open`: see `advertisingFunds.funds.get`. A refund that is `sending` or `waiting` needs time at Stripe. For a `failed` one, call `funds.refund` to pay it back again; or pay by hand and take the amount out with `funds.adjust`, down to what is no longer refundable (`refundableMinor` 0).
+- With some dozens of advertising invoices or more, one look cannot read or pay back all of them, and either reason can mean only that. Each look reads about 70 invoices or pays back about 20; the next hour goes on. To be faster, call `tenants.delete` again at once, several times.
+- A deletion that ends with `fundsUnsettled` in its result left money unsettled, because an earlier deletion had already closed the database for good: look the customer's advertising invoices up in Stripe (metadata `tenantId`) and pay back by hand what is owed.
+- The ledger, the charges and the refunds of a deleted tenant are kept like its audit log, in `retained/<tenant>/adsfunds/`, `adscharges/` and `adsrefunds/` of the ops store.
+
+**Alarms of prepaid advertising money** (alerts `ads_funds_alarm`, which names the tenant and the code, and `ads_funds_stranger`). One alert and one mail for a tenant and a code; while the alert is open, a second case of the same code raises only its count, so look for all of them. A refund that failed and a dispute are told of on each day with a new case, with a mail of its own. The alert closes by itself after a day or two, also when nothing was done. The log lines `advertising.funds.alarm` hold the ids (charge, invoice, refund, dispute). Open the money of the workspace in the staff app (`/money/<tenant id>`, `advertisingFunds.funds.get`): under "Needs a person" stand the faults of invoices that nothing has put right yet. `advertising.funds.alarm_not_counted` in the log means that the alert of that line could not be raised: act on the line itself.
+
+- `invoice_mismatch`: an advertising invoice does not fit its charge (tenant, customer, currency or net amount), so nothing of it was booked. Compare the invoice in Stripe with the charge on the page. Something changed at Stripe by hand: change it back; the next reading of the invoice books it and takes the entry away. If the customer paid an invoice that belongs to no charge, pay it back in Stripe. As `ads_funds_stranger`: the invoice's customer leads to no workspace, mostly one that was deleted; look the invoice up (metadata `tenantId`), and pay back what is owed.
+- `paid_without_money`: Stripe calls the invoice paid, but no payment of ours is in it (marked paid by hand, or paid from a credit balance). Nothing was booked as received. If the money did arrive another way, put it in with `funds.adjust` and the reason; else nothing is owed.
+- `refund_failed`: money we paid back did not arrive (the card is closed, say); it is in the ledger again. "Pay back what is left" or "Try again" on the page sends it once more; if that fails too, pay by hand and take the amount out with `funds.adjust`.
+- `dispute`: the customer had their bank take a payment back. Collection has stopped, and the amount is out of the ledger. Answer the dispute in Stripe before its deadline; ask the customer first. If it is won, the money is booked again by itself.
+- `fee_missing`: neither the tenant nor its plan has a fee, so the next month cannot be charged and advertising will run out of money. Set the fee of the plan on `/money`, or the tenant's own on its page. Raised once a month.
+- `share_open`: lead finding did not finish for a stopped tenant, so the rest is not paid back. Look at the tenant's lead finding runs and the failed jobs. 35 days after the stop the money goes back all the same, and what lead finding still books is our loss.
 
 ## Tenant limits
 
@@ -2899,9 +3428,12 @@ with `key` `rate.portal` (requests a minute of one portal visitor), `portal.user
 a whole number above zero. 0 is taken but is not "none": it reads as the default (120, 1,000 and 1,000). It takes effect within 30 s; `value: null` goes back to the plan's value or
 the default.
 
+Correction (T20DS07, 29 December 2026): 0 no longer reads as the default. Since 25 December 2026 it allows none for
+these three keys too, as "Raise one tenant's limit" under the tenant limits above says; use `value: null` for the default.
+
 **Read the counts.** `limits.report { days }` and `usage.daily` show `over.rate.portal`,
 `over.rate.tenant` and `over.portal.users`. `limits.status` (the tenant's own procedure) lists
-`portal.users` with the count and `portal.links` with no count until T20D. It does not show the portal
+`portal.users` with the count and `portal.links` with the count of live links. It does not show the portal
 process's request buckets.
 
 **Spare or enforce one tenant.** `overrides.setLimit` with key `limits.enforce`: `1` enforces, `0` keeps
@@ -2921,9 +3453,12 @@ hosting project, then redeploy. What then changes:
 ## Rollouts: step by step (track T11E)
 
 Use this to move every customer on a template to a new version of it, in waves, instead of
-choosing up to 100 customers under Upgrades. The screens are not built yet (they wait for the
-owner's mockups), so call the staff API procedures named here with a staff session. You need the
-owner role (`upgrades.run`, `templates.write`). A rollout moves only when the rollout tick runs:
+choosing up to 100 customers under Upgrades. In the staff app (track TUI19) this is "Upgrades", tabs
+"In waves" (`/upgrades/waves`) and "Change sets" (`/upgrades/change-sets`); the procedures named below are
+what the screens call: a change set is made, previewed and applied on its tab, "Start waves with version N"
+opens the filled-in form, "New upgrade in waves" creates, and the page of one upgrade
+(`/upgrades/waves/<id>`) holds the report, "Start", "Pause", "Go on", "Cancel the upgrade" and the progress.
+You need the owner role (`upgrades.run`, `templates.write`). A rollout moves only when the rollout tick runs:
 the staff worker every 30 seconds (`FLEET_TICKS` must not be `off`) or the admin cron route every
 minute.
 
@@ -2965,6 +3500,9 @@ A rollout pauses by itself when the check after a wave fails. You get the warnin
 `rollout_paused` (email to `ALERT_EMAILS`, and `alerts.list`), and `rollouts.get` shows the state
 `paused`, `pauseReason` and the gate of the wave. No further customer is upgraded until you act.
 
+On the screen: the alert on `/alerts` links to the waves; the page of the upgrade shows what the check
+found, the failed customers with their reasons, and "Go on" or "Cancel the upgrade".
+
 **Where to look, by reason** (when several hold, `pauseReason` names the first; the wave's gate
 lists all):
 
@@ -2997,6 +3535,13 @@ A rollout you paused yourself raises no alert, and `rollouts.resume` continues t
 Use this when the new version is wrong for customers who already have it. Each rollback writes a
 new configuration version that copies the one before the upgrade, so history is kept; it is not a
 data restore.
+
+**On the screen:** pause, then "Take back..." on the page of the upgrade: everybody, one wave (wave 0 too)
+or chosen customers. It reads the ids of every matching upgraded customer first and names each in exactly
+one call of at most 100, so there is no calling again while `left` is above 0. A refused customer is listed
+once with the reason and is not tried again in that run. While something else holds the upgrade it repeats
+the call three times, 10 seconds apart, then stops and says what is left. Keep the page open until it ends.
+The steps below are for the procedures.
 
 1. If the rollout is `running`, `rollouts.pause` it (otherwise `CONFLICT` `rollout_running`).
 2. `rollouts.rollback` with `rolloutId`, and optionally `wave` (1 or higher) or `tenantIds`;
@@ -3461,7 +4006,7 @@ If any plan or tenant has had `ai.overage`: the standby knows what was reported 
 7. Change by hand what the switch does not reach:
    - GitHub: point the secret `MIGRATOR_PLATFORM_DATABASE_URL` at the new primary and remove the three `STANDBY_*` secrets until a new standby exists.
    - The watcher gets the swapped variables (an old one logs `standby.beat_failed`), and the job workers and the nightly copy (`BACKUP_DATABASES`) the new addresses.
-   - A portal project is no target yet and stays at the old database until its variables are changed by hand.
+   - A portal project is no target yet and stays at the old database until its variables are changed by hand. First end the public links in the new primary ("Public links after a restore of a whole database"): one revoked after "data up to" would open again. Only then change the variables and redeploy it. A planned switch loses nothing and needs no ending of links.
    - The reporting copy: unset `REPORTING_TENANT_DATABASE_URL` and every `REPORTING_TENANT_DATABASE_URL_<ID>` of the client project and the workers, and redeploy or restart them (a running process keeps what it proved of a copy). They name a copy of the old primary. Exports then read the database itself; set the variables again once the new primary has a copy ("Reporting copy").
 
 **A planned switch** (`--planned`, the switch back and the staging rehearsal) pauses the app for about two minutes with "The service is briefly unavailable. Please try again in a minute.": announce it in advance and take a quiet hour. No migration and no online step runs during it. A refusal that names tables or migrations is mended with `pnpm standby:migrate`.
@@ -3471,6 +4016,8 @@ If any plan or tenant has had `ai.overage`: the standby knows what was reported 
 1. If the stage `fence` had run, the old primary refuses the application. Open it again first, so that people can work: as `erp_migrator`, on each database of the run, `grant connect on database <database> to public;`.
 2. Delete the state file. Never resume from it later.
 3. `pnpm standby:init --rebuild`.
+
+**With a region beside the EU (track TS7B).** Once a database is in the registry, the operator's shell also holds `DATABASE_SECRET_KEYS`. The target `client-na` is switched only when `VERCEL_CLIENT_NA_PROJECT_ID` is in the shell, and then needs `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL` (the pooled address of `erp_client` at the standby's platform database) and, for `jobs:rebuild` and `feed:reset` of `na`, `DATABASE_SECRET_KEYS`; its functions stay in `iad1`. `jobs:rebuild` runs once per region; the report's last lines name a target left out (set its new values and redeploy it by hand) and, when `jobs:rebuild` of `na` failed, the command to run by hand. `jobs:rebuild --staff` goes on past a database another region serves that does not answer: the switch continues, and the report's last lines name it with the command to run again once that region answers; a failure of the EU's own databases still stops the stage. When the North American project fails in the stage `hosting`, the EU's `jobs:rebuild` and `feed:reset` wait too: empty `VERCEL_CLIENT_NA_PROJECT_ID` and run `--resume` at once. `pnpm standby:check` also fails when `na` is open or has tenants and `VERCEL_CLIENT_NA_PROJECT_ID` is missing, and when it has tenants and `DATABASE_SECRET_KEYS` is missing. North America is closed until track TS6B has landed.
 
 ## Switch back to the first region
 
@@ -3819,6 +4366,75 @@ Other failures are not outages and are not retried: `invalid_address` (the custo
 
 After changing this section run `node tools/checks/runbook.mjs`; it must pass.
 
+## Open the North American region
+
+Closed. Not before track TS6B has landed: without it a release does not migrate a database only the registry knows. (Background jobs, staff jobs and the nightly copy reach such a database since track TS6C; they must be set to it, step 6.) Until then `pnpm regions:set --id na --open true` refuses on a hosted platform database.
+
+The command refuses while the list `OPENING_WAITS_FOR` in `tools/regions/set.mjs` names anything: `TS6B` (the track takes its name out when it lands) and the findings `TS7B-F2` (Meta's webhook knows one address per app, so a tenant in `na` would receive no messages), `TS7B-F3` (the hourly generated-migrations run reaches only the databases its environment names) and `TS7B-F4` (the staff server cannot delete or export a workspace of another region) of `autobuild/FINDINGS.md` (each goes out with its repair). The security review of the track also asks that a workspace name left on the North American project cannot block a new EU workspace (part of the repair of `TS7B-F4`). The command takes a platform URL whose host is `localhost`, `127.0.0.1` or `::1` for a local one: never run `--open true` through a tunnel or a proxy to the hosted database, where nothing refuses it. With a standby configured (`STANDBY_URLS`), track TS7C is needed too.
+
+Opened by the operator, on the owner's word, when the first North American customer signs (D9). In this order:
+
+1. **The database.** Create the shared database `na1` of region `na` at the database host, register it, migrate it and store its `client`, `admin` and `migrator` credentials.
+   - The commands come with track TS6B, which completes this step.
+   - Check: `pnpm db:databases list` shows `na1` with region `na`, state `active` and the three roles; `pnpm db:versions --gate` (comes with track TS6B) exits 0.
+   - Run the migrations (`pnpm db:migrate`, "Run migrations and online steps") before the region's first worker or first deployment of a release: a schedule claimed while a function is missing loses that turn.
+2. **The hosting project.** A second Vercel project from `apps/client`. The CI step "Deploy the North American client app" deploys it.
+3. **Its variables.**
+   - Its own: `APP_REGION=na`; `DISPATCH_TENANT_DATABASE_URL_NA1` until finding TS6C-L2-1 is repaired (then the database's sealed `dispatch` credential takes its place, which the queue reads since track TS6C with `DATABASE_SECRET_KEYS`); `HOSTING_PROJECT_ID` with this project's own id; its own files bucket (`FILES_S3_BUCKET`, `FILES_S3_REGION=us-east-1`, `FILES_S3_ACCESS_KEY_ID`, `FILES_S3_SECRET_ACCESS_KEY`); `FILES_SCAN=guardduty` once the bucket is scanned (empty: only the stand-in scanner runs); `EMAIL_REGION=us-east-1` with the email provider's keys, and `EMAIL_WEBHOOK_SECRET` of the webhook that sends this host its delivery events (step 4; unset, every event is refused); the AI key (`ANTHROPIC_API_KEY`); its own `CRON_SECRET`.
+   - Equal to the EU's: `PLATFORM_DATABASE_URL` (the EU platform database as `erp_client`); `DATABASE_SECRET_KEYS`, the same key ring as in the shell that stored the credentials of step 1 (with a ring of its own no credential opens and no workspace answers); `AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `APP_DOMAIN`, `TENANT_DOMAIN`, the Stripe variables, `SIGNIN_METHODS` with `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`. Where a sign-in method is missing here, members who use it get a 403 at the redeem.
+   - As on the EU client project too: `APP_ENV=production`, `HOSTING_API_TOKEN`, `HOSTING_TEAM_ID` and `HOSTING_CNAME_TARGET`. Without the token a mock answers for the workspaces' own domains, so none is ever connected; with the token and without the target the project answers 503 `hosting-cname-missing`. Go through the EU project's list for the rest (`.env.example` says what each variable does).
+   - None: `TENANT_DATABASE_URL` (nor `CLIENT_TENANT_DATABASE_URL` or `DISPATCH_TENANT_DATABASE_URL`), and no dispatch URL of an EU database.
+   - Store `APP_REGION` and `HOSTING_PROJECT_ID` as readable variables, not sensitive ones: between `vercel pull` and `vercel build` the deploy runs `node tools/deploy/region-env.mjs --region na` and refuses the project unless `APP_REGION=na`, `HOSTING_PROJECT_ID` is its own id and none of the three database names above is there. The EU's step (`--region eu`) refuses only an `APP_REGION` that names another region.
+4. **The host `na.<APP_DOMAIN>`** on this project. Point the providers' webhooks for North American tenants at it, the email provider's delivery events too (else their bounces are not recorded). For tenant payments make a second webhook for connected accounts at Stripe, `https://na.<APP_DOMAIN>/api/hooks/payments`, with its own `STRIPE_CONNECT_WEBHOOK_SECRET` on this project: Stripe sends the events of every account to both addresses, and each deployment drops those of the other's tenants. Check, once step 5 has deployed the project: `https://na.<APP_DOMAIN>/api/health` answers `{"ok":true,"region":"na"}`.
+5. **GitHub and the switch-over.** Set the secret `VERCEL_CLIENT_NA_PROJECT_ID`; the next run of the CI job `deploy` deploys the project. Keep the same project id as `VERCEL_CLIENT_NA_PROJECT_ID`, and `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL`, with the other `SWITCH_` values of the switch-over; then `pnpm standby:check`. Check: the deploy log says `region-env: the production variables fit region na`.
+6. **The EU projects.** On the EU client project: `HOSTING_PROJECT_ID_NA` and `DATABASE_SECRET_KEYS`. On the admin project: both, and `HOSTING_API_TOKEN` and `HOSTING_TEAM_ID`, which it does not have today (staff create tenants there). On the admin project and the staff worker also `DISPATCH_TENANT_DATABASE_URL_NA1` (as in step 3: without it `staff` jobs of `na1` do not run), and the nightly copy with `BACKUP_DATABASES=registry` (`docs/HUMAN_TODO.md`, TS6C-1). The region's own client worker, or its cron route, runs the other jobs.
+7. **The database takes tenants.** `pnpm db:databases set --id na1 --accepts-new true`, then `pnpm db:databases list`: the row has `client`, `admin` and `migrator` (`regions:set` does not look at the credentials).
+8. **Open.** `pnpm regions:set --id na --open true` (as the migrator, with `MIGRATOR_PLATFORM_DATABASE_URL` or `PLATFORM_DATABASE_URL`). Check: `pnpm regions:set --list` shows `na` with `open=yes` and `accepting_databases=na1`.
+
+**Closing again.** `pnpm regions:set --id na --open false`. It stops new signups only: tenants there go on working, and a signup that chose the region while it was open still gets its workspace there; the command prints how many, and `--list` shows `waiting_signups=<n>`. Always close the region before its last accepting database is closed or drained (`pnpm db:databases set` does not warn yet), else those signups fail with `NO_DATABASE`.
+
+**What does not work there yet:** the customer portal (no North American portal project), and every request still reads the EU platform database until track TS7E (slower, and down when the EU is down).
+
+## A request reached the wrong region
+
+**The log line** `region.misrouted` (`console.warn`, at most once a minute per tenant or database and process, never with the hostname):
+
+- `{"tenantId","tenantRegion","appRegion"}`: a hostname of a tenant of another region reached this deployment. The visitor sees the 404 of an unknown host. Causes: the name is on the wrong hosting project, or `APP_REGION` of the project is wrong. Move the name to the project of the tenant's region, or correct the variable and deploy again.
+- `{"databaseId","databaseRegion","appRegion"}`: client code asked for a database of another region, most often through a provider's webhook at the wrong address. It answers 404 (Meta's: 200, that part dropped; the payments provider's: 200, and normal once both regions have an address there). Point the webhook at the deployment of the tenant's region.
+
+**`app-region-invalid`** (`/api/health`, 503 on every route): `APP_REGION` is set to something other than `eu` or `na`. Correct it on that project and deploy again. **`database-keys-missing`**: a regional deployment has no usable `DATABASE_SECRET_KEYS`.
+
+**A North American signup that stays `paid`** with `provision: resuming signup <id> failed` in the log: look at the hosting project first (`HOSTING_PROJECT_ID_NA`, `HOSTING_API_TOKEN` on the EU client and admin projects), then at the database. With `NO_DATABASE` no shared database of the region takes tenants (`pnpm regions:set --list`: `accepting_databases=-`): open one with `pnpm db:databases set`; `signup.status` then runs the provisioning again.
+
+**Other log lines of the regions:**
+
+| Line | Meaning | What to do |
+| --- | --- | --- |
+| `regions.hosting_missing {"region"}` | The region is open but this deployment cannot use its hosting project, so nobody can choose it. | Set `HOSTING_PROJECT_ID_<REGION>` and `HOSTING_API_TOKEN`. |
+| `regions.no_database {"region"}` | An open region has no shared, active, accepting database, or the registry could not be read; it is not offered. | Open a database, or close the region. |
+| `regions.host_unverified {"host"}` | The region's project holds the name; DNS or ownership is not verified. | Check the domain at the provider. |
+| `regions.credential_unopened {"id","role"}` | A sealed credential does not open; that database alone is left out. | Seal its credential again (`pnpm db:databases set-credential`). |
+| `regions.list_failed {"role","code","message"}` | The registry's list could not be read; only the databases known to be this deployment's own are served. | Check the platform database and `DATABASE_SECRET_KEYS`. |
+| `regions.unfit` | `APP_REGION` is unfit; no database is served. | As `app-region-invalid`. |
+| `region.sweep_fallback` | The platform migrations have not run; until they do, the EU deployment visits the tenants of every region. | `pnpm db:migrate`. |
+| `db.role_unchecked {"id","code","message"}` | A database did not answer the role check in 3 s; its role was not checked. The databases of the registry are checked side by side. | Check that database. |
+| `db.registry_skipped {"ids":["main"],"role":"client"}` | Normal in a regional deployment when the list is read without a region: it holds no credential of `main`. | Nothing. |
+
+A `DATABASE_SECRET_KEYS` that is well formed but not the ring the credentials were sealed with is not seen by `/api/health`, which answers 200: each database is left out with `regions.credential_unopened`, and requests fail with `SealError`, "the sealed value cannot be opened". A missing or malformed one is `database-keys-missing`.
+
+**Environment rules.** Register a database before the environment of a regional deployment names it (a dispatch URL whose id has no registry row is left out there without a line). An environment names no dispatch or tenant URL of another region. Take the variables of a retired database out of every project. Restart a regional worker after a database is added. A database registered in the wrong region cannot be corrected (`DATABASE_REGION_FIXED`, `DATABASE_ID_FIXED`): set its state to `retired` with `pnpm db:databases set` and add it under a new id.
+
+**Rows of a region nobody knows** (as the migrator on the platform database; both answer no row):
+
+```sql
+select id, region from platform.databases d
+ where not exists (select 1 from platform.regions r where r.id = d.region);
+select region, count(*) from platform.tenants t
+ where not exists (select 1 from platform.regions r where r.id = t.region) group by region;
+```
+
+**Known limits.** A staff tenant creation that fails twice in a row (storing the region and then removing the signup) leaves a `paid` signup with region `eu` that holds the name. One refused because the region closed in between leaves the owner's user. A custom domain whose request ran into the 10 s limit of the hosting provider can stay on the project, and the next request is a conflict.
+
 ## Stored totals: switching on, reading, repairing (track TS9B)
 
 Stored totals make `totals` of large record types faster. The feature is `totals.rollups`. It is off
@@ -3911,13 +4527,15 @@ Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }
 
 From the line on the tenant's database takes no write of the tenant any more, from no process: its row in `hosting.tenants` of the tenant database is `read_only` (reads go on). So no row and no line of the audit log can come after the deletion looked. The row stays, also after the deletion failed or is done, and nothing in the product takes it away. A deletion that ends before the line never sets it.
 
-**Before you reopen a tenant,** read `lifecycle.operations { tenantId, kind: "delete" }`. There is no button for reopening yet; it is done by hand in the database, and the database does not refuse it, so this look is yours to take. One deletion in the list that says "do not reopen" is enough.
+**Before you reopen a tenant,** read `lifecycle.operations { tenantId, kind: "delete" }`. The button and its steps are in "Open a closed tenant again" above; never do it by hand in the database, which does not refuse it. One deletion in the list that says "do not reopen" is enough.
 
 - No deletion, or only `cancelled` ones: reopen it.
 - `queued`: stop it first with `lifecycle.cancel { operationId, reason }`, then reopen.
 - `running` or `failed`, with `progress.removalStartedAt`, or with `progress.phase` `purge` or `platform`: do not reopen. The data is gone or going. The same holds for a deletion of an earlier release whose `progress.filesRemoved` is set, also when it is 0.
 - `running`, `progress.phase` `check`, `retain`, `documents` or `objects`, without that mark: reopen at once, then read the operation again. `cancelled` with `not_closed` means that it stopped in time. If it shows `removalStartedAt` instead, the deletion came first: the data is going, and the tenant cannot be kept. A deletion may still take the mark back within minutes (above): read the operation again until it is no longer `running` in `objects`. `cancelled`, or `failed` without the mark, means that nothing was removed.
 - `failed` without that mark, in `check`, `retain`, `documents` or `objects`: nothing was removed; reopen it.
+
+**After reopening, look at the advertising money.** In a closed workspace the daily job ends the collection of prepaid advertising money, also when it was closed by mistake and for an hour only. Open the money of the workspace in the staff app (`/money/<tenant id>`). When collection has ended, tell the customer to set the advertising budget again within 7 days; else what is left goes back to the card.
 
 **After reopening, look at Stripe.** The subscriptions are cancelled in `check`, before the line. So a tenant whose deletion stopped in time, or failed before the line, can be open again without its subscriptions. Look the customer up in Stripe; if the subscription is cancelled, the customer needs a new one.
 
@@ -3962,17 +4580,29 @@ Nobody else finishes it: with the automatic deletion off for the tenant nothing 
 **Posted documents of a deleted tenant.** Every posted and reversed invoice and credit note stands in the ops store before anything of the tenant is removed, in files per month of posting:
 
 - `retained/<tenant>/documents/<YYYY-MM>-<table>-deletion-<operation>.jsonl.gz`: gzip, one JSON object per line. The first line is about the file: the tenant's companies whole and, under `types`, what each field is called (a value under `extra` is keyed by the id of its field). Every other line is one document: `document` (the row), `children` (its lines and tax rows by table) and `files` (kind, name, size, SHA-256 and `entry`, the name in the bundle).
-- `retained/<tenant>/documentfiles/<YYYY-MM>-<table>-deletion-<operation>.tar.gz`: the stored files, `<document id>/<kind>.pdf` and so on. An entry `<kind>.earlier.json` says that an earlier deletion, which failed later, has the file in its own bundle; the certificate names both.
-- `-p2`, `-p3` is a next part of a large month. `-pass2`, `-pass3` was written anew because a document changed meanwhile: of a deletion that ended `done`, the last pass is the one that counts, and it is whole. The files of a deletion that failed or was cancelled before its line prove nothing: they may be only a part.
+- `retained/<tenant>/documentfiles/<YYYY-MM>-<table>-deletion-<operation>.tar.gz`: the stored files, `<document id>/<kind>.pdf` and so on. An entry `<kind>.earlier.json` says that an earlier deletion, which failed later, has the file in its own bundle; the certificate names both. `lost` in such an entry: the earlier deletions gave up that many files, so look in their bundles for the notes of the next line.
+- `<document id>/<kind>.missing.json` in place of a file: it was lost for good, and staff gave it up. `<kind>.altered.json` beside a file: the file is kept as it was found, but it is not the one that was stored. Both say the size and SHA-256 the file had when it was stored and the reason staff gave; the second also those that were found. `lost` with a bundle in the certificate is how many such files that bundle has; a bundle that was written anew (next line) stands there beside the one it replaces, so do not add them up: `documentFilesLost` of the operation is the number.
+- `-p2`, `-p3` is a next part of a large month. `-pass2`, `-pass3` was written anew because a document changed meanwhile, or because a later request with another reason or number for lost files (or none) took the deletion over: of a deletion that ended `done`, the last pass is the one that counts, and it is whole. The files of a deletion that failed or was cancelled before its line prove nothing: they may be only a part.
 
-They read without the app: `gunzip`, `tar -tf`, `sha256sum`. Staff list them with `lifecycle.archives { tenantId }` and get a link with `lifecycle.archiveLink`. They are removed 7 years after the end of the year that follows the posting (posted in March 2026: after 1 January 2035). **When a customer has to keep its documents longer, set `auditKeepYears` with `lifecycle.setRetention` before you delete the tenant;** afterwards nothing changes the years.
+**To read them without the app.** Staff with `audit.read` list them with `lifecycle.archives { tenantId }` (it works for a deleted tenant too); staff with `tenants.write` get a link of 15 minutes with `lifecycle.archiveLink { archiveId }` (audited). Then, in the folder of the downloads:
 
-Drafts are not kept, nor are files attached to an invoice by hand, nor invoices that are records of a type of the customer's own. When the documents cannot be kept whole, the deletion ends `failed`, nothing has been removed, and `progress.documentIds` names up to 20 of them:
+```
+sha256sum documents-<name>.jsonl.gz documentfiles-<name>.tar.gz   # as in the certificate, under "retained"
+gunzip -c documents-<name>.jsonl.gz | head -n 1                   # the companies and the names of the fields
+gunzip -c documents-<name>.jsonl.gz | grep '<number or id>'       # one document, with its lines and "files"
+tar -tzf documentfiles-<name>.tar.gz                              # what is in the bundle
+tar -xzf documentfiles-<name>.tar.gz '<document id>/'             # the files of one document
+sha256sum '<document id>/pdf.pdf'                                 # as the document says under "files"
+```
+
+They are removed 7 years after the end of the year that follows the posting (posted in March 2026: after 1 January 2035). **When a customer has to keep its documents longer, set `auditKeepYears` with `lifecycle.setRetention` before you delete the tenant;** afterwards nothing changes the years.
+
+Drafts are not kept, nor are files attached to an invoice by hand, nor invoices that are records of a type of the customer's own. When the documents cannot be kept whole, the deletion ends `failed`, nothing has been removed, and `progress.documentIds` names up to 20 of them. For a missing or altered file the deletion first looks through all stored files of the posted documents (`progress.documentFilesLookedAt` meanwhile) and then says how many are missing, how many altered and of how many: `progress.documentFilesMissing`, `documentFilesAltered` and `documentFilesInAll`, also in the answer (`fields`, after the operation) and in the dialog. When the look takes longer than the request (8 seconds) the dialog never shows them: read them in the operation's progress once it is `failed`. Files that an earlier deletion has in its bundles are not counted. When both numbers are 0 the file was there again when it was looked for: ask again.
 
 | Code | What it means | What staff do |
 | --- | --- | --- |
-| `document_file_missing` | a stored file is not in the file storage | find its file id with the query below, put the file back from a copy of the bucket (`t/<tenant>/<file id>`), then run `tenants.delete` again |
-| `document_file_altered` | a stored file has another size or SHA-256 than when it was stored | the same, with the file whose SHA-256 is right |
+| `document_file_missing` | a stored file is not in the file storage | find its file id with the query below, put the file back from a copy of the bucket (`t/<tenant>/<file id>`), then run `tenants.delete` again; lost for good: below |
+| `document_file_altered` | a stored file has another size or SHA-256 than when it was stored | the same, with the file whose SHA-256 is right; lost for good: below |
 | `no_file_store` | there are stored files, but no file storage is set up here | set `FILES_S3_BUCKET` in the admin project and the staff worker |
 | `documents_incomplete` | the documents were not those written, three times over; or a finished file was not the one that was written, or a posted document has no time of posting (`progress.documentIds`); or the deletion was begun by a release that did not keep them | run `tenants.delete` again; when it comes back, look for who writes them; when `progress.removalStartedAt` is there, export what is left of them before you go on |
 
@@ -3988,9 +4618,23 @@ rollback;
 
 Without the second line nobody is shown a row, the owner of the table neither, so an empty answer then says nothing. After a second line without an error it means that the document has no stored files.
 
-There is no way yet to delete a tenant whose file is lost for good; keep the tenant until there is.
+**When a file is lost for good.** A deletion can go on without it, with a reason that stays on record. This cannot be undone. So first:
 
-**Before the first tenant may post documents, this release has to run on every server** (the admin project and the staff worker): an older one that takes over a deletion does not know of the documents and removes them.
+1. See that the deletion looks into the right storage. It does not use the client project's settings: the request runs in the admin project, and what it leaves runs in the admin project's cron or in the staff worker, each with a `FILES_S3_BUCKET` of its own. So opening a file in the customer's app proves nothing here.
+   - Always, whatever the numbers are: compare `FILES_S3_BUCKET` and `FILES_S3_REGION` in the settings of the admin project and of the staff worker, at the places where they are hosted, with those of the client project; all three have to be the same. That some files were found with the right SHA-256 (`documentFilesInAll` less the missing and the altered ones) does not show that it is the right bucket: an older copy of it has the older files and lacks the newer ones, which looks just like single lost files. Then open that bucket at the storage provider and look for the missing files under `t/<tenant id>/` by the file ids of the query above. Is a setting wrong, repair it, start that server again and ask for the deletion without a reason. Is a file there under its id, the settings are still wrong somewhere: do not go on.
+   - All missing (also when it is one of one): take the storage for the wrong one until you know better.
+2. Look for the files in the copies of the bucket, and ask the customer for theirs. A file with the right SHA-256 can always be put back.
+3. Ask for the deletion with the reason, 10 to 500 characters (name no person in it), and with the number you were told, missing and altered together. It gives up no more than that many: when more are lost by then, or the staff worker looks into another storage, it stops again with the new numbers and nothing removed. Fewer is fine. The number is not tied to certain files: when one came back and another was lost since, the number still covers it, so ask soon after you were told. There is no field for it in the dialog: call `tenants.delete` in the browser console of the admin app, signed in with `tenants.write`:
+
+```
+await (await fetch('/api/rpc/tenants/delete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ json: { tenantId: '<tenant id>', confirmSubdomain: '<subdomain>', confirmPostedDocuments: <number>, acceptLostFiles: { reason: '<why the files are lost>', files: <missing and altered> } } }) })).json()
+```
+
+The reason counts for that one request. It stands in the staff audit row of `tenants.delete` with the number (written before anything runs, so also when the deletion fails later) and in the notes in the bundles; the row of the operation in `platform.tenant_operations` keeps it too, in `cursor`, which no page and no procedure shows; `progress.documentFilesLost` and `lost` in the certificate count the files; on a deletion that failed without `progress.removalStartedAt` that number only says what its bundles were written without: nothing was given up. When the deletion fails or is asked for again, give both again: without them a lost file stops the deletion as before, also one that had been waiting and is taken over. It does not help with `no_file_store`, `documents_incomplete` or a file storage that does not answer (the deletion is tried again, then fails with the code of the error).
+
+**Before the first tenant may post documents, this release has to run on every server** (the admin project and the staff worker): an older one that takes over a deletion does not know of the documents and removes them. So no account gets a feature that posts (track T15I) before both show a release that has `packages/server-admin/src/lifecycle/documents.ts`.
+
+**The books after a restore.** A deletion locks no period: it ends the tenant's writes in the database instead ("A deleted workspace put back" below), so nothing has to be unlocked afterwards. The other way round needs a look. "Restore one tenant to a past moment" never touches the period locks, so those that a half-done deletion had already removed do not come back with the rows, and every period is open then. Before anybody posts in such a workspace again, read the locks in its audit log (the kept file of it, for what the deletion had removed) and set them again with `finance.periods.lock`, as in "Reopen a locked period". When a whole database is put back from a backup the locks are those of that moment.
 
 **A deleted workspace put back.** When rows of a workspace whose deletion passed the line are to be used again (its data is put back from a backup, or "Restore one tenant to a past moment" is run on it to save data for the customer), its database still refuses every write: people read `TENANT_MOVING` (the workspace is being moved), and a restore run answers `CONFLICT` `deletion_begun`. After the rows are back, and only by decision of the owner, open it as `erp_migrator` on that workspace's tenant database, for this one id:
 
@@ -3999,6 +4643,35 @@ psql "<direct address, erp_migrator, tenant database>" -c "select hosting.set_st
 ```
 
 The first write makes the row `active` again. Do not do it while a deletion of the workspace is `running` or `queued`. It changes nothing else: a workspace whose deletion failed past the line still cannot be reopened, and the next deletion closes it again by itself. A workspace that only stands in the list again, because the platform database was put back, is not opened but deleted again.
+
+## Public links after a restore of a whole database
+
+A restored database, a nightly copy and a standby that was behind hold the public links of the portal as they were then. One that was revoked since, because its address leaked say, would open again. Only the portal project opens links, so end them before that project gets the address of the database. It is done by hand: nothing runs it by itself. All open links end, those of closed workspaces too, for nobody can tell which had been revoked. A restore of one tenant ("Restore one tenant to a past moment") does this itself.
+
+1. In a clone with `pnpm install` done, name the two databases by their direct addresses, as `erp_migrator`. For a tenant database with another id than `main` the second name ends in it (`MIGRATOR_TENANT_DATABASE_URL_<ID>`):
+
+   ```
+   export MIGRATOR_PLATFORM_DATABASE_URL="<direct address, erp_migrator, restored or new database>"
+   export MIGRATOR_TENANT_DATABASE_URL="<direct address, erp_migrator, restored or new database>"
+   ```
+2. Count. This changes nothing; it prints the open links per workspace and, in its last line, what to confirm:
+
+   ```
+   pnpm portal:end-links --database main
+   ```
+
+   Read `<host>/<database>` in the first line: it must be the restored database, or after a switch the new primary; never the database customers keep using.
+3. End them, with your own staff email address:
+
+   ```
+   pnpm portal:end-links --database main --confirm <host>/<database> --staff <email>
+   ```
+
+   Each workspace is one transaction with one audit row `portal.link.revoke` (the number of links, and you). When the run stops or the last line says that workspaces failed (exit 1), mend the cause and run the same command again: what ended stays ended.
+4. Do steps 2 and 3 for every tenant database (`--database <id>`); the second line of the output names all that hold workspaces. If a workspace was being moved between two databases at the restored moment, finish or undo that move first: until then its links stand in both, and the command ends only those of the database the platform names for it. Go on only when each ended with exit 0 and step 2 counts 0 links.
+5. Tell the companies the command named that shared addresses must be made anew.
+
+What else was revoked since that moment works again as well and has no such command: API keys, secrets of webhooks and workflow hooks, sessions, directory tokens. Ask the companies to look through theirs and revoke again what they had revoked (finding T20D-F11).
 
 ## After a restore: deleted workspaces that stand again
 
@@ -4045,7 +4718,7 @@ The list of finished deletions outlives a restore: each deletion writes a copy o
 
 A tenant whose database was already `read_only` before (an earlier deletion of it passed the line, or staff moved it) stays so when a posted document is found: only a closing of the deletion's own is undone. Its people then read `TENANT_MOVING` after a reopening; see "A deleted workspace put back" above for how it is opened, and why that is the owner's decision.
 
-**An automatic deletion that does not go on (the alert `deletion_stuck`).** When the tenant's own database gives no answer to the question, nothing is deleted. The hourly job writes `lifecycle: auto_deletion.create_failed` or `posted_documents.unreadable` to the log and tries again the next hour. When the database hangs or cannot be reached it also writes `posted_documents.database_failed` with the database's id and leaves the other tenants of that database for the next hour too; the error report names the database as well (`an automatic deletion could not be made (database ...)`). A deletion that is due and has not begun (phase `check`) waits and looks again after an hour; the email it sent stays good. When one was not made, or is not carried out, for more than a day, the alert `deletion_stuck` names the tenant; one that waits for refunds is not meant ("A deletion waits for refunds", alert `deletion_refunds`), unless its database gives no answer either; one whose email waits stands under `deletion_untold`. See in the log which of these lines names it, and why its database does not answer; without such a line look for `auto_deletion.skipped` (next paragraph) and whether the lifecycle tick runs. A deletion under way in a later phase is tried 5 times, then ends `failed` with `posted_unreadable` and the alert `lifecycle_failed`. When the failure comes only at the very last question, while the tenant's writes are being ended, the code is another one, mostly `PostgresError` (the alert says `other`). Do not delete the tenant by hand instead ("A failed deletion").
+**An automatic deletion that does not go on (the alert `deletion_stuck`).** When the tenant's own database gives no answer to the question, nothing is deleted. The hourly job writes `lifecycle: auto_deletion.create_failed` or `posted_documents.unreadable` to the log and tries again the next hour. When the database hangs or cannot be reached it also writes `posted_documents.database_failed` with the database's id and leaves the other tenants of that database for the next hour too; the error report names the database as well (`an automatic deletion could not be made (database ...)`). A deletion that is due and has not begun (phase `check`) waits and looks again after an hour; the email it sent stays good. When one was not made, or is not carried out, for more than a day, the alert `deletion_stuck` names the tenant; one that waits for refunds or for advertising money is not meant ("A deletion waits for refunds", alert `deletion_refunds`; "A deletion waits for advertising money", alert `deletion_advertising`), unless its database gives no answer either; one whose email waits stands under `deletion_untold`. See in the log which of these lines names it, and why its database does not answer; without such a line look for `auto_deletion.skipped` (next paragraph) and whether the lifecycle tick runs. A deletion under way in a later phase is tried 5 times, then ends `failed` with `posted_unreadable` and the alert `lifecycle_failed`. When the failure comes only at the very last question, while the tenant's writes are being ended, the code is another one, mostly `PostgresError` (the alert says `other`). Do not delete the tenant by hand instead ("A failed deletion").
 
 **No bucket, or no mail provider.** Without `OPS_S3_BUCKET`, or without a key for the mail provider, no deletion is made and no email goes out, for any tenant. After a day `deletion_stuck` names each tenant that waits for it. While a tenant waits for it, the log says `lifecycle: auto_deletion.skipped no_store` or `no_mail` and an error report is made. Set what is missing; the next hour goes on by itself, each tenant with its email and 7 full days.
 
@@ -4078,18 +4751,33 @@ A tenant whose database was already `read_only` before (an earlier deletion of i
 
 Audit months that ended more than 13 months ago are archived. The lifecycle tick finds them hourly and copies them into files a slice per tick (a run goes `queued`, `running`, `copied`), and the daily `pnpm db:parts` of "Dated logs: the switch after a release and the daily parts (track T11A)" drops the copied part (`done`). Without that daily run the months stay in the database. `lifecycle.archiveRuns` lists the runs. The command prints `database <id>: archive <part>: dropped <n> rows`, or `waits for a deletion`, `waits for a lock`, `waits for another run` (nothing to do: the next run tries again), or `refused <code>` and exits 1. `stays copied, not dropped: no migrator URL of this database here` names a month of a database the command has no URL of, for example one only the registry knows: run the command again with that database's `MIGRATOR_TENANT_DATABASE_URL_<ID>` too.
 
+**The run needs the ops store.** Before a month is dropped, the command looks for each of its files in the ops store and compares the size with the registered one (`platform.retained_archives`). So it needs, beside the database URLs, the settings the admin app has: `OPS_S3_BUCKET`, `OPS_S3_REGION` (when it is not `eu-central-1`), `VANYRE_AWS_ACCESS_KEY_ID` and `VANYRE_AWS_SECRET_ACCESS_KEY`. The key must be allowed `s3:GetObject` and `s3:ListBucket` on the bucket; without the second one S3 answers 403 for a file that is missing, and the command cannot tell. For a local target set `OPS_DIR` to the folder the admin app writes to (an absolute path); the command never guesses a folder. It downloads no archive. Making and dropping the other parts needs none of this and goes on in every case.
+
+| Line after `archive <part>:` (exit 1) | Meaning | What to do |
+| --- | --- | --- |
+| `not dropped: no ops store here to look for its files in (set OPS_S3_BUCKET)` | the command has no ops store; the month stays in the database and its run stays `copied` | set the variables above in the daily schedule; the next run drops the month |
+| `not dropped: its files could not be looked for (<reason>)` | the store did not answer: a wrong key or bucket (`403`, `NoSuchBucket`), or it is away; the run stays `copied` | repair the access; the next run drops the month |
+| `refused archive_file_missing (<file> is not in the ops store)`, or `(no file with the <n> rows of tenant <id> is registered)` | the month is whole in the database, a file of it is not where it should be; the run is `failed` | check first that the bucket is the one the admin app writes to, and find out what removed the file; then `--retry-archive` as in step 4 below |
+| `refused archive_file_size (<file> has <n> bytes in the ops store, <m> are registered)` | the file is not the one that was written | the same |
+
+The tick looks in the same way before it sets a run `copied`; a run it ends `failed` with one of these two codes is in `lifecycle.archiveRuns` and raises the alert `archive_refused`.
+
 **A refused drop `unexpected_rows`** (also the critical alert `archive_refused`) means the part does not hold exactly the rows that were copied; the detail names each tenant with `expected <n>, found <m>`. The part stays attached, whole and protected; nothing is lost. Investigate:
 
 1. Download that tenant's archived month: `lifecycle.archives { tenantId }`, then `lifecycle.archiveLink { archiveId }`.
 2. Read the tenant's rows of the month (as `erp_admin`, with `app.tenant_id` set, through `tenant.audit_log_v2` with `id` between `tenant_fn.uuid7_floor` of the month's start and end) and compare the ids with the file.
 3. Find why they differ: a row written into an old month after the copy (a late or mis-dated write, a restore, a change by hand), or rows removed.
-4. Once the cause is fixed, run `pnpm db:parts --retry-archive <database id>:<part>` with the same variables (the part is `tenant_time.<name>`, as printed). It only puts the run back to `queued`; the next ticks copy the month again over the same files and the next `pnpm db:parts` drops it.
+4. Once the cause is fixed, run `pnpm db:parts --retry-archive <database id>:<part>` with the same variables (the part is `tenant_time.<name>`, as printed). It only puts the run back to `queued`; the next ticks copy the month again and the next `pnpm db:parts` drops it. Each such copy writes files with its number in the name (`<YYYY-MM>-archive-2.jsonl.gz`, then `-3`); the earlier file of a tenant is taken away once the new one is registered, so `lifecycle.archives` lists one per month. An earlier file with more rows than the new one is kept and stays in the list: compare the two before you rely on either.
+
+After the release that brought the numbered file names, let `pnpm db:parts` run only once no process of the release before it is alive any more (the admin app and
+its crons, the staff worker). A month that was put back with `--retry-archive` before that release and is still `copied` is copied once more first. `--retry-archive`
+takes only a `failed` run, so a developer sets that one row of `platform.archive_runs` (state `copied`) to `failed` as `erp_migrator` before it.
 
 **Saves can wait while a month is dropped.** The drop holds a lock on the audit table briefly. The target is that no save waits more than 500 ms (KPI `T11F-KL5`), and it is **missed**: up to 882 ms was measured on the final code. Nothing is lost. How long it takes on the hosting has not been measured.
 
 ## Retained data
 
-The posted financial documents of a deleted tenant: "Delete a tenant", "Posted documents of a deleted tenant". The audit log of a deleted tenant and archived audit months are files of the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz` (with `-tail`, `-tail-2` and so on for what came during the deletion) or `<YYYY-MM>-archive.jsonl.gz`: gzip files with one JSON row per line. They are kept 7 years from the end of the month (`audit_keep_years`; longer with `lifecycle.setRetention` while the tenant exists), then removed by the hourly `retainedExpiry`. To read an archived month, staff with `audit.read` list the files with `lifecycle.archives { tenantId }` (it works for a deleted tenant too), then staff with `tenants.write` call `lifecycle.archiveLink { archiveId }` for a link of 15 minutes (audited).
+The posted financial documents of a deleted tenant: "Delete a tenant", "Posted documents of a deleted tenant". The audit log of a deleted tenant and archived audit months are files of the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz` (with `-tail`, `-tail-2` and so on for what came during the deletion) or `<YYYY-MM>-archive.jsonl.gz` (`<YYYY-MM>-archive-<n>.jsonl.gz` when the month was copied again): gzip files with one JSON row per line. They are kept 7 years from the end of the month (`audit_keep_years`; longer with `lifecycle.setRetention` while the tenant exists), then removed by the hourly `retainedExpiry`. To read an archived month, staff with `audit.read` list the files with `lifecycle.archives { tenantId }` (it works for a deleted tenant too), then staff with `tenants.write` call `lifecycle.archiveLink { archiveId }` for a link of 15 minutes (audited).
 
 ## The catalogue of businesses
 
@@ -4243,6 +4931,20 @@ files, else import another release and put that into use (the one in use cannot 
 **In production a missing file usually shows as `store_failed` instead**: the app's key may not list, so S3
 answers 403. It answers 404, and so `catalogue_missing`, only to a key with `ListBucket`. Do not give the app that
 right for this.
+
+## Plans, trials and presets on the staff pages (track TUI08)
+
+The procedures and their rules are in "Plans, trial offers, stage overrides and the billing sweep (track T06B)". Reading needs `tenants.read`.
+
+**Give a trial.** `/trials`, make an offer (`plans.write`): a code for a campaign (the visitor opens `/signup?offer=<code>`), one e-mail address (a prospect) or a plan. Set the days, whether a card is needed, the features that are off, the limits, the uses and the last day. An offer counts from signup only: there is no button that gives a running workspace a trial.
+
+**Extend it.** `/tenants/<id>?tab=billing`, "Extend the trial" (`billing.override`): days to add, or the new end, and a reason. Only a trial without a card can be extended.
+
+**Change a stage, with a reason.** The same tab, "Change the rules" (`billing.override`): the billing policy, the days until read-only and until shut, the two fixed dates, or "Days to add" to the lock date of an overdue payment. Every change needs a reason. When the new values make the customer read-only or shut at once, the page asks a second time. A change reaches the workspace within 30 seconds.
+
+**Give a preset.** First make a named preset on `/setting-presets` (`plans.write`) and give it at least one value. Then `/tenants/<id>?tab=plan`, "Preset", "Change preset": the named preset replaces the preset of its plan; choosing the plan's preset takes it back. A value the workspace set itself still wins.
+
+**What a change of a live plan does.** A plan is one row that all its workspaces read. A change on `/plans/<key>` reaches every workspace on it at once; the page asks first and says how many. To leave them as they are, make a new plan. There are no versions of a plan and no kept prices yet. The price is kept in Stripe under the plan's key; the page shows none. A change of seats moves a customer on an old price to today's.
 
 ## Tax setup and VAT checks (track T15K)
 
@@ -4893,3 +5595,185 @@ repairing (track TS9B)" says: "It plans totals only for figure and chart blocks 
 over record types with 40,000 live records or more." `totals.plan` now plans for `report.table`,
 `report.pivot`, `report.chart` and `report.compare` too. Report exports then answer from those totals,
 and say "Figures as of".
+
+## Switch an automation to the version of the code
+
+Use this when an automation does something wrong and a version other than the code's is in use, or you cannot tell.
+Where the list says "from the code" under "Version in use", it is as a rule the same text: the switch then repairs nothing, and the fault needs a deployment.
+
+**Where.** The admin app, `/automations`; you need the permission `automations.manage` (role `owner`). The switch is "Use the version of the code":
+- for every automation: on the card "All automations";
+- for one automation: in its row, "Switches", then "For this automation";
+- for one tenant: "For one tenant" (on the card, or in the row's menu), pick the tenant and the automation ("All automations" is every one of this tenant).
+
+It asks before it is turned on. In the drawers, save.
+(For one automation or one tenant a drawer opens: turn the switch, save, then answer the question.)
+
+**What it does.** Every run it covers uses the version built into the build that runs it, from the next run on; a run already under way finishes with its version.
+Stored versions and the version in use stay as they are, and nothing is recorded for these runs. It does not stop the automation. Switch it off to go back.
+The other switch, "Nothing new is tried", does not change which version does the work today.
+
+**How to see that it works.** For all or one automation the list shows "On the code's version", and the version page says that every run uses the version of the code.
+A tenant's switch does not show in the list: open "For one tenant" again. "Last events" shows that a switch was changed. After the next run of
+`knowledge.extract` the tenant's audit entry `knowledge.item.extract` reads `automation: 'knowledge.extract@0'`.
+
+**When the admin app cannot be opened.** Nothing about the automations changes by that: runs go on with the version in use. A process that cannot read the state from the
+platform database uses what it read in the last 5 minutes, else its own base, the code's version. There is no other switch: no variable and no command.
+
+## Public links (track T20D)
+
+A member shares one record by an address that anybody who has it can open, read-only, until a date
+(`docs/ARCHITECTURE.md`, "Public links (track T20D)"). There is no screen yet: the steps below use API
+procedures.
+
+**Switch on for one tenant.** `overrides.setFeature` for `portal` first, then `portal.links` (staff, permission
+`plans.write`). The portal itself must be switched on by the tenant (`portalSettings.set`, `enabled: true`).
+
+**Limits.** `overrides.setLimit { tenantId, key, value }`; it takes effect within 30 s, `value: null` goes back.
+
+| Key | Default | What it bounds |
+| --- | --- | --- |
+| `portal.links` | 1,000 | links neither expired nor revoked; refuses only while limits are enforced |
+| `portal.linkMaxDays` | 90 | longest life of a new link; 0 allows no new link; older links keep their end |
+| `rate.links` | 600 | link requests a minute from one client address |
+| `rate.linksTenant` | 6,000 | link requests a minute for all links of the tenant |
+| `rate.perLink` | 120 | requests a minute of one link |
+
+The three `rate.*` limits and `portal.linkMaxDays` act also while limits only observe. 0 in a `rate.*` key refuses
+every link request of the tenant; 0 in `portal.links` allows no new link while limits are enforced. The `rate.*`
+limits count per process.
+
+**A link must end now.** `portalLinks.revoke { id }`, by its creator or by a member with `manageMembers`
+(the id is in `portalLinks.list`). It answers in every payment stage and with `portal` or `portal.links` off.
+It cannot be undone. To stop all links of a tenant at once, switch the portal or `portal.links` off: that ends
+none, and all open again when it is on. Prefer `portal.links` (it acts within 30 s): switching the portal off acts
+at the next request, but also signs every portal user of the tenant out. While the feature is off, `list` answers `NOT_FOUND`, so note the ids
+first if single links must be revoked.
+
+**A customer says the link "has ended".** Ask the sharing member for `portalLinks.list` with
+`includeEnded: true` and read `state` and `suspendedBy`.
+
+| `state` / `suspendedBy` | Cause | What brings it back |
+| --- | --- | --- |
+| `expired` | its date passed | nothing; make a new link |
+| `revoked` | revoked, its creator was removed from the workspace, or staff restored the workspace to a past moment | nothing; make a new link |
+| `suspended` / `portal_off` | the portal is off or has no address | switch the portal on, set `PORTAL_DOMAIN` |
+| `suspended` / `not_portal_role` | the role was deleted or is no portal role | publish the role again |
+| `suspended` / `role_cannot_read` | the role no longer reads this record | restore the role's read rule |
+| `suspended` / `exceeds_own_rights` | the creator's rights no longer cover the role | give the creator the rights back, or let another member make a new link |
+| `suspended` / `unknown_page` | the page is gone, hidden from the role, or nothing of it is left for a link | publish the page again for the role |
+| `suspended` / `page_has_no_record_param` | the page lost its `id` parameter | add the parameter again |
+| `suspended` / `record_gone` | the record was deleted or the role's rule no longer admits it | restore the record or the rule |
+| `active` | the address is incomplete or of another host, or a feature was switched off in the last 30 s | send the address again (it cannot be shown twice: make a new link), check the features |
+
+When `portalLinks.list` itself answers `NOT_FOUND`, the feature `portal` or `portal.links` is off for the tenant and
+no link opens: `overrides.setFeature` opens again those that neither ended nor have another cause above.
+
+A shut workspace answers `TENANT_LOCKED`, a moving one `TENANT_MOVING` and a limit `RATE_LIMITED`; none of
+these means the link ended.
+
+## A person says "my conversation is gone" or "I cannot confirm" (track TUI16)
+
+**The conversation.** Ask which sentence the chat shows.
+
+| Sentence | Cause | Where to look |
+| --- | --- | --- |
+| "This conversation no longer exists. Start a new one." | the person deleted it, or it expired (`ai.conversationDays`, 90 days by default) | audit `ai.conversation_remove`, `ai.conversations_expire` (a count only) |
+| "This conversation ended because your access changed. Start a new one." | the person's roles, units or field rights changed; it cannot be opened again | audit `ai.conversation_close`; `closed_at`, `closed_reason` in `tenant.ai_conversations` |
+| "This answer uses records you may no longer read, so it is not shown." | a record the answer rests on was removed or is out of reach, or it rests on more than 200 | the person's rights; `docs/ARCHITECTURE.md`, section 28 |
+| "This conversation is not kept: ..." | no `ai.history`, a preview or a support session: nothing was stored | the workspace's features |
+| "This conversation is full. Start a new one." | it has 40 messages, the most one takes | nothing; the old one stays in the list |
+| the chat is empty after a reload | it starts a new conversation; the kept one is in the list | nothing |
+
+**Confirm.** The card says why. Every write of a proposal is in the audit log: `ai.action_start`, `ai.action_confirm`,
+`ai.action_fail`, `ai.action_dismiss` (object `ai_proposal`). `tenant.ai_proposals` holds `state`, `decided_at` (Confirm
+was pressed, or it is decided), `expires_at` and `result`, which for a failed one is `{ "code": ... }`. `expired` is never
+stored: such a row says `proposed` with an `expires_at` that has passed.
+
+| What the person sees | Meaning | What to do |
+| --- | --- | --- |
+| no Confirm, and "This proposal cannot be shown in full, so it cannot be confirmed here. ..." | a value or a name cannot be said: files, a unit, a record or person the person cannot read, an option that is gone, a field the person may not change, a workflow that was switched off or is another role's | make the change on the record |
+| "The record could not be loaded." | the reading failed, so there is no Confirm yet | "Try again" on the card |
+| "Show the whole text first. Then you can confirm." | a text of more than 300 characters was not opened | press "Show all" |
+| "Expired. Ask again." | a proposal can be confirmed for one hour | ask again |
+| "This record changed after the proposal was made." | somebody changed a proposed field while the card was open | ask again |
+| "Failed." with a reason | the server refused the change and did not make it: the record changed, no right or the record is gone, not valid, the workflow runs of the month are used up | the code in `result`; ask again once the cause is gone |
+| "A limit of this workspace is reached, so this cannot be done now." without "Failed." | no room for a new record (quota `records.count`); the proposal stays open for its hour | make room or raise the limit, then Confirm |
+| "This workspace is locked.", "... is read-only until the payment is made. ..." | the state of the workspace; nothing was done, the proposal stays open for its hour | the workspace's billing state |
+| "This proposal can no longer be confirmed or dismissed." | it was decided elsewhere (another tab), it failed before, or the chat went on in a preview, which keeps nothing | the audit actions above |
+| "This answer uses records you may no longer read. Ask again." | a record the answer rests on was removed or is out of reach, or it rests on more than 200 | the person's rights; ask again |
+| "Confirm was pressed and the result is not known." | `ai.action_start` without an end | "Confirm again" finds out, and does it once at most; where the card offers only "Check again", read the record and the audit log |
+| "It is not known whether this was done." | no answer came, or the workspace was being moved | the card reads the conversation again by itself, and offers "Check again" when that fails. When Confirm is back, pressing it does the change once at most. After a reload open the conversation from the list |
+| "Not confirmed. Nothing was changed." | the card cannot be shown in full, or the workspace has no `ai.actions` any more | the workspace's features; else make the change on the record |
+| "This did not work. Try again." | the proposal itself was refused, as a rule because `ai.actions` was switched off a moment ago | the workspace's features |
+
+## Inbox leads: an interrupted merge
+
+Use this when two leads stay apart after a member accepted a suggestion, or a suggestion stays in state `merging`.
+
+1. Read the row in `tenant.inbox_merge_suggestions` (of the tenant): `state` `merging`, `keep_lead_id`,
+   `updated_at` and `merge_cursor`. `merge_cursor.step` is the next step to run: 1 checks, 2 identities, keys and
+   bookings, 3 conversations, 4 the assessment row, 5 unread state, 6 the two lead records, 7 nothing points at
+   the merged lead, 8 the suggestion is marked `merged`. It holds only step names, ids and command ids.
+2. The sweeper (`inbox.sweep`) queues `job.inbox.leads.merge` again for a `merging` row not updated for 5 minutes,
+   and the job resumes from the cursor; nothing is written twice.
+3. A row that stays: no lead binding, or a stale one (bind again, `docs/HOWTO.md`, "Bind the assessment map"); an
+   assessment write open on the merged lead (`tenant.inbox_lead_assessments.writing_seq`), which the sweep
+   finishes first, in an account that is not open only after it opened; a rule of the workspace that refuses the
+   mark of the merged lead (put the record or the rule right); or a failing job (`jobs.failures`).
+4. A merge cannot be undone yet. Do not edit the rows by hand. A pair that must not merge is dismissed with
+   `inbox.leads.suggestions.dismiss` while it is `open`.
+
+## Inbox leads: an assessment that does not appear
+
+1. Is `inbox.ai.leads` on for the tenant, the tenant active and its account open (`inbox.leads.assess` drops the
+   events of an account that is not open), and is there a model on its route?
+2. Is the lead binding there and not stale (`docs/HOWTO.md`, "Bind the assessment map")?
+3. The daily AI limit of the plan (`limits.aiRequests`, "Inbox AI: the daily limit") and the month's AI tokens
+   (`ai.tokens_month`): past either the model is not asked and the turn is `limit`.
+4. Read the turn rows: `tenant.inbox_ai_turns` with `task` `inbox.leads` (`assessed`, `limit`, `failed`), and the
+   row of the lead in `tenant.inbox_lead_assessments`: `requested_at`, `last_run_at`, `assessed_seq`, `error_code`
+   and `writing_seq`. A set `writing_seq` not updated for 5 minutes is a run that died; the sweeper queues the job
+   again and its run finishes the stored write. Without the feature, a model on the route or a fitting lead binding
+   the sweeper drops the stored write instead (or confirms it when the record already has it); in an account that
+   is not open the write stays until it opens.
+5. No assessment is expected for a lead that is won, lost or merged, for a website visitor's words on the lead of
+   the person whose address they typed, for an email that proved no sender on the lead of a verified person, or for
+   a message marked `automated`. An assessment that changes nothing within an hour writes no new record version
+   (the time is exact on the row). `inbox.leads.assessNow` asks for one.
+
+## A version went back (track TAB3)
+
+A test tries a new version of something. The engine can put the winner into use and can bring the old one back by itself.
+These alerts tell staff what happened. **Nothing has to be answered to stay safe.** The test is named by its id, a
+tenant's test also by `tenantId` in the details. Look it up with `experiments.get` and `experiments.events`, and what was
+put into use with `experiments.applies.list` (each with `tenantId` for a tenant's test; looking is recorded in the
+tenant).
+
+The seven alerts of this brake are named in the paragraph beside `experiment_figures_missing`, which has its own text.
+
+- **A winner waits** (`experiment_waits`): the engine found a winner that only staff may put into use; the test goes on
+  as before. Look at the figures (`experiments.report`), then `experiments.decide` with the challenger or `keep`, the
+  `rev` you saw and a reason. Without an answer the test ends as declined after 30 days.
+- **A winner is in use and watched** (`experiment_applied`): it is watched for 14 days and some still get the old version.
+  For a test of the platform the alert stands only when the AI or a kind put it in. Do nothing, or take it back with `experiments.undo` and the id of the apply.
+- **A winner was taken back** (`experiment_returned`): a limit refused it, it turned worse, or staff undid it; the old
+  version is in use again. Read the events to see why. If it was a limit that is wrong, look at the list
+  (`experiments.limits.get`, `experiments.limits.history`). The alert goes after 7 days.
+- **A winner turned worse** (`experiment_worse`): staff put it into use, so it stays. Take it back with
+  `experiments.undo` if you want the old one.
+- **It could not be changed back or put into use** (`experiment_undo_blocked`): somebody changed the thing since, and
+  that change stays. An undo refused this way answers `changed_since`. Look at what is in use now and set by hand what
+  you want; the engine will not overwrite it. The alert goes after 7 days.
+- **A limit refused the old version** (`experiment_none_allowed`, critical) means one of two things. Either nothing could
+  be given out at all, or a watched winner stood in for the old version: people are served, but there is nothing to go
+  back to. In both cases correct the list (`experiments.limits.save`, with the `rev` from `experiments.limits.get` and a
+  reason), or change the thing itself so that it keeps the limit.
+- **The watch is silent** (`experiment_watch_silent`, critical): no watch confirmed a test of the platform in time, so
+  everybody has the old version. Check that the platform's tick runs (part `experiments`) and its error reports; a test
+  that cannot get on can be ended with `experiments.stop`. A tenant's silent watch has no alert.
+
+**Switch testing off.** `experiments.switch` with `scope` `all`, `kind:<key>` or `tenant:<id>`, `off: true` and a reason
+(permission `experiments.manage`). Everybody then gets the old version (`a`), also of a test whose winner is watched; a
+wanted return still happens; the days of a watch stand still. **Nothing can be started until it is on again**
+(`off: false`).

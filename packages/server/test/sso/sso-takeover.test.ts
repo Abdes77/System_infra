@@ -9,6 +9,7 @@
 // stand-ins. The person of a row is `known` wherever the row allows it: signed in by the same
 // connection just before, so the same answer without its fault would open a session.
 import { getTenantDb } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WRAPPED_NAME_ID } from '../../../../tools/idp-mock/saml.mjs';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
@@ -53,6 +54,14 @@ import {
   userOf,
   verifyDomain,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const APP = platformAppHost();
 const actor = { userId: null, staffId: null, requestId: 'sso-takeover-test' };

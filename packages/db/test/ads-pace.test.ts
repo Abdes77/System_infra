@@ -7,6 +7,7 @@
 // case that needs the real platform-wide account `*` runs on `amazon`, on which nothing else sends.
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  type AdsFundsAlarmCode,
   type AdsHold,
   type AdsPaceTake,
   type AdsPlatformKey,
@@ -369,6 +370,16 @@ describe('ads_pace_take', () => {
       };
       await c.query('begin');
       try {
+        // The function counts every old window, also those other files, or a run an hour ago, left
+        // behind: out of this transaction with them, and with those that grow old while it runs.
+        for (const table of ['ads_pace', 'ads_pace_tenants']) {
+          await c.query(
+            `delete from platform.${table} where ctid in (
+               select ctid from platform.${table}
+                where window_start < clock_timestamp() - interval '55 minutes'
+                  for update skip locked)`,
+          );
+        }
         await c.query(
           `insert into platform.ads_pace (platform, bucket, window_start)
            select 'meta', $1 || i, '2000-01-01T00:00:00Z'::timestamptz + i * interval '1 s'
@@ -839,6 +850,40 @@ describe('ads_alarm_note', () => {
       CHECK,
     );
     expect(await alarmsOf(t.tenantId)).toEqual([]);
+  });
+
+  it('counts the alarms of prepaid advertising money under stripe, and only those', async () => {
+    const t = await createTestTenant();
+    const codes: AdsFundsAlarmCode[] = [
+      'invoice_mismatch',
+      'paid_without_money',
+      'refund_failed',
+      'dispute',
+      'fee_missing',
+      'share_open',
+    ];
+    for (const code of codes) await pa().ads_alarm_note('stripe', t.tenantId, code);
+    expect((await alarmsOf(t.tenantId)).map((r) => r.code).sort()).toEqual([...codes].sort());
+    const crossed = (platform: string, code: string) =>
+      failure(pa().ads_alarm_note(platform as 'stripe', t.tenantId, code as 'dispute'));
+    expect(await crossed('stripe', 'wrong_account')).toBe(CHECK);
+    expect(await crossed('meta', 'dispute')).toBe(CHECK);
+    // The other tables know the six platforms alone.
+    expect(await failure(take({ platform: 'stripe' as 'meta', bucket: own('money') }))).toBe(CHECK);
+  });
+
+  it('counts what leads to no tenant under the nil id, for stripe alone', async () => {
+    const NOBODY = '00000000-0000-0000-0000-000000000000';
+    const count = async () =>
+      (await alarmsOf(NOBODY)).filter((r) => r.days === 0).reduce((n, r) => n + Number(r.count), 0);
+    const before = await count();
+    await pa().ads_alarm_note('stripe', null, 'invoice_mismatch');
+    expect(await count()).toBeGreaterThan(before);
+    await pa().ads_alarm_note('meta', null as unknown as string, 'wrong_account');
+    expect((await alarmsOf(NOBODY)).filter((r) => r.platform === 'meta')).toEqual([]);
+    const unknown = newTenantId();
+    await pa().ads_alarm_note('stripe', unknown, 'dispute');
+    expect(await alarmsOf(unknown)).toEqual([]);
   });
 
   it('writes nothing for an id that names no tenant, nor for a tenant deleted while it waits', async () => {

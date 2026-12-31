@@ -9,6 +9,7 @@
 import { newId } from '@erp/db/id';
 import type { Queue } from '@erp/db/queue';
 import {
+  closeConnections,
   createTestTenant,
   purgeTenant,
   type ScratchQueue,
@@ -17,19 +18,29 @@ import {
 } from '@erp/db/testing';
 import { readFakeInboxSince } from '@erp/server/adapters';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { EXPERIMENT_ALERT_STATEMENTS } from '../../src/experiments/alerts.ts';
 import {
   CREDITS_PENDING_RULE,
   FLEET_RULES,
   ISOLATION_DEFECT_RULE,
   JOBS_FAILING_RULE,
   rulesPart,
+  SIGNUP_PLAN_RULE,
+  signupPlanRule,
   TENANT_BAD_RULE,
   WORKER_DOWN_RULE,
 } from '../../src/fleet/alert-rules.ts';
-import { type AlertRule, defineAlertRule } from '../../src/fleet/alerts.ts';
+import { type AlertRule, defineAlertRule, evaluateRules } from '../../src/fleet/alerts.ts';
 import en from '../../src/fleet/locales/en.json' with { type: 'json' };
 import { runFleetTick } from '../../src/fleet/tick.ts';
 import { asMigrator, creditsLock, SLOW } from '../credits/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // `dispatchConfigured` answers what the test sets (null: the real answer).
 const dispatch = vi.hoisted(() => ({ on: null as boolean | null }));
@@ -156,9 +167,21 @@ function withMonths(): void {
 }
 
 const RULE_CODES = FLEET_RULES.map((r) => r.code);
+const EXPERIMENT_RULES = new Set(Object.keys(EXPERIMENT_ALERT_STATEMENTS));
+const EXPERIMENT_TITLES = Object.entries(en.alerts)
+  .filter(([code]) => EXPERIMENT_RULES.has(code.replace(/_no_test$/, '')))
+  .map(([, { title }]) => title);
 const COUNT_CODE = `t11d_${SUFFIX}_count`;
 
 beforeAll(async () => {
+  // `standard` as `pnpm seed:platform` makes it, so its own rule finds nothing here.
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.plans as p (key, name, public) values ('standard', 'Standard', true)
+       on conflict (key) do update set public = true, status = 'active'
+        where not p.public or p.status <> 'active'`,
+    ),
+  );
   for (const status of ['active', 'active', 'closed'] as const) {
     tenants.push((await createTestTenant({ status })).tenantId);
   }
@@ -245,6 +268,13 @@ describe('the rules', () => {
         300,
         { databaseId: 'databaseId', reason: ['tenants', 'bytes'], percent: 'count' },
       ],
+      [
+        'signup_plan_unavailable',
+        'critical',
+        'platform',
+        300,
+        { state: ['missing', 'retired', 'not_public'] },
+      ],
       ['finder_canary_missing', 'warning', 'platform', 3600, {}],
       ['billing_event_open', 'warning', 'platform', 3600, { open: 'count' }],
       [
@@ -258,11 +288,14 @@ describe('the rules', () => {
             'microsoft_calendar',
             'airtable_signin',
             'jobber',
+            'google_sheets',
+            'google_contacts',
             'google_ads',
             'meta_ads',
             'microsoft_ads',
             'tiktok_ads',
             'linkedin_ads',
+            'microsoft_contacts',
           ],
           code: [
             'oauth_invalid_client',
@@ -286,11 +319,14 @@ describe('the rules', () => {
             'microsoft_calendar',
             'airtable_signin',
             'jobber',
+            'google_sheets',
+            'google_contacts',
             'google_ads',
             'meta_ads',
             'microsoft_ads',
             'tiktok_ads',
             'linkedin_ads',
+            'microsoft_contacts',
           ],
           code: 'code',
         },
@@ -306,11 +342,14 @@ describe('the rules', () => {
             'microsoft_calendar',
             'airtable_signin',
             'jobber',
+            'google_sheets',
+            'google_contacts',
             'google_ads',
             'meta_ads',
             'microsoft_ads',
             'tiktok_ads',
             'linkedin_ads',
+            'microsoft_contacts',
           ],
         },
       ],
@@ -322,8 +361,64 @@ describe('the rules', () => {
         3600,
         { test: 'uuid', count: 'count', percent: 'number' },
       ],
+      ['experiment_waits', 'warning', 'platform', 300, { test: 'uuid', tenantId: 'uuid' }],
+      ['experiment_applied', 'warning', 'platform', 300, { test: 'uuid', tenantId: 'uuid' }],
+      [
+        'experiment_returned',
+        'warning',
+        'platform',
+        300,
+        { test: 'uuid', tenantId: 'uuid', at: 'time' },
+      ],
+      [
+        'experiment_worse',
+        'warning',
+        'platform',
+        300,
+        { test: 'uuid', tenantId: 'uuid', at: 'time' },
+      ],
+      [
+        'experiment_undo_blocked',
+        'warning',
+        'platform',
+        300,
+        { test: 'uuid', tenantId: 'uuid', at: 'time', apply: 'uuid' },
+      ],
+      [
+        'experiment_none_allowed',
+        'critical',
+        'platform',
+        60,
+        { test: 'uuid', tenantId: 'uuid', count: 'count', at: 'time' },
+      ],
+      [
+        'experiment_watch_silent',
+        'critical',
+        'platform',
+        60,
+        { test: 'uuid', tenantId: 'uuid', at: 'time' },
+      ],
       ['experiment_proposal_waits', 'info', 'platform', 300, { proposalId: 'uuid', day: 'day' }],
       ['experiment_ai_month', 'info', 'platform', 300, { month: 'month' }],
+      [
+        'ads_funds_alarm',
+        'critical',
+        'tenant',
+        300,
+        {
+          tenantId: 'uuid',
+          code: [
+            'invoice_mismatch',
+            'paid_without_money',
+            'refund_failed',
+            'dispute',
+            'fee_missing',
+            'share_open',
+          ],
+          count: 'count',
+        },
+      ],
+      ['ads_funds_stranger', 'critical', 'platform', 300, { count: 'count' }],
       [
         'ads_wrong_account',
         'critical',
@@ -464,6 +559,67 @@ describe('credits_pending', () => {
   });
 });
 
+describe('signup_plan_unavailable', () => {
+  // Plans of this file: the rule is that of `standard`, asked about another key.
+  const KEY = `t11d_${SUFFIX}_plan`;
+  const CODE = `t11d_${SUFFIX}_sale`;
+  const sql = (text: string, params: unknown[]) =>
+    withConn('migrator', 'platform', (c) => c.query(text, params));
+  const set = (status: string, isPublic: boolean) =>
+    sql(
+      `insert into platform.plans (key, name, status, public) values ($1, 'Sale', $2, $3)
+       on conflict (key) do update set status = excluded.status, public = excluded.public`,
+      [KEY, status, isPublic],
+    );
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    await sql('delete from platform.alerts where rule = $1', [CODE]);
+    await sql('delete from platform.plans where key = $1', [KEY]);
+  });
+
+  it('one open alert per state, however often it is looked at; it closes by itself', async () => {
+    const real = signupPlanRule(KEY);
+    // The same rule under a code of this file, so no alert of another run is touched.
+    const rule = defineAlertRule({
+      ...real,
+      code: CODE,
+      evaluate: async (ctx) =>
+        (await real.evaluate(ctx)).map((c) => ({ ...c, key: c.key.replace(real.code, CODE) })),
+    });
+    const look = async (seconds: number) => {
+      await evaluateRules({ rules: [rule], now: at(seconds), deps: { env: {} } });
+      const rows = await sql(
+        `select key, resolved_at is null as open from platform.alerts where rule = $1
+          order by first_seen_at, key`,
+        [CODE],
+      );
+      return rows.map(
+        (r) => `${String(r.key).slice(CODE.length + 1)} ${r.open ? 'open' : 'closed'}`,
+      );
+    };
+    expect(await look(0)).toEqual(['missing open']);
+    expect(await look(300)).toEqual(['missing open']);
+    await set('active', false);
+    expect(await look(600)).toEqual(['missing closed', 'not_public open']);
+    await set('retired', true);
+    const three = ['missing closed', 'not_public closed', 'retired open'];
+    expect(await look(900)).toEqual(three);
+    expect(await look(1200)).toEqual(three);
+    await set('active', true);
+    expect(await look(1500)).toEqual(['missing closed', 'not_public closed', 'retired closed']);
+  });
+
+  it('is quiet where self-signup is off, and the product asks about the standard plan', async () => {
+    await set('retired', false);
+    expect(await signupPlanRule(KEY).evaluate({ now: NOW })).toHaveLength(1);
+    vi.stubEnv('DEPLOY_MODE', 'test');
+    expect(await signupPlanRule(KEY).evaluate({ now: NOW })).toEqual([]);
+    vi.unstubAllEnvs();
+    expect(FLEET_RULES).toContain(SIGNUP_PLAN_RULE);
+    expect(await SIGNUP_PLAN_RULE.evaluate({ now: NOW })).toEqual([]);
+  });
+});
+
 describe('rulesPart', () => {
   withMonths();
 
@@ -484,19 +640,21 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 16 });
-    const rows = await withConn('admin', 'platform', (c) =>
-      c.query<{ key: string; severity: string }>(
-        `select key, severity from platform.alerts
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 26 });
+    const opened = await withConn('admin', 'platform', (c) =>
+      c.query<{ key: string; rule: string; severity: string }>(
+        `select key, rule, severity from platform.alerts
           where rule = any($1::text[]) and resolved_at is null and first_seen_at = $2::timestamptz
           order by key`,
         [RULE_CODES, NOW.toISOString()],
       ),
     );
-    // The test files of track TAB4 run beside this one: a proposal of theirs that waits, or a month's
-    // amount they lowered, is seen by its two rules, whose cases are in test/experiments/propose.
+    // The rules about tests read the whole platform, so also the rows that the files beside this one
+    // keep open. Their own file checks them. The same holds for the two rules of track TAB4 (a
+    // proposal that waits, a month's amount), whose cases are in test/experiments/propose.
     const ofTheAi = /^experiment_(proposal_waits|ai_month):/;
-    expect(rows.map((r) => r.key).filter((key) => !ofTheAi.test(key))).toEqual(
+    const rows = opened.filter((r) => !EXPERIMENT_RULES.has(r.rule) && !ofTheAi.test(r.key));
+    expect(rows.map((r) => r.key)).toEqual(
       [
         `credits_pending:${month(4)}`,
         'jobs_failing',
@@ -505,7 +663,9 @@ describe('rulesPart', () => {
       ].sort(),
     );
     // Critical and warning alerts are emailed (three), info is not.
-    expect(await readFakeInboxSince(MAIL, since)).toHaveLength(3);
+    const mails = await readFakeInboxSince(MAIL, since);
+    const ofTests = (subject: string) => EXPERIMENT_TITLES.some((title) => subject.includes(title));
+    expect(mails.filter(({ subject }) => !ofTests(subject))).toHaveLength(3);
 
     // The same interval again evaluates nothing.
     const again = await runFleetTick({

@@ -7,13 +7,20 @@
 // `NOT_FOUND` with nothing changed, no answer holding a person id, a job payload or a page's text,
 // and `knowledge.search` returning only the caller's workspace's facts. One world for every case:
 // three workspaces seeded once, rows the API never writes seeded with plain SQL.
-import { withConn } from '@erp/db/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TestSession } from '../../src/testing.ts';
 import { testApp } from '../../src/testing.ts';
 import { grantFeatures } from '../inbox/support.ts';
 import { unique } from '../request-path/support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Issue {
   path: string;

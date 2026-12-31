@@ -2,6 +2,10 @@
 import { defineRules } from './registry.ts';
 
 defineRules('signup', {
+  regions: {
+    class: 'never',
+    why: 'It is part of signing up for a new workspace, outside this one.',
+  },
   start: {
     class: 'never',
     why: 'It is part of signing up for a new workspace, outside this one.',

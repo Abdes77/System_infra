@@ -2,8 +2,9 @@
 // requests are those of the same file without them, what comes back has the document's own numbers,
 // and the person is told how much was left out and where.
 import { createHash } from 'node:crypto';
+import { closeConnections } from '@erp/db/testing';
 import type { DocNotice, ReadDocument } from '@erp/intake-docs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { readMany } from '../../../../intake-docs/test/read-many.ts';
 import { estimateReading } from '../../../src/intake/documents/estimate.ts';
 import type { ReadResult } from '../../../src/intake/documents/extract.ts';
@@ -51,6 +52,15 @@ import {
   turnOf,
   world,
 } from './extract-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   clear();

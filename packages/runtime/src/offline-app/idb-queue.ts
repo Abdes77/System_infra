@@ -64,8 +64,9 @@ function isWhole(value: unknown, min: number): value is number {
   return Number.isSafeInteger(value) && (value as number) >= min;
 }
 
-function isIssue(value: unknown): value is { path: string; code: string } {
-  return isObject(value) && isText(value.path) && isText(value.code);
+function isIssue(value: unknown): value is NonNullable<QueueProblem['issues']>[number] {
+  if (!isObject(value) || !isText(value.path) || !isText(value.code)) return false;
+  return value.ruleId === undefined || isText(value.ruleId);
 }
 
 /** What the engine and the overlay read of the server's current row. */

@@ -1,6 +1,7 @@
 // defineIntakeSource: every refusal names the source and leaves nothing registered; the registry;
 // SOURCE_LIMITS (V4, V7, V11); and typed values of the shapes V1, V6 and V8 add.
-import { describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { type ConnectorDef, defineConnector } from '../../../src/connectors/registry.ts';
 import {
   type CallOutcome,
@@ -15,6 +16,13 @@ import {
   type SourceField,
   type SourcePage,
 } from '../../../src/intake/sources/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const connector = (key: string, operations: string[]): ConnectorDef =>
   defineConnector({

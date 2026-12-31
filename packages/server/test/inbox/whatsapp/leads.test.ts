@@ -2,7 +2,8 @@
 // from the phone that is the key of an existing lead joins that lead through the unchanged
 // `resolveLead`, and the lead's `channels` then holds both kinds. The lead is made through the
 // test channel with that phone; the WhatsApp message is a recorded fixture, parsed by the adapter.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ingestStaged } from '../../../src/inbox/ingest.ts';
 import { stageInbound } from '../../../src/inbox/stage.ts';
 import { parseWhatsAppWebhook } from '../../../src/inbox/whatsapp/webhook.ts';
@@ -21,6 +22,13 @@ import {
   uniqueGraphId,
 } from '../support.ts';
 import { FIXTURE_CUSTOMER_WA_ID, inboundMessage } from './fixtures.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let t: InboxTenant;
 

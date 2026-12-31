@@ -10,15 +10,21 @@
 // Two caches, keyed by the platform URL and the role (and the database id): the list of
 // `databases_list` for 60 seconds, an opened credential for 5 minutes. An opened credential is also
 // keyed by the key ring that opened it (TS6AS09): a lookup under another DATABASE_SECRET_KEYS, or
-// none, opens the sealed value itself and so fails when its key is not in that ring. No URL and no password
-// leaves this file but the return value of `databaseUrl`: errors are scrubbed, the one log line
-// names ids and the role only.
+// none, opens the sealed value itself and so fails when its key is not in that ring.
+//
+// What a database never changes, its kind and its region, is remembered without an expiry once a
+// list named it: the region guard of tenant-db.ts asks `databaseRegion` (TS7BS12).
+//
+// No URL and no password leaves this file but the return value of `databaseUrl`: errors are
+// scrubbed, the one log line names ids and the role only.
 import { createHash } from 'node:crypto';
 import type { DatabaseEntry, DatabaseKind, DatabaseState, DbRole } from './contract.ts';
-import { SealError, UnknownDatabaseError } from './contract.ts';
+import { PlatformTimeout, SealError, UnknownDatabaseError } from './contract.ts';
 import { currentDbRole } from './db-role.ts';
 import { commandEnv, DbEnvError, type Env, loadDbEnv, platformUrlOf, tenantUrlOf } from './env.ts';
+import { NoAnswerError } from './no-answer.ts';
 import { platformApi } from './platform-api.ts';
+import { CONTROL_PLANE_REGION, isRegionalDeployment } from './regions.ts';
 import { credentialAad, loadSecretKeys, openSecret } from './seal.ts';
 import { scrubUrlError } from './url-scrub.ts';
 
@@ -28,8 +34,12 @@ export const REGISTRY_LIST_TTL_MS = 60_000;
 export const CREDENTIAL_TTL_MS = 5 * 60_000;
 /** How long a missing or unopenable `dispatch` credential is remembered, in milliseconds. */
 export const UNUSABLE_TTL_MS = 60_000;
-/** How long a query for the list still without an answer is waited for by a call with `maxAgeMs`. */
-const LIST_SHARE_MS = 30_000;
+/**
+ * How long a question to the registry still without an answer is shared by later calls. One that is
+ * never answered must not stand for the answer as long as an answer itself would. It ends a little
+ * later (`REGISTRY_LIMIT_MS`) and gives its connection back.
+ */
+export const PENDING_SHARE_MS = 30_000;
 
 export interface ListDatabasesOptions {
   /** The role whose platform connection reads the list; default the process role. */
@@ -49,6 +59,13 @@ export interface TenantDatabaseIdsOptions extends Omit<ListDatabasesOptions, 'ma
   states?: readonly DatabaseState[];
   /** Only databases of this region; default every region. */
   region?: string;
+  /**
+   * Told the id of a database whose sealed credential does not open (`SealError`), which is then
+   * left out; without it the call rejects. For `localDatabaseIds` alone. Without any key in
+   * DATABASE_SECRET_KEYS it is not asked and the call rejects: nothing can open then, which is the
+   * environment's fault and not one database's.
+   */
+  onUnopened?: (databaseId: string) => void;
 }
 
 interface Entry<T> {
@@ -65,6 +82,11 @@ const credentials = new Map<string, Entry<string | null>>();
  * 60 seconds (a database never changes its kind), so a pool opened later still gets its size.
  */
 const kinds = new Map<string, DatabaseKind>();
+/**
+ * The region of each database the lists named, by platform URL and id; kept without an expiry (the
+ * trigger `databases_region_fixed`), so a list that cannot be read later stops no known database.
+ */
+const regions = new Map<string, string>();
 /** The `dispatch` credentials that could not be used, and until when that is remembered. */
 const unusable = new Map<string, { code: string; until: number }>();
 let clock: () => number = () => Date.now();
@@ -79,10 +101,14 @@ export function resetRegistryCaches(): void {
   lists.clear();
   credentials.clear();
   kinds.clear();
+  regions.clear();
   unusable.clear();
 }
 
-/** The value of `key` while it is fresh, else `load()`; a failure or an unkept value is not kept. */
+/**
+ * The value of `key` while it is fresh, also one still on its way for up to `PENDING_SHARE_MS`, else
+ * `load()`; a failure or an unkept value is not kept.
+ */
 function cached<T>(
   map: Map<string, Entry<T>>,
   key: string,
@@ -92,7 +118,8 @@ function cached<T>(
 ): Promise<T> {
   const now = clock();
   const hit = map.get(key);
-  if (hit && hit.expiresAt > now) return hit.value;
+  const pendingUntil = (entry: Entry<T>) => entry.expiresAt - ttlMs + PENDING_SHARE_MS;
+  if (hit && (hit.settled ? hit.expiresAt : pendingUntil(hit)) > now) return hit.value;
   const value = load();
   const entry: Entry<T> = { expiresAt: now + ttlMs, value };
   map.set(key, entry);
@@ -119,34 +146,40 @@ const platformOf = (role: DbRole, env?: Env): string =>
  */
 const readerOf = (role: DbRole): DbRole => (role === 'dispatch' ? currentDbRole() : role);
 
-/** `run()` with any database URL and the password of `url` taken out of its error. */
+/**
+ * `run()` with any database URL and the password of `url` taken out of its error. A question without
+ * an answer is a NoAnswerError, by which the role check knows that it saw nothing (role-safety.ts).
+ */
 async function scrubbing<T>(url: string, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
+    if (error instanceof PlatformTimeout) throw new NoAnswerError(error.limitMs);
     throw scrubUrlError(error, url);
   }
 }
+
+const listKey = (platformUrl: string, role: DbRole): string => `${platformUrl}\0${role}`;
 
 /**
  * The tenant databases of the registry that are not retired, by id, as `role` reads them
  * (`platform_api.databases_list`); cached 60 seconds per platform URL and role. `dispatch` has no
  * platform connection: its list is empty. With `maxAgeMs` a cached list asked for longer ago is
  * not used; calls at the same time still share one query, unless that one has not answered for
- * `LIST_SHARE_MS`. When the new query fails, the list it would have replaced stays for the callers
+ * `PENDING_SHARE_MS`. When the new query fails, the list it would have replaced stays for the callers
  * that take one of that age.
  */
 export async function listDatabases(opts: ListDatabasesOptions = {}): Promise<DatabaseEntry[]> {
   const role = opts.role ?? currentDbRole();
   if (role === 'dispatch') return [];
   const platformUrl = platformOf(role, opts.env);
-  const key = `${platformUrl}\0${role}`;
+  const key = listKey(platformUrl, role);
   let older: Entry<DatabaseEntry[]> | undefined;
   const hit = opts.maxAgeMs === undefined ? undefined : lists.get(key);
   if (hit) {
     // Its age counts from the time it was asked for, so what the list says is never older.
     const age = clock() - (hit.expiresAt - REGISTRY_LIST_TTL_MS);
-    if (age > (hit.settled ? (opts.maxAgeMs as number) : LIST_SHARE_MS)) {
+    if (age > (hit.settled ? (opts.maxAgeMs as number) : PENDING_SHARE_MS)) {
       older = hit;
       lists.delete(key);
     }
@@ -155,7 +188,10 @@ export async function listDatabases(opts: ListDatabasesOptions = {}): Promise<Da
     const entries = await cached(lists, key, REGISTRY_LIST_TTL_MS, () =>
       scrubbing(platformUrl, async () => {
         const list = await platformApi(role, opts.env).databases_list();
-        for (const entry of list) kinds.set(credentialKey(platformUrl, entry.id, role), entry.kind);
+        for (const entry of list) {
+          kinds.set(credentialKey(platformUrl, entry.id, role), entry.kind);
+          regions.set(regionKey(platformUrl, entry.id), entry.region);
+        }
         return list;
       }),
     );
@@ -177,6 +213,107 @@ export function knownDatabaseKind(
 ): DatabaseKind | undefined {
   if (role === 'dispatch') return undefined;
   return kinds.get(credentialKey(platformOf(role, env), databaseId, role));
+}
+
+/** Ids are compared in lower case, as `tenantUrlOf` does. */
+const regionKey = (platformUrl: string, databaseId: string): string =>
+  `${platformUrl}\0${databaseId.toLowerCase()}`;
+
+/**
+ * The region of `databaseId` as far as a list this process read named it, without a platform call;
+ * else undefined.
+ */
+export function knownDatabaseRegion(
+  databaseId: string,
+  role: DbRole,
+  env?: Env,
+): string | undefined {
+  if (role === 'dispatch') return undefined;
+  return regions.get(regionKey(platformOf(role, env), databaseId));
+}
+
+/** SQLSTATE undefined_function: a worker released before the platform migration ran. */
+const UNDEFINED_FUNCTION = '42883';
+
+/**
+ * The region of `databaseId` from the list; undefined when a list read for this call does not name
+ * it. A list from before the call that does not name it, kept or still being read, may be older
+ * than the row: it is read once more.
+ */
+async function listedRegion(
+  databaseId: string,
+  role: DbRole,
+  env?: Env,
+): Promise<string | undefined> {
+  const key = listKey(platformOf(role, env), role);
+  const kept = lists.get(key);
+  const fromBefore = kept !== undefined && kept.expiresAt > clock();
+  await listDatabases({ role, env });
+  const region = knownDatabaseRegion(databaseId, role, env);
+  if (region !== undefined || !fromBefore) return region;
+  if (lists.get(key) === kept) lists.delete(key);
+  await listDatabases({ role, env });
+  return knownDatabaseRegion(databaseId, role, env);
+}
+
+/** Whether `error` says that a platform function does not exist yet (the upgrade of a deployment). */
+export function isUndefinedFunction(error: unknown): boolean {
+  return (error as { code?: unknown } | null | undefined)?.code === UNDEFINED_FUNCTION;
+}
+
+/**
+ * The region of the row of `databaseId`, which no list names: that of a retired database, then
+ * remembered as any other; undefined without a row, or while the platform function does not exist
+ * yet.
+ */
+async function unlistedRegion(
+  databaseId: string,
+  role: DbRole,
+  env?: Env,
+): Promise<string | undefined> {
+  const platformUrl = platformOf(role, env);
+  try {
+    const region = await scrubbing(platformUrl, () =>
+      platformApi(role, env).database_region(databaseId),
+    );
+    if (region === null) return undefined;
+    regions.set(regionKey(platformUrl, databaseId), region);
+    return region;
+  } catch (error) {
+    if (isUndefinedFunction(error)) return undefined;
+    throw error;
+  }
+}
+
+/**
+ * The region of `databaseId` for the region guard (TS7BS12): remembered, else read from the list.
+ * A list that cannot be read rejects with its own scrubbed error; nothing is remembered then. An
+ * id no list names is `UnknownDatabaseError`, except one the environment names in the control
+ * plane's deployment: a retired database has the region of its row, and one without any row counts
+ * as `eu` for this call, also while the platform functions do not exist yet (the upgrade of a
+ * running deployment; such a database serves no tenant). `main` is the control plane's own database
+ * (migration 3000), so there it is `eu` for this call also while the list cannot be read: a worker
+ * that starts while the platform refuses the list opens it and runs its jobs (TS6CS08).
+ */
+export async function databaseRegion(databaseId: string, role: DbRole, env?: Env): Promise<string> {
+  const known = knownDatabaseRegion(databaseId, role, env);
+  if (known !== undefined) return known;
+  const named = environmentUrl(databaseId, role, env) !== undefined;
+  let listed: string | undefined;
+  try {
+    listed = await listedRegion(databaseId, role, env);
+  } catch (error) {
+    if (!named) throw error;
+    if (databaseId.toLowerCase() === 'main' && !isRegionalDeployment(env)) {
+      return CONTROL_PLANE_REGION;
+    }
+    if (!isUndefinedFunction(error)) throw error;
+  }
+  if (listed !== undefined) return listed;
+  if (named && !isRegionalDeployment(env)) {
+    return (await unlistedRegion(databaseId, role, env)) ?? CONTROL_PLANE_REGION;
+  }
+  throw new UnknownDatabaseError(databaseId);
 }
 
 const credentialKey = (platformUrl: string, databaseId: string, role: DbRole): string =>
@@ -289,7 +426,8 @@ export async function databaseUrl(databaseId: string, role: DbRole, env?: Env): 
  * registry database of `kinds` (default shared, dedicated), `states` (default active, draining)
  * and `region` (default any) that has a credential of the role, whose credential is then cached
  * (so later lookups of these ids need no platform call). The registry ids without one are left
- * out with one log line `db.registry_skipped` that names the ids and the role only.
+ * out with one log line `db.registry_skipped` that names the ids and the role only. A credential
+ * that does not open rejects the call, but for a caller with `onUnopened`.
  */
 export async function tenantDatabaseIds(opts: TenantDatabaseIdsOptions = {}): Promise<string[]> {
   const role = opts.role ?? currentDbRole();
@@ -312,8 +450,15 @@ export async function tenantDatabaseIds(opts: TenantDatabaseIdsOptions = {}): Pr
   // "TS6A merge of main").
   const skipped: string[] = [];
   for (const id of wanted) {
-    if ((await credentialOf(id, role, opts.env)) === null) skipped.push(id);
-    else ids.add(id);
+    try {
+      if ((await credentialOf(id, role, opts.env)) === null) skipped.push(id);
+      else ids.add(id);
+    } catch (error) {
+      const { onUnopened } = opts;
+      if (!onUnopened || !(error instanceof SealError)) throw error;
+      if (loadSecretKeys(opts.env ?? process.env).length === 0) throw error;
+      onUnopened(id);
+    }
   }
   if (skipped.length > 0) {
     console.warn(`db.registry_skipped ${JSON.stringify({ ids: skipped, role })}`);

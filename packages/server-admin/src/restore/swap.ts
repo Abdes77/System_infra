@@ -16,15 +16,19 @@
 //    writers of the tenant serialize on), so such a writer either committed before any row is
 //    replaced, and is rewound with the rest, or waits until the swap has committed. Then it
 //    calls the owner function `tenant_fn.restore_swap` (`RESTORE_SWAP_SQL`): the tenant's rows of
-//    every `restore` and `guard` table that exists live are replaced by the staged rows, the
-//    staged `counter` rows are merged to the greater value of each named column, the stage is
-//    deleted. The record layout (design part-02 2.15) is checked around it, under the shared
-//    tenant lock every write holds, so the copy engine cannot begin or flip meanwhile: refused
-//    `records_copying` when the tenant's records are being moved, and `changed_since:
-//    storage_state` when the layout after the rows were replaced is not the one before (the
-//    check phase's guard could not see a change made after it). For the same reason every `guard`
-//    table must still hold the snapshot's rows, and the same rows after the swap as before it, else
-//    the run is refused `changed_since:<table>`: an invoice posted after the check is never lost;
+//    every `restore` table that exists live, and of every `guard` table the function's rule does
+//    not leave alone, are replaced by the staged rows, the staged `counter` rows are merged to the
+//    greater value of each named column, the stage is deleted. The function takes only the tables
+//    its rule lets through (`tenant_fn.rule_of_restore`, migration 3811) and never writes the
+//    `guard` table `storage_state` or a document table (3815): it compares the staged rows with the
+//    live ones and raises `changed_since:<table>` before it deletes anything when they differ (the
+//    check phase's guard could not see a change made after it). The record layout (design part-02 2.15) is also
+//    checked around it, under the shared tenant lock every write holds, so the copy engine cannot
+//    begin or flip meanwhile: refused `records_copying` when the tenant's records are being moved,
+//    and `changed_since:storage_state` when the layout after the rows were replaced is not the one
+//    before. For the same reason every `guard` table must still hold the snapshot's rows, and the
+//    same rows after the swap as before it, else the run is refused `changed_since:<table>`: an
+//    invoice posted after the check is never lost;
 //    Records that stay deleted (deleted.ts) are deleted again before anything counts them;
 // 4. the built-in replay step `records.versions.raise` (versions.ts): every replaced row that carries
 //    a version a client can hold gets one above all the tenant ever had, so a save based on what
@@ -47,6 +51,7 @@
 //    Then, for an undo, the events the undone restore had set aside wait again (outcomes.ts), and
 //    the built-in steps `notifications.sent.keep` and `inbox.takeover.keep` (outcomes.ts): what was
 //    sent stays sent, and a conversation a person took over stays with the person;
+//    Then the built-in step `portal.links.revoke` (links.ts): every public link of the portal ends;
 // 6. runs every registered replay hook (none is needed for the built-in steps);
 // 7. answers the audit detail: per-table counts, the set-aside totals, `undoAt` (the second
 //    before the swap had the lock), the version each table got, with the event `tenant.restore.applied`.
@@ -62,7 +67,9 @@
 //   4. the tenant's records lock, exclusively (`LOCK_WRITERS`), 500 ms at a time;
 //   5. the rows of the tables marked `lockBeforeSwap`;
 //   6. the rows of the `guard` tables an app role may change, by id (`lockedGuardPrints`);
-//   7. the replaced rows, then the lock of the stored totals with the events set aside.
+//   7. the replaced rows, then the lock of the stored totals with the events set aside;
+//   8. the rows of `portal_links` that end (links.ts): every app role that writes the table holds
+//      the tenant's records lock shared, so none can hold one of them now.
 // A write of the migrator takes no records lock, so it can meet the swap in a deadlock (KR3-20).
 import { setTimeout as pause } from 'node:timers/promises';
 import {
@@ -104,6 +111,7 @@ import {
 } from './deleted.ts';
 import type { PhaseContext, RestorePhase, RestoreRun, RestoreRunState } from './engine.ts';
 import { failureCode, RestoreRefusal } from './errors.ts';
+import { endLinks } from './links.ts';
 import {
   keepSent,
   keepTakeovers,
@@ -584,10 +592,12 @@ function swapChange(
 ): Change<SwapOutcome> {
   const run = ctx.run;
   const { known } = prepared;
+  const actor = { userId: null, staffId: run.requestedBy, requestId: run.id };
+  const object = { kind: RUN_OBJECT, id: run.id };
   return {
-    actor: { userId: null, staffId: run.requestedBy, requestId: run.id },
+    actor,
     action: APPLIED_ACTION,
-    object: { kind: RUN_OBJECT, id: run.id },
+    object,
     authorize: async () => {},
     validate: async () => {},
     apply: async (tx: TenantWriteTx): Promise<SwapOutcome> => {
@@ -628,7 +638,7 @@ function swapChange(
       const live = await liveConfig(q, tx.tenantId);
       // 3. The rows, never while the tenant's records are being moved to the split table.
       if (tx.storage.records === 'copying') throw new RestoreRefusal(RECORDS_COPYING);
-      // A `guard` table is replaced below: a row written since the check phase would be lost.
+      // The restored records belong to the `guard` rows of the point: one written since refuses.
       const [guarded] = await guardsChanged(within(tx), prepared.guards);
       if (guarded !== undefined) throw new RestoreRefusal(`changed_since:${guarded}`);
       await checkReviewed(ctx, tx, prepared);
@@ -675,8 +685,9 @@ function swapChange(
         JSON.stringify(merge),
       ]);
       const counts = asObject(swapped?.result);
-      // The layout the replaced rows give the tenant is the one it had: the tenant's state row,
-      // else the default of its database, as every transaction reads it (tenancy §4.1).
+      // The layout after the swap is the one the tenant had: its state row, else the default of its
+      // database, as every transaction reads it (tenancy §4.1). The function left the row alone, so
+      // this holds unless the database is one from before migration 3811.
       const [layout] = await q(
         `select coalesce(
            (select s.value from tenant.storage_state s
@@ -690,7 +701,11 @@ function swapChange(
       const rewound = await guardTableRewound(
         q,
         guardedBefore,
-        (t) => Number(asObject(counts[t]).deleted),
+        (t) => {
+          const { deleted, inserted } = asObject(counts[t]);
+          // A table the function's rule compares or leaves alone is not written: zero for both.
+          return deleted === 0 && inserted === 0 ? null : Number(deleted);
+        },
         tx.tenantId,
       );
       if (rewound !== null) throw new RestoreRefusal(`changed_since:${rewound}`);
@@ -714,6 +729,8 @@ function swapChange(
       // 5. notifications.sent.keep and inbox.takeover.keep.
       await keepSent(q, tx.tenantId, prepared.sends, outcomes);
       await keepTakeovers(q, tx.tenantId, outcomes);
+      // 5. portal.links.revoke.
+      const links = await endLinks(tx, actor, object);
       // 6. The replay hooks, after the rows are loaded.
       for (const [n, hook] of hooks.entries()) await hook.run(tx, hookContext(), before[n]);
       // 7. The detail: counts and times only.
@@ -728,6 +745,7 @@ function swapChange(
         versions,
         imports: { stopped: imports },
         totals: { marked: totals },
+        links: { revoked: links },
       };
       if (config !== null) detail.config = config;
       if (keptDeleted.total > 0) {
@@ -801,6 +819,7 @@ function reportSwap(ctx: PhaseContext, detail: JsonObject, ids: string[]): void 
     keptDeleted: Number(detail.keptDeleted) || 0,
     keptAlong: Number(detail.keptAlong) || 0,
     keptComments: Number(detail.keptComments) || 0,
+    links: { revoked: Number(asObject(detail.links).revoked) || 0 },
     outbox: {
       setAside: Number(outbox.setAside) || 0,
       byTopic: asObject(outbox.byTopic),

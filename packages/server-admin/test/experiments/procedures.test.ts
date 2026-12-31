@@ -1,9 +1,15 @@
 // `experiments.*` of the staff API (TAB1S09), as the staff process serves them: the role `admin` for
 // every connection that names none. Test files share one database, so a list is asked for a kind of
 // this file, and the switch for `all` never leaves a transaction that is rolled back.
-import { AUDIT_LOG_SOURCE, getTenantDb, platformApi, type SqlRunner, setDbRole } from '@erp/db';
+import { platformApi, type SqlRunner, setDbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, grantTenantFeature, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  grantTenantFeature,
+  restoreProcessEnv,
+  withConn,
+} from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   copyTest,
@@ -15,12 +21,28 @@ import {
   deletePlatformTests,
   storedPlatformTest,
 } from '../../../server/test/experiments/platform-tests.ts';
-import { standIns, useStandInKinds } from '../../../server/test/experiments/stand-in-kinds.ts';
+import {
+  standIns,
+  standInUses,
+  useStandInKinds,
+} from '../../../server/test/experiments/stand-in-kinds.ts';
 import type { StaffAuditEntry } from '../../src/audit.ts';
 import { deleteTenant } from '../../src/procedures/delete.ts';
 import { adminTestApp } from '../../src/testing.ts';
 import { deleteTests } from './platform-home.ts';
+import { answerOf, refusalOf, staffRowsOf, tenantRowsOf } from './staff-tools.ts';
 import { testInput } from './stories/input.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** `authDb` runs its transactions in this one, which the case rolls back; null: as it is. */
 const shared = vi.hoisted(() => ({ tx: null as SqlRunner | null }));
@@ -72,42 +94,13 @@ const sessionOf = (roleKey: string, id = staffId) => ({
 const owner = adminTestApp({ session: sessionOf('owner'), reportError: () => {} });
 type App = typeof owner;
 
-async function ok<T = Json>(procedure: string, input: unknown, app: App = owner): Promise<T> {
-  const { status, data } = await app.call(`experiments.${procedure}`, input);
-  expect(status, `${procedure}: ${JSON.stringify(data)}`).toBe(200);
-  return data as T;
-}
-/** What a refusal says: its code, then its reason or its issues as `path code`. */
-async function refused(procedure: string, input: unknown, app: App = owner): Promise<string[]> {
-  const { status, data } = await app.call(`experiments.${procedure}`, input);
-  expect(status, `${procedure} was not refused`).toBeGreaterThanOrEqual(400);
-  const { code, data: more } = data as {
-    code: string;
-    data?: { reason?: string; issues?: { path: string; code: string }[] };
-  };
-  return [
-    code,
-    ...(more?.reason ? [more.reason] : []),
-    ...(more?.issues ?? []).map((i) => `${i.path} ${i.code}`),
-  ];
-}
+const ok = <T = Json>(procedure: string, input: unknown, app: App = owner) =>
+  answerOf<T>(app, procedure, input);
+const refused = (procedure: string, input: unknown, app: App = owner) =>
+  refusalOf(app, procedure, input);
 
 const sql = <R extends Json = Json>(text: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (c) => c.query<R>(text, params));
-const staffAudit = (id: string) =>
-  sql<{ action: string; target: string; detail: Json }>(
-    `select action, target, detail from platform.staff_audit
-      where staff_id = $1::uuid and action <> 'experiments.staff_read' order by id`,
-    [id],
-  );
-const tenantAudit = (tenantId: string, testId: string) =>
-  getTenantDb(tenantId, 'admin').read((tx) =>
-    tx.query<Json>(
-      `select action, actor_user_id, actor_staff_id::text as staff_id from ${AUDIT_LOG_SOURCE} a
-        where tenant_id = $1::uuid and object_id = $2 order by id`,
-      [tenantId, testId],
-    ),
-  );
 
 let undoKinds: () => void;
 let mine: Awaited<ReturnType<typeof createTestTenant>>;
@@ -120,16 +113,18 @@ const scopes: string[] = [];
 /** What names the home of a test in every input. */
 const homeOf = (home: 'platform' | 'tenant') =>
   home === 'platform' ? {} : { tenantId: mine.tenantId };
-/** An input of `experiments.create` whose versions hold the mark; without goals. */
+/** An input of `experiments.create` whose versions hold the mark, the first one in use; without goals. */
 function inputOf(kind: string, over: Json = {}): Json {
   const { goals: _, ...input } = testInput(kind);
   const versions = input.versions.map((v) => ({ ...v, content: { headline: `${MARK} ${v.ref}` } }));
-  return { ...input, versions, ...over };
+  const whole = { ...input, versions, ...over };
+  standInUses(whole.subject, versions[0] as (typeof versions)[number]);
+  return whole;
 }
 async function create(home: 'platform' | 'tenant', over: Json = {}, app: App = owner) {
   const { testId } = await ok<{ testId: string }>(
     'create',
-    { ...inputOf(KINDS[home]), ...homeOf(home), ...over },
+    { ...inputOf(KINDS[home], over), ...homeOf(home) },
     app,
   );
   made.push(testId);
@@ -220,7 +215,7 @@ describe.each(['platform', 'tenant'] as const)('a test of the home %s', (home) =
     });
 
     const target = home === 'platform' ? `experiment:${testId}` : `tenant:${mine.tenantId}`;
-    const rows = await staffAudit(me);
+    const rows = await staffRowsOf(me);
     expect(rows.map((r) => [r.action, r.target])).toEqual(
       ['create', 'start', 'setShares', 'setShares', 'stop'].map((name) => [
         `experiments.${name}`,
@@ -236,7 +231,7 @@ describe.each(['platform', 'tenant'] as const)('a test of the home %s', (home) =
     expect(rows.at(-1)?.detail.reason).toBe(reason);
 
     if (home === 'tenant') {
-      expect(await tenantAudit(mine.tenantId, testId)).toEqual(
+      expect(await tenantRowsOf(mine.tenantId, testId)).toEqual(
         ['create', 'start', 'shares', 'stop'].map((name) => ({
           action: `experiments.${name}`,
           actor_user_id: null,
@@ -706,7 +701,7 @@ describe('switch', () => {
     expect(
       await sql('select off, reason from platform.experiment_switches where scope = $1', [scope]),
     ).toEqual([{ off: false, reason: REASON }]);
-    const rows = await staffAudit(me);
+    const rows = await staffRowsOf(me);
     expect(rows.map((r) => [r.action, r.target, r.detail.reason])).toEqual([
       ['experiments.switch', `experiment_switch:${scope}`, REASON],
       ['experiments.switch', `experiment_switch:${scope}`, REASON],
@@ -792,7 +787,7 @@ describe('switch', () => {
     expect(await refused('switch', { scope, off: true, reason: REASON }, app)).toEqual([
       'NOT_FOUND',
     ]);
-    expect(await staffAudit(me)).toEqual([]);
+    expect(await staffRowsOf(me)).toEqual([]);
   });
 
   it('leaves no switch of a tenant that is being deleted: it waits, and finds none', async () => {

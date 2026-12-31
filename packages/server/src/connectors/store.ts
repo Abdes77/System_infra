@@ -6,21 +6,27 @@
 //
 // The names of `OAUTH_SECRET_NAMES` belong to the platform's OAuth code: an administrator never
 // gives one (`unknown_secret`), `connections.list` never shows one, an update that keeps the
-// connection where it is keeps them, and an update that moves it (host, `auth`, `authHeader`)
-// drops them with the connection's `tenant.integration_oauth` row. One lock order everywhere:
+// connection where it is keeps them, and an update that moves it (host, `auth`, `authHeader`) or
+// gives or clears a value of its own client (`ConnectionOAuth`) drops them with the connection's
+// `tenant.integration_oauth` row. One lock order everywhere:
 // the `integration_connections` row first, then the `integration_oauth` row.
 import type { JsonObject } from '@erp/config';
 import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { egress } from '../adapters/egress.ts';
 import { isOwnHost } from '../domain.ts';
 import {
+  accountHosts,
+  CONNECTOR_PORTS,
   type ConnectorDef,
   ConnectorInputError,
+  clientSecretNames,
   getConnector,
   hostOf,
+  hostsForm,
   OAUTH_SECRET_NAMES,
   policyFor,
   settingIssues,
+  splitSecrets,
 } from './registry.ts';
 import { openSecrets, type SecretBox, SecretsUnavailableError, sealSecrets } from './secret-box.ts';
 
@@ -328,10 +334,13 @@ function secretIssues(
   return issues;
 }
 
-/** The connector's own refusal of the secret values it would hand to the gate. */
+/**
+ * The connector's own refusal of the secret values it would hand to the gate. It sees what it sees
+ * at a call: no refresh token and no client of the connection.
+ */
 function derivedIssues(def: ConnectorDef, values: Record<string, string>): ConnectionIssue[] {
   try {
-    def.deriveSecrets?.(values);
+    def.deriveSecrets?.(splitSecrets(def, values).seen);
     return [];
   } catch (error) {
     if (error instanceof ConnectorInputError) return [{ path: error.path, code: 'secret_invalid' }];
@@ -341,11 +350,26 @@ function derivedIssues(def: ConnectorDef, values: Record<string, string>): Conne
 
 /**
  * The host problems of a connection's settings: the gate's URL check of `baseUrl` under the
- * connection's policy, and a host that is the platform's own (a workspace or custom domain).
+ * connection's policy, and a host that is the platform's own (a workspace or custom domain). For
+ * account hosts both checks run on the `api` and the `oauth` host, each under a policy of that one
+ * host, and the issue stands at the setting that names the account.
  */
 async function hostIssues(def: ConnectorDef, settings: JsonObject): Promise<ConnectionIssue[]> {
+  const hosts = hostsForm(def);
+  if (hosts.form === 'account') {
+    const { api, oauth } = accountHosts(def, settings);
+    for (const host of new Set([api, oauth])) {
+      const policy = { hosts: [host], ports: [...CONNECTOR_PORTS] };
+      const checked = egress().check(`https://${host}/`, policy);
+      const message = !checked.ok ? checked.code : (await isOwnHost(host)) ? 'self_host' : null;
+      if (message !== null) {
+        return [{ path: `settings.${hosts.account.setting}`, code: 'host', message }];
+      }
+    }
+    return [];
+  }
   const path = 'settings.baseUrl';
-  if ('fromSetting' in def.hosts) {
+  if (hosts.form === 'fromSetting') {
     const checked = egress().check(String(settings.baseUrl), policyFor(def, settings));
     if (!checked.ok) return [{ path, code: 'host', message: checked.code }];
   }
@@ -485,8 +509,10 @@ function changedSettings(before: JsonObject, after: JsonObject): string[] {
  * every secret an administrator set must be given again or cleared in the same call
  * (`secrets_required`): a kept secret never follows a connection to another host or another way
  * of sending it. The OAuth tokens (`OAUTH_SECRET_NAMES`), which no administrator can give, are
- * dropped by such a move together with the connection's `integration_oauth` row; any other update
- * keeps them. A kept secret is kept only when the box opens for the row as it stands
+ * dropped by such a move together with the connection's `integration_oauth` row, and so they are when
+ * `clientId` or `clientSecret` of a connection with its own client is given (the same value too) or
+ * cleared: no token of the old client stands beside the new one, a running refresh loses its lease
+ * and the wait after a refusal ends. Any other update keeps them. A kept secret is kept only when the box opens for the row as it stands
  * (`secrets_unavailable`).
  *
  * The box is opened and sealed again inside the transaction, from the box as it is under the row
@@ -528,6 +554,10 @@ export async function updateConnection(
     }
   }
 
+  const newClient = clientSecretNames(def).some((name) => Object.hasOwn(secrets, name));
+  /** The tokens and the OAuth row go. */
+  const signedOut = moved || newClient;
+
   const given = Object.entries(secrets);
   const set = given.filter(([, v]) => v !== null).map(([n]) => n);
   // The box is sealed for the row as it stands (`boxOwner`): a change of the settings that keeps
@@ -557,7 +587,7 @@ export async function updateConnection(
       const cleared = given
         .filter(([n, v]) => v === null && locked.secretNames.includes(n))
         .map(([n]) => n);
-      const dropped = moved ? locked.secretNames.filter(isReservedSecret) : [];
+      const dropped = signedOut ? locked.secretNames.filter(isReservedSecret) : [];
       let box = locked.secretBox;
       let names = locked.secretNames;
       const ownerBefore = boxOwner(locked);
@@ -611,7 +641,7 @@ export async function updateConnection(
             actor.userId,
           ],
         );
-        if (moved) {
+        if (signedOut) {
           // After the connection row (one lock order): the OAuth state goes with the tokens.
           const gone = await tx.query(
             `delete from tenant.integration_oauth where connection_id = $1::uuid

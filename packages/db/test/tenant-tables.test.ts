@@ -107,9 +107,12 @@ describe('the kinds of design part 38, 2.4', () => {
   // "T06C merge of main (TINB3)", at "T06C merge of main (T09D, T06A)", at "T06C merge of main
   // (T19A)", at "T06C merge of main (T20A)", at "T06C merge of main (T13C, T11A)" and at "T06C
   // merge of main (T05)").
+  // TADYS01 adds the four tables of advertising money as `keep`.
   // TIMPS1S02 adds the nine intake tables: five `restore` (projects, runs, uploaded files, links and
   // the ledger of what an import wrote) and four `transient` (staged tables, rows, keys and what a
   // connected source says about itself), working rows that can be read again from their source.
+  // TINB4S01 adds two `restore` tables derived from the lead records, `inbox_lead_assessments` and
+  // `inbox_merge_suggestions`.
   // T12ES03 adds the ten tables of sign-in by company and the directory feed (sso_domains,
   // sso_connections, sso_identities, sso_link_codes, sso_replay, scim_tokens, directory_users,
   // directory_groups, directory_group_members, directory_group_map) as `keep`.
@@ -117,6 +120,7 @@ describe('the kinds of design part 38, 2.4', () => {
   // T13D's two conversation tables are keep too (T13DS01).
   // T09FS05 adds the scheduled imports, `import_schedules`, as `restore`.
   // TINB2S01 adds two keep tables (inbox_widget_sessions, inbox_wa_templates).
+  // TINB4S04 adds the keep table `inbox_identity_confirmations`, kept as the identities it names.
   // TWS5 adds `knowledge_profile` and `knowledge_images` as `restore` (TWS5S03).
   // TKNW2S02 adds TKNW2's `knowledge_playbook_overrides` (tenant configuration, `restore`).
   // TAS9S01 adds `assistant_files` as `keep`: read results of one day that may hold personal data.
@@ -126,8 +130,11 @@ describe('the kinds of design part 38, 2.4', () => {
   // T09ES01 adds the two webhook tables as `keep`: sealed signing secrets, and evidence of calls
   // made outside the database.
   // TAB1S03 adds the three tables of tests with real visitors or cases as `keep`: a test and who saw
-  // which version are a record of what happened outside. TAB2S02b adds their figures, TAB4S02a the
-  // proposals of the AI, `keep` too.
+  // which version are a record of what happened outside. TAB2S02b adds their figures, `keep` too.
+  // T20DS01 adds the public links, `portal_links`, as `keep` (a credential: a restore must not bring
+  // back a revoked link).
+  // TAB3S02a adds `experiment_applies` as `keep`: what a test put into use is not forgotten. TAB4S02a
+  // adds the proposals of the AI, `experiment_proposals`, `keep` too.
   // T13BS01 adds T13B's proposals, `ai_proposals`, as `keep`.
   // T15KS02 adds the three tax tables: `tax_entity_settings` and `tax_registrations` are `restore`
   // (they describe the legal entities, which go back too), `tax_vat_checks` is `keep` (evidence).
@@ -137,11 +144,15 @@ describe('the kinds of design part 38, 2.4', () => {
   // must not come back, one made after the snapshot must stay listed for the sweep.
   // TAS8S02 adds the users' `assistant_settings` as `keep` (a restore must never switch a user's
   // "ask before saving" off again).
+  // TAS5S01 adds the two `keep` tables of shared screens: a share that was taken back, or a mail that
+  // was sent, must not come back with a restore.
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
   // guard, one transient.
   // TS9BS01: the definitions of stored totals are `keep` (a staff decision is not rewound); their
   // rows and members are `transient` (derived, rebuilt from the restored records).
+  // TSI1S04 adds `automation_units` as `keep`: evidence of what each version did.
+  // TUP5S02 adds `personal_users` as `restore`: it goes back with the personal rows it speaks of.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
   // TWS9S02b: money that moved at the provider is never rewound.
   const PAYMENTS_KEEP = ['payments', 'payment_events', 'payment_refunds'];
@@ -151,16 +162,17 @@ describe('the kinds of design part 38, 2.4', () => {
     );
   });
 
-  it('keeps the change log and the feed epoch, 73 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAB4)', () => {
+  it('keeps the change log and the feed epoch, 83 keep in all (T06A, T11A, T19A, T20A, T20D, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TINB4, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1, TADY, TAB3, TAB4)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(73);
+    expect(of('keep')).toHaveLength(83);
   });
 
-  it('has 65 restore, 68 keep, two counters, nine transient and seven guard', () => {
-    expect(of('restore')).toHaveLength(65);
+  it('has 68 restore, 78 keep, two counters, nine transient and seven guard', () => {
+    expect(of('restore')).toHaveLength(68);
+    expect(TENANT_TABLES.personal_users).toEqual({ restore: 'restore' });
     // T06A's two tables and TWS9's three are counted by the cases before this one.
     const others = [...FEED_KEEP, ...PAYMENTS_KEEP];
-    expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(68);
+    expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(78);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');
@@ -181,15 +193,28 @@ describe('the kinds of design part 38, 2.4', () => {
       expect(TENANT_TABLES[t]?.restore, t).toBe('keep');
     }
     expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
+    expect(
+      ['ads_funds', 'ads_charges', 'ads_funding', 'ads_refunds'].map(
+        (t) => TENANT_TABLES[t]?.restore,
+      ),
+    ).toEqual(['keep', 'keep', 'keep', 'keep']);
     expect(TENANT_TABLES.api_keys?.restore).toBe('keep');
+    expect(TENANT_TABLES.portal_links?.restore).toBe('keep');
     expect(TENANT_TABLES.script_invocations?.restore).toBe('keep');
     expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_ai_turns?.restore).toBe('keep');
+    expect(TENANT_TABLES.inbox_lead_assessments?.restore).toBe('restore');
+    expect(TENANT_TABLES.inbox_merge_suggestions?.restore).toBe('restore');
+    expect(TENANT_TABLES.inbox_identity_confirmations?.restore).toBe('keep');
+    expect(TENANT_TABLES.automation_units?.restore).toBe('keep');
+    expect(TENANT_TABLES.experiment_applies?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_widget_sessions?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_wa_templates?.restore).toBe('keep');
     expect(TENANT_TABLES.period_locks?.restore).toBe('keep');
     expect(TENANT_TABLES.voice_recordings?.restore).toBe('keep');
     expect(TENANT_TABLES.assistant_settings?.restore).toBe('keep');
+    expect(TENANT_TABLES.shared_screens?.restore).toBe('keep');
+    expect(TENANT_TABLES.shared_screen_opens?.restore).toBe('keep');
     expect(TENANT_TABLES.imports?.restore).toBe('restore');
     expect(TENANT_TABLES.import_chunks?.restore).toBe('restore');
     expect(TENANT_TABLES.import_schedules?.restore).toBe('restore');

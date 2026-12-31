@@ -2,11 +2,15 @@
 // Q45.919): staff end a refund of a closed tenant that nobody can settle. What the provider has is
 // settled and not cancelled; money that leaves at the same moment is found; nobody else can do it.
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
 import { registerServerJobs } from '@erp/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../src/index.ts';
+import {
+  paymentProvider,
+  setPaymentProviderForTests,
+} from '../../server/src/tenant-payments/provider/index.ts';
 import { refundPayment } from '../../server/src/tenant-payments/refunds.ts';
 import { dropDeletions, LINE, plantDeletion } from '../../server/test/tenant-payments/closing.ts';
 import {
@@ -30,6 +34,19 @@ import {
   staffApp,
 } from '../src/testing.ts';
 import { inTenant, quietly, setStatus } from './lifecycle/delete-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const HALF = 12_475;
 const MINUTE = 60_000;
@@ -73,13 +90,16 @@ const cancel = (t: PayingTenant, refundId: string, more: Record<string, unknown>
 async function asked(t: PayingTenant, made = false): Promise<{ p: Paid; refundId: string }> {
   const p = await rig.paid(t);
   rig.connect.fail('refunds.create', 503, { times: 5 });
+  // The limits of a job: Stripe's client asks once. With those of a request it asks three times with
+  // half a second between, and the refund is `asked` all the same; the 100 rounds slept 100 s so.
+  setPaymentProviderForTests(paymentProvider({ budgetMs: 20_000 }));
   await quietly(() =>
     refundPayment(
       t.db,
       { userId: newId(), staffId: null, requestId: 'cancel-test' },
       { paymentId: p.paymentId, amountMinor: HALF, commandId: newId() },
     ),
-  );
+  ).finally(() => setPaymentProviderForTests(undefined));
   rig.connect.clearFaults();
   const [row] = await refundRowsOf(p);
   expect(row).toMatchObject({ state: 'asked' });

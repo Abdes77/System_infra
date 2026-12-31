@@ -2,11 +2,12 @@
 // subject or a version is data between marks: `dataText` takes from it whatever could close a block
 // or open one. The whole prompt has a greatest length, because one US dollar is reserved for two
 // requests and has to cover them.
+import type { FactValue, LimitSpec } from '@erp/experiment-rules';
 import type { Json } from '@erp/experiments';
 import type { JSONSchema7 } from 'ai';
 import { z } from 'zod';
 import { dataLine, dataText } from '../../ai/prompt-data.ts';
-import type { FactValue, LimitSpec, TestKind } from '../kinds.ts';
+import type { TestKind } from '../kinds.ts';
 
 /** A limit with the value it has now; null: staff have not written one yet. */
 export type ShownLimit = Omit<LimitSpec, 'value'> & { value: FactValue | null };

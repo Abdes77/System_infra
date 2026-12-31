@@ -187,7 +187,7 @@ const allowedMajor = {
   // Types of papaparse and yauzl, which ship none (MIT, development only).
   '@types/papaparse': '5',
   '@types/yauzl': '3',
-  // Property tests of @erp/experiment-rules (TAB7S01) and generated histories in the tests of
+  // Property tests of @erp/experiment-rules (TAB7S01) and @erp/automations (TSI0), and generated histories in the tests of
   // @erp/ads (TADKS01); MIT, development only.
   'fast-check': '5',
   // What counts as one emoji when a post's text is counted, @erp/posts (TPO9S03a; MIT, no dependencies).
@@ -203,6 +203,12 @@ const allowedMajor = {
   // Reads the open data of places for the monthly import of the finder's catalogue, in tools/ only
   // (TLFCS01, design part 39 section 1.4; MIT).
   '@duckdb/node-api': '2',
+  // Reads the codes in the worker of the code reader, packages/ui/src/components/code-reader/package
+  // only (TIP10S03; Apache-2.0). It is imported by its files, which no version promises: exact pin.
+  '@zxing/library': '0.23',
+  // Draws the codes of the tests of the code reader (TIP10S03; MIT, development only). Not `bwip-js`,
+  // the same code with the font Inconsolata: its licence, OFL-1.1, is not on our list.
+  '@bwip-js/generic': '4',
   // The sum a browser solves at the door of the websites, made and checked by packages/server/src/sites/door
   // and solved by its browser part (TWS18S02, design part 45 section 13; MIT, no dependencies).
   'altcha-lib': '2',

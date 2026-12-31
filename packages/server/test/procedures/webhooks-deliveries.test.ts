@@ -3,7 +3,8 @@
 // `redeliver` and `resume` start again; and that no delivery stays held on an endpoint that is not
 // paused, a disabled one and a fan-out at the same moment included.
 import { newId } from '@erp/db/id';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { HOOK_HOST, OTHER_HOST, signedWith } from '../webhooks/receiver.ts';
 import {
   addEndpoint,
@@ -25,6 +26,13 @@ import {
   webhookBench,
   whileShared,
 } from './webhooks-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let b: WebhookBench;
 let recordId: string;

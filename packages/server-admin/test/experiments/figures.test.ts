@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { settleReports } from '@erp/jobs';
 import { resetReportThrottle } from '@erp/jobs/testing';
 import { defineTestKind, type TestKind, type TestRow } from '@erp/server/experiments';
@@ -27,6 +27,7 @@ import { standIns } from '../../../server/test/experiments/stand-in-kinds.ts';
 import { dueUnitsStep, figuresMissingRule, verdictsStep } from '../../src/experiments/figures.ts';
 import {
   experimentsPart,
+  PLATFORM_TICK_STEPS,
   type PlatformTickStep,
   putPlatformTotals,
   stopPlatformTest,
@@ -44,6 +45,14 @@ import {
   STOPPED,
   totalsOf,
 } from './figures-platform-home.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What the steps asked of the two files below them, in order. */
 const asked = vi.hoisted(() => ({
@@ -289,6 +298,27 @@ describe('due units', () => {
     await open({ units: crowd('ab', 2, { from: at(3) }) });
     expect(await run(dueUnitsStep, NOW)).toEqual({ units: 4 });
     expect(nothing).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('in the tick, before the watch', () => {
+  const NOW = at(5);
+  const step = (name: string) =>
+    PLATFORM_TICK_STEPS.find((one) => one.name === name) as PlatformTickStep;
+
+  it('a kind that takes all the time there is leaves the verdicts and the watch their part', async () => {
+    const id = await open({ units: crowd('ab', 2, { from: at(0) }) });
+    const none = { units: 0, stopped: 'budget' };
+    // Two seconds for a slice, one for the verdicts and two for the watch.
+    expect(await run(step('due-units'), NOW, () => FLEET_STOP_MARGIN_MS + 4_999)).toEqual(none);
+    expect(asked.slices).toEqual([]);
+    // The cron route has 12 seconds.
+    await run(step('due-units'), NOW, () => 12_000);
+    expect(asked.slices).toEqual([{ testId: id, limitMs: 7_000 }]);
+    expect(await run(step('verdicts'), NOW, () => FLEET_STOP_MARGIN_MS + 1_999)).toEqual(none);
+    expect(await run(step('verdicts'), NOW, () => FLEET_STOP_MARGIN_MS + 2_000)).toEqual({
+      units: 1,
+    });
   });
 });
 

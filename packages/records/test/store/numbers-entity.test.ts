@@ -7,8 +7,8 @@
 import type { Change, TenantDb, TenantWriteTx, TestTenant } from '@erp/db';
 import { commitChange, getTenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type CreateInput,
   createRecordStore,
@@ -28,6 +28,13 @@ import { schemaIssues } from '../../src/model/index.ts';
 import { systemPolicy } from '../../src/system.ts';
 import { sampleSchema, testRecordTable } from '../../src/testing.ts';
 import { asOwner, errorOf, STORAGES, type Storage } from '../org-unit-field/fixture.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What the mocks below read: the statements sent, a hook in an open create, a set clock. */
 const probe = vi.hoisted(() => ({

@@ -26,7 +26,12 @@ import { sendEmail } from '../adapters/email.ts';
 import { scrubError, scrubSecrets } from '../adapters/scrub.ts';
 import { tenantLimits } from '../billing/index.ts';
 import { billingPlugin } from '../billing/plugin.ts';
-import { receiveWebhook, STRIPE_WEBHOOK_PATH, WebhookError } from '../billing/webhook.ts';
+import {
+  receiveWebhook,
+  STRIPE_WEBHOOK_PATH,
+  sayRefused,
+  WebhookError,
+} from '../billing/webhook.ts';
 import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
 import { appDomain as domainOf, platformAppHost, resolveWorkspace } from '../domain.ts';
 import {
@@ -572,7 +577,8 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
     onAPIError: { errorURL: `${platformOrigin()}/login` },
     // Limits per client address and path, on in every environment and counted in the database,
     // so every function instance on the host shares them (./rate-limit.ts). Answers above a
-    // limit are 429.
+    // limit are 429. Stripe's webhook has none: Stripe sends the events of every tenant from few
+    // addresses, and what is not signed is refused before any statement (../billing/webhook.ts).
     rateLimit: {
       enabled: true,
       window: 60,
@@ -587,6 +593,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         '/two-factor/*': { window: 60, max: 10 },
         '/passkey/verify-authentication': { window: 60, max: 20 },
         '/sign-in/social': { window: 60, max: 20 },
+        [STRIPE_WEBHOOK_PATH]: false,
       },
       customStorage: rateLimitStorage('auth', limitsDb),
     },
@@ -705,13 +712,11 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           return ctx.json(await receiveWebhook(ctx.request, deps.billing));
         } catch (error) {
           if (!(error instanceof WebhookError)) throw error;
-          const status =
-            error.status === 400
-              ? 'BAD_REQUEST'
-              : error.status === 409
-                ? 'CONFLICT'
-                : 'INTERNAL_SERVER_ERROR';
-          throw new APIError(status, { message: error.message });
+          if (error.status === 409) throw new APIError('CONFLICT', { message: error.message });
+          // A refused signature (400) or no secret (500): answered as the library answers a thrown
+          // error, without its log line for each one (`sayRefused` says it once a minute).
+          sayRefused(error.message);
+          return Response.json({ message: error.message }, { status: error.status });
         }
       }),
       // A right password forgets the address's count of wrong ones; a password set is told to
@@ -895,40 +900,47 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           },
           // A new member starts with the roles of the invitation and no others: what an earlier
           // membership left (a removal cut short, a role given while it ran) goes first.
-          async beforeAcceptInvitation({ invitation, user }) {
-            const { organizationId } = invitation;
-            const db = getTenantDb(organizationId);
-            const actor = await currentActor(user.id);
-            // Whoever made the invitation must still cover its roles as they are now (design part
-            // 12, 2.13). If not, it is cancelled and answered like any invitation that is not
-            // open any more: nobody becomes a member without the roles they were promised.
-            const roleIds = roleIdsOf(invitation.role);
-            if (roleIds.length > 0) {
-              const held = await getUserRoleIds(db, invitation.inviterId);
-              const delegation = await delegationOf(organizationId);
-              if (!(await inviterCovers(delegation, invitation, held))) {
-                await cancelInvitation(organizationId, actor, invitation, async (from, to) => {
-                  const { adapter } = (await self.instance?.$context) ?? {};
-                  const where = [
-                    { field: 'id', value: invitation.id },
-                    { field: 'status', value: from },
-                  ];
-                  const set = { status: to };
-                  return Boolean(
-                    await adapter?.incrementOne({ model: 'invitation', where, increment: {}, set }),
-                  );
-                });
-                throw new APIError('BAD_REQUEST', {
-                  code: 'INVITATION_NOT_FOUND',
-                  message: 'Invitation not found',
-                });
+          // Nothing is accepted yet: a tenant database lost here is noted (./unavailable.ts).
+          beforeAcceptInvitation: ({ invitation, user }) =>
+            noting(async () => {
+              const { organizationId } = invitation;
+              const db = getTenantDb(organizationId);
+              const actor = await currentActor(user.id);
+              // Whoever made the invitation must still cover its roles as they are now (design part
+              // 12, 2.13). If not, it is cancelled and answered like any invitation that is not
+              // open any more: nobody becomes a member without the roles they were promised.
+              const roleIds = roleIdsOf(invitation.role);
+              if (roleIds.length > 0) {
+                const held = await getUserRoleIds(db, invitation.inviterId);
+                const delegation = await delegationOf(organizationId);
+                if (!(await inviterCovers(delegation, invitation, held))) {
+                  await cancelInvitation(organizationId, actor, invitation, async (from, to) => {
+                    const { adapter } = (await self.instance?.$context) ?? {};
+                    const where = [
+                      { field: 'id', value: invitation.id },
+                      { field: 'status', value: from },
+                    ];
+                    const set = { status: to };
+                    return Boolean(
+                      await adapter?.incrementOne({
+                        model: 'invitation',
+                        where,
+                        increment: {},
+                        set,
+                      }),
+                    );
+                  });
+                  throw new APIError('BAD_REQUEST', {
+                    code: 'INVITATION_NOT_FOUND',
+                    message: 'Invitation not found',
+                  });
+                }
               }
-            }
-            const isMemberNow = () => hasMember({ organizationId, userId: user.id });
-            await clearLeftRoles(db, actor, user.id, isMemberNow);
-            // So do the units and groups such a removal left: role rules read them.
-            if (!(await isMemberNow())) await removeOrgMember(db, actor, user.id);
-          },
+              const isMemberNow = () => hasMember({ organizationId, userId: user.id });
+              await clearLeftRoles(db, actor, user.id, isMemberNow);
+              // So do the units and groups such a removal left: role rules read them.
+              if (!(await isMemberNow())) await removeOrgMember(db, actor, user.id);
+            }),
           async afterAcceptInvitation({ invitation, member, user }) {
             const actor = await currentActor(user.id);
             await recordChange(

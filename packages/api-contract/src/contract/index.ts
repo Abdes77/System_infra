@@ -38,6 +38,7 @@ import { org } from './org.ts';
 import { payments } from './payments.ts';
 import { people } from './people.ts';
 import { portalDomains } from './portal-domains.ts';
+import { portalLinks } from './portal-links.ts';
 import { portalSettings, portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
 import { publicApi } from './public-api.ts';
@@ -46,6 +47,7 @@ import { records } from './records.ts';
 import { reports } from './reports.ts';
 import { schedule } from './schedule.ts';
 import { screens } from './screens.ts';
+import { sharedScreens } from './screens-shared.ts';
 import { settings } from './settings.ts';
 import { shell } from './shell.ts';
 import { signin } from './signin.ts';
@@ -75,7 +77,7 @@ export const contract = {
   builder,
   ai,
   aiBuilder,
-  screens,
+  screens: { ...screens, ...sharedScreens },
   domains,
   people,
   notifications,
@@ -116,6 +118,7 @@ export const contract = {
   changes,
   portalSettings,
   portalUsers,
+  portalLinks,
   portalDomains,
   voice,
   billing,

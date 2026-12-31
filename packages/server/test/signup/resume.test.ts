@@ -1,9 +1,11 @@
 // A paid signup whose provisioning stopped part-way (the webhook's event id is then spent, so
 // Stripe's retry does not run it again) is finished by `signup.status` while the owner waits; a
 // signup that is not paid is never provisioned that way; two runs at once make one workspace.
+
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { findOrCreateUser } from '../../src/auth/index.ts';
 import { provision, RESUME_AFTER_MS, resumeProvision } from '../../src/provision.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
@@ -18,6 +20,13 @@ import {
   startSignup,
   unique,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 beforeAll(async () => {
   await ensureStandardPlan();

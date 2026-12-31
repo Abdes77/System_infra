@@ -16,7 +16,7 @@
 import type { ConfigObject } from '@erp/config';
 import { type Actor, getTenantDb, type Json, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
 import { buildAccessPolicy, buildServicePolicy, type RoleDef } from '@erp/permissions';
 import { setUserRoles } from '@erp/permissions/server';
 import {
@@ -27,7 +27,7 @@ import {
   type RecordStore,
 } from '@erp/records';
 import { insertRawRecord, sampleSchema } from '@erp/records/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   FIELDS,
   type FieldKey,
@@ -58,6 +58,13 @@ import {
 } from '../procedures/support.ts';
 import { signedWith } from './receiver.ts';
 import { clearEndpoints, type DeliverBench, deliverBench, deliveriesOf } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const TOPICS = ['record.created', 'record.updated'] as const;
 /** The record of the same values that the matrix's user does not own. */

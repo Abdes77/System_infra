@@ -4,8 +4,14 @@
 import postgres from 'postgres';
 import { markInTransaction } from './connection-failure.ts';
 import type {
+  AdsAlarmCode,
+  AdsFundsAlarmCode,
   AdsManager,
+  AdsPlatformKey,
+  AutomationStateRow,
   BillingAdvance,
+  BillingDuplicate,
+  BillingEventApplied,
   BillingEventClaim,
   BillingNotice,
   BillingNoticeKind,
@@ -13,6 +19,7 @@ import type {
   BillingState,
   BillingStateName,
   Branding,
+  ClosedTenant,
   CustomDomain,
   DatabaseEntry,
   DbRole,
@@ -20,7 +27,9 @@ import type {
   EmailDomain,
   EmailDomainPatch,
   EmailPauseReason,
+  ExperimentPolicyRow,
   ExperimentRow,
+  ExperimentTouchEffect,
   ExperimentUnitRow,
   FunnelEvent,
   FxRateItem,
@@ -37,6 +46,7 @@ import type {
   MeterDue,
   MeterMetric,
   OAuthState,
+  OfferedPlan,
   PaymentAccountRow,
   PlatformApi,
   PlatformErrorCode,
@@ -51,6 +61,8 @@ import type {
   Signup,
   SignupInput,
   SqlRunner,
+  StoredCheckout,
+  SubscriptionSaved,
   TemplateVersion,
   TenantRef,
   TenantRuntime,
@@ -62,6 +74,7 @@ import { PlatformApiError, PlatformTimeout } from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, platformUrlOf } from './env.ts';
 import { JSON_TYPES } from './json-types.ts';
+import { storedMap } from './stored-map.ts';
 
 const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_SUBDOMAIN',
@@ -87,6 +100,8 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'ROUTE_TAKEN',
   'ACCOUNT_TAKEN',
   'SIGNUP_NOT_STARTED',
+  'SIGNUP_PROVISIONED',
+  'REGION_CLOSED',
   'OFFER_NOT_VALID',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
@@ -98,6 +113,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_DRAW',
   'INVALID_UNIT',
   'TEST_TAKEN',
+  'INVALID_TOUCH',
   'INVALID_HOUR',
   'INVALID_COUNT',
   'INVALID_RANGE',
@@ -106,6 +122,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'TOO_MANY_OFFERS',
   'INVALID_OFFER',
   'SHELF_BUSY',
+  'INVALID_TOTALS',
 ]);
 
 /**
@@ -141,16 +158,6 @@ export function setStaffChangeWaitForTests(ms: number | null): number {
 
 /** The code of a statement PostgreSQL ended because its `lock_timeout` ran out. */
 const LOCK_NOT_AVAILABLE = '55P03';
-
-/**
- * A document of `platform.plans.description` or `platform.trial_offers.limits`. Servers before
- * `JSON_TYPES` (json-types.ts) stored what staff saved there as a JSON string, and such a row stays
- * as it is until it is saved again or repaired. Read so until the repair of those rows (migration
- * 5984 of track TUI08) has run, or run again, after the last old server stopped; the staff readers
- * (server-admin procedures/plans.ts and trials.ts) keep the same tolerance as long.
- */
-const objectOf = <T>(value: unknown): T | null =>
-  (typeof value === 'string' ? JSON.parse(value) : (value ?? null)) as T | null;
 
 type Sql = ReturnType<typeof postgres>;
 const pools = new Map<string, Sql>();
@@ -205,8 +212,20 @@ export const PING_LIMIT_MS = 5000;
 /** How long `database_touch` waits for an answer, in milliseconds. */
 export const TOUCH_LIMIT_MS = 5000;
 
+/**
+ * How long a question to the registry (`databases_list`, `database_region`, `database_endpoint`,
+ * `dispatch_endpoint`) waits for an answer, in milliseconds. One that is never answered would keep
+ * its connection, one of the pool's few; after the limit it is cancelled, and the driver closes a
+ * connection on which that brings no answer either. Longer than the callers' own waits (30 s at
+ * most), so that theirs end first.
+ */
+export const REGISTRY_LIMIT_MS = 35_000;
+
 /** How long `assistant_mode` waits for an answer, in milliseconds. */
 export const ASSISTANT_MODE_LIMIT_MS = 4000;
+
+/** How long `personal_switch` waits for an answer, in milliseconds. */
+export const PERSONAL_SWITCH_LIMIT_MS = 4000;
 
 /**
  * `select 1` on a pooled platform connection of `role`; it reads no table. It rejects when the
@@ -287,6 +306,23 @@ async function withinLimit(
   }
 }
 
+/** The type `text` of PostgreSQL. */
+const TEXT_OID = 25;
+
+/**
+ * The parameters of a query with a limit, each text and number sent as `text`, which its cast in the
+ * SQL reads (`$2::int`). For a parameter without a type the driver first asks the server for it, and
+ * a query cancelled while that question is unanswered waits on without an end; with one, the driver
+ * closes the connection when the server does not answer the cancel within 5 s (its
+ * `cancel_timeout`), and the pool opens another.
+ */
+const typedTexts = (conn: postgres.ReservedSql, params: readonly unknown[]): never[] =>
+  params.map((value) =>
+    typeof value === 'string' || typeof value === 'number'
+      ? conn.typed(String(value) as never, TEXT_OID)
+      : value,
+  ) as never[];
+
 const iso = (d: Date): string => d.toISOString();
 
 function toPlatformError(error: unknown): unknown {
@@ -314,6 +350,12 @@ function moveReportJson(item: RecordTypeMoveReport): Record<string, unknown> {
   return out;
 }
 
+const storedCheckoutOf = (r: Row): StoredCheckout => ({
+  sessionId: r.session_id as string | null,
+  terms: r.terms as string | null,
+  version: r.version as number,
+});
+
 const signupOf = (r: Row): Signup => ({
   id: r.id as string,
   email: r.email as string,
@@ -325,6 +367,12 @@ const signupOf = (r: Row): Signup => ({
   status: r.status as Signup['status'],
   tenantId: r.tenant_id as string | null,
   createdAt: r.created_at as Date,
+});
+
+const offeredPlanOf = (r: Row): OfferedPlan => ({
+  key: r.key as string,
+  seatMin: r.seat_min as number,
+  seatMax: r.seat_max as number | null,
 });
 
 const domainOf = (r: Row): CustomDomain => ({
@@ -366,6 +414,7 @@ const experimentOf = (r: Row): ExperimentRow => ({
   limitsRev: r.limits_rev as number | null,
   waived: r.waived as string[],
   rev: r.rev as number,
+  returnWanted: r.return_wanted as string | null,
 });
 
 const emailDomainOf = (r: Row): EmailDomain => ({
@@ -441,6 +490,11 @@ const signupArgs = (i: SignupInput): unknown[] => [
 ];
 const SIGNUP_ARGS = '$1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text, $7::int';
 
+/** Sends one statement with its parameters and answers its rows; with `limitMs`, `withinLimit`. */
+type Send = (text: string, params: unknown[], limitMs?: number) => Promise<readonly Row[]>;
+/** Runs `ask` in a read committed transaction of its own. */
+type Alone = (ask: (send: Send) => Promise<boolean>) => Promise<boolean>;
+
 /**
  * The typed functions of `platform_api`, called as `role` (default: the process role, `client`
  * until `setDbRole` is called). `signup_create_staff` needs `admin`. `env` names the connections
@@ -449,21 +503,59 @@ const SIGNUP_ARGS = '$1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text,
  */
 export function platformApi(role?: DbRole, env?: Env): PlatformApi {
   if (role !== undefined) assertNotDispatch(role, 'platformApi');
+  const pool = () => poolOf(role ?? currentDbRole(), env);
+  return apiOver(
+    async (text, params, limitMs) =>
+      limitMs === undefined
+        ? pool().unsafe<Row[]>(text, params as never[])
+        : withinLimit(pool(), limitMs, (conn) =>
+            conn.unsafe<Row[]>(text, typedTexts(conn, params)),
+          ),
+    (ask) =>
+      pool().begin('isolation level read committed', (tx) =>
+        ask((text, params) => tx.unsafe<Row[]>(text, params as never[])),
+      ),
+  );
+}
+
+/**
+ * The same functions over a transaction of the platform that is open already (`authDb`), as its
+ * role: they see what it wrote, and take no second connection of the pool of 4, for which a few
+ * such transactions at once would wait for ever. As with every statement of a transaction, one that
+ * fails ends it. A function that moves a hostname counts the change before the commit, so its
+ * caller calls `noteHostChange` once more after it. `handoff_staff_allowed` needs a transaction of
+ * its own, whose lock limit and snapshots are not those of `tx`: it is refused here. So is a call
+ * with a time limit, before anything is sent, because cancelling it would end `tx`:
+ * `databases_list`, `database_region`, `database_endpoint`, `database_touch`, `dispatch_endpoint`,
+ * `assistant_mode`, `personal_switch`, and a `door_` call that is given one.
+ */
+export function platformApiIn(tx: SqlRunner): PlatformApi {
+  return apiOver(
+    async (text, params, limitMs) => {
+      if (limitMs !== undefined) {
+        throw new TypeError(
+          'a call with a time limit needs platformApi(): the transaction is open',
+        );
+      }
+      return tx.query(text, params);
+    },
+    async () => {
+      throw new TypeError('handoff_staff_allowed: only platformApi() has a transaction of its own');
+    },
+  );
+}
+
+function apiOver(send: Send, alone: Alone): PlatformApi {
   /** The rows of one call; with `limitMs` it is cancelled after that time (`PlatformTimeout`). */
   async function rows(text: string, params: unknown[] = [], limitMs?: number): Promise<Row[]> {
     try {
-      const pool = poolOf(role ?? currentDbRole(), env);
-      const result =
-        limitMs === undefined
-          ? await pool.unsafe(text, params as never[])
-          : await withinLimit(pool, limitMs, (conn) => conn.unsafe(text, params as never[]));
-      return result.map((row) => ({ ...row }));
+      return (await send(text, params, limitMs)).map((row) => ({ ...row }));
     } catch (error) {
       throw toPlatformError(error);
     }
   }
-  const first = async (text: string, params?: unknown[]): Promise<Row | null> =>
-    (await rows(text, params))[0] ?? null;
+  const first = async (text: string, params?: unknown[], limitMs?: number): Promise<Row | null> =>
+    (await rows(text, params, limitMs))[0] ?? null;
   // A jsonb argument travels as text and is cast in SQL. `$n::jsonb` stores the same since every
   // connection takes `JSON_TYPES` (json-types.ts).
   const jsonText = (value: unknown): string => JSON.stringify(value) ?? 'null';
@@ -518,7 +610,9 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         reminderDays: r.reminder_days as number[],
         readonlyFeatures: r.readonly_features as string[] | null,
         trialFeaturesOff: r.trial_features_off as string[] | null,
-        trialLimits: objectOf<Record<string, number>>(r.trial_limits),
+        // As stored: a string (packages/db/src/stored-map.ts) is mended by `applyTrial`, which then adds
+        // the guards against abuse; mended here, nobody would know that they are missing.
+        trialLimits: r.trial_limits as Record<string, number> | null,
       };
       return state;
     },
@@ -531,12 +625,33 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         (r): PublicPlan => ({
           key: r.key as string,
           name: r.name as string,
-          description: objectOf<Record<string, string>>(r.description) ?? {},
+          description:
+            storedMap<string>(r.description, 'plans.description', r.key as string).map ?? {},
           seatMin: r.seat_min as number,
           seatMax: r.seat_max as number | null,
           sort: r.sort as number,
           features: r.features as string[],
           limits: r.limits as Record<string, number>,
+        }),
+      );
+    },
+    async tenant_own_plan(tenantId) {
+      const r = await first('select * from platform_api.tenant_own_plan($1::uuid)', [tenantId]);
+      if (!r) return null;
+      return {
+        ...offeredPlanOf(r),
+        active: r.active as boolean,
+        features: r.features as string[],
+      };
+    },
+    async closed_tenants_of(userId) {
+      const list = await rows('select * from platform_api.closed_tenants_of($1::uuid)', [userId]);
+      return list.map(
+        (r): ClosedTenant => ({
+          tenantId: r.tenant_id as string,
+          name: r.name as string,
+          closedAt: r.closed_at as Date | null,
+          reason: r.reason as ClosedTenant['reason'],
         }),
       );
     },
@@ -552,6 +667,19 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     },
     async billing_notices_claim(limit) {
       const list = await rows('select * from platform_api.billing_notices_claim($1::int)', [limit]);
+      return list.map(
+        (r): BillingNotice => ({
+          tenantId: r.tenant_id as string,
+          key: r.key as string,
+          kind: r.kind as BillingNoticeKind,
+        }),
+      );
+    },
+    async billing_notices_claim_region(region, limit) {
+      const list = await rows(
+        'select * from platform_api.billing_notices_claim_region($1::text, $2::int)',
+        [region, limit],
+      );
       return list.map(
         (r): BillingNotice => ({
           tenantId: r.tenant_id as string,
@@ -673,12 +801,32 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       };
       return offer;
     },
+    async plan_by_offer(planKey, code, email) {
+      const r = await first(
+        'select * from platform_api.plan_by_offer($1::text, $2::text, $3::text)',
+        [planKey, code, email],
+      );
+      return r ? offeredPlanOf(r) : null;
+    },
+    async signup_plan_by_offer(signupId) {
+      const r = await first('select * from platform_api.signup_plan_by_offer($1::uuid)', [
+        signupId,
+      ]);
+      return r ? offeredPlanOf(r) : null;
+    },
     async signup_set_offer(signupId, offerId) {
       const r = await first('select * from platform_api.signup_set_offer($1::uuid, $2::uuid)', [
         signupId,
         offerId,
       ]);
       return signupOf(r as Row);
+    },
+    async regions_open() {
+      const result = await rows('select id from platform_api.regions_open()');
+      return result.map((r) => r.id as string);
+    },
+    async signup_set_region(signupId, region) {
+      await rows('select platform_api.signup_set_region($1::uuid, $2::text)', [signupId, region]);
     },
     async signup_mark_trial(signupId, ipHash) {
       const r = await first('select platform_api.signup_mark_trial($1::uuid, $2::text) as marked', [
@@ -726,6 +874,156 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         token,
       ]);
       return (r as Row).ok as boolean;
+    },
+    async billing_event_state(eventId, subscriptionId, eventAt) {
+      const r = (await first(
+        'select * from platform_api.billing_event_state($1::text, $2::text, $3::timestamptz)',
+        [eventId, subscriptionId, iso(eventAt)],
+      )) as Row;
+      return {
+        applied: r.applied as boolean,
+        token: r.token as string,
+        believed: r.believed as boolean,
+        paidInvoiceId: r.paid_invoice_id as string | null,
+      };
+    },
+    async billing_event_done(eventId, token, about) {
+      const r = await first(
+        `select platform_api.billing_event_done(
+           $1::text, $2::uuid, $3::text, $4::timestamptz, $5::text) as ok`,
+        [
+          eventId,
+          token,
+          about?.subscriptionId ?? null,
+          about?.eventAt ? iso(about.eventAt) : null,
+          about?.paidInvoiceId ?? null,
+        ],
+      );
+      return (r as Row).ok as boolean;
+    },
+    async billing_event_older(eventId, subscriptionId, eventAt) {
+      const r = await first(
+        'select platform_api.billing_event_older($1::text, $2::text, $3::timestamptz) as older',
+        [eventId, subscriptionId, iso(eventAt)],
+      );
+      return (r as Row).older as boolean;
+    },
+    async billing_event_applied(eventId, { subscriptionId, eventAt, token, missing }) {
+      const r = await first(
+        `select platform_api.billing_event_applied(
+           $1::text, $2::text, $3::timestamptz, $4::text, $5::text) as applied`,
+        [eventId, subscriptionId, iso(eventAt), token, missing ? 'missing' : null],
+      );
+      return (r as Row).applied as BillingEventApplied;
+    },
+    async billing_event_failed(eventId, subscriptionId) {
+      await rows('select platform_api.billing_event_failed($1::text, $2::text)', [
+        eventId,
+        subscriptionId,
+      ]);
+    },
+    async billing_subscription_save(row, { planKey, token, asOf, beside }) {
+      const r = await first(
+        `select platform_api.billing_subscription_save(
+           $1::text::jsonb, $2::text, $3::text, $4::timestamptz, $5::boolean) as saved`,
+        [jsonText(row), planKey, token, asOf ? iso(asOf) : null, beside],
+      );
+      return (r as Row).saved as SubscriptionSaved;
+    },
+    async billing_clock_at(tenantId) {
+      const r = await first('select platform_api.billing_clock_at($1::uuid) as at', [tenantId]);
+      return (r as Row).at as Date | null;
+    },
+    async billing_clock_save(tenantId, since, seen, asOf) {
+      const r = await first(
+        `select platform_api.billing_clock_save(
+           $1::uuid, $2::timestamptz, $3::timestamptz, $4::timestamptz) as saved`,
+        [tenantId, since ? iso(since) : null, seen ? iso(seen) : null, iso(asOf)],
+      );
+      return (r as Row).saved as boolean;
+    },
+    async billing_unprovisioned(signupId, failed) {
+      const r = await first(
+        'select platform_api.billing_unprovisioned($1::uuid, $2::text, $3::text, $4::text) as written',
+        [
+          signupId,
+          failed?.subscriptionId ?? null,
+          failed?.invoiceId ?? null,
+          failed?.reason ?? null,
+        ],
+      );
+      return (r as Row).written as boolean;
+    },
+    async billing_unmatched_open({ sessionId, signupId, subscriptionId, invoiceId, reason }) {
+      const r = await first(
+        `select platform_api.billing_unmatched_open(
+           $1::text, $2::uuid, $3::text, $4::text, $5::text) as opened`,
+        [sessionId, signupId, subscriptionId, invoiceId, reason],
+      );
+      return (r as Row).opened as boolean;
+    },
+    async billing_current_subscriptions(tenantId) {
+      const found = await rows(
+        'select * from platform_api.billing_current_subscriptions($1::uuid)',
+        [tenantId],
+      );
+      return found.map((r) => ({
+        subscriptionId: r.subscription_id as string,
+        customerId: (r.customer_id as string | null) ?? null,
+      }));
+    },
+    async signup_checkout_session(signupId) {
+      const r = (await first('select * from platform_api.signup_checkout_session($1::uuid)', [
+        signupId,
+      ])) as Row;
+      return storedCheckoutOf(r);
+    },
+    async signup_checkout_store(signupId, version, sessionId, terms) {
+      const r = await first(
+        'select platform_api.signup_checkout_store($1::uuid, $2::int, $3::text, $4::text) as stored',
+        [signupId, version, sessionId, terms],
+      );
+      return (r as Row).stored as boolean;
+    },
+    async billing_checkout_session(tenantId) {
+      const r = (await first('select * from platform_api.billing_checkout_session($1::uuid)', [
+        tenantId,
+      ])) as Row;
+      return storedCheckoutOf(r);
+    },
+    async billing_checkout_store(tenantId, version, sessionId, terms) {
+      const r = await first(
+        'select platform_api.billing_checkout_store($1::uuid, $2::int, $3::text, $4::text) as stored',
+        [tenantId, version, sessionId, terms],
+      );
+      return (r as Row).stored as boolean;
+    },
+    async billing_duplicate_open(tenantId, subscriptionId, invoiceId) {
+      const r = await first(
+        'select * from platform_api.billing_duplicate_open($1::uuid, $2::text, $3::text)',
+        [tenantId, subscriptionId, invoiceId],
+      );
+      return r
+        ? {
+            keptSubscriptionId: r.kept_subscription_id as string,
+            state: r.trace_state as BillingDuplicate['state'],
+            kind: r.trace_kind as BillingDuplicate['kind'],
+          }
+        : null;
+    },
+    async billing_duplicate_settle(subscriptionId, state) {
+      const r = await first(
+        'select platform_api.billing_duplicate_settle($1::text, $2::text) as settled',
+        [subscriptionId, state],
+      );
+      return (r as Row).settled as boolean;
+    },
+    async billing_unattached_open(tenantId, subscriptionId, invoiceId, reason) {
+      const r = await first(
+        'select platform_api.billing_unattached_open($1::uuid, $2::text, $3::text, $4::text) as opened',
+        [tenantId, subscriptionId, invoiceId, reason],
+      );
+      return (r as Row).opened as boolean;
     },
     async revenue_put(entries) {
       const batch = entries.map((e) => ({
@@ -820,21 +1118,15 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       // question that could not be asked in time is answered `false`, so the redeem fails closed.
       // The limit is for the lock alone: the question runs with the connection's own setting.
       try {
-        return await poolOf(role ?? currentDbRole(), env).begin(
-          'isolation level read committed',
-          async (tx) => {
-            await tx.unsafe(`set local lock_timeout = ${Math.trunc(staffChangeWaitMs())}`);
-            await tx.unsafe('select pg_advisory_xact_lock_shared($1::bigint)', [
-              STAFF_CHANGE_LOCK_KEY,
-            ]);
-            await tx.unsafe('set local lock_timeout to default');
-            const [r] = await tx.unsafe(
-              'select platform_api.handoff_staff_allowed($1::uuid) as allowed',
-              [handoffId],
-            );
-            return r?.allowed === true;
-          },
-        );
+        return await alone(async (ask) => {
+          await ask(`set local lock_timeout = ${Math.trunc(staffChangeWaitMs())}`, []);
+          await ask('select pg_advisory_xact_lock_shared($1::bigint)', [STAFF_CHANGE_LOCK_KEY]);
+          await ask('set local lock_timeout to default', []);
+          const [r] = await ask('select platform_api.handoff_staff_allowed($1::uuid) as allowed', [
+            handoffId,
+          ]);
+          return r?.allowed === true;
+        });
       } catch (error) {
         if ((error as { code?: unknown } | null)?.code === LOCK_NOT_AVAILABLE) return false;
         throw toPlatformError(error);
@@ -1035,6 +1327,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         after,
         limit,
       ]);
+      return result.map((r) => Object.values(r)[0] as string);
+    },
+    async sweep_region_tenants(region, after, limit) {
+      const result = await rows(
+        'select * from platform_api.sweep_region_tenants($1::text, $2::uuid, $3::int)',
+        [region, after, limit],
+      );
       return result.map((r) => Object.values(r)[0] as string);
     },
     async database_tenants(databaseId, after, limit) {
@@ -1278,6 +1577,10 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       return ((r as Row).preset as string | null) ?? null;
     },
+    async ads_fee_of(planKey) {
+      const r = await first('select platform_api.ads_fee_of($1::text) as fee_bp', [planKey]);
+      return ((r as Row).fee_bp as number | null) ?? null;
+    },
     async knowledge_playbook_published(segment) {
       const r = await first(
         'select version, document from platform_api.knowledge_playbook_published($1::text)',
@@ -1305,6 +1608,36 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       if (!r) return null;
       return { tenantId: r.tenant_id as string, connectionId: r.connection_id as string };
+    },
+    async experiment_policy(kind) {
+      const result = await rows('select * from platform_api.experiment_policy($1::text)', [kind]);
+      return result.map((r) => ({
+        kind: r.kind as string,
+        mode: r.mode as ExperimentPolicyRow['mode'],
+        limits: r.limits as JsonObject,
+        limitsRev: r.limits_rev as number,
+        confirmed: r.confirmed as boolean,
+        rev: r.rev as number,
+      }));
+    },
+    async experiment_touch_counts(tenantId, testId, since) {
+      const result = await rows(
+        'select * from platform_api.experiment_touch_counts($1::uuid, $2::uuid, $3::date)',
+        [tenantId, testId, since],
+      );
+      return result.map((r) => ({
+        version: r.version as string,
+        code: r.code as string,
+        refused: Number(r.refused),
+      }));
+    },
+    async experiment_touch(kind, testId, version, code, never, tenantId) {
+      const r = await first(
+        `select platform_api.experiment_touch(
+           $1::text, $2::uuid, $3::text, $4::text, $5::bool, $6::uuid) as effect`,
+        [kind, testId, version, code, never, tenantId],
+      );
+      return (r as Row).effect as ExperimentTouchEffect;
     },
     async payment_account_get(tenantId) {
       const r = await first('select * from platform_api.payment_account_get($1::uuid)', [tenantId]);
@@ -1341,8 +1674,40 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       );
       return (r as Row).stored as boolean;
     },
+    async automation_state(key, tenantId) {
+      const r = await first('select platform_api.automation_state($1::text, $2::uuid) as state', [
+        key,
+        tenantId,
+      ]);
+      return ((r as Row).state as AutomationStateRow | null) ?? null;
+    },
+    async automation_content(key, number) {
+      const r = await first(
+        'select format, content, sha256 from platform_api.automation_content($1::text, $2::int)',
+        [key, number],
+      );
+      if (!r) return null;
+      return {
+        format: r.format as number,
+        content: r.content as JsonObject,
+        sha256: r.sha256 as string,
+      };
+    },
+    async automation_totals_put(tenantId, key, number, trialId, stage, day, seq, totals) {
+      const r = await first(
+        `select platform_api.automation_totals_put($1::uuid, $2::text, $3::int, $4::uuid, $5::int,
+                                                   $6::text::date, $7::bigint, $8::text::jsonb)
+             as written`,
+        [tenantId, key, number, trialId, stage, day, seq, jsonText(totals)],
+      );
+      return (r as Row).written as boolean;
+    },
     async databases_list() {
-      const result = await rows('select * from platform_api.databases_list()');
+      const result = await rows(
+        'select * from platform_api.databases_list()',
+        [],
+        REGISTRY_LIMIT_MS,
+      );
       return result.map((r) => ({
         id: r.id as string,
         kind: r.kind as DatabaseEntry['kind'],
@@ -1353,19 +1718,31 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         touchedAt: r.touched_at as Date | null,
       }));
     },
+    async database_region(databaseId) {
+      const r = await first(
+        'select platform_api.database_region($1::text) as region',
+        [databaseId],
+        REGISTRY_LIMIT_MS,
+      );
+      return (r?.region as string | null | undefined) ?? null;
+    },
     async database_endpoint(databaseId) {
-      const r = await first('select platform_api.database_endpoint($1::text) as sealed', [
-        databaseId,
-      ]);
+      const r = await first(
+        'select platform_api.database_endpoint($1::text) as sealed',
+        [databaseId],
+        REGISTRY_LIMIT_MS,
+      );
       return (r?.sealed as string | null | undefined) ?? null;
     },
     async database_touch(databaseId) {
       await rows('select platform_api.database_touch($1::text)', [databaseId], TOUCH_LIMIT_MS);
     },
     async dispatch_endpoint(databaseId) {
-      const r = await first('select platform_api.dispatch_endpoint($1::text) as sealed', [
-        databaseId,
-      ]);
+      const r = await first(
+        'select platform_api.dispatch_endpoint($1::text) as sealed',
+        [databaseId],
+        REGISTRY_LIMIT_MS,
+      );
       return (r?.sealed as string | null | undefined) ?? null;
     },
     async experiments_open() {
@@ -1441,7 +1818,11 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async ads_hold_clear(platform, account) {
       await rows('select platform_api.ads_hold_clear($1::text, $2::text)', [platform, account]);
     },
-    async ads_alarm_note(platform, tenantId, code) {
+    async ads_alarm_note(
+      platform: AdsPlatformKey | 'stripe',
+      tenantId: string | null,
+      code: AdsAlarmCode | AdsFundsAlarmCode,
+    ) {
       await rows('select platform_api.ads_alarm_note($1::text, $2::uuid, $3::text)', [
         platform,
         tenantId,
@@ -1727,6 +2108,18 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         signatures: r.signatures as string[],
         body: r.body as Json,
       }));
+    },
+    async personal_switch() {
+      // Cancelled when it takes too long: a stop that hangs must not keep the pool's connections.
+      const text = 'select layout, fields, pages, share from platform_api.personal_switch()';
+      const [r] = await rows(text, [], PERSONAL_SWITCH_LIMIT_MS);
+      const { layout, fields, pages, share } = r as Row;
+      return {
+        layout: layout === true,
+        fields: fields === true,
+        pages: pages === true,
+        share: share === true,
+      };
     },
   };
 }

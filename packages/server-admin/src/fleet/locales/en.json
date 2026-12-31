@@ -24,6 +24,30 @@
       "title": "Service credits of {{month}} are not applied",
       "body": "The service credits of {{month}} were computed but are still not applied 6 days after the month ended. Open the credits in the admin app and apply, hold or waive them."
     },
+    "signup_plan_unavailable": {
+      "title": "Nobody can sign up: the standard plan is not offered",
+      "body": "A signup that names no plan gets the plan with the key standard, and that plan cannot be chosen now ({{state}}), so every such signup is refused. No other plan is taken in its place. missing: the plan does not exist. retired: its status is not active. not_public: it is not marked as public. Open Plans in the admin app, open the plan standard and make it active and public; if it is missing, run pnpm seed:platform. This alert then closes by itself within five minutes."
+    },
+    "billing_duplicate": {
+      "title": "A workspace paid for a second subscription",
+      "body": "Workspace {{tenantId}} paid for subscription {{duplicateSubscriptionId}} (invoice {{invoiceId}}) while it keeps subscription {{keptSubscriptionId}}. Kind: {{kind}}, a second checkout was paid. State of the second one: {{state}}. cancelled: it was cancelled at once and charges nothing more; refund the invoice by hand in Stripe. not_cancelled_yet: Stripe has not confirmed the cancellation; it is tried again by itself, and if this stays, cancel the second subscription by hand in Stripe and then refund the invoice."
+    },
+    "billing_duplicate_late": {
+      "title": "A workspace paid late for an old subscription",
+      "body": "Workspace {{tenantId}} paid for its old subscription {{duplicateSubscriptionId}} (invoice {{invoiceId}}) while it keeps subscription {{keptSubscriptionId}}. Kind: {{kind}}. A late payment of an old invoice may be owed for a past period and is not simply refunded: check first which period the invoice is for. State of the old one: {{state}}. cancelled: it was cancelled at once and charges nothing more. not_cancelled_yet: Stripe has not confirmed the cancellation; it is tried again by itself, and if this stays, cancel the old subscription by hand in Stripe."
+    },
+    "billing_unattached": {
+      "title": "A workspace pays for a subscription it does not get",
+      "body": "Workspace {{tenantId}} paid for subscription {{subscriptionId}} (invoice {{invoiceId}}), but it could not be attached ({{reason}}) and was not cancelled, so it goes on charging. workspace_closed: the workspace is closed. other_customer: the workspace belongs to another customer in Stripe. customer_of_another_workspace: the paying customer belongs to another workspace. Look at the subscription in Stripe, cancel it there and refund the invoice by hand; the workspace can then buy again."
+    },
+    "billing_unprovisioned": {
+      "title": "A customer paid and has no workspace",
+      "body": "Signup {{signupId}} was paid (subscription {{subscriptionId}}, invoice {{invoiceId}}), but its workspace could not be made ({{reason}}), and the subscription goes on charging. address_taken: another workspace has the address the customer chose, so trying again does not help: cancel the subscription in Stripe, refund the invoice by hand and ask the customer to sign up again with another address. failed: it is tried again by itself for three days, and this alert closes when the workspace is made and has its subscription; if it stays, find the cause in the server's log, or cancel and refund."
+    },
+    "billing_unmatched": {
+      "title": "A payment does not match its signup, so it made no workspace",
+      "body": "Payment page {{sessionId}} was paid (subscription {{subscriptionId}}, invoice {{invoiceId}}, signup {{signupId}}), but it is not what the signup bought ({{reason}}), so nothing was made for it and the subscription goes on charging. other_reference: the page was not made by our signup, for example a payment link with the number of a signup in its address, or a link our own data was copied onto. unknown_signup: there is no such signup. other_subscription: the subscription names another signup. other_purchase: another price or another number of seats than the signup chose. Look at the payment in Stripe, cancel the subscription there and refund the invoice by hand, and write to the customer: he can sign up again. Nothing here ends by itself, and next month raises no new alert: refund every invoice that was paid, then close this alert."
+    },
     "finder_canary_missing": {
       "title": "The test file of the place catalogue is missing",
       "body": "The file t/finder-canary is not in the file store. The monthly import of the place catalogue needs it to prove that its key cannot read the files of tenants. Do not run the import until the file is there again: put it back as item 39.TLFC-1 of docs/HUMAN_TODO.md says, and find out who removed it."
@@ -60,9 +84,49 @@
       "title": "A request for a foreign advertising account was refused",
       "body": "Tenant {{tenantId}}, platform {{platform}}: {{count}} requests of today and yesterday (UTC) named an account or object that is not this tenant's, and none of them was sent. Check first the row of the tenant's advertising account (its account and manager ids at the platform against what the tenant connected or we opened), then the server's log lines ads.wrong_account of this tenant, which name our id of the account. A wrong row or a mistake in the code that builds the request is the usual cause; treat a case you cannot explain as an attempt to reach another tenant's account."
     },
+    "ads_funds_alarm": {
+      "title": "Prepaid advertising money needs a person: {{code}}",
+      "body": "Tenant {{tenantId}}, code {{code}}: {{count}} times today and yesterday (UTC). Open the money of this workspace in the staff app; the log lines advertising.funds.alarm of this tenant name the invoice, refund or dispute. invoice_mismatch: an advertising invoice does not fit its charge, so nothing was booked. paid_without_money: an invoice counts as paid, but no money for it is in Stripe. refund_failed: money we paid back did not arrive. dispute: the customer had their bank take a payment back, and the answer has a deadline at Stripe. fee_missing: no fee is set, so the next month cannot be charged. share_open: lead finding did not finish, so the rest is not paid back. A second one of the same code sends no new mail while this alert is open (refund_failed and dispute: on the same day): look for all of them. What to do for each code: docs/RUNBOOK.md, \"Alarms of prepaid advertising money\"."
+    },
+    "ads_funds_stranger": {
+      "title": "An advertising invoice at Stripe belongs to no workspace",
+      "body": "{{count}} times today and yesterday (UTC) Stripe reported an advertising invoice whose customer leads to no workspace, so nothing was booked. The log lines advertising.funds.alarm without a tenant name the invoice. What to do: docs/RUNBOOK.md, \"Alarms of prepaid advertising money\", code invoice_mismatch."
+    },
     "database_last_open": {
       "title": "Database {{databaseId}} is nearly full and is the last one open",
       "body": "The shared database {{databaseId}} is at {{percent}} percent of its limit of {{reason}}, and no other shared database of its region takes new tenants. It stays open, so that sign-ups keep working. Add a shared database to the region, or raise the limit."
+    },
+    "experiment_waits": {
+      "title": "A test winner waits for you",
+      "body": "Test {{test}} found a winner that only staff may put into use. Until then the test goes on giving out its versions as before, and nothing has to be done to stay safe. Look up the test by this id and put the winner into use or decline it. The alert closes when the test no longer waits."
+    },
+    "experiment_applied": {
+      "title": "A test winner is in use and watched",
+      "body": "The winner of test {{test}} is in use and is watched for 14 days, while some go on getting the previous version. Nothing has to be done. A limit that refuses the winner brings the previous version back, and so does a winner that turns worse, unless staff put it into use: that one stays, and you are told. You are also told when a winner was taken back or cannot be. The alert closes when the watch ends."
+    },
+    "experiment_returned": {
+      "title": "A test winner was taken back",
+      "body": "The winner of test {{test}} was taken back at {{at}}: the previous version is in use again. Nothing has to be done. Look up the test by this id to see why. The alert closes by itself after 7 days."
+    },
+    "experiment_worse": {
+      "title": "A watched winner turned worse",
+      "body": "The watch of test {{test}} noted at {{at}} that the winner in use does worse than the previous version, or that the versions were not shared out as planned, so that nobody can tell. The winner stays in use and is still limited as before, so nothing has to be done to stay safe. Look up the test by this id and take the winner back if you want the previous version. The alert closes when the watch ends, and for a tenant's test one day after the note at the latest."
+    },
+    "experiment_undo_blocked": {
+      "title": "A test winner could not be changed back or put into use",
+      "body": "For test {{test}} something else was found in use at {{at}}: somebody had changed it since. That change stays: the winner was not taken back, not put into use, or was in use no more when its watch ended. Nothing has to be done to stay safe. Look up the test by this id, look at what is in use now and set by hand what you want. The alert closes by itself after 7 days."
+    },
+    "experiment_undo_blocked_no_test": {
+      "title": "An undo was refused",
+      "body": "At {{at}} the undo of apply {{apply}}, which belongs to no test, was refused, because something else is in use by now. That stays, and nothing has to be done to stay safe. Look at what is in use and set by hand what you want. The alert closes by itself after 7 days."
+    },
+    "experiment_none_allowed": {
+      "title": "A limit refused the version in use before",
+      "body": "A limit refused the old version of test {{test}}: {{count}} refusals were counted that day, the last at {{at}}. Without an open test, while one runs or waits, and while a test is paused, nothing was given out then. While a winner is watched, the winner stands in: people are served, but there is nothing to go back to, and a return would leave them with nothing. Change the list of limits, or put a version into use that keeps it. Without a test the id above is the tenant's, or all zeros for the platform. The alert closes after an hour without a refusal."
+    },
+    "experiment_watch_silent": {
+      "title": "The watch of a test is silent",
+      "body": "No watch has confirmed test {{test}} in time (since {{at}}). Either the watch does not run, or it cannot get past this one test, for example when a limit stops its winner at the moment it would be put into use. Meanwhile everybody has the old version, so nothing has to be done to stay safe. Check that the platform's tick runs and look at its error reports for this test. The alert closes when the test is confirmed again or ends."
     },
     "rollout_paused": {
       "title": "A rollout stopped after wave {{wave}}",
@@ -70,11 +134,11 @@
     },
     "lifecycle_failed": {
       "title": "A tenant {{kind}} operation failed",
-      "body": "The {{kind}} operation of tenant {{tenantId}} failed with the code {{code}} and no later one has finished. no_store: the storage for exports and for the audit logs of deleted tenants is not set up. posted_unreadable: the tenant's database could not be asked for posted financial documents. Open the tenant's operations in the admin app and fix the cause. document_file_missing, document_file_altered: a stored file of a posted financial document is not in the file storage, or is not the one that was stored; no_file_store: the file storage is not set up; documents_incomplete: posted documents changed while they were being kept. With these four nothing was deleted, unless the operation shows removalStartedAt. Start an export again. Do not start a deletion again by hand when the system had started it by itself: a new one is made after 24 hours. What to do: docs/RUNBOOK.md, \"A failed deletion\"."
+      "body": "The {{kind}} operation of tenant {{tenantId}} failed with the code {{code}} and no later one has finished. no_store: the storage for exports and for the audit logs of deleted tenants is not set up. posted_unreadable: the tenant's database could not be asked for posted financial documents. Open the tenant's operations in the admin app and fix the cause. document_file_missing, document_file_altered: a stored file of a posted financial document is not in the file storage, or is not the one that was stored: put the file back and ask for the deletion again, or, when it is lost for good, ask with a written reason and the number of lost files (acceptLostFiles). The operation's progress says how many are missing (documentFilesMissing) and altered (documentFilesAltered), of how many (documentFilesInAll); when all are missing, the file storage set up here is most likely the wrong one. no_file_store: the file storage is not set up; set it up and ask again. documents_incomplete: posted documents changed while they were being kept, or a finished file is not what was written; ask again. With these four nothing was deleted, unless the operation shows removalStartedAt; the steps are in docs/RUNBOOK.md, \"Posted documents of a deleted tenant\". Start an export again. Do not start a deletion again by hand when the system had started it by itself: a new one is made after 24 hours. What to do: docs/RUNBOOK.md, \"A failed deletion\"."
     },
     "archive_refused": {
       "title": "The archive drop of {{month}} was refused",
-      "body": "Database {{databaseId}} refused to drop the archived month {{month}}: the part holds rows that the retained files do not account for. A tenant row missing from the platform while the part still has its rows causes this. Investigate which rows differ before you run pnpm db:parts again, then queue the run again with pnpm db:parts --retry-archive."
+      "body": "Database {{databaseId}} refused to drop the archived month {{month}}: the part holds rows that the retained files do not account for. A tenant row missing from the platform while the part still has its rows causes this. Or a retained file of the month is missing or has another size (archive_file_missing, archive_file_size in the list of archive runs). The month is still in the database, whole. Investigate which rows differ, or where the file went, before you run pnpm db:parts again, then queue the run again with pnpm db:parts --retry-archive."
     },
     "partitions_short": {
       "title": "Dated parts of {{table}} end too soon",
@@ -107,6 +171,10 @@
     "deletion_refunds": {
       "title": "A deletion waits for refunds nobody knows the end of",
       "body": "Tenant {{tenantId}} is to be deleted, but the deletion has waited for 30 days: refunds that were asked for and are not settled: {{refunds}}. It goes on by itself when they are settled or cancelled. What to do: docs/RUNBOOK.md, \"A deletion waits for refunds\"."
+    },
+    "deletion_advertising": {
+      "title": "A deletion waits for prepaid advertising money",
+      "body": "Tenant {{tenantId}} is to be deleted, but its prepaid advertising money is not settled, and that takes longer than it should. The deletion goes on by itself once it is. Usually a refund failed: pay it back again or book it out on the page of its money. What to do: docs/RUNBOOK.md, \"A deletion waits for advertising money\"."
     },
     "deletion_undone": {
       "title": "A deleted tenant stands in the list again",

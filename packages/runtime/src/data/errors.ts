@@ -1,9 +1,11 @@
 // The error of a data call as a block sees it: the API error code and message, and on
 // `CONFLICT` the server's current row and, when it names them, the clashing `fields` and the
-// `reason`, and on `VALIDATION` the `path` and `code` of its issues (docs/ARCHITECTURE.md section
-// 9 and 10; design part 03 section 4.9; design part 10 section 4.2).
+// `reason`, and on `VALIDATION` the `path`, `code` and `ruleId` of its issues (docs/ARCHITECTURE.md
+// section 9 and 10; design part 03 section 4.9; design part 10 section 4.2).
 import type { BlockDataError } from '@erp/blocks';
 import type { RecordRow } from '@erp/records/model';
+
+type Issues = NonNullable<BlockDataError['issues']>;
 
 /** A `BlockDataError` that is also an `Error`, so it can be thrown and rejected with. */
 export class RuntimeDataError extends Error implements BlockDataError {
@@ -11,12 +13,12 @@ export class RuntimeDataError extends Error implements BlockDataError {
   readonly current?: RecordRow;
   readonly fields?: string[];
   readonly reason?: string;
-  readonly issues?: { path: string; code: string }[];
+  readonly issues?: Issues;
   constructor(
     code: string,
     message: string,
     current?: RecordRow,
-    detail: { fields?: string[]; reason?: string; issues?: { path: string; code: string }[] } = {},
+    detail: { fields?: string[]; reason?: string; issues?: Issues } = {},
   ) {
     super(message);
     this.name = 'RuntimeDataError';
@@ -76,13 +78,17 @@ export function toDataError(error: unknown): RuntimeDataError {
   });
 }
 
-/** The `path` and `code` of each issue of a `VALIDATION` answer; nothing else of them is kept. */
-function issuesOf(data: unknown): { path: string; code: string }[] | undefined {
+/**
+ * The `path` and `code` of each issue of a `VALIDATION` answer, and the `ruleId` of a rule that
+ * did not hold; nothing else of them is kept.
+ */
+function issuesOf(data: unknown): Issues | undefined {
   const raw = (data as { issues?: unknown } | null | undefined)?.issues;
   if (!Array.isArray(raw)) return undefined;
   const issues = raw.flatMap((issue: unknown) => {
-    const { path, code } = (issue ?? {}) as { path?: unknown; code?: unknown };
-    return typeof path === 'string' && typeof code === 'string' ? [{ path, code }] : [];
+    const { path, code, ruleId } = (issue ?? {}) as Record<string, unknown>;
+    if (typeof path !== 'string' || typeof code !== 'string') return [];
+    return [{ path, code, ...(typeof ruleId === 'string' ? { ruleId } : {}) }];
   });
   return issues.length > 0 ? issues : undefined;
 }

@@ -2,7 +2,7 @@
 // 7.5): the four functions of platform migrations 4303 and 4304, called as erp_client. The stored row of a
 // unit always wins over a new draw, also with two calls at once; the staff index takes only a
 // higher rev; a switch is answered as one yes or no; the tables themselves stay closed.
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ExperimentRow, ExperimentUnitRow, JsonObject, SqlRunner } from '../src/contract.ts';
 import { PlatformApiError } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
@@ -26,10 +26,14 @@ const NAMES = [
 const EXPERIMENT_TABLE_RIGHTS: Readonly<Record<string, readonly string[]>> = {
   experiment_ai_settings: [],
   experiment_ai_use: [],
+  experiment_applies: [],
   experiment_events: [],
   experiment_index: [],
+  experiment_kinds: [],
+  experiment_limit_history: [],
   experiment_proposals: [],
   experiment_switches: [],
+  experiment_touches: [],
   experiment_totals: [],
   experiment_units: [],
   experiments: [],
@@ -256,6 +260,7 @@ describe('experiments_open', () => {
       limits_rev: 4,
       waived: ['max_share'],
       rev: 7,
+      return_wanted: 'floor',
     });
     const closed = [await createTest(DRAFT), await createTest(ENDED)];
 
@@ -284,6 +289,7 @@ describe('experiments_open', () => {
       limitsRev: 4,
       waived: ['max_share'],
       rev: 7,
+      returnWanted: 'floor',
     });
     expect(byId(running)).toMatchObject({
       state: 'running',
@@ -292,6 +298,7 @@ describe('experiments_open', () => {
       winner: null,
       limitsRev: null,
       waived: [],
+      returnWanted: null,
     });
     expect(byId(waits).state).toBe('waits');
   });
@@ -302,7 +309,7 @@ describe('experiments_open', () => {
     const row = rows.find((r) => r.id === id) ?? {};
     expect(Object.keys(row).join(' ')).toBe(
       'id kind subject state delivery watched_by versions stages goals winner intake_until ' +
-        'watched_until limits_rev waived rev',
+        'watched_until limits_rev waived rev return_wanted',
     );
   });
 });
@@ -613,23 +620,58 @@ describe('experiment_unit_note, a visitor who becomes a person', () => {
   });
 });
 
+const shape = (r: Record<string, unknown> | null) =>
+  r && { version: r.version, stage: r.stage, share: r.share, seen: r.seen_at };
+
 describe('experiment_unit_note, calls at once', () => {
-  const shape = (r: Record<string, unknown> | null) =>
-    r && { version: r.version, stage: r.stage, share: r.share, seen: r.seen_at };
+  // The 20 connections are open before the case, and each has called the function already: to start
+  // 20 server processes takes longer than the calls, and on a busy machine longer than a case may.
+  let conns: SqlRunner[] = [];
+  let leave: () => void = () => {};
+  let ended: Promise<unknown> = Promise.resolve();
+  beforeAll(async () => {
+    const left = new Promise<void>((resolve) => {
+      leave = resolve;
+    });
+    const nobody = { unit: visitorName() };
+    const open: Promise<SqlRunner>[] = [];
+    const runs = Array.from({ length: 20 }, () => {
+      let run: Promise<void> = Promise.resolve();
+      open.push(
+        new Promise((resolve, reject) => {
+          run = withConn('client', 'platform', async (c) => {
+            await noteOn(c, newId(), nobody);
+            resolve(c);
+            await left;
+          });
+          run.catch(reject);
+        }),
+      );
+      return run;
+    });
+    ended = Promise.allSettled(runs);
+    conns = await Promise.all(open);
+  }, 60_000);
+  afterAll(async () => {
+    leave();
+    await ended;
+  });
 
   it('20 calls of one unit on 20 connections: one row, one answer, stored once', async () => {
     const test = await createTest();
     const unit = visitorName();
-    const answers = await atOnce(
-      test,
-      Array.from({ length: 20 }, (_, i) => ({ unit, version: i % 2 ? 'a' : 'b' })),
+    const answers = await Promise.all(
+      conns.map((c, i) => noteOn(c, test, { unit, version: i % 2 ? 'a' : 'b' })),
     );
+    expect(answers).toHaveLength(20);
     const rows = await unitsOf(test);
     expect(rows).toHaveLength(1);
     for (const a of answers) expect(shape(a)).toEqual(shape(rows[0] as UnitRow));
     expect(answers.filter((a) => a?.added)).toHaveLength(1);
   });
+});
 
+describe('experiment_unit_note, calls at once', () => {
   it('one unit twice: the second waits and answers the first one’s row', async () => {
     const test = await createTest();
     const unit = visitorName();

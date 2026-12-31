@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { I18nextProvider, initI18n } from '@erp/i18n';
 import { Button, Dialog, DialogContent, DialogTitle, Input } from '@erp/ui';
+import { conflictReason, issuesOf } from '@erp/ui/problem';
 import { act, type ReactNode, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +16,6 @@ vi.mock('../src/api', () => ({
 
 import { FormDrawer, type FormDrawerProps } from '../src/views/settings/parts/FormDrawer';
 import { PageFrame, type PageState } from '../src/views/settings/parts/PageFrame';
-import { conflictReason, issuesOf } from '../src/views/settings/parts/problem';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -352,6 +352,20 @@ describe('PageFrame', () => {
     expect(text()).toContain('The companies of this workspace.');
     expect(button('Add')).toBeDefined();
     expect(text()).toContain('In the table');
+  });
+
+  it('lets the title take the focus only where the page names it', async () => {
+    await render(frame());
+    const plain = host.querySelector('h1');
+    expect([plain?.hasAttribute('tabindex'), plain?.hasAttribute('data-slot')]).toEqual([
+      false,
+      false,
+    ]);
+    await render(<PageFrame title="Company" titleSlot="company-title" />);
+    const title = host.querySelector<HTMLElement>('[data-slot="company-title"]');
+    expect(title?.textContent).toBe('Company');
+    title?.focus();
+    expect(document.activeElement).toBe(title);
   });
 
   it('says that it loads', async () => {

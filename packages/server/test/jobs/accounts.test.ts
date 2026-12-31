@@ -4,7 +4,7 @@
 // (`runSchedules`), dispatcher and runner (`runJob`, `runJobsUntilIdle`), with this file's own
 // tenants put in each stage. On main before the rule every case below sent the mail and made the
 // model call (the review's run).
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getTenantDb, platformApi } from '@erp/db';
@@ -22,12 +22,14 @@ import {
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { templatesDir } from '../../../../tools/seed/templates.mjs';
 import { readFakeInbox } from '../../src/adapters/email.ts';
 import { modelHooks } from '../../src/adapters/model.ts';
 import { EXPERIMENTS_TENANT_TICK_JOB } from '../../src/experiments/tenant-tick.ts';
 import { inboxModelHooks } from '../../src/inbox/ai/model.ts';
 import { replyHooks } from '../../src/inbox/ai/reply/claim.ts';
 import { MemoryTestTransport } from '../../src/inbox/channels/test/transport.ts';
+import { bindLeads, type LeadMap } from '../../src/inbox/leads/binding.ts';
 import { sendHooks } from '../../src/inbox/send/job.ts';
 import { stageInbound } from '../../src/inbox/stage.ts';
 import { sweepInbox } from '../../src/inbox/sweep.ts';
@@ -38,6 +40,7 @@ import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import { defineNotificationKind } from '../../src/notifications/kinds.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
 import { seedTenant } from '../../src/testing.ts';
+import { callTools } from '../inbox/ai/conversations.ts';
 import { TEST_BUSINESS } from '../inbox/ai/fixtures.ts';
 import {
   addChannel,
@@ -180,7 +183,9 @@ describe('the list of job accounts', () => {
     // A waiting event stays open in the outbox as long as the account is shut: only these two.
     expect(of('waits')).toEqual(['auth.invitation.email', 'knowledge.crawl']);
     expect(of('drops')).toEqual([
+      'automations.results',
       'comments.notify',
+      'inbox.leads.assess',
       'inbox.reply',
       'inbox.send',
       'inbox.whatsapp.templates.sync',
@@ -191,6 +196,7 @@ describe('the list of job accounts', () => {
       'schedule.calendars.sync',
     ]);
     expect(of('settles')).toEqual([
+      'advertising.funds-closeout',
       'payments.daily',
       'payments.look',
       'payments.refund.send',
@@ -222,6 +228,8 @@ describe('the list of job accounts', () => {
  * and start nothing (`account.ts` of `@erp/jobs`).
  */
 const SETTLES: Record<string, string> = {
+  'advertising.funds-closeout':
+    'ends the collection of prepaid advertising money and pays back what is left; charges nothing',
   'payments.refund.send': 'sends a refund that was asked for: money owed to a person (Q45.913)',
   'payments.look': 'stores what the provider says of a payment made before the closing',
   'payments.tell': 'tells the admins of a dispute or a refund that did not arrive, by mail',
@@ -234,8 +242,9 @@ it('exactly these jobs settle in a closed workspace, each with its reason', () =
   expect(
     registeredSchedules()
       .filter((s) => namedAccountOf(s.job) === 'settles')
-      .map((s) => s.name),
-  ).toEqual(['payments.daily']);
+      .map((s) => s.name)
+      .sort(),
+  ).toEqual(['advertising.funds-closeout', 'payments.daily']);
 });
 
 describe('jobs for an account that does not pay', () => {
@@ -508,6 +517,63 @@ describe('jobs for an account that does not pay', () => {
       // and nothing is spent or sent for it: no model call, no turn, no outbound message.
       expect(r?.ran, kind).toContain('inbox.reply:skipped');
       expect(r, kind).toMatchObject({ modelCalls: 0, turns: [], outbound: [], delivered: 0 });
+    }
+  }, 300_000);
+
+  it('inbox.leads.assess: a stored message of an account that is not open leaves no open event, and the next one after it is assessed with it', async () => {
+    const leadMap = JSON.parse(
+      readFileSync(join(templatesDir, 'crm', 'inbox', 'lead-map.json'), 'utf8'),
+    ) as LeadMap;
+    inboxModelHooks.writeUsage = async () => {};
+    inboxModelHooks.runtime = { get: async () => ({ limits: {} }) as never };
+    try {
+      for (const kind of ['restricted', 'shut', 'trial_ended'] as Kind[]) {
+        const model = new MockLanguageModelV4({
+          doGenerate: async () => callTools({ name: 'record_lead_facts', input: { facts: [] } }),
+        });
+        modelHooks.languageModel = model;
+        const t = await inboxTenant('jba');
+        await grantFeatures(t.tenantId, ['inbox.core', 'inbox.ai.leads']);
+        await bindLeads(t.db, seedActor, t.schema, leadMap);
+        const channel = await addChannel(t, 'test');
+        await setStage(t.tenantId, kind);
+        const receive = async (text: string) => {
+          await stageInbound(t.db, channel, testMessage({ from: 'one-customer', text }));
+          const ran = await runJobsUntilIdle({ tenantIds: [t.tenantId] });
+          return ran.map((r) => `${r.job}:${r.outcome}`);
+        };
+        /** The events the assessment runs on: how many there are, and how many stay open. */
+        const events = async () =>
+          (
+            await rows<{ all: number; open: number }>(
+              t,
+              `select count(*)::int as all, count(*) filter (where processed_at is null)::int as open
+                 from tenant.outbox
+                where tenant_id = $1::uuid
+                  and topic in ('inbox.message.stored', 'job.inbox.leads.assess')`,
+            )
+          )[0];
+        const ran = await receive('My roof is leaking.');
+        expect(ran, kind).toContain('inbox.ingest:done');
+        expect(ran, kind).toContain('inbox.leads.assess:skipped');
+        expect(await events(), kind).toEqual({ all: 1, open: 0 });
+        expect(model.doGenerateCalls, kind).toHaveLength(0);
+        if (kind !== 'shut') continue;
+        // The company pays: the next message is assessed, from what was said before too.
+        await withConn('migrator', 'platform', (c) =>
+          c.query('update platform.tenant_billing set past_due_since = null where tenant_id = $1', [
+            t.tenantId,
+          ]),
+        );
+        expect(await receive('Can you come by?')).toContain('inbox.leads.assess:done');
+        expect(model.doGenerateCalls).toHaveLength(1);
+        const sent = JSON.stringify(model.doGenerateCalls[0]?.prompt);
+        expect(sent).toContain('My roof is leaking.');
+        expect(sent).toContain('Can you come by?');
+        expect(await events()).toEqual({ all: 2, open: 0 });
+      }
+    } finally {
+      modelHooks.languageModel = null;
     }
   }, 300_000);
 

@@ -2,8 +2,9 @@
 // rows, the values cut at 25, the wide table, and that the hand-written cells and notices are those
 // of the rules.
 import type { Json, JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { joinFields } from '../../../src/intake/sources/cells.ts';
 import {
   fieldsOf,
@@ -44,6 +45,14 @@ import {
   wideRow,
   wideTable,
 } from './fakes/notion.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 async function ask(
   world: NotionWorld,

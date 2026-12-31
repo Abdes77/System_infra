@@ -11,7 +11,7 @@
 import type { Actor, Change, Json } from '@erp/db';
 import { commitChange, getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { type ScratchQueue, scratchQueue, withConn } from '@erp/db/testing';
+import { closeConnections, type ScratchQueue, scratchQueue, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createMultiTenant, type MultiTenant, multiEnv } from '../../db/test/multi.ts';
 import {
@@ -23,6 +23,14 @@ import {
   syncSchedules,
   type WorkerHandle,
 } from '../src/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The scratch schema of each database, once it is made. */
 const schemas = vi.hoisted(() => new Map<string, string>());

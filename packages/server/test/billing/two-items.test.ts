@@ -1,7 +1,7 @@
 // A tenant whose subscription has a seat item and a metered item (T06DS01b), with the metered item
 // last and first: the webhook keeps the seat item's plan, seats, period and interval; the preview and
 // `billing.change` price and change the seat item only; adding the metered item changes nothing.
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type Stripe from 'stripe';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -23,6 +23,14 @@ import {
   planKeyOf,
   testPlan,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DAY = 86_400;
 

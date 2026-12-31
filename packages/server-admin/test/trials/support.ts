@@ -33,6 +33,16 @@ export async function setTrialEnd(tenantId: string, days: number | null): Promis
   );
 }
 
+/** Puts a tenant that has a billing row on a trial offer (`removeOffers` takes it off again). */
+export async function setTrialOffer(tenantId: string, offerId: string): Promise<void> {
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      'update platform.tenant_billing set trial_offer_id = $2::uuid where tenant_id = $1::uuid',
+      [tenantId, offerId],
+    ),
+  );
+}
+
 /** Puts a row in `auth.subscription` for the tenant (its organization has the tenant's id). */
 export async function addSubscription(tenantId: string, status: string): Promise<void> {
   await withConn('migrator', 'platform', (c) =>
@@ -66,7 +76,11 @@ export async function trialRow(tenantId: string) {
 
 /** Removes trial offers a test made (before the plans they name). */
 export async function removeOffers(ids: string[]): Promise<void> {
-  await withConn('migrator', 'platform', (c) =>
-    c.query('delete from platform.trial_offers where id = any($1::uuid[])', [ids]),
-  );
+  await withConn('migrator', 'platform', async (c) => {
+    await c.query(
+      'update platform.tenant_billing set trial_offer_id = null where trial_offer_id = any($1::uuid[])',
+      [ids],
+    );
+    await c.query('delete from platform.trial_offers where id = any($1::uuid[])', [ids]);
+  });
 }

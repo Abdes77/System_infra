@@ -2,8 +2,10 @@
 // `BlockRuntimeContext` and implements `useRecords`, `useRecord`, `useTotals` and `useLabels` on
 // TanStack Query, and the record changes of `useAction` (`createRecord`, `updateRecord`,
 // `removeRecord`) with an optimistic cache update; with `people.list` in its client also the
-// people lookup (`usePeople`, `useNames`); with `comments` in its client and the feature
-// `records.comments` also a record's timeline (`timeline.ts`); with `print.*` the printing of
+// people lookup (`usePeople`, `useNames`); with `org.unitsList` and the feature `org.units` the
+// unit lookup of `org-units.ts`; with `comments` in its client and the feature
+// `records.comments` also a record's timeline (`timeline.ts`); with `records.history` in its client
+// and that feature the history of a record (`history.ts`); with `print.*` the printing of
 // `print.ts`; with `formulas.plans` and `records.computed` the plans and computed values of
 // `formulas.ts`; with `inbox` or `schedule` and their features the inbox and the meetings
 // (`inbox.ts`, `meetings.ts`). A read that names a view (`viewId`) is expanded by `views.ts` to the
@@ -23,12 +25,14 @@ import {
   type BlockRuntime,
   BlockRuntimeContext,
   type CsvTransfer,
+  type HistoryState,
   type LabelsState,
   type MoneyRates,
   type MoneyState,
   type PageScope,
   type PeopleLookup,
   type PeopleState,
+  type RecordOpener,
   type RecordState,
   type RecordsQuery,
   type RecordsState,
@@ -38,13 +42,14 @@ import {
   type TimelineState,
   type TotalsQuery,
   type TotalsState,
+  type UnitsLookup,
   type ViewRecordsQuery,
   type ViewTotalsQuery,
 } from '@erp/blocks';
-import type { ResolvedDataSource, ResolvedView } from '@erp/config';
+import type { ResolvedDataSource, ResolvedRecordType, ResolvedView } from '@erp/config';
 import { newId } from '@erp/db/id';
 import type { Scope } from '@erp/records/expr';
-import type { RecordRow, RecordTypeDef, Values, ValuesPatch } from '@erp/records/model';
+import type { RecordRow, RecordTypeDef, ValuesPatch } from '@erp/records/model';
 import type { ContractRouterClient } from '@orpc/contract';
 import {
   onlineManager,
@@ -62,11 +67,14 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
+import { flushSync } from 'react-dom';
 import type { DeviceBoot } from '../device/boot.ts';
 import { QueueFullError, QueueRecordGoneError } from '../offline/errors.ts';
 import { overlayLabels, overlayList, overlayRecord, type PendingView } from '../offline/overlay.ts';
@@ -113,8 +121,10 @@ import {
 } from './errors.ts';
 import { startFeed } from './feed.ts';
 import { createFormulasAccess, type FormulasApi } from './formulas.ts';
+import { historyOptions, historyState } from './history.ts';
 import { createInboxAccess } from './inbox.ts';
 import {
+  historyKey,
   labelsKey,
   listKey,
   listPrefix,
@@ -140,6 +150,7 @@ import {
   type Snapshot,
   snapshotType,
 } from './optimistic.ts';
+import { ORG_UNITS_FEATURE, type OrgUnitsApi, useOrgUnits } from './org-units.ts';
 import { askFor } from './own.ts';
 import { createPrintRuntime, type PrintApi, PrintLanguage } from './print.ts';
 import {
@@ -174,10 +185,15 @@ type ScheduleClient = ContractRouterClient<TenantContract>['schedule'];
  * 2.11): a client that leaves one out offers no `CsvTransfer.jobs` (`use-import-jobs.ts`).
  */
 type JobImport = 'importStart' | 'importStatus' | 'importCancel';
+/**
+ * The procedures a client may leave out: the import job, and `history` (feature
+ * `records.history`), without which the runtime offers no history of a record.
+ */
+type OptionalRecords = JobImport | 'history';
 
 /** The part of the tenant API the data layer calls. */
 export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
-  records: Omit<RecordsClient, JobImport> & Partial<Pick<RecordsClient, JobImport>>;
+  records: Omit<RecordsClient, OptionalRecords> & Partial<Pick<RecordsClient, OptionalRecords>>;
   /**
    * The chat's questions (`ai.ask`, feature `ai.chat`; a client without it offers no chat) and the
    * user's stored conversations (feature `ai.history`; offered only when the client has all four)
@@ -197,6 +213,11 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
   >;
   /** Members by name (`people.list`); a client without it offers no people lookup. */
   people?: Pick<ContractRouterClient<TenantContract>['people'], 'list'>;
+  /**
+   * The org units (`org.unitsList`); with the feature `org.units` the runtime offers a unit
+   * lookup, a client without it offers none.
+   */
+  org?: OrgUnitsApi;
   /** Starts a button workflow (`workflows.start`); a client without it cannot run one. */
   workflows?: Pick<ContractRouterClient<TenantContract>['workflows'], 'start'>;
   /**
@@ -255,6 +276,18 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
   };
   /** The files of a message (`files.*`, feature `files.attachments`), read by the inbox. */
   files?: Pick<ContractRouterClient<TenantContract>['files'], 'info' | 'download'>;
+  /**
+   * Sharing a screen (`screens.share`); with the features `assistant.screens` and
+   * `assistant.share` the runtime offers `ShareScreen`, a client without it offers none.
+   */
+  screens?: Pick<ContractRouterClient<TenantContract>['screens'], 'share'>;
+  /**
+   * Calls a procedure by its path (`members.remove`), for what modules name (design part 60, 4.3).
+   * The app gives it (`module-call.ts`): it sends only what the app's own catalogue names and
+   * rejects every other path with `NOT_FOUND`. A bare oRPC client answers any property, so
+   * `api.call` proves nothing: ask `Object.hasOwn(api, 'call')`.
+   */
+  call?(procedure: string, input: unknown): Promise<unknown>;
 };
 
 /** The feature key of the change feed. */
@@ -272,10 +305,12 @@ export interface RuntimeExtension {
    * query (its `page.` and `vars.` variables). Called in the block's render; it never throws.
    */
   useScope?(): Scope | null;
+  /** Opens a record at the page that shows it; a runtime without it offers none. */
+  useRecordOpener?(): RecordOpener;
 }
 
 export interface RecordChanges {
-  createRecord(typeId: string, values: Values): Promise<RecordRow>;
+  createRecord(typeId: string, values: ValuesPatch): Promise<RecordRow>;
   updateRecord(
     typeId: string,
     id: string,
@@ -309,6 +344,8 @@ export interface RuntimeDataProviderProps {
    * view listed here; without them every view read is `view_unavailable`.
    */
   views?: readonly ResolvedView[];
+  /** The record types and fields the user sees (`ResolvedConfig.recordTypes`). */
+  recordTypes?: readonly ResolvedRecordType[];
   /**
    * The data sources of the configuration (`ResolvedConfig.dataSources`): rows are asked only for
    * one listed here; without them every data source is `data_source_unavailable`.
@@ -710,7 +747,9 @@ function useTotalsImpl(
     ...totalsOptions(api, tenantId, asked, features, view?.offline),
     enabled: read.error === null,
   });
-  if (read.error) return { status: 'error', groups: [], truncated: false, error: read.error };
+  if (read.error) {
+    return { status: 'error', groups: [], truncated: false, error: read.error, refetch: noop };
+  }
   const shown = shownOf(q, client, totalsKey(tenantId, asked), view);
   const data = shown.withheld ? undefined : q.data;
   return {
@@ -722,6 +761,7 @@ function useTotalsImpl(
     ...(data?.computedAt !== undefined ? { computedAt: data.computedAt } : {}),
     ...(data?.advice ? { advice: data.advice } : {}),
     error: shown.error,
+    refetch: () => void q.refetch(),
   };
 }
 
@@ -888,6 +928,16 @@ function useNamesImpl(ids: readonly string[]): Record<string, string> {
 
 const peopleLookup: PeopleLookup = { usePeople: usePeopleImpl, useNames: useNamesImpl };
 
+// ---------- org units ----------
+
+/** One object for every provider; `features` may lose the key while a component still calls it. */
+const unitsLookup: UnitsLookup = {
+  useUnits() {
+    const { api, tenantId, features } = useData();
+    return useOrgUnits(api.org, tenantId, features.includes(ORG_UNITS_FEATURE));
+  },
+};
+
 // ---------- timeline ----------
 
 function useTimelineImpl(
@@ -924,6 +974,29 @@ function useTimelineImpl(
     },
     entries,
     reading,
+  );
+}
+
+function useRecordHistoryImpl(typeId: string, id: string | null): HistoryState {
+  const { api, tenantId } = useData();
+  const client = useQueryClient();
+  const q = useInfiniteQuery({
+    ...historyOptions(api.records, tenantId, typeId, id ?? ''),
+    enabled: id !== null,
+  });
+  const { data, isPending, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } = q;
+  const entries = useMemo(() => data?.pages.flatMap((p) => p.entries) ?? [], [data]);
+  return historyState(
+    {
+      isPending,
+      error,
+      hasNextPage,
+      isFetchingNextPage,
+      fetchNextPage: () => nextPage(client, historyKey(tenantId, typeId, id ?? ''), fetchNextPage),
+      refetch,
+    },
+    entries,
+    id !== null,
   );
 }
 
@@ -981,7 +1054,7 @@ function cachedRow(
 }
 
 /** A record the user just made, as this device knows it before the server has answered. */
-function localRow(userId: string, typeId: string, id: string, values: Values): RecordRow {
+function localRow(userId: string, typeId: string, id: string, sent: ValuesPatch): RecordRow {
   const now = new Date().toISOString();
   return {
     id,
@@ -992,9 +1065,17 @@ function localRow(userId: string, typeId: string, id: string, values: Values): R
     updatedAt: now,
     updatedBy: userId,
     version: 1,
-    values,
+    values: applyPatch({}, sent),
   };
 }
+
+/**
+ * The version a change is sent as made on. A record whose create still waits on this device shows
+ * version 0. A form keeps the row it was opened on, so its save may come after that create was
+ * sent: the record then began as version 1, and the server refuses 0. While the create waits the
+ * queue does not read this version.
+ */
+const madeOn = (version: number): number => Math.max(version, 1);
 
 /**
  * Record changes with an optimistic cache update; rolls back when the server refuses. Each user
@@ -1021,7 +1102,7 @@ export function useRecordChanges(): RecordChanges {
   const create = useMutation<
     RecordRow,
     unknown,
-    { typeId: string; id: string; values: Values; commandId: string },
+    { typeId: string; id: string; values: ValuesPatch; commandId: string },
     MutationContext
   >({
     mutationFn: (v) => withRetry(retry, () => api.records.create(v) as Promise<RecordRow>),
@@ -1037,7 +1118,7 @@ export function useRecordChanges(): RecordChanges {
         updatedAt: now,
         updatedBy: userId,
         version: 1,
-        values: v.values,
+        values: applyPatch({}, v.values),
       });
       return context;
     },
@@ -1154,7 +1235,7 @@ export function useRecordChanges(): RecordChanges {
             kind: 'update',
             typeId,
             recordId: id,
-            base: expectedVersion,
+            base: madeOn(expectedVersion),
             values,
           });
           if (answer.kind === 'applied' && answer.row) return answer.row;
@@ -1173,7 +1254,13 @@ export function useRecordChanges(): RecordChanges {
           };
         }
         try {
-          return await updateAsync({ typeId, id, expectedVersion, values, commandId: newId() });
+          return await updateAsync({
+            typeId,
+            id,
+            expectedVersion: madeOn(expectedVersion),
+            values,
+            commandId: newId(),
+          });
         } catch (error) {
           throw toDataError(error);
         }
@@ -1181,11 +1268,17 @@ export function useRecordChanges(): RecordChanges {
       removeRecord: async (typeId, id, expectedVersion) => {
         const via = writing();
         if (via) {
-          await submit(via, { kind: 'remove', typeId, recordId: id, base: expectedVersion });
+          const base = madeOn(expectedVersion);
+          await submit(via, { kind: 'remove', typeId, recordId: id, base });
           return;
         }
         try {
-          await removeAsync({ typeId, id, expectedVersion, commandId: newId() });
+          await removeAsync({
+            typeId,
+            id,
+            expectedVersion: madeOn(expectedVersion),
+            commandId: newId(),
+          });
         } catch (error) {
           throw toDataError(error);
         }
@@ -1205,6 +1298,43 @@ function notProvided(what: string): never {
 function isOthers(offline: OfflineRuntime | undefined, client: QueryClient): boolean {
   const owner = ownerOf(client);
   return offline?.owner !== undefined && owner !== null && !sameOwner(offline.owner, owner);
+}
+
+/**
+ * `useSyncExternalStore` for who is signed in. React attaches its listener one task after the
+ * drawing, and draws a change in between a task late: a browser may paint the user of before in the
+ * meantime. A listener of our own covers that gap, from the drawing itself (a layout effect) until
+ * React's is there; never both, also when a Suspense hides the tree and shows it again, which runs
+ * only the layout effect anew.
+ */
+function useStoreAtOnce<T>(subscribe: (listener: () => void) => () => void, read: () => T): T {
+  const [, drawAgain] = useReducer((n: number) => n + 1, 0);
+  const own = useRef<(() => void) | undefined>(undefined);
+  /** The `subscribe` React's listener is attached with, while it is. */
+  const attached = useRef<typeof subscribe | undefined>(undefined);
+  const attach = useCallback(
+    (listener: () => void) => {
+      own.current?.();
+      attached.current = subscribe;
+      const stop = subscribe(listener);
+      return () => {
+        attached.current = undefined;
+        stop();
+      };
+    },
+    [subscribe],
+  );
+  const drawn = useSyncExternalStore(attach, read);
+  useLayoutEffect(() => {
+    if (attached.current === subscribe) return;
+    // Not in the tick itself, which may be one of React's own: right behind it, in the same task.
+    const stop = subscribe(() => queueMicrotask(() => flushSync(drawAgain)));
+    own.current = stop;
+    // Changed since it was read, by an effect of a component below for one.
+    if (!Object.is(read(), drawn)) drawAgain();
+    return stop;
+  }, [subscribe]);
+  return drawn;
 }
 
 /**
@@ -1229,8 +1359,8 @@ function useTenure(
     },
     [client],
   );
-  const tenure = useSyncExternalStore(subscribe, () => tenureOf(client));
-  const others = useSyncExternalStore(subscribe, () => isOthers(given, client));
+  const tenure = useStoreAtOnce(subscribe, () => tenureOf(client));
+  const others = useStoreAtOnce(subscribe, () => isOthers(given, client));
   return { tenure, offline: others ? undefined : given };
 }
 
@@ -1241,7 +1371,7 @@ function useTenure(
  */
 export function useOwnerOf(client: QueryClient): void {
   const subscribe = useCallback((listener: () => void) => onOwner(client, listener), [client]);
-  useSyncExternalStore(subscribe, () => tenureOf(client));
+  useStoreAtOnce(subscribe, () => tenureOf(client));
 }
 
 /**
@@ -1261,6 +1391,7 @@ export function RuntimeDataProvider({
   device,
   dependentsOf,
   views,
+  recordTypes,
   dataSources,
   offline: given,
 }: RuntimeDataProviderProps) {
@@ -1300,6 +1431,7 @@ export function RuntimeDataProvider({
         device={device}
         dependentsOf={dependentsOf}
         views={views}
+        recordTypes={recordTypes}
         dataSources={dataSources}
         offline={offline}
       >
@@ -1317,6 +1449,7 @@ function MeGate({
   device,
   dependentsOf,
   views,
+  recordTypes,
   dataSources,
   offline,
 }: {
@@ -1327,6 +1460,7 @@ function MeGate({
   device: DeviceBoot | undefined;
   dependentsOf: ((typeId: string) => readonly string[]) | undefined;
   views: readonly ResolvedView[] | undefined;
+  recordTypes: readonly ResolvedRecordType[] | undefined;
   dataSources: readonly ResolvedDataSource[] | undefined;
   offline: OfflineRuntime | undefined;
 }) {
@@ -1516,6 +1650,10 @@ function MeGate({
   );
   // The people lookup exists when the client can call `people.list` (feature `core`).
   const hasPeopleList = api.people?.list !== undefined;
+  // The unit lookup exists for a tenant with `org.units` when the client can call `org.unitsList`;
+  // nothing is asked until a component calls `useUnits`.
+  const hasOrgUnits =
+    (features?.includes(ORG_UNITS_FEATURE) ?? false) && api.org?.unitsList !== undefined;
   // The timeline exists for a tenant with `records.comments` when the client can call `comments`.
   const comments = api.comments;
   const hasTimeline = (features?.includes('records.comments') ?? false) && comments !== undefined;
@@ -1533,6 +1671,9 @@ function MeGate({
         : undefined,
     [hasTimeline, comments, cache, tenantId, userId, userName],
   );
+  // A record's history exists for a tenant with `records.history` whose client can call it.
+  const hasRecordHistory =
+    (features?.includes('records.history') ?? false) && api.records.history !== undefined;
   // Plans and computed values exist when the client can call `formulas.plans` and
   // `records.computed`; `formulas.plans` is feature `core`, so the feature `records.formulas` is
   // not asked. The memo hangs on `api` (an oRPC client answers each property read with a new proxy).
@@ -1591,9 +1732,12 @@ function MeGate({
         ? {
             features,
             ...(views ? { views } : {}),
+            ...(recordTypes ? { recordTypes } : {}),
             ...(csv ? { csv } : {}),
             ...(hasPeopleList ? { people: peopleLookup } : {}),
+            ...(hasOrgUnits ? { orgUnits: unitsLookup } : {}),
             ...(timeline ? { timeline } : {}),
+            ...(hasRecordHistory ? { useRecordHistory: useRecordHistoryImpl } : {}),
             ...(printer ? { print: printer } : {}),
             ...(reporter ? { reports: reporter } : {}),
             ...(formulasAccess ? { formulas: formulasAccess } : {}),
@@ -1635,17 +1779,21 @@ function MeGate({
               if (extension?.usePageScope) return extension.usePageScope();
               return notProvided('usePageScope');
             },
+            ...(extension?.useRecordOpener ? { useRecordOpener: extension.useRecordOpener } : {}),
           }
         : null,
     [
       features,
       views,
+      recordTypes,
       extension,
       csv,
       hasChat,
       asker,
       hasPeopleList,
+      hasOrgUnits,
       timeline,
+      hasRecordHistory,
       printer,
       formulasAccess,
       reporter,

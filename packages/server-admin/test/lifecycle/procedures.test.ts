@@ -9,7 +9,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAutoDeletions } from '../../src/lifecycle/auto.ts';
 import { localOpsStore, OPS_LOCAL_PATH } from '../../src/lifecycle/ops-store.ts';
@@ -22,6 +22,19 @@ import {
   unique,
   useFakeInbox,
 } from './delete-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 useFakeInbox();
 
@@ -321,18 +334,19 @@ async function operation(
 }
 
 /** A retained file's row; month 1 to 12 of 2025. */
-async function retainedRow(tenantId: string, month: number, removed = false) {
+async function retainedRow(tenantId: string, month: number, removed = false, kind = 'audit') {
   const id = newId();
   const mm = String(month).padStart(2, '0');
-  const key = `retained/${tenantId}/audit/2025-${mm}-${id}.jsonl.gz`;
+  const end = kind === 'documentfiles' ? 'tar.gz' : 'jsonl.gz';
+  const key = `retained/${tenantId}/${kind}/2025-${mm}-${id}.${end}`;
   await sql(
     `insert into platform.retained_archives
        (id, tenant_id, kind, source, object_key, period_from, period_to, rows, bytes, sha256,
         expires_at, removed_at)
-     values ($1::uuid, $2::uuid, 'audit', 'archive', $3, $4::timestamptz,
+     values ($1::uuid, $2::uuid, $6, 'archive', $3, $4::timestamptz,
              $4::timestamptz + interval '1 month', 12, 345, 'x', '2033-01-01T00:00:00Z',
              case when $5 then now() end)`,
-    [id, tenantId, key, `2025-${mm}-01T00:00:00Z`, removed],
+    [id, tenantId, key, `2025-${mm}-01T00:00:00Z`, removed, kind],
   );
   return { id, key };
 }
@@ -648,6 +662,55 @@ describe('lifecycle.archives and lifecycle.archiveLink', () => {
       expect((await owner.call('lifecycle.archiveLink', { archiveId: newId() })).status).toBe(404);
       expect((await owner.call('lifecycle.archiveLink', { archiveId: 'x' })).status).toBe(422);
       expect(await auditOf(OWNER_ID, t.id)).toHaveLength(1);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(stores.opsDir, { recursive: true, force: true });
+      rmSync(stores.objectsDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('the kept documents of a tenant and their files', () => {
+  it('are listed and linked as the audit log is, with an audit row each, and only with the permission', async () => {
+    const stores = stubStores();
+    // `support` reads the list and gets no link; a role without `audit.read` gets neither.
+    const without = adminTestApp({
+      session: { staffId: SUPPORT_ID, roleKey: 'support', secondFactor: true },
+      rolePermissions: async () => ['tenants.read', 'billing.override'],
+    });
+    try {
+      const t = await tenant(3);
+      for (const kind of ['documents', 'documentfiles']) {
+        const file = await retainedRow(t.id, 6, false, kind);
+        const bytes = gzipSync(`the ${kind}`);
+        const path = join(stores.opsDir, file.key);
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, bytes);
+
+        const list = await owner.call('lifecycle.archives', { tenantId: t.id });
+        expect((list.data as Page<Item>).items).toContainEqual(
+          expect.objectContaining({ id: file.id, kind, rows: 12 }),
+        );
+        for (const app of [support, without]) {
+          const refused = await app.call('lifecycle.archiveLink', { archiveId: file.id });
+          expect(refused.status).toBe(403);
+          expect(JSON.stringify(refused.data)).not.toContain(OPS_LOCAL_PATH);
+        }
+        expect((await without.call('lifecycle.archives', { tenantId: t.id })).status).toBe(403);
+        const link = await owner.call('lifecycle.archiveLink', { archiveId: file.id });
+        expect(link.status, JSON.stringify(link.data)).toBe(200);
+        const got = await owner.get((link.data as { url: string }).url);
+        expect(got.status).toBe(200);
+        expect(got.headers.get('content-disposition')).toContain(
+          `${kind}-${file.key.split('/').at(-1)}`,
+        );
+        expect(Buffer.from(await got.arrayBuffer())).toEqual(bytes);
+        expect((await auditOf(OWNER_ID, t.id)).at(-1)).toMatchObject({
+          action: 'lifecycle.archiveLink',
+          detail: { archiveId: file.id },
+        });
+      }
+      expect(await auditOf(OWNER_ID, t.id)).toHaveLength(2);
     } finally {
       vi.unstubAllEnvs();
       rmSync(stores.opsDir, { recursive: true, force: true });

@@ -7,7 +7,13 @@
 //
 // Stripe API (form-encoded requests, JSON answers, Stripe's object shapes):
 //   GET  /v1/prices?lookup_keys[]=&active=&limit=   GET /v1/prices/:id
-//   POST /v1/checkout/sessions                       GET /v1/checkout/sessions/:id
+//   POST /v1/checkout/sessions                       GET /v1/checkout/sessions/:id (expand line_items, subscription)
+//        `expires_at` as at Stripe: 30 minutes to 24 hours from now, 24 hours when left out; a
+//        session past it is `expired`, as after the call below.
+//   POST /v1/checkout/sessions/:id/expire   an `open` session becomes `expired` and loses its
+//        `url`; one that is `complete` or `expired` answers 400 `invalid_request_error`, an unknown
+//        id 404 `resource_missing`. An expired session cannot be paid. The event
+//        checkout.session.expired is not sent: the product does not listen to it.
 //   GET  /v1/subscriptions/:id                       POST /v1/customers   GET|POST /v1/customers/:id
 //   GET  /v1/subscriptions?customer=&status=&limit=&starting_after=   newest first; without
 //        `status` every subscription but a `canceled` one (as Stripe), `status=all` every one
@@ -22,6 +28,16 @@
 //          negative net is a credit on the customer balance, a credit balance pays a positive one); `create_prorations` (the default):
 //          the lines wait in `state.pending` for the next invoice; `none`: no proration. A
 //          `trialing` subscription is not prorated. A canceled one answers 400.
+//          A price with another interval (TUI08S13a; docs.stripe.com, read on 24 December 2026):
+//          in `billing_mode` `classic` a new period starts now and is invoiced at once whatever the
+//          behaviour, the full period on a line that is no proration ("The billing_cycle_anchor
+//          resets to the current time when switching to a price with a different
+//          recurring.interval", billing/subscriptions/billing-cycle); in `flexible`, the default,
+//          the billing date stays ("The changes listed in the Classic column don't reset the billing
+//          cycle anchor", billing/subscriptions/billing-mode/compare): the new line is the rest of
+//          the period of the new interval, a proration. A test sets the mode on the subscription
+//          in `state`. `classic` leaves earlier pending lines out of an at-once invoice (same page).
+//          An `Idempotency-Key` header works as for `balance_transactions` below.
 //   DELETE /v1/subscriptions/:id   status `canceled`, `canceled_at`, `ended_at`, sends
 //          customer.subscription.deleted; a second cancel answers 400 `invalid_request_error`, an
 //          unknown id 404 `resource_missing`.
@@ -29,6 +45,8 @@
 //          [proration_behavior], [proration_date]: an unsaved invoice (`upcoming_in_...`):
 //          with `always_invoice` the prorations invoiced at once, otherwise the next regular
 //          invoice (at the period's end): pending prorations, these prorations, the new period.
+//          The invoice carries its first 10 lines (`has_more`);
+//   GET    /v1/invoices/:id/lines?limit=&starting_after=   gives all lines of a preview.
 //   A Checkout session with `subscription_data[trial_period_days]` (1 to 730) makes a `trialing`
 //   subscription with `trial_start`/`trial_end` (the period ends at the trial end) and a zero
 //   first invoice; the session's total is then 0 and its `payment_status` `no_payment_required`.
@@ -74,7 +92,8 @@
 //        invoice, or Stripe's retry of it succeeds: `invoice.paid`; when it is the subscription's
 //        most recent invoice and the subscription was `incomplete`, `past_due` or `unpaid`, the
 //        subscription becomes `active` (customer.subscription.updated). Another invoice leaves
-//        the status as it is.
+//        the status as it is. `payOpen(subscriptionId)` (no route) does so for every open
+//        invoice of a subscription.
 //   POST /mock/invoices/:id/void   (`voidInvoice(id)`) an open or uncollectible invoice becomes
 //        `void` for good: `invoice.voided`. "Voided invoices don't affect subscription status":
 //        the most recent invoice that is not void decides it.
@@ -91,7 +110,7 @@
 //   GET  /v1/invoice_payments?invoice=&payment[type]=&payment[payment_intent]=&status=
 //   GET  /v1/charges/:id
 //   GET  /v1/refunds?charge=&payment_intent=&created[...]=      GET /v1/refunds/:id
-//   GET  /v1/disputes?charge=&created[...]=                     GET /v1/disputes/:id
+//   GET  /v1/disputes?charge=&payment_intent=&created[...]=     GET /v1/disputes/:id
 //   GET  /v1/events?types[]=&type=&created[...]=       newest first, the whole events, also those
 //        nobody received
 //   Every paid invoice the stand-in makes, when more than 0 was paid, gets a payment intent, a
@@ -103,12 +122,23 @@
 //        parameters and answers 400 `idempotency_error` for other parameters.
 //   A renewal invoice of a customer with a balance below 0 uses it (`starting_balance`,
 //   `amount_due`, `ending_balance`); with balance 0 the invoice is the same as without credit.
+// One-off invoices (TADYS05a, ./invoicing.mjs; each route there names its page of Stripe's):
+//   POST /v1/invoices   POST|GET|DELETE /v1/invoices/:id   GET /v1/invoices/:id/lines
+//   POST /v1/invoiceitems (with `invoice`)   POST /v1/invoices/:id/finalize | pay | void
+//   GET  /v1/payment_methods/:id   GET /v1/payment_methods?customer=
+//   GET  /v1/customers/:id/payment_methods[/:id]
+//   POST /v1/customers/:id also takes `address`, `shipping`, `invoice_settings[default_payment_method]`;
+//   POST /v1/subscriptions/:id also takes `default_payment_method` (alone); a customer that was read
+//   has `invoice_settings` and `shipping`.
+//   On the POST routes of that file (not of the customer) the first answer of an idempotency key is
+//   saved, errors included; every key is forgotten 24 hours after its first use, by the clock below.
 // Pages for the browser:
 //   GET /checkout/:id         the fake Checkout page with the buttons "Pay" and "Fail"
 //   GET /portal/:id           the fake billing portal: change the seat count, return
 // Control (JSON, for tests and scripts):
 //   POST /mock/subscriptions/:id/quantity {quantity}   seat change (customer.subscription.updated)
-//   POST /mock/subscriptions/:id/invoice {outcome}     renewal: "paid" or "failed"
+//   POST /mock/subscriptions/:id/invoice {outcome}     renewal: "paid" or "failed"; a paid one pays
+//        its own invoice only and leaves an older open invoice as it is, as Stripe does
 //   POST /mock/subscriptions/:id/cancel                cancellation (customer.subscription.deleted);
 //        its open invoices stay open
 //   POST /mock/sessions/:id/decline   (`decline(id)`) the first payment of a Checkout is declined
@@ -142,7 +172,7 @@
 //   POST /mock/meter-events/forget    every identifier is forgotten, as after 24 hours
 //   GET  /mock/meter-events           `{ events, repeats, errors }`: every event kept, how many
 //        repeats added nothing, and `{ code, identifier }` of each event reported as not countable
-//   GET  /mock/events                                  the events sent so far (id, type, status)
+//   GET  /mock/events                                  the events sent so far (id, type, status, how?)
 //   POST /mock/objects {invoices?, lines?, invoice_payments?, charges?, refunds?, disputes?,
 //        events?}   plants whole Stripe objects as given (by id; again replaces); `lines` is a list
 //        of line items that name their `invoice`, or an object of such lists by invoice id;
@@ -157,6 +187,17 @@
 //   With `notify: false` the event is kept for GET /v1/events and not sent.
 //   POST /mock/invoices {customer, currency, amount_excluding_tax, tax?, status?='paid',
 //                        created?=now, period_days?=30}   plants one invoice, answers it
+//   POST /mock/clock {now}   the stand-in's time in seconds, for every `created`, period and key;
+//        null: the real time again. Webhook signatures keep the real time.
+//   POST /mock/customers/:id/next-payment {fail, decline_code?} | {confirm: true} | {}   the next
+//        payment of the customer is refused with that card error, or needs the customer
+//        (`invoice_payment_intent_requires_action`, again for the same card until the customer pays)
+//   POST /mock/customers/:id/cards {default?='customer'|'subscription'|'none', address?, last4?, ...}
+//        saves a card, answers the payment method
+//   POST /mock/customers/:id/cards/remove {payment_method?}   removes it, or every card
+//   POST /mock/invoices/:id/pay   for a one-off invoice: the customer pays it on its hosted page
+// Credit notes, refunds, disputes, how events are delivered (`POST /mock/events {mode}`) and
+//   `GET /mock/ledger?customer=` (TADYS05b): ./money-back.mjs, each route described there.
 //
 // Tax: a session with `automatic_tax[enabled]=true` gets a stand-in tax of MOCK_TAX_RATE of the
 // subtotal (price exclusive of tax) in `total_details.amount_tax`. Like Stripe, the stand-in
@@ -174,6 +215,7 @@ import { request as httpsRequest } from 'node:https';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createConnect, DEFAULT_CONNECT_SECRET } from './connect.mjs';
+import { createInvoicing } from './invoicing.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -185,6 +227,11 @@ export const DEFAULT_WEBHOOK_SECRET = 'whsec_erp_local_stripe_mock';
 export const MOCK_TAX_RATE = 0.25;
 export const API_VERSION = '2026-11-18.endive';
 const DAY = 24 * 60 * 60;
+/**
+ * Stripe removes an idempotency key once it is at least 24 hours old
+ * (https://docs.stripe.com/api/idempotent_requests, read 2026-12-22).
+ */
+const KEY_LIFE = DAY;
 const PERIOD = 30 * DAY;
 /** The meter the stand-in starts with: the AI tokens beyond a plan's allowance. */
 const AI_METER = 'ai_tokens';
@@ -211,6 +258,11 @@ export const FIXTURE_TYPES = [
 const SHAPED_LIKE = {
   'invoice.voided': 'invoice.paid',
   'invoice.marked_uncollectible': 'invoice.paid',
+  'invoice.payment_action_required': 'invoice.payment_failed',
+  'credit_note.created': 'invoice.paid',
+  'refund.created': 'refund.updated',
+  'charge.dispute.created': 'charge.dispute.funds_withdrawn',
+  'charge.dispute.closed': 'charge.dispute.funds_withdrawn',
 };
 
 /** The reasons of `status_details.uncollectible` (docs.stripe.com/api/invoices/object). */
@@ -320,6 +372,8 @@ export async function startStripeMock(options = {}) {
   const secret = options.webhookSecret ?? DEFAULT_WEBHOOK_SECRET;
   const log = options.log ?? (() => {});
   const state = {
+    /** The stand-in's own time in seconds (`POST /mock/clock`); null: the real time. */
+    clock: null,
     prices: new Map(),
     customers: new Map(),
     sessions: new Map(),
@@ -329,10 +383,15 @@ export async function startStripeMock(options = {}) {
     invoices: new Map(),
     /** Balance transactions by customer id, in the order they were made. */
     balanceTransactions: new Map(),
-    /** Idempotency keys: `{ fingerprint, answer }` of the first request that used each. */
+    /**
+     * Idempotency keys: `{ fingerprint, at, answer }` of the first request that used each, or
+     * `{ fingerprint, at, error }` (only the routes of invoicing.mjs save an error).
+     */
     idempotency: new Map(),
     /** Proration lines waiting for the next invoice, by subscription id (`create_prorations`). */
     pending: new Map(),
+    /** All lines of every preview, by the preview's id. */
+    previews: new Map(),
     /** Planted lines by id (POST /mock/objects); made invoices keep theirs on the invoice. */
     lines: new Map(),
     invoicePayments: new Map(),
@@ -351,11 +410,16 @@ export async function startStripeMock(options = {}) {
     meterConfig: { duplicate: 'drop', invalid: 'report' },
     /** The failures ahead: `{ customer, mode, times }`. */
     meterFailures: [],
-    /** Every event sent: `{ id, type, status, event }` (status: the webhook's HTTP answer or null). */
+    /**
+     * Every event sent: `{ id, type, status, event }` (status: the webhook's HTTP answer or null),
+     * with `how` when a mode of `POST /mock/events` changed its delivery.
+     */
     events: [],
     /** Every event Stripe would list, by id: those sent, those not sent and those planted. */
     eventLog: new Map(),
   };
+  /** Every `created` follows the stand-in's clock; webhook signatures keep the real time. */
+  const now = () => state.clock ?? Math.floor(Date.now() / 1000);
   const standard = clone(fixture('customer.subscription.created').data.object.items.data[0].price);
   state.prices.set(standard.id, standard);
   setMeter({ event_name: AI_METER });
@@ -391,14 +455,14 @@ export async function startStripeMock(options = {}) {
 
   /** Builds one event and keeps it, as Stripe keeps also events nobody received. */
   function keepEvent(type, object, previous) {
-    const event = buildEvent(type, object, previous);
+    const event = { ...buildEvent(type, object, previous), created: now() };
     state.eventLog.set(event.id, event);
     return event;
   }
 
-  /** Builds, signs and delivers one event; resolves once the webhook answered. */
-  async function send(type, object, previous) {
-    const event = keepEvent(type, object, previous);
+  /** Signs and delivers one event; resolves once the webhook answered, with its status. */
+  async function dispatch(event, how) {
+    const { id, type } = event;
     const payload = JSON.stringify(event);
     const headers = {
       'content-type': 'application/json; charset=utf-8',
@@ -406,9 +470,15 @@ export async function startStripeMock(options = {}) {
       'user-agent': 'Stripe/1.0 (+https://stripe.com/docs/webhooks)',
     };
     const { status } = await post(payload, headers);
-    state.events.push({ id: event.id, type, status, event });
-    log(`stripe-mock: ${type} ${event.id} -> ${status ?? 'not delivered'}`);
-    return { event, status };
+    state.events.push({ id, type, status, event, ...(how && { how }) });
+    log(`stripe-mock: ${type} ${id} -> ${status ?? 'not delivered'}`);
+    return status;
+  }
+
+  /** Builds one event and delivers it as `POST /mock/events` asks: by default at once. */
+  async function send(type, object, previous) {
+    const event = keepEvent(type, object, previous);
+    return { event, status: await invoicing.route(event) };
   }
 
   /** Sends the event, or with `notify: false` only keeps it. */
@@ -425,14 +495,10 @@ export async function startStripeMock(options = {}) {
     voided_at: null,
   });
 
-  /** A paid invoice with money paid gets its payment intent, charge and invoice payment. */
-  function settle(invoice) {
-    const amount = invoice.amount_paid;
-    if (invoice.status !== 'paid' || !(amount > 0)) return;
-    const at = invoice.status_transitions.paid_at;
-    const intent = mockId('pi');
+  /** Keeps the charge that took `amount` for the invoice with the payment intent. */
+  function addCharge({ id, amount, at, intent, invoice }) {
     const charge = {
-      id: mockId('ch'),
+      id,
       object: 'charge',
       amount,
       amount_captured: amount,
@@ -475,6 +541,17 @@ export async function startStripeMock(options = {}) {
       transfer_data: null,
       transfer_group: null,
     };
+    state.charges.set(charge.id, charge);
+    return charge;
+  }
+
+  /** A paid invoice with money paid gets its payment intent, charge and invoice payment. */
+  function settle(invoice) {
+    const amount = invoice.amount_paid;
+    if (invoice.status !== 'paid' || !(amount > 0)) return;
+    const at = invoice.status_transitions.paid_at;
+    const intent = mockId('pi');
+    addCharge({ id: mockId('ch'), amount, at, intent, invoice });
     const payment = {
       id: mockId('inpay'),
       object: 'invoice_payment',
@@ -489,7 +566,6 @@ export async function startStripeMock(options = {}) {
       status: 'paid',
       status_transitions: { canceled_at: null, paid_at: at },
     };
-    state.charges.set(charge.id, charge);
     state.invoicePayments.set(payment.id, payment);
   }
 
@@ -663,19 +739,42 @@ export async function startStripeMock(options = {}) {
     return { item, price, quantity, behavior, at };
   }
 
+  const isClassic = (sub) => sub.billing_mode?.type === 'classic';
+
   /**
-   * The two proration lines of a change: the unused old line (credit) and the remaining new one.
-   * A metered item has none: it is billed by its use.
+   * The period a price with another interval gives the item, or null when the period stays:
+   * `restarts` (classic) when it begins now, else the one around `change.at` counted from the
+   * billing cycle anchor.
    */
-  function prorations(sub, change) {
+  function movedPeriod(sub, { item, price, at }) {
+    if (sub.status === 'trialing' || isMetered(price)) return null;
+    if (price.recurring.interval === item.price.recurring.interval) {
+      return null;
+    }
+    const length = periodOf(price);
+    if (isClassic(sub)) return { start: now(), end: now() + length, restarts: true };
+    const anchor = sub.billing_cycle_anchor;
+    const start = anchor + Math.floor((at - anchor) / length) * length;
+    return { start, end: start + length, restarts: false };
+  }
+
+  /**
+   * The lines of a change: the unused old line (credit) and the remaining new one, or the whole
+   * new period when `moved` restarts it. A metered item has none: it is billed by its use.
+   */
+  function prorations(sub, change, moved) {
     const { item, price, quantity, behavior, at } = change;
-    if (behavior === 'none' || sub.status === 'trialing' || isMetered(price)) return [];
+    if (sub.status === 'trialing' || isMetered(price)) return [];
     if (price.id === item.price.id && quantity === item.quantity) return [];
+    const whole = moved?.restarts ? [periodLine(sub, item, price, quantity, moved.start)] : [];
+    if (behavior === 'none') return whole;
     const start = item.current_period_start;
     const end = item.current_period_end;
     const left = end > start ? (end - at) / (end - start) : 0;
     const old = (item.price.unit_amount ?? 0) * item.quantity;
     const next = (price.unit_amount ?? 0) * quantity;
+    const until = moved ? moved.end : end;
+    const rest = moved ? (moved.end - at) / (moved.end - moved.start) : left;
     return [
       prorationLine(
         sub,
@@ -686,9 +785,25 @@ export async function startStripeMock(options = {}) {
         end,
         'Unused time on',
       ),
-      prorationLine(sub, price, quantity, Math.round(next * left), at, end, 'Remaining time on'),
+      ...(moved?.restarts
+        ? whole
+        : [
+            prorationLine(
+              sub,
+              price,
+              quantity,
+              Math.round(next * rest),
+              at,
+              until,
+              'Remaining time on',
+            ),
+          ]),
     ];
   }
+
+  /** The pending lines an at-once invoice takes along: classic leaves them, but for a new period. */
+  const pendingAtOnce = (sub, moved) =>
+    isClassic(sub) && !moved?.restarts ? [] : (state.pending.get(sub.id) ?? []);
 
   /**
    * An invoice of the subscription made of `lines`. Saved (`state.invoices`, the subscription's
@@ -725,10 +840,11 @@ export async function startStripeMock(options = {}) {
     invoice.parent.subscription_details = { metadata: clone(sub.metadata), subscription: sub.id };
     invoice.lines = {
       object: 'list',
-      data: lines,
-      has_more: false,
+      data: preview ? lines.slice(0, 10) : lines,
+      has_more: preview && lines.length > 10,
       url: `/v1/invoices/${id}/lines`,
     };
+    if (preview) state.previews.set(id, lines);
     if (!preview) {
       state.invoices.set(id, invoice);
       sub.latest_invoice = id;
@@ -791,18 +907,24 @@ export async function startStripeMock(options = {}) {
       params.proration_date,
       '',
     );
-    const lines = prorations(sub, change);
+    const moved = movedPeriod(sub, change);
+    const lines = prorations(sub, change, moved);
     const previous = { items: clone(sub.items) };
     change.item.price = clone(change.price);
     if (!isMetered(change.price)) change.item.quantity = change.quantity;
+    if (moved) {
+      change.item.current_period_start = moved.start;
+      change.item.current_period_end = moved.end;
+      if (moved.restarts) sub.billing_cycle_anchor = moved.start;
+    }
     if (params.metadata) {
       previous.metadata = clone(sub.metadata);
       Object.assign(sub.metadata, params.metadata);
     }
     let invoice = null;
-    if (lines.length > 0 && change.behavior === 'always_invoice') {
-      const pending = state.pending.get(sub.id) ?? [];
-      state.pending.delete(sub.id);
+    if (lines.length > 0 && (change.behavior === 'always_invoice' || moved?.restarts)) {
+      const pending = pendingAtOnce(sub, moved);
+      if (pending.length > 0) state.pending.delete(sub.id);
       previous.latest_invoice = sub.latest_invoice;
       invoice = invoiceOfLines(sub, [...pending, ...lines], {
         reason: 'subscription_update',
@@ -905,10 +1027,11 @@ export async function startStripeMock(options = {}) {
       details.proration_date,
       'subscription_details[',
     );
-    const lines = prorations(sub, change);
+    const moved = movedPeriod(sub, change);
+    const lines = prorations(sub, change, moved);
     const pending = state.pending.get(sub.id) ?? [];
-    if (change.behavior === 'always_invoice') {
-      return invoiceOfLines(sub, [...pending, ...lines], {
+    if (change.behavior === 'always_invoice' || moved?.restarts) {
+      return invoiceOfLines(sub, [...pendingAtOnce(sub, moved), ...lines], {
         reason: 'subscription_update',
         at: change.at,
         preview: true,
@@ -917,7 +1040,7 @@ export async function startStripeMock(options = {}) {
     // The next period is the seat item's, at the price and quantity asked when it is the one changed.
     const seat = seatItem(sub);
     const { price, quantity } = change.item === seat ? change : seat;
-    const end = seat.current_period_end;
+    const end = moved && change.item === seat ? moved.end : seat.current_period_end;
     const regular = periodLine(sub, seat, price, quantity, end);
     return invoiceOfLines(sub, [...pending, ...lines, regular], {
       reason: 'subscription_cycle',
@@ -1411,19 +1534,6 @@ export async function startStripeMock(options = {}) {
     return listPage(items, params, url, label);
   }
 
-  function listInvoicePayments(params) {
-    const { type, payment_intent: intent } = params.payment ?? {};
-    const items = [...state.invoicePayments.values()].filter(
-      (p) =>
-        (params.invoice === undefined || p.invoice === params.invoice) &&
-        (params.status === undefined || p.status === params.status) &&
-        (type === undefined || p.payment.type === type) &&
-        (intent === undefined || p.payment.payment_intent === intent),
-    );
-    const named = [['invoice', state.invoices]];
-    return listBy(items, params, '/v1/invoice_payments', 'invoice payment', named);
-  }
-
   function listRefunds(params) {
     const within = createdWithin(params);
     const items = [...state.refunds.values()].filter(
@@ -1657,23 +1767,28 @@ export async function startStripeMock(options = {}) {
     return listPage(items, params, '/v1/subscriptions', 'subscription');
   }
 
+  const fingerprintOf = (req, params, path) => JSON.stringify([req.method, path, params]);
+
   /**
-   * The same key with the same parameters answers the first answer; other parameters: 400. While the
-   * first request is still running: 409. A request that was refused leaves its key unused.
+   * What was saved for the request's idempotency key, or `undefined` for a new one, one without a key
+   * and one whose key has expired. While its first request is still running: 409, whatever it asks;
+   * then the same key with other parameters: 400.
    */
-  async function idempotent(req, params, path, make) {
+  function recall(req, params, path) {
     const key = req.headers['idempotency-key'];
-    if (!key) return make();
-    const fingerprint = JSON.stringify([req.method, path, params]);
-    const known = state.idempotency.get(key);
-    if (known) {
-      if (known.fingerprint === fingerprint) {
-        if (known.answer) return known.answer;
-        throw Object.assign(
-          new Error(`Another request with the idempotency key '${key}' is still running.`),
-          { status: 409, code: 'idempotency_key_in_use', type: 'idempotency_error' },
-        );
-      }
+    const known = key ? state.idempotency.get(key) : undefined;
+    if (!known) return undefined;
+    if (now() - known.at >= KEY_LIFE) {
+      state.idempotency.delete(key);
+      return undefined;
+    }
+    if (!known.answer && !known.error) {
+      throw Object.assign(
+        new Error(`There is currently another in-progress request using the key '${key}'.`),
+        { status: 409, code: 'idempotency_key_in_use', type: 'idempotency_error' },
+      );
+    }
+    if (known.fingerprint !== fingerprintOf(req, params, path)) {
       throw Object.assign(
         new Error(
           `Keys for idempotent requests can only be used with the same parameters they were first used with. Try using a key other than '${key}' if you meant to execute a different request.`,
@@ -1681,7 +1796,22 @@ export async function startStripeMock(options = {}) {
         { status: 400, type: 'idempotency_error' },
       );
     }
-    const entry = { fingerprint, answer: null };
+    return known;
+  }
+
+  /**
+   * The first answer of a key again (header `Idempotent-Replayed`). A request that was refused leaves
+   * its key unused (docs.stripe.com/api/idempotent_requests).
+   */
+  async function idempotent(req, res, params, path, make) {
+    const known = recall(req, params, path);
+    if (known) {
+      res.setHeader('idempotent-replayed', 'true');
+      return known.answer;
+    }
+    const key = req.headers['idempotency-key'];
+    if (!key) return make();
+    const entry = { fingerprint: fingerprintOf(req, params, path), at: now(), answer: null };
     state.idempotency.set(key, entry);
     try {
       const answer = await make();
@@ -1785,10 +1915,25 @@ export async function startStripeMock(options = {}) {
     return invoice;
   }
 
+  /** A session by its id; one whose time is over is `expired` from then on. */
   function sessionOf(id) {
     const session = state.sessions.get(id);
-    if (!session) throw Object.assign(new Error('no such session'), { status: 404 });
+    if (session?.status === 'open' && session.expires_at <= now()) {
+      Object.assign(session, { status: 'expired', url: null });
+    }
     return session;
+  }
+
+  /** POST /v1/checkout/sessions/:id/expire: from now on nobody can pay the session. */
+  function expireSession(id) {
+    const session = sessionOf(id);
+    if (!session) throw missing(`No such checkout.session: '${id}'`, 'session');
+    if (session.status !== 'open') {
+      throw badRequest(
+        `Only Checkout Sessions with a status in ["open"] can be expired. This Checkout Session has a status of \`${session.status}\`.`,
+      );
+    }
+    return Object.assign(session, { status: 'expired', url: null });
   }
 
   /** The customer and the subscription a Checkout session makes, with its first invoice. */
@@ -1867,8 +2012,9 @@ export async function startStripeMock(options = {}) {
   /** "Pay": customer, subscription and paid invoice; the three webhooks of a paid Checkout. */
   async function pay(sessionId) {
     const session = sessionOf(sessionId);
+    if (!session) throw Object.assign(new Error('no such session'), { status: 404 });
     if (session.status === 'complete') return session;
-    if (session.status !== 'open') throw badRequest('This Checkout session is not open.', 'id');
+    if (session.status !== 'open') throw badRequest('This Checkout Session has expired.');
     const { customer, sub, invoice, collected } = subscribe(session, true);
     Object.assign(session, {
       status: 'complete',
@@ -1893,6 +2039,7 @@ export async function startStripeMock(options = {}) {
   /** The first payment of a Checkout is declined, and the customer leaves it. */
   async function decline(sessionId) {
     const session = sessionOf(sessionId);
+    if (!session) throw Object.assign(new Error('no such session'), { status: 404 });
     if (session.status !== 'open') throw badRequest('This Checkout session is not open.', 'id');
     if (session._trial_days) throw badRequest('A session with a trial has no first payment.', 'id');
     const { sub, invoice } = subscribe(session, false);
@@ -1987,6 +2134,14 @@ export async function startStripeMock(options = {}) {
     return invoiceChanged('invoice.paid', invoice);
   }
 
+  /** The customer pays every invoice of the subscription that is open, the oldest first, each with its event. */
+  async function payOpen(subId) {
+    const open = listInvoices({ subscription: subId, status: 'open', limit: 100 }).data;
+    const paid = [];
+    for (const invoice of open.reverse()) paid.push(await payInvoice(invoice.id));
+    return paid;
+  }
+
   /** Voids one invoice by hand and sends its `invoice.voided`. */
   async function voidInvoice(invoiceId) {
     const invoice = invoiceOf(invoiceId);
@@ -2011,7 +2166,11 @@ export async function startStripeMock(options = {}) {
     return invoiceChanged('invoice.marked_uncollectible', invoice);
   }
 
-  /** A renewal: a paid invoice clears a past-due subscription, a failed one makes it past due. */
+  /**
+   * A renewal: a paid invoice makes a past-due subscription active and pays its own invoice only (what
+   * failed before stays open, as at Stripe, until `payInvoice`); a failed one makes it past due and
+   * stays open.
+   */
   async function renew(subId, outcome) {
     const sub = subscriptionOf(subId);
     const failed = outcome === 'failed';
@@ -2053,6 +2212,9 @@ export async function startStripeMock(options = {}) {
         has_more: false,
         url: `/v1/checkout/sessions/${session.id}/line_items`,
       };
+    }
+    if (expand.includes('subscription') && out.subscription) {
+      out.subscription = clone(state.subscriptions.get(out.subscription));
     }
     return out;
   };
@@ -2111,6 +2273,14 @@ export async function startStripeMock(options = {}) {
         );
       }
     }
+    const expiresAt = params.expires_at === undefined ? now() + DAY : Number(params.expires_at);
+    // A few seconds of grace for the time between the caller's clock and this one.
+    if (!(expiresAt >= now() + 30 * 60 - 5 && expiresAt <= now() + DAY + 5)) {
+      throw badRequest(
+        'The `expires_at` timestamp must be between 30 minutes and 24 hours from Checkout Session creation.',
+        'expires_at',
+      );
+    }
     const session = clone(fixture('checkout.session.completed').data.object);
     const id = `cs_test_${randomBytes(12).toString('hex')}`;
     // With a trial nothing is due today.
@@ -2119,7 +2289,7 @@ export async function startStripeMock(options = {}) {
     Object.assign(session, {
       id,
       created: now(),
-      expires_at: now() + DAY,
+      expires_at: expiresAt,
       amount_subtotal: amount,
       amount_total: amount + amountTax,
       automatic_tax: {
@@ -2189,6 +2359,8 @@ export async function startStripeMock(options = {}) {
     const params = req.method === 'GET' ? parseForm(url.search.slice(1)) : parseForm(body);
     const path = url.pathname;
     let m;
+    const invoiced = await invoicing.api(req, params, path);
+    if (invoiced !== undefined) return json(res, 200, invoiced);
     if (req.method === 'GET' && path === '/v1/prices') {
       const keys = params.lookup_keys ?? [];
       let data = [...state.prices.values()];
@@ -2208,9 +2380,11 @@ export async function startStripeMock(options = {}) {
     }
     m = req.method === 'GET' ? path.match(/^\/v1\/checkout\/sessions\/([^/]+)$/) : null;
     if (m) {
-      const session = state.sessions.get(m[1]);
+      const session = sessionOf(m[1]);
       if (session) return json(res, 200, publicSession(session, params.expand ?? []));
     }
+    m = req.method === 'POST' ? path.match(/^\/v1\/checkout\/sessions\/([^/]+)\/expire$/) : null;
+    if (m) return json(res, 200, publicSession(expireSession(m[1]), params.expand ?? []));
     if (req.method === 'GET' && path === '/v1/subscriptions') {
       return json(res, 200, listSubscriptions(params));
     }
@@ -2221,10 +2395,15 @@ export async function startStripeMock(options = {}) {
       throw missing(`No such subscription: '${m[1]}'`, 'id');
     }
     m = path.match(/^\/v1\/subscriptions\/([^/]+)$/);
-    if (m && req.method === 'POST') return json(res, 200, await updateSubscription(m[1], params));
+    if (m && req.method === 'POST') {
+      const answer = await idempotent(req, res, params, path, () =>
+        updateSubscription(m[1], params),
+      );
+      return json(res, 200, answer);
+    }
     if (m && req.method === 'DELETE') return json(res, 200, await cancelApi(m[1]));
     if (req.method === 'POST' && path === '/v1/subscription_items') {
-      return json(res, 200, await idempotent(req, params, path, () => addItem(params)));
+      return json(res, 200, await idempotent(req, res, params, path, () => addItem(params)));
     }
     m = req.method === 'POST' ? path.match(/^\/v1\/subscription_items\/([^/]+)$/) : null;
     if (m) return json(res, 200, await updateItem(m[1], params));
@@ -2239,6 +2418,18 @@ export async function startStripeMock(options = {}) {
     if (m) return json(res, 200, meterSummaries(m[1], params));
     if (req.method === 'POST' && path === '/v1/invoices/create_preview') {
       return json(res, 200, previewInvoice(params));
+    }
+    m = req.method === 'GET' ? path.match(/^\/v1\/invoices\/([^/]+)\/lines$/) : null;
+    const lines = m && state.previews.get(m[1]);
+    if (lines) {
+      const start = lines.findIndex((line) => line.id === params.starting_after) + 1;
+      const data = lines.slice(start, start + Number(params.limit ?? 10));
+      return json(res, 200, {
+        object: 'list',
+        data,
+        has_more: start + data.length < lines.length,
+        url: path,
+      });
     }
     if (req.method === 'POST' && path === '/v1/customers') {
       const customer = {
@@ -2266,7 +2457,6 @@ export async function startStripeMock(options = {}) {
     }
     if (req.method === 'GET') {
       const lists = {
-        '/v1/invoice_payments': listInvoicePayments,
         '/v1/refunds': listRefunds,
         '/v1/disputes': listDisputes,
         '/v1/events': listEvents,
@@ -2277,8 +2467,10 @@ export async function startStripeMock(options = {}) {
     }
     m = path.match(/^\/v1\/customers\/([^/]+)\/balance_transactions$/);
     if (m && req.method === 'POST') {
-      const make = () => createBalanceTransaction(m[1], params);
-      return json(res, 200, await idempotent(req, params, path, make));
+      const answer = await idempotent(req, res, params, path, () =>
+        createBalanceTransaction(m[1], params),
+      );
+      return json(res, 200, answer);
     }
     if (m && req.method === 'GET') {
       customerOf(m[1]);
@@ -2364,12 +2556,20 @@ export async function startStripeMock(options = {}) {
   async function pages(req, res, url, body) {
     const path = url.pathname;
     let m;
+    if (path.startsWith('/mock/')) {
+      const input = req.method === 'POST' && body ? JSON.parse(body) : {};
+      const done = await invoicing.control(req, path, input);
+      if (done !== undefined) return json(res, 200, done);
+    }
     m = path.match(/^\/checkout\/([^/]+)(\/pay|\/fail)?$/);
     if (m) {
-      const session = state.sessions.get(m[1]);
+      const session = sessionOf(m[1]);
       if (!session) return html(res, 404, page('Not found', '<h1>No such Checkout session</h1>'));
       if (req.method === 'GET' && !m[2]) {
         if (session.status === 'complete') return redirect(res, successUrl(session));
+        if (session.status === 'expired') {
+          return html(res, 200, page('Expired', '<h1>This Checkout session has expired</h1>'));
+        }
         return html(res, 200, checkoutPage(session));
       }
       if (req.method === 'POST' && m[2] === '/pay') {
@@ -2458,7 +2658,12 @@ export async function startStripeMock(options = {}) {
       return json(res, 200, m[2] ? await changeRefund(m[2], input) : await makeRefund(input));
     }
     if (req.method === 'GET' && path === '/mock/events') {
-      const sent = state.events.map(({ id, type, status }) => ({ id, type, status }));
+      const sent = state.events.map(({ id, type, status, how }) => ({
+        id,
+        type,
+        status,
+        ...(how && { how }),
+      }));
       return json(res, 200, sent);
     }
     if (req.method === 'GET' && path === '/health') return json(res, 200, { ok: true });
@@ -2467,6 +2672,28 @@ export async function startStripeMock(options = {}) {
 
   const successUrl = (session) =>
     session.success_url.replaceAll('{CHECKOUT_SESSION_ID}', encodeURIComponent(session.id));
+
+  /** One-off invoices, their payments, saved cards and the clock (invoicing.mjs). */
+  const invoicing = createInvoicing({
+    state,
+    now,
+    send,
+    dispatch,
+    mockId,
+    base: () => base,
+    taxRate: MOCK_TAX_RATE,
+    missing,
+    customerOf,
+    listPage,
+    recordBalance,
+    listBy,
+    createdWithin,
+    invoiceView,
+    addCharge,
+    markRefunded,
+    recall,
+    fingerprint: fingerprintOf,
+  });
 
   const kit = {
     parseForm,
@@ -2497,6 +2724,7 @@ export async function startStripeMock(options = {}) {
           error: {
             type: error.type ?? (status === 500 ? 'api_error' : 'invalid_request_error'),
             ...(error.code ? { code: error.code } : {}),
+            ...(error.decline_code ? { decline_code: error.decline_code } : {}),
             message: error.message,
             ...(error.param ? { param: error.param } : {}),
           },
@@ -2525,6 +2753,7 @@ export async function startStripeMock(options = {}) {
     setQuantity,
     renew,
     payInvoice,
+    payOpen,
     voidInvoice,
     writeOff,
     decline,
@@ -2532,6 +2761,7 @@ export async function startStripeMock(options = {}) {
     cancel,
     endTrial,
     addPrice,
+    invoicing,
     /** Connected accounts: their secret, state and controls (connect.mjs). */
     connect,
     close: () =>

@@ -4,7 +4,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { checkAccount, named } from '../../../src/advertising/transport/accounts.ts';
 import {
   ADS_PLATFORMS,
@@ -15,6 +16,14 @@ import { checkRequest } from '../../../src/advertising/transport/request.ts';
 import type { WireRequest } from '../../../src/advertising/transport/wire-types.ts';
 import { SAMPLES } from './requests.ts';
 import { PLATFORMS, READS } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const changed = (platform: BuiltAdsPlatform, change: Partial<WireRequest>): WireRequest => ({
   ...READS[platform].request,

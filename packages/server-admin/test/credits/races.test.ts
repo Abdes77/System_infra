@@ -1,9 +1,9 @@
 // Calls at the same time on one month (T11CS03): the month lock spans the Stripe calls, so a
 // waive, a computation or a second apply waits for an apply to end, and each credit is sent once.
 // A schedule change clears `computed_at` of every month not yet applied. Months: 2019.
-import { newTenantId } from '@erp/db/testing';
+import { closeConnections, newTenantId } from '@erp/db/testing';
 import type { StripeClient } from '@erp/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   applyCredits,
   type CreditsDeps,
@@ -30,6 +30,13 @@ import {
   settled,
   standIn,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let mock: StripeMock;
 let stripe: StripeClient;

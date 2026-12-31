@@ -9,7 +9,8 @@
 //
 // The cron route calls `run(tenantId, budget)` for every job and tenant within one budget; as
 // `billingAdvanceJob` this job is the installation's, ignores `tenantId`, and takes one small slice
-// a cron call:
+// a cron call. It touches platform rows and Stripe only, never a tenant's database, so the
+// deployments of all regions share its pass and its cursors, as they share the rates' (`fxFetchJob`):
 //   * it looks at the cursors at most every 50 s, and only with 6 s of budget left; before that
 //     nothing is read. Beside the time of that look its memory holds the ids of the meter and the
 //     prices the open pass has found, so that a slow Stripe does not use up every slice on them,
@@ -504,6 +505,7 @@ export async function runMeterReport(
 export function meterReportJob(opts: MeterReportOptions = {}): CronJob {
   return {
     name: METER_REPORT_JOB,
+    perDeployment: true,
     async run(_tenantId, budget) {
       await runMeterReport(budget, opts);
     },

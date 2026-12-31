@@ -1,0 +1,19 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media.md",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "request": {
+    "method": "POST",
+    "path": "/17841400000000001/media",
+    "query": {},
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "image_url": "https://files.example/one.jpg?signature=s",
+      "caption": "Open on Saturday.",
+      "alt_text": "A boat"
+    }
+  }
+}

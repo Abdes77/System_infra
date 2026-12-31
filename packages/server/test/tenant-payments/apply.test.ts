@@ -5,6 +5,7 @@
 // changed. The looks are made by hand here; hook.test.ts reads them from the stand-in.
 import { type Actor, commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applySnapshot, noteEvent } from '../../src/tenant-payments/apply.ts';
 import { stateOf } from '../../src/tenant-payments/facts.ts';
@@ -35,6 +36,18 @@ import {
   topicsOf,
 } from './payments-rig.ts';
 import { type PayingTenant, payingTenant, prepared, withoutIds } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const actor: Actor = { userId: null, staffId: null, requestId: 'payments-apply-test' };
 let rig: AppRig;

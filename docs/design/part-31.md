@@ -14,7 +14,8 @@ The part is six tracks. Each has its own spec under `autobuild/specs/<id>/SPEC.m
 | TS7C | The standby for every registry database; the worker and the files join the switch-over | TS7A, TS6A, TS6B, T02A, T03 | 7 | platform `3105` | 2.13, 2.14, 3.2, 4.3, 5.3, 6.1 |
 | TS7B | North America: regions as data, region at signup, the region guard, loops per region, hostnames on the region's hosting project, the second deployment | TS6A, TS6B, T01A, TS7A | 11 | platform `3110`, `3111` | 2.15 to 2.20, 3.3, 4.4, 5.4, 6.2 |
 | TS7E | The split between the control plane and the regions: copies in the region, signed delivery within a minute, hourly reconciliation, sessions checked in the region, usage sent back | TS7B, TS7D | 13 | platform `3120`, `3122`, tenant `3121` | 2.22 to 2.30, 3.4, 3.5, 4.5, 5.5, 6.3 |
-| TS7F | Across regions: a tenant moved to another region with its files; export and deletion that know regions | TS7E, TS6D, T03, T11F | 6 | none | 2.31, 2.32, 4.6, 5.6 |
+| TS7F | Across regions: a tenant moved to another region with its files; export and deletion that know regions | TS7E, TS6D, T03, T11F | 8 | none | 2.31, 2.32, 4.6, 5.6 |
+| TS7G | Messages of Meta reach the region that serves the company (finding TS7B-F2); its spec `autobuild/specs/TS7G/SPEC.md` is the design | TS7E | 7 | one platform table | 2.18 |
 
 No online step: nothing that exists is converted. Every table added is new, and every column
 added has a default.

@@ -4,10 +4,12 @@
 // fixture pack `XA` with the real list of appliers (stage 5); a second workspace sees none of it
 // (stage 6). Between the calls it asks what the later parts will: `packCodesAt`, `taxFind` and
 // `registrationsOn` for a calculation. Single rules are in the other files of this folder.
+
+import { closeConnections } from '@erp/db/testing';
 import { localDay } from '@erp/money';
 import { ensureDefaultEntity, type LegalEntity } from '@erp/records/entities';
 import { determineTax } from '@erp/tax';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
 import { type ActiveRegistration, registrationsOn } from '../../src/finance/registrations.ts';
 import { packCodesAt, taxFind } from '../../src/finance/tax.ts';
@@ -16,6 +18,14 @@ import type { Applied, Refusal, Status } from '../packs/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { dropCode, putBack, useXaWith, xaCode } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Codes {
   packId: string;

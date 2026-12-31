@@ -19,7 +19,15 @@ import { testApp } from '../../src/testing.ts';
 import { ACROSS_TENANTS } from '../isolation-inputs/platform-api.ts';
 import type { PlatformArg } from '../isolation-inputs/types.ts';
 import { platformInputs } from './registry.ts';
-import { changed, createWorld, fingerprint, leaksOf, PLAN, type World } from './world.ts';
+import {
+  changed,
+  createWorld,
+  fingerprint,
+  leaksOf,
+  PLAN,
+  SIGNUP_PLAN,
+  type World,
+} from './world.ts';
 
 const signatures = await withConn('migrator', 'platform', (c) =>
   c.query<{ name: string; nargs: number }>(
@@ -31,20 +39,28 @@ const signatures = await withConn('migrator', 'platform', (c) =>
 );
 const catalog = signatures.map((r) => String(r.name));
 
+/** The UTC day `ago` days before today. */
+const dayOf = (ago: number): string =>
+  new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+
 /**
  * The world asked the model for A and B: that use is from before their plans billed it and is never
- * owed. Taken out of the open transaction, so that the amounts below are the cases' own.
+ * owed. Taken out of the open transaction, so that the amounts below are the cases' own. Yesterday's
+ * too: a world made before midnight asked on the day before, and a subscription that began a day ago
+ * bills that day.
  */
-const noAiUseToday = (c: SqlRunner, tenantIds: string[]) =>
+const noAiUseSoFar = (c: SqlRunner, tenantIds: string[]) =>
   c.query('select platform_api.usage_add($1::jsonb)', [
     JSON.stringify(
-      tenantIds.map((tenantId) => ({
-        tenantId,
-        day: new Date().toISOString().slice(0, 10),
-        metric: 'ai_tokens',
-        value: 0,
-        set: true,
-      })),
+      tenantIds.flatMap((tenantId) =>
+        [0, 1].map((ago) => ({
+          tenantId,
+          day: dayOf(ago),
+          metric: 'ai_tokens',
+          value: 0,
+          set: true,
+        })),
+      ),
     ),
   ]);
 
@@ -86,9 +102,10 @@ async function callAsClient(name: string, args: PlatformArg[], values: unknown[]
 async function rolledBack<T>(
   role: 'client' | 'migrator',
   fn: (c: SqlRunner) => Promise<T>,
+  isolation: 'read committed' | 'repeatable read' = 'read committed',
 ): Promise<T> {
   return withConn(role, 'platform', async (c) => {
-    await c.query('begin');
+    await c.query(`begin isolation level ${isolation}`);
     try {
       await c.query(`set local lock_timeout = '10s'`);
       return await fn(c);
@@ -96,6 +113,22 @@ async function rolledBack<T>(
       await c.query('rollback');
     }
   });
+}
+
+/**
+ * As `rolledBack` as the migrator, for a case that compares two pictures of whole tables: the
+ * transaction sees nothing that another file commits between them. When a row it
+ * writes was changed by another file since it began, PostgreSQL ends it with 40001: nothing was told
+ * yet, and the case is done again from its beginning, on new pictures.
+ */
+async function rolledBackOnOnePicture(fn: (c: SqlRunner) => Promise<void>): Promise<void> {
+  for (let more = 20; ; more -= 1) {
+    try {
+      return await rolledBack('migrator', fn, 'repeatable read');
+    } catch (error) {
+      if (more === 0 || (error as { code?: string }).code !== '40001') throw error;
+    }
+  }
 }
 
 /** Rows this transaction inserted, updated and deleted so far, per table (any role may read it). */
@@ -167,6 +200,7 @@ describe('the platform functions, as erp_client', () => {
       'plans_public',
       'billing_advance',
       'billing_notices_claim',
+      'billing_notices_claim_region',
       'intake_profiles_by_signature',
       'meter_due',
     ]);
@@ -288,7 +322,7 @@ describe('the platform functions, as erp_client', () => {
       expect(again.map((r) => r.tenant_id)).not.toContain(w.a.ids.tenantId);
     });
 
-    await rolledBack('migrator', async (c) => {
+    await rolledBackOnOnePicture(async (c) => {
       const plant = async (pastDue: string | null, trialEnds: string | null) => {
         const id = newId();
         await c.query(
@@ -376,6 +410,40 @@ describe('the platform functions, as erp_client', () => {
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 
+  // ACROSS_TENANTS: `billing_notices_claim_region` (migration 3110) takes a region and no tenant id:
+  // as erp_client, in a transaction that is rolled back, with A overdue for 8 days, `na` (which
+  // serves no tenant here) claims and writes nothing; `eu` claims A's newest reminder once, writes
+  // nothing but `billing_notices` and answers exactly tenant id, key and kind, nothing of B.
+  it('platform function billing_notices_claim_region: in a rolled-back transaction, claims only for the region that serves the tenant, writes only billing_notices and answers only tenant id, key and kind', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('billing_notices_claim_region');
+    const args = platformInputs.billing_notices_claim_region?.args ?? [];
+    expect(args.some((a) => a.swap?.length)).toBe(false);
+    await rolledBack('client', async (c) => {
+      const since = daysAgo(8);
+      await c.query('select platform_api.billing_set_past_due($1::uuid, $2::timestamptz)', [
+        w.a.ids.tenantId,
+        since,
+      ]);
+      const was = await writesOf(c);
+      const claim = 'select * from platform_api.billing_notices_claim_region($1::text, $2::int)';
+      expect(await c.query(claim, ['na', BIG])).toEqual([]);
+      expect(written(was, await writesOf(c))).toEqual([]);
+      const rows = await c.query(claim, ['eu', BIG]);
+      const what = written(was, await writesOf(c));
+      expect(what.filter((t) => t !== 'platform.billing_notices update')).toEqual([
+        'platform.billing_notices insert',
+      ]);
+      for (const row of rows) expect(Object.keys(row).sort().join(' ')).toBe('key kind tenant_id');
+      const key = `past_due:${since.slice(0, 10)}:d7`;
+      const ofA = rows.filter((r) => r.tenant_id === w.a.ids.tenantId);
+      expect(ofA).toEqual([{ tenant_id: w.a.ids.tenantId, key, kind: 'payment_failed' }]);
+      expect(leaksOf(rows, w.b, [])).toEqual([]);
+      const again = await c.query(claim, ['eu', BIG]);
+      expect(again.filter((r) => r.tenant_id === w.a.ids.tenantId)).toEqual([]);
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
   // ACROSS_TENANTS: `intake_profiles_by_signature` (migration 4030) takes no id. With the offers of
   // A and of B behind one published profile it answers the five members staff published and no id,
   // name or count of either tenant; it writes nothing. The profile and what stands behind it are
@@ -446,7 +514,13 @@ describe('the platform functions, as erp_client', () => {
           `select to_char(now() at time zone 'utc', 'YYYY-MM-DD') as day`,
         );
         const day = String(now?.day);
-        await noAiUseToday(c, [w.a.ids.tenantId]);
+        // As in a run over midnight: the world of A asked the model on the day before.
+        await c.query('select platform_api.usage_add($1::jsonb)', [
+          JSON.stringify([
+            { tenantId: w.a.ids.tenantId, day: dayOf(1), metric: 'ai_tokens', value: 7_803 },
+          ]),
+        ]);
+        await noAiUseSoFar(c, [w.a.ids.tenantId]);
         // The change of the plan notes A at once (the triggers of 0670): its row is there from now on.
         const first = await writesOf(c);
         await c.query('select platform_api.tenant_set_plan($1::uuid, $2::text)', [
@@ -530,7 +604,7 @@ describe('the platform functions, as erp_client', () => {
     try {
       await rolledBack('migrator', async (c) => {
         const both = [w.a.ids.tenantId, w.b.ids.tenantId];
-        await noAiUseToday(c, both);
+        await noAiUseSoFar(c, both);
         for (const id of both) {
           await c.query('select platform_api.tenant_set_plan($1::uuid, $2::text)', [id, plan]);
         }
@@ -697,7 +771,7 @@ describe('the platform functions, as erp_client', () => {
         c.query(
           `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required, created_by)
            values ($1::uuid, 'campaign', $2, $3, 14, false, $4::uuid)`,
-          [offerId, `k1offer-${offerId.slice(-12)}`, PLAN, newId()],
+          [offerId, `k1offer-${offerId.slice(-12)}`, SIGNUP_PLAN, newId()],
         ),
       );
       try {
@@ -720,11 +794,50 @@ describe('the platform functions, as erp_client', () => {
             w.b.ids.signupId,
           ]);
           expect(signup, 'signup_get reveals the same signup').toBeDefined();
+          // Of that signup's plan `signup_plan_by_offer` (migration 5986) says the key and the bounds.
+          expect(
+            await c.query('select * from platform_api.signup_plan_by_offer($1::uuid)', [
+              w.b.ids.signupId,
+            ]),
+          ).toEqual([{ key: SIGNUP_PLAN, seat_min: 1, seat_max: null }]);
         });
       } finally {
         await withConn('migrator', 'platform', (c) =>
           c.query('delete from platform.trial_offers where id = $1::uuid', [offerId]),
         );
+      }
+      await bUnchanged();
+    });
+
+    // Neither table names a tenant in a column the catalog check knows (whole.ts): the entries of
+    // `readFingerprint` (world.ts) are made by hand.
+    it("a payment alert about B, and a payment page of B's signup, are changes of B", async () => {
+      const sub = `sub_k1_${newId()}`;
+      const before = await fingerprint(w.b);
+      try {
+        await withConn('client', 'platform', async (c) => {
+          await c.query(
+            `select platform_api.billing_unattached_open($1::uuid, $2::text, null, 'other_customer')`,
+            [w.b.ids.tenantId, sub],
+          );
+          await c.query(
+            'select platform_api.signup_checkout_store($1::uuid, 0, $2::text, $3::text)',
+            [w.b.ids.signupId, 'cs_k1_page', '0'.repeat(64)],
+          );
+        });
+        expect(changed(before, await fingerprint(w.b)).sort()).toEqual([
+          'platform.alerts',
+          'platform.signup_checkouts',
+        ]);
+      } finally {
+        await withConn('migrator', 'platform', async (c) => {
+          await c.query('delete from platform.alerts where key = $1', [
+            `billing_unattached:${sub}`,
+          ]);
+          await c.query('delete from platform.signup_checkouts where signup_id = $1::uuid', [
+            w.b.ids.signupId,
+          ]);
+        });
       }
       await bUnchanged();
     });

@@ -263,7 +263,7 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
     staffAccess: { loading: string; loadFailed: string };
   };
   device: { loading: string; loadFailed: string };
-  billing: { page: { loading: string; loadFailed: string } };
+  billing: { page: { loading: string; loadFailed: string; received: string } };
   money: {
     entities: { loading: string; loadFailed: string };
     currencies: { loading: string; loadFailed: string };
@@ -425,22 +425,33 @@ function eachPage(name: string, body: (spec: PageSpec) => Promise<void>): void {
 /** Throws in a body whose test ran out of time. */
 const goOn = () => running?.signal.throwIfAborted();
 
+/** `ms` pass: of real time, or of the clock `stopClock` stopped (then with a turn of the event loop). */
+const pass = async (ms: number): Promise<void> => {
+  if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(ms);
+  else await new Promise((resolve) => setTimeout(resolve, ms));
+};
+
 /** Some turns of the event loop inside `act`, so the router and React settle. */
 async function settle(n = 10): Promise<void> {
   for (let k = 0; k < n; k++) {
     goOn();
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    await act(() => pass(0));
   }
 }
 
-/** Waits `ms` of real time inside `act`. */
+/** Waits `ms` inside `act`. */
 async function pause(ms: number): Promise<void> {
   goOn();
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
-  });
+  await act(() => pass(ms));
+}
+
+/**
+ * From here to the end of the case (or the next `restart`) time stands still for the page but for
+ * what `pause` lets pass: the router's delays are counted, not waited for. Called once the app is
+ * drawn, before the navigation whose delays the case is about.
+ */
+function stopClock(): void {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
 }
 
 /** What one state of the screen showed. */
@@ -541,6 +552,7 @@ async function unmount(): Promise<void> {
 /** A new app for the next case of a loop: modules afresh, state reset, `setup` applied. */
 async function restart(setup: () => void = () => {}): Promise<void> {
   goOn();
+  vi.useRealTimers();
   await unmount();
   vi.resetModules();
   vi.doMock('../src/views/settings/organisation.tsx', organisationModule);
@@ -582,6 +594,7 @@ afterEach(async () => {
   // How the body ended is the test's result already.
   await running?.body.catch(() => {});
   running = null;
+  vi.useRealTimers();
   await unmount();
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
@@ -763,6 +776,25 @@ describe('the organisation, staff access, device, billing and legal-entities rou
     expect(fake.counts['me.get'] ?? 0, spec.name).toBe(meBefore);
   });
 
+  test('the address the payment page returns to says the payment is in; another value does not', async () => {
+    const before = ANSWERS['billing.status'];
+    ANSWERS['billing.status'] = { ...(before as object), billingUser: true };
+    try {
+      for (const [search, said] of [
+        ['?checkout=done', true],
+        ['?checkout=1', false],
+      ] as const) {
+        await restart();
+        await releaseAll();
+        const app = await mountApp(`/billing${search}`, PAGES[3]);
+        await vi.waitFor(() => expect(visible(PAGES[3]?.page(app.host)), search).toBe(true));
+        expect(app.host.textContent?.includes(en.billing.page.received), search).toBe(said);
+      }
+    } finally {
+      ANSWERS['billing.status'] = before;
+    }
+  });
+
   eachPage('waits again for the data on a second visit', async (spec) => {
     await restart();
     const app = await mountApp('/', spec);
@@ -776,6 +808,7 @@ describe('the organisation, staff access, device, billing and legal-entities rou
     // Nothing cached, the call held: the previous page stays until it is released.
     app.queryClient.removeQueries();
     fake.gates[spec.call] = gate();
+    stopClock();
     await app.go(spec.path);
     await vi.waitFor(() => expect(fake.counts[spec.call], spec.name).toBe(2));
     await pause(200);
@@ -795,6 +828,7 @@ describe('the organisation, staff access, device, billing and legal-entities rou
       await restart();
       const app = await mountApp('/', spec);
       await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
+      stopClock();
       await app.go(spec.path);
       await act(async () => fake.chunkGate?.release());
       await settle();
@@ -812,9 +846,10 @@ describe('the organisation, staff access, device, billing and legal-entities rou
       expect(pending?.className, spec.name).toBe(spec.pending.className);
       expect(pending?.getAttribute('role'), spec.name).toBe(spec.pending.role);
       expect(visible(app.shell()), spec.name).toBe(true);
-      // The data arrives: the page with it.
+      // The data arrives: the page with it, once the loading text has stood its shortest time.
       await act(async () => fake.gates[spec.call]?.release());
       await settle();
+      await pause(500);
       await vi.waitFor(() => expect(spec.hasData(app.host), spec.name).toBe(true));
       expect(app.host.textContent, spec.name).not.toContain(spec.loading);
       expect(fake.counts[spec.call], spec.name).toBe(1);

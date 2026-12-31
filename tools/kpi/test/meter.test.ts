@@ -6,9 +6,10 @@
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { localDbEnv } from '../../../packages/db/src/env.ts';
 import type { PlatformApi } from '../../../packages/db/src/index.ts';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import { readKpi, record } from '../lib.mjs';
 import {
   BETWEEN,
@@ -40,6 +41,13 @@ import {
   switchOn,
 } from '../meter.mjs';
 import { designOrder } from '../meter-worker.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const MONTH = '2026-12';
 const PREVIOUS = '2026-11';

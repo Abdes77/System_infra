@@ -36,20 +36,21 @@ import {
   type TestRow,
   type TotalRow,
   tenantFiguresOf,
+  tenantFiguresStep,
   tenantReportOf,
   verdictInputOf,
 } from '@erp/server/experiments';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { passGatesForTests } from '../../../../server/src/experiments/gates.ts';
 import { tenantTick } from '../../../../server/src/experiments/tenant-tick.ts';
+import { jobContext } from '../../../../server/test/experiments/job-context.ts';
 import { asTenantOwner } from '../../../../server/test/experiments/planted-tests.ts';
-import { tickContext } from '../../../../server/test/experiments/tick-context.ts';
 import { dueUnitsStep, verdictsStep } from '../../../src/experiments/figures.ts';
 import {
   baselineOf,
   createPlatformTest,
   experimentsPart,
   figuresOf,
+  forecastAhead,
   putPlatformTotals,
   readPlatformTest,
   reportOf,
@@ -111,7 +112,6 @@ const NO_FORECAST = { state: 'too_few', codes: ['no_forecast'] };
 let mine: TestTenant;
 let release: (() => Promise<void>) | undefined;
 const tests: string[] = [];
-const undo: (() => void)[] = [];
 /** What reached the error reports. */
 const reports: string[] = [];
 beforeAll(async () => {
@@ -133,7 +133,6 @@ afterEach(async () => {
   await settleReports();
   seam.figures = null;
   modelHooks.languageModel = null;
-  for (const close of undo.splice(0)) close();
   await deleteFigures(tests.splice(0));
   await removeKinds();
   vi.unstubAllEnvs();
@@ -495,7 +494,6 @@ async function run(
   rows: readonly ReturnType<typeof handed>[],
   proposal?: Proposal,
 ): Promise<Ran> {
-  undo.push(passGatesForTests(kind.key));
   const input: TestInput = {
     ...{ kind: kind.key, subject: 's', name: 'The words', goals: kind.goals('s') },
     versions: [
@@ -513,7 +511,9 @@ async function run(
   if (!own) tests.push(testId);
   if (own) await startTenantTest(own, STAFF, testId, { rev: 1, now });
   else {
-    await db.transaction((tx) => startPlatformTest(tx, testId, by, { codes: [], rev: 1 }, now));
+    const confirm = { codes: [], rev: 1 };
+    const forecast = await forecastAhead(testId, confirm, now);
+    await db.transaction((tx) => startPlatformTest(tx, testId, by, confirm, now, forecast));
   }
   if (proposal) {
     const started = { state: 'started', testId, testRev: 1 } as const;
@@ -526,8 +526,10 @@ async function run(
   const cursors = `${prefix}-tick-${newId()}`;
   const part = experimentsPart({ steps: [dueUnitsStep, verdictsStep] });
   const tick = async (at: Date) => {
-    if (where) await tenantTick(tickContext(where.tenantId).ctx, { now: at });
-    else await part.run({ now: at, left: () => 60_000, cursorPrefix: cursors });
+    // As on the platform the figures alone: what the watch does with them is in tenant-watch.test.ts.
+    if (where) {
+      await tenantTick(jobContext(where.tenantId).ctx, { now: at, steps: [tenantFiguresStep] });
+    } else await part.run({ now: at, left: () => 60_000, cursorPrefix: cursors });
     await runProposalTick(passAt(where, at, cursors));
   };
   for (const days of [1, 5, 12]) await tick(day(now, days));

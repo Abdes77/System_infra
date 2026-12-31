@@ -20,9 +20,9 @@
 import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { newId } from '../../../packages/db/src/id.ts';
-import { withConn } from '../../../packages/db/src/testing.ts';
+import { closeConnections, restoreProcessEnv, withConn } from '../../../packages/db/src/testing.ts';
 import {
   ASSISTANT_MODULE,
   VOICE_KEEP_RECORDINGS,
@@ -52,6 +52,17 @@ import {
 } from '../../../packages/server-admin/test/restore/support.ts';
 import { onTenant } from '../../../packages/server-admin/test/restore/swap-support.ts';
 import { type CommandDeps, main } from '../cli.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const run = promisify(execFile);
 const kit = restoreKit('cli-restore');

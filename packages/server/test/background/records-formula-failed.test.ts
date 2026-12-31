@@ -5,6 +5,7 @@
 // `formula.reconcile` (`requeueLostRecalcs`).
 import { failEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { jobByName, registeredSchedules, runFailedHook, runJob } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
@@ -44,6 +45,17 @@ import {
   schemaWith,
   statesOf,
 } from './records-formula-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const cur: { s: unknown } = { s: { types: [] } };
 const schemaOf = async () => cur.s as never;

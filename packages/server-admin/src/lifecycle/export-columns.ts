@@ -21,6 +21,14 @@ export const EXPORT_RULE = 1;
 /** The columns of each table that an archive holds, separated by a space. One line a table. */
 export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   activity: 'tenant_id id type_id record_id kind actor_user_id at data',
+  ads_charges:
+    'tenant_id id purpose period through_month budget_minor media_minor fee_minor fee_bp tax_minor currency stripe_invoice_id state tries next_at lease_until synced_at error_code created_at updated_at paid_at',
+  ads_funding:
+    'tenant_id budget_minor wanted_minor currency next_budget_minor next_from renew refund_after stopped_at fee_bp_override agreed_at agreed_by agreed_fee_bp agreed_budget_minor created_at updated_at alarms',
+  ads_funds:
+    'tenant_id id source_key kind media_minor fee_minor tax_minor currency account_id day charge_id created_at updated_at',
+  ads_refunds:
+    'tenant_id id charge_id media_minor fee_minor tax_minor currency cause via refund_minor credit_minor state stripe_credit_note_id stripe_refund_id error_code next_at synced_at created_at updated_at',
   ai_conversations:
     'tenant_id id user_id title access_digest closed_at closed_reason message_count tokens created_at updated_at expires_at',
   ai_messages:
@@ -36,6 +44,8 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id id at actor_user_id actor_staff_id action object_kind object_id detail request_id',
   audit_log_v2:
     'tenant_id id at actor_user_id actor_staff_id action object_kind object_id detail request_id',
+  automation_units:
+    'tenant_id key unit number trial_id arm stage share began_at runs failures touches mosts quiet tokens figures last_run updated_at',
   change_feed_epoch: 'tenant_id epoch bumped_at',
   change_log: 'tenant_id slot id txid type_id record_id subject user_id kind version at',
   command_log:
@@ -70,6 +80,8 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   email_settings: 'tenant_id reply_to alert_email last_daily_on version updated_at updated_by',
   email_suppressions: 'tenant_id address_hash reason message_id created_at',
   exchange_rates: 'tenant_id rate_type base quote day rate note created_by created_at updated_at',
+  experiment_applies:
+    'tenant_id id test_id kind subject version before after by staff_id reason at undone_at undone_by undone_staff_id undo_refused_at undo_code undo_reason',
   experiment_events: 'tenant_id id test_id event detail origin staff_id at',
   experiment_proposals:
     'tenant_id id kind subject state sha256 versions reason codes forecast amounts test_id test_rev waits_since model requests input_tokens output_tokens cost_micro_usd holder lease_until asked_at decided_by enter_after rev at updated_at',
@@ -77,7 +89,7 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id test_id goal stage version source n sum squares hits seq updated_at',
   experiment_units: 'tenant_id test_id unit version stage share counted seen_at goals_done due_at',
   experiments:
-    'tenant_id id key kind subject name delivery watched_by state versions stages goals forecast min_days max_days limits_rev waived waived_by waived_rev winner outcome outcome_code origin staff_id started_at intake_until watch_from watched_until ended_at rev created_at updated_at',
+    'tenant_id id key kind subject name delivery watched_by state versions stages goals forecast min_days max_days limits_rev waived waived_by waived_rev winner outcome outcome_code origin staff_id started_at intake_until watch_from watched_until ended_at rev created_at updated_at return_wanted',
   file_objects:
     'tenant_id id kind name content_type size sha256 status scan_detail scanned_at uploaded_by type_id record_id field_id attached_at detached_at created_at deleted_at',
   files: 'tenant_id id kind content_type size created_at',
@@ -93,13 +105,19 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id id kind name status external_id connection_id settings secret_names cursor last_ok_at last_error_code version created_at updated_at created_by updated_by verify_sent_at verify_expires_at ai_mode',
   inbox_identities:
     'tenant_id id channel_id external_id display_name phone email opted_out_at blocked first_seen_at last_seen_at lead_id lead_type_id lead_command_id channel_kind',
-  inbox_identity_keys: 'tenant_id kind value identity_id lead_id',
+  inbox_identity_confirmations:
+    'tenant_id suggestion_id identity_id from_lead_id confirmed_by confirmed_at',
+  inbox_identity_keys: 'tenant_id kind value identity_id lead_id source',
+  inbox_lead_assessments:
+    'tenant_id lead_id type_id assessed_seq writing_seq command_id pending_values pending_base_version written_values written_version assessment_hash not_a_fit_code requested_at last_run_at error_code updated_at assessed_at from_unproven unconfirmed',
   inbox_lead_state:
     'tenant_id lead_id type_id unread_count last_inbound_at last_message_at last_read_at last_read_by updated_at',
+  inbox_merge_suggestions:
+    'tenant_id id type_id lead_id other_lead_id reason key_kind state keep_lead_id merge_cursor decided_by decided_at created_at updated_at',
   inbox_message_parts: 'tenant_id message_id part external_id state sent_at error_code',
   inbox_messages:
-    'tenant_id message_id type_id conversation_id channel_id direction state external_id command_id conversation_command_id payload attempts error_code received_at queued_at sent_at delivered_at read_at failed_at created_at updated_at sender_proven automated seq',
-  inbox_settings: 'tenant_id bindings version updated_at updated_by ai',
+    'tenant_id message_id type_id conversation_id channel_id direction state external_id command_id conversation_command_id payload attempts error_code received_at queued_at sent_at delivered_at read_at failed_at created_at updated_at sender_proven automated seq sent_again other_sender names_bookings names_cancelled',
+  inbox_settings: 'tenant_id bindings version updated_at updated_by ai lead_binding leads',
   inbox_threads:
     'tenant_id conversation_id type_id channel_id identity_id external_thread_id state message_seq last_inbound_at last_outbound_at last_message_at created_at updated_at last_human_reply_at ai_paused_until ai_paused_by ai_paused_reason reply_lease_until handled_through_seq',
   inbox_wa_templates:
@@ -158,6 +176,8 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   period_locks:
     'tenant_id legal_entity_id area locked_through reason version updated_at updated_by',
   portal_codes: 'tenant_id id portal_user_id created_at expires_at attempts used_at',
+  portal_links:
+    'tenant_id id record_type_id record_id role_id page_id param_name note expires_at revoked_at created_by created_at',
   portal_sessions: 'tenant_id id portal_user_id host remember user_agent created_at expires_at',
   portal_settings:
     'tenant_id enabled title session_hours remember_days version updated_at updated_by',
@@ -196,13 +216,16 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   schedule_calendly:
     'tenant_id connection_id subscription_uri synced_at error_code created_at updated_at',
   schedule_holds:
-    'tenant_id booking_id type_id starts_at ends_at state source external_id calendar_event_id command_id created_by created_at updated_at caller_kind caller_key calendar_error_code',
+    'tenant_id booking_id type_id starts_at ends_at state source external_id calendar_event_id command_id created_by created_at updated_at caller_kind caller_key calendar_error_code visitor_keys',
   schedule_offers: 'tenant_id caller_kind caller_key slot_id expires_at created_at',
   schedule_settings: 'tenant_id bindings rules version updated_at updated_by',
   scim_tokens: 'tenant_id id name created_at created_by last_used_at revoked_at',
   script_invocations:
     'tenant_id id script_id version_id script_key number trigger trigger_ref started_by read_only status error_code error_detail token_expires_at started_at finished_at duration_ms cpu_ms api_calls connector_calls hosts input_bytes output_bytes output logs',
   search_index: 'tenant_id type_id record_id tsv',
+  shared_screen_opens: 'tenant_id share_id user_id opened_on opened_at',
+  shared_screens:
+    'tenant_id id owner_id kind title note screen permissions_version lang time_zone state code recipients command_id created_at sent_at expires_at revoked_at',
   signin_policy:
     'tenant_id methods second_factor idle_minutes remember_idle_days absolute_hours version updated_at updated_by sso_required break_glass_user_id',
   sso_connections:
@@ -245,6 +268,8 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
 
 /** The columns that no archive holds, with the reason. */
 export const COLUMNS_LEFT_OUT: readonly { table: string; column: string; reason: string }[] = [
+  { table: 'ads_charges', column: 'payment_url', reason: 'who knows it can open the payment page' },
+  { table: 'ads_funds', column: 'note', reason: 'no secret: words of our staff for our own books' },
   { table: 'api_keys', column: 'secret_hash', reason: 'hash of the secret of an API key' },
   { table: 'files', column: 'bytes', reason: 'no secret: the bytes are the entries files/<id>' },
   { table: 'inbox_channels', column: 'secret_box', reason: 'sealed secrets of a channel' },
@@ -257,6 +282,7 @@ export const COLUMNS_LEFT_OUT: readonly { table: string; column: string; reason:
   { table: 'payments', column: 'pay_token_hash', reason: 'hash of the token of a pay address' },
   { table: 'payments', column: 'session_url', reason: 'who knows it can open the payment page' },
   { table: 'portal_codes', column: 'code_hash', reason: 'hash of a one-time sign-in code' },
+  { table: 'portal_links', column: 'token_hash', reason: 'hash of the token of a public link' },
   { table: 'portal_sessions', column: 'token_hash', reason: 'hash of the token of a session' },
   {
     table: 'push_subscriptions',
@@ -274,6 +300,45 @@ export const COLUMNS_LEFT_OUT: readonly { table: string; column: string; reason:
   { table: 'workflow_hooks', column: 'secret_box', reason: 'sealed secret of an incoming hook' },
 ];
 
+/** The members of `counts` (a jsonb object) whose name does not start with `prefix`. */
+const countsWithout = (counts: string, prefix: string) =>
+  `(select coalesce(jsonb_object_agg(c.key, c.value), '{}'::jsonb)
+      from jsonb_each(${counts}) c where not starts_with(c.key, '${prefix}'))`;
+/** `value` with its member `name`, when that is an object, cut by `cut`. */
+const withMember = (value: string, name: string, cut: (member: string) => string) =>
+  `case when jsonb_typeof(${value}->'${name}') = 'object'
+     then jsonb_build_object('${name}', ${cut(`(${value}->'${name}')`)}) else '{}'::jsonb end`;
+/** An object `outbox` of a restore's row without `reopened` and without the topics `personal.*`. */
+const outboxCut = (outbox: string) =>
+  `(${outbox} - 'reopened'::text)
+     || ${withMember(outbox, 'byTopic', (topics) => countsWithout(topics, 'personal.'))}
+     || case when jsonb_typeof(${outbox}->'byTopic') = 'object'
+          and jsonb_typeof(${outbox}->'setAside') = 'number'
+        then jsonb_build_object('setAside', (${outbox}->>'setAside')::numeric - (
+          select coalesce(sum((c.value #>> '{}')::numeric), 0)
+            from jsonb_each((${outbox}->'byTopic')) c
+           where starts_with(c.key, 'personal.') and jsonb_typeof(c.value) = 'number'))
+        else '{}'::jsonb end`;
+/**
+ * What a restore's row counts, without the members' own things (design part 47, section 9; TUP5S09):
+ * the same cut as the workspace's log makes when it is read (`withoutPersonalCounts` of the server's
+ * `procedures/audit.ts`): no table `personal_*` in `tables` and `versions`, no topic `personal.*`
+ * in `outbox.byTopic`, their number off `outbox.setAside`, and no `outbox.reopened`. `value` is the
+ * jsonb as it would be written, `restore` the condition that the row is a restore's.
+ */
+export const restoreCut = (value: string, restore: string): string =>
+  `case when ${restore} and jsonb_typeof(${value}) = 'object' then (
+     select d.v
+       || ${withMember('d.v', 'tables', (counts) => countsWithout(counts, 'personal_'))}
+       || ${withMember('d.v', 'versions', (counts) => countsWithout(counts, 'personal_'))}
+       || ${withMember('d.v', 'outbox', outboxCut)}
+     from (select ${value} as v) d)
+   else ${value} end`;
+/** A restore's row of the log (`RUN_OBJECT` of `restore/swap.ts`) and its event (`APPLIED_ACTION`). */
+const RESTORE_ROW = `t."object_kind" = 'tenant_restore_run'`;
+const RESTORE_EVENT = `t."topic" = 'tenant.restore.applied'`;
+const EVENT_VALUES = [{ column: 'payload', sql: restoreCut('t."payload"', RESTORE_EVENT) }];
+
 const staffWord = (column: string) => `case when t."${column}" is not null then 'staff' end`;
 /** The id of the staff member who wrote a row, wherever else the row holds it. */
 const AUDIT_VALUES = [
@@ -284,10 +349,14 @@ const AUDIT_VALUES = [
   },
   {
     column: 'detail',
-    sql: `case when t."actor_staff_id" is null then t."detail"
-      else replace(t."detail"::text, t."actor_staff_id"::text, 'staff')::jsonb end`,
+    sql: restoreCut(
+      `(case when t."actor_staff_id" is null then t."detail"
+        else replace(t."detail"::text, t."actor_staff_id"::text, 'staff')::jsonb end)`,
+      RESTORE_ROW,
+    ),
   },
 ];
+
 /** The key of a caller who is a visitor is the hash of the visitor's token. */
 const CALLER_KEY = {
   column: 'caller_key',
@@ -302,6 +371,8 @@ export const REPLACED_VALUES: readonly { table: string; column: string; sql: str
   ...AUDIT_VALUES.map((v) => ({ table: 'audit_log', ...v })),
   ...AUDIT_VALUES.map((v) => ({ table: 'audit_log_v2', ...v })),
   { table: 'command_log', column: 'actor_staff_id', sql: staffWord('actor_staff_id') },
+  { table: 'experiment_applies', column: 'staff_id', sql: staffWord('staff_id') },
+  { table: 'experiment_applies', column: 'undone_staff_id', sql: staffWord('undone_staff_id') },
   { table: 'experiment_events', column: 'staff_id', sql: staffWord('staff_id') },
   { table: 'experiment_proposals', column: 'decided_by', sql: staffWord('decided_by') },
   { table: 'experiments', column: 'staff_id', sql: staffWord('staff_id') },
@@ -314,6 +385,8 @@ export const REPLACED_VALUES: readonly { table: string; column: string; sql: str
     sql: `case when t."kind" = 'staff.read_tests'
       then regexp_replace(t."dedupe_key", ':[0-9a-f-]{36}:', ':staff:') else t."dedupe_key" end`,
   },
+  ...EVENT_VALUES.map((v) => ({ table: 'outbox', ...v })),
+  ...EVENT_VALUES.map((v) => ({ table: 'outbox_v2', ...v })),
   { table: 'record_versions', column: 'actor_staff_id', sql: staffWord('actor_staff_id') },
   { table: 'schedule_holds', ...CALLER_KEY },
   { table: 'schedule_offers', ...CALLER_KEY },

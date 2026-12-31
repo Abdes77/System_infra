@@ -4,7 +4,15 @@
 // the shapes a kind's runner and the tick's parts implement. At most one open (`queued` or
 // `running`) operation per tenant and kind: the unique index `tenant_operations_open_idx`.
 import type { FeatureKey } from '@erp/config';
-import { AUTOMATIC_DELETION_REASON, authDb, pausedDeletionSql, type SqlRunner } from '@erp/db';
+import {
+  AUTOMATIC_DELETION_REASON,
+  authDb,
+  CONTROL_PLANE_REGION,
+  pausedDeletionSql,
+  type SqlRunner,
+  servedDatabaseRegions,
+  servingRegion,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   type RestoreGuardContext,
@@ -64,6 +72,23 @@ export class LifecycleError extends Error {
 
 /** Kinds whose `running` operation staff may cancel (design 4.6: an export; a deletion is not). */
 export const CANCELLABLE_WHILE_RUNNING: ReadonlySet<OperationKind> = new Set(['export']);
+
+/**
+ * The code of a deletion, an export or a restore of a tenant another region than the control
+ * plane's serves (`CONFLICT` in the procedures, the end of an operation in the runners). The staff
+ * server has the object store of the EU only and nothing takes the workspace's address off its
+ * region's hosting project: a deletion would leave its files and its address behind, an archive would
+ * lack its files, both without a word (security review of track TS7B, F3 and F4). It goes with
+ * finding TS7B-F4 of autobuild/FINDINGS.md.
+ */
+export const OTHER_REGION = 'other_region';
+export const servedElsewhere = (region: string): boolean =>
+  servingRegion(region) !== CONTROL_PLANE_REGION;
+/** `not servedElsewhere` of tenant `t`, in a query: no automatic deletion is made for the others. */
+export const servedByStaffSql = (t: string): string =>
+  `${t}.region in (${servedDatabaseRegions(CONTROL_PLANE_REGION)
+    .map((region) => `'${region}'`)
+    .join(', ')})`;
 
 /** The connection of the platform rows; default `authDb('admin')` (tests may pass their own). */
 export interface OperationsDbOption {
@@ -140,6 +165,18 @@ export interface DeletionClosing {
 }
 
 /**
+ * What staff said when they gave up the stored files of posted documents that are lost for good
+ * (`acceptLostFiles` of `tenants.delete`), kept in `cursor.acceptLostFiles` of the one deletion it was said
+ * for (`documents.ts`). The reason is a person's own words: never in a log line or an alert.
+ */
+export interface LostFilesAccepted {
+  reason: string;
+  /** How many files they gave up: what they were told, missing and altered together. No more is given up. */
+  files: number;
+  by: string | null;
+}
+
+/**
  * The closing a request for a deletion of `tenantId` is made for, `tx` being the transaction that
  * writes the request into `cursor.closing`. It locks the tenant's row first (the order of
  * tenant-lock.ts: nothing that holds a row of `tenant_operations` may wait for a tenant's), so a
@@ -172,7 +209,13 @@ export async function closingToDelete(
 export async function createOperation(
   tenantId: string,
   kind: OperationKind,
-  input: { requestedBy?: string | null; reason?: string | null; notBefore?: Date } = {},
+  input: {
+    requestedBy?: string | null;
+    reason?: string | null;
+    notBefore?: Date;
+    /** Of a deletion only. */
+    acceptLostFiles?: LostFilesAccepted | null;
+  } = {},
   opts?: OperationsDbOption,
 ): Promise<Operation> {
   const insert = async (db: SqlRunner, cursor: Record<string, unknown>): Promise<Operation> => {
@@ -200,7 +243,10 @@ export async function createOperation(
   if (kind !== 'delete') return insert(dbOf(opts), {});
   const forClosing = async (tx: SqlRunner): Promise<Operation> => {
     const closing = await closingToDelete(tx, tenantId, input.requestedBy ?? null);
-    return insert(tx, closing ? { closing } : {});
+    return insert(tx, {
+      ...(closing ? { closing } : {}),
+      ...(input.acceptLostFiles ? { acceptLostFiles: input.acceptLostFiles } : {}),
+    });
   };
   return opts?.db ? forClosing(opts.db) : authDb('admin').transaction(forClosing);
 }

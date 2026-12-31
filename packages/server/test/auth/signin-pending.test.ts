@@ -12,9 +12,9 @@ import { base32 } from '@better-auth/utils/base32';
 import { contract, contractToJson } from '@erp/api-contract';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { call, ORPCError } from '@orpc/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { findOrCreateUser } from '../../src/auth/index.ts';
 import { instanceOf } from '../../src/auth/instance.ts';
 import {
@@ -37,6 +37,13 @@ import {
   userIdOf,
 } from './second-factor-support.ts';
 import { post, sql, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();

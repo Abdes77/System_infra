@@ -10,7 +10,9 @@
 // `apac.` inference profile, with the endpoint, the region and the credentials given explicitly so
 // no AWS_* variable is ever read. An `eu` call never falls back to the default route. Without any
 // of those settings a scripted stand-in answers: it replays tool calls and texts from fixtures, so
-// tests and a local run need no account.
+// tests and a local run need no account. The fixtures come from `setMockFixtures` (tests of this
+// process) and, only where APP_ENV is `development` or `test`, from the JSON file AI_STAND_IN_FILE
+// names, read anew at each turn: so a browser test scripts the server that runs beside it.
 //
 // A turn the model declines (stop `refusal`) is asked once more, same input and route, of the
 // fallback model when the route has one (design part 13, 2.17): `AI_FALLBACK_MODEL` on the default
@@ -46,6 +48,7 @@
 // gives each step as a `ModelTurn` with the prompt it was sent to `onStep` and to the test step
 // listener, and its stand-in is the same replay as `askModel`'s (`scriptedStep`, `mockTurn`), tool
 // calls included, read from the SDK's prompt. Without a task it is unchanged.
+import { readFileSync } from 'node:fs';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import {
   APICallError,
@@ -307,6 +310,49 @@ export function setMockFixtures(list: readonly MockFixture[]): void {
   fixtures = list;
 }
 
+/** The environments that run only on a developer's machine or in CI (as `adapters/fx.ts`). */
+const LOCAL_ENVS = new Set(['development', 'test']);
+
+const fixtureFileSchema: z.ZodType<MockFixture[]> = z.array(
+  z.strictObject({
+    match: z.string(),
+    steps: z.array(
+      z.strictObject({
+        text: z.string().optional(),
+        toolCalls: z.array(z.strictObject({ name: z.string(), input: z.unknown() })).optional(),
+        refusal: z.union([z.boolean(), z.literal('primary')]).optional(),
+        object: z.unknown().optional(),
+      }),
+    ),
+  }),
+);
+
+/**
+ * The fixtures of the file AI_STAND_IN_FILE (relative to the working directory), read at each turn:
+ * a test writes it while the server runs. Ignored outside `LOCAL_ENVS`, without a word, so that
+ * nothing stops a hosted app; a missing file is no fixtures, any other one that cannot be used is
+ * named in a warning, never with its content.
+ */
+function fileFixtures(): readonly MockFixture[] {
+  const file = process.env.AI_STAND_IN_FILE;
+  if (!file || !LOCAL_ENVS.has((process.env.APP_ENV ?? '').trim().toLowerCase())) return [];
+  try {
+    return fixtureFileSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      console.warn(`model: the stand-in file ${file} is not an array of fixtures; it is ignored`);
+    }
+    return [];
+  }
+}
+
+/** The fixture of a question: one of `setMockFixtures` first, then one of the file. */
+function fixtureFor(question: string): MockFixture | undefined {
+  const asked = question.toLowerCase();
+  const matches = (f: MockFixture) => asked.includes(f.match.toLowerCase());
+  return fixtures.find(matches) ?? fileFixtures().find(matches);
+}
+
 const estimateTokens = (text: string): number => Math.ceil(text.length / 4);
 
 /** The tool messages after the last user message: how many mock steps were already replayed. */
@@ -357,7 +403,7 @@ function defaultStep(messages: readonly ModelMessage[], step: number): MockStep 
 /** The scripted step of a turn: the fixture's next one, else the default conversation. */
 function scriptedStep(input: TurnRequest): { step: number; scripted: MockStep } {
   const user = lastUserText(input.messages);
-  const fixture = fixtures.find((f) => user.toLowerCase().includes(f.match.toLowerCase()));
+  const fixture = fixtureFor(user);
   if (input.textOnly) {
     // One text answer: the fixture's first step without its tool calls, else an echo.
     const first = fixture?.steps[0];
@@ -907,6 +953,14 @@ export interface ModelStepsInput {
   tools: ToolSet | (() => ToolSet);
   /** The most model steps; the last one may not call a tool (`toolChoice: 'none'`). */
   maxSteps: number;
+  /**
+   * As `askModel`: forces the model to call this one tool (structured output). The run is then one
+   * step, whatever `maxSteps` says, and that step carries the choice instead of the last-step note.
+   * An answer without that call is the SDK's `ToolChoiceViolationError` (its tokens in `spent`).
+   * To a model that takes no forced choice the provider sends `auto`, so the caller's prompt has to
+   * ask for the tool too.
+   */
+  toolChoice?: { tool: string };
   /** Checked after each step that called tools, besides `maxSteps`: true ends the run. */
   stopWhen?: () => boolean;
   /** Replaces `LAST_STEP_NOTE` in the instructions of the last step. */
@@ -1114,8 +1168,7 @@ function standInModel(scripted?: { route: AiRoute; attempt: Attempt }): Language
 
 /** The answer of the stand-in: the last text of the matching fixture, never a tool call. */
 function standInAnswer(question: string): string {
-  const lower = question.toLowerCase();
-  const fixture = fixtures.find((f) => lower.includes(f.match.toLowerCase()));
+  const fixture = fixtureFor(question);
   if (!fixture) return STAND_IN_TEXT;
   const texts = fixture.steps.map((step) => step.text).filter((t): t is string => !!t);
   return (texts[texts.length - 1] ?? STAND_IN_TEXT).replaceAll('{{last}}', '');
@@ -1230,6 +1283,8 @@ async function stepsRun(
   const spentBefore = spent.tokens;
   const turns: ModelTurn[] = [];
   const prompts: StepPrompt[] = [];
+  const forced = input.toolChoice;
+  const maxSteps = forced ? 1 : input.maxSteps;
   const lastSystem = `${input.system}\n\n${input.lastStepNote ?? LAST_STEP_NOTE}`;
   // A task's system text carries the cache mark, as `sdkTurn`'s; a run without one sends it plain.
   const instructions = (content: string): string | SystemModelMessage =>
@@ -1243,9 +1298,8 @@ async function stepsRun(
       instructions: instructions(input.system),
       messages: input.messages,
       tools,
-      stopWhen: stopWhen
-        ? [stepCountIs(input.maxSteps), () => stopWhen()]
-        : stepCountIs(input.maxSteps),
+      stopWhen: stopWhen ? [stepCountIs(maxSteps), () => stopWhen()] : stepCountIs(maxSteps),
+      ...(forced ? { toolChoice: { type: 'tool', toolName: forced.tool } } : {}),
       maxOutputTokens: outputCap(input.maxOutputTokens, settings.maxOutputTokens),
       // The provider sends it as `output_config.effort`, as for an `askModel` turn of a task.
       ...(tasked ? { providerOptions: { anthropic: { effort: settings.effort } } } : {}),
@@ -1256,14 +1310,23 @@ async function stepsRun(
       }),
       ...(input.maxRetries === undefined ? {} : { maxRetries: input.maxRetries }),
       prepareStep: ({ stepNumber, messages }) => {
-        const last = stepNumber >= input.maxSteps - 1;
+        const last = !forced && stepNumber >= maxSteps - 1;
         prompts[stepNumber] = { system: last ? lastSystem : input.system, messages: [...messages] };
         return last ? { toolChoice: 'none', instructions: instructions(lastSystem) } : undefined;
       },
+      // An answer without the forced call throws before its step ends (`ToolChoiceViolationError`),
+      // so the tokens of a forced step are counted when the call returns.
+      ...(forced
+        ? {
+            onLanguageModelCallEnd: (call) => {
+              spent.tokens += call.usage.totalTokens ?? 0;
+            },
+          }
+        : {}),
       onStepEnd: (step) => {
         const turn = stepTurn(step);
         turns.push(turn);
-        spent.tokens += tasked ? turn.tokens : (step.usage.totalTokens ?? 0);
+        if (!forced) spent.tokens += tasked ? turn.tokens : (step.usage.totalTokens ?? 0);
         const prompt = prompts[step.stepNumber] ?? {
           system: input.system,
           messages: [...input.messages],

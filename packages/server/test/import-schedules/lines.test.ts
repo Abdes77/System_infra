@@ -2,9 +2,17 @@
 // 23 December 2026): lines of a command id and cells and nothing else. A `version` belongs to lines
 // of a later module of the server alone, so a member of that name in the outside system's rows is
 // never one.
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { onRows } from '../datasources/workspace.ts';
 import { type FireWorld, fireWorld, tag } from './fire-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.setConfig({ testTimeout: 60_000 });
 

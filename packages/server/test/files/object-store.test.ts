@@ -13,7 +13,7 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { newId } from '@erp/db/id';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   contentDisposition,
   createS3ObjectStore,
@@ -24,6 +24,12 @@ import {
   objectStore,
 } from '../../src/adapters/index.ts';
 import { bytesOf, queryOf, sha256Hex, useLocalStore, useS3Store } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -395,6 +401,57 @@ describe('S3 reads and deletes (fake client)', () => {
     const error = await refusal(() => store.remove({ tenantId, fileId }));
     expect(error.code).toBe('store_failed');
     expect(error.message).toBe('object-store: remove failed: AccessDenied (403)');
+  });
+
+  it('a read: only NoSuchKey is a missing object, every other 404 is a failure; a HEAD cannot tell (T15DS5b)', async () => {
+    const xml = (code: string) =>
+      `<?xml version="1.0" encoding="UTF-8"?><Error><Code>${code}</Code><Message>m</Message></Error>`;
+    let answer: { type?: string; body: string } = { body: '' };
+    const server = createServer((_req, res) => {
+      res.writeHead(404, answer.type ? { 'content-type': answer.type } : {});
+      res.end(answer.body);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const client = new S3Client({
+      region: 'eu-north-1',
+      endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      forcePathStyle: true,
+      credentials: { accessKeyId: 'k', secretAccessKey: 's' },
+    });
+    try {
+      const store = createS3ObjectStore({ bucket: 'b', client });
+      const ref = { tenantId: newId(), fileId: newId() };
+      const reads = [
+        () => store.read(ref),
+        () => store.readRange({ ...ref, from: 0, to: 5 }),
+        () => store.readShared('p/finder/one.bin'),
+      ];
+      answer = { type: 'application/xml', body: xml('NoSuchKey') };
+      for (const read of reads) expect(await read()).toBeNull();
+      expect(await store.stat(ref)).toBeNull();
+      for (const other of [
+        { body: '' },
+        { type: 'text/html', body: '<html><body><h1>404 Not Found</h1></body></html>' },
+        { type: 'text/html', body: '404 page not found' },
+        { type: 'application/json', body: '{"error":"not found"}' },
+        { type: 'application/xml', body: '' },
+        ...['NoSuchBucket', 'NoSuchAccessPoint', 'NoSuchVersion', 'NotFound', 'SomethingNew'].map(
+          (code) => ({ type: 'application/xml', body: xml(code) }),
+        ),
+      ]) {
+        answer = other;
+        for (const read of reads) {
+          const error = await refusal(read);
+          expect([error.code, other.body], error.message).toEqual(['store_failed', other.body]);
+        }
+        // The answer to a HEAD has no body: this null proves nothing, and `stat` says so.
+        expect(await store.stat(ref)).toBeNull();
+      }
+    } finally {
+      client.destroy();
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 
   it('a write ends with its signal and is not tried again (TAS3S05)', async () => {

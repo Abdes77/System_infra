@@ -8,7 +8,7 @@ import type { ConfigObject } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { AUDIT_LOG_SOURCE, getTenantDb, OUTBOX_SOURCE } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { purgeTenant, withConn } from '@erp/db/testing';
+import { closeConnections, purgeTenant, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
@@ -22,6 +22,19 @@ import {
 import { portalApp, seedPortalUser, seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { unique } from '../request-path/support.ts';
 import { setLimits } from './limits-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What one network may use up in an hour: of one portal user's codes, and of the tenant's. */
 const NETWORK_CODES = 3;

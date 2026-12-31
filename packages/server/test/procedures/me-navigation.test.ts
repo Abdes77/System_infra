@@ -5,10 +5,18 @@
 // before the workspace's, for that member and device class only; an invalid choice is refused
 // and changes nothing; a member without `customize` cannot change any of it; another workspace
 // with the feature sees nothing of it.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type TestSession, testApp } from '../../src/testing.ts';
 import { grantFeatures } from '../inbox/support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Mode = 'side' | 'bottom' | 'both';
 interface Me {

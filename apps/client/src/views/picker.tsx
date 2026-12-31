@@ -6,6 +6,7 @@ import { useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, myTenantsQuery, needsSecondFactor, signOut } from '../api';
 import { redeemUrl } from '../host';
+import { goTo } from '../outgoing';
 import { showSwitch } from './login';
 
 export function TenantPicker() {
@@ -20,16 +21,15 @@ export function TenantPicker() {
     setFailed(false);
     try {
       const { url } = await api.tenants.handoff({ tenantId });
-      window.location.assign(redeemUrl(url));
+      if (goTo(redeemUrl(url))) return;
     } catch (error) {
       // No hand-off carries a sign-in without the second factor the workspace, or the person's own
       // authenticator, asks for: they sign in on the workspace's own address.
-      if (needsSecondFactor(error)) {
-        return window.location.assign(redeemUrl(`https://${host}/login`));
-      }
-      setFailed(true);
-      setOpening(null);
+      if (needsSecondFactor(error) && goTo(redeemUrl(`https://${host}/login`))) return;
+      // Any other failure is said below, like an address the browser is not sent to.
     }
+    setFailed(true);
+    setOpening(null);
   }
 
   const workspaces = mine.data?.tenants ?? [];

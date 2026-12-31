@@ -7,19 +7,28 @@
 // anything, as a tenant database that went away would.
 import { type Change, getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   addOrganizationMember,
   findOrCreateUser,
   invitedHere,
   isMember,
 } from '../../src/auth/index.ts';
+import { scimRouteWith } from '../../src/routes/scim.ts';
 import { createScimToken, revokeScimToken } from '../../src/scim/tokens.ts';
 import { seedTenant, signInAs, type TestApp, testApp } from '../../src/testing.ts';
 import { crmWorkspace } from '../procedures/support.ts';
 import { APP_HOST, seedPlan, unique } from '../request-path/support.ts';
 import { rows, sql, userOf, verifyDomain } from '../sso/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const failing = vi.hoisted(() => ({ action: '' }));
 vi.mock('@erp/db', async (importOriginal) => {
@@ -397,8 +406,10 @@ describe('the token', () => {
   });
 
   it("T12E harden 10: bad tokens on one workspace's host do not delay another's deactivations", async () => {
-    // Both directories call from one address of the same cloud service.
-    const own = testApp();
+    // Both directories call from one address of the same cloud service. Refusals are counted by the
+    // minute of the clock, which stands still here: no minute turns over between the calls.
+    const minute = 1_000_000 * 60_000;
+    const own = testApp({ routes: [scimRouteWith({ now: () => minute })] });
     const address = '198.51.100.40';
     const { id, userId } = await create(b);
     const bad = Array.from({ length: 150 }, (_, i) =>
@@ -413,6 +424,22 @@ describe('the token', () => {
       200,
     );
     expect(await isMember(b.tenantId, userId)).toBe(false);
+  });
+
+  it('T12E harden 10: the count of bad tokens is of a minute of the clock and starts again with the next one', async () => {
+    let now = 1_000_000 * 60_000 + 59_000;
+    const own = testApp({ routes: [scimRouteWith({ now: () => now })] });
+    const guess = (token = 'bad') =>
+      statusOf(a, 'GET', '/Users', undefined, { by: own, address: '198.51.100.41', token });
+    // The accepted design (docs/DECISIONS.md, keeper 31): sixty at the end of one minute and sixty at
+    // the start of the next, never more in either.
+    for (const seconds of [0, 1]) {
+      now += seconds * 1000;
+      for (let i = 0; i < 60; i += 1) expect(await guess(`bad-${i}`), `${seconds} ${i}`).toBe(401);
+      expect(await guess()).toBe(429);
+    }
+    now += 59_999;
+    expect(await guess()).toBe(429);
   });
 });
 

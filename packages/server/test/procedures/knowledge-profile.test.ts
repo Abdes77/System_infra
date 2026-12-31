@@ -4,14 +4,21 @@
 // `fields.<name>` with nothing written, an input that cannot say where a value came from, name a
 // tenant or add a field, and a person's value kept when the web is read afterwards.
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { PROFILE_FIELDS } from '@erp/knowledge';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readProfile, saveProfile } from '../../src/knowledge/profile.ts';
 import type { TestSession } from '../../src/testing.ts';
 import { testApp } from '../../src/testing.ts';
 import { grantFeatures } from '../inbox/support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Field {
   value: unknown;

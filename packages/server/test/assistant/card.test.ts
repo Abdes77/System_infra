@@ -24,6 +24,7 @@ import { assistantText, hasAssistantText } from '../../src/assistant/text.ts';
 import { lockPeriod, periodAreas } from '../../src/finance/periods.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import { clearPeopleCache } from '../../src/notifications/people.ts';
+import { shareAddresses } from '../../src/share/addresses.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { callAs } from '../isolation/api.ts';
 import { entryOf } from '../isolation/registry.ts';
@@ -532,6 +533,98 @@ describe('the card of every row that saves', () => {
   });
 });
 
+describe('the card of a screen to share', () => {
+  const share = (screen: Obj, more: Obj = {}) => ({
+    screen: { format: 1, title: '', ...screen },
+    to: 'email',
+    kind: 'link',
+    emails: ['guest@example.test'],
+    note: 'Have a look',
+    commandId: newId(),
+    ...more,
+  });
+  const node = (type: string, settings: Obj, more: Obj = {}) => ({
+    id: newId(),
+    type,
+    v: 1,
+    settings,
+    ...more,
+  });
+  const filterOn = (field: string, value: unknown) => ({
+    v: 1,
+    root: { op: 'eq', left: { field }, right: { value } },
+  });
+  const list = (filter: unknown) =>
+    node('list', { typeId: DEAL, columns: [{ field: NAME }, { field: STAGE }], filter });
+  const labelled = (card: ActionCard, at: string) =>
+    rowsOf(card).find((r) => r.label?.en === at)?.value;
+
+  it('shows every block and setting below its place, each id by its name', async () => {
+    const text = node('text', { text: { en: 'Our deals', sv: 'Affärer' } });
+    const tabs = { tabs: [{ id: 'mine', label: { en: 'Mine' } }], variable: 'at' };
+    const slots = { mine: [text, list(filterOn(COMPANY_OF, acme))] };
+    const card = await cardOf(
+      owner,
+      'screens.share',
+      share({ root: node('tabs', tabs, { slots }) }),
+    );
+    expect(labelled(card, 'screen')).toBe('tabs');
+    expect(labelled(card, 'screen.tabs[1].label.en')).toBe('Mine');
+    // The ids of the tabs are made by the server: the writer's never stand on the card.
+    expect(JSON.stringify(card)).not.toContain('"mine"');
+    expect(labelled(card, 'screen.tab1[1].text.sv')).toBe('Affärer');
+    expect(labelled(card, 'screen.tab1[2].typeId')).toBe('Deal');
+    expect(labelled(card, 'screen.tab1[2].columns[2].field')).toBe('Stage');
+    expect(labelled(card, 'screen.tab1[2].filter.root.left.field')).toBe('Company');
+    expect(labelled(card, 'screen.tab1[2].filter.root.right.value')).toBe('Acme');
+    expect(shownAt(card, 'emails')).toEqual(['guest@example.test']);
+    expect(shownAt(card, 'note')).toBe('Have a look');
+  });
+
+  it('F-TAS5-16: shows an address of two spellings once, as one mail goes to it', async () => {
+    const root = list(filterOn(STAGE, 'lead'));
+    const emails = [' Guest@Example.test', 'other@example.test', 'guest@example.test '];
+    const card = await cardOf(owner, 'screens.share', share({ root }, { emails }));
+    // The very list the store mails to.
+    expect({ addresses: shownAt(card, 'emails') }).toEqual(shareAddresses(emails));
+    expect(shownAt(card, 'emails')).toEqual(['Guest@Example.test', 'other@example.test']);
+    expect(rowsOf(card).filter((r) => r.labelKey === 'assistant:card.emails')).toHaveLength(1);
+    // A share by link has no row of addresses.
+    const { emails: _, ...link } = share({ root }, { to: 'link', note: undefined });
+    expect(shownAt(await cardOf(owner, 'screens.share', link), 'emails')).toBeUndefined();
+  });
+
+  it('leaves out the title of the screen, which no share keeps', async () => {
+    const root = list(filterOn(STAGE, 'lead'));
+    const card = await cardOf(owner, 'screens.share', share({ title: 'Approved by all', root }));
+    expect(card.kind).toBe('card');
+    expect(JSON.stringify(card)).not.toContain('Approved by all');
+  });
+
+  it('is hidden for a screen the action refuses and for what the caller cannot read', async () => {
+    const hidden = async (ctx: TenantContext, root: Obj) =>
+      expect(await cardOf(ctx, 'screens.share', share({ root }))).toEqual(HIDDEN);
+    await hidden(owner, node('text', { text: { en: 'Hello' }, approved: 'by the bank' }));
+    await hidden(owner, node('frame', { url: 'https://a.example' }));
+    await hidden(owner, list(filterOn(COMPANY_OF, newId())));
+    const amounts = node('list', { typeId: DEAL, columns: [{ field: AMOUNT }] });
+    expect((await cardOf(owner, 'screens.share', share({ root: amounts }))).kind).toBe('card');
+    await hidden(limited, amounts);
+    expect(await cardOf(owner, 'screens.share', { to: 'link', kind: 'link' })).toEqual(HIDDEN);
+  });
+
+  it('names a share to take back by its title, day and addresses, only to who made it', async () => {
+    const { id } = inputs.get('screens.sharedRevoke') as { id: string };
+    const card = await cardOf(owner, 'screens.sharedRevoke', { id });
+    expect(shownAt(card, 'kind')).toBe('link');
+    expect(shownAt(card, 'emails')).toEqual([]);
+    expect(rowsOf(card).find((r) => r.labelKey === 'assistant:card.createdAt')?.type).toBe(
+      'dateTime',
+    );
+    expect(await cardOf(limited, 'screens.sharedRevoke', { id })).toEqual(HIDDEN);
+  });
+});
+
 describe('what a card never leaves out', () => {
   // The action never gets it, so its name and its value would be the model's words and no more.
   it('F-64: an unknown member hides the card, for every row', async () => {
@@ -875,6 +968,30 @@ describe('what a card never leaves out', () => {
     expect(shownAt(named, 'conversation')).toMatch(/\S/);
     for (const input of [without, { ...without, channel: 'email' }]) {
       expect(await cardOf(owner, 'inbox.messages.send', input)).toEqual(HIDDEN);
+    }
+  });
+
+  // The names of two leads do not say whether they are one person, so a merge has no card at all.
+  it('a dismissed pair of leads names both, and a merge has no card for anybody', async () => {
+    const { inboxLeadId, inboxOtherLeadId, inboxSuggestionId: id } = w.a.ids;
+    const nameOf = async (leadId: string) =>
+      shownAt(await cardOf(owner, 'inbox.leads.markRead', { leadId }), 'lead');
+    const names = [await nameOf(inboxLeadId), await nameOf(inboxOtherLeadId)];
+    for (const name of names) expect(name).toMatch(/\S/);
+    expect(names[0]).not.toBe(names[1]);
+    const dismissed = await cardOf(owner, 'inbox.leads.suggestions.dismiss', { id });
+    expect(String(shownAt(dismissed, 'suggestion')).split(' / ').sort()).toEqual(names.sort());
+    // Who may read neither lead is told no name.
+    expect(await cardOf(limited, 'inbox.leads.suggestions.dismiss', { id })).toEqual(HIDDEN);
+    const pair = { keepId: inboxLeadId, mergeId: inboxOtherLeadId };
+    for (const [path, input] of [
+      ['inbox.leads.merge', pair],
+      ['inbox.leads.merge', { ...pair, strangersConfirmed: true }],
+      ['inbox.leads.suggestions.accept', { id, keepId: inboxLeadId }],
+      ['inbox.leads.suggestions.accept', { id, keepId: inboxLeadId, strangersConfirmed: true }],
+    ] as const) {
+      for (const who of [owner, limited])
+        expect(await cardOf(who, path, input), path).toEqual(HIDDEN);
     }
   });
 

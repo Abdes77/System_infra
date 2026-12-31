@@ -5,7 +5,7 @@
 // ones). Emails go to `alert.env` through a send seam, never `process.env`.
 import type { DatedPartStatus } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   type AlertDeps,
@@ -28,6 +28,19 @@ import {
   PARTITIONS_SHORT_RULE,
 } from '../../src/lifecycle/alert-rules.ts';
 import { giveBillingUser, setAutoDelete } from './delete-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const parts = vi.hoisted(() => ({
   configured: [] as string[],
@@ -174,6 +187,7 @@ describe('the rules of the data lifecycle', () => {
         ['deletion_untold', 'warning', 'tenant', 3600],
         ['deletion_withheld', 'warning', 'tenant', 3600],
         ['deletion_refunds', 'warning', 'tenant', 3600],
+        ['deletion_advertising', 'warning', 'tenant', 3600],
         ['deletion_stuck', 'warning', 'tenant', 3600],
         ['deletion_undone', 'critical', 'tenant', 3600],
       ],
@@ -257,6 +271,41 @@ describe('the rules of the data lifecycle', () => {
     expect(body).toContain('Do not start a deletion again by hand when the system had started it');
     expect(body).toContain('is made after 24 hours');
     expect(body).not.toContain('start the operation again');
+  });
+
+  it.each([
+    [
+      'document_file_missing',
+      /put the file back .* or, when it is lost for good, ask with a written reason and the number of lost files .* when all are missing, .* the wrong one/,
+    ],
+    [
+      'document_file_altered',
+      /put the file back .* or, when it is lost for good, ask with a written reason and the number of lost files .* when all are missing, .* the wrong one/,
+    ],
+    ['no_file_store', /no_file_store: the file storage is not set up; set it up and ask again/],
+    ['documents_incomplete', /documents_incomplete: .*; ask again/],
+  ])('lifecycle_failed: names %s as itself and says what to do', async (code, what) => {
+    const t = tenant();
+    const words = 'nobody has a copy of this file';
+    const id = await operation(t, 'delete', 'failed', {
+      finishedAt: at(-DAY),
+      errorCode: code,
+      requestedBy: newId(),
+      cursor: { acceptLostFiles: { reason: words, files: 1, by: null } },
+    });
+    const conditions = await LIFECYCLE_FAILED_RULE.evaluate({ now: NOW, tenantIds: [t] });
+    expect(conditions).toEqual([
+      {
+        key: `lifecycle_failed:${id}`,
+        subjectId: id,
+        params: { kind: 'delete', tenantId: t, code },
+      },
+    ]);
+    expectText(LIFECYCLE_FAILED_RULE, conditions[0]?.params ?? {});
+    const { body } = alertText('lifecycle_failed', { kind: 'delete', tenantId: t, code });
+    expect(body).toContain(`failed with the code ${code} `);
+    expect(body).toMatch(what);
+    expect(body).toContain('"Posted documents of a deleted tenant"');
   });
 
   it('lifecycle_failed: a deletion that failed past its first removal stays until a later one is done', async () => {
@@ -397,10 +446,12 @@ describe('the rules of the data lifecycle', () => {
     expectText(DELETION_DUE_RULE, conditions[0]?.params ?? {});
 
     // The default `rules` part of the fleet tick runs these ten rules after those of T11D (five),
-    // `database_last_open` of track TS6C, the canary of track TLFC, the payment events of chain F's
-    // repairs 14, the refused client, the unlisted refusal and the vendor away of a connector (repairs
-    // 7, 26), the unmet sign-in rules (J-3), the missing figures of track TAB2, the two of track TAB4
-    // about what the AI proposes and the foreign advertising account of track TADH.
+    // `database_last_open` of track TS6C, the signup's plan of step TUI08S14, the canary of track
+    // TLFC, the payment events of chain F's repairs 14, the refused client, the unlisted refusal and
+    // the vendor away of a connector (repairs 7, 26), the unmet sign-in rules (J-3), the missing
+    // figures of track TAB2, the seven of track TAB3 about tests, the two of track TAB4 about what the
+    // AI proposes, the foreign advertising account of track TADH and the two of the advertising money
+    // (track TADY).
     const rules = defaultFleetParts().find((p) => p.name === 'rules');
     const report = await rules?.run({
       now: NOW,
@@ -408,7 +459,7 @@ describe('the rules of the data lifecycle', () => {
       cursorPrefix: PREFIX,
       tenantIds,
     });
-    expect(report?.units).toBe(26);
+    expect(report?.units).toBe(37);
     expect(await open('deletion_due')).toEqual([{ key: `deletion_due:${due}`, severity: 'info' }]);
     sent.length = 0;
     await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });

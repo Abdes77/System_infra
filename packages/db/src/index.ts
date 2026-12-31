@@ -1,6 +1,15 @@
 // @erp/db. This file holds the contract of docs/contracts/tenancy.md: implementations live in
 // their own files and are re-exported from here.
 
+// The owner run of the dated parts (`maintainDatedParts`) is not exported: app processes hold no
+// migrator URL; owner code imports `./dated-parts.ts` by path (T11AS02a). Nor is the drop of an
+// archived month (T11FS02), for the same reason: only the shape of the look it is handed is.
+export type {
+  ArchivedMonth,
+  ArchiveFault,
+  LookAtArchive,
+  PlatformQuery,
+} from './archive-drop.ts';
 // The size of a tenant database (TS6CS07, part 30 2.12): one fixed read as erp_admin.
 export { type DatabaseSizeOptions, databaseSizeBytes } from './capacity.ts';
 export {
@@ -29,9 +38,6 @@ export {
 } from './command-log.ts';
 export { isDbUnavailable, isWriteHeldUp } from './connection-failure.ts';
 export * from './contract.ts';
-// The owner run of the dated parts (`maintainDatedParts`) is not exported: app processes hold no
-// migrator URL; owner code imports `./dated-parts.ts` by path (T11AS02a). Nor is the drop of an
-// archived month (T11FS02), for the same reason.
 export {
   type DatedPartAction,
   type DatedPartStatus,
@@ -98,6 +104,7 @@ export {
   type AuditPage,
   type AuditPageFilter,
   type AuditPartRowsOptions,
+  type AuditReader,
   type AuditTable,
   auditDateOf,
   auditListQuery,
@@ -108,6 +115,7 @@ export {
   type DatedPartsWarning,
   datedPartsReport,
   decodeAuditCursor,
+  hiddenFromTenant,
   LOG_FLAG_CACHE_MS,
   type LogFlag,
   type LogSweepCounts,
@@ -133,12 +141,23 @@ export {
 export { processOutbox } from './outbox.ts';
 export { AUTOMATIC_DELETION_REASON, pausedDeletionSql } from './paused-deletion.ts';
 export {
+  markPersonal,
+  type OwnParams,
+  ownColumns,
+  ownRows,
+  type PersonalPart,
+  type PersonalTable,
+  type PersonalUser,
+  personalUser,
+} from './personal.ts';
+export {
   type AuthDb,
   authDb,
   hostChanges,
   noteHostChange,
   pingDb,
   platformApi,
+  platformApiIn,
   staffChangeWaitMs,
 } from './platform-api.ts';
 export {
@@ -150,6 +169,25 @@ export {
   tenantIsOpen,
   tenantRowsLeft,
 } from './purge.ts';
+// TS7BS12: the one exception to the region guard; only provisioning enters it.
+export { withCrossRegion } from './region-scope.ts';
+export {
+  type LocalDatabaseIdsOptions,
+  localDatabaseIds,
+  type SweepLocalTenantsOptions,
+  servesDatabase,
+  sweepLocalTenants,
+} from './region-sweep.ts';
+export {
+  appRegion,
+  appRegionProblem,
+  CONTROL_PLANE_REGION,
+  isRegionalDeployment,
+  REGIONS,
+  regionCursor,
+  servedDatabaseRegions,
+  servingRegion,
+} from './regions.ts';
 // The registry lookups (TS6AS04a, part 30 4.1); `databaseUrl` and the cache seams stay internal
 // (tools import them from src/registry.ts by path), so `getTenantDb` stays the way to tenant data.
 export {
@@ -181,6 +219,7 @@ export {
   snapshotPlatformDb,
   snapshotTenantDb,
 } from './snapshot.ts';
+export { type StoredMap, storedMap } from './stored-map.ts';
 export {
   currentTenantStorage,
   getTenantDb,
@@ -193,6 +232,7 @@ export {
   type TenantTableInfo,
   TRANSIENT_TABLES,
   tenantTableIssues,
+  UNEXPORTED_PERSONAL_TABLES,
 } from './tenant-tables.ts';
 export {
   setTenantWorkLimit,

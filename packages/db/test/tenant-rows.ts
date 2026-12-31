@@ -941,6 +941,34 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       outcome: 'replied',
     },
   }),
+  // Lead qualification and merging of the inbox (TINB4, migration 3630).
+  inbox_lead_assessments: (tenantId) => ({
+    row: { tenant_id: tenantId, lead_id: newId(), type_id: newId() },
+  }),
+  inbox_merge_suggestions: (tenantId) => {
+    // The pair is stored ordered.
+    const [lead, other] = [newId(), newId()].sort();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        type_id: newId(),
+        lead_id: lead as string,
+        other_lead_id: other as string,
+        reason: 'shared_channel_key',
+        key_kind: 'email',
+      },
+    };
+  },
+  inbox_identity_confirmations: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      suggestion_id: newId(),
+      identity_id: newId(),
+      from_lead_id: newId(),
+      confirmed_by: newId(),
+    },
+  }),
   module_settings: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -968,6 +996,55 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       connection_id: newId(),
       route_key: 'k'.repeat(43),
       signing_box: { v: 1 },
+    },
+  }),
+  // Advertising money (TADY, migration 4105). Neither app role may update or delete an
+  // `ads_funds` row: those cases answer 42501.
+  ads_funds: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      source_key: `paid:${newId()}`,
+      kind: 'received',
+      media_minor: 10000,
+      fee_minor: 1500,
+      tax_minor: 0,
+      currency: 'USD',
+    },
+  }),
+  ads_charges: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      purpose: 'first',
+      period: '2030-01',
+      through_month: '2030-01',
+      budget_minor: 10000,
+      media_minor: 10000,
+      fee_minor: 1500,
+      fee_bp: 1500,
+      currency: 'USD',
+    },
+  }),
+  // Collection ended long ago and the refund has arrived, so that a tenant with a row of every table
+  // can be deleted: money that is not settled holds a deletion (Q41.522).
+  ads_funding: (tenantId) => ({
+    row: { tenant_id: tenantId, stopped_at: '2020-01-01T00:00:00Z' },
+  }),
+  ads_refunds: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      charge_id: newId(),
+      media_minor: 4000,
+      fee_minor: 600,
+      tax_minor: 0,
+      currency: 'USD',
+      cause: 'stopped',
+      via: 'credit_note',
+      refund_minor: 4600,
+      credit_minor: 0,
+      state: 'done',
     },
   }),
   // Tenant payments (TWS9, migrations 4531 to 4533). A refund is stored by the owner only here:
@@ -1173,6 +1250,21 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  // Public links (T20D, migration 2001). The record, role, page and creator are ids, no foreign key.
+  portal_links: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      token_hash: createHash('sha256').update(newId()).digest('hex'),
+      record_type_id: newId(),
+      record_id: newId(),
+      role_id: newId(),
+      page_id: newId(),
+      param_name: 'id',
+      expires_at: '2030-01-01T00:00:00Z',
+      created_by: newId(),
+    },
+  }),
   print_outputs: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -1206,6 +1298,32 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       seq: 1_000_000_000_000 + Math.floor(Math.random() * 1_000_000_000_000),
       type_id: newId(),
       id: newId(),
+    },
+  }),
+  // TAS5 (migration 4640): a screen shared as a link, and one person's opening of a share on a day.
+  shared_screens: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      owner_id: newId(),
+      kind: 'link',
+      screen: {
+        format: 1,
+        title: '',
+        root: { id: newId(), type: 'text', v: 1, settings: { text: {} } },
+      },
+      lang: 'en',
+      state: 'ready',
+      command_id: newId(),
+      expires_at: '2030-01-01T00:00:00Z',
+    },
+  }),
+  shared_screen_opens: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      share_id: newId(),
+      user_id: newId(),
+      opened_on: '2026-12-23',
     },
   }),
   script_invocations: (tenantId) => ({
@@ -1295,6 +1413,22 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       rows: [{ tenant_id: tenantId, id: newId(), type_id: newId() }],
     },
   }),
+  // What a test put into use (TAB3, migration 4322): by the AI, not undone. Neither app role may
+  // delete it: their delete cases answer 42501.
+  experiment_applies: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      test_id: newId(),
+      kind: 'test.kind',
+      subject: 'subject-1',
+      version: 'b',
+      before: { ref: 'old' },
+      after: { ref: 'new' },
+      by: 'ai',
+      reason: 'won',
+    },
+  }),
   // A file given to the assistant (TAS9, migration 4630), not read yet.
   assistant_files: (tenantId) => ({
     row: {
@@ -1305,4 +1439,16 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       expires_at: '2030-01-01T00:00:00Z',
     },
   }),
+  // What a version of an automation did (TSI1, migration 4402), outside a trial.
+  automation_units: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      key: 'k1.unit',
+      unit: newId(),
+      number: 1,
+      trial_id: '00000000-0000-0000-0000-000000000000',
+    },
+  }),
+  // A user with a layer of their own (TUP5, migration 4700); every mark has its default.
+  personal_users: (tenantId) => ({ row: { tenant_id: tenantId, user_id: newId() } }),
 };

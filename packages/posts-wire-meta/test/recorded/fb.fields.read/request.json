@@ -1,0 +1,12 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/page/subscribed_apps",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "request": {
+    "method": "GET",
+    "path": "/3001/subscribed_apps",
+    "query": {},
+    "headers": {}
+  }
+}

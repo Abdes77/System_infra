@@ -5,6 +5,7 @@ import { useTranslation } from '@erp/i18n';
 import {
   type AppliedDesign,
   directionOf,
+  loadMessages,
   ThemeProvider,
   Toaster,
   type ToasterProps,
@@ -17,18 +18,45 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   brandingQuery,
   designDefaultQuery,
+  emitAppEvent,
+  forgetSignup,
   type LimitsRefusal,
   limitsTextKey,
   onAppEvent,
   queryClient,
 } from '../api';
 import { isAppHost } from '../host';
-import { SECOND_FACTOR_PATH } from '../next-path';
+import { loginHref, SECOND_FACTOR_PATH, sharedNext } from '../next-path';
 import { applyInstallMeta, RefreshPrompt } from '../pwa';
+import { billingStatusQuery } from './billing/billing';
+import { READ_ONLY_TEXT, type ReadOnlyStatus, readOnlyReasonOf } from './billing/read-only-reason';
 
 /** Everything fetched for a user is dropped; the tenant's branding is not the user's. */
-export function forgetSession(): void {
+export function forgetFetched(): void {
   queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'branding' });
+}
+
+/** Everything fetched or kept for a user is dropped. */
+export function forgetSession(): void {
+  forgetSignup();
+  forgetFetched();
+}
+
+/**
+ * The visitor signs in on these pages themselves and goes on there. `/login` leads to the picker,
+ * which knows nothing of a signup until its workspace is made, also when it is paid. What the form
+ * kept stays for the user it names.
+ */
+const SIGN_IN_THERE = ['/signup', '/signup/done'];
+
+/**
+ * Signed in, and on to `next`: everything of the person before is dropped. On the way back to one of
+ * the pages above the kept entries stay, as they do for who signs in there in one step.
+ */
+export function forgetBefore(next: string | undefined): void {
+  const { pathname } = new URL(next ?? '/', window.location.origin);
+  if (isAppHost() && SIGN_IN_THERE.includes(pathname)) forgetFetched();
+  else forgetSession();
 }
 
 /** Under a notch, with the distance sonner keeps from the edge of a narrow window. */
@@ -62,6 +90,26 @@ export function designOfKey(
 ): AppliedDesign | undefined {
   const pack = (key ? designPack(key) : undefined) ?? designPack(DEFAULT_DESIGN_PACK_KEY);
   return pack ? appliedDesign(pack, mode ?? undefined) : undefined;
+}
+
+let checking = false;
+/**
+ * A message waits and the file that draws it did not come. The refresh prompt comes only when the
+ * server answers and still has no such file, as after a release: a reload without a network would
+ * take the page away. The message is read either way (`Toaster`).
+ */
+async function fileMissing(): Promise<void> {
+  if (checking) return;
+  checking = true;
+  try {
+    // A captive portal answers everything with a page of its own, which is no JSON.
+    const signal = AbortSignal.timeout(10_000);
+    const { ok } = await (await fetch('/api/health', { cache: 'no-store', signal })).json();
+    if (ok && !(await loadMessages())) emitAppEvent('refresh-required');
+  } catch {
+    // No network.
+  }
+  checking = false;
 }
 
 export function Root() {
@@ -100,21 +148,26 @@ export function Root() {
   useEffect(
     () =>
       onAppEvent('unauthenticated', () => {
-        forgetSession();
         const { pathname } = router.state.location;
+        if (appHost && SIGN_IN_THERE.includes(pathname)) return forgetFetched();
+        forgetSession();
         if (pathname === '/login' || pathname === SECOND_FACTOR_PATH) return;
-        void router.navigate({ to: '/login' });
+        // The address asked for, also while its route still loads (`authRoute` goes there too).
+        void router.navigate({ href: loginHref(sharedNext(pathname)) });
       }),
-    [router],
+    [router, appHost],
   );
 
   // A change the API refused with TENANT_READ_ONLY: one toast, however many are refused at once
-  // (the fixed id makes the next one replace it).
+  // (the fixed id makes the next one replace it). Its words say why, from the status the banner has
+  // already read; no request of its own.
   useEffect(
     () =>
-      onAppEvent('read-only-refused', () =>
-        toast.error(t('billing:readOnly.refused'), { id: 'tenant-read-only' }),
-      ),
+      onAppEvent('read-only-refused', () => {
+        const status = queryClient.getQueryData<ReadOnlyStatus>(billingStatusQuery().queryKey);
+        const words = READ_ONLY_TEXT[readOnlyReasonOf(status)];
+        toast.error(t(`billing:${words.refused}`), { id: 'tenant-read-only' });
+      }),
     [t],
   );
 
@@ -144,7 +197,7 @@ export function Root() {
   return (
     <ThemeProvider colors={branding.data?.colors} design={design} lang={i18n.language}>
       <RefreshPrompt />
-      <Toaster {...toastPlacement(i18n.language, phone)} />
+      <Toaster {...toastPlacement(i18n.language, phone)} onMissing={fileMissing} />
       <Outlet />
     </ThemeProvider>
   );

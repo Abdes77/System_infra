@@ -2,9 +2,16 @@
 // that holds the tenant's records lock too long, and a foreign key that refuses the look means that
 // rows are left, never that none are. No key of today can refuse it (each deletes with its parent),
 // so that one answer is a stand-in for the server's.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { ROWS_LEFT_WAIT_MS, tenantRowsLeft } from '../../src/purge.ts';
-import { createTestTenant, purgeTenant, withConn } from '../../src/testing.ts';
+import { closeConnections, createTestTenant, purgeTenant, withConn } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const answer = vi.hoisted(() => ({ failure: null as Error | null }));
 vi.mock('../../src/tenant-db.ts', async (importOriginal) => {

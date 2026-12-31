@@ -3,7 +3,19 @@
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const phantom = vi.hoisted(() => ({ names: [] as string[], written: [] as string[] }));
 
@@ -73,6 +85,24 @@ describe('readFakeInbox, again', () => {
     await send('mine@example.test', 'Second');
     expect(await subjects('MINE@example.test')).toEqual(['First', 'Second']);
     await expect(readFakeInbox('theirs@example.test')).rejects.toThrow(SyntaxError);
+  });
+});
+
+describe('the order of the inbox', () => {
+  it('is the order of the sends, also of twenty in one millisecond', async () => {
+    delete process.env.RESEND_API_KEY;
+    process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-order-'));
+    const to = 'order@example.test';
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    const wanted = Array.from({ length: 20 }, (_, i) => `Message ${i}`);
+    try {
+      for (const subject of wanted) {
+        await sendEmail({ to, subject, html: '', text: '', platform: true });
+      }
+    } finally {
+      now.mockRestore();
+    }
+    expect((await readFakeInbox(to)).map((m) => m.subject)).toEqual(wanted);
   });
 });
 

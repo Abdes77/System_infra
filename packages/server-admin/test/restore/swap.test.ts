@@ -43,7 +43,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
-import { pollUntil, withConn } from '@erp/db/testing';
+import { closeConnections, pollUntil, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { defineJob, enqueueJob, onEvent } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRecordStore } from '@erp/records';
@@ -104,6 +104,18 @@ import {
   waiterOf,
 } from './swap-support.ts';
 
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
+
 const kit = restoreKit('admin-restore-swap');
 const HOOK_MS = 120_000;
 /** A case that runs a whole dry or real run (a snapshot of copies), under the load of `pnpm verify`. */
@@ -125,6 +137,8 @@ const RESTORE_TABLES = byKind('restore');
 const KEEP_TABLES = byKind('keep');
 /** Swapped as the restore tables once the check phase found them unchanged (design 2.4). */
 const GUARD_TABLES = byKind('guard');
+/** Guard tables the swap compares and never writes (`tenant_fn.rule_of_restore`, 3811). */
+const NEVER_WRITTEN = ['storage_state'];
 /** Loaded from the snapshot, then merged to the greater value (design 2.4). */
 const COUNTER_TABLES = byKind('counter');
 /** The configuration's tables get their rows from the configuration store, not the factories. */
@@ -458,6 +472,9 @@ beforeAll(async () => {
     seedRestoreTenant('s'),
     seedRestoreTenant('v'),
   ]);
+  // The records of these three are written to the old table, so they are in the old layout: a
+  // restore leaves the old tables of a `split` tenant alone (migration 3812).
+  await Promise.all([a, r, t].map((tenant) => setRecordStorage(tenant.tenantId, 'legacy')));
   takenAt = new Date(Date.now() - 180_000);
   at = new Date(takenAt.getTime() + 30_000);
 
@@ -565,6 +582,12 @@ describe('A real run of A', () => {
   let previewA = '';
   let run: RestoreRun;
   let keepBefore: Awaited<ReturnType<typeof tenantState>>;
+  /** The public links without the one column a restore writes. */
+  const linkRows = () =>
+    liveRows(a.tenantId, { portal_links: { leaveOut: ['revoked_at'] } }).then(
+      (r) => r.portal_links,
+    );
+  let linksBefore: Awaited<ReturnType<typeof linkRows>>;
   const seen: Record<string, number> = {};
 
   it(
@@ -608,6 +631,7 @@ describe('A real run of A', () => {
     'KR2: replaces A’s restore tables by the snapshot’s in one swap, the kept rows stay',
     async () => {
       keepBefore = await tenantState(a.tenantId);
+      linksBefore = await linkRows();
       const versionsBefore = await versionsOf(a.tenantId);
       const off = registerRestoreReplay({
         name: 'test.swap.looks',
@@ -652,6 +676,8 @@ describe('A real run of A', () => {
         if (table.startsWith('outbox') && ids.some((id) => key.includes(id))) continue;
         // The built-in step `records.totals.rebuild` replaces the rows of this one: checked below.
         if (table === 'totals_rollups') continue;
+        // The built-in step `portal.links.revoke` writes `revoked_at` of this one: all else below.
+        if (table === 'portal_links') continue;
         expect([key, after.get(key)?.print]).toEqual([key, row.print]);
       }
       for (const table of KEEP_TABLES.filter((x) => !['audit_log', 'outbox'].includes(x))) {
@@ -677,6 +703,18 @@ describe('A real run of A', () => {
         expect(kept.filter(([, row]) => row.text.includes(String(hash)))).toHaveLength(1);
       }
 
+      // Every public link is still there as it was, but for the time it ended; every one is over.
+      expect(await linkRows()).toEqual(linksBefore);
+      expect(config.links).toEqual({ revoked: Object.keys(linksBefore ?? {}).length });
+      const [open] = await onTenant(a.tenantId, (qa) =>
+        qa(
+          `select count(*)::int as n from tenant.portal_links
+            where tenant_id = $1::uuid and revoked_at is null`,
+          [a.tenantId],
+        ),
+      );
+      expect(open?.n).toBe(0);
+
       // One applied entry: per-table counts, the set-aside totals and the undo point.
       const applied = await appliedEntries(a.tenantId, run.id);
       expect(applied).toHaveLength(1);
@@ -698,11 +736,19 @@ describe('A real run of A', () => {
         [...RESTORE_TABLES, ...GUARD_TABLES, ...COUNTER_TABLES].sort(),
       );
       for (const table of [...RESTORE_TABLES, ...GUARD_TABLES]) {
+        const compared = NEVER_WRITTEN.includes(table);
         expect([table, swapped[table]]).toEqual([
           table,
-          { deleted: counted[table]?.live, inserted: counted[table]?.snapshot },
+          compared
+            ? { deleted: 0, inserted: 0 }
+            : { deleted: counted[table]?.live, inserted: counted[table]?.snapshot },
         ]);
       }
+      // The rows of a compared table are the very ones there before: same `xmin`, same content.
+      const comparedRows = (state: typeof after) =>
+        [...state].filter(([key]) => NEVER_WRITTEN.includes(key.split('|')[0] as string));
+      expect(comparedRows(keepBefore).length).toBeGreaterThan(0);
+      expect(comparedRows(after)).toEqual(comparedRows(keepBefore));
       expect(await stagePages(a.tenantId)).toBe(0);
     },
     RUN_CASE_MS,
@@ -1083,6 +1129,7 @@ describe('the built-in import step', () => {
       'records.totals.rebuild',
       'notifications.sent.keep',
       'inbox.takeover.keep',
+      'portal.links.revoke',
       'intake.stop',
       'knowledge.audience',
     ]);
@@ -1272,7 +1319,9 @@ describe('an invoice written between the check and the end of the swap', () => {
   /** Writes V's first invoice again, unchanged, until it is stored behind the second one. */
   const storeFirstLast = () =>
     onTenant(v.tenantId, async (qv) => {
-      for (let tries = 0; tries < 10; tries += 1) {
+      // Each writing takes a new place, and none is freed before this transaction ends: once the
+      // earlier pages are full, it lies behind. How many that takes depends on their free room.
+      for (let tries = 0; tries < 500; tries += 1) {
         await qv('update tenant.rt_invoice set note = note where id = $1::uuid', [vFirst]);
         const rows = await qv(
           'select id::text as id from tenant.rt_invoice where id = any($1::uuid[]) order by ctid',
@@ -1393,10 +1442,36 @@ describe('an invoice written between the check and the end of the swap', () => {
     },
     RUN_CASE_MS,
   );
+
+  it(
+    'V: a run with the invoices as they were ends done, and not one row of them is written',
+    async () => {
+      const files = async () => {
+        const [row] = await onTenant(v.tenantId, (qv) =>
+          qv('select count(*)::int as n from tenant.files'),
+        );
+        return Number(row?.n);
+      };
+      await onTenant(v.tenantId, (qv) => qv('delete from tenant.files'));
+      expect(await files()).toBe(0);
+      const before = invoicesOf(await tenantState(v.tenantId));
+      expect(before.map(([key]) => key.split('|')[0])).toEqual(
+        expect.arrayContaining(['rt_invoice', 'rt_invoice_line', 'rt_invoice_tax']),
+      );
+      const runId = await realRun(v);
+      const ended = await runToEnd(runId);
+      expect([ended.state, ended.errorCode]).toEqual(['done', null]);
+      // Control: the run did put V back.
+      expect(await files()).toBeGreaterThan(0);
+      // The same rows, `xmin` included.
+      expect(invoicesOf(await tenantState(v.tenantId))).toEqual(before);
+    },
+    RUN_CASE_MS,
+  );
 });
 
 describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
-  it('restore_swap puts back a placement in created with its table and a live column row, exactly', async () => {
+  it('restore_swap leaves a placement and its column rows as they are', async () => {
     const tenantId = t.tenantId;
     const typeId = newId();
     const fieldId = newId();
@@ -1451,6 +1526,23 @@ describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
         [tenantId, other, newId()],
       );
     });
+    // The rows with the version of each (`xmin`): what a write would change.
+    const versions = () =>
+      onTenant(tenantId, async (qt) => {
+        const out: unknown[] = [];
+        for (const name of [PLACEMENTS, COLUMNS]) {
+          out.push(
+            await qt(
+              `select x.xmin::text as version, to_jsonb(x) as row from tenant.${name} x
+                where x.tenant_id = $1::uuid order by to_jsonb(x)::text`,
+              [tenantId],
+            ),
+          );
+        }
+        return out;
+      });
+    const live = await versions();
+    expect(live.map((rows) => (rows as unknown[]).length)).toEqual([2, 1]);
     // Staged as the engine stages them, swapped in its order (the manifest's names, sorted).
     const runId = newId();
     for (const [name, rows] of [
@@ -1472,15 +1564,11 @@ describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
       return row?.result;
     });
     expect(result).toEqual({
-      [COLUMNS]: { deleted: 1, inserted: 1 },
-      [PLACEMENTS]: { deleted: 2, inserted: 1 },
+      [COLUMNS]: { deleted: 0, inserted: 0 },
+      [PLACEMENTS]: { deleted: 0, inserted: 0 },
     });
-    // Every value as it was, `rev` and `updated_at` included; the stage is gone.
-    const after = await onTenant(tenantId, async (qt) => ({
-      placements: await rowsOf(qt, PLACEMENTS),
-      columns: await rowsOf(qt, COLUMNS),
-    }));
-    expect(after).toEqual(snapshot);
+    // Neither the snapshot's rows nor an empty table: the live rows, not written; the stage is gone.
+    expect(await versions()).toEqual(live);
     expect(await stagePages(tenantId, runId)).toBe(0);
     // Test cleanup: the rows go again (the migrator may delete a placement in any state).
     await onTenant(tenantId, async (qt) => {

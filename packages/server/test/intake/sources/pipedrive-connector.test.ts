@@ -3,7 +3,8 @@
 // secret comes out of it and that it does nothing but read. The source that uses it is tested on
 // its own (pipedrive.test.ts).
 import { FEATURES, type Json, type JsonObject } from '@erp/config';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { callConnector } from '../../../src/connectors/index.ts';
 import { ConnectorInputError, getConnector } from '../../../src/connectors/registry.ts';
 import {
@@ -25,6 +26,14 @@ import {
   startSource,
   textOf,
 } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const API = `https://${PIPEDRIVE_HOST}`;
 const fake: SourceFake = { ...pipedriveVendor, objects: [], notices: [] };

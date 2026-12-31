@@ -4,7 +4,7 @@
 import { type PageScope, useBlockRuntime } from '@erp/blocks';
 import type { PageVariable, ResolvedPage } from '@erp/config';
 import { newId } from '@erp/db/id';
-import { text as pickText, useTranslation } from '@erp/i18n';
+import { useTranslation } from '@erp/i18n';
 import type { Scope, ScopeValue } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
 import { toast } from '@erp/ui';
@@ -15,7 +15,6 @@ import { ownCache } from '../data/cache.ts';
 import { RuntimeDataError, toDataError, useRecordChanges } from '../data/index.ts';
 import { ME_KEY, recordKey } from '../data/keys.ts';
 import { askedThrough, askFor } from '../data/own.ts';
-import { downloadBlob, makePagePdf, pdfFilename } from '../print/printPage.ts';
 import { type OpenPage, PageCtx, useRuntime } from './context.tsx';
 import { drawerHref, modalHref, pageHref } from './location.ts';
 
@@ -144,21 +143,19 @@ export function OpenPageProvider({
       // asked in their name (`ownCache`).
       const own = ownCache(queryClient);
       const { mine } = own;
-      const title = pickText(page.title, lang) || page.key;
-      makePagePdf({
+      const env = {
         page,
-        title,
         registry: rt.registry,
         api: askedThrough(api, askFor(own)),
         features,
         scope: { ...scope, now: new Date().toISOString() },
         recordTypes: config.recordTypes,
         lang,
-        t: (key) => t(key),
-      })
-        .then((blob) => {
-          if (mine()) downloadBlob(blob, pdfFilename(title));
-        })
+        t: (key: string) => t(key),
+      };
+      // Loaded with the first print: no page needs it to be drawn.
+      import('../print/printPage.ts')
+        .then(({ savePagePdf }) => savePagePdf(env, mine))
         .catch((error: unknown) => {
           if (mine()) console.warn('the PDF could not be made', error);
         });

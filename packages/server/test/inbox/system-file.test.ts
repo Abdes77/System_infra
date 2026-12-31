@@ -27,6 +27,11 @@ import {
 import { contextOf, fileState, hasBytes, inTenant } from '../files/jobs-support.ts';
 import { bytesOf, useLocalStore } from '../files/support.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
 const actor = { userId: null, staffId: null, requestId: 'test.system-file' };
 const cat = (...parts: (number[] | Uint8Array)[]) => new Uint8Array(parts.flatMap((p) => [...p]));
 /** A PNG of one pixel's header: signature and IHDR. */

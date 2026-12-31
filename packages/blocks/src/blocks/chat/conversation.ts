@@ -12,6 +12,13 @@ export function withQuestion(messages: readonly AskMessage[], text: string): Ask
   return cut[0]?.role === 'assistant' ? cut.slice(1) : cut;
 }
 
+/** The code of a failed call, when it has one. */
+export const codeOf = (error: unknown): string | undefined =>
+  (error as { code?: string } | null)?.code;
+
+/** This session or preview keeps no conversation. */
+export const NOT_STORED = 'HISTORY_UNAVAILABLE';
+
 /** The catalog key (under `records:chat.`) of what a failed question shows. */
 export function errorKey(code: string | undefined): string {
   switch (code) {
@@ -59,6 +66,10 @@ export function proposalErrorKey(code: string | undefined): string {
       return 'proposal.error.withheld';
     case 'TENANT_READ_ONLY':
       return 'error.readOnly';
+    case 'TENANT_LOCKED':
+      return 'error.locked';
+    case 'TENANT_MOVING':
+      return 'error.moving';
     case 'CONVERSATION_CLOSED':
       return 'history.closed';
     default:

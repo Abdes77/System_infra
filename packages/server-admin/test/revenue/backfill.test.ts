@@ -1,10 +1,18 @@
 // TAB2S05e: what companies paid before the webhook and the daily reading, from the lists of the
 // Stripe stand-in. The command around it is tested in tools/billing/test.
 import { type PlatformApi, platformApi } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import { createStripeClient, type StripeClient } from '@erp/server';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { type BackfillResult, backfillRevenue } from '../../src/revenue/index.ts';
 import { DAY, revenueRig, seconds } from './rig.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const rig = revenueRig();
 const { sid, plant, company, paid, rowsOf, amounts } = rig;

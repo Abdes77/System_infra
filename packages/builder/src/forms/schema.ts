@@ -10,12 +10,14 @@ export type WidgetKind =
   | 'select'
   | 'localizedText'
   | 'markdown'
+  | 'longText'
   | 'recordType'
   | 'dataSource'
   | 'field'
   | 'fieldList'
   | 'recordPanelList'
   | 'page'
+  | 'view'
   | 'expression'
   | 'operand'
   | 'action'
@@ -70,6 +72,7 @@ export function widgetOf(schema: Schema): WidgetKind {
   // A data source (a text), the values of its parameters (an object) or its columns (a list).
   if (hint === 'dataSource') return 'dataSource';
   if (hint === 'page' && type === 'string') return 'page';
+  if (hint === 'view' && type === 'string') return 'view';
   if (hint === 'field' && type === 'string') return 'field';
   if (hint === 'field' && type === 'array' && items && typeOf(items) === 'string')
     return 'fieldList';
@@ -77,6 +80,8 @@ export function widgetOf(schema: Schema): WidgetKind {
   if (hint === 'action') return 'action';
   if (hint === 'operand' && operandBranches(schema)) return 'operand';
   if (hint === 'markdown' && isLanguageMap(schema)) return 'markdown';
+  // Markdown in one language: a text of several lines.
+  if (hint === 'markdown' && type === 'string') return 'longText';
   if (
     Array.isArray(schema.enum) &&
     (schema.enum.every((v) => typeof v === 'string') ||

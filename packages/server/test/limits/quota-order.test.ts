@@ -1,6 +1,14 @@
 // The order of the quotas (`limits.status`, the limits page) is one order, whichever file that
 // defines a quota was loaded first (chain F, repairs 22).
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const FILES = [
   () => import('../../src/api-keys/usage.ts'),

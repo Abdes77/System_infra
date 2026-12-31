@@ -170,13 +170,14 @@ describe('the order of storing and marking', () => {
         seen.push('billing_event_begin');
         return real.billing_event_begin(id, token);
       },
-      async billing_event_finish(id, token) {
-        seen.push(`billing_event_finish with ${(await stored(renewal.id)).length} row`);
-        return real.billing_event_finish(id, token);
+      // A paid invoice ends its claim and leaves its note in this one step.
+      async billing_event_done(id, token, about) {
+        seen.push(`billing_event_done with ${(await stored(renewal.id)).length} row`);
+        return real.billing_event_done(id, token, about);
       },
     };
     expect(await onBillingEvent(renewal.event, { ...deps(), platform })).toBe(true);
-    expect(seen).toEqual(['billing_event_begin', 'revenue_put', 'billing_event_finish with 1 row']);
+    expect(seen).toEqual(['billing_event_begin', 'revenue_put', 'billing_event_done with 1 row']);
     expect(await stored(renewal.id)).toMatchObject([
       {
         source: 'invoice',
@@ -194,7 +195,7 @@ describe('the order of storing and marking', () => {
     const real = platformApi();
     const killed: PlatformApi = {
       ...real,
-      billing_set_past_due: () => Promise.reject(new Error('killed')),
+      billing_clock_save: () => Promise.reject(new Error('killed')),
       // A killed process frees nothing: the event stays taken until its 300 seconds are over.
       billing_event_release: () => Promise.reject(new Error('killed')),
     };
@@ -214,8 +215,8 @@ describe('the order of storing and marking', () => {
         [renewal.event.id],
       ),
     );
-    const work = vi.fn(real.billing_set_past_due);
-    const again = { ...deps(), platform: { ...real, billing_set_past_due: work } };
+    const work = vi.fn(real.billing_clock_save);
+    const again = { ...deps(), platform: { ...real, billing_clock_save: work } };
     expect(await onBillingEvent(renewal.event, again)).toBe(true);
     expect(await onBillingEvent(renewal.event, again)).toBe(false);
     expect(work).toHaveBeenCalledTimes(1);
@@ -512,7 +513,12 @@ describe('never in the way', () => {
   const passOn: Answer = async (req, res) => {
     const answer = await fetch(`${rig.mock.url}${req.url}`, {
       headers: { authorization: req.headers.authorization ?? '' },
+    }).catch((error: unknown) => {
+      // Nobody waits for it any more, and the stand-in may be closed by now.
+      if (res.destroyed) return null;
+      throw error;
     });
+    if (!answer) return;
     res.writeHead(answer.status, { 'content-type': 'application/json' });
     res.end(await answer.text());
   };
@@ -563,7 +569,11 @@ describe('never in the way', () => {
     const answers: Record<string, Answer> = {
       late: (_, res) => void setTimeout(() => res.end('{}'), 6000),
       // Four calls of 2 seconds each: the time is one for all of them.
-      each: (req, res) => void setTimeout(() => passOn(req, res), 2000),
+      each: (req, res) => {
+        const timer = setTimeout(() => passOn(req, res), 2000);
+        // The caller gives up after 5 seconds, in the middle of a call.
+        res.on('close', () => clearTimeout(timer));
+      },
       // Never silent, never done: every byte would start the client's own timeout again.
       drip: (_, res) => {
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -696,9 +706,15 @@ describe('the money stories, sent as events', () => {
 
   beforeAll(async () => {
     // The company's row of every subscription, also where the story ends without a revenue row: the
-    // company is known then, and the webhook need not ask the stand-in, which has none of them.
+    // company is known then. The stand-in has them as ended too: a payment of one that is not the
+    // current one is looked up, in case it charges beside that (`secondInEvent`).
     const subscriptions = stories.map((s) => subscriptionOfInvoice(s.invoice) as string);
     await subscribe(...new Set(subscriptions));
+    const { state } = rig.mock;
+    for (const id of subscriptions) {
+      const ended = structuredClone(state.subscriptions.get(company.subscriptionId));
+      state.subscriptions.set(id, { ...ended, id, status: 'canceled' } as never);
+    }
   });
 
   it.each(stories.map((story, i) => ({ ...story, i })))('$id: $title', async (story) => {

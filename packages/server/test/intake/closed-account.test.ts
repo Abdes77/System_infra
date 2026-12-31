@@ -3,7 +3,7 @@
 // opening sends it again, however short or long the workspace was closed. Through the real
 // dispatcher and runner; the sweep is called as the schedule does, once and at the time of the test.
 import { getTenantDb, OUTBOX_SOURCE } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { jobByName } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +27,14 @@ import {
   stageTables,
   type Tables,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 let ws: Workspace;
 let unregister = () => {};

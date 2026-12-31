@@ -1,12 +1,15 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/login/second-factor`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/legal-entities`, `/settings/scheduling`, `/settings/staff-access`, `/settings/voice`) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/chat`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/ai-replies`, `/settings/channels`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/knowledge`, `/settings/legal-entities`, `/settings/modules`, `/settings/modules/<module>`, `/settings/personal`, `/settings/scheduling`, `/settings/shared`, `/settings/staff-access`, `/settings/usage`, `/settings/voice`, `/shared/<id>`) and `/billing` (a chunk of its own; the only page a locked workspace opens, and open to every member). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+import { useTranslation } from '@erp/i18n';
 import { PageView, useRuntime } from '@erp/runtime';
 import { type FetchQueryOptions, type QueryKey, useQuery } from '@tanstack/react-query';
 import {
   createRootRoute,
   createRoute,
   createRouter,
+  defaultParseSearch,
+  defaultStringifySearch,
   Outlet,
   redirect,
   useParams,
@@ -22,21 +25,24 @@ import {
 import { currentDeviceBoot } from './device';
 import { lockedModuleOf } from './gate';
 import { isAppHost } from './host';
-import { nextSearch, SECOND_FACTOR_PATH, secondFactorHref } from './next-path';
+import {
+  loginHref,
+  nextSearch,
+  SECOND_FACTOR_PATH,
+  secondFactorHref,
+  sharedNext,
+} from './next-path';
 import { isAway } from './offline-view';
 import { chunkPending, pageChunk } from './page-chunk';
 import { cachedMe, dropNavigation, homePageId, loadRuntimePage } from './page-data';
 import { ModuleView, screenRoutes } from './screens';
-import { BillingPage } from './views/billing/billing';
 import { BillingPending, loadBillingPage } from './views/billing/billing-data';
 import { BuilderPage, BuilderPending, loadBuilderPage } from './views/builder';
 import { ErrorView } from './views/error';
 import { Home } from './views/home';
 import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
-import { TenantPicker } from './views/picker';
 import { Root } from './views/root';
-import { AcceptInvitationPage } from './views/settings/accept-invitation';
 import { DevicePage, DevicePending, loadDevicePage } from './views/settings/device';
 import { orgDeps } from './views/settings/org-deps';
 import {
@@ -45,8 +51,7 @@ import {
   OrganisationRoute,
 } from './views/settings/org-pages';
 import { registry, TenantShell } from './views/shell';
-import { SignupDonePage } from './views/signup/done';
-import { SignupPage } from './views/signup/signup';
+import { askedOf } from './views/signup/asked';
 
 // The settings pages for members, the groups, the domain and navigation are their own chunks: the start
 // never needs them, so they stay out of the shell's first load (K6, the shell size; T13AS10).
@@ -139,7 +144,7 @@ const authRoute = createRoute({
       if (!needsSecondFactor(error)) throw error;
       throw redirect({ href: secondFactorHref(location.publicHref) });
     });
-    if (!signedIn) throw redirect({ to: '/login' });
+    if (!signedIn) throw redirect({ href: loginHref(sharedNext(location.pathname)) });
     if (!isAppHost()) {
       // A locked workspace opens only the payment page, and needs no configuration for it.
       if ((await read(meQuery())).locked) {
@@ -152,6 +157,13 @@ const authRoute = createRoute({
   },
   component: () => (isAppHost() ? <Outlet /> : <TenantShell />),
 });
+
+// Its own chunk: it opens on `app.<domain>` alone, so no workspace needs it at its start.
+const TenantPicker = pageChunk(
+  () => import('./views/picker'),
+  (m) => m.TenantPicker,
+);
+const PickerPending = chunkPending('common', 'loading');
 
 const indexRoute = createRoute({
   getParentRoute: () => authRoute,
@@ -167,7 +179,10 @@ const indexRoute = createRoute({
     if (pageId !== undefined) {
       throw redirect({ to: '/p/$pageId', params: { pageId }, replace: true });
     }
+    return isAppHost() ? TenantPicker.load() : undefined;
   },
+  // While the picker's chunk loads; a workspace's `/` shows nothing (QDSN.8).
+  pendingComponent: () => (isAppHost() ? <PickerPending /> : null),
   component: () => (isAppHost() ? <TenantPicker /> : <Home />),
 });
 
@@ -216,6 +231,25 @@ const builderRoute = createRoute({
   loader: () => loadBuilderPage(),
   pendingComponent: BuilderPending,
   component: () => (isAppHost() ? <NotFound /> : <BuilderPage />),
+});
+
+// The AI chat is a chunk of its own; its loader also loads the code of the chat block. It is no file
+// of `screens/`: such a page is given no block registry, which this one needs for its loader and to
+// draw the block, and may not import it from the shell (K6: the first load is split and grows).
+const LazyChatPage = pageChunk(
+  () => import('./views/chat'),
+  (m) => m.ChatPage,
+);
+const ChatPending = chunkPending('shell', 'chat.loading');
+
+const chatRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/chat',
+  // The page's chunk and the block's code before the page shows (QNAV2.1).
+  gcTime: 0,
+  loader: () => LazyChatPage.load(registry),
+  pendingComponent: ChatPending,
+  component: () => (isAppHost() ? <NotFound /> : <LazyChatPage registry={registry} />),
 });
 
 const membersRoute = createRoute({
@@ -294,39 +328,96 @@ const emailRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <LazyEmailPage />),
 });
 
+// The payment page is a chunk of its own, loaded for a locked workspace too.
+const BillingPage = pageChunk(
+  () => import('./views/track-pages').then((pages) => pages.billing),
+  (m) => m.BillingPage,
+);
+
 const billingRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/billing',
   // Fresh status before the page shows; every visit waits (QNAV2.1).
   gcTime: 0,
-  loader: () => loadBillingPage(),
+  // `?checkout=done` is where the payment page returns to; any other value is nothing.
+  validateSearch: (search: Record<string, unknown>): { checkout?: 'done' } =>
+    search.checkout === 'done' ? { checkout: 'done' } : {},
+  // The chunk and the status side by side: neither waits for the other.
+  loader: () =>
+    isAppHost() ? undefined : Promise.all([BillingPage.load(), loadBillingPage()]).then(() => {}),
   pendingComponent: BillingPending,
-  component: () => (isAppHost() ? <NotFound /> : <BillingPage />),
+  component: function Billing() {
+    const { checkout } = billingRoute.useSearch();
+    return isAppHost() ? <NotFound /> : <BillingPage checkoutDone={checkout === 'done'} />;
+  },
 });
 
 // The link of an invitation email; the visitor may not be signed in yet.
+// Its own chunk, as the second factor is: only the link of an invitation's email opens it.
+const AcceptInvitationPage = pageChunk(
+  () => import('./views/settings/accept-invitation'),
+  (m) => m.AcceptInvitationPage,
+);
+const AcceptInvitationPending = chunkPending('shell', 'members.accept.working');
+
 const acceptInvitationRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/accept-invitation',
   validateSearch: (search: Record<string, unknown>): { id: string } => ({
     id: typeof search.id === 'string' ? search.id : '',
   }),
+  loader: () => (isAppHost() ? undefined : AcceptInvitationPage.load()),
+  pendingComponent: AcceptInvitationPending,
   component: function AcceptInvitation() {
     const { id } = acceptInvitationRoute.useSearch();
     return isAppHost() ? <NotFound /> : <AcceptInvitationPage invitationId={id} />;
   },
 });
 
+// The two signup pages are chunks too: they open on `app.<domain>` alone, so no workspace needs them
+// at its start (K6: not in the shell).
+const SignupPage = pageChunk(
+  () => import('./views/track-pages').then((pages) => pages.signup),
+  (m) => m.SignupPage,
+);
+const SignupDonePage = pageChunk(
+  () => import('./views/track-pages').then((pages) => pages.done),
+  (m) => m.SignupDonePage,
+);
+function SignupPending() {
+  const { t } = useTranslation('billing');
+  return (
+    <p role="status" className="text-sm text-muted-foreground">
+      {t('signup.loading')}
+    </p>
+  );
+}
 // Signup (`app.<domain>` only): the visitor may not be signed in yet; the page signs them in.
+// A link may name an offer, a plan and seats; anything else in the address is dropped.
 const signupRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/signup',
-  validateSearch: (search: Record<string, unknown>): { cancelled: boolean } => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { cancelled: boolean; offer?: string; plan?: string; seats?: number } => ({
+    ...askedOf(search),
     cancelled: search.cancelled === 1 || search.cancelled === '1' || search.cancelled === true,
   }),
+  loader: () => (isAppHost() ? SignupPage.load() : undefined),
+  pendingComponent: SignupPending,
   component: function Signup() {
-    const { cancelled } = signupRoute.useSearch();
-    return isAppHost() ? <SignupPage cancelled={cancelled} /> : <NotFound />;
+    const search = signupRoute.useSearch();
+    const navigate = signupRoute.useNavigate();
+    return isAppHost() ? (
+      <SignupPage
+        cancelled={search.cancelled}
+        // The router keeps what `validateSearch` left out, so it is dropped here once more.
+        asked={askedOf(search)}
+        onVerified={(signupId) => void navigate({ to: '/signup/done', search: { signupId } })}
+      />
+    ) : (
+      <NotFound />
+    );
   },
 });
 
@@ -337,13 +428,36 @@ const signupDoneRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): { signupId: string } => ({
     signupId: typeof search.signupId === 'string' ? search.signupId : '',
   }),
+  loader: () => (isAppHost() ? SignupDonePage.load() : undefined),
+  pendingComponent: SignupPending,
   component: function SignupDone() {
     const { signupId } = signupDoneRoute.useSearch();
     return isAppHost() ? <SignupDonePage signupId={signupId} /> : <NotFound />;
   },
 });
 
+// An offer code (`?offer=`) stays as it is written. The router's own reading takes `1e10` or
+// `1.50` for a number and then rewrites the address with another code.
+function parseSearch(search: string) {
+  const parsed = defaultParseSearch(search);
+  const offer = new URLSearchParams(search).get('offer');
+  return offer === null ? parsed : { ...parsed, offer };
+}
+function stringifySearch(search: Record<string, unknown>): string {
+  const written = new URLSearchParams();
+  for (const [key, value] of Object.entries(search)) {
+    const one =
+      key === 'offer' && typeof value === 'string'
+        ? value
+        : new URLSearchParams(defaultStringifySearch({ [key]: value })).get(key);
+    if (one !== null) written.set(key, one);
+  }
+  return written.size > 0 ? `?${written}` : '';
+}
+
 export const router = createRouter({
+  parseSearch,
+  stringifySearch,
   routeTree: rootRoute.addChildren([
     loginRoute,
     secondFactorRoute,
@@ -354,6 +468,7 @@ export const router = createRouter({
       indexRoute,
       pageRoute,
       builderRoute,
+      chatRoute,
       membersRoute,
       navigationSettingsRoute,
       organisationRoute,

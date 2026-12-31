@@ -9,7 +9,7 @@
 import { randomUUID } from 'node:crypto';
 import { type Actor, authDb, commitChange, getTenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { drawArm, type Stage, type TestInput, type VersionKey } from '@erp/experiments';
 import {
   type By,
@@ -26,20 +26,20 @@ import {
   type TestRow,
   type TotalRow,
   tenantFiguresOf,
+  tenantFiguresStep,
   tenantReportOf,
 } from '@erp/server/experiments';
-import { afterAll, beforeAll, expect, it } from 'vitest';
-import { passGatesForTests } from '../../../server/src/experiments/gates.ts';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { removeTestKindForTests } from '../../../server/src/experiments/kinds.ts';
 import { tenantTick } from '../../../server/src/experiments/tenant-tick.ts';
 import { drawUnit } from '../../../server/src/experiments/units.ts';
+import { jobContext } from '../../../server/test/experiments/job-context.ts';
 import { answerMeasured, measuredKinds } from '../../../server/test/experiments/measured-kinds.ts';
 import {
   deleteIndexRows,
   type StoredEvent,
   tenantEvents,
 } from '../../../server/test/experiments/planted-tests.ts';
-import { tickContext } from '../../../server/test/experiments/tick-context.ts';
 import { dueUnitsStep, verdictsStep } from '../../src/experiments/figures.ts';
 import {
   createPlatformTest,
@@ -54,6 +54,13 @@ import {
 import { goal } from './figure-stories/home.ts';
 import { deleteFigures, eventsOf } from './figures-platform-home.ts';
 import { testInput } from './stories/input.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const RUN = randomUUID().slice(0, 8);
 const CURSORS = `tab2s07b_${RUN}`;
@@ -156,21 +163,19 @@ function inTenant(): PathHome {
       await setTenantShares(db, actor, id, shares, { now });
     },
     put: (input) => putTenantTotals(db, actor, input),
-    tick: (now) => tenantTick(tickContext(tenantId).ctx, { now }),
+    // As on the platform the figures alone: what the watch does with them is in tenant-watch.test.ts.
+    tick: (now) => tenantTick(jobContext(tenantId).ctx, { now, steps: [tenantFiguresStep] }),
     report: (id, now) => tenantReportOf(db, id, now),
     figures: (id) => tenantFiguresOf(db, id),
     events: (id) => tenantEvents(t, id),
   };
 }
 
-let closeGates: (() => void)[] = [];
 beforeAll(async () => {
   for (const kind of Object.values(KINDS)) defineTestKind(kind);
-  closeGates = Object.values(KINDS).map(({ key }) => passGatesForTests(key));
   t = await createTestTenant();
 });
 afterAll(async () => {
-  for (const close of closeGates) close();
   for (const { key } of Object.values(KINDS)) removeTestKindForTests(key);
   await deleteFigures(made);
   await withConn('migrator', 'platform', (c) =>

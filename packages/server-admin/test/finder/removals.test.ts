@@ -10,7 +10,7 @@ import { adminContract, contractToJson } from '@erp/api-contract-admin';
 import { authDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { pollUntil, withConn } from '@erp/db/testing';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error a tool in plain JavaScript, outside the types of this package
 import { writeInventedCatalogue } from '../../../../tools/finder/invented/catalogue.mjs';
 import { changesSomething, staffAudit } from '../../src/audit.ts';
@@ -26,6 +26,11 @@ import {
   scene,
   UNAUTHENTICATED,
 } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const LIST = 'finder.removals.list';
 const ADD = 'finder.removals.add';

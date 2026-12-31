@@ -47,8 +47,9 @@ export function DraftControl(
       last.current = value;
       setDraft(format(value));
       setIssue(null);
+      onIssue?.(null);
     }
-  }, [value, format]);
+  }, [value, format, onIssue]);
 
   const edit = (next: string, read: Parse = parse) => {
     setDraft(next);
@@ -73,7 +74,7 @@ export function DraftControl(
     dir: props.dir,
     className: CONTROL,
     'aria-invalid': issue ? true : undefined,
-    'aria-describedby': issue ? `${id}-issue` : undefined,
+    'aria-describedby': issue ? `${id}-issue ${props.describedBy ?? ''}` : props.describedBy,
     required: field.required,
   };
   return (

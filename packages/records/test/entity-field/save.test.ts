@@ -9,8 +9,8 @@
 import type { Change, TenantDb, TenantWriteTx, TestTenant } from '@erp/db';
 import { commitChange, ForbiddenError, getTenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type AccessPolicy,
   type CreateInput,
@@ -24,6 +24,13 @@ import { checkEntityValues } from '../../src/store/entity-values.ts';
 import { systemPolicy } from '../../src/system.ts';
 import { recordTablesOf, sampleSchema } from '../../src/testing.ts';
 import { asOwner, errorOf, STORAGES, typeIn, UNIT_COLUMN } from '../org-unit-field/fixture.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The texts of the statements the stages of a write sent since they were last cleared. */
 const sent = vi.hoisted(() => ({ texts: [] as string[] }));
