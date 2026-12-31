@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TAB3",
-  "branch": "claude/final-build-tab3-e-f-a",
+  "branch": "claude/final-build-tab3-f",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmoYh1MG3Pqa9udGgg",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYkcqe6DEDqu8GucHCx",
   "notes": {
     "early_steps": {
       "TAB3S02a": "nothing: new tables that name no table of TAB1, only ids, and two functions that read them"
