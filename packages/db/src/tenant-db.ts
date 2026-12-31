@@ -457,7 +457,7 @@ export async function endReportingPools(): Promise<void> {
 /**
  * One fixed statement of reporting.ts, outside any transaction and with no tenant set: on the
  * `erp_client` pool of the database `databaseId` itself, or with `copyUrl` on the pool of that
- * reporting copy. Internal to this package.
+ * reporting copy, or on `own`, a connection to it that the caller closes. Internal to this package.
  */
 export async function reportingStatement(
   databaseId: string,
@@ -465,6 +465,7 @@ export async function reportingStatement(
   copyUrl: string | null,
   text: string,
   params: readonly unknown[] = [],
+  own?: Sql,
 ): Promise<Row[]> {
   // `openTenantPool` asks the region guard; the pool of a copy is opened by its URL alone.
   if (copyUrl !== null) await guardRegion(databaseId, 'client', env);
@@ -478,7 +479,7 @@ export async function reportingStatement(
           text,
           params,
         )
-      : await reportingPoolOfUrl(copyUrl, databaseId, env).unsafe(text, params as never[]);
+      : await (own ?? reportingPoolOfUrl(copyUrl, databaseId, env)).unsafe(text, params as never[]);
   return rows.map((row) => ({ ...row }));
 }
 
