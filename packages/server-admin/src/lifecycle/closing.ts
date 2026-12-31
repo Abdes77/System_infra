@@ -193,6 +193,23 @@ async function closedByUs(tenantIds: readonly string[] | null): Promise<string[]
   return ours;
 }
 
+/**
+ * Sets the end again on a closed workspace. Opened meanwhile, by a call that saw no end to take back, it must
+ * not keep the one set here: it is asked for and taken back, so that a failure is found by the next run.
+ */
+async function endAgain(tenantId: string): Promise<void> {
+  const ids = await openStripeSubscriptionIds(authDb('admin'), tenantId);
+  try {
+    await endForClosing(tenantId, ids, billing());
+  } finally {
+    // Also after a failure: the end may have been set all the same.
+    if ((await platformApi('admin').tenant_runtime(tenantId))?.status === 'active') {
+      await note(CLOSING_ASKED, tenantId, null, { subscriptionIds: ids });
+      await takeEndsBack(tenantId, null);
+    }
+  }
+}
+
 /** The hourly part with the age a note must have (tests); the tick's default is `closingEnds`. */
 export const createClosingEnds =
   (olderThanMs: number) =>
@@ -201,10 +218,7 @@ export const createClosingEnds =
     const work = [
       ...(await closedByUs(only)).map((tenantId) => ({
         tenantId,
-        run: async () => {
-          const ids = await openStripeSubscriptionIds(authDb('admin'), tenantId);
-          await endForClosing(tenantId, ids, billing());
-        },
+        run: () => endAgain(tenantId),
       })),
       ...(await unsettled(olderThanMs, only)).map((tenantId) => ({
         tenantId,

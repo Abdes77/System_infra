@@ -522,6 +522,37 @@ describe('two people at once', () => {
     expect((await hourly(id)).units).toBe(0);
   });
 
+  it.each(['done', 'lost'] as const)(
+    'opened while the hourly part ends it again: it goes on (%s)',
+    async (how) => {
+      const id = await workspace();
+      const sub = await buy(id);
+      await close(id);
+      // Closed and charged again, as two calls that crossed can leave it.
+      await stripe.subscriptions.update(sub, {
+        cancel_at_period_end: false,
+        metadata: { closing_end: '' },
+      });
+      await sql(
+        'update auth.subscription set cancel_at_period_end = false where stripe_subscription_id = $1',
+        [sub],
+      );
+      let once = false;
+      fault = async (method, path) => {
+        if (once || !isEnd(method, path)) return undefined;
+        once = true;
+        expect(await opened(id)).toBe('goes_on');
+        return how === 'lost' ? 'lost' : undefined;
+      };
+      await hourly(id);
+      expect(once).toBe(true);
+      expect(await statusOf(id)).toBe('active');
+      expect(ends(sub)).toBe(false);
+      expect(await endLeft(id)).toEqual([]);
+      expect(await hourly(id)).toMatchObject({ detail: { waiting: 0 } });
+    },
+  );
+
   it('a closing that failed while the hourly part was at work is not settled by it', async () => {
     const id = await workspace();
     const [one, two] = await buyTwo(id);
