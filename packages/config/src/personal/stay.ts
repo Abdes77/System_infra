@@ -12,7 +12,7 @@ import type {
 import { nodesOf } from '../format/refs.ts';
 import { laidOut } from './apply.ts';
 import type { PersonalOrder } from './layout.ts';
-import { blocksIn, itemsOf, itemsPlace, listIn, type Place } from './places.ts';
+import { itemsOf, itemsPlace, listIn, type Place } from './places.ts';
 
 /** How the set names a member of the container `key`: a field or a tab with its list, else by its id. */
 export const stayId = (key: string, { kind }: Pick<Place, 'kind'>, id: string): string =>
@@ -89,18 +89,22 @@ export function mustStay(
   const types = new Map<unknown, ResolvedRecordType>(config.recordTypes.map((t) => [t.id, t]));
   for (const page of config.pages) {
     for (const node of nodesOf(page.root).reverse()) {
-      const holding = blocksIn(node).filter(({ blocks }) => holds(blocks));
-      if (kept.has(node.id) || holding.length > 0) stay.add(node.id);
-      const inside = listIn(node, new Map());
-      if (!inside) continue;
-      const { key, place } = inside;
-      const type = types.get(memberOf(node.settings, 'typeId'));
+      // Read here and not by `blocksIn`, which makes a map of every container: this runs over the
+      // whole app at each start of it, whether or not the user arranged anything (KUP4).
+      const holding = Object.keys(node.slots ?? {}).filter((slot) =>
+        holds(node.slots?.[slot] ?? []),
+      );
+      if (kept.has(node.id) || holding.length > 0 || holds(node.children ?? [])) stay.add(node.id);
+      const type = node.type === 'form' && types.get(memberOf(node.settings, 'typeId'));
       const ids =
-        place.kind === 'tabs'
-          ? holding.flatMap(({ slot }) => slot ?? [])
-          : node.type === 'form' && type
+        node.type === 'tabs'
+          ? holding
+          : type
             ? neededFields(type, node.settings).map((field) => field.id)
             : [];
+      const inside = ids.length > 0 ? listIn(node, new Map()) : null;
+      if (!inside) continue;
+      const { key, place } = inside;
       for (const id of ids) if (place.groupOf.has(id)) stay.add(stayId(key, place, id));
     }
   }

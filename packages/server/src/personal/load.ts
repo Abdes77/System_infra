@@ -155,7 +155,9 @@ export async function loadPersonal(
     const { who, can } = reader;
     const member = tenantContext(asked);
     const { fields, pages, layouts } = await member.db.read(async (tx): Promise<Loaded> => {
-      const on = await partsToLoad(tx, who, can);
+      // What must stay is told in every answer. It reads nothing further, so it is made while the
+      // user's row is on its way (KUP4, TUP1S08).
+      const [on] = await Promise.all([partsToLoad(tx, who, can), stayingIds(member)]);
       if (on === null) return {};
       const { loaded, own } = await loadOwnParts(tx, who, member, on, parts);
       const layout = on.layout ? parts.find((p) => p.key === 'layout') : undefined;

@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { DELAY_P95_MAX_MS, FAIR_P95_MAX_MS, p95 } from '../jobs.mjs';
 import { kup4Reading, STATEMENTS_BEFORE } from '../personal/kup4.mjs';
+import { kup5Reading } from '../personal/kup5.mjs';
 import {
   GONE,
   kup7Reading,
@@ -27,22 +28,23 @@ import { quietReading } from '../personal/quiet.mjs';
 const steady = (n: number, ms: number) => Array.from({ length: n }, () => ms);
 const { config, me } = STATEMENTS_BEFORE;
 
-describe('KUP4, the cost at the start', () => {
-  const cost = () => ({
-    ms: {
-      config: { off: steady(300, 10), on: steady(300, 12) },
-      me: { off: steady(300, 8), on: steady(300, 8) },
-    },
-    layer: { off: 0, on: 300, bare: 300 },
-    statements: {
-      configOff: steady(5, config),
-      meOff: steady(5, me),
-      configOn: steady(5, config + 12),
-      meOn: [...steady(20, me), me + 1, ...steady(60, me), me + 1],
-      meOnMs: 11_000,
-    },
-  });
+/** What the first half of KUP4 is judged by. */
+const cost = () => ({
+  ms: {
+    config: { off: steady(300, 10), on: steady(300, 12) },
+    me: { off: steady(300, 8), on: steady(300, 8) },
+  },
+  layer: { off: 0, on: 300, bare: 300 },
+  statements: {
+    configOff: steady(5, config),
+    meOff: steady(5, me),
+    configOn: steady(5, config + 12),
+    meOn: [...steady(20, me), me + 1, ...steady(60, me), me + 1],
+    meOnMs: 11_000,
+  },
+});
 
+describe('KUP4, the cost at the start', () => {
   it('measure KUP4: passes up to 3 ms more at p95 and misses above', () => {
     expect(kup4Reading(cost())).toMatchObject({ value: 2, pass: true });
     const at = cost();
@@ -96,6 +98,123 @@ describe('KUP4, the cost at the start', () => {
     const short = cost();
     short.statements.configOff = [];
     expect(() => kup4Reading(short)).toThrow('too few calls');
+  });
+});
+
+describe('KUP4, the cost of the largest layer', () => {
+  const all = { targets: 44, bytes: 65_406 };
+  const largest = (over: object = {}) => ({
+    ms: { off: steady(300, 30), on: steady(300, 38) },
+    stored: all,
+    told: all,
+    pages: { off: 64, on: 64 },
+    layerOff: 0,
+    ...over,
+  });
+  const reading = (over: object = {}) => kup4Reading({ ...cost(), largest: largest(over) });
+  const slower = (by: number) => ({ ms: { off: steady(300, 30), on: steady(300, 30 + by) } });
+
+  it('KUP4 largest 1: 15 ms more at p95 than the same app without the features passes', () => {
+    expect(reading()).toMatchObject({ value: { withoutLayer: 2, largestLayer: 8 }, pass: true });
+    const at = reading(slower(15));
+    expect(at).toMatchObject({ value: { withoutLayer: 2, largestLayer: 15 }, pass: true });
+    expect(at.detail).toContain('44 targets and 65406 bytes');
+  });
+
+  it('KUP4 largest 2: just above misses, and the p95 decides', () => {
+    expect(reading(slower(15.1))).toMatchObject({ value: { largestLayer: 15.1 }, pass: false });
+    const on = (slow: number) => [...steady(300 - slow, 30), ...steady(slow, 90)];
+    expect(reading({ ms: { off: steady(300, 30), on: on(15) } }).pass).toBe(true);
+    expect(reading({ ms: { off: steady(300, 30), on: on(16) } }).pass).toBe(false);
+  });
+
+  it('KUP4 largest 3: stored rows below 60 kB and below 200 targets are not the largest', () => {
+    const stored = (targets: number, bytes: number) => {
+      const size = { targets, bytes };
+      return () => reading({ stored: size, told: size });
+    };
+    expect(stored(199, 61_439)).toThrow('199 targets and 61439 bytes');
+    expect(stored(199, 61_440)().pass).toBe(true);
+    expect(stored(200, 20_000)().pass).toBe(true);
+  });
+
+  it('KUP4 largest 4: an answer without the layer, with less of it, or of another app is no reading', () => {
+    for (const told of [
+      { targets: 0, bytes: 0 },
+      { ...all, targets: 43 },
+      // As many targets, but ids of them were cut: they were not in the app.
+      { ...all, bytes: all.bytes - 1 },
+    ]) {
+      expect(() => reading({ told })).toThrow(`told ${told.targets} of 44 targets`);
+    }
+    expect(() => reading({ pages: { off: 24, on: 64 } })).toThrow('another app: 24 pages for 64');
+    expect(() => reading({ layerOff: 1 })).toThrow('1 answers with a layer');
+  });
+
+  it('KUP4 largest 5: too few rounds of either side are no reading', () => {
+    for (const side of ['off', 'on']) {
+      const ms = { ...largest().ms, [side]: steady(299, 30) };
+      expect(() => reading({ ms }), side).toThrow('299 calls');
+    }
+  });
+
+  it('KUP4 largest 6: the first half still decides, and still refuses what is no reading', () => {
+    const slow = cost();
+    slow.ms.config.on = steady(300, 13.1);
+    expect(kup4Reading({ ...slow, largest: largest() })).toMatchObject({
+      ...{ value: { withoutLayer: 3.1, largestLayer: 8 }, pass: false },
+    });
+    const more = cost();
+    more.statements.configOff[0] = config + 1;
+    expect(kup4Reading({ ...more, largest: largest() }).pass).toBe(false);
+    const none = { ...cost(), layer: { off: 0, on: 0, bare: 0 } };
+    expect(() => kup4Reading({ ...none, largest: largest() })).toThrow('without a layer');
+  });
+});
+
+describe('KUP5, drawing the largest page and menu', () => {
+  const drawn = (over: object = {}) => ({
+    ms: steady(300, 6),
+    base: { blocks: 2_000, items: 200 },
+    least: { blocks: 1_911, items: 190 },
+    lists: { all: 277, changed: 277 },
+    asExpected: true,
+    bytes: 152_370,
+    mayStore: 65_536,
+    ...over,
+  });
+  const reading = (over: object = {}) => kup5Reading(drawn(over));
+
+  it('KUP5 1: 10 ms at p95 passes', () => {
+    expect(reading({ ms: steady(300, 10) })).toMatchObject({ value: 10, pass: true });
+    expect(reading({ ms: [...steady(285, 6), ...steady(15, 40)] }).pass).toBe(true);
+    expect(reading().detail).toContain('1911 of them in the result');
+  });
+
+  it('KUP5 2: just above misses, whatever the rounded number says', () => {
+    expect(reading({ ms: steady(300, 10.001) }).pass).toBe(false);
+    expect(reading({ ms: [...steady(284, 6), ...steady(16, 40)] }).pass).toBe(false);
+  });
+
+  it('KUP5 3: too few rounds are no reading', () => {
+    expect(() => reading({ ms: steady(299, 1) })).toThrow('299 rounds');
+  });
+
+  it('KUP5 4: a layer that did nothing, or not in every container, is no reading', () => {
+    expect(() => reading({ lists: { all: 277, changed: 0 } })).toThrow('changed 0 of 277');
+    expect(() => reading({ lists: { all: 277, changed: 276 } })).toThrow('changed 276 of 277');
+    expect(() => reading({ lists: { all: 0, changed: 0 } })).toThrow('changed 0 of 0');
+  });
+
+  it('KUP5 5: fewer than 1,900 blocks in a result, or a smaller page or menu, is no reading', () => {
+    expect(() => reading({ least: { blocks: 1_899, items: 190 } })).toThrow('1899 blocks');
+    expect(reading({ least: { blocks: 1_900, items: 190 } }).pass).toBe(true);
+    expect(() => reading({ base: { blocks: 1_999, items: 200 } })).toThrow('1999 blocks');
+    expect(() => reading({ base: { blocks: 2_000, items: 199 } })).toThrow('199 items');
+  });
+
+  it('KUP5 6: a result that is not the expected one is no reading', () => {
+    expect(() => reading({ asExpected: false })).toThrow('not the page and the menu');
   });
 });
 
