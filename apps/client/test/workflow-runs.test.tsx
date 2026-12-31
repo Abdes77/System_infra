@@ -909,6 +909,19 @@ describe('cancel and try again', () => {
     await appears(() => document.activeElement?.getAttribute('data-slot') === 'said', 'focus lost');
   });
 
+  it('takes the focus to what is said also from the drawer, where a browser puts it', async () => {
+    server.runs = [run(1, { status: 'failed', errorCode: 'forbidden' })];
+    await openedRun(1);
+    const release = gate('workflows.runGet');
+    await click(inDrawer('retry'));
+    await appears(() => saidIn().includes(text.working), 'not busy');
+    // The focus trap of the drawer takes it when the button that had it goes.
+    await act(async () => drawer()?.focus());
+    expect(document.activeElement).toBe(drawer());
+    release();
+    await appears(() => document.activeElement?.getAttribute('data-slot') === 'said', 'focus lost');
+  });
+
   it('sends "try again" once for two presses at once', async () => {
     server.runs = [run(1, { status: 'failed', errorCode: 'forbidden' })];
     await openedRun(1);
