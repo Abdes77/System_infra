@@ -280,12 +280,12 @@
       },
       "personal": {
         "admin": {
-          "reset": "Put a member's arrangement of the app back to the company's"
+          "reset": "Put a member's arrangement of the app back to the workspace's"
         },
         "layout": {
           "change": "Change your own arrangement of the app",
           "undo": "Undo the last change of your own arrangement",
-          "reset": "Go back to the company's arrangement for yourself"
+          "reset": "Go back to the workspace's arrangement for yourself"
         }
       },
       "portalDomains": {

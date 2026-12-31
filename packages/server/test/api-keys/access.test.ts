@@ -540,6 +540,13 @@ describe('the handlers', () => {
       'changes.since': 'changes.since was called without a tenant, member or database',
       // Takes no context: the function list of the formula language, the same for everyone.
       'formulas.functions': 'answered',
+      // Their own check, the first line of each handler (`personalCaller`): a key is no member, and
+      // gets the contract's plain refusal, as a visitor of the portal does, before a statement is
+      // sent (`outside 2` of packages/server/test/personal/layout-attacks.test.ts).
+      'personal.admin.reset': 'Not allowed',
+      'personal.layout.change': 'Not allowed',
+      'personal.layout.reset': 'Not allowed',
+      'personal.layout.undo': 'Not allowed',
     });
   });
 });

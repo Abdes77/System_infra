@@ -105,7 +105,9 @@ defineRules('personal', {
   'layout.change': {
     class: 'write',
     about: "Hides, shows or moves entries of the menu or of a page, in the user's own view only.",
-    words: ['arrange', 'order', 'hide', 'show', 'move', 'my menu', 'columns', 'layout'],
+    // No word here is one that finds a row of records ("move a deal", "show the deals"), nor
+    // "order", which a workspace says of its orders: `about` holds those, at the lowest weight.
+    words: ['arrange', 'reorder', 'hide', 'unhide', 'my menu', 'columns', 'layout'],
     repeat: 'safe',
     // The card names each id itself: an entry of the menu, a block or a tab by its label, else a
     // field.

@@ -126,6 +126,8 @@ const NEVER = [
 const CHANGED_ON_PURPOSE = [
   ['packages/db/test/tenant-tables.test.ts', /^it\('has \d+ restore, |^expect\(of\('restore'\)\)\.toHaveLength\(\d+\);$/],
   ['packages/server/test/personal/load.test.ts', /keep/],
+  // The three rows of class `write` this track added (TUP1-F3): these two old counts and no other line.
+  ['packages/server/test/assistant/run.test.ts', /^expect\(writes\)\.toHaveLength\(9\);$|^expect\(uncovered\)\.toHaveLength\(7\);$/],
   ['packages/db/test/personal-users-table.test.ts', /^it\('personal_users two parts: |^expect\(.*(gone|swept)/],
 ];
 /** Only lines are added here, whoever writes. */
