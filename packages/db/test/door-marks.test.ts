@@ -36,8 +36,8 @@ const tenConnections = (): postgres.Sql[] => {
   return ten;
 };
 // Closed with their case: left open until the file ends, the 30 of three cases took a third of the
-// server's 97 slots from the files beside this one, which then waited past their 5 s
-// ("remaining connection slots are reserved", 31 December 2026).
+// server's 97 slots from the files beside this one. In a run whose slots were all taken ("remaining
+// connection slots are reserved", 31 December 2026) a case of another file waited past its 5 s.
 afterEach(async () => {
   await Promise.all(ten.splice(0).map((c) => c.end()));
 });

@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "016RdqYizru3kdeZwgj8SwFE",
   "lean": true,
-  "current": {
-    "id": "TWS11S08",
-    "phase": "review",
-    "attempt": 1,
-    "base": "5df45a4800148e64e894bec373b89f67b12d4944",
-    "issued": false,
-    "issued_at": "2026-12-31T13:26:16Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS11S01a": {
       "status": "done",
@@ -131,8 +122,12 @@
       "review": "applied"
     },
     "TWS11S08": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T20:00:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS11S09": {
       "status": "todo",
@@ -237,5 +232,6 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-23T16:59:53Z",
-  "taken_over_at": "2026-12-31T13:20:23Z"
+  "taken_over_at": "2026-12-31T13:20:23Z",
+  "reason": "between S08 and S09: corrected briefs and order 1263 go in"
 }
