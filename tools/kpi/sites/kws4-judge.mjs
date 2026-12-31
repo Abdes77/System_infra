@@ -105,7 +105,7 @@ const listed = (counts) =>
 /** Adds up what the workers found. */
 export function together(parts) {
   const numbers = { histories: 0, unagreed: 0, dark: 0, repeated: 0 };
-  const counts = { answers: {}, done: {}, refused: {} };
+  const counts = { answers: {}, done: {}, refused: {}, idle: {} };
   for (const part of parts) {
     for (const key of Object.keys(numbers)) numbers[key] += part[key];
     for (const [key, sum] of Object.entries(counts)) {
@@ -124,7 +124,7 @@ export function verdict(found, { histories, seed, seconds }) {
   if (found.histories !== histories) {
     throw new Error(`${found.histories} histories ran, not ${histories}`);
   }
-  const { answers, unagreed, dark, repeated, done, refused } = found;
+  const { answers, unagreed, dark, repeated, done, refused, idle } = found;
   const served = answers[200] ?? 0;
   const asked = total(answers);
   const others = asked - served - (answers[404] ?? 0);
@@ -138,6 +138,7 @@ export function verdict(found, { histories, seed, seconds }) {
     `${histories} histories from seed ${seed}, ${asked} times asked: ${listed(answers)}`,
     `404 on a site that is live: ${dark}`,
     `steps done: ${listed(done)}; a yes repeated that wrote nothing: ${repeated}`,
+    `of them changed nothing: ${listed(idle) || 'none'}`,
     `refused: ${listed(refused) || 'none'}`,
     ...(missed.length > 0 ? [`missed: ${missed.join(', ')}`] : []),
     `${Math.round(seconds)} s`,

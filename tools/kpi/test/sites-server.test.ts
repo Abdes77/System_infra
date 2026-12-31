@@ -19,11 +19,14 @@ import { parseArgs as argsOf4, historyOf, STEPS } from '../sites/kws4-plan.mjs';
 import * as kws6 from '../sites/kws6.mjs';
 import {
   parseArgs as argsOf6,
+  arrivals,
   judgeRun,
+  KINDS,
   LIMIT_MS,
   verdict as verdictOfTimes,
   WAYS,
 } from '../sites/kws6-judge.mjs';
+import { randomOf } from '../sites/kws9-plan.mjs';
 import { envOf, startNode } from '../sites/server-base.mjs';
 
 // ---------- KWS4: the judge ----------
@@ -188,6 +191,7 @@ describe('the verdict of KWS4', () => {
     repeated: 1,
     done: { save: 5 },
     refused: { site_changed: 1 },
+    idle: { resume: 2 },
   };
   const facts = { histories: 10, seed: 1, seconds: 2 };
   const of = (over: object) => verdictOfPages(together([part, { ...part, ...over }]), facts);
@@ -197,6 +201,7 @@ describe('the verdict of KWS4', () => {
     expect(value).toEqual({ histories: 10, served: 16, unagreed: 0 });
     expect(pass).toBe(true);
     expect(detail).toContain('200 16, 404 8');
+    expect(detail).toContain('of them changed nothing: resume 4;');
   });
 
   it.each([
@@ -354,6 +359,7 @@ describe('the verdict of KWS6', () => {
     kind: 'page',
     offAt: 1_000,
     times: [500, ...afterMs.map((ms) => 1_000 + ms)],
+    kept: 1,
     answeredAt: until - 400,
     longestGapMs: 600,
     ...over,
@@ -399,6 +405,7 @@ describe('the verdict of KWS6', () => {
 
   it.each([
     ['nobody saw the page before', { times: [2_000] }, /not seen before/],
+    ['the network never kept the page', { kept: 0 }, /never came out of the stand-in/],
     ['a visitor stood still', { longestGapMs: 10_001 }, /no answer for/],
     ['a visitor got no answer any more', { answeredAt: until - 10_001 }, /for 10\.0 s/],
   ])('gives no reading when %s', (_what, over, why) => {
@@ -408,6 +415,85 @@ describe('the verdict of KWS6', () => {
   it('gives no reading when the visitors left before the limit', () => {
     const seen = [seenAt('pause', [10])];
     expect(() => judgeRun({ seen, until: until - 15_001 } as never)).toThrow(/before the limit/);
+  });
+});
+
+// ---------- KWS6: the visitors ----------
+
+/**
+ * The first run on a clock of its own: the visitors as they arrive, the real stand-in, and two
+ * instances of an app that keeps what it knows for `keptMs`: of a site, or of the 5 sites of a
+ * tenant where that is what is switched off. When the last page was seen after the switch, by way.
+ */
+async function lastSeen(keptMs: number): Promise<Record<string, number>> {
+  const offMs = 75_000;
+  const until = offMs + LIMIT_MS + 15_000;
+  const visited = KINDS.flatMap((kind) =>
+    WAYS.flatMap((way) =>
+      Array.from({ length: 40 }, (_, n) => ({ site: `${way}-${n}`, way, kind, n })),
+    ),
+  );
+  const random = randomOf(1);
+  let now = 0;
+  let turn = 0;
+  const instances = [new Map(), new Map()];
+  const cache = networkCache({
+    now: () => now,
+    origin: async ({ host }: { host: string }) => {
+      const [way, n] = host.split('-');
+      const memory = instances[turn++ % 2] as Map<string, { at: number; on: boolean }>;
+      const key = way === 'pause' || way === 'stop' ? host : `${way}-${Math.floor(Number(n) / 5)}`;
+      const known = memory.get(key);
+      const fresh = known === undefined || now - known.at >= keptMs;
+      const read = fresh ? { at: now, on: now < offMs } : known;
+      memory.set(key, read);
+      const headers = { 'vercel-cdn-cache-control': 'max-age=60' };
+      return { status: read.on ? 200 : 404, headers, body: Buffer.from('') };
+    },
+  } as never);
+  const at = arrivals(visited, { arriveMs: 60_000, offMs });
+  // Everybody asks each 500 ms, and a little later when the answer took its time.
+  const steps = new Map<number, typeof visited>();
+  const comes = (ms: number, who: (typeof visited)[number]): void => {
+    const step = Math.ceil(ms / 10);
+    steps.set(step, [...(steps.get(step) ?? []), who]);
+  };
+  for (const [i, who] of visited.entries()) comes(at[i] as number, who);
+  const last: Record<string, number> = {};
+  for (let step = 0; step * 10 <= until; step++) {
+    now = step * 10;
+    for (const who of steps.get(step) ?? []) {
+      const asked = { method: 'GET', host: who.site, path: `/${who.kind}` };
+      const { status } = await cache.answer(asked as never);
+      if (status === 200 && now >= offMs) last[who.way] = now - offMs;
+      comes(now + 500 + random() * 20, who);
+    }
+  }
+  return last;
+}
+
+describe('the visitors of KWS6', () => {
+  it('see in every way nearly the longest a page can be seen', async () => {
+    for (const [way, ms] of Object.entries(await lastSeen(20_000))) {
+      expect(ms, way).toBeGreaterThan(74_000);
+      expect(ms, way).toBeLessThanOrEqual(80_500);
+    }
+  });
+
+  it('see in every way that an app keeps something for 40 s, which is too long', async () => {
+    const last = await lastSeen(40_000);
+    expect(Object.keys(last).sort()).toEqual([...WAYS].sort());
+    for (const [way, ms] of Object.entries(last)) expect(ms, way).toBeGreaterThan(LIMIT_MS);
+  });
+
+  it('come within the minute, those of a trial one after the other', () => {
+    const some = KINDS.flatMap((kind) => ['a', 'b'].map((site) => ({ site, way: 'all', kind })));
+    for (const ms of arrivals(some, { arriveMs: 60_000, offMs: 75_000 })) {
+      expect(ms).toBeGreaterThanOrEqual(0);
+      expect(ms).toBeLessThan(60_000);
+    }
+    const trial = arrivals(some, { arriveMs: 3_000, offMs: 9_000 });
+    expect(trial).toEqual([0, 500, 1_000, 1_500, 2_000, 2_500]);
   });
 });
 

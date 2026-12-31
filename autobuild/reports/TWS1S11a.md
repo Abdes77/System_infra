@@ -7,6 +7,8 @@ The orchestrator made one counted run before it (31 December, 22:26 to 22:34 UTC
 - KWS6 passed and is recorded: 0 pages later than 90 s, the last one 79.5 s after its switch (feature 68.3 s, pause 52.5, stop 56.1, shut 79.5, all 59.5 with the database gone for 30 s and STALE 11,329; 120 of 120 kept addresses stayed).
 - KWS4 gave no reading and recorded nothing: a worker ended with `RESERVED_HOSTNAME`. History 3,110 named its site `h3110`, and `platform.subdomain_reserved` reads digits as letters: that is `hello`, a reserved name. The server is right, the measurement was wrong; no trial had more than 1,500 histories, so none came that far. Repaired by the orchestrator in `kws4-child.ts` (one line): the name is `history<n>`. Asked of the function itself, none of `history0` to `history99999` is refused, nor any `k<n>` of KWS6; of `h0` to `h9999` only `h3110` was.
 
+**After the review** KWS6 meets each switch at many moments of the minute (finding 1 of the review); the readings above and the KWS6 rows of `docs/KPI_LOG.md` from before it do not prove the 90 s. The gate after the review measures both again.
+
 ## Done when
 
 | Item | Command | Result |
@@ -16,7 +18,7 @@ The orchestrator made one counted run before it (31 December, 22:26 to 22:34 UTC
 | Two rows in `docs/KPI_LOG.md` | written by the counted run | KWS6 written by the first run; KWS4 by the gate |
 | Every process started is ended | SIGTERM 40 s into a KWS6 trial, then a look at processes, databases and folders | exit 143; no process, database or folder of KWS4 or KWS6 left. The `apps/site` process that still ran belongs to the neighbour's worktree |
 | Typecheck, lint, check | `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` | each exit 0 (131.6 s, 33.0 s, 158.6 s); lint says nothing about the new files |
-| `Package tests` | `pnpm test tools` | exit 0, `Test Files 270 passed (270)`, `Tests 5947 passed (5947)`, 262 s, 22:35 to 22:39 UTC, on the final code; run by the orchestrator, the code unchanged while it ran |
+| `Package tests` | `pnpm test tools` | exit 0, `Test Files 270 passed`, `Tests 5951 passed`, 280 s, 23:22 to 23:27 UTC, on the code after the review; run by the orchestrator, the code unchanged while it ran |
 
 Package tests: exit 0
 

@@ -24,6 +24,7 @@ import {
   resumeSite,
   SITE_HOST_TTL_MS,
   SITE_RUNTIME_TTL_MS,
+  type SiteState,
   SiteStoreError,
   type SiteView,
   type SiteYesPurpose,
@@ -91,7 +92,11 @@ const found = {
   repeated: 0,
   done: {} as Record<string, number>,
   refused: {} as Record<string, number>,
+  /** Of those done, the ones that changed nothing. */
+  idle: {} as Record<string, number>,
 };
+/** The yeses taken back, by their rows. */
+let withdrawn = 0;
 const count = (counts: Record<string, number>, what: string): void => {
   counts[what] = (counts[what] ?? 0) + 1;
 };
@@ -201,15 +206,25 @@ function take(h: History, step: Step, view: SiteView): Promise<unknown> {
 }
 
 /**
- * Takes a step. A refusal of the store is an outcome like any other, every other error is not. A
- * "back" where there is nothing to go back to is mostly a yes instead, or hardly any would be done.
+ * What is done for a planned step. A "back" where there is nothing to go back to is mostly a yes
+ * instead, or hardly any would be done; every second yes on a paused site is a "resume", for else
+ * nearly all of them would come where nothing is paused.
  */
+function played({ kind, how }: Step, view: SiteView): string {
+  if (kind === 'back' && view.previous === null && how < 0.8) return 'go_live';
+  if (kind === 'go_live' && view.status === 'paused' && how >= 0.5) return 'resume';
+  return kind;
+}
+
+/** Takes a step. A refusal of the store is an outcome like any other, every other error is not. */
 async function tried(h: History, planned: Step, view: SiteView): Promise<string> {
-  const nowhere = planned.kind === 'back' && view.previous === null && planned.how < 0.8;
-  const step = nowhere ? { ...planned, kind: 'go_live' } : planned;
+  const step = { ...planned, kind: played(planned, view) };
   try {
-    await take(h, step, view);
+    const state = await take(h, step, view);
     count(found.done, step.kind);
+    if (step.kind === 'pause' || step.kind === 'resume') {
+      if ((state as SiteState).rev === view.rev) count(found.idle, step.kind);
+    }
     return step.kind;
   } catch (error) {
     if (!(error instanceof SiteStoreError) && !(error instanceof NotFoundError)) throw error;
@@ -228,7 +243,7 @@ const app = createSiteApp({ routes: [], now: () => clock });
 interface Rows {
   status: string;
   versions: object[];
-  approvals: object[];
+  approvals: { decision: string }[];
   flags: object[];
 }
 
@@ -274,6 +289,8 @@ async function play(n: number, t: TestTenant): Promise<void> {
     taken.push(done.map((one) => (one as PromiseFulfilledResult<string>).value).join(' + '));
     await look(h, page, taken);
   }
+  const { approvals } = await readRows(h, null);
+  withdrawn += approvals.filter(({ decision }) => decision === 'withdrawn').length;
   found.histories += 1;
 }
 
@@ -300,5 +317,6 @@ const lane = async (i: number): Promise<void> => {
 const lanes = Math.min(SIDE_BY_SIDE, tenants.length);
 await Promise.all(Array.from({ length: lanes }, (_, i) => lane(i)));
 await migrator.end();
+found.idle.withdraw = (found.done.withdraw ?? 0) - withdrawn;
 console.log(`KWS4_FOUND ${JSON.stringify(found)}`);
 process.exit(0);

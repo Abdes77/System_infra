@@ -38,24 +38,64 @@ export function parseArgs(argv) {
   return { runs: off === null ? [WAYS, [ALL]] : [[off]], sites, small };
 }
 
+/** How long the network keeps an answer: so often each address is asked of the app. */
+const KEPT_MS = 60_000;
+/** Of each site one address is asked of the app this long before the switch, at the latest and the soonest. */
+const BEFORE_MS = [500, 2_500];
+/** The two others of the site up to this long after it. */
+const AFTER_MS = 45_000;
+const GOLDEN = 0.6180339887;
+
+/**
+ * When the visitor of each address (`{ site, way, kind }`) arrives, in ms from the first; `offMs`: when
+ * the sites are switched off. A page is seen the longest when the app answered it after the switch,
+ * out of what it had read right before it. So one address of each site is asked of the app right
+ * before the switch and the two others after it, at moments spread over 45 s for the sites of each
+ * way: an app that keeps something for too long meets one of them. Visitors who only came one after
+ * the other met three moments of the minute for each way, and a tenant's state kept for 40 s was
+ * never seen. A trial has no minute to spread them over: there they come one after the other.
+ */
+export function arrivals(addresses, { arriveMs, offMs }) {
+  if (arriveMs < KEPT_MS) return addresses.map((_, i) => (arriveMs * i) / addresses.length);
+  const places = {};
+  const part = (n) => (n * GOLDEN) % 1;
+  return addresses.map(({ site, way, kind }) => {
+    places[way] ??= new Map();
+    const of = places[way];
+    if (!of.has(site)) of.set(site, of.size);
+    const place = of.get(site);
+    // Another kind each time, so that all three are met before the switch and after it.
+    const turn = (place + KINDS.indexOf(kind)) % KINDS.length;
+    const [least, longest] = BEFORE_MS;
+    const at =
+      turn === 0
+        ? offMs - least - (longest - least) * part(place)
+        : offMs + AFTER_MS * part(2 * place + turn);
+    return at % KEPT_MS;
+  });
+}
+
 const most = (numbers) => numbers.reduce((max, n) => Math.max(max, n), 0);
 const seconds = (ms) => (ms / 1000).toFixed(1);
 
 /**
- * What came of one run. `seen`: for each address `{ site, way, kind, offAt, times, answeredAt,
- * longestGapMs }`, `times` when it was answered with 200, `answeredAt` when it was answered last,
- * whatever that was, `offAt` when its site was switched off, all in ms of one clock; `until`: when
- * the visitors stopped looking. Throws when it says nothing: an address nobody saw before the
- * switch, a visitor who stood still or got no answer any more, or an end before the limit.
+ * What came of one run. `seen`: for each address `{ site, way, kind, offAt, times, kept, answeredAt,
+ * longestGapMs }`, `times` when it was answered with 200, `kept` how many of those came out of the
+ * network's memory, `answeredAt` when it was answered last, whatever that was, `offAt` when its site
+ * was switched off, all in ms of one clock; `until`: when the visitors stopped looking. Throws when
+ * it says nothing: an address nobody saw before the switch or the network never kept, a visitor who
+ * stood still or got no answer any more, or an end before the limit.
  */
 export function judgeRun({ seen, until }, { limitMs = LIMIT_MS, longestGapMs = 10_000 } = {}) {
   const ways = {};
-  for (const { site, way, kind, offAt, times, answeredAt, longestGapMs: longest } of seen) {
+  for (const { site, way, kind, offAt, times, kept, answeredAt, longestGapMs: longest } of seen) {
     const what = `${kind} of site ${site} (${way})`;
     // Without the time since the last answer, one who gets none at all would call the page gone.
     const gap = Math.max(longest, until - answeredAt);
     const before = times.some((at) => at < offAt);
     if (!before) throw new Error(`the ${what} was not seen before the switch`);
+    // One that is `no-store` is gone at once, and the pictures beside it would hide that.
+    if (!(kept > 0)) throw new Error(`the ${what} never came out of the stand-in`);
     if (gap > longestGapMs) throw new Error(`no answer for the ${what} for ${seconds(gap)} s`);
     if (until < offAt + limitMs) throw new Error('the visitors left before the limit');
     ways[way] ??= { addresses: 0, lastMs: 0, late: 0, gone: 0 };

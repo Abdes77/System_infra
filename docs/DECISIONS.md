@@ -19803,3 +19803,6 @@ that track follow word for word; where they stand twice after TS10B merged `main
 - TWS1S11a: where the network's documents say nothing, `tools/kpi/sites/cache.mjs` does what keeps an old page longest: an answer that may not be kept does not remove the old one.
 - TWS1S11a: each "off" of the first run of KWS6 is made at 40 sites (feature, shut, keep: 8 tenants of 5 sites) instead of one, so that it meets what is kept at many ages.
 - TWS1S11a: KWS6 is also no pass when a site that staff keep online vanishes, or when no old page was shown while the database was gone.
+- TWS1S11a (review): in the measurement of KWS6 one address of each site is asked of the app right before the switch and the two others up to 45 s after it, for only then is a page seen as long as it can be. With visitors one after the other each way met three moments of the minute, and a tenant's state kept for 40 s (a page seen for up to 100 s) would have passed.
+- TWS1S11a (review): an address of KWS6 that never came out of the stand-in before or after the switch gives no reading: a page that became `no-store` is gone at once, and the pictures beside it would hide that.
+- TWS1S11a (review): in KWS4 every second yes on a paused site is played as a "resume", else hardly any would find something paused; the reading says how many of the steps done changed nothing.

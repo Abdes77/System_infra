@@ -26,7 +26,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { askOver, startCache } from './cache.mjs';
-import { ALL, judgeRun, KINDS, LIMIT_MS, parseArgs, verdict } from './kws6-judge.mjs';
+import { ALL, arrivals, judgeRun, KINDS, LIMIT_MS, parseArgs, verdict } from './kws6-judge.mjs';
 import { startRelay } from './kws6-relay.mjs';
 import { running } from './lib.mjs';
 import { closeServer, envOf, ownDatabase, startNode } from './server-base.mjs';
@@ -42,7 +42,7 @@ const EVERY_MS = 500;
 const GONE_MS = 30_000;
 /** How long the visitors look on after the limit, so that a page that comes later is seen. */
 const BEYOND_MS = 15_000;
-/** The visitors arrive over this time, so that what is kept runs out at every moment of the minute. */
+/** The visitors arrive over this time, so that what is kept runs out right before and after the switch. */
 const ARRIVE_MS = 60_000;
 const SETTLE_MS = 15_000;
 /**
@@ -135,26 +135,28 @@ function startHand(defer, root, env) {
 }
 
 /**
- * Visitors at the addresses, `{ host, path }` each, until `leave()`. Every address has one, who asks
- * again and again. `ask` never rejects for long: what is no answer is counted as `none`.
+ * Visitors at the addresses, `{ host, path }` each, until `leave()`. Every address has one, who comes
+ * at its time of `arriveAt` and asks again and again. What is no answer is counted as `none`.
  */
-function visit(addresses, { ask, arriveMs }) {
+function visit(addresses, { ask, arriveAt }) {
   const counts = { answers: {}, from: {} };
   let here = true;
   const add = (to, what) => {
     to[what] = (to[what] ?? 0) + 1;
   };
   const visitor = async (address, i) => {
-    await wait((arriveMs * i) / addresses.length);
+    await wait(arriveAt[i]);
     address.answeredAt = Date.now();
     while (here) {
       const asked = Date.now();
       try {
         const { status, headers } = await ask(address);
         const at = Date.now();
+        const from = headers['x-vercel-cache'];
         if (status === 200) address.times.push(at);
+        if (status === 200 && from === 'HIT') address.kept += 1;
         add(counts.answers, status);
-        add(counts.from, headers['x-vercel-cache']);
+        add(counts.from, from);
         address.longestGapMs = Math.max(address.longestGapMs, at - address.answeredAt);
         address.answeredAt = at;
       } catch {
@@ -173,7 +175,7 @@ function visit(addresses, { ask, arriveMs }) {
   };
 }
 
-/** The style sheet the page of a site names; throws when the page would not be kept. */
+/** The style sheet the page of a site names; throws when the page is not there. */
 async function styleOf(ask, { host, path }) {
   const { status, body } = await ask({ host, path });
   const style = /\/_s\/style\/[0-9a-f-]+\.css/.exec(body.toString('utf8'))?.[0];
@@ -193,17 +195,19 @@ async function run(defer, { ways, sites, hand, ports, relay, arriveMs, settleMs 
     for (const kind of KINDS) {
       const { site: id, way, host } = site;
       const asked = { site: id, way, kind, host, path: paths[kind] };
-      addresses.push({ ...asked, times: [], answeredAt: 0, longestGapMs: 0 });
+      addresses.push({ ...asked, times: [], kept: 0, answeredAt: 0, longestGapMs: 0 });
     }
   }
   const network = await startCache(defer, { ports });
-  // One of a site after the other: its three addresses run out at three different moments.
-  const visits = visit(
-    KINDS.flatMap((kind) => addresses.filter((one) => one.kind === kind)),
-    { ask: (address) => askOver(agent, network, address), arriveMs },
-  );
+  // One kind after the other, so that in a trial too a site's three run out at different moments.
+  const visited = KINDS.flatMap((kind) => addresses.filter((one) => one.kind === kind));
+  const offMs = arriveMs + settleMs;
+  const visits = visit(visited, {
+    ask: (address) => askOver(agent, network, address),
+    arriveAt: arrivals(visited, { arriveMs, offMs }),
+  });
   defer(() => visits.leave());
-  await wait(arriveMs + settleMs);
+  await wait(offMs);
   const offAt = await hand({ off: true }, 'KWS6_OFF');
   if (ways.includes(ALL)) {
     await relay.cut();
