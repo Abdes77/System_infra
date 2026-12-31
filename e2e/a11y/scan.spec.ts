@@ -1,6 +1,6 @@
 // The scan's own test (P00S04): it finds the search-box markup that axe rejects, and it finds
 // nothing on the same page without it. The pages are made with `page.setContent`.
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { atRest, findings, scan } from './scan';
 
 const pageWith = (input: string): string => `<!doctype html>
@@ -99,14 +99,40 @@ for (const [name, sign] of [
   });
 }
 
-test('what comes without any sign within half a second is seen too', async ({ page }) => {
-  await page.setContent(pageWith('<div id="parts"></div><p hidden>Loading…</p>'));
-  await page.evaluate(() => {
-    setTimeout(() => {
-      const parts = document.getElementById('parts');
-      if (parts) parts.innerHTML = '<input type="search">';
-    }, 400);
-  });
-  await atRest(page);
-  expect((await findings(page)).join('\n')).toContain('label');
-});
+/** Puts a field without a name on the page `ms` from now: by a timer, or as the answer of a request. */
+const fieldComes = {
+  timer: (page: Page, ms: number) =>
+    page.evaluate((ms) => {
+      setTimeout(() => {
+        const parts = document.getElementById('parts');
+        if (parts) parts.innerHTML = '<input type="search">';
+      }, ms);
+    }, ms),
+  request: async (page: Page, ms: number) => {
+    await page.route('http://parts.test/', async (route) => {
+      await new Promise((done) => setTimeout(done, ms));
+      const headers = { 'access-control-allow-origin': '*' };
+      await route.fulfill({ headers, body: '<input type="search">' });
+    });
+    await page.evaluate(() => {
+      void fetch('http://parts.test/').then(async (answer) => {
+        const parts = document.getElementById('parts');
+        if (parts) parts.innerHTML = await answer.text();
+      });
+    });
+  },
+};
+
+for (const by of ['timer', 'request'] as const) {
+  for (const scanned of [false, true]) {
+    test(`what comes without any sign within half a second is seen too: by a ${by}, ${scanned ? 'on a page scanned before' : 'on a new page'}`, async ({
+      page,
+    }) => {
+      await page.setContent(pageWith('<div id="parts"></div><p hidden>Loading…</p>'));
+      if (scanned) await atRest(page);
+      await fieldComes[by](page, 400);
+      await atRest(page);
+      expect((await findings(page)).join('\n')).toContain('label');
+    });
+  }
+}
