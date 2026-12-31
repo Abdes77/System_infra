@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T18:25:42Z",
   "runner": "016RdqYhSD6LR4oup8rzJ2zT",
   "lean": false,
-  "current": null,
+  "current": {
+    "id": "TUI01S22",
+    "phase": "build",
+    "attempt": 1,
+    "base": "7aaa044085da9a63009365273897437e59fef957",
+    "issued": true,
+    "issued_at": "2026-12-31T19:53:26Z"
+  },
   "steps": {
     "TUI01S10": {
       "status": "done",
@@ -112,7 +119,7 @@
     },
     "TUI01S22": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI01S23": {
       "status": "todo",
@@ -157,5 +164,6 @@
   "watchdog": null,
   "runner_started_at": "2026-12-25T19:30:23Z",
   "push_failures": 0,
-  "taken_over_at": "2026-12-31T14:09:09Z"
+  "taken_over_at": "2026-12-31T14:09:09Z",
+  "reason": "main is merged before S22, so its readings are of the code that lands"
 }
