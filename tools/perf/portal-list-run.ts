@@ -11,8 +11,14 @@ import { performance } from 'node:perf_hooks';
 import { newId } from '../../packages/db/src/id.ts';
 import { getTenantDb, type TenantDb } from '../../packages/db/src/index.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
-import { type AccessPolicy, buildAccessPolicy } from '../../packages/permissions/src/index.ts';
-import type { ListQuery, RecordStore, SchemaView } from '../../packages/records/src/index.ts';
+import { buildAccessPolicy } from '../../packages/permissions/src/index.ts';
+import type {
+  AccessPolicy,
+  Expr,
+  ListQuery,
+  RecordStore,
+  SchemaView,
+} from '../../packages/records/src/index.ts';
 import { createRecordStore } from '../../packages/records/src/index.ts';
 import { tableOf } from '../../packages/records/src/store/get.ts';
 import { isMain } from '../kpi/lib.mjs';
@@ -73,14 +79,11 @@ export function portalPolicy(
   userId: string,
   portalRecord: string,
 ): AccessPolicy {
+  // A role's condition may name a role variable, which `Expr` has no name for.
   const own = {
-    v: 1 as const,
-    root: {
-      op: 'eq' as const,
-      left: { field: 'id' },
-      right: { var: 'user.portalRecord' },
-    },
-  };
+    v: 1,
+    root: { op: 'eq', left: { field: 'id' }, right: { var: 'user.portalRecord' } },
+  } as unknown as Expr;
   const role = {
     id: newId(),
     grants: {},
