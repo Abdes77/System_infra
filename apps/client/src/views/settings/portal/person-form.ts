@@ -38,20 +38,31 @@ const FIELDS = Object.keys(SAME) as PersonField[];
 export const differing = (a: PersonValues, b: PersonValues): PersonField[] =>
   FIELDS.filter((field) => !SAME[field](a, b));
 
-/** `stored`, with every field of `typed` that was changed since `was`. */
+/**
+ * `stored`, with every field of `typed` that was changed since `was`. Of the roles only those that were
+ * ticked or unticked since: the others are as they are stored.
+ */
 export function rebase(typed: PersonValues, was: PersonValues, stored: PersonValues): PersonValues {
   const next = { ...stored };
   for (const field of differing(typed, was)) {
     if (field === 'record') {
       next.typeId = typed.typeId;
       next.recordId = typed.recordId;
-    } else if (field === 'roleIds') next.roleIds = typed.roleIds;
-    else next[field] = typed[field];
+    } else if (field === 'roleIds') {
+      const ticked = typed.roleIds.filter((id) => !was.roleIds.includes(id));
+      const unticked = was.roleIds.filter((id) => !typed.roleIds.includes(id));
+      next.roleIds = [...new Set([...stored.roleIds, ...ticked])].filter(
+        (id) => !unticked.includes(id),
+      );
+    } else next[field] = typed[field];
   }
   return next;
 }
 
-/** Whether `stored` holds already what `typed` changed since `was`, but for the roles that are gone. */
+/**
+ * Whether `stored` holds already every field that `typed` changed since `was`, but for the roles that
+ * are gone. Changed roles count as a whole: a set that is not the one on screen is not what was saved.
+ */
 export function storedAlready(
   typed: PersonValues,
   was: PersonValues,
@@ -62,7 +73,8 @@ export function storedAlready(
     ...values,
     roleIds: values.roleIds.filter((id) => !goneRoles(id)),
   });
-  return differing(live(rebase(typed, was, stored)), live(stored)).length === 0;
+  const other = differing(live(typed), live(stored));
+  return differing(typed, was).every((field) => !other.includes(field));
 }
 
 /** A type is chosen and no record of it: the two go together or not at all. */

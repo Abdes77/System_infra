@@ -33,6 +33,8 @@ export function portalServer() {
   const server = {
     /** Whose session the browser's cookie holds. */
     cookie: null as Me | null,
+    /** The least build it serves: a request that names an older one is refused before any route. */
+    minBuild: '',
     bootstrap: (() => Response.json(BOOTSTRAP)) as Reply,
     me: (() => (server.cookie ? answer(server.cookie) : refusal(401, 'UNAUTHENTICATED'))) as Reply,
     start: (({ email }) => {
@@ -65,6 +67,9 @@ export function portalServer() {
     const text = await request.clone().text();
     const body = text ? JSON.parse(text) : {};
     server.requests.push({ path, body });
+    const build = request.headers.get('x-build-id');
+    if (build && build < server.minBuild)
+      return refusal(409, 'REFRESH_REQUIRED', { minBuild: server.minBuild });
     if (isBootstrap(request)) return server.bootstrap(body);
     const reply =
       {

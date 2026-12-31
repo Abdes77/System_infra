@@ -33,13 +33,13 @@ function fakeApi(): unknown {
     await new Promise((resolve) => setTimeout(resolve, 0));
     fake.calls.push({ name, input });
     if (name === 'me.get') return structuredClone(fake.me);
-    if (name === 'config.resolved') return structuredClone(fake.config);
     if (fake.held[name]) await fake.held[name];
     const refusal = fake.refusals[name];
     if (refusal) {
       delete fake.refusals[name];
       throw refusal;
     }
+    if (name === 'config.resolved') return structuredClone(fake.config);
     if (name === 'portalSettings.get') {
       return {
         settings: { enabled: true, title: null, sessionHours: 12, rememberDays: null },
@@ -697,6 +697,140 @@ describe('changing', () => {
       version: 9,
       name: 'Anna B',
     });
+  });
+
+  it('gives back no role that another admin took, when this one ticked another role', async () => {
+    await mount();
+    await choose('anna', 'change');
+    await click(control('Board member'));
+    // Meanwhile the other admin takes "Client" away.
+    fake.people = [personOf('anna', { version: 9, roleIds: [] })];
+    fake.refusals['portalUsers.update'] = refused('CONFLICT', { reason: 'version' });
+    await save();
+    expect(sheet()?.textContent).toContain(words.changed);
+    expect(sheet()?.querySelector('[data-stored=roleIds]')?.textContent).toBe(
+      `Stored now: ${en.portalSettings.people.noRole}`,
+    );
+    expect([ticked('Client'), ticked('Board member')]).toEqual(['false', 'true']);
+    await save();
+    expect(made('portalUsers.update').at(-1)).toEqual({
+      id: 'id-anna',
+      version: 9,
+      roleIds: ['r-board'],
+    });
+  });
+
+  it('keeps a role that another admin gave, when this one took another role', async () => {
+    await mount();
+    await choose('anna', 'change');
+    await click(control('Client'));
+    fake.people = [personOf('anna', { version: 9, roleIds: ['r-client', 'r-board'] })];
+    fake.refusals['portalUsers.update'] = refused('CONFLICT', { reason: 'version' });
+    await save();
+    expect(sheet()?.querySelector('[data-stored=roleIds]')?.textContent).toBe(
+      'Stored now: Client, Board member',
+    );
+    expect([ticked('Client'), ticked('Board member')]).toEqual(['false', 'true']);
+    await save();
+    expect(made('portalUsers.update').at(-1)).toEqual({
+      id: 'id-anna',
+      version: 9,
+      roleIds: ['r-board'],
+    });
+  });
+
+  it('does not say that all was saved when another admin gave the same role and took one', async () => {
+    await mount();
+    await choose('anna', 'change');
+    await click(control('Board member'));
+    fake.people = [personOf('anna', { version: 9, roleIds: ['r-board'] })];
+    fake.refusals['portalUsers.update'] = refused('CONFLICT', { reason: 'version' });
+    await save();
+    expect(sheet()?.textContent).toContain(words.changed);
+    expect([ticked('Client'), ticked('Board member')]).toEqual(['false', 'true']);
+    // Nothing differs any more, so nothing is sent.
+    expect(sheet()?.querySelector('[data-stored=roleIds]')).toBeNull();
+    await save();
+    expect(made('portalUsers.update')).toHaveLength(1);
+  });
+
+  it('keeps a role that another admin made and gave after this page read the roles', async () => {
+    await mount();
+    await choose('anna', 'change');
+    await click(control('Board member'));
+    const auditor = { id: 'r-new', key: 'new', name: { en: 'Auditor' }, audience: 'portal' };
+    fake.config = configOf({ roles: [...PORTAL_ROLES, auditor] });
+    fake.people = [personOf('anna', { version: 9, roleIds: ['r-client', 'r-new'] })];
+    fake.refusals['portalUsers.update'] = refused('CONFLICT', { reason: 'version' });
+    await save();
+    expect(sheet()?.querySelector('[data-stored=roleIds]')?.textContent).toBe(
+      'Stored now: Client, Auditor',
+    );
+    expect(['Client', 'Board member', 'Auditor'].map(ticked)).toEqual(['true', 'true', 'true']);
+    await save();
+    expect(made('portalUsers.update').at(-1)).toEqual({
+      id: 'id-anna',
+      version: 9,
+      roleIds: ['r-client', 'r-new', 'r-board'],
+    });
+  });
+
+  it('takes no role away that was made after this page read the roles, without a conflict too', async () => {
+    fake.people = [personOf('anna', { roleIds: ['r-client', 'r-new'] })];
+    await mount();
+    await choose('anna', 'change');
+    const auditor = { id: 'r-new', key: 'new', name: { en: 'Auditor' }, audience: 'portal' };
+    fake.config = configOf({ roles: [...PORTAL_ROLES, auditor] });
+    await click(control('Board member'));
+    await save();
+    expect(made('portalUsers.update')).toEqual([
+      { id: 'id-anna', version: 3, roleIds: ['r-client', 'r-new', 'r-board'] },
+    ]);
+  });
+
+  it('shows a role that was ticked here and is gone at a conflict, for it is what differs', async () => {
+    await mount();
+    await choose('anna', 'change');
+    await click(control('Board member'));
+    // The other admin takes "Board member" out of the roles and makes a new one for this customer.
+    const auditor = { id: 'r-new', key: 'new', name: { en: 'Auditor' }, audience: 'portal' };
+    fake.config = configOf({ roles: [PORTAL_ROLES[0], auditor] });
+    fake.people = [personOf('anna', { version: 9, roleIds: ['r-client', 'r-new'] })];
+    fake.refusals['portalUsers.update'] = refused('CONFLICT', { reason: 'version' });
+    await save();
+    expect(sheet()?.querySelector('[data-stored=roleIds]')?.textContent).toBe(
+      'Stored now: Client, Auditor',
+    );
+    const gone = en.portalSettings.people.roleGone;
+    expect(['Client', 'Auditor', gone].map(ticked)).toEqual(['true', 'true', 'true']);
+    await click(control(gone));
+    expect(sheet()?.querySelector('[data-stored=roleIds]')).toBeNull();
+  });
+
+  it('says that the person could not be read when the roles could not be, and takes none', async () => {
+    await mount();
+    await choose('anna', 'change');
+    await click(control('Board member'));
+    fake.people = [personOf('anna', { version: 9, roleIds: ['r-client', 'r-new'] })];
+    fake.refusals['portalUsers.update'] = refused('CONFLICT', { reason: 'version' });
+    fake.refusals['config.resolved'] = refused('FORBIDDEN');
+    await save();
+    expect(sheet()?.textContent).toContain(words.errors.unread);
+    expect(ticked('Board member')).toBe('true');
+    expect(made('portalUsers.update')).toHaveLength(1);
+  });
+
+  it('does not count a role it does not know yet as nothing when it judges what was saved', async () => {
+    await mount();
+    await choose('anna', 'change');
+    await click(control('Board member'));
+    const auditor = { id: 'r-new', key: 'new', name: { en: 'Auditor' }, audience: 'portal' };
+    fake.config = configOf({ roles: [...PORTAL_ROLES, auditor] });
+    fake.people = [personOf('anna', { version: 9, roleIds: ['r-client', 'r-board', 'r-new'] })];
+    fake.refusals['portalUsers.update'] = refused('CONFLICT', { reason: 'version' });
+    await save();
+    expect(sheet()?.textContent).toContain(words.changed);
+    expect(ticked('Auditor')).toBe('true');
   });
 
   it('counts a conflict with what it stored itself as saved', async () => {

@@ -267,6 +267,23 @@ describe('refusals', () => {
     expect(heading()).toBe('Hello, Anna Alpha');
   });
 
+  // A sign-out does not name its build (`session.test.tsx`); a sign-in still does.
+  it('refuses both steps to a page of an old build, and offers the new one', async () => {
+    const offer = () => document.querySelector('[data-slot="refresh-line"]')?.textContent;
+    await mountPortal('/signin');
+    server.minBuild = 'build-test-next';
+    await toCode();
+    expect(problemOf('Email')).toBe(UNREACHABLE);
+    expect(offer()).toContain('A new version is there.');
+    server.minBuild = '';
+    await pressAnd('Send code');
+    await type('Code', '123456');
+    server.minBuild = 'build-test-next';
+    await pressAnd('Sign in');
+    expect(problemOf('Code')).toBe(UNREACHABLE);
+    expect(server.cookie).toBeNull();
+  });
+
   it('asks for all six digits, and sends nothing', async () => {
     await mountPortal('/signin');
     await toCode();

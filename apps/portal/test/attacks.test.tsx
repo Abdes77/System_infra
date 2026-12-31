@@ -308,6 +308,8 @@ describe('a fragment that is a token and more', () => {
     `/l?x=1#${TOKEN_A}/../profile`,
     `/l/#${TOKEN_A}#${TOKEN_A}`,
     `/%6C#${TOKEN_A}&more`,
+    `/%4c#${TOKEN_A}&more`,
+    `/%4C#${TOKEN_A}&more`,
     `${window.location.origin}//l#${TOKEN_A}&more`,
     `${window.location.origin}//signin#${TOKEN_A}`,
     `/signin#${TOKEN_A}`,

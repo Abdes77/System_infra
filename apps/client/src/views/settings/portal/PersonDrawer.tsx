@@ -50,15 +50,37 @@ async function readPerson(work: OwnWork, { id, email }: PortalUserRow) {
   return null;
 }
 
-type Sent = { values: PersonValues; stored: PortalUserRow | null; gone: (id: string) => boolean };
+type Gone = (id: string) => boolean;
+type Config = Awaited<ReturnType<OwnWork['api']['config']['resolved']>>;
+const CONFIG_KEY = configQuery().queryKey;
+
+const portalRoles = (config: Config | undefined) => config?.config.roles.filter(isPortalRole) ?? [];
+/** Which roles are none of the portal's any more; none while the roles are not read. */
+const goneIn =
+  (config: Config | undefined): Gone =>
+  (id) =>
+    config !== undefined && !portalRoles(config).some((role) => role.id === id);
+
+/**
+ * `gone`, sure for the roles of `row`: one that was made since this page read the roles looks gone too,
+ * and a save would take it away. The roles are read again then; rejects when they cannot be.
+ */
+async function sureGone(work: OwnWork, row: PortalUserRow, gone: Gone): Promise<Gone> {
+  if (!row.roleIds.some(gone)) return gone;
+  await work.cache.invalidateQueries({ queryKey: CONFIG_KEY }, { throwOnError: true });
+  return goneIn(work.cache.getQueryData(CONFIG_KEY));
+}
+
+type Sent = { values: PersonValues; stored: PortalUserRow | null; gone: Gone };
 type Saved =
   | { kind: 'saved'; row: PortalUserRow }
   | { kind: 'conflict'; row: PortalUserRow | null | 'unread' };
 
-async function save(work: OwnWork, { values, stored, gone }: Sent): Promise<Saved> {
+async function save(work: OwnWork, { values, stored, gone: seen }: Sent): Promise<Saved> {
   if (!stored) {
     return { kind: 'saved', row: await work.api.portalUsers.invite(inviteInput(values)) };
   }
+  const gone = await sureGone(work, stored, seen);
   try {
     const row = await work.api.portalUsers.update({
       id: stored.id,
@@ -73,11 +95,12 @@ async function save(work: OwnWork, { values, stored, gone }: Sent): Promise<Save
     if (!missing && conflictReason(error) !== 'version') throw error;
     const row = await readPerson(work, stored).catch(() => 'unread' as const);
     if (missing && row !== null) throw error;
+    if (row === null || row === 'unread') return { kind: 'conflict', row };
+    const goneNow = await sureGone(work, row, gone).catch(() => null);
+    if (!goneNow) return { kind: 'conflict', row: 'unread' };
     // An earlier save whose answer was lost has stored it: nobody else was at work.
-    if (row && row !== 'unread' && storedAlready(values, valuesOf(stored), valuesOf(row), gone)) {
-      return { kind: 'saved', row };
-    }
-    return { kind: 'conflict', row };
+    const own = storedAlready(values, valuesOf(stored), valuesOf(row), goneNow);
+    return { kind: own ? 'saved' : 'conflict', row };
   }
 }
 
@@ -149,7 +172,7 @@ export function PersonDrawer({
 
   const lang = i18n.language;
   const refusal = refusalOf(stored ? 'change' : 'invite', saving.error);
-  const roles = config.data?.config.roles.filter(isPortalRole) ?? [];
+  const roles = portalRoles(config.data);
   const types: ResolvedRecordType[] = (config.data?.config.recordTypes ?? []).filter(
     (type) => type.access.read.allow,
   );
@@ -161,13 +184,16 @@ export function PersonDrawer({
   const linkedType = types.find((type) => type.id === linked?.typeId);
   /** The stored link is to a type that is not offered: it can be kept or taken away. */
   const kept = linked && !named.some((type) => type.id === linked.typeId) ? linked : null;
-  const goneRole = (id: string) => config.data !== undefined && !roles.some((r) => r.id === id);
+  const goneRole = goneIn(config.data);
   const roleName = (id: string) => {
     const role = roles.find((r) => r.id === id);
     return role ? text(role.name, lang) : t('people.roleGone');
   };
-  // What can be ticked: the portal's roles, and what the person holds that is none any more.
-  const choices = [...new Set([...roles.map((r) => r.id), ...(stored?.roleIds ?? [])])];
+  // What can be ticked: the portal's roles, and what the person holds, or was ticked here, that is none
+  // any more.
+  const choices = [
+    ...new Set([...roles.map((r) => r.id), ...(stored?.roleIds ?? []), ...values.roleIds]),
+  ];
 
   const storedValues = valuesOf(stored);
   const changed = stored ? differing(values, storedValues) : differing(values, valuesOf(null));

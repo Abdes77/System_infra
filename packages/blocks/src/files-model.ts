@@ -58,6 +58,23 @@ export function fileSize(bytes: number, lang: string): string {
 }
 
 /**
+ * An empty tab for a link that is still to be asked for; null when the browser blocks it. Call it in
+ * the press itself. A tab that a script opens begins with a copy of this tab's session storage, and
+ * would keep it when this one is closed: the copy goes at once, this tab keeps its own.
+ */
+export function openTab(): Window | null {
+  const tab = window.open('', '_blank');
+  if (!tab) return null;
+  tab.opener = null;
+  try {
+    tab.sessionStorage.clear();
+  } catch {
+    // The browser refuses the storage, so there is no copy.
+  }
+  return tab;
+}
+
+/**
  * Sends the tab that was opened in a press to the link, by a link in it: the other site gets no
  * hold of this tab and is told no address of ours.
  */

@@ -1,7 +1,7 @@
 // What the member `recordFiles` of the runtime does (TUI23): the files of one `attachment` field, from
 // `files.info` and `files.download`. In a chunk of its own, loaded when the first field with a file
 // is drawn (`later` in `RuntimeDataProvider.tsx`).
-import { followIn, type RecordFile, type RecordFilesAccess } from '@erp/blocks';
+import { followIn, openTab, type RecordFile, type RecordFilesAccess } from '@erp/blocks';
 import { useQuery } from '@tanstack/react-query';
 import { RuntimeDataError, toDataError } from './errors.ts';
 import type { RuntimeApi } from './RuntimeDataProvider.tsx';
@@ -53,9 +53,8 @@ export function createRecordFiles(
 
     async open(typeId, recordId, fieldId, fileId) {
       // Now, while the browser still counts it as the person's doing.
-      const tab = window.open('', '_blank');
+      const tab = openTab();
       if (!tab) throw new RuntimeDataError('TAB_BLOCKED', 'The browser opened no tab');
-      tab.opener = null;
       try {
         const { url } = await files.download({ typeId, recordId, fieldId, fileId });
         followIn(tab, url);

@@ -14,11 +14,15 @@ export type SignInRefusal = 'address' | 'code' | 'busy' | 'unavailable' | 'unrea
 const LIMIT_MS = 20_000;
 const SIGN_OUT_LIMIT_MS = 10_000;
 
-const post = (path: string, body: unknown, more: RequestInit): Promise<Response> =>
+const post = (
+  path: string,
+  body: unknown,
+  { headers, ...more }: RequestInit & { headers?: Record<string, string> },
+): Promise<Response> =>
   fetch(`/api/portal/${path}`, {
     ...more,
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-build-id': __BUILD_ID__ },
+    headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify(body),
   });
 
@@ -39,7 +43,10 @@ async function ask(path: string, sent: Body): Promise<Body | SignInRefusal> {
   let response: Response;
   let body: Body;
   try {
-    response = await post(path, sent, { signal: AbortSignal.timeout(LIMIT_MS) });
+    response = await post(path, sent, {
+      headers: { 'x-build-id': __BUILD_ID__ },
+      signal: AbortSignal.timeout(LIMIT_MS),
+    });
     body = Object(await response.json().catch(() => null));
   } catch {
     return 'unreachable';
@@ -76,11 +83,11 @@ export async function verifyCode(sent: {
 /** Ends the session of the cookie; false when it is not known that the server did. */
 export async function endSession(): Promise<boolean> {
   try {
-    // `keepalive`: it goes on when the page is closed right after the press.
+    // Without the build's id: a page of an old build may still sign out, for its person may leave the
+    // device without loading the new one. `keepalive`: it goes on when the page is closed right after
+    // the press.
     const more = { keepalive: true, signal: AbortSignal.timeout(SIGN_OUT_LIMIT_MS) };
     const response = await post('signout', {}, more);
-    // An old build is refused every time: without the line that offers the new one, "Sign out again"
-    // would never work.
     if (!response.ok) refusalCode(Object(await response.json().catch(() => null)));
     return response.ok;
   } catch {

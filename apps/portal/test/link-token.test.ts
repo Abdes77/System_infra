@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keepListeners, openInTab, TOKEN_A, TOKEN_B } from './link-support';
+import { refusal, stubFetch } from './support';
 
 const KEY = 'erp.portal.link';
 const END = '2030-01-01T12:00:00.000Z';
@@ -38,16 +39,19 @@ describe('the first import of the app', () => {
 });
 
 describe('a link in the address', () => {
-  it.each(['/l', '/l/', '/L', '/l?utm=1', '/%6C'])('of %s is taken out and kept', async (path) => {
-    const entries = window.history.length;
-    const { readToken } = await load(`${path}#${TOKEN_A}`);
-    expect(window.location.href).toBe(`${window.location.origin}${path}`);
-    expect(window.history.length).toBe(entries);
-    expect(readToken()).toEqual({ token: TOKEN_A, expiresAt: null });
-    expect(Object.keys(sessionStorage)).toEqual([KEY]);
-    expect(localStorage.length).toBe(0);
-    expect(document.cookie).toBe('');
-  });
+  it.each(['/l', '/l/', '/L', '/l?utm=1', '/%6c', '/%6C', '/%4c', '/%4C', '/%4C//?utm=1'])(
+    'of %s is taken out and kept',
+    async (path) => {
+      const entries = window.history.length;
+      const { readToken } = await load(`${path}#${TOKEN_A}`);
+      expect(window.location.href).toBe(`${window.location.origin}${path}`);
+      expect(window.history.length).toBe(entries);
+      expect(readToken()).toEqual({ token: TOKEN_A, expiresAt: null });
+      expect(Object.keys(sessionStorage)).toEqual([KEY]);
+      expect(localStorage.length).toBe(0);
+      expect(document.cookie).toBe('');
+    },
+  );
 
   it.each([
     ['empty', ''],
@@ -76,6 +80,43 @@ describe('a link in the address', () => {
     expect(window.location.hash).toBe(`#${TOKEN_A}`);
     expect(readToken()).toBeNull();
   });
+
+  it('is taken out on each address the router draws the page for, and on no other', async () => {
+    stubFetch(() => refusal(404, 'NOT_FOUND'));
+    const { router } = await import('../src/router');
+    const { createBrowserHistory } = await import('@tanstack/react-router');
+    // It listens to the window and stands in the place of `replaceState`.
+    router.history.destroy();
+    /** Whether the installed router draws the page behind a link at the address there is. */
+    const drawn = (): boolean => {
+      const history = createBrowserHistory();
+      const matches = router.matchRoutes(router.parseLocation(history.location));
+      history.destroy();
+      return matches.at(-1)?.routeId === '/l' && !matches.some((match) => match._notFound);
+    };
+    const page = ['/l', '/L', '/l//', '//l', '///l/', '/%6c', '/%6C/', '/%4c', '/%4C', '//%4c//'];
+    const other = [
+      // A slash, a backslash and a `%` written as codes stay codes for the router.
+      ...['/l%2F', '/%6c%2f', '/%2Fl', '/l%5C', '/%5Cl', '/%256c', '/%25%36c'],
+      // What cannot be decoded.
+      ...['/l%', '/%6c%', '/%', '/%zz', '/%ff', '/%4c%ff', '/%4c/%'],
+      ...['/l%20', '/l%0A', '/l%00', '/l%3F', '/l;x', '/l.', '/ll', '/l/x', '/%EF%BD%8C', '/'],
+    ];
+    const taken: Record<string, boolean> = {};
+    const routed: Record<string, boolean> = {};
+    for (const path of [...page, ...other]) {
+      // With the origin, for `//l` alone would name another site.
+      const address = `${window.location.origin}${path}#${TOKEN_A}`;
+      window.history.replaceState(null, '', address);
+      routed[path] = drawn();
+      sessionStorage.clear();
+      const { readToken } = await load(address);
+      taken[path] = window.location.hash === '';
+      expect(readToken()?.token, path).toBe(taken[path] ? TOKEN_A : undefined);
+    }
+    expect(taken).toEqual(routed);
+    expect(Object.keys(taken).filter((path) => taken[path])).toEqual(page);
+  }, 120_000);
 });
 
 describe('what the tab keeps', () => {

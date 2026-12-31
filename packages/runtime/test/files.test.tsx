@@ -31,10 +31,26 @@ interface Tab {
   closed: boolean;
   close: ReturnType<typeof vi.fn>;
   followed: { href: string; rel: string }[];
+  /** What its session storage holds: a tab that a script opens begins with a copy of the opener's. */
+  copy: Map<string, string>;
 }
 let tabs: Tab[] = [];
+/** The browser gives a new tab no session storage. */
+let refusesStorage = false;
 function openTab(): Window {
-  const tab: Tab = { opener: window, closed: false, close: vi.fn(), followed: [] };
+  const tab: Tab = {
+    opener: window,
+    closed: false,
+    close: vi.fn(),
+    followed: [],
+    copy: new Map(Object.entries({ ...window.sessionStorage })),
+  };
+  Object.defineProperty(tab, 'sessionStorage', {
+    get() {
+      if (refusesStorage) throw new DOMException('refused', 'SecurityError');
+      return { clear: () => tab.copy.clear() };
+    },
+  });
   const createElement = () => {
     const link = {
       href: '',
@@ -59,6 +75,7 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW });
   tabs = [];
+  refusesStorage = false;
   opened = vi.spyOn(window, 'open').mockImplementation(openTab);
 });
 afterEach(async () => {
@@ -286,6 +303,33 @@ describe('a press on "Download"', () => {
     await press(button());
     expect(download).toHaveBeenCalledTimes(2);
     expect(tabs[1]?.followed).toHaveLength(1);
+  });
+
+  // The page behind a public link of the portal keeps its secret there.
+  it('opens a tab that holds nothing of this one, before it waits for the address', async () => {
+    window.sessionStorage.setItem('kept.here', 'secret');
+    const { api, download } = apiWith([file('a')]);
+    await show(api);
+    const answer = deferred<{ url: string; expiresAt: string }>();
+    download.mockReturnValueOnce(answer.promise);
+    act(() => button().click());
+    expect(tabs[0]?.followed).toEqual([]);
+    expect([...(tabs[0]?.copy ?? [])]).toEqual([]);
+    expect(window.sessionStorage.getItem('kept.here')).toBe('secret');
+    await act(async () => answer.resolve({ url: 'https://files.example.test/a', expiresAt: '' }));
+    await flush();
+    expect(tabs[0]?.followed).toHaveLength(1);
+    window.sessionStorage.clear();
+  });
+
+  it('opens the file where the browser refuses the storage', async () => {
+    refusesStorage = true;
+    const { api } = apiWith([file('a')]);
+    await show(api);
+    await press(button());
+    expect(tabs[0]?.followed).toHaveLength(1);
+    expect(tabs[0]?.close).not.toHaveBeenCalled();
+    expect(items()[0]?.querySelector('[role="alert"]')).toBe(null);
   });
 
   it.each([

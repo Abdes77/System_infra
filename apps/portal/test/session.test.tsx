@@ -296,15 +296,22 @@ describe('a sign-out', () => {
     expect(document.body.textContent).toContain(LEFT);
   });
 
-  it('refused to an old build offers the new one, for "Sign out again" cannot work before', async () => {
-    server.signout = () => refusal(409, 'REFRESH_REQUIRED', { minBuild: 'build-next' });
-    await mountPortal('/profile');
-    await pressAnd('Sign out');
-    expect(document.body.textContent).toContain(LEFT);
+  it.each([
+    ['/profile', 'Sign out'],
+    ['/signin?left=1', 'Sign out again'],
+  ])('on %s ends the session for a page of an old build too', async (path, name) => {
+    await mountPortal(path);
+    server.minBuild = 'build-test-next';
+    await pressAnd(name);
+    expect(server.cookie).toBeNull();
+    expect(server.count(SIGN_OUT)).toBe(1);
+    expect(address()).toBe('/signin');
+    expect(document.body.textContent).not.toContain(LEFT);
+    expect(shown()).not.toMatch(ANNAS);
+    // What the page asks for next names its build and is refused: the new version is offered.
     expect(document.querySelector('[data-slot="refresh-line"]')?.textContent).toContain(
       'A new version is there.',
     );
-    expect(shown()).not.toMatch(ANNAS);
   });
 
   it('refused because the portal is shut shows that, and nobody', async () => {

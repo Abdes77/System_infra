@@ -7,8 +7,18 @@
 const KEY = 'erp.portal.link';
 /** 32 bytes as base64url, as the server makes them. */
 const FORM = /^[A-Za-z0-9_-]{43}$/;
-/** The addresses the router draws the page of a link for, however they are written. */
-const LINK_PAGE = /^\/+(?:l|%6c)\/*$/i;
+/**
+ * Whether the router draws the page of a link for this path, however it is written. It decodes the
+ * path as `decodeURI` does, so a slash written as `%2F` is none, and what cannot be decoded keeps its
+ * `%` and is another page.
+ */
+function isLinkPage(pathname: string): boolean {
+  try {
+    return /^\/+l\/*$/i.test(decodeURI(pathname));
+  } catch {
+    return false;
+  }
+}
 
 export interface HeldLink {
   token: string;
@@ -71,7 +81,7 @@ export function onToken(listener: () => void): () => void {
 function takeFromAddress(): boolean {
   const { href, pathname, search } = window.location;
   const at = href.indexOf('#');
-  if (at < 0 || !LINK_PAGE.test(pathname)) return false;
+  if (at < 0 || !isLinkPage(pathname)) return false;
   // With one slash: `//l` would name another site.
   window.history.replaceState(window.history.state, '', pathname.replace(/^\/+/, '/') + search);
   const token = href.slice(at + 1);
