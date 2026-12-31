@@ -43,15 +43,45 @@ describe('the groups the page must name', () => {
     'org_unit.create',
     'user_group.create',
     'config.publish',
+    'config.provision',
+    'config.upgrade',
     'signin.policy_set',
     'signin.network_set',
     'staff_access.start',
+    'staff_access.export',
+    'staff_access.audit_read',
+    'staff_access.config_read',
+    'staff_access.config_write',
+    'staff_access.upgrade',
+    'staff_access.job_retry',
+    'staff_access.job_discard',
+    'staff_access.storage_read',
+    'staff_access.totals_read',
+    'staff_access.totals_write',
+    'staff_access.tests_read',
+    'staff_access.tests_write',
+    'staff_access.payments_read',
+    'staff_access.payments_write',
     'file.upload.complete',
+    'file.scan',
+    'file.sweep.remove',
     'import.start',
+    'records.import.done',
+    'records.import.fail',
+    'import_schedule.create',
+    'import_schedule.remove',
     'audit.export',
+    'report.exported',
     'payments.refund',
+    'payments.accept',
+    'payments.refund_cancelled',
     'settings.module.set',
   ])('%s has a text', (code) => {
     expect(textAt(actionKey(code))).toEqual(expect.any(String));
+  });
+
+  // The object of `records.exported`.
+  it('the kind of an exported record type has a text', () => {
+    expect(textAt(kindKey('type'))).toEqual(expect.any(String));
   });
 });

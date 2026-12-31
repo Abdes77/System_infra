@@ -162,7 +162,13 @@ function Networks({
   const [reason, setReason] = useState('');
   const [refusal, setRefusal] = useState<Refusal>(NOTHING);
   const [done, setDone] = useState<'saved' | 'removed' | 'reloaded' | null>(null);
-  const [question, setQuestion] = useState<Question | null>(null);
+  /** What was asked last; it stays the text of the dialog while that closes. */
+  const [question, setQuestion] = useState<Question>('apply');
+  const [asking, setAsking] = useState(false);
+  const ask = (next: Question) => {
+    setQuestion(next);
+    setAsking(true);
+  };
   const returnFocus = useReturnFocus();
 
   const inputs = useRef(new Map<number, HTMLInputElement>());
@@ -175,6 +181,12 @@ function Networks({
     else inputs.current.get(focusOn.row)?.focus();
     setFocusOn(null);
   }, [focusOn]);
+
+  const card = useRef<HTMLDivElement>(null);
+  // The button that was pressed may be gone with the answer, and the focus with it: it goes on here.
+  useEffect(() => {
+    if (done && document.activeElement === document.body) card.current?.focus();
+  }, [done]);
 
   const mode = support ? 'support' : base.editable ? 'edit' : 'kept';
   const filled = rows.map((r) => ({ id: r.id, text: r.text.trim() })).filter((r) => r.text !== '');
@@ -225,15 +237,15 @@ function Networks({
     // What the last press was answered with is over.
     setRefusal(NOTHING);
     setDone(null);
-    if (mode !== 'edit') return setQuestion('empty');
+    if (mode !== 'edit') return ask('empty');
     if (filled.length === 0) {
-      if (base.active) return setQuestion('empty');
+      if (base.active) return ask('empty');
       return send(filled);
     }
     if (base.address === null) return;
     const sent = new Set(filled.map((r) => r.text));
     // Warning first: the list begins to apply, or a network is no longer in it.
-    if (!base.active || base.cidrs.some((range) => !sent.has(range))) return setQuestion('apply');
+    if (!base.active || base.cidrs.some((range) => !sent.has(range))) return ask('apply');
     send(filled);
   };
 
@@ -250,10 +262,9 @@ function Networks({
   };
 
   const confirm = () => {
-    const asked = question;
-    setQuestion(null);
-    if (asked === 'discard') void reload();
-    else if (asked === 'empty') send([]);
+    setAsking(false);
+    if (question === 'discard') void reload();
+    else if (question === 'empty') send([]);
     else send(filled);
   };
 
@@ -362,7 +373,11 @@ function Networks({
     <form onSubmit={submit} noValidate className="flex flex-col gap-6">
       {addressLine}
 
-      <div className="flex flex-col gap-4 rounded-lg border bg-card p-4">
+      <div
+        ref={card}
+        tabIndex={-1}
+        className="flex flex-col gap-4 rounded-lg border bg-card p-4 outline-none"
+      >
         {base.active ? null : <p className="text-sm">{t('network.anywhere')}</p>}
 
         {mode === 'edit' ? (
@@ -475,7 +490,7 @@ function Networks({
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => (changed ? setQuestion('discard') : void reload())}
+                  onClick={() => (changed ? ask('discard') : void reload())}
                 >
                   {t('network.load')}
                 </Button>
@@ -505,7 +520,7 @@ function Networks({
         ) : null}
       </div>
 
-      <Dialog open={question !== null} onOpenChange={(open) => (open ? null : setQuestion(null))}>
+      <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent
           closeLabel={t('common:close')}
           className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto bg-card"
@@ -513,18 +528,18 @@ function Networks({
           onCloseAutoFocus={returnFocus.onCloseAutoFocus}
         >
           <DialogHeader>
-            <DialogTitle>{t(`network.ask.${question ?? 'apply'}.title`)}</DialogTitle>
+            <DialogTitle>{t(`network.ask.${question}.title`)}</DialogTitle>
             <DialogDescription>
-              {t(`network.ask.${question ?? 'apply'}.text`)}
+              {t(`network.ask.${question}.text`)}
               {question === 'empty' && mode === 'kept' ? ` ${t('network.ask.noNewList')}` : null}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setQuestion(null)}>
+            <Button type="button" variant="outline" onClick={() => setAsking(false)}>
               {t('common:cancel')}
             </Button>
             <Button type="button" onClick={confirm}>
-              {t(`network.ask.${question ?? 'apply'}.confirm`)}
+              {t(`network.ask.${question}.confirm`)}
             </Button>
           </DialogFooter>
         </DialogContent>

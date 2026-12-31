@@ -83,6 +83,7 @@ const TYPE = uuid(1);
 const PHONE = uuid(2);
 const STAGE = uuid(3);
 const OWNER = uuid(4);
+const TAGS = uuid(5);
 const ALICE = uuid(10);
 const BOB = uuid(11);
 const GONE = uuid(12);
@@ -104,6 +105,7 @@ const RESOLVED = {
             options: [{ id: 'won', label: { en: 'Won' } }],
           },
           { id: OWNER, key: 'owner', type: 'user', name: { en: 'Owner' } },
+          { id: TAGS, key: 'tags', type: 'multiChoice', name: { en: 'Tags' }, options: [] },
         ],
       },
     ],
@@ -485,6 +487,7 @@ describe('the details', () => {
               [PHONE]: ['+46 1', '+46 2'],
               [STAGE]: [null, 'won'],
               [OWNER]: [BOB, GONE],
+              [TAGS]: [['a', 'b'], []],
               [uuid(9)]: [1, true],
             },
           },
@@ -499,6 +502,7 @@ describe('the details', () => {
       ['Phone', '+46 1', '+46 2'],
       ['Stage', text.detail.empty, 'Won'],
       ['Owner', 'Bob Berg', text.detail.linked],
+      ['Tags', 'a, b', text.detail.empty],
       [text.detail.aField, '1', text.detail.yes],
     ]);
     expect(box.textContent).not.toContain(TYPE);

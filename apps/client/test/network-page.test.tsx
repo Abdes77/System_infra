@@ -285,6 +285,33 @@ describe('who sees the page', () => {
     expect(said()).toContain(text.anywhere);
     expect(status()).toContain(text.done.removed);
     expect(has(text.removeList)).toBe(false);
+    // The button that was pressed is gone; the focus stays in the page.
+    expect(main().contains(document.activeElement)).toBe(true);
+  });
+
+  it('keeps the words of the question while its dialog closes', async () => {
+    fake.stored = stored({ editable: false });
+    await mount();
+    // An exit animation, which the test's document has none of, holds the dialog.
+    const real = window.getComputedStyle.bind(window);
+    const styles = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      // Read when it is asked for, as a browser's styles are.
+      return new Proxy(real(element, pseudo), {
+        get: (from, name) =>
+          name === 'animationName'
+            ? (element.getAttribute('data-state') ?? 'none')
+            : Reflect.get(from, name, from),
+      });
+    });
+    try {
+      await click(button(text.removeList));
+      await confirm(en.common.cancel);
+      expect(dialog()?.getAttribute('data-state')).toBe('closed');
+      expect(dialog()?.textContent).toContain(text.ask.empty.title);
+      expect(dialog()?.textContent).not.toContain(text.ask.apply.title);
+    } finally {
+      styles.mockRestore();
+    }
   });
 });
 
@@ -498,6 +525,7 @@ describe('the list with the key', () => {
     expect(values()).toEqual(['10.0.0.0/8']);
     expect(problem()).toBe('');
     expect(status()).toContain(text.done.reloaded);
+    expect(main().contains(document.activeElement)).toBe(true);
     fake.setError = null;
     await save();
     expect(fake.sent.at(-1)).toEqual({ cidrs: ['10.0.0.0/8'], version: 9 });

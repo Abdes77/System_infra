@@ -78,7 +78,7 @@ function Changes({ typeId, changes }: { typeId: unknown; changes: [string, unkno
   );
 
   const show = (field: Field | undefined, value: unknown): string => {
-    if (value === null || value === undefined || value === '') return t('audit.detail.empty');
+    if (isEmpty(value)) return t('audit.detail.empty');
     if (typeof value === 'boolean') return t(value ? 'audit.detail.yes' : 'audit.detail.no');
     const option = (id: unknown) => field?.options?.find((o) => o.id === id);
     const one = (v: unknown): string => {

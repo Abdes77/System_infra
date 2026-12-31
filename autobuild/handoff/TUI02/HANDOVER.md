@@ -4,7 +4,7 @@
 
 - Branch `claude/final-build-tui02-f`, draft pull request 340 (takes the place of 318). Main 833fdb67bb is merged in. S01 to S10 are closed.
 - **The plan is cut in two** (`plan.json`, notes FABLE and LANDING; `PLAN_REVIEW.md`). First part: S13a (network, audit log, staff plan tab), S13b (its pages together), S13c (the one Fable review), S13d (acceptance, documents), then it lands alone, at the head of the lane. Second part: S11a, S12c, S16 to S19, in a second pull request.
-- **Built ahead, not reviewed:** S13a as `S13a.patch` beside this file (on 2f40c84ec8; it replaces S13, S14 and S15.patch). S11a is being built on top of it.
+- **Built ahead, not reviewed:** S11a as `S11a.patch` beside this file (on top of S13a as built, 990729b4eb). S13b is being built ahead. S13a is built and reviewed; it needs its whole run and its last gate.
 - `pause` before S13d's last gate, then as the note LANDING says.
 - For the second pull request: `expectedVersion` of `builder.rollback` (brief of S16).
 - If the first part is not in main by Monday 4 January 12:00 UTC, the chain session wants the commit of S10's repair of `access.explain` to land it alone.
