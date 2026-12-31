@@ -1,8 +1,8 @@
 // callConnector (docs/design/part-08.md 2.17 and 4.2) against a seeded tenant, the real gate
 // (`createTestEgress`) and a local HTTPS server: the refusals before any call, the secret
 // injected only by the gate, the transient failures, the one call record with no body, query
-// or secret, the idempotency key, the platform's own hosts, and no transaction open while the
-// gate runs. Since TINB2S03: the detail an operation reads of an error answer (`readError`) and
+// or secret, the idempotency key and the platform's own hosts. That no transaction is open while the
+// gate runs: call-locks.test.ts. Since TINB2S03: the detail an operation reads of an error answer (`readError`) and
 // the bytes of a `raw` operation, both cleaned and neither in the call record. Since TIMPVGS10c:
 // every kind of secret is cleaned in every place, and no placeholder is ever cleaned itself.
 import type { Json, JsonObject } from '@erp/config';
@@ -337,36 +337,8 @@ let closedPort: number;
 let tenant: SeededTenant;
 let db: TenantDb;
 let actor: Actor;
-/** What the server answers on paths that name no status. */
-let probeLocks = false;
-let lockResult: string | null = null;
 /** The `Retry-After` of the paths that name a status. */
 let retryAfter: string | null = null;
-
-/**
- * Takes an ACCESS EXCLUSIVE lock on the call and connection tables from another session. Any
- * open transaction that read a connection (or wrote a call) holds a lock that conflicts, so the
- * attempt then fails with lock_not_available (55P03) after `timeout`. The call table is locked
- * first, in the order `tenant_fn.purge_tenant` deletes (table names in order): a tenant purged
- * meanwhile by another test file (holding the call table, then asking for the connection table)
- * is waited for instead of making a deadlock (40P01).
- */
-function lockProbe(timeout: string): Promise<string> {
-  return withConn('migrator', 'tenant', async (c) => {
-    await c.query('begin');
-    try {
-      await c.query(`set local lock_timeout = '${timeout}'`);
-      await c.query(
-        'lock table tenant.connector_calls, tenant.integration_connections in access exclusive mode',
-      );
-      return 'free';
-    } catch (error) {
-      return String((error as { code?: unknown }).code ?? 'error');
-    } finally {
-      await c.query('rollback');
-    }
-  });
-}
 
 /** The decoded basic credential, the password and the header itself, in the body and headers. */
 function echoBasic(authorization: string): TestReply {
@@ -447,7 +419,6 @@ async function reply(path: string, req?: RecordedRequest): Promise<TestReply> {
     const headers = retryAfter === null ? {} : { 'retry-after': retryAfter };
     return { status: Number(status), headers, body: '{"error":"no"}' };
   }
-  if (probeLocks) lockResult = await lockProbe('3s');
   return {
     status: 200,
     headers: { 'content-type': 'application/json' },
@@ -492,8 +463,6 @@ afterAll(async () => {
 
 beforeEach(() => {
   server.requests.length = 0;
-  probeLocks = false;
-  lockResult = null;
   said = { status: 500 };
   retryAfter = null;
 });
@@ -980,25 +949,6 @@ describe('callConnector: the idempotency key', () => {
       input: { method: 'POST', path: '/orders', headers: { 'IDEMPOTENCY-KEY': 'tenant-own' } },
     });
     expect(server.requests[0]?.headers['idempotency-key']).toBeUndefined();
-  });
-});
-
-describe('callConnector: no transaction open during the gate call', () => {
-  it('the probe detects an open read transaction', async () => {
-    const id = await httpConnection(API);
-    const result = await db.read(async (tx) => {
-      await tx.query('select id from tenant.integration_connections where id = $1::uuid', [id]);
-      return lockProbe('300ms');
-    });
-    expect(result).toBe('55P03');
-  });
-
-  it('takes an exclusive lock on the connection and call tables while the server answers', async () => {
-    const id = await httpConnection(API);
-    probeLocks = true;
-    const res = await call(id);
-    expect(res).toMatchObject({ ok: true, status: 200 });
-    expect(lockResult).toBe('free');
   });
 });
 

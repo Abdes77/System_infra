@@ -962,3 +962,5 @@ that touches the code named, which repairs the cause with a test and never loose
   3. config 95 (87), permissions 108 (102), db 126 (110, in 52 of 268 files), records 177 (177, in 21 of 156 files; 112 are TS2722).
   4. packages/server 1,060 (954, in 370 of 1,695 files; most TS2322 and TS2345), folder by folder with an `include` that grows.
   An error is repaired in the test's types, never by `any` or a comment that silences it.
+
+- 31 Dec 2026 (chain F, keeper; closes the lines of T07D close, T13F, T20C-F1, TIMPK-F1 and TS9A-F3 about it): the lock probe of `packages/server/test/connectors/call.test.ts` (40P01, 55P03) asked for whole tables of the shared test database. It is now `call-locks.test.ts`, on a database of its own. Provoked with a session that holds the shared table: the old case red (55P03), the new one green.
