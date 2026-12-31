@@ -34,6 +34,8 @@ The workspace, the hints and the client are those of TIMPCS07.
 - **`colleague back:`** a colleague rolls the version back; the maker's client learns from the view that `revert` is next and ends the same. A colleague publishes something else after the set-up: `later_version`, and the client stops and says so.
 - **`only a look:`** a round that changed nothing but name and logo is taken back, in a workspace with a theme and in one without: the look of before stands.
 - **`load stands:`** a run of kind `load` with records written, its ledger swept: the client is told `records_stand`, and types, fields and records are still there.
+  Since TIMPCS06a's review there is a third reason, `records_kept`: every load that stands was undone but its undo kept records (`counts.undo.kept` with a reason other than `gone`). The client stops and says so too; one case.
+  The run rows are written as TIMPS and TIMPS2 write them: an ended load has `counts.objects` for every table and `batch_import_id` null; `undone_by_run_id` names the undo that is `done`.
 - **`without builder:`** a person without the feature or the grants: maps some items, leaves the rest; `ops` answers `nothing`; `settle` works; `needs` counts exactly what was left; no version was published and no draft opened. The load with `leaveOut` belongs to TIMPS.
 - The file should end within about a minute.
 

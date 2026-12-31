@@ -26,6 +26,15 @@ Board order 1031 (scope all): GitHub's run, every job green on the pushed head o
 - At most one run of this track at a time, older ones and those of a push that holds only a review are cancelled. While a pull request of the lane waits for a machine ours is cancelled and started again later; after 20 minutes of waiting, or on a red that is not of the step, the whole run is made locally after the reviewer has ended (`timpc-checks.mjs whole <id>`), which the same check accepts.
 - Why now: attempt 1 of TIMPCS01 ended red after 4,395 s in 8 tests of three files of `packages/server-admin` the step does not touch (`restore/swap`, `restore/imports`, `revenue/deletion`); the three pass alone (45 of 45), and main 13d894911d is green in all shards. For the chain session: they disturb each other in one long run on one database.
 
+## Chain F takes over (31 December 2026)
+
+- The branch is `claude/final-build-timpc-f`. Main ac70546eec was merged between S06a and S07.
+- **TIMPCS07b is new**: the guard for new options whose label is only an id of the source, which stood in the notes for S08. S08 is the independent review and does not build what it reviews.
+- **TIMPCS08 runs on Fable at high**, the one required review before the merge; duty 7 above is replaced for this step only. The row in `FABLE_OWED.md` and its check `owed` fall away, since nothing is owed then.
+  When the account's Fable usage is 70 % of the week or more, the step runs on Opus at high and the row and the check come back.
+  Until S08 is next, `plan.json` names `opus` for it and `models` stays without Fable, so that no retry of a build step climbs to it. **Before S08 starts**: add `fable` to `models`, set the model of S08 to `fable`, `node autobuild/ab.mjs replan`; take `fable` out of `models` and set S08 back only after S08 is closed.
+- S08 also got the notes of the hand-over: what a profile leaves out (TIMPVW) and how a load ends (TIMPS).
+
 ## Findings
 
 | No. | Taken | What was done, or why not |

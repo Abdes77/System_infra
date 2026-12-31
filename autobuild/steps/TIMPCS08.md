@@ -18,7 +18,6 @@ repair; K1 and K2 are whole.
 
 - Every file this track made or changed, for repairs and their tests; packages/server/src/intake-setup/** for a finding on Q40.513 only
 - packages/server/test/isolation/intake-setup-cases/: only **more** or **stricter** cases; the report lists each change
-- **autobuild/FABLE_OWED.md** (added lines only). This brief is your leave to write that file, against builder rule 11
 
 ## Do not change
 
@@ -45,9 +44,13 @@ repair; K1 and K2 are whole.
 9. **Trials**: take out, one at a time, and see a test fail each time, then put back: the owner condition, the revision, the plan version, the order "rights before draft", the check of kind and type at settling, the visibility filter, the `logo` kind. A condition nothing holds gets a test.
 10. No frozen clause changed, no line of `builder.ts` or `publishing.ts`, only single lines in the shared files.
 
-**The other tracks.** Fetch `origin/claude/final-build-timps` and `origin/claude/final-build-timps2` if they exist and read how they use `savePlan`, `IntakeConflictError` and the kinds of runs; a clash goes under `For the chain session:`.
+11. **The guard for names that are only ids** (TIMPCS07b): can it be passed, or does it hold back a real name?
+12. **What a profile leaves out** (TIMPVW, its S05): a plan by a profile comes from the same `startPropose` and job `intake.propose`; its `open` then names tables (`type_unknown`) and columns (`column_unmatched`) left out on purpose. `wishesOf` must make no wish of them, and `open` must not be read as "not understood" anywhere in `intake.setup`.
+    TIMPVW writes double names as options `<stage> (<pipeline>)`.
+13. **How a load ends** (TIMPS, its S10b, `closeLoad` in packages/server/src/intake/report.ts, commit 003d051cbb): it writes `counts.objects` for every table and `batch_import_id` null once the rows of an ended load are settled. Compare it with `isStanding` in `setup-settle.ts`, for a load after a real restore too.
 
-**autobuild/FABLE_OWED.md**: one row at the end of the table: `| TIMPC | TIMPCS08 | independent review of the set-up's role updates and settings (cases 53 to 58, and Q40.513 of TIMPCB), done on Opus at high | \`git log --oneline --grep '^TIMPCS'\`: <hashes> |`.
+**The other tracks.** Fetch `origin/claude/final-build-timps`, `origin/claude/final-build-timps2-f`, `origin/claude/final-build-timpsc` and `origin/claude/final-build-timpvw` and read how they use `savePlan`, `IntakeConflictError` and the kinds of runs; a clash goes under `For the chain session:`.
+
 
 ## Working on this machine
 
@@ -70,11 +73,11 @@ repair; K1 and K2 are whole.
 ## Done when
 
 - Every finding is repaired with a test, or explained; a finding outside the track stands under `For the chain session:`
-- `node autobuild/steps/timpc-checks.mjs cases 53 54 55 56 57 58` and `node autobuild/steps/timpc-checks.mjs owed` exit 0
+- `node autobuild/steps/timpc-checks.mjs cases 53 54 55 56 57 58` exits 0
 - `pnpm test packages/server/test/intake packages/server/test/intake-setup packages/server/test/isolation/intake.test.ts` passes
 - `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` exit 0, one after the other, run to their end, tenants pruned before each
 - `node autobuild/steps/timpc-checks.mjs static` exits 0, run once, last; the report says `Verify: github`
-- The report has `Examined:` (the ten points), `Trials:`, `Findings:`, `For the chain session:`
+- The report has `Examined:` (the thirteen points), `Trials:`, `Findings:`, `For the chain session:`
 
 ## Out of scope
 
@@ -82,5 +85,5 @@ repair; K1 and K2 are whole.
 
 ## Note for the reviewer
 
-This step is itself the independent review: do not go through the ten points again. Read only the diff of its repairs, the cases it added and the row in `autobuild/FABLE_OWED.md`; for each finding, its test fails
-without the repair. When the step changed no code, read only the report against the ten points.
+This step is itself the independent review: do not go through the points again. Read only the diff of its repairs and the cases it added; for each finding, its test fails
+without the repair. When the step changed no code, read only the report against the points.

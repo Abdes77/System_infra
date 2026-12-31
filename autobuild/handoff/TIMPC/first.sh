@@ -1,6 +1,6 @@
 #!/bin/bash
 # first.sh <id> <sha>: starts the local whole run beside GitHub's run on the commit; ends at the first green, or when both are red or gone.
-cd /home/user/System_infra; S=/tmp/claude-0/s/560910482233/scratchpad; ID=$1; SHA=$2; R=repos/Abdes77/System_infra; LOG=/tmp/$ID-verify.log
+cd /home/user/System_infra; S=/tmp/claude-0/s/549226444009/scratchpad; ID=$1; SHA=$2; R=repos/Abdes77/System_infra; LOG=/tmp/$ID-verify.log
 pnpm exec tsx tools/db/prune-test-tenants.mjs --all 2>&1 | tail -1
 [ "$3" = resume ] || rm -f $LOG; setsid node autobuild/steps/timpc-checks.mjs whole $ID $3 $4 > /dev/null 2>&1 & sleep 5
 P=$(pgrep -f "[t]impc-checks.mjs whole $ID"); gh=open; queued=0
