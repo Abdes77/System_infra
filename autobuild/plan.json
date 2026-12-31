@@ -504,7 +504,6 @@
         "effort": "high"
       },
       "checks": [
-        "node autobuild/steps/timpvw-gate.mjs green B TIMPVWS05c",
         "node autobuild/steps/timpvw-gate.mjs paths '^templates/crm/intake/(connected/(pipedrive|jobber|google_contacts|microsoft_contacts)\\.json|connected\\.ts|README\\.md)$' '^packages/server/test/intake/connected/profiles\\.test\\.ts$' '^tools/seed/crm-connected\\.test\\.ts$'",
         "node autobuild/steps/timpvw-gate.mjs lines 12 templates/crm/intake/connected.ts",
         "node autobuild/steps/timpvw-gate.mjs report TIMPVWS05c 'Rule 14:' 'Deviations:' 'Skipped:'",

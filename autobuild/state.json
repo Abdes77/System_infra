@@ -110,7 +110,7 @@
     "TIMPVWS06c",
     "TIMPVWS08"
   ],
-  "watchdog": null,
+  "watchdog": "trig_016wNaT1HEgcHukLsf8V2BE3",
   "runner_started_at": "2026-12-30T11:06:13Z",
   "last_failure": {
     "id": "TIMPVWS05c",

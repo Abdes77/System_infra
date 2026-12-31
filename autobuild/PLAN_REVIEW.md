@@ -48,3 +48,9 @@ Round 2, the last, brought ten more: the rows counted before a page is written, 
 ## Answers to the warnings of `ab.mjs validate`
 
 - Ten steps protect files that do not exist now (`connected/*.ts`, `test/intake/connected/{expected,expected.ts,expected.test.ts,wired.test.ts,kit.ts}`, `template-profiles.ts`): steps before them make them, and they are right there.
+
+## Taken over by chain E (31 December 2026)
+
+- **`green B` is no longer a check of S05c.** Group B's log lay in `/tmp` of chain D's container and is gone with it. The check did its work there: S05c's build gate ran it first and passed it
+  (its first attempt failed on a later check, the report), and the hand-over names the run: 787bf7dead, exit 0, 172,488 passed. Only the review gate would have asked for the file again. Nothing was
+  written in its place; S05c itself is in group C's whole run, which stays the start condition of S04a.
