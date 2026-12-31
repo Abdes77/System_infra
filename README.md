@@ -1335,6 +1335,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - T18L: chain c, since 2026-12-23T02:14Z
 - T18R: chain c, since 2026-12-23T02:19Z
 - TAB3: chain f, since 2026-12-31T13:12Z
+- TAB4: chain f, since 2026-12-31T22:23Z
 - TAB6: chain f, since 2026-12-24T23:12Z
 - TADA: chain e, since 2026-12-31T21:35Z
 - TADC: chain c, since 2026-12-23T15:51Z
@@ -1393,7 +1394,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1297; 12 places
 - d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1297; 14 places
 - e: last heard from 2026-12-31T22:08Z, orders read 1294 of 1297; 26 places
-- f: last heard from 2026-12-31T22:22Z, orders read 1297 of 1297; 27 places
+- f: last heard from 2026-12-31T22:23Z, orders read 1297 of 1297; 27 places
 
 ## Held by the owner
 
