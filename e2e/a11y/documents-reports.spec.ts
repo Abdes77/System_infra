@@ -252,7 +252,10 @@ test('documents: a PDF by the print button, the document, the e-mail and my file
     await scanState(page, 'my files, 390 px (en)');
     // On its record.
     await goTo(page, `${path('x_print')}?item=${made.id}`);
-    await expect(page.locator('[data-slot="detail-block"]')).toContainText('1 file');
+    const onRecord = page.locator('[data-slot="detail-block"] [data-slot="record-file"]');
+    await expect(onRecord).toHaveCount(1);
+    await expect(onRecord).toContainText('.pdf');
+    await expect(onRecord.getByRole('button', { name: 'Download' })).toBeVisible();
   } finally {
     const { version } = await ok(page, 'records.get', { typeId, id: made.id });
     await ok(page, 'records.remove', { typeId, id: made.id, expectedVersion: version });
