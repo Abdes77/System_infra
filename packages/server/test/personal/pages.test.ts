@@ -648,6 +648,11 @@ describe('personal.pages.update', () => {
     await moveWhile(0, 'select 1 from tenant.personal_users where user_id', sales.userId, byId);
     // Somebody holds the first of them, as a batch of forgetting does: the others are still free.
     await moveWhile(3, 'select 1 from tenant.personal_pages where id', lowest, others);
+    // It waits for that one too when it keeps its place and gets no new number: what locks the pages
+    // is their reading, before any of them is written.
+    const first = (await listed(sales)).find(({ id }) => id === lowest);
+    ok(await update(sales, { id: lowest, position: 0, expectedVersion: first?.version }));
+    await moveWhile(2, 'select 1 from tenant.personal_pages where id', lowest, others);
   });
 
   it(
