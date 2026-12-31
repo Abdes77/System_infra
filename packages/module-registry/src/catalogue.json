@@ -1,1 +1,64 @@
-[]
+[
+  {
+    "name": "audit.entries",
+    "kind": "rows",
+    "procedure": "views.audit.entries",
+    "labelKey": "audit:entries.label",
+    "feature": "audit.log",
+    "effect": "read",
+    "scope": "tenant",
+    "grant": "manageMembers",
+    "columns": {
+      "at": {
+        "type": "dateTime",
+        "labelKey": "audit:entries.columns.at",
+        "sort": true,
+        "filter": true
+      },
+      "actorUserId": {
+        "type": "user",
+        "labelKey": "audit:entries.columns.actorUserId",
+        "filter": true
+      },
+      "staffName": {
+        "type": "text",
+        "labelKey": "audit:entries.columns.staffName"
+      },
+      "action": {
+        "type": "text",
+        "labelKey": "audit:entries.columns.action",
+        "filter": true
+      },
+      "objectKind": {
+        "type": "text",
+        "labelKey": "audit:entries.columns.objectKind",
+        "filter": true
+      },
+      "objectId": {
+        "type": "text",
+        "labelKey": "audit:entries.columns.objectId"
+      },
+      "requestId": {
+        "type": "text",
+        "labelKey": "audit:entries.columns.requestId"
+      }
+    },
+    "title": "action",
+    "params": {
+      "staffOnly": {
+        "field": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "boolean"
+          },
+          "nullLabelKey": "audit:entries.params.everyone"
+        },
+        "labelKey": "audit:entries.params.staffOnly"
+      }
+    },
+    "defaultSort": {
+      "column": "at",
+      "dir": "desc"
+    }
+  }
+]

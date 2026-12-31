@@ -60,6 +60,9 @@ const ENTRY_FUNCTIONS = [
   // T11FS02 (part 11, 2.16): one fixed select of the given transaction's tenant on audit_log_v2;
   // opens nothing.
   'auditPartRows',
+  // TBLK2S03 (part 60, 4.2): the same names by the rows of a page: one fixed read more of the given
+  // transaction's tenant (audit log); opens nothing.
+  'auditRowStaffNames',
   // T12GS03b: one fixed read of the given transaction's tenant (audit log and staff access);
   // opens nothing.
   'auditStaffNames',

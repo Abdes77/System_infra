@@ -1,5 +1,10 @@
 // Isolation inputs of `views.*`, each made from the view's spec: `[spec.procedure]: viewInput(spec,
 // { params, swap })` (../module-views/inputs.ts).
+import { auditEntries } from '@erp/module-registry';
+import { viewInput } from '../module-views/inputs.ts';
 import type { ProcedureInputs } from './types.ts';
 
-export const procedures: ProcedureInputs = {};
+export const procedures: ProcedureInputs = {
+  // It takes no id: the filter by a member is a column's, and names what a row holds.
+  [auditEntries.procedure]: viewInput(auditEntries, { params: () => ({ staffOnly: null }) }),
+};

@@ -11521,5 +11521,23 @@
       "factsTitle": "Facts found for this question",
       "always": "With AI replies on, pinned and basic facts are always given to the AI as well, at most {{max}} of them. Everything else the AI looks up in the same way this field does, except that this field also finds the facts marked “Only for your team”, which the AI that answers customers never gets."
     }
+  },
+  "audit": {
+    "entries": {
+      "label": "Audit log",
+      "columns": {
+        "at": "Time",
+        "actorUserId": "Person",
+        "staffName": "Support staff member",
+        "action": "Action",
+        "objectKind": "Kind of object",
+        "objectId": "Object",
+        "requestId": "Request"
+      },
+      "params": {
+        "staffOnly": "Only what support staff did",
+        "everyone": "Everybody"
+      }
+    }
   }
 }
