@@ -4,17 +4,7 @@
   "started_at": "2026-12-29T13:22:19Z",
   "runner": "016RdqYh7vVst7u6u9GAHTij",
   "lean": true,
-  "current": {
-    "id": "TBLK1S08b",
-    "phase": "review",
-    "attempt": 2,
-    "base": "2db05bf9e4de8b3e9d39a788a6fa9bebdb381520",
-    "issued": true,
-    "issued_at": "2026-12-31T15:47:11Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "ab910b757ff21d7facc853cf60b41ed281d26ed1"
-  },
+  "current": null,
   "steps": {
     "TBLK1S01": {
       "status": "done",
@@ -96,9 +86,13 @@
       "attempts": 0
     },
     "TBLK1S08b": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-31T16:39:45Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -116,13 +110,5 @@
   ],
   "watchdog": "trig_01AypvBJbXFtuDjw4ZeeW7Rh",
   "runner_started_at": "2026-12-29T13:22:22Z",
-  "taken_over_at": "2026-12-31T15:39:18Z",
-  "last_failure": {
-    "id": "TBLK1S08b",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"bash autobuild/steps/tblk1.sh verified TBLK1S08b\" exited with code 1 (twice in a row). Last output:\nno run of GitHub on this code (docs/ included) that was not cancelled\npull request 336: clean (dirty: a conflict with main, and GitHub starts no run)\nTBLK1S07 was kept without a passed review and has no green full verify: nothing is built on it",
-    "log": "autobuild/logs/TBLK1S08b.build.1.log",
-    "at": "2026-12-31T15:38:50Z"
-  }
+  "taken_over_at": "2026-12-31T15:39:18Z"
 }
