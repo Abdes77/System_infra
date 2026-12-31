@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-30T17:05:40Z",
-  "runner": "01Mqro95qnMcr5mbrPkFTDby",
-  "lean": true,
+  "runner": "016RdqYj1sBPFMPbjPQ5rKXP",
+  "lean": false,
   "current": {
     "id": "TUP1S04",
     "phase": "build",
     "attempt": 1,
     "base": "0a6100deec5601c1059b384697150d8e1acf4816",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-30T19:25:18Z"
   },
   "steps": {
@@ -83,7 +83,8 @@
     "TUP1S09",
     "TUP1S10"
   ],
-  "watchdog": "trig_01Ut5rAgphSKrFE4z1NvSGN4",
+  "watchdog": null,
   "runner_started_at": "2026-12-30T17:05:43Z",
-  "reason": "the account's weekly limit; the track is released for another chain (board order 1206)"
+  "reason": "the account's weekly limit; the track is released for another chain (board order 1206)",
+  "taken_over_at": "2026-12-31T13:20:22Z"
 }
