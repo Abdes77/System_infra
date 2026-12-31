@@ -84,8 +84,8 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
-| test:portal | `pnpm test:portal` | pass | 247.4 | track TUI23: the portal in the browser, 61 passed, 0 failed, 0 flaky, 0 skipped, its database made included; reading of `docs/acceptance/suites.json` of 2026-12-31T19:41:54Z (TUI23S21; the gate of that step takes it once more) |
-| test:e2e | `pnpm test:e2e` | pass | 2331 | quoted from `docs/acceptance/suites.json` (2026-12-30T11:29:09Z, main's entry, not run by track TUI23; added by TUI23S21 so that the first row of this id says what the file says): 266 passed; the older rows of this id below stay |
+| test:portal | `pnpm test:portal` | pass | 267.9 | track TUI23: the portal in the browser, 61 passed, 0 failed, 0 flaky, 0 skipped, its database made included; the gate's reading of 2026-12-31T20:02:10Z (TUI23S21); the builder's, 2026-12-31T19:41:54Z, was 247.4 s. `docs/acceptance/suites.json` holds the last reading: a later run of the gate replaces it |
+| test:e2e | `pnpm test:e2e` | pass | 2331 | quoted from `docs/acceptance/suites.json` (2026-12-30T11:29:09Z, main's entry, not run by track TUI23; added by TUI23S21 so that the first row of this id says what the file says): 266 passed, fewer than the 269 that `tools/accept/suites.json` asks for on main today; the older rows of this id below stay |
 | test:pwa | `pnpm test:pwa` | fail | 60 | quoted from `docs/acceptance/suites.json` (2026-12-30T12:38:38Z, main's entry, not run by track TUI23; added by TUI23S21 so that the first row of this id says what the file says): stopped at its limit of 60 s; the older rows of this id below stay |
 | kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | quoted from `docs/acceptance/suites.json` (2026-12-29T16:30:15Z, main's entry, not run by track TUI23; added by TUI23S21 so that the first row of this id says what the file says): stopped at its limit of 240 s; this track's own K1 reading is the row TUI23S21 of `docs/KPI_LOG.md`; the older rows of this id below stay |
 | kpi:k2 | `pnpm kpi:k2` | fail | 100.1 | quoted from `docs/acceptance/suites.json` (2026-12-29T16:31:55Z, main's entry, not run by track TUI23; added by TUI23S21 so that the first row of this id says what the file says): stopped at its limit of 100 s; this track's own K2 reading is the row TUI23S21 of `docs/KPI_LOG.md`; the older rows of this id below stay |
@@ -10058,13 +10058,13 @@ project"; a new screen: `docs/HOWTO.md`, "Add a screen to the portal". No migrat
 | KU23.1 portal's first load | at most 250 kB gzip | 194.9 kB | met |
 | KU23.2 with the page runtime | at most 330 kB | 320.59 kB | met |
 | KU23.3 client's first load | at most main + 0.2 kB, at most 350 kB | 341.66 kB, main 341.94 kB | met |
-| KU23.4 `test:portal` | all passed, at most 300 s | 61 of 61, 247.4 s | met; the aim of 230 s was not reached |
+| KU23.4 `test:portal` | all passed, at most 300 s | 61 of 61 twice, 247.4 s (builder) and 267.9 s (gate) | met; the aim of 230 s was not reached |
 | KU23.5 added to `test:e2e`, `test:a11y` | 0 tests, stack start within 2 s | 0; 10.3 s before, 9.7 s after (S03) | met |
 | KU23.6 accessibility | 0 serious or critical on at least 28 states | 0 on 44 states, en and ar-XB | met |
 | KU23.7 a link's token elsewhere | 0 | 0 where the link tests search | met |
 | KU23.8 requests of a quiet link page, 5 minutes | 0 | 0 (fake clock) | met |
 | KU23.9 blank frames in 20 changes of page | 0 | 0 | met |
-| K1, K2, K6 | 0 leaks; 100 %; p95 at most 150 ms, at most 350 kB | the rows `TUI23S21` of `docs/KPI_LOG.md` and `autobuild/kpi.json`, written by the step's gate | see those rows |
+| K1, K2, K6 | 0 leaks; 100 %; p95 at most 150 ms, at most 350 kB | the rows `TUI23S21` of `docs/KPI_LOG.md` and `autobuild/kpi.json`, written by the step's gate | see those rows; K1 is met by content, its 310 s are over the 240 s of its acceptance entry (`kpi:k1`), and no limit was raised |
 
 **Not in it** (`autobuild/SPEC.md` section 7): "Pay" on an invoice (needs a portal procedure, track TFIN10);
 *Offers* and *Requests*, uploads and public forms, a record's PDF through a link, passkeys, a portal user's own
@@ -10072,7 +10072,11 @@ language, portal content in the CRM template; values calculated while a customer
 formula; other pages of the role editor (TUI02); a link made from a record's own page; the hosting project.
 
 **Not verified:** no real mail was sent (the code and the link were read from the local test setup); no real DNS
-name was checked; nothing was deployed; browsers other than Chromium were not tried. `pnpm verify` has no whole
-green run on the final content (`autobuild/reports/TUI23-verify.md`): the last whole local one was red by six tests
-of `packages/server/test/advertising/funds/dodges.test.ts`, a file of main this track does not touch. The track
-session starts the last run on GitHub after this step.
+name was checked; nothing was deployed; browsers other than Chromium were not tried. A link's token (KU23.7) is
+searched for by the link tests, not over the traffic of the whole suite. `pnpm verify` has no whole green run on the
+final content (`autobuild/reports/TUI23-verify.md`): the last whole local one, on 080a5d3677 (before the repairs of
+the independent review and the last merge of main), was red by six tests of
+`packages/server/test/advertising/funds/dodges.test.ts`, a file of main this track does not touch. `pnpm test:e2e`
+and `pnpm test:a11y` were not run on the final content either; main's last readings of them, 266 and 64 passed, are
+below the 269 and 67 that `tools/accept/suites.json` asks for, so `node tools/accept/run.mjs --floor` is red, as on
+main. The track session starts the last run on GitHub after this step.
