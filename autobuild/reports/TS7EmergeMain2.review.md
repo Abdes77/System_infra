@@ -1,3 +1,5 @@
+> Note of the third merge of main (31 December 2026), not the reviewer's words: this is a copy of `TS7E-merge-main-2.review.md`, unchanged below this note. The `tenancy.md` it compared (finding 2; questions 3 and 7: "`tenancy.md` is the union", hash 06820b61…81db) is `docs/contracts/tenancy.md`; the check `frozen --reviewed` asks for the full path, which the review does not spell out.
+
 REVIEW: CHANGES
 
 Independent review (docs/REQUIREMENTS.md section 12, tenant and region isolation) of the merge of main f91b68c12 into track TS7E: merge commit 7ff1a1ae6 (parents 1e8676ba1 and f91b68c12) and its repairs 13ec69582, b7086bc75, ee0c79ada, 1f1c6251c, 75bd0d34d. Read on branch `ts7e-merge-main-2`, head 75bd0d34d. The reviewer did not see the work; the code and both parents were read before the author's report `autobuild/reports/TS7E-merge-main-2.md`.

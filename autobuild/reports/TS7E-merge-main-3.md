@@ -83,13 +83,13 @@ Joined without a conflict and set back to main's: `accept.test.ts`, `line.test.t
 | `pnpm test:contract` regions of db and server, jobs region tests, other-region, line, tools/regions | 1, then 0 | 1 red of 544: `queue-databases.test.ts`, by the recorder ("Found on the way"); repaired |
 | `pnpm test:contract packages/db packages/jobs packages/server-admin tools` | 0 | 777 files, 15,247 passed, 0 failed, 11 skipped; 1,015 s |
 | `pnpm test:contract` server isolation, regions, billing, billing-stage, connectors, portal, request-path, feed, health, advertising, background, permissions, signup, and every `test/contract` folder | 0 | 378 files, 16,907 passed, 0 failed; 826 s |
+| `frozen.mjs --reviewed`, `blocks-first.mjs`, after the merge commit | 1, then 0; 0 | 54 files; red on the missing path in the copied review (Deviations) |
 
 Three carried guards were taken out once and put back; each time one case went red: `wakingSchedules` (`region-loops.test.ts`), the unfit note (`region-databases.test.ts`), the archive's filter (`other-region.test.ts`). No limit, skip or exception was changed, and no test left. Two of ours say another rule now: `guard-refused-list.test.ts` (main's rule for a refused list) and `queue-databases.test.ts` (the functions that are gone).
 
 ## Not verified
 - The full `pnpm verify`, `test:e2e`, `test:a11y`, every KPI and acceptance suite.
 - Two real workers of two regions side by side.
-- `node tools/checks/frozen.mjs --reviewed` and `blocks-first` need the commit; see the table.
 
 ## For the briefs
 Named in autobuild/steps/TS7ES*.md, changed since f91b68c12:
@@ -116,4 +116,4 @@ Named in autobuild/steps/TS7ES*.md, changed since f91b68c12:
 
 Files of another track that main brought and that lie in this track's folders, left as main has them: `autobuild/steps/TUI02*` (27 files), `autobuild/steps/TUI09*` (21), `tui02-checks.mjs`, `tui09-checks.mjs`, and their reports.
 
-Deviations: a copy of TS7E-merge-main-2.review.md as `TS7EmergeMain2.review.md`, because the record line of a contract takes no hyphen (as after merge 2). Skipped: none.
+Deviations: a copy of TS7E-merge-main-2.review.md as `TS7EmergeMain2.review.md`, because the record line of a contract takes no hyphen (as after merge 2), with a marked note above it that gives the full path of `docs/contracts/tenancy.md`: `frozen.mjs --reviewed` looks for it and the review says `tenancy.md` only. Skipped: none.
