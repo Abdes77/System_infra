@@ -2,7 +2,7 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T21:42:10Z",
-  "runner": "016VpDmn2FvkGBbGRfhoNY2v",
+  "runner": "016RdqYhcHZb3XqpiG2x6t3e",
   "lean": true,
   "current": null,
   "steps": {
@@ -248,8 +248,8 @@
     "TUI04S18",
     "TUI04S19"
   ],
-  "watchdog": "trig_01HG4jWWwPiMqYxxPVew4LHx",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T21:42:22Z",
-  "taken_over_at": "2026-12-30T14:25:14Z",
+  "taken_over_at": "2026-12-31T13:19:56Z",
   "reason": "order 1206: chain A stops until 5 January; the track is released"
 }
