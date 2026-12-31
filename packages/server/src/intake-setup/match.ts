@@ -1053,8 +1053,8 @@ export function reviseSetup(
     // What is published already has its name.
     const isOpen = (o: WantedOption) => o.open && !known.optionIds.has(ids.get(o.key) ?? '');
     const open = new Set(wanted.filter(isOpen).flatMap(({ keys: all }) => all));
-    const names = wished.flatMap(({ key, label, given }): [string, string | null][] =>
-      open.has(key) ? [[key, null]] : given ? [[key, label]] : [],
+    const names = wished.flatMap(({ key, label, given, open: isId }): [string, string | null][] =>
+      isId && open.has(key) ? [[key, null]] : given ? [[key, label]] : [],
     );
     return names.length > 0 ? Object.fromEntries(names) : undefined;
   };

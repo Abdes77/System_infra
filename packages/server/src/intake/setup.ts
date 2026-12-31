@@ -421,6 +421,9 @@ type Matching = Matched & {
   hints: TemplateHints;
 };
 
+/** What an item uses of what is published, and where the options stand that it has to add there. */
+type Found = Pick<SetupItem, 'mapTo' | 'order'>;
+
 /** The items that are to make a record type or field and have not yet, by their keys. */
 function makersIn(items: readonly SetupItem[], whole: readonly LiveObject[]) {
   const live = new Set(whole.map(({ id }) => id));
@@ -442,12 +445,14 @@ function foundFor(
   t: TenantContext,
   input: Matching,
   makers: ReadonlyMap<string, SetupItem>,
-): Map<string, string> {
+): Map<string, Found> {
   const live = new Set(input.seen.map(({ id }) => id));
   for (const { kind, objectId } of input.items) if (kind !== 'options') live.delete(objectId);
   return new Map(
-    matchedFor(t, input).flatMap(({ key, choice, mapTo = '' }) =>
-      makers.has(key) && choice === 'map' && live.has(mapTo) ? [[key, mapTo]] : [],
+    matchedFor(t, input).flatMap(({ key, choice, mapTo = '', order }): [string, Found][] =>
+      makers.has(key) && choice === 'map' && live.has(mapTo)
+        ? [[key, { mapTo, ...(order && { order }) }]]
+        : [],
     ),
   );
 }
@@ -462,14 +467,15 @@ async function publishedAt(db: TenantDb, moment: Date): Promise<LiveObject[]> {
 
 /**
  * The same for the items the person chose to have made, by the names they gave these: only what was
- * published after the set-up was last written (`updatedAt`). What stood there before, they knew of.
+ * published after the set-up was last written (`updatedAt`). What stood there before, they knew of. A field
+ * of a record type that they still have made is one of no other type, whatever that one has by now.
  */
 async function takenSince(
   t: TenantContext,
   input: Matching,
   whole: readonly LiveObject[],
   { updatedAt }: Pick<StoredSetup, 'updatedAt'>,
-): Promise<Map<string, string>> {
+): Promise<Map<string, Found>> {
   const { wishes, items, chosen } = input;
   const makers = makersIn(
     items.filter(({ key }) => chosen.has(key)),
@@ -490,17 +496,26 @@ async function takenSince(
   const found = foundFor(t, named, makers);
   if (found.size === 0) return found;
   const before = idsOf(await publishedAt(t.db, updatedAt));
-  return new Map([...found].filter(([, id]) => !before.has(id)));
+  const isNew = (key: string): boolean => {
+    const mapTo = found.get(key)?.mapTo;
+    return mapTo !== undefined && !before.has(mapTo);
+  };
+  return new Map(
+    [...found].filter(([key]) => {
+      const { parent } = makers.get(key) as SetupItem;
+      return isNew(key) && (parent === undefined || !makers.has(parent) || isNew(parent));
+    }),
+  );
 }
 
 /** The items, those of `theirs` using what was published instead of making their own. */
 const usingTheirs = (
   items: readonly SetupItem[],
-  theirs: ReadonlyMap<string, string>,
+  theirs: ReadonlyMap<string, Found>,
 ): SetupItem[] =>
   items.map((item) => {
-    const mapTo = theirs.get(item.key);
-    return mapTo === undefined ? item : { ...item, choice: 'map', mapTo };
+    const found = theirs.get(item.key);
+    return found === undefined ? item : { ...item, choice: 'map', ...found };
   });
 
 /** Another proposal, or a save, came between the reading and the writing of this one. */

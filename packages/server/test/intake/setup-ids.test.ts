@@ -224,6 +224,34 @@ describe('an id is no name', () => {
   );
 
   it(
+    'ids: an id that is also what another option is called stays open',
+    async () => {
+      const place = await crmPlace();
+      // The person calls one pipeline by the id of the other.
+      const first = await deals(place, UNLISTED);
+      const { key } = pipelineOf(first);
+      const named = await save(first, made(key, { optionNames: { 1: '2' } }));
+      expect(pipelineOf(named).optionNames).toEqual({ 1: '2', 2: null });
+      expect((await ops(named)).problems).toContainEqual({ key, code: 'names_open' });
+      const both = await save(named, made(key, { optionNames: { 2: 'Service' } }));
+      expect(pipelineOf(both).optionNames).toEqual({ 1: '2', 2: 'Service' });
+      expect(new Set(Object.values(pipelineOf(both).optionIds ?? {})).size).toBe(2);
+
+      // The platform calls a stage by the id of one deleted since.
+      const names = Object.entries({ 1: 'S1', 2: 'S2', 3: 'S3', 4: '9' });
+      const words = {
+        fields: FIELDS,
+        pipelines: [{ object: 'deals', items: [pipeline('1', 'Sales', ...names)] }],
+      };
+      const stages = fills('Stage', { fieldKey: 'stage' }, each('1', '2', '3', '4', '9'));
+      const listed = await deals(place, words, planOf(table('deals', { typeKey: 'deal' }, stages)));
+      expect(stageOf(listed).optionNames).toEqual({ 9: null });
+      expect((await ops(listed)).state).toBe('not_ready');
+    },
+    TEST_MS,
+  );
+
+  it(
     'ids: once the person names them, uses an option there is or leaves the item out, the operations are there',
     async () => {
       const place = await crmPlace();
@@ -439,14 +467,25 @@ const COLOUR = {
   ) as IntakePlan,
 };
 /** A colleague has the builder make a record type or a field, with the rules it gives these. */
-async function theirs(place: Here, what: { type: string } | { field: string }): Promise<string> {
+async function theirs(
+  place: Here,
+  what: { type: string } | { field: string; on?: string; options?: string[] },
+): Promise<string> {
   const wishes = {
     language: 'en',
     types:
       'type' in what ? [{ key: 'theirs', label: what.type, pluralLabel: `${what.type}s` }] : [],
     fields:
       'field' in what
-        ? [{ key: 'theirs', owner: { typeId: DEAL }, label: what.field, type: 'text' as const }]
+        ? [
+            {
+              key: 'theirs',
+              owner: { typeId: what.on ?? DEAL },
+              label: what.field,
+              type: what.options ? ('choice' as const) : ('text' as const),
+              options: what.options?.map((label, order) => ({ key: label, label, order })),
+            },
+          ]
         : [],
     options: [],
   };
@@ -528,6 +567,50 @@ describe('what somebody published meanwhile', () => {
       const still: Walk = { ...own, view: await propose(own) };
       expect(typeIn(still)).toMatchObject({ choice: 'create' });
       expect((await ops(still)).state).toBe('ready');
+    },
+    TEST_MS,
+  );
+
+  it(
+    'same name: a field the person chose to have made leaves none of its options out when theirs is used',
+    async () => {
+      const place = await crmPlace();
+      const colour = newField('x_colour', 'Colour', 'choice');
+      const plan = planOf(
+        table('deals', { typeKey: 'deal' }, fills('Colour', colour, each('Red', 'Blue'))),
+      );
+      const tables = { deals: { Colour: ['Red', 'Blue'] } };
+      const first = await begin(place, { ...COLOUR, tables, plan });
+      const { key } = pipelineOf(first);
+      const mine = await save(first, made(key));
+      const id = await theirs(place, { field: 'Colour', options: ['Red'] });
+      expect(await ops(mine)).toEqual({ state: 'not_ready', problems: [{ key, code: 'stale' }] });
+
+      const again: Walk = { ...mine, view: await propose(mine) };
+      expect(pipelineOf(again)).toMatchObject({ choice: 'map', mapTo: id, detail: 'Blue' });
+      const end = await setUp(wireOf(place, first.owner).send, first.projectId, {
+        plan: () => plan,
+      });
+      expect(end).toMatchObject({ state: 'settled', plan: { needs: { fields: 0, options: 0 } } });
+      expect(labelsIn(await liveOf(place), id)).toEqual(['Red', 'Blue']);
+    },
+    TEST_MS,
+  );
+
+  it(
+    'same name: a field of a record type of their own is not compared with those of another one of that name',
+    async () => {
+      const place = await crmPlace();
+      const on = await theirs(place, { type: 'Product' });
+      const first = await begin(place, PRODUCTS);
+      expect(typeIn(first)).toMatchObject({ choice: 'map', mapTo: on });
+      // Shown theirs, the person has a second one made, with this field.
+      const own = await save(first, made(typeIn(first).key), made(pipelineOf(first).key));
+      expect((await ops(own)).state).toBe('ready');
+      await theirs(place, { field: 'Name', on });
+      expect((await ops(own)).state).toBe('ready');
+      const again: Walk = { ...own, view: await propose(own) };
+      expect(again.view.items).toEqual(own.view.items);
     },
     TEST_MS,
   );

@@ -17228,6 +17228,8 @@ The corrections of the payment events after their required review (R14c), decide
 - TIMPCS07b: that a name is open, and a name the person gave, stand in the stored wishes (`open`, `given`), so both outlive the source info, which is swept after 30 days. A project whose first proposal is made after that cannot be told from one of files.
 - TIMPCS07b: only an option that would be made is held back. An id that equals the label of an option the field has already uses that option, as before.
 - TIMPCS07b: whether a record type or field of a name was published since is asked of the matching itself, so `ops` says `stale` exactly where the next proposal would use what is there. For an item the person chose to have made, the name they gave counts, and only what was published after the last write of the set-up: what they were shown, they may still have a second of. `propose` and `save` use the newer one in the place of such a `create`, also when it is chosen in that very save, for nobody had been shown it. `get` alone does not tell; `ops` does.
+- TIMPCS07b (review): an id that is also what another option of the item is called stays open: merged with that one by its text, the rows of a deleted stage "9" went without a word to the stage called "9".
+- TIMPCS07b (review): a field the person chose to have made, whose place somebody's new field takes, adds the options that one lacks (`order: 'last'`), as an item nobody chose does; without it they were left out unsaid. A field of a record type the person has made although one of that name was there is not compared with the fields of that other one.
 
 ## Final build, track T15D
 
