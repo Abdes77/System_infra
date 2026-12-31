@@ -35,6 +35,7 @@ A person who brings pipelines or stages from a connected platform is never offer
 - `ids:` tests, each through the procedures: the list is there, the name is suggested; the list is missing, the option is open and `ops` refuses; the person names it, `ops` goes; an uploaded file with digits is as before; the list comes later, the name is there at the next `propose` and a name the person gave stays.
 - **Two of one name** (found by TIMPCS07's review). When a colleague publishes a record type "Product" between the proposal and `draftApply`, the set-up still makes its own, and there are two of that name; an option in the same case is `stale`. See it fail in a test first, then make a new record type behave as an option does
   (and a new field, which nobody tried), in `ops`, with the person proposing again. A name is compared as the proposal compares it. Of a type the person cannot see nothing is told: what `propose` does for a hidden one of the same name holds here too. Tests: `same name: a record type`, `same name: a field`.
+- **The client** lets a person name an open item: `Choice` in `setup-client.ts` has no `label` yet, and `asks.choices` is asked only when `may` forbids something; both are widened here (said by TIMPCS07a's builder).
 - What the note tells follows the visibility rules of the item: nothing hidden is named by it.
 
 ## Working on this machine
