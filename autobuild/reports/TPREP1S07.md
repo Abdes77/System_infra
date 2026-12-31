@@ -2,11 +2,17 @@ STATUS: DONE
 
 TPREP1S07 "Files a module holds". The draft `autobuild/failed/TPREP1S07-ahead.patch` was applied as the brief says, read against the brief and run for the first time. Its code needed no repair. I added the rule `last_look` (the point left open), its test, the documents and the contract hash. The merge conflict in `docs/DECISIONS.md` was solved by keeping both sides.
 
-Verify: exit 0 in 5584 s
+Verify: exit 0 in 5425 s
 
-Test tenants: before 472, after 472
+Test tenants: before 2, after 2
 
-No part of the full verify was red. Typecheck took 1 s in it (cache of turbo). Before it, a first `both` was cut off by my own time limit of 595 s and gave no result; the same command, less `packages/server/test/jobs`, then ran to its end in the background.
+Red run: prune, run 1, exit 1, tree af820eee6ba8a0f1: .tmp/TPREP1S07-verify/prune.1.log
+
+Red run: test-7, run 2, exit 1, tree af820eee6ba8a0f1: packages/server/test/scim/harden.test.ts > the token > T12E harden 10: bad tokens on one workspace's host do not delay another's deactivations
+
+The readings above are of 31 December 2026, in the container of chain F: the logs of the builder's own full verify were lost with the old container, and the gate reads them, so all eleven parts ran again on the same code (tree af820eee6ba8a0f1). The red prune: the test database was new and had no tables yet; one test file was run to set it up. The red test of part 7 is main's, not of this step (nothing of `scim/` differs from main): alone it passed once (16 tests), then part 7 passed. Its cause is not found; it goes to the keeper.
+
+The builder's own full verify (30 December, exit 0 in 5584 s, tenants 472 before and after): no part was red. Typecheck took 1 s in it (cache of turbo). Before it, a first `both` was cut off by my own time limit of 595 s and gave no result; the same command, less `packages/server/test/jobs`, then ran to its end in the background.
 
 ## The upload link that still works: what is guaranteed
 
