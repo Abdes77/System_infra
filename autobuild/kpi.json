@@ -796,13 +796,13 @@
     },
     "target": "0 differing rows, 0 lost or wrong writes; other tenants unchanged but for their own writes",
     "pass": true,
-    "detail": "20000 records, measured 2026-12-30T17:12:59.393Z; 0 differing of 181264 rows in 18 tables (4028 written since the switch left out); other tenants: 0 differing of 410 rows; 2316 stored writes: 0 lost, 0 wrong; 6 refused: 0 there; 0 without an answer"
+    "detail": "1000000 records, measured 2026-12-31T14:34:38.057Z; 0 differing of 9038322 rows in 18 tables (774 written since the switch left out); other tenants: 0 differing of 410 rows; 17609 stored writes: 0 lost, 0 wrong; 100 refused: 0 there; 0 without an answer"
   },
   "KDB6": {
-    "value": 1.9,
+    "value": 27.2,
     "target": "read-only window <= 300 s for 1,000,000 records (fewer: max(60, 300 x n / 1,000,000) s)",
     "pass": true,
-    "detail": "20000 records, measured 2026-12-30T17:12:59.393Z; read-only for 1.9 s of at most 60 s; tables copied again in the window: none"
+    "detail": "1000000 records, measured 2026-12-31T14:34:38.057Z; read-only for 27.2 s of at most 300 s; tables copied again in the window: none"
   },
   "KDB7": {
     "value": {
@@ -812,6 +812,6 @@
     },
     "target": "0 failed of >= 5000 requests of other tenants; 0 failed reads of the moving one, writes refused only in the window",
     "pass": true,
-    "detail": "20000 records, measured 2026-12-30T17:12:59.393Z; 0 failed of 5092 requests of the other tenants (at least 5000 wanted), 1063 of them while the move ran and 4029 before or after it; moving tenant: 0 failed of 1782 reads, 0 failed of 764 writes, 6 refused in the window"
+    "detail": "1000000 records, measured 2026-12-31T14:34:38.057Z; 0 failed of 39288 requests of the other tenants (at least 5000 wanted), 38888 of them while the move ran and 400 before or after it; moving tenant: 0 failed of 13751 reads, 0 failed of 5893 writes, 100 refused in the window"
   }
 }
