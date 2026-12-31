@@ -4,16 +4,7 @@
   "started_at": "2026-12-29T22:10:19Z",
   "runner": "016RdqYiXUrxwgqEVFr9tUim",
   "lean": true,
-  "current": {
-    "id": "TIMPS2S02b",
-    "phase": "review",
-    "attempt": 2,
-    "base": "0a978fbd5e9a172eec90780ad6b9bf458eaa2329",
-    "issued": false,
-    "issued_at": "2026-12-31T15:11:19Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPS2S01": {
       "status": "done",
@@ -35,8 +26,12 @@
       "review": "applied"
     },
     "TIMPS2S02b": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-31T15:27:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPS2S03": {
       "status": "todo",
@@ -76,13 +71,5 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-29T22:10:24Z",
-  "taken_over_at": "2026-12-31T13:22:12Z",
-  "last_failure": {
-    "id": "TIMPS2S02b",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/timps2-gate.mjs verify TIMPS2S02b\" exited with code 1 (twice in a row). Last output:\n…es: http (baseline 1, now 0)\ntest lost: packages/market/test/speed.test.ts > textIssues > costs at most 20 times for 8 times: other digits (baseline 1, now 0)\ntest lost: packages/market/test/speed.test.ts > textIssues > costs at most 20 times for 8 times: full width (baseline 1, now 0)\ntest lost: packages/market/test/speed.test.ts > textIssues > costs at most 20 times for 8 times: letters of many parts (baseline 1, now 0)\ntest lost: packages/market/test/speed.test.ts > textIssues > costs at most 20 times for 8 times: marks (baseline 1, now 0)\ntest lost: packages/market/test/speed.test.ts > textIssues > costs at most 20 times for 8 times: without width (baseline 1, now 0)\ntest lost: packages/market/test/speed.test.ts > textIssues > costs at most 20 times for 8 times: two units (baseline 1, now 0)\ntest lost: packages/market/test/speed.test.ts > textIssues > costs at most 20 times for 8 times: halves of pairs (baseline 1, now 0)\ntest lost: packages/market/test/speed.test.ts > textIssues > costs at most 20 times for 8 times: spaces and brackets (baseline 1, now 0)\ntest lost: packages/market/test/speed.test.ts > textIssues > costs at most 20 times for 8 times: letters that differ (baseline 1, now 0)\ntest lost: packages/server/test/ai/actions.test.ts > a stored proposal is shown as it is now > without the value of a field that is hidden, read-only or gone since (baseline 1, now 0)\ntest lost: tools/test/e2e-shards.test.ts > the command > refuses \"1/99 undefined\" (baseline 1, now 0)",
-    "log": "autobuild/logs/TIMPS2S02b.build.1.log",
-    "at": "2026-12-31T15:11:19Z"
-  }
+  "taken_over_at": "2026-12-31T13:22:12Z"
 }
