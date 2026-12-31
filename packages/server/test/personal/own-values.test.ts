@@ -510,11 +510,29 @@ describe('own values: reach lost while writing', () => {
     expect(await values.get(TYPE, [id])).toEqual({ [id]: { [field]: 'old', [more]: 'too' } });
   });
 
-  it('own values 24: a row the write had taken away stands again', async () => {
-    const { me, field, id, values } = await world();
-    await values.set(TYPE, id, { [field]: 'old' });
-    expect(await refusal(losing(me).set(TYPE, id, { [field]: null }))).toBe(NOT_FOUND);
-    expect((await rowOf(me))?.data).toEqual({ [field]: 'old' });
+  it('own values 24: a row the write had taken away stays away, whoever erased it meanwhile', async () => {
+    // A row that is gone does not say who took it: put back, it could be a note that an erasure of
+    // the record or of the user took between the two changes. What is lost is what the caller
+    // asked to remove, and nothing else.
+    const erasures = [
+      async () => {},
+      (me: Desk) => eraseRows(me),
+      (me: Desk) => forgetPersonal(t.tenantId, me.userId, { parts: FIELDS_PART }),
+    ];
+    const left: number[][] = [];
+    for (const erase of erasures) {
+      const { me, field, id, values } = await world();
+      await values.set(TYPE, id, { [field]: 'old' });
+      const emptied = losing(me, () => erase(me));
+      expect(await refusal(emptied.set(TYPE, id, { [field]: null }))).toBe(NOT_FOUND);
+      left.push([(await valueRows(me)).length, (await markRows(me)).length]);
+    }
+    // Rows of values and of the user: one who was forgotten has no mark again either.
+    expect(left).toEqual([
+      [0, 1],
+      [0, 1],
+      [0, 0],
+    ]);
   });
 
   it('own values 25: a row that was changed again meanwhile is left alone', async () => {

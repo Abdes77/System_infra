@@ -292,11 +292,9 @@ function checkedValues(
   return checked;
 }
 
-const isSame = (a: Kept | null, b: Kept | null): boolean =>
-  a === null || b === null
-    ? a === b
-    : // Both as PostgreSQL gave them, whose order of the members is always the same.
-      a.at === b.at && JSON.stringify(a.data) === JSON.stringify(b.data);
+const isSame = (a: Kept | null, b: Kept): boolean =>
+  // Both as PostgreSQL gave them, whose order of the members is always the same.
+  a !== null && a.at === b.at && JSON.stringify(a.data) === JSON.stringify(b.data);
 
 export function createPersonalValues(deps: PersonalValuesDeps): PersonalValues {
   const { db, store, who, actor, limits, now } = deps;
@@ -348,13 +346,17 @@ export function createPersonalValues(deps: PersonalValuesDeps): PersonalValues {
    * before stands again, as in reach until now, or there is none. Only while the row is the one
    * that `set` left. It never throws: the caller gets the same answer either way, and the row is
    * hidden already; the sweep has what stays.
+   *
+   * A row that `set` itself took away, because every value in it was removed, is not put back: a
+   * row that is gone does not say who took it, and an erasure of the record or of the user that
+   * committed since must never be undone. What is lost then is what the caller asked to remove.
    */
   async function takeBack(
     typeId: string,
     recordId: string,
     { before, left }: { before: Kept | null; left: Kept | null },
   ): Promise<void> {
-    if (before === null && left === null) return;
+    if (left === null) return;
     try {
       await changeOwnFields(db, actor, who, async (tx) => {
         await lockOwnValues(tx, typeId, recordId, 'shared');
