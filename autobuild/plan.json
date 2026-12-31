@@ -600,6 +600,131 @@
       "skip_verify": true
     },
     {
+      "id": "TUP2S04a",
+      "title": "The seven procedures in the list of what refuses an API key",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One test file by a written example; found by the whole run of TUP2S03 and TUP2S04. It closes that group anew.",
+      "depends_on": [
+        "TUP2S04"
+      ],
+      "covers": [
+        "Q47.204"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs lines TUP2S04a 'Rule 14:' 'Joins:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs shared TUP2S04a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tup2-checks.mjs reviewed TUP2S04a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/api-keys",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "apps",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/steps/tup2-checks.mjs",
+        "biome.json",
+        "docs/HUMAN_TODO.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/THREAT_MODEL.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "e2e",
+        "package.json",
+        "packages/api-contract-admin/src",
+        "packages/api-contract/src",
+        "packages/blocks/src",
+        "packages/blocks/test/contract",
+        "packages/config/src",
+        "packages/config/test/contract",
+        "packages/db/migrations/platform",
+        "packages/db/migrations/tenant",
+        "packages/db/online",
+        "packages/db/src/logs.ts",
+        "packages/db/src/personal.ts",
+        "packages/db/src/schema",
+        "packages/db/src/tenant-tables.ts",
+        "packages/db/test/contract",
+        "packages/jobs/src",
+        "packages/permissions/src",
+        "packages/permissions/test/contract",
+        "packages/records/src",
+        "packages/records/src/contract.ts",
+        "packages/records/src/expr",
+        "packages/records/src/formula",
+        "packages/records/src/index.ts",
+        "packages/records/src/model",
+        "packages/records/src/personal/lock.ts",
+        "packages/records/src/rollup",
+        "packages/records/src/sql",
+        "packages/records/src/store",
+        "packages/records/test/contract",
+        "packages/runtime/src",
+        "packages/server-admin/src",
+        "packages/server-admin/test/contract",
+        "packages/server/src",
+        "packages/server/src/personal/batch.ts",
+        "packages/server/src/personal/caller.ts",
+        "packages/server/src/personal/forget.ts",
+        "packages/server/src/personal/load.ts",
+        "packages/server/src/personal/makers.ts",
+        "packages/server/src/personal/sweep.ts",
+        "packages/server/test/contract",
+        "packages/server/test/personal/matrix.test.ts",
+        "packages/server/test/personal/rows/load.ts",
+        "packages/server/test/personal/rows/tup5.ts",
+        "packages/server/test/personal/rows/types.ts",
+        "packages/ui/src",
+        "playwright.config.ts",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "templates",
+        "tools/accept",
+        "tools/checks",
+        "tools/contract-frozen.json",
+        "tools/kpi",
+        "tools/perf",
+        "tools/rehearse",
+        "tools/verify.mjs",
+        "vitest.config.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TUP2S05",
       "title": "The sweep of own fields and values, and KUP7's second half",
       "milestone": "M2",
@@ -608,7 +733,7 @@
       "effort": "high",
       "why": "Deletes a person's notes for good by what they can reach at a moment; concurrency, kills and a tight time budget. A measure with kills at each point proves it.",
       "depends_on": [
-        "TUP2S04"
+        "TUP2S04a"
       ],
       "covers": [
         "Q47.205"
