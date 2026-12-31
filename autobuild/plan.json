@@ -7,7 +7,8 @@
   "max_attempts": 4,
   "models": [
     "sonnet",
-    "opus"
+    "opus",
+    "fable"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYj1sBPFMPbjPQ5rKXP",
   "requirements": {
@@ -997,7 +998,7 @@
       "title": "The independent review of the whole track, and hardening",
       "milestone": "M4",
       "kind": "harden",
-      "model": "opus",
+      "model": "fable",
       "effort": "high",
       "why": "The review that section 12 of docs/REQUIREMENTS.md asks before a change of permissions ships, by an agent that has not seen the work, over the whole range of the track; a step of its own, before acceptance. Its repairs are reviewed by another agent. Its last gate asks for the proof of the whole run of TUP1S08; its own whole run is that of the merged head, with TUP1S10, which changes other files. It runs on fable at high (chain F, COORDINATION.md section 13); the setting is changed in the gap before it, see TRACK_SESSION.md.",
       "depends_on": [
