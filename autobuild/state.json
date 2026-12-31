@@ -4,7 +4,14 @@
   "started_at": "2026-12-29T22:42:23Z",
   "runner": "016RdqYja3wKntmV6897EPSm",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIP8S08b",
+    "phase": "build",
+    "attempt": 1,
+    "base": "272575601099c446f10987e165327fe311b972fa",
+    "issued": true,
+    "issued_at": "2026-12-31T13:20:16Z"
+  },
   "steps": {
     "TIP8S01": {
       "status": "done",
@@ -125,7 +132,7 @@
     },
     "TIP8S08b": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true
     }
   },
