@@ -786,5 +786,30 @@
     "target": "10,000 hidden rows in front of a page do not make it slower than 200 ms at p95",
     "pass": true,
     "detail": "p95 24.9 ms, slowest 30 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 0d668a07ee7cfe90"
+  },
+  "KWS6": {
+    "value": {
+      "late": 0,
+      "lastSeconds": {
+        "feature": 68.4,
+        "pause": 52.5,
+        "stop": 56.1,
+        "shut": 79.3,
+        "all": 59.5
+      }
+    },
+    "target": "0 pages, pictures or style sheets seen later than 90 s after one tenant, one site or all websites were switched off, behind a stand-in of the hosting network",
+    "pass": true,
+    "detail": "the feature of a tenant: last seen after 68.4 s; a site paused: last seen after 52.5 s; a site stopped by staff: last seen after 56.1 s; a tenant that is shut: last seen after 79.3 s; shut, its site kept online: 120 of 120 addresses stayed; all websites, the database gone for 30 s after it: last seen after 59.5 s; run 1: 200 sites, answers 200 114425, 404 66239, from the stand-in HIT 178862, MISS 1802; run 2: 200 sites, answers 200 101342, 404 78958, from the stand-in HIT 167202, MISS 1800, STALE 11298; 384 s"
+  },
+  "KWS4": {
+    "value": {
+      "histories": 10000,
+      "served": 31981,
+      "unagreed": 0
+    },
+    "target": "10,000 random histories: 0 pages served without a yes for exactly their content, of at least 10,000 pages served",
+    "pass": true,
+    "detail": "10000 histories from seed 2338673124, 62771 times asked: 200 31981, 404 30790; 404 on a site that is live: 0; steps done: back 486, clear 2099, feedback 2214, flag 2219, go_live 16907, pause 1352, resume 1720, save 20890, stop 525, test 2546, withdraw 2529; a yes repeated that wrote nothing: 5554; refused: site_changed 886, site_no_previous 1271, site_no_version 2852, site_not_a_person 573, site_other_content 219, site_stopped 882, site_version_live 1379, site_waits_for_staff 3743; 260 s"
   }
 }
