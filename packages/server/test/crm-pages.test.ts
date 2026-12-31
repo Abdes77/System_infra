@@ -6,7 +6,10 @@
 // for each origin, what a new interaction, quote and line start with, that no `cancelled` action and
 // no `create` action of a list reads a payload it never gets, that a page of a quote stays whole for
 // a role that does not see its money, and that the calendar opens the entry it was asked for and is
-// absent, with its place in the menu, without its key.
+// absent, with its place in the menu, without its key. Last (step TUI09S17, QU09.22) what somebody
+// without a right or with an address typed by hand gets: no page names a field that is hidden from
+// the role, a hidden source is copied to nowhere, a form takes no value that does not fit, a page
+// without its record says so, and the server refuses a sales member what is another person's.
 import { join } from 'node:path';
 import {
   type Action,
@@ -24,7 +27,7 @@ import {
 } from '@erp/config';
 import { evaluate, type Scope } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
 import { sourceQuery, visibleSources } from '../../blocks/src/blocks/calendar/query.ts';
 import {
@@ -44,6 +47,9 @@ import { registerStandardBlocks } from '../../blocks/src/standard.ts';
 import { resolveOperand } from '../../runtime/src/actions.ts';
 import { coerceParam } from '../../runtime/src/render/location.ts';
 import { openablePages } from '../../runtime/src/render/reach.ts';
+import { recordPageOf } from '../../runtime/src/render/record-page.ts';
+import { testApp } from '../src/testing.ts';
+import { answer, crmWorkspace, type Member, type Workspace } from './procedures/support.ts';
 
 const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
 const doc = parseConfigDoc(crm.doc);
@@ -468,9 +474,11 @@ describe('the pages of a quote', () => {
       'list',
       ...(on ? ['timeline', 'timeline'] : []),
     ]);
-    for (const key of ['quote_new', 'quote_form', 'quote_line_new', 'quote_line_form']) {
+    for (const key of ['quote_new', 'quote_form', 'quote_line_form']) {
       expect(typesOf(key), key).toEqual(['form']);
     }
+    // The form of a new line stands beside the notice for a page without its quote.
+    expect(typesOf('quote_line_new')).toEqual(['text', 'form']);
     expect(typesOf('quote_line_detail')).toEqual(['detail']);
   });
 
@@ -804,7 +812,7 @@ describe('the calendar of tasks and meetings', () => {
     // Without the page nothing leads to an entry of it, so the drawer does not open either.
     const open = openablePages(config);
     expect(open.has(pageId('calendar'))).toBe(on);
-    expect(open.has(pageId('calendar_entry'))).toBe(on);
+    expect(open.has(pageId('tasks_meetings_entry'))).toBe(on);
     if (!on) return;
     const [item] = config.navigation
       .flatMap((n) => n.children)
@@ -856,7 +864,7 @@ describe('the calendar of tasks and meetings', () => {
     const open = calendarOf(config).on?.open;
     expect(open).toEqual({
       do: 'openDrawer',
-      pageId: pageId('calendar_entry'),
+      pageId: pageId('tasks_meetings_entry'),
       params: { item: { field: 'id' }, type: { field: 'typeId' } },
     });
     for (const [type, key, like, form] of [
@@ -864,7 +872,7 @@ describe('the calendar of tasks and meetings', () => {
       [INTERACTION, 'interaction', 'interaction_detail', 'interaction_form'],
     ] as const) {
       const { page, params } = opened(config, open, { id: ID, typeId: type });
-      expect(page.key).toBe('calendar_entry');
+      expect(page.key).toBe('tasks_meetings_entry');
       expect(params).toEqual({ item: ID, type });
       const nodes = drawn(page.root, WITH, scopeOf(params));
       expect(
@@ -884,11 +892,11 @@ describe('the calendar of tasks and meetings', () => {
       const deletes = JSON.stringify(nodes[1]?.settings).includes('"showDelete":true');
       expect(deletes, key).toBe(key === 'interaction');
     }
-    // An address with another type, or none, draws no record.
+    // An address with another type, or none, draws no record, and says so.
     for (const type of [typeId('deal'), '', null]) {
-      const page = pageOf(config, 'calendar_entry');
+      const page = pageOf(config, 'tasks_meetings_entry');
       const types = drawn(page.root, WITH, scopeOf({ item: ID, type })).map((n) => n.type);
-      expect(types, String(type)).toEqual(['text']);
+      expect(types, String(type)).toEqual(['text', 'text']);
     }
   });
 
@@ -954,5 +962,268 @@ describe('the calendar of tasks and meetings', () => {
       }
       expect(bareWays(role, WITH).bare, role).toEqual(['calendar calendar.create']);
     }
+  });
+});
+
+describe('somebody without the right, or with an address typed by hand', () => {
+  /** Every page this track made or put a timeline on. */
+  const PAGES = [
+    ...['company_detail', 'contact_detail', 'deal_detail'],
+    ...['interaction_new', 'interaction_detail', 'interaction_form'],
+    ...['quote_list', 'quote_detail', 'quote_new', 'quote_form'],
+    ...['quote_line_new', 'quote_line_detail', 'quote_line_form'],
+    ...['calendar', 'tasks_meetings_entry'],
+  ];
+  const MONEY = [
+    field('quote', 'total'),
+    field('quote_line', 'unit_price'),
+    field('quote_line', 'amount'),
+  ];
+  const ID = '018f3c00-0000-7000-8000-00000000e401';
+  const typeOf = (config: ResolvedConfig, key: string) => {
+    const type = config.recordTypes.find((t) => t.id === typeId(key));
+    if (!type) throw new Error(`no type ${key}`);
+    return type;
+  };
+  /** The settings of the forms a page draws with these parameters. */
+  const formsOf = (config: ResolvedConfig, key: string, page: Record<string, string | null>) =>
+    drawn(pageOf(config, key).root, WITH, scopeOf(page))
+      .filter((n) => n.type === 'form')
+      .map((n) => formSettings.parse(n.settings));
+
+  it('the viewer: no new page names the total of a quote or the price or amount of a line', () => {
+    const texts = (role: Role) => {
+      const config = configOf(role, WITH);
+      return PAGES.map((key) => ({ key, text: JSON.stringify(pageOf(config, key)) }));
+    };
+    const named = (role: Role) =>
+      MONEY.map((id) => texts(role).filter(({ text }) => text.includes(id)).length);
+    expect(named('viewer')).toEqual([0, 0, 0]);
+    // The pages do name them for who may see them.
+    for (const n of named('sales')) expect(n).toBeGreaterThan(0);
+  });
+
+  it('copyFrom of a field that is hidden from the person gives the new record nothing', () => {
+    const hidden = field('deal', 'company');
+    const objects = doc.objects.map((o) => {
+      if (o.kind !== 'role' || o.key !== 'sales') return o;
+      const role = structuredClone(o) as { body: { rules: Record<string, object> } };
+      const { rules } = role.body;
+      rules[typeId('deal')] = { ...rules[typeId('deal')], fields: { [hidden]: 'hidden' } };
+      return role as unknown as ConfigObject;
+    });
+    const layers = [{ templateId: crm.id, version: 1, doc: { ...doc, objects } }];
+    const stack = { layers, doc: { schemaVersion: doc.schemaVersion, objects: [] } };
+    const mine = [objectOf('role', 'sales').id];
+    const config = resolveConfig({ ...stack, features: WITH }, mine, { id: USER });
+    const deal = (values: Record<string, string>) =>
+      ({ id: ID, typeId: typeId('deal'), version: 1, values }) as unknown as RecordRow;
+    const contact = '018f3c00-0000-7000-8000-00000000e402';
+    for (const [key, of] of [
+      ['quote_new', 'quote'],
+      ['interaction_new', 'interaction'],
+    ] as const) {
+      expect(JSON.stringify(pageOf(config, key)), key).not.toContain(hidden);
+      const [settings, ...others] = formsOf(config, key, { deal: ID });
+      expect(others, key).toEqual([]);
+      const type = typeOf(config, of);
+      // The row as the server gives it, without the hidden field, and one that held it all the same.
+      for (const more of [{}, { [hidden]: USER }]) {
+        const row = deal({ [field('deal', 'contact')]: contact, ...more });
+        const copied = copiedValues(settings?.copyFrom, [row], type);
+        const values = startingValues(
+          {},
+          copied,
+          resolveDefaults(settings?.defaults, type, scopeOf({ deal: ID })),
+        );
+        expect(values[field(of, 'contact')], key).toBe(contact);
+        expect(values, key).not.toHaveProperty(field(of, 'company'));
+        expect(JSON.stringify(values), key).not.toContain(USER);
+      }
+    }
+  });
+
+  it('a new interaction takes neither a hostile kind nor a hostile date from the address', () => {
+    const config = configOf('sales', WITH);
+    const type = typeOf(config, 'interaction');
+    const names = pageOf(config, 'interaction_new').params;
+    const startsWith = (typed: Record<string, string>) => {
+      const page = Object.fromEntries(
+        names.map((p) => [p.name, coerceParam(p.type, typed[p.name] ?? null)]),
+      ) as Record<string, string | null>;
+      const [settings] = formsOf(config, 'interaction_new', page);
+      return resolveDefaults(settings?.defaults, type, scopeOf(page));
+    };
+    const kind = field('interaction', 'kind');
+    const date = field('interaction', 'happened_at');
+    const at = '2027-01-14T23:00:00.000Z';
+    expect(startsWith({ kind: 'call', date: at })).toEqual({ [kind]: 'call', [date]: at });
+    for (const bad of [
+      'fax',
+      'Call',
+      ' call',
+      '__proto__',
+      'constructor',
+      '<img src=x onerror=alert(1)>',
+      "call' or 1=1",
+      'call\u202e',
+    ]) {
+      expect(startsWith({ kind: bad, date: at }), bad).toEqual({ [date]: at });
+    }
+    for (const bad of [
+      'garbage',
+      '2027-02-30T10:00:00Z',
+      '2027-01-14',
+      '2027-01-14T25:00:00Z',
+      '+275760-09-14T00:00:00Z',
+      '1; drop table records',
+      '<script>alert(1)</script>',
+      '0',
+    ]) {
+      expect(startsWith({ kind: 'call', date: bad }), bad).toEqual({ [kind]: 'call' });
+    }
+  });
+
+  it('a page without its record, or with an id that is none, draws a notice and no form or record', () => {
+    for (const role of ROLES) {
+      const config = configOf(role, WITH);
+      const typesOf = (key: string, typed: Record<string, string>) => {
+        const page = pageOf(config, key);
+        const params = page.params.map((p) => [p.name, coerceParam(p.type, typed[p.name] ?? null)]);
+        const nodes = drawn(page.root, WITH, scopeOf(Object.fromEntries(params)));
+        return nodes.map((n) => (n.settings as { text?: { en: string } }).text?.en ?? n.type);
+      };
+      const notice = ['', 'No record is chosen.'];
+      for (const quote of ['', 'not-an-id', `${ID}'`]) {
+        expect(typesOf('quote_line_new', { quote }), quote).toEqual(notice);
+      }
+      expect(typesOf('quote_line_new', {})).toEqual(notice);
+      expect(typesOf('quote_line_new', { quote: ID })).toEqual(['', 'form']);
+      for (const type of ['', typeId('deal'), 'task', '__proto__']) {
+        expect(typesOf('tasks_meetings_entry', { item: ID, type }), type).toEqual(notice);
+      }
+      expect(typesOf('tasks_meetings_entry', { item: ID, type: typeId('task') })).toEqual([
+        '',
+        'detail',
+      ]);
+    }
+  });
+
+  it('a task and an interaction open on their own page from a search, not on the calendar’s', () => {
+    for (const role of ROLES) {
+      const config = configOf(role, WITH);
+      const open = openablePages(config);
+      const pages = config.pages.filter((p) => open.has(p.id));
+      for (const [type, key] of [
+        ['task', 'task_detail'],
+        ['interaction', 'interaction_detail'],
+        ['quote', 'quote_detail'],
+        ['quote_line', 'quote_line_detail'],
+      ] as const) {
+        expect(recordPageOf(pages, typeId(type)), `${role} ${type}`).toEqual({
+          pageId: pageId(key),
+          param: 'item',
+        });
+      }
+    }
+  });
+
+  describe('sales on what is another person’s, asked of the server as the screens ask', () => {
+    interface Row {
+      id: string;
+      version: number;
+      values: Record<string, unknown>;
+    }
+    const app = testApp();
+    let ws: Workspace;
+    const rows: Record<string, Row> = {};
+    const call = <T>(m: Member, name: string, input: unknown) =>
+      answer<T>(app.as(m.session, ws.host).call(name, input));
+    const made = async (type: string, values: Record<string, unknown>) => {
+      const input = { typeId: typeId(type), values };
+      const { status, data } = await call<Row>(ws.members.admin, 'records.create', input);
+      expect(status, JSON.stringify(data)).toBe(200);
+      return data;
+    };
+    const f = field;
+    const lineOf = (quote: string, product: string) => ({
+      [f('quote_line', 'quote')]: quote,
+      [f('quote_line', 'product')]: product,
+      [f('quote_line', 'quantity')]: 1,
+      [f('quote_line', 'unit_price')]: { amount: 100, currency: 'EUR' },
+    });
+
+    beforeAll(async () => {
+      ws = await crmWorkspace();
+      const at = '2027-01-14T09:00:00.000Z';
+      rows.quote = await made('quote', { [f('quote', 'status')]: 'draft' });
+      rows.quote_line = await made('quote_line', lineOf(rows.quote.id, 'Theirs'));
+      rows.task = await made('task', {
+        [f('task', 'title')]: 'Theirs',
+        [f('task', 'due')]: '2027-01-14',
+      });
+      rows.interaction = await made('interaction', {
+        [f('interaction', 'kind')]: 'meeting',
+        [f('interaction', 'subject')]: 'Theirs',
+        [f('interaction', 'happened_at')]: at,
+      });
+    }, 120_000);
+
+    /** The record as the server has it now, for its owner. */
+    const now = async (type: string) => {
+      const input = { typeId: typeId(type), id: rows[type]?.id };
+      return (await call<Row>(ws.members.admin, 'records.get', input)).data;
+    };
+    const change = (type: string, values: Record<string, unknown>) =>
+      call<{ code?: string }>(ws.members.sales, 'records.update', {
+        typeId: typeId(type),
+        id: rows[type]?.id,
+        expectedVersion: rows[type]?.version,
+        values,
+      });
+
+    it.each([
+      ['an edited quote', 'quote', { [f('quote', 'notes')]: 'mine now' }],
+      ['an edited interaction', 'interaction', { [f('interaction', 'subject')]: 'mine now' }],
+      ['a changed line of the quote', 'quote_line', { [f('quote_line', 'product')]: 'mine now' }],
+      ['a task moved in the calendar', 'task', { [f('task', 'due')]: '2027-01-20' }],
+      [
+        'a meeting moved in the calendar',
+        'interaction',
+        { [f('interaction', 'happened_at')]: '2027-01-20T09:00:00.000Z' },
+      ],
+    ])('%s: FORBIDDEN, and the record stays as it was', async (_name, type, values) => {
+      const before = await now(type);
+      const { status, data } = await change(type, values);
+      expect([status, data.code]).toEqual([403, 'FORBIDDEN']);
+      expect(await now(type)).toEqual(before);
+    });
+
+    it.each(['quote', 'quote_line', 'task', 'interaction'])(
+      'a deleted %s: FORBIDDEN, and the record is still there',
+      async (type) => {
+        const { id, version } = rows[type] as Row;
+        const input = { typeId: typeId(type), id, expectedVersion: version };
+        const { status, data } = await call<{ code?: string }>(
+          ws.members.sales,
+          'records.remove',
+          input,
+        );
+        expect([status, data.code]).toEqual([403, 'FORBIDDEN']);
+        expect((await now(type)).id).toBe(id);
+      },
+    );
+
+    it('a line added to the quote: FORBIDDEN, and the quote has its one line', async () => {
+      const { status, data } = await call<{ code?: string }>(ws.members.sales, 'records.create', {
+        typeId: typeId('quote_line'),
+        values: lineOf((rows.quote as Row).id, 'Mine'),
+      });
+      expect([status, data.code]).toEqual([403, 'FORBIDDEN']);
+      const list = await call<{ rows: Row[] }>(ws.members.admin, 'records.list', {
+        typeId: typeId('quote_line'),
+      });
+      expect(list.data.rows.map((r) => r.values[f('quote_line', 'product')])).toEqual(['Theirs']);
+    });
   });
 });

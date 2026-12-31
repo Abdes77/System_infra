@@ -276,7 +276,7 @@ test('sales: a meeting made from an empty day of the calendar and moved by keybo
       await expect(count).toBeVisible();
       await scanPhone(phone, 'calendar');
       const params = { item: id, type: crm.type('interaction') };
-      await goTo(phone, crm.path('calendar', {}, { key: 'calendar_entry', params }));
+      await goTo(phone, crm.path('calendar', {}, { key: 'tasks_meetings_entry', params }));
       await expect(drawerOf(phone)).toContainText(phoneSubject);
       await scanPhone(phone, 'calendar entry');
       await closeDrawer(phone);

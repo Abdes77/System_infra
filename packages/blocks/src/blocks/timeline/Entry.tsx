@@ -3,7 +3,7 @@
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { FieldValue as StoredValue } from '@erp/records/model';
 import { Button } from '@erp/ui';
-import type { ReactNode } from 'react';
+import { type ReactNode, useId } from 'react';
 import {
   filesKey,
   filesText,
@@ -32,11 +32,13 @@ export function useNameOf(names: Names): (id: string | null, given?: string) => 
   };
 }
 
-function When({ at, edited }: { at: string; edited?: boolean }) {
+function When({ at, edited, timeId }: { at: string; edited?: boolean; timeId?: string }) {
   const { t, i18n } = useTranslation('records');
   return (
     <p className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-      <time dateTime={at}>{formatDateTime(at, i18n.language)}</time>
+      <time id={timeId} dateTime={at}>
+        {formatDateTime(at, i18n.language)}
+      </time>
       {edited ? <span data-slot="timeline-edited">{t('timeline.edited')}</span> : null}
     </p>
   );
@@ -62,6 +64,8 @@ function Body({ comment, names }: { comment: CommentEntry; names: Names }) {
           <a
             key={i}
             href={part.href}
+            // Read from left to right whatever stands before it, so it shows where it leads.
+            dir="ltr"
             target="_blank"
             rel="noopener noreferrer nofollow"
             className="underline"
@@ -101,6 +105,8 @@ function Comment({
 }) {
   const { t } = useTranslation('records');
   const nameOf = useNameOf(names);
+  const authorId = useId();
+  const timeId = useId();
   const editing =
     tools.editor?.kind === 'edit' && tools.editor.commentId === comment.id
       ? tools.editor.node
@@ -117,7 +123,9 @@ function Comment({
   return (
     <>
       <p className="flex flex-wrap items-baseline gap-x-2">
-        <bdi className="font-semibold">{nameOf(comment.author.id, comment.author.name)}</bdi>
+        <bdi id={authorId} className="font-semibold">
+          {nameOf(comment.author.id, comment.author.name)}
+        </bdi>
         {alone ? (
           <span data-slot="timeline-in-reply" className="text-xs text-muted-foreground">
             {t('timeline.inReply')}
@@ -125,11 +133,13 @@ function Comment({
         ) : null}
       </p>
       {editing ?? <Body comment={comment} names={names} />}
-      <When at={comment.at} edited={comment.editedAt !== null} />
+      <When at={comment.at} edited={comment.editedAt !== null} timeId={timeId} />
       {editing ? null : (
         <CommentActions
           comment={comment}
           author={nameOf(comment.author.id, comment.author.name)}
+          authorId={authorId}
+          timeId={timeId}
           tools={tools}
         />
       )}

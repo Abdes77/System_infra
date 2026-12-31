@@ -11,7 +11,7 @@ import {
   DropdownMenuPortal,
   DropdownMenuTrigger,
 } from '@erp/ui';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { TimelineEntry } from '../../hooks.ts';
 import { Composer, type ComposerKept, type ComposerState } from './Composer.tsx';
 import type { EntryTools, Names } from './Entry.tsx';
@@ -121,17 +121,25 @@ export function withTarget(
 export function CommentActions({
   comment,
   author,
+  authorId,
+  timeId,
   tools,
 }: {
   comment: CommentEntry;
   /** The author's name as shown. */
   author: string;
+  /** The ids of the elements that show the author and the time. */
+  authorId: string;
+  timeId: string;
   tools: EntryTools;
 }) {
   const { t } = useTranslation('records');
   // A dialog or an editor takes the focus from the menu: it is not given back to its button.
   const chosen = useRef(false);
   const button = useRef<HTMLButtonElement>(null);
+  // Each button is named with its comment's author and time: a list of buttons, or a voice command,
+  // tells the comments apart.
+  const own = useId();
   if (comment.pending) return null;
   const reply = tools.canReply && comment.parentId === null;
   if (!reply && !comment.mine) return null;
@@ -145,8 +153,10 @@ export function CommentActions({
         <Button
           type="button"
           variant="ghost"
+          id={`${own}-reply`}
           data-slot="timeline-reply"
           data-comment={comment.id}
+          aria-labelledby={`${own}-reply ${authorId} ${timeId}`}
           onClick={() => tools.onReply(comment)}
         >
           {t('timeline.actions.reply')}
@@ -163,9 +173,11 @@ export function CommentActions({
               type="button"
               variant="ghost"
               size="icon"
+              id={`${own}-menu`}
               data-slot="timeline-menu"
               data-comment={comment.id}
               aria-label={t('timeline.actions.menu', { name: author })}
+              aria-labelledby={`${own}-menu ${timeId}`}
             >
               <span aria-hidden="true">{'\u22EF'}</span>
             </Button>

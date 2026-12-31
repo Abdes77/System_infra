@@ -16,6 +16,10 @@ import { resolveRecordId } from '../form/model.ts';
 import ProgressDialog from './ProgressDialog.tsx';
 import type { PrintButtonSettings } from './settings.ts';
 
+/** A long text wraps in its button: it never makes the page scroll sideways. */
+const WRAPS =
+  'h-auto min-h-9 max-w-full min-w-0 py-[7px] wrap-anywhere whitespace-normal max-sm:min-h-11';
+
 export default function PrintButtonBlock(props: BlockProps<PrintButtonSettings>) {
   const print = usePrint();
   return print ? <PrintButton {...props} print={print} /> : null;
@@ -49,14 +53,14 @@ function PrintButton({
   return (
     <div data-slot="print-button-block" data-block-id={id}>
       {!shown ? null : offered.length === 1 ? (
-        <Button {...button} className="max-sm:h-11" onClick={() => press(first.pageId, recordId)}>
+        <Button {...button} className={WRAPS} onClick={() => press(first.pageId, recordId)}>
           {text}
         </Button>
       ) : (
         // Not modal: a modal menu that opens a dialog leaves the page without pointer events.
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button {...button} className="max-sm:h-11">
+            <Button {...button} className={WRAPS}>
               {text}
             </Button>
           </DropdownMenuTrigger>
@@ -70,7 +74,7 @@ function PrintButton({
             {offered.map((template) => (
               <DropdownMenuItem
                 key={template.pageId}
-                className="min-h-9 max-sm:min-h-11"
+                className="min-h-9 wrap-anywhere max-sm:min-h-11"
                 onSelect={() => press(template.pageId, recordId)}
               >
                 {template.title}

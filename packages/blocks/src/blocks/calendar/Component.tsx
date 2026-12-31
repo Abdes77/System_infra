@@ -587,7 +587,9 @@ function Body(props: BodyProps) {
             from.refetch();
             return;
           }
-          setMessage(error?.message || t('moveFailed', { title: titleOf(entry) }));
+          // A call that ended without an answer has only the browser's own words.
+          const why = error?.code === 'UNKNOWN' ? '' : error?.message;
+          setMessage(why || t('moveFailed', { title: titleOf(entry) }));
         },
       )
       .finally(() => setBusyKey(entry.key, false));
