@@ -117,6 +117,7 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.record_index_v2",
   "USAGE on schema jobs",
   "INSERT on jobs.due",
+  "EXECUTE on jobs.readiness_figures",
   "SELECT, INSERT, UPDATE, DELETE on tenant.jobs_done",
   "USAGE on schema storage",
   "USAGE on schema hosting",

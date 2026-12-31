@@ -59,7 +59,7 @@ details of §3–§8 and win over this file where they are more precise.
 
 A region is data: `platform.regions` (in code `REGIONS` of `packages/db/src/regions.ts`; a test fails when the two disagree). Each region that serves itself has its own client hosting project, built from `apps/client` with `APP_REGION`; no router stands in front, a workspace's address is put on its region's project. The platform database stays in the EU and every deployment reads it until track TS7E. The staff app and the control plane stay in the EU; there is no North American portal project.
 
-**North America is built and closed**: the row `na` of `platform.regions.open` is false, so `signup_set_region` refuses it (`REGION_CLOSED`, answered as `VALIDATION` `region_closed`), and `pnpm regions:set --id na --open true` refuses on a hosted platform database while `OPENING_WAITS_FOR` in `tools/regions/set.mjs` names anything. It stays closed until track TS6B has landed (without it a release does not migrate a database only the registry knows; jobs, staff jobs and the nightly copy follow the registry since track TS6C) and findings `TS7B-F2`, `TS7B-F3` and `TS7B-F4` are repaired (`docs/RUNBOOK.md`, "Open the North American region"). No feature key is involved: the row is the only switch.
+**North America is built and closed**: the row `na` of `platform.regions.open` is false, so `signup_set_region` refuses it (`REGION_CLOSED`, answered as `VALIDATION` `region_closed`), and `pnpm regions:set --id na --open true` refuses on a hosted platform database while `OPENING_WAITS_FOR` in `tools/regions/set.mjs` names anything. It stays closed until findings `TS7B-F2`, `TS7B-F4`, `TS6B-F6`, `TS6B-F15`, `TS6B-F23` and `TS6B-F26` are repaired; tracks TS6B and TS6C are in (a release migrates every database of the registry; jobs, staff jobs and the nightly copy reach it, on two conditions the operator keeps: `docs/RUNBOOK.md`, "Open the North American region"). No feature key is involved: the row is the only switch.
 
 ## 2. Dependency rules
 
@@ -799,6 +799,10 @@ db:migrate` writes the own id after the tenant migrations of each database, unde
 knows the URL by, and stops with `DatabaseIdentityError` when a different id is stored or two
 ids name one host, port and database name.
 
+### How a tenant database is made (track TS6B)
+
+`pnpm db:create` (`tools/db/create.mjs`, `createDatabase` of `packages/db/src/create.ts`) makes a database in seven stages: `registered` (the row, `preparing`), `host`, `roles`, `credentials`, `migrated`, `safe`, `active`. A run that stopped goes on by the same command. The hosts are `packages/db/src/hosts/` (`neon`: one project `erp-<id>` per database; `postgres`: an empty database made by hand, its owner's URL on standard input; `local`: a stand-in). The login roles are `DATABASE_ROLES` (`hosts/database-roles.ts`), made by SQL as the owner: `erp_migrator` (direct, owns the database), `erp_client` and `erp_admin` (their credentials name the pooled host), `erp_dispatch` (direct; its credential names the direct host and has a key ring of its own) and `erp_backup` (direct, optional). On a loopback server no password is set. Each server holds one database of ours, because login roles belong to the server. A new database ends `active` with `accepts_new` false: an operator opens it by hand (`docs/RUNBOOK.md`, "Create a dedicated database"). `platform.database_versions` (platform migration `3010`) holds, per registered database, what it was last migrated to: the count, the latest name and a digest.
+
 ### Regions in the platform database (track TS7B)
 
 - `platform.regions` (`3110`): `id`, `serving_region`, `open`, `hosting_region`, `created_at`. Seeded `eu` (open, `fra1`), `na` (closed, `iad1`), `ca` (closed, served by `na`, no hosting region). `erp_client` has no grant, `erp_admin` reads; only the migrator opens a region (`pnpm regions:set`, with the platform URL only).
@@ -806,6 +810,7 @@ ids name one host, port and database name.
 - The four functions of `platform_api` (`3110`): `regions_open()`, `signup_set_region(uuid, text)` (`SIGNUP_NOT_FOUND`, `SIGNUP_PROVISIONED`, `REGION_CLOSED`), `sweep_region_tenants(text, uuid, int)` (`INVALID_LIMIT`) and `billing_notices_claim_region(text, int)`. `3112` adds the index the sweep reads.
 - A new tenant's region: `provision_tenant` (`3111`) takes it from the signup's row, under that row's lock, and `platform.tenants_place` (`3002`) then finds a database of that region or raises `NO_DATABASE`. Tenants made without a signup keep their database's region. A signup that stored a region while it was open is provisioned there even after the region is closed.
 - A database's region and id never change: triggers `databases_region_fixed` (`3111`, `DATABASE_REGION_FIXED`) and `databases_id_fixed` (`3114`, `DATABASE_ID_FIXED`); `erp_admin` has no `DELETE` on `platform.databases` (`3113`). `platform_api.database_region(text)` (`3113`) answers the region of a database whatever its state, a retired one included.
+- Since track TS6B: `pnpm db:migrate --target regions --all` reaches `na1` through its sealed `migrator` credential, not a URL in a variable (without `--all` it migrates the databases of the environment only); platform migration `3115` allows one spelling of an id (`^[a-z][a-z0-9_]{0,30}$`, `not valid`); and the look at the client login's role has one copy of its SQL (`packages/db/src/role-check.ts`).
 
 ## 4. Tenant context and request path
 
@@ -970,6 +975,8 @@ draining by default, that has a credential of the role; the others are named in 
 `db.registry_skipped` line) are exported from `@erp/db`; `databaseUrl` is internal. An opened
 credential is cached 5 minutes, keyed also by a digest of `DATABASE_SECRET_KEYS` (never the
 text), so it is never answered under another key ring.
+Since step TS6BS14d the ring is that of the role (`ringVariable`, `packages/db/src/seal.ts`): `dispatch` has
+one of its own ("The sealed dispatch credential" below), and the digest is of the ring that was used.
 
 `packages/db/src/tenant-db.ts`: `openTenantPool(databaseId, role, env?)` (internal) opens the
 pool, proving a sealed URL with `select 1`; on a refused password (SQLSTATE `28P01`) the pool
@@ -992,9 +999,9 @@ changed, never a third time; the caller's function never runs on a refused attem
 `DatabaseMismatchError` the cached credential of the routed id is dropped, and the transaction
 is not retried.
 
-`purgeTenantData(tenantId, env?)`, the change feed's reads of one whole database and its
-`feed.expire()`, and the statements of the dated parts go through `openTenantPool` and
-`tenantStatement`; they set no tenant and make no `hosting.enter` call. `probeIsolation` without a list probes `tenantDatabaseIds` of its role.
+`purgeTenantData(tenantId, env?)`, `purgeOrder` and `purgeTenantBatch` (`purge.ts`), the change
+feed's reads of one whole database and its `feed.expire()`, and the statements of the dated parts
+go through `openTenantPool` and `tenantStatement`; they set no tenant and make no `hosting.enter` call. `probeIsolation` without a list probes `tenantDatabaseIds` of its role.
 
 In the client, staff and portal APIs the first three refusals answer `TENANT_MOVING` (503, data
 `{ retryAfterSeconds: 30 }`, header `Retry-After: 30`; not reported).
@@ -1028,15 +1035,37 @@ included), which the drain pass reads to leave those alone. With more than one r
 20.18) the client's list holds its own region's databases only, a regional deployment opens nothing
 before its first list, and the cursor's name ends in the region (`jobs.serves:worker.na`).
 
+In a deployment that serves tenants (`apps/worker`, the drain pass of the client cron) the list holds
+the databases of its region only (`servingRegion`, track TS7B), the cursor carries the region outside
+the EU (`regionCursor`), and `main` without a row in the list is the control plane's alone
+(`servesMainUnlisted`). An `APP_REGION` that fits none serves no database. The staff worker and the
+staff rules (role `admin`) see every region.
+
 **The sealed dispatch credential.** `erp_dispatch` still reaches no platform database: it holds
 nothing on schema `platform_api` (tenancy §1.8), so it cannot read its own row. The process reads
 it with the role it already has there (`erp_client` or `erp_admin`) through
 `platform_api.dispatch_endpoint` (platform `3023`) and opens it with `DATABASE_SECRET_KEYS`. The
 function answers the `dispatch` row only, and nothing for a restored copy.
+Since step TS6BS14d it opens with `DATABASE_DISPATCH_SECRET_KEYS` instead, and with nothing else: every
+API process holds `DATABASE_SECRET_KEYS` and can read this row, so with one ring each of them could have
+been `erp_dispatch` on every database that has one.
+
+- One place says which ring belongs to a role: `ringVariable` in `packages/db/src/seal.ts`
+  (`loadRoleKeys` for the readers, `ringOf` for the operator's commands). A key that stands in both
+  rings makes the second worthless: the commands refuse it, the readers count the ring as malformed.
+- Only the two workers and the operator's machine hold it: no API project, no CI job, not the copy job.
+  A client project that has it is named by the note `dispatch-login-left`, and
+  `tools/deploy/region-env.mjs` refuses it on both client projects and on the admin project.
+- Without it (or with a malformed one) every process starts and serves the databases the environment
+  names. The registry databases with such a credential are left out of the queue, with one line
+  `db.credential_unusable {"ids",...,"code":"NO_KEY_RING"}` (or `BAD_KEY_RING`) per process.
+- So the drain pass of the client and staff APIs serves only what a `DISPATCH_TENANT_DATABASE_URL_<ID>`
+  of its project names. Queue figures, alerts and the jobs pages need neither (TS6BS14c).
+- `dispatchConfigured` counts this ring, not the other, as a regional deployment's queue.
 
 **Schedules.** A schedule asks `platform_api.database_tenants` (platform `3022`, over the index
 `tenants_database_idx` of `3021`) for the tenants of its own database, so a pass costs what that
-database holds. It sends a job only for a tenant that has the job's feature.
+database holds. While the function is missing it walks its region's tenants instead (`sweepLocalTenants`). It sends a job only for a tenant that has the job's feature.
 
 **The touch** (`packages/db/src/touch.ts`, platform `3020`). After the commit of a writing tenant
 transaction of `erp_client` or `erp_admin` on a `dedicated` database, the process calls
@@ -3546,7 +3575,7 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
 
 ### A hand-off into another region (track TS7B)
 
-`handoffPolicyFor(tenantId, region, auth)` answers null for a workspace served elsewhere that has `signin.policy` or `signin.sso` (its row and its company sign-in lie in its own database): then `tenants.handoff` skips its early refusal, `GET /api/signin/options?workspace=` answers `workspaceMethods: null` and `signup.status` carries the proof as it is. `signup.status` adds `&signup=<signup id>` for every workspace served elsewhere, and `founderAtRedeem` judges the founder once more at the redeem, on the tenant's own deployment (`docs/contracts/tenancy.md` §6.3). Every other rule of the redeem is checked there as before.
+`handoffPolicyFor(tenantId, region, auth)` answers null for every workspace served elsewhere, whatever its feature keys (a saved row holds without them, and the row and the company sign-in lie in its own database): then `tenants.handoff` skips its early refusal, `GET /api/signin/options?workspace=` answers `workspaceMethods: null` and `signup.status` carries the proof as it is. `signup.status` adds `&signup=<signup id>` for every workspace served elsewhere, and `founderAtRedeem` judges the founder once more at the redeem, on the tenant's own deployment (`docs/contracts/tenancy.md` §6.3). Every other rule of the redeem is checked there as before.
 
 ## 12. Billing, plans, usage, funnel
 
@@ -3851,6 +3880,7 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `credits.months`, `month`, `schedule` (service credits, track T11C) | `credits.read` |
 | `credits.setSchedule`, `setUptime`, `compute`, `apply`, `hold`, `waive` (track T11C) | `credits.manage` |
 | `jobs.overview`, `jobs.failures` (workers, queues and failed jobs of every tenant database, read as `erp_dispatch` through `@erp/db/queue`; track T02A) | `jobs.read` (owner, support) |
+| the same two since step TS6BS14c (read as `erp_admin` through `@erp/db/queue-figures`) | unchanged |
 | `jobs.retry`, `jobs.discard` (one failure; the tenant and outbox id come from the failure row; track T02A) | `jobs.manage` (owner) |
 | `assistantSwitch.get`, `set` (the assistant's stop for everyone, `on`, `ask_always`, `read_only` or `off`, with a reason; `assistantMode()` of `packages/server/src/assistant/mode.ts` follows within 10 s, and answers `off` once it could not read the mode for 5 minutes; track TAS8) | `jobs.manage` (owner) |
 | `rollouts.create`, `list`, `get`, `targets`, `start`, `pause`, `resume`, `cancel`, `rollback` (track T11E) | `upgrades.run` |
@@ -4014,8 +4044,9 @@ never `failed` after its swap. `cancelRun` works until `staging` ends (`not_canc
 `at_too_old` (before the source's `window()` or the tenant's creation), `reason_length`,
 `source_unavailable`; for a real run `preview_required`, `preview_expired` (24 hours),
 `subdomain_mismatch`, `access_review_required`), writes the run row and the tenant's
-`tenant.restore.requested` entry; one open run per tenant (`run_open`). A tenant whose deletion began
-to remove its data takes no entry any more: `CONFLICT` `deletion_begun`.
+`tenant.restore.requested` entry; one open run per tenant (`run_open`). A tenant another region than
+the control plane's serves is refused (`other_region`), as its export and its deletion are. A tenant
+whose deletion began to remove its data takes no entry any more: `CONFLICT` `deletion_begun`.
 
 **The stage and the swap.** The staging phase copies the tenant's rows of every `restore`,
 `guard` and `counter` table from the snapshot into `tenant.restore_stage` in pages of 500 rows
@@ -4179,6 +4210,8 @@ the log's tail would be purged unkept. It looks before it writes the row and aga
 committed, so a database is handed out only for a row that a deletion claimed later still finds.
 The runners open the tenant themselves (`getTenantDb`).
 
+`databases.list` and `databases.update` (track TS6B) read and change platform rows only, so they write no row in a tenant's log.
+
 | Access | Procedures |
 | --- | --- |
 | `export` | `tenants.export`; `lifecycle.exportLink`, each time a link is made |
@@ -4289,6 +4322,10 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 | `lifecycle.setRetention`, `cancel`, `exportLink`, `archiveLink`; `tenants.export`, `tenants.delete` | `tenants.write` |
 
 The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`, evaluated by the fleet tick's `rules` part): `lifecycle_failed` (warning, a failed operation of the last 7 days with no later done one), `archive_refused` (critical, a drop refused `unexpected_rows`), `partitions_short` and `default_rows` (warning, the thresholds of the dated parts report), `deletion_due` (info, an automatic deletion within 7 days; not a paused one), `deletion_untold` (warning, the key is on and the day has passed, but nobody could be told, so the tenant is not deleted), `deletion_withheld` (warning, the key is on, but the tenant is kept for a posted financial document), `deletion_refunds` (warning, a deletion has waited 30 days for refunds nobody settled), `deletion_advertising` (warning, a deletion has waited 14 days for a refund of prepaid advertising money, or 40 days for its settling) and `deletion_undone` (critical, a tenant on the list of deletions stands in the platform database again). `lifecycle_failed` stays open past its 7 days for a deletion that failed after its first removal, until a later one is done.
+
+### The staff's view of the registry (track TS6B)
+
+`databases.list` (permission `databases.read`) and `databases.update` (`databases.manage`; both the owner role's alone) read and change `platform.databases`; no answer holds a credential or `provider_ref`. `update` changes `accepts_new`, `state`, the two size limits and the note, with an audit row in the same transaction, and answers `CONFLICT` with `DATABASE_IN_USE`, `DATABASE_NOT_READY` (never passed the gate, or a removal under way) or `DATABASE_BEHIND`. The rules of the fleet walk the databases in use through `servedDatabaseIds` (`packages/server-admin/src/fleet/databases.ts`), the one list of those rules; it knows no region.
 
 ## 14. Client platform
 
@@ -4538,7 +4575,15 @@ Track TS7A, the standby copy in a second region (`tools/standby/`, `docs/RUNBOOK
 
 ### The North American project in CI and at a switch-over (track TS7B)
 
-The last step of CI job `deploy`, "Deploy the North American client app", runs only with the secret `VERCEL_CLIENT_NA_PROJECT_ID`: it rewrites the hosting region to `iad1` (`tools/deploy/regions.mjs`), pulls the variables, compares them with the region (`tools/deploy/region-env.mjs --region na`; the EU client step runs `--region eu`), builds and deploys. `tools/standby/targets.json` has the fields `region`, `hostingRegion` and `optional`; its target `client-na` is left out of a switch-over while `VERCEL_CLIENT_NA_PROJECT_ID` is empty and keeps its functions in `iad1`. `tools/standby/targets.mjs` reads the list. `pnpm standby:check` also fails when the region of an `optional` target is open or has tenants and the target's project variable is missing, or has tenants and `DATABASE_SECRET_KEYS` is missing. The health stage of a switch-over refuses a `/api/health` of another region than the target's.
+The last step of CI job `deploy`, "Deploy the North American client app", runs only with the secret `VERCEL_CLIENT_NA_PROJECT_ID`: it rewrites the hosting region to `iad1` (`tools/deploy/regions.mjs`), pulls the variables, compares them with the region (`tools/deploy/region-env.mjs --region na`; the steps of the EU client and of the admin project run `--region eu`), builds and deploys. `tools/standby/targets.json` has the fields `region`, `hostingRegion` and `optional`; its target `client-na` is left out of a switch-over while `VERCEL_CLIENT_NA_PROJECT_ID` is empty and keeps its functions in `iad1`. `tools/standby/targets.mjs` reads the list. `pnpm standby:check` also fails when the region of an `optional` target is open or has tenants and the target's project variable is missing, or has tenants and `DATABASE_SECRET_KEYS` is missing. The health stage of a switch-over refuses a `/api/health` of another region than the target's.
+
+### Migrating and checking every database (track TS6B)
+
+`migrationTargets` (`packages/db/src/migrate-targets.ts`) is the one ordered list: the platform database, the environment's tenant databases, then the registry's in state `preparing`, `active` or `draining` of kinds `shared`, `dedicated` and `restore`. A `preparing` one that has no migrator credential yet and no tenant is left out, with one log line (`db.migrate_skipped`). `pnpm db:migrate --all` migrates them, the platform first (a failure there stops the run), then four at a time (`--parallel <n>`); `--database <id>` migrates one tenant database and not the platform. Both write a row of `platform.database_versions` for a registered database. `pnpm db:versions [--gate]` reads each target and answers `ok`, `behind`, `changed`, `ahead` (a warning, so a rollback stays possible) or `unreachable`; `--gate` exits 1 on `behind`, `changed` and `unreachable`. The staff API's status compares the recorded rows with each other, not with the build: when every database lacks the same new file, all say `ok`, and the gate is what finds it.
+
+In CI, job `migrate` (90 minutes) first asks `node tools/deploy/release.mjs ask`, with the repository variable `RELEASE_ROLLBACK_TO`: without a yes nothing is migrated, gated or deployed (`docs/RUNBOOK.md`, "Roll a release back"). Then `pnpm standby:migrate --all`, which without a standby is `pnpm db:migrate --all` and with one refuses while the registry holds a database the environment does not name (until track TS7C), then `pnpm db:versions --gate`. Job `deploy` (60 minutes) asks the gate again before it builds the first app; a red answer leaves nothing deployed.
+
+The online steps walk the registry's databases too. So do the generated tables of moved record types (track TS10A): the phase visits every database a release migrates; a move in a database that cannot be reached is a failed item (`database_not_reached`), so the hourly job, which holds `DATABASE_SECRET_KEYS`, is then red.
 
 ## 16. Commands
 
@@ -4594,6 +4639,8 @@ The last step of CI job `deploy`, "Deploy the North American client app", runs o
 | `pnpm standby:cleanup --old-primary <name>` | fences an old primary that came back and drops its publication and slot |
 | `pnpm rehearse:standby [--log] [--gate]` | the standby's whole life on two private clusters, with KSB1 to KSB3 |
 | `node tools/deploy/regions.mjs --region <hosting region> [--root <dir>]` | sets `regions` in the `vercel.json` of the client and admin apps of a checkout |
+| `pnpm db:create --id <id> --kind <kind> --region <region> --host <host>`, `pnpm db:create --remove <id> --confirm <id>` | makes a tenant database, or removes a retired one (track TS6B; `docs/RUNBOOK.md`) |
+| `pnpm db:versions [--gate] [--json]` | the migration status of every database; `--gate` for a release (track TS6B) |
 
 `pnpm dev:stack` also starts the renderer stand-in on port 3120 and gives the APIs `PDF_RENDERER_URL` (`http://127.0.0.1:3120`); it stops with the stack.
 
@@ -4678,6 +4725,10 @@ warning when the newest deployment did not end with `success`; an unclear answer
 rollback on purpose names its commit in the repository variable `RELEASE_ROLLBACK_TO`
 (`docs/RUNBOOK.md`, "Roll a release back"), and its deployment remembers the newest commit there was,
 so the one taken back does not return by a late run.
+Both jobs also ask every database (`pnpm db:versions --gate`, track TS6B): `migrate` after its migration, and
+`deploy` again before it builds the first app, because a database can be opened in between from an older
+checkout. One that cannot be asked is red too. The migrator's secrets stand in the `env` of that step alone, and
+it comes before every `pnpm dlx`, whose packages no lockfile holds. Check `ci-workflow` asks this of every job that deploys.
 
 Local data for browser tests comes from `pnpm seed`: tenants `acme` and `globex` (CRM, users
 `admin@`, `sales@`, `viewer@<name>.test`), `gallery` (a record type `item` with every field
@@ -4802,6 +4853,9 @@ projects, both job workers and the operator's machine for `pnpm db:databases`; `
 comma-separated, the first seals and all open; empty means no sealed credential can be written
 or opened) and `TENANT_POOL_MAX` (the same projects and the workers; tenant database pools per
 process, default 50).
+Step TS6BS14d: `DATABASE_DISPATCH_SECRET_KEYS` (secret; the two job workers and the operator's machine, never an
+API project, GitHub or the copy job; the same form) seals and opens the `dispatch` credentials, and
+`DATABASE_SECRET_KEYS` those of every other role.
 
 Track TS7A (standby and switch-over; none of these belongs to a hosting project): `STANDBY_URLS`, `STANDBY_REPLICATOR_URLS`, `STANDBY_SOURCE_URLS` (operator's shell, watcher and CI's `migrate` job: none), `STANDBY_HEARTBEAT_URL`, `STANDBY_LAG_LIMIT_SECONDS` (watcher: none), `STANDBY_SEQUENCE_MARGIN`, `STANDBY_HOSTING_REGION`, `STANDBY_AFTER_SWITCH` and `SWITCH_<TARGET>_<VARIABLE>` (operator's shell during a switch: none). `SWITCH_` values are the database settings a switch writes into the hosting projects.
 
@@ -4810,7 +4864,7 @@ Track TS7B (regions; `.env.example`):
 - `APP_REGION` (client and portal projects, job worker; empty means `eu`; `na` on the North American client project; read by `appRegion()` of `packages/db/src/regions.ts`).
 - `HOSTING_PROJECT_ID_<REGION>` and `HOSTING_PORTAL_PROJECT_ID_<REGION>`: once North America is open, `HOSTING_PROJECT_ID_NA` on the EU client project and the admin project; the admin project then also needs `HOSTING_API_TOKEN` and `HOSTING_TEAM_ID`. The North American project sets `HOSTING_PROJECT_ID` to its own id.
 - A regional deployment sets no `TENANT_DATABASE_URL`: `loadDbEnv` does not ask for it for the roles `client` and `dispatch` (`admin` and `migrator` ask as before), its databases are found through the registry and their sealed `client` credentials (`DATABASE_SECRET_KEYS`, the same key ring in every region), and the dispatcher needs a `DISPATCH_TENANT_DATABASE_URL_<ID>` for each.
-- North America is closed until track TS6B has landed and the findings of section 1 are repaired; no project sets these for it before then.
+- North America is closed (section 1); no project sets these for it before it is opened.
 
 ## Outgoing calls and connectors (track T08A)
 
@@ -4975,6 +5029,8 @@ Reference rates (client project): `FX_SOURCE` (`ecb`, `fixture` or `off`; empty 
 The PDF renderer settings: `PDF_RENDERER_URL` (an http or https address of the renderer, `fake`, or empty), `PDF_RENDERER_AUTH` (secret; basic authentication as `user:password`), `FAKE_PDF_DIR` (where the fake keeps documents; tests) and `LIVE_PDF_CANARY_URL` (only `pnpm test:live pdf`).
 
 Track T02A adds `DISPATCH_TENANT_DATABASE_URL` (the pooled URL of role `erp_dispatch`; the workers use its direct URL; `DISPATCH_TENANT_DATABASE_URL_<ID>` for each further tenant database; client and admin projects and the workers) and `TENANT_TX_LIMIT_MS` (optional: the tenant transaction limit in milliseconds, `0` off; section 20.10). Both are in `.env.example`; the job workers and the drain pass are described in section 20.
+
+On a host the client and admin projects hold `DISPATCH_TENANT_DATABASE_URL` and `_<ID>` only until the workers run (step TS6BS14c, section 20.9).
 
 ### Staff roles are rows (track T12A)
 
@@ -5152,6 +5208,8 @@ The three open points T08C handed over are closed here. Points 1 and 2 by T08ES1
 The T08E merge check (independent review of T08ES15) closed three more points. F-25: a `runAs: trigger` workflow runs as a wider user, so at publish and `builder.rollback` every read it makes (a field a formula or template placeholder names, resolved with nothing hidden; a trigger field; the record a notify or approval step hands on; `workflowReads`) must be one its publisher makes on every record, else `run_as_exceeds` (`triggerReadIssues`); upgrades judge new reads as they judge new writes. F-26: `startRun` checks the month's runs after `lockUsage` (today's usage row, `select … for update`) in the transaction that writes the run, and the connector and email steps count their call or messages ahead in the commit that checks the limit (`reserveUsage`, kept in `workflow_step_runs.usage_reserved` and `usage_reserved_on`, migration `0825`), giving back what they did not use in their own commit (`settleUsage`). F-27: `approvals.decide`, `workflows.retry` and `workflows.cancel` answer `FORBIDDEN` under a read-only preview or a preview as roles, as `workflows.start` does (`procedures/preview-guard.ts`).
 
 The independent review of those fixes closed F-28: a template placeholder whose value is a record (a reference, `id`, a list of records) is drawn by the record's label in the run's principal's store (`render.ts`), so `workflowFormulaReads` counts the label field of the record's type as a read of that placeholder; a reference copied into a record or passed as a formula input is not drawn and reads no label.
+
+Track TS6B: `NEON_API_KEY` and `NEON_API_URL` are read by the operator's machine for `pnpm db:create --host neon` (and `--remove`), and by the admin project and the staff worker for restores and exports; no process needs them to start. An export takes `NEON_PROJECT_ID` for `main` only and reads any other database without a project of its own (`NEON_PROJECT_ID_<ID>`) live; a database that only the registry knows is always read live until track TS6E.
 
 ## 19. Print engine and PDF renderer
 
@@ -5503,6 +5561,33 @@ it when `dispatchConfigured()` is true (`DISPATCH_TENANT_DATABASE_URL` is set) a
 the kind they replace is younger than `DRAIN_LIVE_SECONDS` (30): kind `worker` for the client,
 kind `staff` for the admin. With a live worker the drain does nothing and logs nothing.
 
+**On a host this state ends at go-live (step TS6BS14c, order 748).** The two cron routes are the
+only code of the client and the staff process that needs the queue's login. Everything else they
+know of the queue comes through seven functions of tenant migration `3011`, read by
+`@erp/db/queue-figures` (`packages/db/src/queue-figures.ts`), which loads no pg-boss and reads no
+`DISPATCH_` variable:
+
+| Reader | Function, role | For |
+| --- | --- | --- |
+| `readinessFigures(databaseId)` | `jobs.readiness_figures`, `erp_client` | readiness: lag, dead jobs, age of the last `worker` heartbeat; shared databases only |
+| `queueReader(databaseId)`, the part of `Queue` the staff process uses | `jobs.staff_queue_figures`, `staff_workers`, `staff_open_failures`, `staff_failures`, `staff_failure`, `staff_failure_resolve`, `erp_admin` | `jobs.*` procedures, `worker_down`, `jobs_failing`, tenant health, the rollout gate |
+
+- Each read is one transaction on the pool that serves requests, ended by the database after 5
+  seconds (`statement_timeout`); one that got its connection too late is not begun.
+- The functions repeat the conditions of `stats()`, `failures` and `liveWorker` of
+  `@erp/db/queue`; `packages/db/test/queue-figures.test.ts` compares both on the same rows. Change
+  the two together.
+- A database whose migrations are behind has no such function: its figures are not known
+  (`QueueFiguresMissingError`, one line `queue.figures_missing`). It opens no `worker_down`, ends no
+  open alert, is no "0 failures" in the health pass or the gate, and readiness leaves it out.
+- `worker_down` for a database no worker was seen on in 24 hours: only when the fresh note of the
+  worker of its region (`servesCursor(kind, region)`) leaves it out, no `drain` heartbeat is
+  younger than 5 minutes there and its registry row is unchanged for 5 minutes.
+- Readiness names the state for the holder of `CRON_SECRET`: `notes` with `jobs-by-cron` or
+  `dispatch-login-left` (`jobQueueState` in `packages/server/src/health/readiness.ts`).
+- Once the workers run, the variable goes out of both projects (`docs/RUNBOOK.md`, "Run the job
+  workers", item 5).
+
 | | Client route | Admin route |
 | --- | --- | --- |
 | Role, queues | `erp_client`; `interactive`, `automation`, `bulk`, `pdf`; `webhooks` in a pass of its own after the sweep ("Outgoing webhooks (track T09E)") | `erp_admin`; `staff` |
@@ -5757,7 +5842,7 @@ the later pages and rules still run, and the run then fails with the store's err
 
 ### 20.18 Loops per region (track TS7B)
 
-- Client code walks tenants with `sweepLocalTenants(after, limit, { role?, api?, env? })` of `@erp/db` (`packages/db/src/region-sweep.ts`); the role `admin` gets every region. It walks tenant databases with `localDatabaseIds({ role, env })` and job queues with `queueDatabases()` of `@erp/db/queue` (the lanes of a worker and the drain pass, track TS6C: the environment and the registry together, of the deployment's region only unless the role is `admin`; the credential of another region's database is never read) or `localDispatchIds(env, role)`, those of the environment alone. `assertSafeDbRole('client')` checks the databases its region serves.
+- Client code walks tenants with `sweepLocalTenants(after, limit, { role?, api?, env? })` of `@erp/db` (`packages/db/src/region-sweep.ts`); the role `admin` gets every region. It walks tenant databases with `localDatabaseIds({ role, env })` and job queues with `queueDatabases()` of `@erp/db/queue` (the lanes of a worker and the drain pass, track TS6C: the environment and the registry together, of the deployment's region only unless the role is `admin`; the credential of another region's database is never read) or `localDispatchIds(env, role)`, those of the environment alone. `assertSafeDbRole('client')` checks the databases its region serves, `assertSafeDbRole('admin')` those of every region: the environment's and, by their sealed credentials, the registry's (a dedicated one only within five minutes of its last write, so that none is woken).
 - Cursors are per region through `regionCursor`: `cron.sweep`, `billing.advance`, `feed.expire`, `jobs.serves:<kind>` (`<name>.na` in North America); `usage.sweep:<tenant>`, `jobs.sleep:<kind>:<database>`, `money.rates.fetch`, `billing.meter` and `billing.meter.after` keep one name: the first two belong to one tenant or database, the others to work on platform rows that whichever region comes first does for all. Billing notices are claimed with `billing_notices_claim_region(appRegion(), 200)`.
 - With a list of databases that cannot be read (`regions.list_failed`) a process serves only the databases it knows to be its own (the control plane's also `main`); the worker and the drain pass go on with the list they read last, and a worker that never read one asks again every 5 seconds, then every 60. A sealed credential that does not open leaves out that database alone.
 - A schedule is claimed only in the queue of a database the deployment's region serves (`servesDatabase` of `@erp/db`), so another region's never loses a turn.
@@ -8218,6 +8303,7 @@ over each database of `platform.databases` (one call per database, so a failing 
 own `error` code while the others are checked), one `platform.isolation_checks` row, and
 `isolation_defect` evaluated at once for those databases. The probe only reads and sets no role
 setting or tenant on a pooled connection. `isolation.run` runs the same check on request.
+Since track TS6B this is each database of `platform.databases` in state `active` or `draining`, not every row.
 
 **The daily calls.** `creditsPart` calls `runMonthlyCredits` once a day (UTC day), carrying its
 `resume` across ticks until it answers `done`, with a lease inside the `fleet.credits` cursor so two
@@ -8994,6 +9080,7 @@ runs that DDL.
   any other is logged as skipped with that reason and its cursor is not set, so the next call looks at
   it again. It creates and drops nothing. What the warnings mean and what to do:
   `docs/RUNBOOK.md`, "Dated parts: the hourly warnings".
+  Since track TS6B only those in state `active` or `draining`.
 
 ### The switch
 
@@ -9050,7 +9137,11 @@ while rows remain.
   through the parents `tenant.audit_log_v2` and `tenant.outbox_v2` (never the parts), and copy the old
   `tenant.audit_log` and `tenant.outbox` too: they may still hold rows of a closed tenant and of
   events not yet delivered. Remove the tenant from the old database with `purgeOrder(databaseId)` and
-  `purgeTenantBatch(tenantId, table, 1000)` (T11F), never `purge_tenant` in one call. Run the owner
+  `purgeTenantBatch(tenantId, table, 1000)` (T11F), never `purge_tenant` in one call. As built,
+  `purgeTenantBatch` takes no database: it empties the tenant in the database
+  `platform.tenants.database_id` names (the lookup is cached for up to 60 s), so on a moved tenant,
+  or on the target of an aborted move, it would delete the live rows. A move's cleaning first needs
+  a form of it that names the database and refuses the tenant's current one. Run the owner
   run on the new database from the month of the oldest copied row (`--from`), so that every copied
   audit row finds its part.
 - **Measured** (`autobuild/kpi.json`, `docs/KPI_LOG.md`): KL1 the switch under load, 0 failed of
@@ -10062,6 +10153,7 @@ reasons:
 - `job_failures`: an upgraded tenant of the wave has an open job failure newer than its upgrade
   (`failures.openCountsSince` of `@erp/db/queue`, one query per tenant database); without the
   dispatch URL this reason is not checked, and the stored gate says so in `unchecked`;
+  since step TS6BS14c it is checked without that URL too, through `@erp/db/queue-figures`;
 - `errors`: an upgraded tenant's `api_errors` (`platform.usage_daily`) from its upgrade day on,
   less those it had at the upgrade, reach `errorThreshold`.
 
@@ -16257,6 +16349,7 @@ a change of all or of one automation takes no lock on the automation, one of a t
 **The job `automations.results`** (bulk; feature `automations.trials`, off unless granted; dropped for a shut account). It asks the automation's `results` for the
 figures whose hours are over (200 units per automation, 10 seconds to answer, a ratio cut at 10), then sets the totals of days with a unit written in the last 15 days.
 It is queued daily by schedule, and hourly by the fleet tick (`queue-results.ts`, 200 tenants a minute) for tenants with a due unit of a trial, so none today.
+The tick queues it as an event of the tenant (`jobEvent`, as `erp_admin`), never through the queue's own login, and writes no second one while the first waits (at most a day).
 So figures are computed only for tenants with that feature. Grades get values in TSI3.
 
 **Retention.** Units 180 days (`lifecycle.sweep`), totals 180 days (the tick's sweep), versions and events are kept. A deleted tenant loses its units, totals and switches.

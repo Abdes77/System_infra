@@ -5,8 +5,8 @@
 // `tendManager`). Without a row it reads and does nothing else; without the private key it does not
 // even read.
 //
-// The cron route calls `run(tenantId, budget)` once per tenant: the tenant id is ignored and reaches
-// no query and no log line. Two processes at once are kept apart by the lease of the row.
+// The cron route calls `run(tenantId, budget)` once per tenant, and once in a call that visited none
+// (`perDeployment`): the tenant id is ignored and reaches no query and no log line. Two processes at once are kept apart by the lease of the row.
 import type { Budget, CronJob } from '../../cron.ts';
 import { type ManagerOptions, managerContext, managerKeys, tendManager } from './managers.ts';
 import { ADS_PLATFORMS, type BuiltAdsPlatform } from './platforms.ts';

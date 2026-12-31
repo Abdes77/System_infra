@@ -1,11 +1,11 @@
 // `GET /api/health/ready` (KX1, answers): the status for anyone, the verdict's codes only for
 // the holder of CRON_SECRET, `no-store` on every answer, one evaluation per 15 s. And the facts
-// behind it (`gatherReadinessFacts`): deadlines that fail closed, the queue closed however its
-// read ends, the real local database, an unsafe role, and the settings production lacks.
-import { dispatchConfigured, dispatchDatabaseIds, type QueueOverview } from '@erp/db/queue';
+// behind it (`gatherReadinessFacts`): deadlines that fail closed, the figures of the queue without
+// its login (TS6BS14c), the real local database, an unsafe role, and the settings production lacks.
+import type { ReadinessFigures } from '@erp/db/queue-figures';
 import { closeConnections, unsafeDbEnv } from '@erp/db/testing';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { gatherReadinessFacts, type ReadinessQueue } from '../../src/health/facts.ts';
+import { gatherReadinessFacts, type ReadinessDeps } from '../../src/health/facts.ts';
 import type { ReadinessFacts } from '../../src/health/readiness.ts';
 import { readinessRouteWith } from '../../src/routes/health.ts';
 import { readinessRoute } from '../../src/routes/index.ts';
@@ -151,52 +151,17 @@ describe('GET /api/health/ready with a stub gather', () => {
   });
 });
 
-/**
- * The run's environment with the dispatcher reaching one tenant database, `main`: the cases that
- * count the opened queue's reads and closes open one queue per database, and `pnpm test:split`
- * names a second one (`b`), which opened the fake queue twice.
- */
-function oneDatabase(): NodeJS.ProcessEnv {
-  return Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !/^DISPATCH_\w+_URL_\w+$/.test(name)),
-  );
-}
+/** The figures of a database where nothing waits and a worker was seen a moment ago. */
+const calm: ReadinessFigures = { lagSeconds: 0, deadJobs: 0, workerSeenSeconds: 5 };
+/** The seams of the queue: these figures, by database (null: its migrations are behind). */
+const figuresOf = (by: Record<string, ReadinessFigures | null>) => ({
+  databaseIds: async () => Object.keys(by),
+  figures: async (id: string) => by[id] ?? null,
+});
 
-/** A queue whose numbers are given; `close` is recorded. */
-function fakeQueue(
-  overview: Partial<QueueOverview>,
-  rows: { queue: string; failedAt: Date }[] = [],
-) {
-  const close = vi.fn(async () => {});
-  const queue = {
-    stats: async () =>
-      ({
-        workers: [],
-        queues: [],
-        due: { count: 0, oldestSeconds: 0 },
-        openFailures: rows.length,
-        ...overview,
-      }) as QueueOverview,
-    failures: {
-      list: vi.fn(async () => ({
-        rows: rows.map((r, i) => ({
-          id: `f${i}`,
-          job: 'x',
-          tenantId: null,
-          outboxId: null,
-          attempts: 1,
-          code: 'internal',
-          message: '',
-          state: 'open' as const,
-          ...r,
-        })),
-        nextCursor: null,
-      })),
-    },
-    close,
-  } as unknown as ReadinessQueue;
-  return { queue, close };
-}
+/** `env` as a client project has it after go-live: no variable of the queue's login. */
+const withoutLogin = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+  Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('DISPATCH_')));
 
 const ok = async () => {};
 const never = <T>() => new Promise<T>(() => {});
@@ -204,12 +169,12 @@ const never = <T>() => new Promise<T>(() => {});
 describe('gatherReadinessFacts with seams', () => {
   it('a role check that never answers gives unavailable within the deadline, no ping, no queue', async () => {
     const ping = vi.fn(ok);
-    const openQueue = vi.fn();
+    const figures = vi.fn();
     const started = Date.now();
     const facts = await gatherReadinessFacts({
       checkRole: () => never<void>(),
       ping,
-      openQueue,
+      figures,
       deadlineMs: 50,
     });
     expect(Date.now() - started).toBeLessThan(2_000);
@@ -218,7 +183,7 @@ describe('gatherReadinessFacts with seams', () => {
     expect(facts.deadJobs).toBeNull();
     expect(facts.migrationsPending).toBeNull();
     expect(ping).not.toHaveBeenCalled();
-    expect(openQueue).not.toHaveBeenCalled();
+    expect(figures).not.toHaveBeenCalled();
   });
 
   it('a failed ping gives unavailable and null queue facts', async () => {
@@ -227,108 +192,74 @@ describe('gatherReadinessFacts with seams', () => {
       ping: async () => {
         throw new Error('down');
       },
-      openQueue: vi.fn(),
+      figures: vi.fn(),
     });
     expect(facts).toMatchObject({ database: 'unavailable', queueLagSeconds: null, deadJobs: null });
   });
 
-  it('a queue that opens after its deadline gives null queue facts and is closed once it opens', async () => {
+  it('figures that never come, or a list that never comes, give null facts within the deadline', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    let open: (q: ReadinessQueue) => void = () => {};
-    const { queue, close } = fakeQueue({});
-    const started = Date.now();
-    const facts = await gatherReadinessFacts({
-      checkRole: ok,
-      ping: ok,
-      openQueue: () => new Promise<ReadinessQueue>((resolve) => (open = resolve)),
-      deadlineMs: 50,
-      env: oneDatabase(),
-    });
-    expect(Date.now() - started).toBeLessThan(2_000);
-    expect(facts.database).toBe('ok');
-    expect(facts.queueLagSeconds).toBeNull();
-    expect(facts.deadJobs).toBeNull();
-    expect(error).toHaveBeenCalledTimes(1);
-    expect(error.mock.calls[0]?.[0]).toBe('health: queue_unreadable');
-    expect(close).not.toHaveBeenCalled();
-    open(queue);
-    await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
-    await new Promise((r) => setTimeout(r, 20));
-    expect(close).toHaveBeenCalledTimes(1);
-  });
-
-  it('a queue whose reads never answer is closed at its deadline', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const close = vi.fn(async () => {});
-    const queue = {
-      stats: () => never<QueueOverview>(),
-      failures: { list: () => never() },
-      close,
-    } as unknown as ReadinessQueue;
-    const facts = await gatherReadinessFacts({
-      checkRole: ok,
-      ping: ok,
-      openQueue: async () => queue,
-      deadlineMs: 50,
-      env: oneDatabase(),
-    });
-    expect(facts).toMatchObject({ queueLagSeconds: null, deadJobs: null });
-    await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
-  });
-
-  it('lag is the oldest wait of the client queues and the due pointers; dead jobs are the last hour outside staff', async () => {
-    expect(dispatchDatabaseIds(oneDatabase())).toEqual(['main']);
-    const now = Date.parse('2026-12-17T12:00:00Z');
-    const ago = (minutes: number) => new Date(now - minutes * 60_000);
-    const { queue, close } = fakeQueue(
+    const limits: number[] = [];
+    const hangs: Pick<ReadinessDeps, 'databaseIds' | 'figures'>[] = [
       {
-        queues: [
-          { name: 'interactive', queued: 1, active: 0, oldestQueuedSeconds: 30 },
-          { name: 'bulk', queued: 1, active: 0, oldestQueuedSeconds: 120 },
-          { name: 'staff', queued: 1, active: 0, oldestQueuedSeconds: 9_000 },
-          { name: 'dead', queued: 1, active: 0, oldestQueuedSeconds: 9_000 },
-        ],
-        due: { count: 1, oldestSeconds: 90 },
+        databaseIds: async () => ['main'],
+        figures: (_, timeoutMs) => {
+          limits.push(timeoutMs);
+          return never();
+        },
       },
-      [
-        { queue: 'automation', failedAt: ago(1) },
-        { queue: 'pdf', failedAt: ago(59) },
-        { queue: 'staff', failedAt: ago(2) },
-        { queue: 'bulk', failedAt: ago(61) },
-      ],
-    );
-    const facts = await gatherReadinessFacts({
-      checkRole: ok,
-      ping: ok,
-      openQueue: async () => queue,
-      now: () => now,
-      env: oneDatabase(),
-    });
-    expect(facts.queueLagSeconds).toBe(120);
-    expect(facts.deadJobs).toBe(2);
-    expect(close).toHaveBeenCalledTimes(1);
-    const list = (queue.failures.list as ReturnType<typeof vi.fn>).mock.calls[0]?.[0];
-    expect(list).toEqual({ state: 'open', limit: 100 });
+      { databaseIds: () => never(), figures: async () => calm },
+    ];
+    for (const seams of hangs) {
+      error.mockClear();
+      const started = Date.now();
+      const facts = await gatherReadinessFacts({
+        checkRole: ok,
+        ping: ok,
+        ...seams,
+        deadlineMs: 50,
+      });
+      expect(Date.now() - started).toBeLessThan(2_000);
+      expect(facts).toMatchObject({ database: 'ok', queueLagSeconds: null, deadJobs: null });
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(error.mock.calls[0]?.[0]).toBe('health: queue_unreadable');
+    }
+    // The database gets the same limit, so its connection comes back when the wait ends
+    // (packages/db/test/queue-figures.test.ts).
+    expect(limits).toEqual([50]);
   });
 
-  it('a rejected queue read gives null for both, logged once and scrubbed, and the queue is closed', async () => {
+  it('the lag is the longest and the dead jobs the sum over the databases; one behind on migrations hides nothing', async () => {
+    const seams = { checkRole: ok, ping: ok };
+    const main = { ...calm, lagSeconds: 30, deadJobs: 2 };
+    const b = { ...calm, lagSeconds: 120, deadJobs: 1 };
+    expect(await gatherReadinessFacts({ ...seams, ...figuresOf({ main, b }) })).toMatchObject({
+      queueLagSeconds: 120,
+      deadJobs: 3,
+    });
+    expect(await gatherReadinessFacts({ ...seams, ...figuresOf({ main, b: null }) })).toMatchObject(
+      { queueLagSeconds: 30, deadJobs: 2 },
+    );
+    for (const none of [{ main: null }, {}]) {
+      expect(await gatherReadinessFacts({ ...seams, ...figuresOf(none) })).toMatchObject({
+        queueLagSeconds: null,
+        deadJobs: null,
+      });
+    }
+  });
+
+  it('a rejected read gives null for both, logged once and scrubbed', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const close = vi.fn(async () => {});
-    const queue = {
-      stats: async () => {
-        throw new Error('failed for postgres://erp_dispatch:hunter2-password@db.example/erp');
-      },
-      failures: { list: async () => ({ rows: [], nextCursor: null }) },
-      close,
-    } as unknown as ReadinessQueue;
     const facts = await gatherReadinessFacts({
       checkRole: ok,
       ping: ok,
-      openQueue: async () => queue,
-      env: oneDatabase(),
+      databaseIds: async () => ['main', 'b'],
+      figures: async (id) => {
+        if (id === 'b') return { ...calm, lagSeconds: 900 };
+        throw new Error('failed for postgres://erp_client:hunter2-password@db.example/erp');
+      },
     });
     expect(facts).toMatchObject({ database: 'ok', queueLagSeconds: null, deadJobs: null });
-    expect(close).toHaveBeenCalledTimes(1);
     const logged = error.mock.calls.filter((c) => c[0] === 'health: queue_unreadable');
     expect(logged).toHaveLength(1);
     expect(String(logged[0]?.[1])).not.toContain('hunter2-password');
@@ -338,12 +269,12 @@ describe('gatherReadinessFacts with seams', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const unread = 'health: sign_in_count_unreadable';
     const said = () => error.mock.calls.filter((c) => c[0] === unread).length;
-    const openQueue = () => Promise.reject(new Error('no queue here'));
+    const figures = () => Promise.reject(new Error('no figures here'));
     const read = (signInWithoutAddress: () => Promise<boolean | null>) =>
       gatherReadinessFacts({
         checkRole: ok,
         ping: ok,
-        openQueue,
+        figures,
         signInWithoutAddress,
         deadlineMs: 50,
       });
@@ -354,23 +285,19 @@ describe('gatherReadinessFacts with seams', () => {
     expect((await read(() => new Promise(() => {}))).signInWithoutAddress).toBeNull();
     expect(said()).toBe(2);
     // The suite is a local run: nothing is counted there, so there is nothing to say.
-    const facts = await gatherReadinessFacts({ checkRole: ok, ping: ok, openQueue });
+    const facts = await gatherReadinessFacts({ checkRole: ok, ping: ok, figures });
     expect(facts.signInWithoutAddress).toBeNull();
     expect(said()).toBe(2);
   });
 
-  it('without a configured queue both queue facts are null and nothing is opened', async () => {
-    const openQueue = vi.fn();
-    const env = Object.fromEntries(
-      Object.entries(process.env).filter(([name]) => !name.startsWith('DISPATCH_')),
-    );
-    const facts = await gatherReadinessFacts({ checkRole: ok, ping: ok, openQueue, env });
-    expect(facts).toMatchObject({
-      queueLagSeconds: null,
-      deadJobs: null,
-      missingConfiguration: [],
+  it("without the queue's login both queue facts are known all the same", async () => {
+    const facts = await gatherReadinessFacts({
+      checkRole: ok,
+      ping: ok,
+      ...figuresOf({ main: { lagSeconds: 7, deadJobs: 1, workerSeenSeconds: null } }),
+      env: withoutLogin(process.env),
     });
-    expect(openQueue).not.toHaveBeenCalled();
+    expect(facts).toMatchObject({ queueLagSeconds: 7, deadJobs: 1, missingConfiguration: [] });
   });
 
   it('in production a blank AUTH_SECRET is missing: its name is logged, never its value', async () => {
@@ -385,7 +312,7 @@ describe('gatherReadinessFacts with seams', () => {
     const facts = await gatherReadinessFacts({
       checkRole: ok,
       ping: ok,
-      openQueue: async () => fakeQueue({}).queue,
+      ...figuresOf({ main: calm }),
       env,
     });
     expect(facts.missingConfiguration).toEqual(['AUTH_SECRET']);
@@ -395,7 +322,7 @@ describe('gatherReadinessFacts with seams', () => {
     expect(all).not.toContain('cron-value');
   });
 
-  it('in production every unset setting and an unconfigured queue are missing; outside production none', async () => {
+  it('in production every unset setting and a queue nobody serves are missing; outside production none', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const bare = Object.fromEntries(
       Object.entries(process.env).filter(
@@ -404,7 +331,9 @@ describe('gatherReadinessFacts with seams', () => {
           !['AUTH_SECRET', 'TENANT_SECRETS_KEYS', 'CRON_SECRET', 'APP_ENV'].includes(name),
       ),
     );
-    const seams = { checkRole: ok, ping: ok, openQueue: vi.fn() };
+    // Neither the login nor a worker in the last 24 hours.
+    const nobody = { ...calm, workerSeenSeconds: null };
+    const seams = { checkRole: ok, ping: ok, ...figuresOf({ main: nobody }) };
     const hosted = await gatherReadinessFacts({
       ...seams,
       env: { ...bare, VERCEL_ENV: 'production' },
@@ -415,13 +344,24 @@ describe('gatherReadinessFacts with seams', () => {
       'CRON_SECRET',
       'job queue',
     ]);
+    // With a worker the login is not missed.
+    const served = await gatherReadinessFacts({
+      ...seams,
+      ...figuresOf({ main: calm }),
+      env: { ...bare, VERCEL_ENV: 'production' },
+    });
+    expect(served.missingConfiguration).toEqual([
+      'AUTH_SECRET',
+      'TENANT_SECRETS_KEYS',
+      'CRON_SECRET',
+    ]);
     const local = await gatherReadinessFacts({ ...seams, env: { ...bare, APP_ENV: 'test' } });
     expect(local.missingConfiguration).toEqual([]);
   });
 });
 
 describe('the file scanner among the settings of the hosted production (repair F5)', () => {
-  const seams = { checkRole: ok, ping: ok, openQueue: async () => fakeQueue({}).queue };
+  const seams = { checkRole: ok, ping: ok, ...figuresOf({ main: calm }) };
   const set = {
     ...process.env,
     AUTH_SECRET: 'auth-value',
@@ -469,7 +409,7 @@ describe('the mail of the sign-in codes on the hosted production (repairs 22)', 
   const seams = {
     checkRole: ok,
     ping: ok,
-    openQueue: async () => fakeQueue({}).queue,
+    ...figuresOf({ main: calm }),
     signInCodesByMail: true,
   };
   const set = { ...process.env, RESEND_API_KEY: 're_value', EMAIL_FROM: 'App <mail@example.com>' };
@@ -523,6 +463,107 @@ describe('the mail of the sign-in codes on the hosted production (repairs 22)', 
   }, 20_000);
 });
 
+describe('who runs the jobs, named by readiness (TS6BS14c)', () => {
+  const production = {
+    ...process.env,
+    APP_ENV: 'production',
+    AUTH_SECRET: 'auth-value',
+    TENANT_SECRETS_KEYS: 'keys-value',
+    CRON_SECRET: SECRET,
+    FILES_S3_BUCKET: '',
+  };
+  const seen = (workerSeenSeconds: number | null) => ({ ...calm, workerSeenSeconds });
+  const answer = async (env: NodeJS.ProcessEnv, by: Record<string, ReadinessFigures | null>) => {
+    vi.stubEnv('CRON_SECRET', SECRET);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const gather = () => gatherReadinessFacts({ checkRole: ok, ping: ok, ...figuresOf(by), env });
+    const app = testApp({ routes: [readinessRouteWith(gather)] });
+    const [holder, anyone] = [await ask(app, SECRET), await ask(app)];
+    expect(anyone.text).toBe(JSON.stringify({ status: JSON.parse(holder.text).status }));
+    return JSON.parse(holder.text);
+  };
+  const ready = { status: 'ready', codes: [] };
+  const missing = { status: 'not_ready', codes: ['configuration-missing'] };
+  const byCron = { ...ready, notes: ['jobs-by-cron'] };
+  const loginLeft = { ...ready, notes: ['dispatch-login-left'] };
+
+  it('with the login: jobs-by-cron without a worker in 5 minutes, dispatch-login-left beside a living one', async () => {
+    for (const gone of [null, 301, 90_000]) {
+      expect(await answer(production, { main: seen(gone) }), `${gone}`).toEqual(byCron);
+    }
+    expect(await answer(production, { main: seen(300) })).toEqual(loginLeft);
+    // The cron still stands in for one of two databases, so the login may not go yet.
+    expect(await answer(production, { main: seen(1), b: seen(null) })).toEqual(byCron);
+    expect(await answer(production, {})).toEqual(byCron);
+  });
+
+  it('without the login: ready while a worker was seen in 24 hours, else the job queue is missing', async () => {
+    const env = withoutLogin(production);
+    for (const at of [0, 301, 86_400]) {
+      expect(await answer(env, { main: seen(at) }), `${at}`).toEqual(ready);
+    }
+    expect(await answer(env, { main: seen(null), b: seen(10) })).toEqual(ready);
+    for (const by of [{ main: seen(null) }, { main: seen(86_401) }, {}]) {
+      expect(await answer(env, by)).toEqual(missing);
+    }
+  });
+
+  it('the key ring of a regional project is no login: without a worker its job queue is missing', async () => {
+    const env = {
+      ...withoutLogin(production),
+      APP_REGION: 'na',
+      DATABASE_SECRET_KEYS: `k1:${Buffer.alloc(32, 7).toString('base64')}`,
+    };
+    expect(await answer(env, { na1: seen(null) })).toEqual(missing);
+    expect(await answer(env, { na1: seen(10) })).toEqual(ready);
+  });
+
+  it('the key ring of the queue in a client project is named, whether a worker lives or not', async () => {
+    const ring = { DATABASE_DISPATCH_SECRET_KEYS: `k1:${Buffer.alloc(32, 9).toString('base64')}` };
+    const without = { ...withoutLogin(production), ...ring };
+    for (const at of [10, 400]) {
+      expect(await answer(without, { main: seen(at) }), `${at}`).toEqual(loginLeft);
+    }
+    expect(await answer(without, { main: null })).toEqual(loginLeft);
+    expect(await answer({ ...production, ...ring }, { main: seen(null) })).toEqual({
+      ...ready,
+      notes: ['jobs-by-cron', 'dispatch-login-left'],
+    });
+    // It is no login: in a regional project nobody runs the jobs by it.
+    expect(await answer({ ...without, APP_REGION: 'na' }, { na1: seen(null) })).toEqual({
+      ...missing,
+      notes: ['dispatch-login-left'],
+    });
+    expect(
+      await answer({ ...without, DATABASE_DISPATCH_SECRET_KEYS: ' ' }, { main: seen(10) }),
+    ).toEqual(ready);
+  });
+
+  it('what is not known is neither missing nor a note', async () => {
+    for (const env of [production, withoutLogin(production)]) {
+      expect(await answer(env, { main: null })).toEqual(ready);
+      expect(await answer(env, { main: seen(null), b: null })).toEqual(ready);
+    }
+  });
+
+  it('a login left for a further database alone is named too', async () => {
+    const [name, value] = Object.entries(process.env).find(([n]) => n.startsWith('DISPATCH_')) ?? [
+      '',
+      '',
+    ];
+    expect(name).not.toBe('');
+    const env = { ...withoutLogin(production), [`${name}_B`]: value };
+    expect(await answer(env, { main: seen(1), b: seen(1) })).toEqual(loginLeft);
+  });
+
+  it('outside production neither note is given and nothing is missing', async () => {
+    const local = { ...production, APP_ENV: 'test', VERCEL_ENV: undefined };
+    for (const env of [local, withoutLogin(local)]) {
+      for (const at of [null, 1]) expect(await answer(env, { main: seen(at) })).toEqual(ready);
+    }
+  });
+});
+
 describe('gatherReadinessFacts on the local database', () => {
   it('the real facts: database ok, migrations unknown, numbers for the queue', {
     timeout: 30_000,
@@ -530,7 +571,6 @@ describe('gatherReadinessFacts on the local database', () => {
     const facts = await gatherReadinessFacts();
     expect(facts.database).toBe('ok');
     expect(facts.migrationsPending).toBeNull();
-    expect(dispatchConfigured()).toBe(true);
     expect(typeof facts.queueLagSeconds).toBe('number');
     expect(typeof facts.deadJobs).toBe('number');
     expect(facts.missingConfiguration).toEqual([]);
@@ -540,11 +580,11 @@ describe('gatherReadinessFacts on the local database', () => {
     timeout: 30_000,
   }, async () => {
     for (const [name, value] of Object.entries(unsafeDbEnv('superuser'))) vi.stubEnv(name, value);
-    const openQueue = vi.fn();
-    const facts = await gatherReadinessFacts({ openQueue });
+    const figures = vi.fn();
+    const facts = await gatherReadinessFacts({ figures });
     expect(facts.database).toBe('role-unsafe');
     expect(facts.queueLagSeconds).toBeNull();
     expect(facts.deadJobs).toBeNull();
-    expect(openQueue).not.toHaveBeenCalled();
+    expect(figures).not.toHaveBeenCalled();
   });
 });

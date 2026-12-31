@@ -379,6 +379,8 @@ export interface PlatformArg {
     | 'bigint'
     | 'jsonb'
     | 'timestamptz'
+    | 'timestamptz[]'
+    | 'float8'
     | 'boolean'
     | 'date';
   /** The value of a valid call as the tenant whose ids are given. */

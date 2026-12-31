@@ -2567,6 +2567,12 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T14N-close | K3 | list p95 43.8 ms; total 505.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-24 | TS7BS18 | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 23 ms, p95 1255 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-24 | TS7BS18 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 25 ms, p95 1183 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TS6BS07 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 219 ms, p95 4256 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TS6BS07 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 1906 ms, p95 5404 ms; queue empty after 8 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TS6BS07 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 129 ms, p95 3330 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TS6BS07 | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 3127 ms, p95 7073 ms; queue empty after 8 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | TS6B merge of TS7B and main | K1 | 0 leaks (3873 cases, 0 failed; tenant tables covered 130 of 130; tenant procedures covered 307 of 307; tenant jobs covered 69 of 69) | target met; pnpm kpi:k1 --gate, 376 s on 4 CPUs, over the 240 s of its acceptance suite |
+| 2026-12-25 | TS6B merge of TS7B and main | K2 | 100 % (23830 of 23830 cases pass) | target met; pnpm kpi:k2 --gate, 121 s |
 
 ## Track TVSP2
 
@@ -3530,6 +3536,15 @@ fails unless this table has a row for that KPI.
 | 2026-12-30 | TUI16S15 | KU16e | 0 serious or critical findings, en and ar-XB, 1440 and 390 px (target 0) | target met; pnpm test:a11y 67 of 67, e2e/a11y/ai-chat.spec.ts in it |
 | 2026-12-30 | TUI16S15 | KU16f | 1 read per table, the list and an opened conversation one read each, 0 AI calls on pages without the chat (target: the same) | target met; packages/blocks/test/chat/parts.test.tsx, list.test.tsx, conversation.test.tsx, apps/client/test/chat.test.tsx; the one read when the list first shows is read in useConversations.ts, no test counts it (list.test.tsx runs in StrictMode, which reads twice); its later readings are counted there |
 | 2026-12-30 | TPO11S13 | TPO11-K1 | 30 of 30 (100 %) | target met; packages/posts-wire-linkedin/test/recorded.test.ts; LinkedIn was not called |
+| 2026-12-30 | TS6BS15 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 630 rows, 0301_record_links 810 rows; latency p50 4649 ms, p95 8560 ms; queue empty after 22 s | target met; pnpm rehearse:upgrade |
+| 2026-12-30 | TS6BS15 | K3 | list p95 40.9 ms; total 630.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-30 | TS6BS15 | K5 | signup 8.16 s; provisioning 1.54 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-30 | TS6BS15 | K6 | navigation p95 127.5 ms; shell 341.16 kB gzip | target met; visited p95 99.8 ms, hovered p95 127.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-30 | TS6BS15 | K1 | 0 leaks: 4917 cases, 0 failed; tables 164 of 164, procedures 360 of 360, jobs 83 of 83; complete run 301 s | target met, not met on time in the acceptance run (stopped at 240 s); pnpm kpi:k1 --gate run to its end |
+| 2026-12-30 | TS6BS15 | K2 | 26275 of 26275 matrix cases pass, 0 fail; complete run 98.2 s | target met, not met on time in the acceptance run (stopped at 100 s); pnpm kpi:k2 --gate run to its end |
+| 2026-12-30 | TS6BS15 | KDB3 | 12 of 12 databases ok; gate exit 1 with one behind; 10 of 10 cases, wall 19.3 s | target met; packages/db/test/migrate/all.slow.test.ts, describe KDB3 |
+| 2026-12-30 | TS6BS15 | KDB4 | local 1.7 s; Neon stand-in 2.4 s | target met (under 60 s); tools/db/create.slow.test.ts; no real Neon project |
+| 2026-12-30 | TS6BS15 | KDB10 | 0 credentials found; searched: 203 command runs (158 in-process, 45 child processes) and 16 observed calls | target met; no-leak.test.ts and no-leak-commands.slow.test.ts, 30 of 30; counted with temporary counting copies of the two files, removed after |
 | 2026-12-30 | TIP10S08 | TIP10-KIP10 | pictures read 98.3 %; read wrongly 0; bytes added to the start 0 | target met; 59 of 60; without a target: one camera frame reads 50 of 60, the 40 pictures standing still give 0 codes, stylesheet 0 bytes, texts 506 bytes gzip |
 | 2026-12-30 | TIP10S08 | K6 | navigation p95 89.6 ms; shell 350.03 kB gzip | target missed; visited p95 80.5 ms, hovered p95 89.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-30 | TIP10S08 | TIP10-KIP10 | pictures read 98.3 %; read wrongly 0; bytes added to the start 0 | target met; 59 of 60; without a target: one camera frame reads 50 of 60, the 40 pictures standing still give 0 codes, stylesheet 0 bytes, texts 507 bytes gzip |
@@ -3585,3 +3600,18 @@ fails unless this table has a row for that KPI.
 | 2026-12-31 | T15D | K1 | 0 leaks (4909 cases, 0 failed; tenant tables covered 164 of 164; tenant procedures covered 360 of 360; tenant jobs covered 83 of 83) | target met; main's reading at c517ac8121, from its `autobuild/kpi.json`; the merge of main ebb138158a into TINB4 kept this track's later one there |
 | 2026-12-31 | TINB4S11r | K1 | 0 leaks (4981 cases, 0 failed; tenant tables covered 167 of 167; tenant procedures covered 369 of 369; tenant jobs covered 85 of 85) | target met; the final tree 953353c0bb, with the repairs of the review and main ebb138158a; 309 s, over the suite's 240 s: missed on time; pnpm kpi:k1 --gate |
 | 2026-12-31 | TINB4S11r | K2 | 100 % (26541 of 26541 matrix cases) | target met; the same tree; 84 s, inside the suite's 100 s; pnpm kpi:k2 --gate |
+| 2026-12-31 | TS6BS15a | K4 | 0 failed of 5349; old session worked; jobs 1606 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 11154 ms, p95 16439 ms; queue empty after 18 s | target met; pnpm rehearse:upgrade |
+| 2026-12-31 | TS6BS15a | KS2 | split of 2000000 records in 2.9 min; longest lock 7 ms | target met; 1001 tenants moved |
+| 2026-12-31 | TS6BS15a | K3 | list p95 35.8 ms; total 651.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-31 | TS6BS15a | K3 | list p95 36.5 ms; total 630.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-31 | TS6BS15a | K5 | signup 7.56 s; provisioning 1.27 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-31 | TS6BS15a | K6 | navigation p95 96.3 ms; shell 341.96 kB gzip | target met; visited p95 96.3 ms, hovered p95 94.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-31 | TS6BS15a | K3 | list p95 39.5 ms; total 664.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-31 | TS6BS15a | K5 | signup 8.08 s; provisioning 1.66 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-31 | TS6BS15a | K6 | navigation p95 100.8 ms; shell 341.96 kB gzip | target met; visited p95 86.1 ms, hovered p95 100.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-31 | TS6BS15a | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 3966 ms, p95 9683 ms; queue empty after 14 s | target met; pnpm rehearse:upgrade |
+| 2026-12-31 | TS6BS15a | K1 | 0 leaks: 4917 cases, 0 failed; tables 164 of 164, procedures 360 of 360, jobs 83 of 83; complete run 254.5 s | target met, not met on time in the acceptance run (stopped at 240 s); pnpm kpi:k1 --gate run to its end |
+| 2026-12-31 | TS6BS15a | K2 | 26275 of 26275 matrix cases pass, 0 fail; complete run 74.1 s | target met, on time in the acceptance run too (94.3 s of 100 s); pnpm kpi:k2 --gate run to its end |
+| 2026-12-31 | TS6BS15a | KDB3 | 12 of 12 databases ok; gate exit 1 with one behind; 10 of 10 cases, 11.6 s | target met; packages/db/test/migrate/all.slow.test.ts, describe KDB3; the time is the sum of its ten cases in the log |
+| 2026-12-31 | TS6BS15a | KDB4 | local 1.4 s; Neon stand-in 2.2 s | target met (under 60 s); tools/db/create.slow.test.ts; no real Neon project |
+| 2026-12-31 | TS6BS15a | KDB10 | 0 credentials found; searched: 203 command runs (158 in-process, 45 child processes) and 16 observed calls | target met; no-leak.test.ts and no-leak-commands.slow.test.ts, 30 of 30 today; the counts are those of 30 December, taken over because both files are unchanged since (git diff empty) |

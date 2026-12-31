@@ -49,7 +49,8 @@
 // rows of `hiddenFromTenant` and the events `personal.*`; the table that says who has such a layer
 // is out whole (`UNEXPORTED_PERSONAL_TABLES`).
 //
-// A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
+// A deleted or unknown tenant fails `tenant_gone`; one that another region than the control plane's
+// serves fails `other_region` (its files are not in this object store); no ops store fails `no_store`; a deletion of the
 // tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
 // (an export that failed or was cancelled) aborts the writer's upload and removes the partial file.
 //

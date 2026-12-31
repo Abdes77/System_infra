@@ -3523,6 +3523,14 @@
         "label": "Manage alerts",
         "description": "Acknowledge alerts and run the isolation check now."
       },
+      "databases.read": {
+        "label": "Read databases",
+        "description": "See the tenant databases with their state, limits, size and schema version."
+      },
+      "databases.manage": {
+        "label": "Manage databases",
+        "description": "Change the state, the limits and the note of a tenant database."
+      },
       "recordTypeMoves.read": {
         "label": "See large record types",
         "description": "See which record types are moving to a table of their own, and the settings of these moves."
