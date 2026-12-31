@@ -7,10 +7,11 @@
   "current": {
     "id": "TAS1S14",
     "phase": "build",
-    "attempt": 1,
+    "attempt": 2,
     "base": "322d766973f04ba8285b40b7295c38cb7aef5e75",
-    "issued": false,
-    "issued_at": "2026-12-31T19:38:32Z"
+    "issued": true,
+    "issued_at": "2026-12-31T21:56:06Z",
+    "idle": 0
   },
   "steps": {
     "TAS1S01": {
@@ -243,7 +244,7 @@
     },
     "TAS1S14": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "TAS1S15": {
       "status": "todo",
@@ -291,7 +292,15 @@
     "TAS1S14",
     "TAS1S15"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01AF8V7UYYXsHQMTP7RxpQo8",
   "runner_started_at": "2026-12-24T23:52:04Z",
-  "taken_over_at": "2026-12-31T20:16:09Z"
+  "taken_over_at": "2026-12-31T20:16:09Z",
+  "last_failure": {
+    "id": "TAS1S14",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pg_ctlcluster 16 main start >/dev/null 2>&1; s=$(date +%s); pnpm verify && echo \"verify: exit 0 in $(($(date +%s)-s)) s\"\" timed out after 3600s. Last output:\n…s.test.ts (17 tests) 4320ms\n   ✓ (a) no expansion turns a refused condition into an allowing one (3)\n     ✓ a refused role never allows, and its union with another role allows exactly what that role allows (property) 3227ms\n   ✓ (c) via follows exactly one step, with the target read condition of the same user (3)\n     ✓ a rule over the store parameter bound never allows; under it the same roles do 544ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |browser-isolated| apps/client/test/imports.test.tsx (52 tests) 4621ms\n   ✓ the states of the page (12)\n     ✓ shows each schedule with its connection, type, time, next run, state and result 573ms\n   ✓ the names (3)\n     ✓ asks for more than 100 owners in several calls 689ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server-admin/test/trials/trials.test.ts (33 tests) 4963ms\n   ✓ trials.extend (9)\n     ✓ past a stored shut date: that one is cleared and the audit row names it; a later one stays 749ms\n     ✓ refuses a tenant without a card-less trial: none, closed, paid, or paid and ended 552ms\n     ✓ and the first save of staff for that customer at the same moment: both are made 951ms\n ✓ |browser-isolated| packages/builder/test/assist/proposal.test.tsx (23 tests) 3652ms\n ✓ |browser-isolated| apps/client/test/inbox-setup/mailbox.test.tsx (75 tests) 5649ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />",
+    "log": "autobuild/logs/TAS1S14.build.1.log",
+    "at": "2026-12-31T21:56:06Z"
+  }
 }

@@ -11,6 +11,8 @@ The finished track is measured once, on its final code. **The gate of this step 
 
 `pnpm accept:run --only verify` is not used: that suite stops at 1,000 seconds, the full run takes 1,000 to 1,600 on this machine, and a limit is never raised. This differs from the spec's acceptance command: one DECISIONS line.
 
+**Chain F, 31 December:** the local full `pnpm verify` did not end within its 3,600 s on the session's machine (no test red until then). In its place the gate asks for GitHub's complete green run on a commit with this very code (order 1031, point 1; `autobuild/steps/TAS1S14-github.mjs`) and runs the phase `check` here.
+
 **Report** (`autobuild/reports/TAS1S14.md`), these lines from the first character:
 
 - `Before (branch start): K3 <n>, K5 <n>, K6 <n>, K7 <n>`: the last readings in `docs/KPI_LOG.md` before this track's first commit, each with its number and date. Below it, K3 of now beside it: "not worse" means within the spread of the last three readings; worse is `STATUS: BLOCKED`.

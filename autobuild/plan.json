@@ -2484,11 +2484,15 @@
           "timeout_s": 1800
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; s=$(date +%s); pnpm verify && echo \"verify: exit 0 in $(($(date +%s)-s)) s\"",
-          "timeout_s": 3600
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:e2e --strict",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "node autobuild/steps/TAS1S14-github.mjs",
           "timeout_s": 3600
         }
       ],

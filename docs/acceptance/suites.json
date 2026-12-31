@@ -66,9 +66,9 @@
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 35,
-    "at": "2026-12-30T12:43:28.831Z",
-    "tail": "selftest: automations-registered/aliased-caller fails as expected\nselftest: automations-registered/missing-reason fails as expected\nselftest: automations-registered/stale-entry fails as expected\nselftest: automations-registered/unlisted-caller fails as expected\nselftest: automations-registered/unlisted-schedule fails as expected\nselftest: automations-registered/unreadable-schedule-name fails as expected\nselftest: automations-registered/unregistered-key fails as expected\nselftest: neutral-words/catalog fails as expected\nselftest: neutral-words/exception-count fails as expected\nselftest: neutral-words/exception-other-file fails as expected\nselftest: neutral-words/file-name fails as expected\nselftest: neutral-words/identifier fails as expected\nselftest: neutral-words/phrase fails as expected\nselftest: neutral-words/plural fails as expected\nselftest: neutral-words/string fails as expected\nselftest: neutral-words/swedish fails as expected\nselftest: neutral-words/table fails as expected\nselftest: neutral-words/template fails as expected\nselftest: neutral-words/unused-exception fails as expected\nselftest ok: 297 fixtures of 48 checks"
+    "seconds": 30.6,
+    "at": "2026-12-31T20:27:29.115Z",
+    "tail": "selftest: neutral-words/phrase fails as expected\nselftest: neutral-words/plural fails as expected\nselftest: neutral-words/string fails as expected\nselftest: neutral-words/swedish fails as expected\nselftest: neutral-words/table fails as expected\nselftest: neutral-words/template fails as expected\nselftest: neutral-words/unused-exception fails as expected\nselftest: personal-tables/access-folder fails as expected\nselftest: personal-tables/access-import fails as expected\nselftest: personal-tables/drizzle-name fails as expected\nselftest: personal-tables/list-differs fails as expected\nselftest: personal-tables/maker-import fails as expected\nselftest: personal-tables/naming-statement fails as expected\nselftest: personal-tables/other-table fails as expected\nselftest: personal-tables/personal-user-import fails as expected\nselftest: personal-tables/sql-file fails as expected\nselftest: personal-tables/sql-name fails as expected\nselftest: personal-tables/statement fails as expected\nselftest: personal-tables/webhook-topic fails as expected\nselftest ok: 312 fixtures of 49 checks"
   },
   {
     "id": "rehearse:restore",
