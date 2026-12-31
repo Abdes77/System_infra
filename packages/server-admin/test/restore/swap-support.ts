@@ -373,6 +373,7 @@ export const VERSIONED = [
   'knowledge_items',
   'knowledge_playbook_overrides',
   'knowledge_profile',
+  'knowledge_questions',
   'knowledge_sources',
   'legal_entities',
   'module_settings',

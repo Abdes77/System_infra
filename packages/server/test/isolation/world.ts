@@ -1066,6 +1066,8 @@ async function buildTenant(
   await seedKnowledgePublicPage(seeded.tenantId, sentinel, knowledgePublicPageId);
   const knowledgePictureId = newId();
   await seedKnowledgePicture(seeded.tenantId, sentinel, knowledgePictureId);
+  const knowledgeQuestionId = newId();
+  await seedKnowledgeQuestion(seeded.tenantId, sentinel, knowledgeQuestionId);
   // A WhatsApp channel and a widget channel made by `inbox.channels.create`'s store (TINB2S10),
   // and a spare connection of another number of the same business account.
   await useWorldGraph();
@@ -1889,6 +1891,7 @@ async function buildTenant(
     knowledgeItemVersion: 1,
     knowledgePublicPageId,
     knowledgePictureId,
+    knowledgeQuestionId,
     version: Math.max(...versions.map((v) => v.version)),
     draftRev: 0,
     latestVersion: 0,
@@ -2006,6 +2009,7 @@ async function buildTenant(
       ids.knowledgeItemId,
       ids.knowledgePublicPageId,
       ids.knowledgePictureId,
+      ids.knowledgeQuestionId,
       draftType.id,
       ids.orgUnitId,
       ids.groupId,
@@ -2440,6 +2444,29 @@ export async function seedKnowledgePicture(
        on conflict (tenant_id, id) do update
          set object_key = excluded.object_key, alt = excluded.alt, hidden = false, version = 1`,
       [tenantId, pictureId, `${sentinel} roof`],
+    );
+    await c.query('commit');
+  });
+}
+
+/**
+ * An open question about the tenant's business (TWS11S08), at version 1, with a choice that names the
+ * tenant. Called again it is as it was before a call answered it.
+ */
+export async function seedKnowledgeQuestion(
+  tenantId: string,
+  sentinel: string,
+  questionId: string,
+): Promise<void> {
+  await onHeld('tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await c.query(
+      `insert into tenant.knowledge_questions (tenant_id, id, key, asked_for, choices)
+       values ($1::uuid, $2::uuid, 'fact.pricing', 'site', jsonb_build_array($3::text))
+       on conflict (tenant_id, id) do update
+         set state = 'open', answer = null, answered_at = null, answered_by = null, version = 1`,
+      [tenantId, questionId, `${sentinel} asks 900 for a roof`],
     );
     await c.query('commit');
   });

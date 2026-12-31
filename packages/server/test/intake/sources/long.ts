@@ -100,7 +100,11 @@ function memoryNow(): number {
 /** The start is measured after a full collection, so that old garbage does not hide growth. */
 function memoryAtStart(): number {
   setFlagsFromString('--expose-gc');
-  (runInNewContext('gc') as () => void)();
+  const collect = runInNewContext('gc') as () => void;
+  // The flag is the process's, which other files share: left on, every thread started later has a
+  // global `gc` that cannot be deleted, and the threads of the picture maker end at it.
+  setFlagsFromString('--no-expose-gc');
+  collect();
   return memoryNow();
 }
 

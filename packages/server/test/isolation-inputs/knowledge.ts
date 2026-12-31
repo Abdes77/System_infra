@@ -17,6 +17,8 @@
 // `prepare` of `hide` and `remove` puts back as it was seeded.
 // `knowledge.publicPages.*` (TWS11S07) works on a proposal of the world (`knowledgePublicPageId`), put
 // back in the same way by `confirm` and `remove`; `add` lists an address of its own.
+// `knowledge.questions.*` (TWS11S08) works on an open question of the world (`knowledgeQuestionId`),
+// which the `prepare` of `answer` opens again.
 //
 // The world has every feature on, `knowledge.profile` too: `add` and `crawl` confirm that the website
 // is the business's own (`own`), without which a valid call is refused `knowledge_confirm_own`.
@@ -24,6 +26,7 @@ import {
   seedKnowledge,
   seedKnowledgePicture,
   seedKnowledgePublicPage,
+  seedKnowledgeQuestion,
 } from '../isolation/world.ts';
 import type { PrepareCall, ProcedureEntry, ProcedureInputs, TenantIds } from './types.ts';
 
@@ -86,6 +89,16 @@ export const procedures: ProcedureInputs = {
   },
   'knowledge.publicPages.confirm': byPublicPage,
   'knowledge.publicPages.remove': byPublicPage,
+  'knowledge.questions.list': { input: () => undefined, swap: {} },
+  'knowledge.questions.answer': {
+    input: (t) => ({
+      id: t.knowledgeQuestionId,
+      expectedVersion: 1,
+      answer: `${t.subdomain} asks 950 for a roof.`,
+    }),
+    swap: { knowledgeQuestionId: 'knowledgeQuestionId' },
+    prepare: (_call, t) => seedKnowledgeQuestion(t.tenantId, t.subdomain, t.knowledgeQuestionId),
+  },
   'knowledge.images.list': { input: () => undefined, swap: {} },
   'knowledge.images.hide': byPicture({ hidden: true }),
   'knowledge.images.remove': byPicture(),

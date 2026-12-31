@@ -175,6 +175,10 @@
           "confirm": "Confirm and read a public page",
           "remove": "Remove a public page about the business"
         },
+        "questions": {
+          "list": "List open questions about the business",
+          "answer": "Answer a question about the business"
+        },
         "search": "Search the knowledge base",
         "playbook": {
           "get": "Show the trade playbook",
@@ -408,6 +412,8 @@
       "fact": "Fact",
       "source": "Website",
       "publicPage": "Public page",
+      "question": "Question",
+      "answer": "Answer",
       "entity": "Legal entity",
       "notification": "Notification",
       "device": "Device",

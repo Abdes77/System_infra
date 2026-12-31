@@ -39,6 +39,10 @@
       "reason": "What a public page gave the profile, taken back when the page is: reads the finds of the confirmed pages and hands the values to changePublicValues; selects no fact."
     },
     {
+      "file": "packages/server/src/knowledge/questions.ts",
+      "reason": "The questions about the business: reads which fields of the profile and which categories are known, and writes the fact an answer becomes; gives out no fact."
+    },
+    {
       "file": "packages/server/src/knowledge/crawl-job.ts",
       "reason": "The crawl job: moves the source's status and keeps the pages it has read."
     },

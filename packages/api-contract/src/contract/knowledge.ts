@@ -1,8 +1,9 @@
 // `knowledge`: the knowledge base of a workspace (docs/design/part-37.md section 4; autobuild/SPEC.md
 // Q37.8). Administrators (grant `customize`) keep its facts (`knowledge.items.*`, feature
 // `knowledge.core`), its business profile (`knowledge.profile.*`, docs/design/part-45.md section 6)
-// with the public pages about the business (`knowledge.publicPages.*`) and the pictures of its website
-// (`knowledge.images.*`), both feature `knowledge.profile`, and its website source (`knowledge.sources.*`, feature `knowledge.crawl`); any member of a
+// with the public pages about the business (`knowledge.publicPages.*`), the questions still open about
+// it (`knowledge.questions.*`) and the pictures of its website (`knowledge.images.*`), all three feature
+// `knowledge.profile`, and its website source (`knowledge.sources.*`, feature `knowledge.crawl`); any member of a
 // workspace with `knowledge.core` may try what the AI would find (`knowledge.search`).
 // They also replace sections of the playbook of their trade (`knowledge.playbook.*`, feature
 // `knowledge.playbooks`, Q37.24); the trade is the AI setting `playbook.trade` (`inbox.ai.settings.*`).
@@ -17,7 +18,7 @@ import { procedure } from '../meta.ts';
 const sourceAdmin = { feature: 'knowledge.crawl', scope: 'tenant', grant: 'customize' } as const;
 /** The facts and the profile: feature `knowledge.core`, administrators only. */
 const itemAdmin = { feature: 'knowledge.core', scope: 'tenant', grant: 'customize' } as const;
-/** The public pages and the pictures of the website: `knowledge.profile`, administrators only. */
+/** The public pages, the questions and the pictures: `knowledge.profile`, administrators only. */
 const profileAdmin = { feature: 'knowledge.profile', scope: 'tenant', grant: 'customize' } as const;
 /** The playbook of the workspace's trade: feature `knowledge.playbooks`, administrators only. */
 const playbookAdmin = {
@@ -221,6 +222,43 @@ export const knowledgePublicPageSchema = z.object({
   version: z.number().int(),
 });
 
+/** A question about the business; its words are `knowledge.question.<key>` of the catalog. */
+export const knowledgeQuestionKeySchema = z.enum([
+  'profile.legalName',
+  'profile.registerNumber',
+  'profile.vatNumber',
+  'profile.address',
+  'profile.email',
+  'profile.phone',
+  'profile.names',
+  'profile.hours',
+  'fact.services',
+  'fact.service_area',
+  'fact.pricing',
+  'fact.licenses',
+  'fact.differentiators',
+]);
+/** An answer: a text, or for the opening hours, the address and the names what the profile holds. */
+const questionAnswer = z.union([
+  z.string(),
+  profileValues.hours,
+  profileValues.address,
+  profileValues.names,
+]);
+
+/** A question as an administrator sees it: never what was answered, nor who did. */
+export const knowledgeQuestionSchema = z.object({
+  id: z.string(),
+  key: knowledgeQuestionKeySchema,
+  /** The module that asks, such as `profile` or `site`. */
+  askedFor: z.string(),
+  state: z.enum(['open', 'answered', 'skipped']),
+  /** The values pages gave, at most 5, the likeliest first; empty when no page gave one. */
+  choices: z.array(questionAnswer),
+  version: z.number().int(),
+  answeredAt: z.string().nullable(),
+});
+
 /** A picture of the business as an administrator sees it: never where its file lies. */
 export const knowledgeImageSchema = z.object({
   id: z.string(),
@@ -357,6 +395,22 @@ export const knowledge = {
     remove: procedure({ ...profileAdmin, effect: 'change' })
       .input(idVersion)
       .output(z.object({ removed: z.literal(true) })),
+  },
+  questions: {
+    /** The first open questions in the order of asking, at most 5, and how many are open. */
+    list: procedure({ ...profileAdmin, effect: 'read' }).output(
+      z.object({ questions: z.array(knowledgeQuestionSchema), open: z.number().int() }),
+    ),
+    /**
+     * Answers a question: a field of the profile or a fact, which no reading of the web replaces.
+     * Null says that it does not apply. `VALIDATION` (path `answer`): `knowledge_profile_invalid`,
+     * `knowledge_invalid_content` (1 to 4000 characters), `knowledge_item_limit`; nothing is written
+     * then. `CONFLICT`: the question changed or was answered meanwhile, or a person wrote or cleared
+     * the field, which stands: the answer was not taken.
+     */
+    answer: procedure({ ...profileAdmin, effect: 'change' })
+      .input(idVersion.extend({ answer: questionAnswer.nullable() }))
+      .output(knowledgeQuestionSchema),
   },
   images: {
     /** The pictures, those shown first, then the hidden ones, oldest first; at most 200. */

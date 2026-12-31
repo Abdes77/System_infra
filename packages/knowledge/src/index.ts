@@ -75,7 +75,7 @@ export type {
   PublicValue,
   TakenBack,
 } from './profile/merge.ts';
-export { mergeProfile, withoutPage } from './profile/merge.ts';
+export { givenByPages, mergeProfile, sameAnswer, saysAll, withoutPage } from './profile/merge.ts';
 export type { PersonalReason } from './profile/people.ts';
 export { personalFact, withoutPersonal } from './profile/people.ts';
 export { MAX_SITEMAP_FILES, readSitemap, sitemapsToAsk } from './profile/sitemap.ts';

@@ -1,11 +1,12 @@
 // `knowledge`: the knowledge base's procedures (docs/design/part-37.md section 4; autobuild/SPEC.md
 // Q37.8). The request path has checked the procedure's feature key (`knowledge.crawl` for the
-// source, `knowledge.playbooks` for the playbook, `knowledge.profile` for the public pages and pictures,
+// source, `knowledge.playbooks` for the playbook, `knowledge.profile` for the public pages, the
+// questions and pictures,
 // `knowledge.core` for the facts, the profile and
 // the search) and, for every procedure but `knowledge.search`, the grant `customize` before a
 // handler runs. The handlers are thin: the source store (`../knowledge/sources.ts`), the fact store
 // (`../knowledge/items.ts`), the profile store (`../knowledge/profile.ts`), the public pages
-// (`../knowledge/public-pages.ts`), the picture store (`../knowledge/pictures.ts`) and the one way to read
+// (`../knowledge/public-pages.ts`), the questions (`../knowledge/questions.ts`), the picture store (`../knowledge/pictures.ts`) and the one way to read
 // (`../knowledge/read.ts`) do the work in the caller's tenant only, so an id of another tenant is
 // `NOT_FOUND` and changes nothing.
 //
@@ -66,6 +67,7 @@ import {
   READING_FAILED,
   removePublicPage,
 } from '../knowledge/public-pages.ts';
+import { answerQuestion, type KnowledgeQuestion, listQuestions } from '../knowledge/questions.ts';
 import { readKnowledge } from '../knowledge/read.ts';
 import { assistantReader, searchReader } from '../knowledge/readers.ts';
 import type { KnowledgeFact } from '../knowledge/retrieve.ts';
@@ -224,6 +226,23 @@ const pageOut = (t: TenantContext, p: PublicPage) => ({
 async function changedPage(t: TenantContext, p: PublicPage) {
   const out = pageOut(t, p);
   return (await givenTo(t)) === 'nothing' ? { ...out, url: '', host: '' } : out;
+}
+
+/** A question as the contract answers it; `choices` holds answers in the form the store keeps them. */
+const questionOut = (q: KnowledgeQuestion) => ({
+  id: q.id,
+  key: q.key,
+  askedFor: q.askedFor,
+  state: q.state,
+  choices: q.choices as string[],
+  version: q.version,
+  answeredAt: iso(q.answeredAt),
+});
+
+/** The question a change answers with. */
+async function changedQuestion(t: TenantContext, q: KnowledgeQuestion) {
+  const out = questionOut(q);
+  return (await givenTo(t)) === 'nothing' ? { ...out, choices: [] } : out;
 }
 
 /** The fact a change answers with. */
@@ -400,6 +419,26 @@ export const knowledge = {
       return guarded(errors, async () => {
         await removePublicPage(t.db, t.actor, input);
         return { removed: true as const };
+      });
+    }),
+  },
+
+  questions: {
+    list: impl.knowledge.questions.list.handler(async ({ context, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        await readable(t);
+        const { questions, open } = await listQuestions(t.db);
+        return { questions: questions.map(questionOut), open };
+      });
+    }),
+
+    answer: impl.knowledge.questions.answer.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        const { id, expectedVersion, answer } = input;
+        const given = { id, expectedVersion, answer };
+        return changedQuestion(t, await answerQuestion(t.db, t.actor, given));
       });
     }),
   },

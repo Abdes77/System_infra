@@ -24,6 +24,9 @@ export {
   MAX_FACT_LOOKUPS,
 } from './look-up.ts';
 export { playbookFor } from './playbooks.ts';
+// What the platform still has to ask about the business, for every module that asks (TWS4).
+export type { AskFor, KnowledgeQuestion, QuestionKey } from './questions.ts';
+export { askTenant, listQuestions, QUESTION_KEYS } from './questions.ts';
 export type { KnowledgeFact } from './retrieve.ts';
 export { coreFacts, retrieveKnowledge } from './retrieve.ts';
 export type { Site } from './site.ts';

@@ -1,13 +1,15 @@
 // What a public page gave the business profile goes when the tenant takes the page back ("this is not
 // us", ./public-pages.ts) or its row is deleted (./sources.ts), in the same change. A stored value
 // names the address it was read at, a page's rows and finds name theirs; which value goes, stays or
-// gives way to another page's is `withoutPage` of `@erp/knowledge`.
+// gives way to another page's is `withoutPage` of `@erp/knowledge`. Then its values leave the choices
+// of the open questions (./questions.ts).
 //
 // A reading that joined the page's finds just before is held off by `saveFinds` (./brand.ts), which
 // looks at the confirmations again inside the change that writes the profile.
 import type { Actor, OutboxEvent, TenantWriteTx } from '@erp/db';
 import { type KnownProfile, type PageFound, pageKey, sameSite, withoutPage } from '@erp/knowledge';
 import { changePublicValues } from './profile.ts';
+import { lockQuestions, withoutTakenBack } from './questions.ts';
 
 type PageRow = {
   source_id: string;
@@ -16,6 +18,8 @@ type PageRow = {
   url: string | null;
   found: PageFound | null;
   read: boolean;
+  /** To be read again: what it gave stands until then. */
+  queued: boolean;
 };
 
 const keyOf = (url: string): string => pageKey(url) ?? url;
@@ -31,9 +35,9 @@ const findsOf = (rows: readonly PageRow[]): PageFound[] =>
 
 /**
  * Reads what the public page gave, in the change that removes it, under the tenant's source lock and
- * before its rows go. The answer takes it out of the profile and resolves to the events that change
- * has to give out. It is called last: the profile's row is locked after everything else (the order
- * stands at the head of ./profile.ts). A page nobody confirmed was never read and gave nothing.
+ * before its rows go. The answer takes it out of the profile and the open questions and resolves to
+ * the events that change has to give out. It is called last: the profile's row is locked after
+ * everything else (the order stands at the head of ./profile.ts). A page nobody confirmed was never read and gave nothing.
  */
 export async function givenBy(
   tx: TenantWriteTx,
@@ -44,7 +48,8 @@ export async function givenBy(
   const rows = await tx.query<PageRow>(
     `select s.id::text as source_id, s.kind, s.url as source_url, p.url,
             p.found - 'outside' - 'sameAs' as found,
-            coalesce(p.state in ('read', 'unchanged'), false) as read
+            coalesce(p.state in ('read', 'unchanged'), false) as read,
+            coalesce(p.state = 'queued', false) as queued
        from tenant.knowledge_sources s
        left join tenant.knowledge_crawl_pages p on p.tenant_id = s.tenant_id and p.source_id = s.id
       where s.tenant_id = $1::uuid and s.confirmed_at is not null`,
@@ -61,8 +66,15 @@ export async function givenBy(
     return sameSite(url, page.url) && !otherKeys.has(keyOf(url));
   };
   const taken = { found: findsOf(own), isOwn };
-  return () =>
-    changePublicValues(tx, actor, (stored) =>
+  const standing = others.flatMap(({ read, queued, found }) =>
+    (read || queued) && found !== null ? [found] : [],
+  );
+  return async () => {
+    // Before the profile's row, which no change waits for with its questions still to lock.
+    await lockQuestions(tx);
+    const events = await changePublicValues(tx, actor, (stored) =>
       withoutPage(stored as KnownProfile, taken, findsOf(others)),
     );
+    return [...events, ...(await withoutTakenBack(tx, actor, standing))];
+  };
 }

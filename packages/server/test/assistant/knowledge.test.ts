@@ -3,14 +3,17 @@
 // has it. At `off` no fact, no website and no profile; at `public`, the default, no internal fact;
 // at `all` everything. The same call over HTTP, for a person's screen, holds everything always, and
 // so does the card, which only the person sees.
+
+import { getTenantDb } from '@erp/db';
 import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cardOf, runAction } from '../../src/assistant/index.ts';
 import { callAsUser, contractProcedures } from '../../src/assistant/run.ts';
+import { askTenant } from '../../src/knowledge/questions.ts';
 import type { AiSends } from '../../src/knowledge/settings.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import { type TestSession, testApp } from '../../src/testing.ts';
-import { grantFeatures } from '../inbox/support.ts';
+import { grantFeatures, inChange } from '../inbox/support.ts';
 import { KNOWLEDGE_FEATURES, seedFacts, setAiSends, unique } from '../knowledge/support.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { contextOf, overHttp } from './support.ts';
@@ -178,6 +181,29 @@ describe('a change of the knowledge base through the assistant', () => {
       expectedVersion: 1,
     });
     expect(marks(card)).toEqual({ open: false, secret: true });
+  });
+
+  it('of a question names it on the card, and at off neither lists nor answers with a choice', async () => {
+    const choices = [`Gutters ${OPEN}`];
+    const [id] = await inChange(getTenantDb(t.tenantId), (tx) =>
+      askTenant(tx, [{ key: 'fact.pricing', askedFor: 'site', choices }]),
+    );
+    const list = 'knowledge.questions.list';
+    const say = (expectedVersion: number) => ({ id, expectedVersion, answer: 'From 100.' });
+    expect(marks(await run(list)).open).toBe(true);
+    await setAiSends(t, 'off');
+    expect(await run(list)).toEqual(FORBIDDEN);
+    expect(marks(await screen(list)).open).toBe(true);
+    const card = await cardOf(ctx, 'knowledge.questions.answer', say(1));
+    expect(JSON.stringify(card)).toContain('What do your services cost?');
+    expect(await run('knowledge.questions.answer', say(1))).toMatchObject({
+      ok: true,
+      output: { id, state: 'answered', choices: [] },
+    });
+    await setAiSends(t, 'public');
+    expect(await run('knowledge.questions.answer', say(2))).toMatchObject({
+      output: { version: 3, choices },
+    });
   });
 
   it('of the logo has no card: nothing tells a person which picture an id is', async () => {

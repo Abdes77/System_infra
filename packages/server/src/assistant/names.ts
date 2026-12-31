@@ -15,6 +15,7 @@ import { readableComment } from '../comments/store.ts';
 import { findRegistration } from '../finance/registrations.ts';
 import { boundInbox, messageItemOf } from '../inbox/leads.ts';
 import { InboxBindingError } from '../inbox/records.ts';
+import { questionText } from '../knowledge/text.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { passesGate } from '../middleware/gate.ts';
 import { reportable } from '../middleware/procedure-errors.ts';
@@ -331,6 +332,13 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
       nameOf(byId((await call<{ sources: Listed[] }>('knowledge.sources.list')).sources, id)?.url),
     publicPage: async (id) =>
       nameOf(byId((await call<{ pages: Listed[] }>('knowledge.publicPages.list')).pages, id)?.url),
+    question: async (id) => {
+      const { questions } = await call<{ questions: { key: string }[] }>(
+        'knowledge.questions.list',
+      );
+      const found = byId(questions, id);
+      return found ? nameOf(questionText(found.key, lang)) : null;
+    },
     // Nothing tells a person which picture an id is, and a card draws none.
     picture: async () => null,
     // From what every member reads: a member may check a VAT number for an entity.

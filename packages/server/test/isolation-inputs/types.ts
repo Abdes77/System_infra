@@ -141,6 +141,8 @@ export interface TenantIds {
   knowledgePublicPageId: string;
   /** A picture of this tenant alone (`knowledge.images.*`), shown, at version 1; it names the tenant. */
   knowledgePictureId: string;
+  /** An open question about this tenant alone (`knowledge.questions.*`), at version 1. */
+  knowledgeQuestionId: string;
   /** A published configuration version; tenant B has versions tenant A does not have. */
   version: number;
   /** Read again before every call: the open draft's `rev`. */

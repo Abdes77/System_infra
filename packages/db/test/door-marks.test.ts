@@ -4,7 +4,7 @@
 // deletes whatever is past its end, of any test that runs beside this one.
 import { randomUUID } from 'node:crypto';
 import type postgres from 'postgres';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PlatformApiError, PlatformTimeout } from '../src/contract.ts';
 import { platformApi } from '../src/platform-api.ts';
 import { pollUntil, withConn } from '../src/testing.ts';
@@ -27,6 +27,19 @@ beforeAll(async () => {
 }, SCRATCH_TIMEOUT_MS);
 beforeEach(async () => {
   await owner`truncate platform.door_marks`;
+});
+
+/** Ten connections of one case, for calls at one moment. */
+let ten: postgres.Sql[] = [];
+const tenConnections = (): postgres.Sql[] => {
+  ten = Array.from({ length: 10 }, () => db.connect('client'));
+  return ten;
+};
+// Closed with their case: left open until the file ends, the 30 of three cases took a third of the
+// server's 97 slots from the files beside this one, which then waited past their 5 s
+// ("remaining connection slots are reserved", 31 December 2026).
+afterEach(async () => {
+  await Promise.all(ten.splice(0).map((c) => c.end()));
 });
 
 let seq = 0;
@@ -125,7 +138,7 @@ describe('the rights of the door’s table (docs/contracts/tenancy.md section 3)
 describe('door_count', () => {
   it('counts 50 calls at once to 50, over 10 connections', async () => {
     const key = newKey();
-    const conns = Array.from({ length: 10 }, () => db.connect('client'));
+    const conns = tenConnections();
     const counts = await Promise.all(
       Array.from({ length: 50 }, async (_, i) => {
         const sql = conns[i % conns.length] as postgres.Sql;
@@ -300,7 +313,7 @@ describe('door_count_all', () => {
   });
 
   it('never deadlocks and loses no count when many share the last key', async () => {
-    const conns = Array.from({ length: 10 }, () => db.connect('client'));
+    const conns = tenConnections();
     const [shared, network] = [newKey(), [newKey(), newKey()]];
     await Promise.all(
       Array.from({ length: 200 }, (_, i) => {
@@ -317,7 +330,7 @@ describe('door_count_all', () => {
 describe('door_use', () => {
   it('is true once among 20 uses of one ticket at once', async () => {
     const ticket = randomUUID();
-    const conns = Array.from({ length: 10 }, () => db.connect('client'));
+    const conns = tenConnections();
     const answers = await Promise.all(
       Array.from({ length: 20 }, async (_, i) => {
         const sql = conns[i % conns.length] as postgres.Sql;

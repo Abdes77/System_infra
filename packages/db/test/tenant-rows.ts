@@ -1156,6 +1156,16 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  // A question the platform still has about the business (TWS11, migration 4549).
+  knowledge_questions: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      key: 'profile.phone',
+      asked_for: 'profile',
+      choices: ['+46 8 465 00 41', '+46 8 465 00 42'],
+    },
+  }),
   knowledge_crawl_pages: (tenantId) => {
     const url = `https://example.test/${newId()}`;
     return {

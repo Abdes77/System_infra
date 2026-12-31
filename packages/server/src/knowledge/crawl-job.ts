@@ -21,7 +21,9 @@
 // error leaves the page without finds, or the audit row of the finish with `finds: "failed"`, and
 // one line in the log. That last change also queues `knowledge.pictures` when a page of a website
 // names a picture nobody tried yet. Before it, the pages about the business that the website names
-// are listed as proposals (./public-pages.ts), which asks for none of them.
+// are listed as proposals (./public-pages.ts), which asks for none of them. In it, the questions the
+// pages leave are asked (./questions.ts), from what the rows say then: a public page that was taken
+// back since the finds were joined gives no choice.
 //
 // A public page is one page: no link of it is followed, no sitemap, style sheet or picture asked
 // for. It is read only with the feature on, while a person's confirmation stands and while its
@@ -41,6 +43,7 @@ import {
   type PageFinds,
   type PictureCandidate,
   saveFinds,
+  standingFinds,
   storedFound,
 } from './brand.ts';
 import {
@@ -57,9 +60,10 @@ import { KnowledgeNotFoundError } from './errors.ts';
 import { AI_OFF } from './extract-gate.ts';
 import { mayLeave } from './may-leave.ts';
 import { publicPageAllowed, suggestPublicPages } from './public-pages.ts';
+import { askAfterReading } from './questions.ts';
 import { extractReader } from './readers.ts';
 import { siteOf, sitePolicy } from './site.ts';
-import { CONFIRM_OWN, KNOWLEDGE_SOURCE_UPDATED, listSources } from './sources.ts';
+import { CONFIRM_OWN, KNOWLEDGE_SOURCE_UPDATED, listSources, lockSources } from './sources.ts';
 
 /** One event per page the crawl recorded: `{ sourceId, urlHash }`. */
 export const KNOWLEDGE_PAGE_RECORDED = 'knowledge.page.recorded';
@@ -669,10 +673,23 @@ export async function runKnowledgeCrawl(
           ...(finds === undefined ? {} : { finds }),
         },
       );
+      // Without the finds in the profile there is nothing to tell what is still to be asked.
+      const asks = finds !== undefined && finds !== 'failed';
+      let asked: OutboxEvent[] = [];
       await commit({
         ...finish,
+        validate: async (tx) => {
+          // Before the source's row (the order stands at the head of ./profile.ts).
+          if (asks) await lockSources(tx);
+          await finish.validate(tx);
+        },
+        apply: async (tx) => {
+          await finish.apply(tx);
+          if (asks) asked = await askAfterReading(tx, ctx.actor, await standingFinds(tx));
+        },
         events: (result) => [
           ...finish.events(result),
+          ...asked,
           ...(pictures ? [jobEvent(KNOWLEDGE_PICTURES_JOB, { sourceId })] : []),
         ],
       });

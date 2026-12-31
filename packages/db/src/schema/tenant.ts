@@ -2216,6 +2216,52 @@ export const knowledgeImages = tenantSchema.table(
   ],
 );
 
+/**
+ * A question the platform still has about the business: the values its pages gave when they differ
+ * (`choices`) and what the tenant said (`answer`, there exactly while it is `answered`).
+ */
+export const knowledgeQuestions = tenantSchema.table(
+  'knowledge_questions',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    /** Such as `profile.phone` or `fact.pricing`. */
+    key: text('key').notNull(),
+    /** The module that asks. */
+    askedFor: text('asked_for').notNull(),
+    state: text('state').notNull().default('open'),
+    choices: jsonb('choices'),
+    answer: jsonb('answer'),
+    /** When, and who, answered or said that it does not apply; null when no person closed it. */
+    answeredAt: at('answered_at'),
+    answeredBy: uuid('answered_by'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'knowledge_questions_key_check',
+      sql`char_length(${t.key}) <= 64 and ${t.key} ~ '^[a-z][A-Za-z0-9_.]*$'`,
+    ),
+    check('knowledge_questions_asked_for_len', sql`char_length(${t.askedFor}) between 1 and 64`),
+    check('knowledge_questions_state_check', sql`${t.state} in ('open', 'answered', 'skipped')`),
+    check(
+      'knowledge_questions_choices_list',
+      sql`case when jsonb_typeof(${t.choices}) = 'array' then jsonb_array_length(${t.choices}) <= 5 else ${t.choices} is null end`,
+    ),
+    check('knowledge_questions_choices_size', sql`octet_length(${t.choices}::text) <= 16384`),
+    check('knowledge_questions_answer_size', sql`octet_length(${t.answer}::text) <= 16384`),
+    check(
+      'knowledge_questions_answer_state',
+      sql`(${t.answer} is not null) = (${t.state} = 'answered')`,
+    ),
+    check('knowledge_questions_version_check', sql`${t.version} >= 1`),
+    uniqueIndex('knowledge_questions_key_idx').on(t.tenantId, t.key),
+  ],
+);
+
 /** The crawl's frontier: one row per page of a source, keyed by the sha256 of `pageKey(url)`. */
 export const knowledgeCrawlPages = tenantSchema.table(
   'knowledge_crawl_pages',

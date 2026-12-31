@@ -7,7 +7,7 @@
 // checked with `parseProfileValue` before it is kept, and neither the page's text nor its links to
 // people stay behind. `saveProfile` would let a public page replace the own website's value; that
 // it does not is a rule of `mergeProfile`, so finds are never saved another way.
-import type { Actor, Json, TenantDb, TenantWriteTx } from '@erp/db';
+import type { Actor, Json, TenantDb, TenantReadTx, TenantWriteTx } from '@erp/db';
 import { parseUrl } from '@erp/egress';
 import {
   brandFrom,
@@ -94,7 +94,7 @@ const MAX_SAME_AS = 50;
 const LISTS: ReadonlySet<FoundFieldName> = new Set(['names', 'languages', 'colors', 'social']);
 
 /** At most as many bytes as Postgres counts for `<column>::text`, which has a blank after `,` and `:`. */
-function storedBytes(value: unknown): number {
+export function storedBytes(value: unknown): number {
   const json = JSON.stringify(value);
   return Buffer.byteLength(json, 'utf8') + (json.match(/[,:]/g)?.length ?? 0);
 }
@@ -269,23 +269,41 @@ type ConfirmedPage = { id: string; at: string };
  * What the pages of the tenant's confirmed sources gave, as their rows hold it, and the public
  * pages among those sources.
  */
-async function readFinds(db: TenantDb): Promise<{ found: PageFound[]; pages: ConfirmedPage[] }> {
-  const rows = await db.read((tx) =>
-    tx.query<{ found: PageFound; kind: string } & ConfirmedPage>(
-      `select p.found - 'outside' - 'sameAs' as found, s.kind, s.id::text,
-              s.confirmed_at::text as at
-         from tenant.knowledge_crawl_pages p
-         join tenant.knowledge_sources s on s.tenant_id = p.tenant_id and s.id = p.source_id
-        where p.tenant_id = $1::uuid and p.state in ('read', 'unchanged') and p.found is not null
-          and s.confirmed_at is not null`,
-      [tx.tenantId],
-    ),
+type FindRow = { found: PageFound; kind: string } & ConfirmedPage;
+const findRows = (tx: TenantReadTx | TenantWriteTx): Promise<FindRow[]> =>
+  tx.query<FindRow>(
+    `select p.found - 'outside' - 'sameAs' as found, s.kind, s.id::text,
+            s.confirmed_at::text as at
+       from tenant.knowledge_crawl_pages p
+       join tenant.knowledge_sources s on s.tenant_id = p.tenant_id and s.id = p.source_id
+      where p.tenant_id = $1::uuid and p.state in ('read', 'unchanged') and p.found is not null
+        and s.confirmed_at is not null`,
+    [tx.tenantId],
   );
+
+function findsOf(rows: readonly FindRow[]): { found: PageFound[]; pages: ConfirmedPage[] } {
   const pages = rows.filter(({ kind }) => kind === 'public_page');
   return {
     found: rows.map((row) => row.found),
     pages: [...new Map(pages.map(({ id, at }) => [id, { id, at }])).values()],
   };
+}
+
+/**
+ * What stands at the end of a reading, for the questions it leaves (./questions.ts): the finds of
+ * all confirmed sources, and whether the tenant confirmed a website as its own. The caller holds the
+ * tenant's source lock, so no public page is taken back beside it.
+ */
+export async function standingFinds(
+  tx: TenantWriteTx,
+): Promise<{ found: PageFound[]; hasWebsite: boolean }> {
+  const { found } = findsOf(await findRows(tx));
+  const website = await tx.query(
+    `select 1 as there from tenant.knowledge_sources
+      where tenant_id = $1::uuid and kind = 'website' and confirmed_at is not null limit 1`,
+    [tx.tenantId],
+  );
+  return { found, hasWebsite: website.length > 0 };
 }
 
 /**
@@ -330,7 +348,7 @@ async function joinFinds(
   db: TenantDb,
   actor: Actor,
 ): Promise<{ changed: string[]; questions: readonly MergeQuestion[] }> {
-  const { found, pages } = await readFinds(db);
+  const { found, pages } = findsOf(await db.read(findRows));
   const before = await readProfile(db);
   const { fields, questions } = mergeProfile(before.profile, found);
   // One wrong field would make `saveProfile` refuse all, and a joined value was never checked whole.

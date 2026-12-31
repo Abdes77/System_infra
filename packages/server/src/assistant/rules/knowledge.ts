@@ -114,6 +114,22 @@ defineRules('knowledge', {
     repeat: 'safe',
     ids: { id: 'publicPage' },
   },
+  'questions.list': {
+    class: 'read',
+    about:
+      'Lists the open questions about the business, at most five, with the values its pages give when they differ.',
+    words: ['question', 'missing', 'business', 'profile'],
+    grounds: 'none',
+  },
+  // A stale version is refused, so a second call changes nothing.
+  'questions.answer': {
+    class: 'always',
+    about:
+      'Answers an open question about the business with what the user said; the AI tells customers. Null only when the user says it does not apply.',
+    words: ['question', 'answer', 'business', 'profile'],
+    repeat: 'safe',
+    ids: { id: 'question' },
+  },
   // Its links work by themselves, and a picture has no name a card could tell.
   'images.list': {
     class: 'never',

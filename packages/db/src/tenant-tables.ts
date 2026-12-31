@@ -75,6 +75,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TWS5: the business profile and its pictures (their files are not in the database).
   knowledge_profile: { restore: 'restore' },
   knowledge_images: { restore: 'restore' },
+  // TWS11: what the platform still has to ask about the business, and what was answered.
+  knowledge_questions: { restore: 'restore' },
   knowledge_crawl_pages: { restore: 'restore' },
   // TKNW2: the tenant's own sections of the industry playbook are its configuration.
   knowledge_playbook_overrides: { restore: 'restore' },

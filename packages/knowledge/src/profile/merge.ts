@@ -446,6 +446,48 @@ export function mergeProfile(old: KnownProfile, found: readonly PageFound[]): Me
   return { fields: fields as MergedProfile['fields'], questions };
 }
 
+/** The entries of a value: those of a list, else the value alone; null when one cannot be read. */
+function entriesOf(field: FoundFieldName, value: unknown): Parsed[] | null {
+  const { parse, list } = RULES[field];
+  const all = list === 0 ? [value] : Array.isArray(value) ? (value as unknown[]) : [];
+  const parsed = all.map(parse).filter((entry) => entry !== null);
+  return parsed.length > 0 && parsed.length === all.length ? parsed : null;
+}
+
+/** Whether `b` says all that `a` says: the same value, or an address that `a` leaves parts out of. */
+const saidBy = (a: Parsed, b: Parsed): boolean =>
+  a.key === b.key || (a.parts !== undefined && b.parts !== undefined && within(a.parts, b.parts));
+
+/**
+ * Whether `value` says all that `other` says, both values of the field as the profile stores them:
+ * another writing of a number or a name does, and an address of which `other` leaves parts out.
+ */
+export function saysAll(field: FoundFieldName, value: unknown, other: unknown): boolean {
+  const [full, part] = [entriesOf(field, value), entriesOf(field, other)];
+  if (full === null || part === null || full.length !== part.length) return false;
+  return part.every((entry, index) => {
+    const beside = full[index];
+    return beside !== undefined && saidBy(entry, beside);
+  });
+}
+
+/** Whether two values are one answer to the question what the field holds: one says all of the other. */
+export const sameAnswer = (field: FoundFieldName, a: unknown, b: unknown): boolean =>
+  saysAll(field, a, b) || saysAll(field, b, a);
+
+/** Which of the values of a field, each as the profile stores it, one of the pages gives. */
+export function givenByPages(
+  field: FoundFieldName,
+  values: readonly unknown[],
+  found: readonly PageFound[],
+): unknown[] {
+  const { website, open } = findsIn(readPages(found), field);
+  const finds = [...website, ...open];
+  return values.filter((value) =>
+    entriesOf(field, value)?.every((entry) => finds.some((find) => saidBy(entry, find))),
+  );
+}
+
 /** A public page that the tenant took back. */
 export interface TakenBack {
   readonly found: readonly PageFound[];

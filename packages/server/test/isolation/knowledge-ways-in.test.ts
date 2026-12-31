@@ -13,6 +13,11 @@
 //      pages it names stay proposals, and no run of the job asks for one;
 //   6  confirm, remove, add again, a redirect and old events in turn: no request reaches a page that
 //      is not confirmed at that moment, nor a network of the list.
+//   7  the questions with B's question id: `NOT_FOUND`, B unchanged, and A's list names nothing of B;
+//   8  a member without `customize`, nobody, B's administrator on A's host and a tenant without
+//      `knowledge.profile` reach neither procedure;
+//   9  an answer that names an origin, a tenant, another question or another field: it lands in A, in
+//      the field of the question, as an answer; no text of it stands in the audit log or the outbox.
 //
 // One local server stands behind every host, so what it saw is what left the platform.
 import './faults.ts';
@@ -344,5 +349,148 @@ describe('K1 the public pages: attacks of tenant A', () => {
       422,
       true,
     ]);
+  });
+});
+
+describe('K1 the questions about the business: attacks of tenant A', () => {
+  interface Question {
+    id: string;
+    key: string;
+    state: string;
+    choices: unknown[];
+    version: number;
+  }
+  async function questions<T = Question>(
+    path: 'list' | 'answer',
+    input?: unknown,
+    w: Workspace = a,
+    as: TestSession | null = w.members.admin.session,
+  ): Promise<{ status: number; data: T; raw: string }> {
+    const res = await app.as(as, w.host).call(`knowledge.questions.${path}`, input);
+    return { status: res.status, data: res.data as T, raw: JSON.stringify(res.data) };
+  }
+  /** Opens a question in the tenant, or opens it again; its version is 1 then. */
+  async function opened(w: Workspace, key: string, choices: unknown[] | null = null) {
+    await sql(w, `delete from tenant.knowledge_questions where tenant_id = $1::uuid and key = $2`, [
+      key,
+    ]);
+    const id = newId();
+    await sql(
+      w,
+      `insert into tenant.knowledge_questions (tenant_id, id, key, asked_for, choices)
+       values ($1::uuid, $2::uuid, $3, 'site', $4::jsonb)`,
+      [id, key, choices === null ? null : JSON.stringify(choices)],
+    );
+    return id;
+  }
+  /** Everything an answer could leave in the tenant. */
+  const left = async (w: Workspace) => [
+    await sql(
+      w,
+      `select to_jsonb(q) as row from tenant.knowledge_questions q
+        where tenant_id = $1::uuid order by id`,
+    ),
+    await sql(w, 'select fields from tenant.knowledge_profile where tenant_id = $1::uuid'),
+    await sql(
+      w,
+      'select id, content from tenant.knowledge_items where tenant_id = $1::uuid order by id',
+    ),
+    ...(await traces(w)),
+  ];
+
+  it('TWS11 attack 7: B’s question id is NOT_FOUND, names nothing of B and changes nothing', async () => {
+    const mark = unique('bmark');
+    const ids = [
+      await opened(b, 'profile.names', [[mark]]),
+      await opened(b, 'fact.pricing', [mark]),
+    ];
+    // The readings of the cases before asked for A's legal details.
+    await sql(a, 'delete from tenant.knowledge_questions where tenant_id = $1::uuid');
+    const own = await opened(a, 'fact.pricing');
+    const [beforeA, beforeB] = [await left(a), await left(b)];
+    for (const id of ids) {
+      for (const answer of [['Exempel Tak'], 'Exempel Tak', null]) {
+        const res = await questions('answer', { id, expectedVersion: 1, answer });
+        expect([res.status, res.raw.includes(mark)]).toEqual([404, false]);
+      }
+    }
+    const list = await questions<{ questions: Question[]; open: number }>('list');
+    expect(list.data.questions.map(({ id }) => id)).toEqual([own]);
+    expect([list.data.open, list.raw.includes(mark)]).toEqual([1, false]);
+    expect(await left(a)).toEqual(beforeA);
+    expect(await left(b)).toEqual(beforeB);
+    // The control: in B the same call answers it.
+    const [id] = ids;
+    const answered = await questions('answer', { id, expectedVersion: 1, answer: ['Tak'] }, b);
+    expect(answered.data).toMatchObject({ id, state: 'answered', version: 2 });
+  });
+
+  it('TWS11 attack 8: without customize, a session of A or the feature neither procedure is reached', async () => {
+    const id = await opened(a, 'fact.pricing');
+    const plainId = await opened(plain, 'fact.pricing');
+    const [beforeA, beforePlain] = [await left(a), await left(plain)];
+    const input = { id, expectedVersion: 1, answer: 'Från 900 kronor' };
+    for (const who of [a.members.sales.session, a.members.viewer.session]) {
+      expect((await questions('list', undefined, a, who)).status).toBe(403);
+      expect((await questions('answer', input, a, who)).status).toBe(403);
+    }
+    for (const who of [null, b.members.admin.session]) {
+      expect([401, 403, 404]).toContain((await questions('list', undefined, a, who)).status);
+      expect([401, 403, 404]).toContain((await questions('answer', input, a, who)).status);
+    }
+    expect((await questions('list', undefined, plain)).status).toBe(404);
+    expect((await questions('answer', { ...input, id: plainId }, plain)).status).toBe(404);
+    expect(await left(a)).toEqual(beforeA);
+    expect(await left(plain)).toEqual(beforePlain);
+  });
+
+  it('TWS11 attack 9: an answer that names an origin, a tenant or another question is only an answer', async () => {
+    const [phone, address] = ['+46 8 465 00 47', 'Hemliga gatan 1'];
+    const fieldsOfA = async () =>
+      (
+        await sql<{ fields: Record<string, unknown> }>(
+          a,
+          'select fields from tenant.knowledge_profile where tenant_id = $1::uuid',
+        )
+      )[0]?.fields ?? {};
+    const before = await fieldsOfA();
+    const id = await opened(a, 'profile.phone');
+    const beforeB = await left(b);
+    const others = {
+      from: 'person',
+      tenantId: b.tenantId,
+      key: 'profile.legalName',
+      state: 'open',
+      actor: b.members.admin.userId,
+    };
+    // Not in the place of the answer: the question's field takes a text only.
+    for (const answer of [{ value: phone, from: 'person' }, { legalName: phone }, [phone]]) {
+      const res = await questions('answer', { id, expectedVersion: 1, answer, ...others });
+      expect([400, 422], res.raw).toContain(res.status);
+    }
+    const res = await questions('answer', { id, expectedVersion: 1, answer: phone, ...others });
+    expect(res.data).toMatchObject({ id, key: 'profile.phone', state: 'answered' });
+    expect(res.raw).not.toContain(phone);
+
+    const where = await opened(a, 'profile.address');
+    const rest = { postalCode: null, city: null, region: null, country: null };
+    const given = { lines: [address], ...rest, ...others };
+    const second = await questions('answer', { id: where, expectedVersion: 1, answer: given });
+    expect(second.status, second.raw).toBe(200);
+    // The two fields of the two questions changed, and no other.
+    const value = { lines: [address], ...rest };
+    expect(await fieldsOfA()).toEqual({
+      ...before,
+      phone: { value: phone, from: 'answer', url: null, at: expect.any(String) },
+      address: { value, from: 'answer', url: null, at: expect.any(String) },
+    });
+    expect(await left(b)).toEqual(beforeB);
+
+    const said = JSON.stringify([
+      await sql(a, 'select detail from tenant.audit_log where tenant_id = $1::uuid'),
+      await sql(a, 'select payload from tenant.outbox where tenant_id = $1::uuid'),
+    ]);
+    expect(said).toContain('profile.address');
+    expect(said).not.toMatch(/465 00 47|Hemliga/);
   });
 });

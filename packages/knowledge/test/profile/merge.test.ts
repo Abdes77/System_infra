@@ -11,9 +11,12 @@ import type {
   Sure,
 } from '../../src/profile/found.ts';
 import {
+  givenByPages,
   type KnownProfile,
   type MergedProfile,
   mergeProfile,
+  sameAnswer,
+  saysAll,
   withoutPage,
 } from '../../src/profile/merge.ts';
 
@@ -673,5 +676,52 @@ describe('a public page taken back', () => {
   it('a value of another shape than its field’s goes with its page', () => {
     const old = { phone: from(A, 7), names: from(A, 'x'), hours: from(A, null) };
     expect(withoutPage(old, taken(), [])).toEqual({ phone: null, names: null, hours: null });
+  });
+});
+
+describe('answers compared', () => {
+  it.each<[Parameters<typeof sameAnswer>[0], unknown, unknown, boolean]>([
+    ['phone', '08-465 00 41', '0846500 41', true],
+    ['phone', '08-465 00 41', '08-465 00 42', false],
+    ['legalName', 'Bakery AB', 'BAKERY  ab', true],
+    ['email', 'a@bakery.example', 'A@bakery.example', true],
+    ['address', address(), address({ region: 'Uppland' }), true],
+    ['address', address(), address({ postalCode: null }), true],
+    ['address', address(), address({ lines: ['Storgatan 2'] }), false],
+    ['hours', week(), week(), true],
+    ['hours', week(), week('10:00'), false],
+    ['names', ['Bakery', 'The Bakery'], ['bakery', 'the bakery'], true],
+    ['names', ['Bakery'], ['Bakery', 'The Bakery'], false],
+    ['names', [], [], false],
+    ['phone', 7, 7, false],
+    ['phone', '', '', false],
+  ])('%s: %j and %j: %s', (field, one, other, same) => {
+    expect(sameAnswer(field, one, other)).toBe(same);
+    expect(sameAnswer(field, other, one)).toBe(same);
+  });
+
+  it('one says all of the other only when it leaves out no part the other has', () => {
+    const part = address({ postalCode: null });
+    expect(saysAll('address', address(), part)).toBe(true);
+    expect(saysAll('address', part, address())).toBe(false);
+    expect(saysAll('address', address(), address({ lines: ['Storgatan 2'] }))).toBe(false);
+    expect(saysAll('phone', '08-465 00 41', '0846500 41')).toBe(true);
+    expect(saysAll('names', ['Bakery', 'The Bakery'], ['Bakery'])).toBe(false);
+  });
+
+  it('are given by a page of either kind that says all of them', () => {
+    const pages = [
+      own('/', { phone: ['08-465 00 41'], names: ['Bakery'] }),
+      open('/a', { phone: ['08-465 00 42'], address: [address({ postalCode: null })] }),
+    ];
+    const phones = ['0846500 41', '08-465 00 43', '08-465 00 42', 7];
+    expect(givenByPages('phone', phones, pages)).toEqual(['0846500 41', '08-465 00 42']);
+    expect(givenByPages('phone', phones, [])).toEqual([]);
+    // A page with a part of an address does not give the whole one.
+    expect(givenByPages('address', [address()], pages)).toEqual([]);
+    expect(
+      givenByPages('address', [address({ postalCode: null, city: null })], pages),
+    ).toHaveLength(1);
+    expect(givenByPages('names', [['Bakery'], ['Bakery', 'Other']], pages)).toEqual([['Bakery']]);
   });
 });

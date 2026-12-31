@@ -1046,6 +1046,8 @@ describe('K1 knowledge: attacks of tenant A', () => {
                    from tenant.knowledge_items where tenant_id = $1::uuid) as items,
                 (select string_agg(id::text || ':' || version || ':' || hidden, ',' order by id)
                    from tenant.knowledge_images where tenant_id = $1::uuid) as images,
+                (select string_agg(id::text || ':' || version || ':' || state, ',' order by id)
+                   from tenant.knowledge_questions where tenant_id = $1::uuid) as questions,
                 (select version || ':' || fields::text
                    from tenant.knowledge_profile where tenant_id = $1::uuid) as profile`,
       );
@@ -1061,6 +1063,12 @@ describe('K1 knowledge: attacks of tenant A', () => {
       'knowledge.publicPages.add': { url: `https://k1page${run}.example.org/` },
       'knowledge.publicPages.confirm': { id: a.ids.knowledgePublicPageId, expectedVersion: 1 },
       'knowledge.publicPages.remove': { id: a.ids.knowledgePublicPageId, expectedVersion: 1 },
+      'knowledge.questions.list': undefined,
+      'knowledge.questions.answer': {
+        id: a.ids.knowledgeQuestionId,
+        expectedVersion: 1,
+        answer: 'K1 spare.',
+      },
       'knowledge.images.list': undefined,
       'knowledge.images.hide': { id: a.ids.knowledgePictureId, expectedVersion: 1, hidden: true },
       'knowledge.images.remove': { id: a.ids.knowledgePictureId, expectedVersion: 1 },

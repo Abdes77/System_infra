@@ -1,0 +1,23 @@
+{
+  "knowledge": {
+    "question": {
+      "profile": {
+        "legalName": "What is the registered legal name of your business?",
+        "registerNumber": "What is the registration number of your business?",
+        "vatNumber": "What is your VAT number?",
+        "address": "What is the address of your business?",
+        "email": "Which email address should customers write to?",
+        "phone": "Which phone number should customers call?",
+        "names": "What do customers call your business?",
+        "hours": "What are your opening hours?"
+      },
+      "fact": {
+        "services": "Which services do you offer?",
+        "service_area": "Which areas do you serve?",
+        "pricing": "What do your services cost?",
+        "licenses": "Which licences and insurance do you have?",
+        "differentiators": "What sets your business apart?"
+      }
+    }
+  }
+}

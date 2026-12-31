@@ -58,6 +58,8 @@ export type IdKind =
   | 'fact'
   | 'source'
   | 'publicPage'
+  /** A question about the business, by its words. */
+  | 'question'
   /** A picture of the knowledge base: it has no name, so a card with one is hidden. */
   | 'picture'
   | 'entity'

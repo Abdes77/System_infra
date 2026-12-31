@@ -138,6 +138,8 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   knowledge_playbook_overrides:
     'tenant_id section content base_version version created_at updated_at updated_by',
   knowledge_profile: 'tenant_id fields version updated_at updated_by',
+  knowledge_questions:
+    'tenant_id id key asked_for state choices answer answered_at answered_by version created_at updated_at',
   knowledge_sources:
     'tenant_id id kind url host status crawl_started_at last_crawl_at last_error_code pages_found version created_at updated_at created_by updated_by confirmed_at confirmed_by found_by declined_at',
   legal_entities:
