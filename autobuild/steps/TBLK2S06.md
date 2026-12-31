@@ -17,6 +17,10 @@ The staff app has the same makers over the platform's tables, with the staff per
 - packages/server-admin/src/module-views/ (new), src/procedures/views/ (new), its line in procedures/index.ts, two names in `READ_ONLY_PROCEDURES`, the samples of test/coverage.test.ts; packages/server-admin/test/module-views/ (new)
 - what packages/server must export of its makers (one subpath `./module-views`), so that nothing is copied; package.json lines and pnpm-lock.yaml
 
+### Added after TBLK2S01
+
+- `viewInput` (isolation inputs, TBLK2S01) throws when a param of the view is not named: name every param, with `null` for one that is not used. No tsconfig includes `packages/server/test`, so types there are not checked: prove by running, not with `@ts-expect-error`.
+
 ## Do not change
 
 - any call of `adminProcedure`, any permission, role or answer of a staff procedure of today; packages/api-contract; apps/**; docs/contracts/**; packages/*/test/contract/**; TBLK1* files, tblk1.sh, tblk2.sh

@@ -16,6 +16,11 @@ Data that is records reaches a block as a view without a second way around the r
 - packages/server/src/module-views/record.ts; packages/server/test/module-views/records.test.ts (new), cases in twins.test.ts
 - packages/module-registry/src/modules/inbox.ts, packages/server/src/procedures/views/inbox.ts and the other places of a view; what of inbox/leads.ts must be exported
 
+### Added after TBLK2S01
+
+- `docs/ARCHITECTURE.md`, section 10: one row for each new view (group `views`). `contract.test.ts` of the API contract compares the contract with that table and is red without it. (Found in TBLK2S01.)
+- `viewInput` (isolation inputs, TBLK2S01) throws when a param of the view is not named: name every param, with `null` for one that is not used. No tsconfig includes `packages/server/test`, so types there are not checked: prove by running, not with `@ts-expect-error`.
+
 ## Do not change
 
 - packages/records; `inbox.leads.list`; docs/contracts/**; packages/*/test/contract/**; TBLK1* files, tblk1.sh, tblk2.sh
