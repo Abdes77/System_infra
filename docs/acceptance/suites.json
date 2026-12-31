@@ -914,9 +914,9 @@
     "command": "ERP_SLOW_TESTS=1 pnpm test tools/dev/test/regions-signup.slow.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 23.1,
-    "at": "2026-12-29T14:01:44.365Z",
-    "tail": "> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.7 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKRG3 {\"signupMs\":825,\"provisionMs\":246,\"database\":\"na1\"}\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  14:01:23\n   Duration  20.67s (tests 71%, import 17%, transform 12%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-29 12:17 UTC checkpoints 3 timed, 746 asked for, writing 285.9 s, flushing 0.8 s; log of changes 16725 MB, writing 6.3 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s"
+    "seconds": 19.9,
+    "at": "2026-12-31T14:37:36.912Z",
+    "tail": "> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.1 s (closed 0, deleted 0 stale test tenants, 3831 old rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKRG3 {\"signupMs\":555,\"provisionMs\":156,\"database\":\"na1\"}\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n   Start at  14:37:19\n   Duration  17.70s (tests 80%, import 11%, transform 9%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-23 17:57 UTC checkpoints 5 timed, 974 asked for, writing 607.8 s, flushing 1.0 s; log of changes 17781 MB, writing 5.8 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s"
   },
   {
     "id": "blocks:chat",
