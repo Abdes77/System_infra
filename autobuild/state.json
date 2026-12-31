@@ -145,7 +145,7 @@
     "TPREP1S16",
     "TPREP1S16b"
   ],
-  "watchdog": null,
+  "watchdog": "trig_011UpK8qmBZHKhEHoW9q6vU3",
   "runner_started_at": "2026-12-29T22:06:12Z",
   "reason": "Usage of the week at 94 percent: rest until 5 January 21:03 UTC; next is the review of S07",
   "taken_over_at": "2026-12-31T13:21:51Z"
