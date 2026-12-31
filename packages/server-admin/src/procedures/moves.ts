@@ -207,14 +207,14 @@ const standOf = ({ state, aborting }: Move): string[] => [
  * Whether the tenant has files that would stay in another region. It is looked at only where that
  * decides: between two regions of one deployment. Otherwise no tenant is opened and the answer is yes:
  * in one region it counts for nothing, and between two deployments the move is refused either way.
- * A tenant with an open move is not looked into either: it is refused for that, and in its window it
- * takes no log row of the look. Should that move end just now, the runner asks for files at its start.
+ * `open move`: not looked at, because such a tenant is refused for its move, and in its window it takes
+ * no log row of the look. The caller schedules nothing on that answer, for the move may end meanwhile.
  */
 async function mayLeaveFiles(
   context: AdminContext,
   tenantId: string,
   to: string,
-): Promise<boolean> {
+): Promise<boolean | 'open move'> {
   const [place] = await authDb('admin').query<{ from: string; to: string; moving: boolean }>(
     `select f.region as "from", d.region as "to",
             exists (select from platform.tenant_moves m where m.tenant_id = t.id
@@ -226,7 +226,7 @@ async function mayLeaveFiles(
     [tenantId, to],
   );
   if (!place || !filesDecideMove(place.from, place.to)) return true;
-  if (place.moving) return false;
+  if (place.moving) return 'open move';
   const db = await staffTenantDb(context, tenantId, 'move', 'admin');
   return db.read(tenantHasFiles);
 }
@@ -242,7 +242,7 @@ export const movesSchedule = impl.moves.schedule.handler(async ({ input, context
   const tenantId = input.tenantId.toLowerCase();
   const { to, windowAt, noticeHours } = input;
 
-  const hasFiles = await mayLeaveFiles(context, tenantId, to);
+  const files = await mayLeaveFiles(context, tenantId, to);
   return authDb('admin').transaction(async (tx) => {
     await lockTenant(tx, tenantId, 'no key update');
     await lockMoveDatabases(tx, tenantId, to);
@@ -256,10 +256,14 @@ export const movesSchedule = impl.moves.schedule.handler(async ({ input, context
         ...(noticeHours === undefined ? {} : { noticeHours }),
         staffId: context.staff.staffId,
       },
-      { hasFiles },
+      { hasFiles: files === true },
     );
     if ('problems' in made) {
       throw errors.VALIDATION({ data: { issues: issuesOf(made.problems) } });
+    }
+    if (files === 'open move') {
+      // It ended since, and nobody has looked for files: what was written goes back with this throw.
+      throw errors.VALIDATION({ data: { issues: [{ path: PATHS.open_move, code: 'open_move' }] } });
     }
     await audited(context, tx, made.id, (await lockedMove(tx, made.id)) as Move);
     return { id: made.id };

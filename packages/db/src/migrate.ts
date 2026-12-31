@@ -136,8 +136,8 @@ export class LockLostError extends Error {
  * Holds a session advisory lock named `name` on `sql` while `fn` runs, taking it with
  * `pg_try_advisory_lock` in a short loop: a session waiting in a lock statement holds a snapshot,
  * which a `create index concurrently` of the lock's holder waits for (a deadlock). Without `wait`
- * it tries until it has the lock, with it it throws `wait.busy()` after `wait.ms`. `onWait` is
- * called once, when the first try found the lock taken. `fn` gets the backend that holds the lock:
+ * it tries until it has the lock, with it it throws `wait.busy()` after `wait.ms`. `onBusy` is
+ * called after each try that found the lock taken. `fn` gets the backend that holds the lock:
  * the driver opens a new connection without an error when one ends between two statements, so work
  * that needs the lock compares it (`assertLockHolder`).
  */
@@ -146,11 +146,10 @@ export async function withTryLock<T>(
   name: string,
   fn: (backend: number) => Promise<T>,
   wait?: { ms: number; busy: () => Error },
-  onWait?: () => void,
+  onBusy?: () => Promise<void>,
 ): Promise<T> {
   const started = Date.now();
   let backend: number;
-  let waiting = false;
   for (;;) {
     const [row] = await sql.unsafe(
       'select pg_try_advisory_lock(hashtextextended($1, 0)) as ok, pg_backend_pid() as backend',
@@ -161,8 +160,7 @@ export async function withTryLock<T>(
       break;
     }
     if (wait && Date.now() - started >= wait.ms) throw wait.busy();
-    if (!waiting) onWait?.();
-    waiting = true;
+    await onBusy?.();
     await sleep(100);
   }
   try {
@@ -170,6 +168,88 @@ export async function withTryLock<T>(
   } finally {
     await sql.unsafe('select pg_advisory_unlock(hashtextextended($1, 0))', [name]);
   }
+}
+
+/** The lock of whoever changes the tables of a tenant database: files, and the generated phase. */
+export const migrationLock = (schema: string): string => `erp:migrate:${schema}`;
+/**
+ * Held by a session that waits for `migrationLock`. The window of a move holds that lock shared, so
+ * windows that follow each other could keep a migration out for ever; none opens while this one is held
+ * (`keepMigrationsOut` of `copy/window.ts`). It ends with its session, as every lock here does.
+ */
+export const migrationWaitingLock = (schema: string): string => `${migrationLock(schema)}:waiting`;
+
+const WINDOW_NAME = 'erp-move:';
+/** What a connection of a move's window calls itself (`application_name`) while it keeps migrations out. */
+export const windowName = (moveId: string): string => `${WINDOW_NAME}${moveId}`;
+
+/** So often a session that waits looks who has the lock now. */
+const LOOK_AGAIN_MS = 5_000;
+
+/** Who holds the lock, for the log; undefined when it was let go meanwhile. */
+async function migrationLockHolder(sql: postgres.Sql, schema: string): Promise<string | undefined> {
+  const rows = await sql.unsafe(
+    `select distinct coalesce(a.application_name, '') as name
+       from pg_catalog.pg_locks l
+       join pg_catalog.pg_database d on d.oid = l.database and d.datname = current_database()
+       left join pg_catalog.pg_stat_activity a on a.pid = l.pid
+      where l.locktype = 'advisory' and l.objsubid = 1 and l.granted
+        and (l.classid::bigint << 32) | l.objid::bigint = hashtextextended($1, 0)
+      order by 1`,
+    [migrationLock(schema)],
+  );
+  if (rows.length === 0) return undefined;
+  const moves = rows
+    .map((row) => String(row.name))
+    .filter((name) => name.startsWith(WINDOW_NAME))
+    .map((name) => name.slice(WINDOW_NAME.length));
+  if (moves.length === 0) return 'another run holds the migration lock; waiting for it';
+  return (
+    `the window of the move ${moves.join(', ')} holds the migration lock; waiting for its end, and ` +
+    'no other window opens before this run ("pnpm db:move list --open")'
+  );
+}
+
+/**
+ * `withTryLock` for the lock of the migrations, without an end. While it waits it holds
+ * `migrationWaitingLock`, so only the windows that are open already come before it, and `say` is told
+ * what it waits for: at first, and again when that is something else.
+ */
+export async function withMigrationLock<T>(
+  sql: postgres.Sql,
+  schema: string,
+  say: (what: string) => void,
+  fn: (backend: number) => Promise<T>,
+): Promise<T> {
+  const waiting = migrationWaitingLock(schema);
+  /** The backend that holds `waiting`: a new connection of the driver has it no more. */
+  let claimed: number | null = null;
+  let said: string | undefined;
+  let looked = 0;
+  const onBusy = async (): Promise<void> => {
+    // Not taken twice by one backend, which would have to let it go twice.
+    const [row] = await sql.unsafe(
+      `select pg_backend_pid() as backend,
+              case when pg_backend_pid() = $2::int then true
+                   else pg_try_advisory_lock(hashtextextended($1, 0)) end as ok`,
+      [waiting, claimed],
+    );
+    claimed = row?.ok === true ? Number(row.backend) : null;
+    if (said !== undefined && Date.now() - looked < LOOK_AGAIN_MS) return;
+    looked = Date.now();
+    const holder = await migrationLockHolder(sql, schema);
+    if (holder === undefined || holder === said) return;
+    said = holder;
+    say(holder);
+  };
+  const run = async (backend: number): Promise<T> => {
+    // Windows are kept out by the lock itself from here on.
+    if (claimed === backend) {
+      await sql.unsafe('select pg_advisory_unlock(hashtextextended($1, 0))', [waiting]);
+    }
+    return fn(backend);
+  };
+  return withTryLock(sql, migrationLock(schema), run, undefined, onBusy);
 }
 
 /** Throws `LockLostError` unless `backend`, read on the connection now, is the lock's holder. */
@@ -564,8 +644,11 @@ async function migrateDatabase(
     // it is taken again, behind a run that has it by now, and `work` reads anew what is applied.
     for (let lost = 0; ; lost++) {
       try {
-        await withTryLock(sql, `erp:migrate:${s.schema}`, work, undefined, () =>
-          s.log(`migrate: ${database}: another run holds the migration lock; waiting for it`),
+        await withMigrationLock(
+          sql,
+          s.schema,
+          (what) => s.log(`migrate: ${database}: ${what}`),
+          work,
         );
         break;
       } catch (e) {

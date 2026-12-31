@@ -122,3 +122,23 @@ None. Nothing ran against a hosted database.
 ## Existing code (rule 14)
 
 Nothing here is generic: the work is the platform's own engine, guards and tests. No search was made and nothing was added or copied.
+
+## Repairs of the review
+
+The review approved the step with four SHOULD items. Each was checked by reading before its repair, and all four hold. **Not run yet:** the databases were in use, so no test, typecheck, lint, format or
+check was run on these repairs. Only the scan of S1 was called, in plain node without a test runner: the list agrees with the 4,204 source files, and every row counts as written.
+
+| Item | Repair | Test |
+| --- | --- | --- |
+| S1 the source scan | it also counts `tenantUrlOf('migrator'`, `setDbRole('migrator'`, the name `MIGRATOR_TENANT_DATABASE_URL`, and a role in a variable in a file that has the word `'migrator'`. Four files are new on the list and four counts rose, each after a look: none writes a tenant without a guard | `tools/db/test/migrator-writers.test.ts`: the four planted rows, six more |
+| S2 `moves.schedule` | when it did not look for files because of an open move, and that move ended before the transaction, nothing is scheduled: the transaction goes back with `open_move`, and the next call looks | `packages/server-admin/test/moves.test.ts`, "whose open move ends while the schedule waits" |
+| S3 the region rule | the engine puts it before whatever hooks a run is given (`hooksOf`, `copy/hooks.ts`) | `packages/db/test/copy/hooks.test.ts`, "given its own hooks": no hook, one, and the registered list handed over; at the start and in a window left open; a given hook with `crossRegion` lifts it |
+| S4 `pnpm db:migrate` behind a window | its log names the move it waits for. While it waits no new window opens in that database (`migration_running`, tried again after a minute), so it waits only for windows that are open already. The hourly generated phase does the same | `packages/db/test/copy/window.test.ts`, "before a migration that waits" (both kinds), "killed while it waits", and the message in the first case of that group |
+
+- **S4, no deadlock:** the waiting run holds one lock more, in its own session. It and the window only try their locks and never wait inside a statement. A window that is open does not ask for the second lock again, and
+  one that a dead run left open goes on without it. A killed migration leaves nothing: the server ends its session, and both locks with it.
+- **S4, what stays:** a runner whose machine is gone without closing its connections keeps the lock until the server notices. For TS6DS16, in the runbook: the log of `pnpm db:migrate` names the move; when no
+  runner works on it (`pnpm db:move list --open`), end the backend whose `application_name` in `pg_stat_activity` is `erp-move:<move>`.
+- **S1, what stays:** the scan does not see an address or a role that another file hands over, nor whether each write of a guarded file is inside the guard. The head of the test says so.
+- `packages/db/src/copy/window.ts` and `move.ts` changed after the reading at 1,000,000 records: one lock statement before the window and the order of the hooks, nothing in the copy or the comparison. The brief asks for that reading after the last
+  change there, so it has to be taken again.

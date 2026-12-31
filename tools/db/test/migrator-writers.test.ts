@@ -4,7 +4,10 @@
 // switch. This test reads the sources of `tools`, `packages` and `apps` and counts, per file, the places
 // that open a tenant's database as the migrator. Each file stands below with that count: it asks the
 // guard, or the reason says why it need not. A new file, and a new place in one that is listed, fails
-// until somebody has looked at it. It finds the calls by their text: a role in a variable is not seen.
+// until somebody has looked at it. It finds the calls by their text: the role `'migrator'` in the call, a
+// role in a variable where the file has that word, the address by `tenantUrlOf` or by the name of its
+// variable, and a process that takes the role for all its calls. It does not see an address or a role
+// that another file hands over, nor whether each write of a guarded file is inside the guard.
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -30,8 +33,8 @@ const KNOWN: Readonly<Record<string, readonly [places: number, why: Why]>> = {
     'drops a month only when no tenant of it moves (`archive-moves.ts`)',
   ],
   'packages/db/src/change-feed.ts': [
-    1,
-    'the write of `pnpm feed:reset`, whose guard is in tools/db/feed-reset.mjs',
+    2,
+    'the write of `pnpm feed:reset`, whose guard is in tools/db/feed-reset.mjs; the names of databases',
   ],
   'packages/db/src/copy/move.ts': [2, 'the move itself'],
   'packages/db/src/copy/open.ts': [1, 'the move itself'],
@@ -41,6 +44,7 @@ const KNOWN: Readonly<Record<string, readonly [places: number, why: Why]>> = {
     'asks the moves itself, under the lock of the migrations',
   ],
   'packages/db/src/generated/replay.ts': [1, 'the move itself, on its target'],
+  'packages/db/src/isolation-probe.ts': [1, 'reads'],
   'packages/db/src/logs-switch.ts': [6, 'guarded'],
   'packages/db/src/migrate.ts': [
     1,
@@ -55,21 +59,24 @@ const KNOWN: Readonly<Record<string, readonly [places: number, why: Why]>> = {
     3,
     '`setRecordStorage` has no command, only tools/perf/writes.ts; the default is of the whole database',
   ],
+  'packages/db/src/tenant-db.ts': [2, 'opens for the role of its caller, who is counted'],
+  'tools/checks/deploy-build.mjs': [1, 'migrates a scratch database of its own'],
   'tools/config/hidden-reads.ts': [1, 'reads'],
   'tools/config/online.ts': [2, 'online'],
   'tools/config/storage.ts': [3, 'guarded'],
   'tools/db/databases.mjs': [2, 'reads'],
+  'tools/db/move.mjs': [1, 'asks whether the addresses of `client` and `admin` are there'],
   'tools/db/parts.mjs': [1, WHOLE_DATABASE],
-  'tools/db/regions-target.mjs': [2, 'makes the local target `regions`'],
+  'tools/db/regions-target.mjs': [4, 'makes the local target `regions`'],
   'tools/db/typemoves.mjs': [1, 'reads'],
   'tools/documents/typed-check.mjs': [1, 'reads'],
   'tools/money/default-entities.ts': [2, 'guarded'],
-  'tools/portal/end-links.mjs': [2, 'guarded'],
+  'tools/portal/end-links.mjs': [5, 'guarded'],
   'tools/records/backfill-links.ts': [1, 'online'],
   'tools/records/backfill-versions.ts': [1, 'online'],
   'tools/records/index-fill.ts': [1, 'online'],
   'tools/search/backfill.ts': [1, 'online'],
-  'tools/standby/config.mjs': [1, 'reads the addresses only'],
+  'tools/standby/config.mjs': [3, 'the addresses only, those of the standby for its own migration'],
   'tools/standby/hosting.mjs': [1, 'reads the names only'],
 };
 /** The commands whose write is in a file of `packages/db/src`: there the guard is theirs. */
@@ -77,14 +84,28 @@ const GUARDED_COMMANDS = ['tools/db/feed-reset.mjs', 'tools/db/storage.mjs'];
 
 /** The places in a source that open a tenant's database as the migrator, comments left out. */
 export function placesIn(source: string): number {
-  if (!/['"]migrator['"]/.test(source)) return 0;
+  if (!/['"]migrator['"]|MIGRATOR_TENANT_DATABASE_URL/.test(source)) return 0;
   const code = source.replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '$1');
-  const opened = code.match(
-    /\b(tenantDbFor|getTenantDb|snapshotTenantDb|openTenantPool|tenantPool|databaseUrl)\([^;]*?,\s*['"]migrator['"]/g,
-  );
-  const connected = code.match(/\bwithConn\(\s*['"]migrator['"],(?!\s*['"]platform['"])/g);
-  const urls = /\btenantUrls\b/.test(code) ? code.match(/\bloadDbEnv\(\s*['"]migrator['"]/g) : null;
-  return (opened?.length ?? 0) + (connected?.length ?? 0) + (urls?.length ?? 0);
+  const count = (form: RegExp): number => code.match(form)?.length ?? 0;
+  const tenantUrls = /\btenantUrls\b/.test(code);
+  let places =
+    count(
+      /\b(tenantDbFor|getTenantDb|snapshotTenantDb|openTenantPool|tenantPool|databaseUrl)\([^;]*?,\s*['"]migrator['"]/g,
+    ) +
+    count(/\bwithConn\(\s*['"]migrator['"],(?!\s*['"]platform['"])/g) +
+    count(/\b(tenantUrlOf|setDbRole)\(\s*['"]migrator['"]/g) +
+    count(/\bMIGRATOR_TENANT_DATABASE_URL/g);
+  if (tenantUrls) places += count(/\bloadDbEnv\(\s*['"]migrator['"]/g);
+  if (!/['"]migrator['"]/.test(code)) return places;
+  // The role in a variable, which may be the migrator's here: the second argument, or the first.
+  places +=
+    count(
+      /\b(tenantDbFor|getTenantDb|openTenantPool|tenantPool|databaseUrl)\((?:[^,;()]|\([^()]*\))*,\s*(?!undefined\b)[A-Za-z_$][\w$.]*\s*[,)]/g,
+    ) +
+    count(/\bwithConn\(\s*[A-Za-z_$][\w$.]*\s*,(?!\s*['"]platform['"])/g) +
+    count(/\b(tenantUrlOf|setDbRole)\(\s*[A-Za-z_$][\w$.]*\s*[,)]/g);
+  if (tenantUrls) places += count(/\bloadDbEnv\(\s*[A-Za-z_$][\w$.]*\s*[,)]/g);
+  return places;
 }
 
 const isGuarded = (source: string): boolean => /\bwithToolLocks\(/.test(source);
@@ -159,7 +180,17 @@ describe('who opens a tenant’s database as the migrator', () => {
     ["await openTenantPool(databaseId, 'migrator', env)", 1],
     ["withConn('migrator', target, fn)", 1],
     ["const { tenantUrls } = loadDbEnv('migrator', env);", 1],
+    ["connect(tenantUrlOf('migrator', databaseId, env))", 1],
+    ["setDbRole('migrator');\nawait commitChange(getTenantDb(tenantId), change);", 1],
+    ["connect(process.env.MIGRATOR_TENANT_DATABASE_URL_B ?? '')", 1],
+    ["const ROLE = 'migrator';\nconst db = tenantDbFor(tenantId, ROLE, env);", 1],
+    ["const ROLE = 'migrator';\nconst db = tenantDbFor(idOf(row), ROLE);", 1],
+    ["const ROLE = 'migrator';\nwithConn(ROLE, target, fn);", 1],
+    ["const ROLE = 'migrator';\nconst { tenantUrls } = loadDbEnv(ROLE, env);", 1],
     // The platform database, another role, and a comment.
+    ["const ROLE = 'migrator';\nwithConn(ROLE, 'platform', fn);", 0],
+    ["const ROLE = 'admin';\nconst db = tenantDbFor(tenantId, ROLE, env);", 0],
+    ["// connect(process.env.MIGRATOR_TENANT_DATABASE_URL ?? '')", 0],
     ["withConn('migrator', 'platform', fn)", 0],
     ["loadDbEnv('migrator', env).platformUrl", 0],
     ["tenantDbFor(id, 'admin', env); platformApi('migrator', env)", 0],

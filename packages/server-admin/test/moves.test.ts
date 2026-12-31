@@ -29,6 +29,7 @@ import {
 } from 'vitest';
 import { type MoveRun, runMove } from '../../db/src/copy/index.ts';
 import type { MoveRow } from '../../db/src/copy/rows.ts';
+import { platformRunner } from '../../db/src/move-guard.ts';
 import { endTenantPools } from '../../db/src/tenant-db.ts';
 import {
   addMove,
@@ -456,6 +457,50 @@ describe('moves.schedule', () => {
     multi.main.psql(`select hosting.set_state('${tenantId}', 'read_only', null)`);
     await only('open_move', 'tenantId', tenantId, { to: abroad });
     expect(await looksInto(tenantId)).toEqual([]);
+  });
+
+  it('a tenant with files whose open move ends while the schedule waits is not scheduled unseen', async () => {
+    inNorthAmerica();
+    const abroad = register({ region: `'ca'` });
+    const tenantId = await tenantIn();
+    await withConn(
+      'migrator',
+      'tenant',
+      (lane) =>
+        addRows({ databaseId: 'main', lanes: [lane] }, 'tenant.files', [
+          newRow('tenant.files', tenantId),
+        ]),
+      multi.env,
+    );
+    const open = await addMove(multi.env, tenantId, 'ready');
+    // Holds the tenant's row: the schedule has not looked for files, and waits in its transaction.
+    const holder = platformRunner(multi.platform.connect());
+    await holder.query('begin');
+    await holder.query('select 1 from platform.tenants where id = $1::uuid for update', [tenantId]);
+    const scheduled = only('open_move', 'tenantId', tenantId, { to: abroad });
+    scheduled.catch(() => {});
+    try {
+      await pollUntil(async () => {
+        const [row] = await sql<{ waits: boolean }>(
+          `select exists (select from pg_stat_activity
+                           where datname = current_database() and wait_event_type = 'Lock'
+                             and query like '%platform.tenants%') as waits`,
+        );
+        return row?.waits;
+      });
+      await setMove(multi.env, open, `state = 'aborted'`);
+    } finally {
+      await holder.query('commit');
+    }
+    await scheduled;
+    expect(await looksInto(tenantId)).toEqual([]);
+    const moves = () =>
+      sql('select state from platform.tenant_moves where tenant_id = $1::uuid', [tenantId]);
+    expect(await moves()).toEqual([{ state: 'aborted' }]);
+    // Asked again, the look is made, and the files count.
+    await only('cross_region', 'to', tenantId, { to: abroad });
+    expect(await looksInto(tenantId)).toHaveLength(1);
+    expect(await moves()).toHaveLength(1);
   });
 
   it('beside a deletion: a conflict for another region, else operation_open', async () => {

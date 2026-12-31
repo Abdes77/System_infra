@@ -29,7 +29,7 @@ import {
   requestAbort,
 } from './clean.ts';
 import { GeneratedFailedError, replayGenerated } from './generated.ts';
-import { type MoveHook, moveHooks } from './hooks.ts';
+import { hooksOf, type MoveHook, moveHooks } from './hooks.ts';
 import {
   type HostingState,
   readHosting,
@@ -138,7 +138,7 @@ export interface MoveDeps {
   rebuildPointers?: (options: { tenantId: string; role: 'client' | 'admin' }) => Promise<unknown>;
   /** Whether the target sleeps (`databaseAsleep` of `@erp/jobs`); without it that counts as not served. */
   databaseAsleep?: DatabaseAsleep;
-  /** Default `moveHooks()`. */
+  /** In place of the registered ones (`moveHooks()`); the region rule is asked before them always. */
   hooks?: readonly MoveHook[];
   /** Default: the function of that name. */
   reportingCopySees?: typeof reportingCopySees;
@@ -943,7 +943,7 @@ async function runOn(moveId: string, shared: RunState): Promise<MoveRun> {
         if (onlineOut) await letOnlineIn(platform);
         onlineOut = false;
       },
-      hooks: deps.hooks ?? moveHooks(),
+      hooks: hooksOf(deps.hooks ?? moveHooks()),
       signal: anySignal(deps.signal, gone.signal),
       givenUp: givenUp.signal,
       lost: () => gone.signal.aborted,

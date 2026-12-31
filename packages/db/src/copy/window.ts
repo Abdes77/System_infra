@@ -4,6 +4,7 @@
 // the move is `ready` for another try. So the tenant is kept out no longer than a run works on it, and
 // a run that finds it read-only goes on at once, whatever the clock says.
 import type { MoveState, SqlRunner } from '../contract.ts';
+import { migrationLock, migrationWaitingLock, windowName } from '../migrate.ts';
 import { removalBegun } from '../move-schedule.ts';
 import type { Throttle } from './bulk.ts';
 import type { CleanPoint } from './clean.ts';
@@ -146,17 +147,23 @@ async function copyIsBehind(move: Move): Promise<Turn | undefined> {
   return undefined;
 }
 
-/** The lock of `pnpm db:migrate`, in each tenant database it changes. */
-const MIGRATE_LOCK = 'erp:migrate:meta';
+/** The lock of `pnpm db:migrate`, in each tenant database it changes, and the one of a run that waits. */
+const MIGRATE_LOCK = migrationLock('meta');
+const MIGRATION_WAITS = migrationWaitingLock('meta');
 
 /**
  * Takes the lock of `pnpm db:migrate` in both databases, shared, so that other moves keep their windows,
- * and answers what lets it go; undefined when a migration is at work. The databases are migrated one
+ * and answers what lets it go; undefined when a migration is at work. A window that is `new` stands
+ * behind a migration that waits as well, else windows that follow each other could keep it out for ever;
+ * one that a run left open does not, for its tenant cannot save. The databases are migrated one
  * after the other: a file that changes rows and came to the target first, after the checks, would stand
  * there as applied while the last round or the repair writes the source's old rows over what it changed.
  * After the comparison no row is copied any more, so the switch does not need the lock.
  */
-async function keepMigrationsOut(move: Move): Promise<(() => Promise<void>) | undefined> {
+async function keepMigrationsOut(
+  move: Move,
+  kind: 'new' | 'left open',
+): Promise<(() => Promise<void>) | undefined> {
   const { source, target } = await move.sides(WINDOW_LANES);
   const held: SqlRunner[] = [];
   const letIn = async (): Promise<void> => {
@@ -170,8 +177,12 @@ async function keepMigrationsOut(move: Move): Promise<(() => Promise<void>) | un
   for (const { lanes } of [source, target]) {
     const lane = lanes[0] as SqlRunner;
     const [row] = await lane.query<{ ok: boolean }>(
-      'select pg_try_advisory_lock_shared(hashtextextended($1, 0)) as ok',
-      [MIGRATE_LOCK],
+      // Both are only tried, and the second one ends with this statement. Shared, so that two windows
+      // that ask at once do not take each other for a migration. The name tells the migration who it is.
+      `select set_config('application_name', $1, false),
+              case when $4::text = 'left open' or pg_try_advisory_xact_lock_shared(hashtextextended($3, 0))
+                   then pg_try_advisory_lock_shared(hashtextextended($2, 0)) else false end as ok`,
+      [windowName(move.id), MIGRATE_LOCK, MIGRATION_WAITS, kind],
     );
     if (row?.ok !== true) {
       await letIn();
@@ -198,7 +209,7 @@ export async function openWindow(move: Move, finalRound: FinalRound): Promise<Tu
   if (!(await move.keepOnlineOut())) {
     return later(move, 'online_step_running', [], { next: 'window' });
   }
-  const letMigrationsIn = await keepMigrationsOut(move);
+  const letMigrationsIn = await keepMigrationsOut(move, 'new');
   if (!letMigrationsIn) return later(move, 'migration_running', [], { next: 'window' });
   try {
     return await openAlone(move, finalRound);
@@ -252,7 +263,7 @@ export async function openWindowAgain(
     try {
       if (ABORT in move.row.cursor) throw new WindowError(ABORT);
       if (!(await move.keepOnlineOut())) throw new WindowError('online_step_running');
-      letMigrationsIn = await keepMigrationsOut(move);
+      letMigrationsIn = await keepMigrationsOut(move, 'left open');
       if (!letMigrationsIn) throw new WindowError('migration_running');
       // Nobody knows how long ago the run ended, nor what was deployed since.
       const refusals = await refusalsOf(move, { resuming: true });

@@ -3,7 +3,7 @@
 // `main`. A case in which the tenant's files decide sets two regions of one deployment (`inRegions`).
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { type MoveHook, moveHooks, registerMoveHook } from '../../src/copy/index.ts';
-import { type MoveLimits, type MoveRun, runMove } from '../../src/copy/move.ts';
+import { type MoveDeps, type MoveLimits, type MoveRun, runMove } from '../../src/copy/move.ts';
 import { writeTenant } from '../../src/copy/session.ts';
 import type { MovePoint } from '../../src/copy/window.ts';
 import { crossRegionRefusal, filesDecideMove, tenantHasFiles } from '../../src/index.ts';
@@ -49,7 +49,11 @@ function register(hook: MoveHook): () => void {
   return remove;
 }
 
-const run = (moveId: string, limits: MoveLimits = {}): Promise<MoveRun> =>
+const run = (
+  moveId: string,
+  limits: MoveLimits = {},
+  deps: Pick<MoveDeps, 'hooks'> = {},
+): Promise<MoveRun> =>
   runMove(
     moveId,
     {
@@ -59,6 +63,7 @@ const run = (moveId: string, limits: MoveLimits = {}): Promise<MoveRun> =>
       log: () => {},
       rebuildPointers: async () => {},
       sleep: async () => {},
+      ...deps,
     },
     { windowLock: { lockMs: 100, pauseMs: 50, totalMs: 600 }, ...limits },
   );
@@ -167,6 +172,32 @@ describe('the region rule', () => {
     expect(await moveOf(multi.env, moveId)).toMatchObject({ state: 'ready', switchedAt: null });
     expect(await hostedAt(multi.env, tenantId)).toEqual(['active', 'incoming']);
     expect(routeOf(tenantId)).toBe(`main ${regionOfMain()}`);
+  });
+
+  // Who gives a run its own hooks adds to the rule, and does not take its place.
+  it('is asked also of a run that was given its own hooks: at the start and in the window', async () => {
+    const called: string[] = [];
+    const own: MoveHook = { name: 'own', preflight: () => void called.push('own') };
+    for (const hooks of [[], [own], [...moveHooks(), own]]) {
+      const { moveId, tenantId } = await plantMove(multi.env);
+      expect(await run(moveId, {}, { hooks })).toMatchObject({
+        state: 'failed',
+        error: 'cross_region',
+        refusals: [refused],
+      });
+      expect(await hostedAt(multi.env, tenantId)).toEqual([null, null]);
+    }
+    // The rule stands before them.
+    expect(called).toEqual([]);
+    const left = await plantReady(multi.env, 'read_only');
+    await setHosted(multi.env, left.tenantId, 'read_only');
+    expect(await run(left.moveId, {}, { hooks: [] })).toMatchObject({ error: 'cross_region' });
+    expect(await hostedAt(multi.env, left.tenantId)).toEqual(['active', 'incoming']);
+    // One that takes care of the other region lifts it, given as well as registered.
+    const { moveId } = await plantReady(multi.env);
+    const hooks = [{ ...own, crossRegion: true }];
+    expect(await run(moveId, {}, { hooks })).toMatchObject({ state: 'switched', error: null });
+    expect(called.length).toBeGreaterThan(0);
   });
 
   it('gives up the window when the target is another deployment’s by then', async () => {

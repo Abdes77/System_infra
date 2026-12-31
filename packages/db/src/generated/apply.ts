@@ -48,7 +48,7 @@ import {
   ensureMetaTables,
   isTransient,
   quoteIdent,
-  withTryLock,
+  withMigrationLock,
 } from '../migrate.ts';
 import { movesInProgress, movingReason, platformRunner } from '../move-guard.ts';
 import {
@@ -1265,7 +1265,8 @@ async function applyDatabase(
   const database = databaseName(url);
   const sql = connect(url);
   try {
-    await withTryLock(sql, `erp:migrate:${s.schema}`, async (lockHolder) => {
+    const say = (what: string) => s.log(`migrate: generated: ${database}: ${what}`);
+    await withMigrationLock(sql, s.schema, say, async (lockHolder) => {
       const locked: Locked = { ...s, lockHolder, builds: { gaveUp: false } };
       await ensureMetaTables(sql, s.schema);
       if (!(await tableExistsIn(sql, 'tenant', 'record_type_placements'))) {

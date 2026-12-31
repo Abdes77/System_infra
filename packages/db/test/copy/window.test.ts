@@ -21,7 +21,7 @@ import {
 } from '../../src/copy/window.ts';
 import type { Env } from '../../src/env.ts';
 import { newId } from '../../src/id.ts';
-import { migrate } from '../../src/migrate.ts';
+import { migrate, withMigrationLock } from '../../src/migrate.ts';
 import { platformRunner, WINDOW_STATES, withToolLocks } from '../../src/move-guard.ts';
 import { rescheduleTenantMove } from '../../src/move-schedule.ts';
 import { endReportingPools, endTenantPools, tenantDbFor } from '../../src/tenant-db.ts';
@@ -372,7 +372,7 @@ describe('pnpm db:migrate and the window', () => {
     const users = (db: 'main' | 'b') =>
       multi[db].psql(`select user_id from tenant.user_roles where tenant_id = '${tenantId}'`);
     expect([users('main'), users('b')]).toEqual([changed, changed]);
-    expect(said[0]).toMatch(/another run holds the migration lock; waiting for it/);
+    expect(said[0]).toContain(`the window of the move ${moveId} holds the migration lock; waiting`);
   });
 
   it.each(['main', 'b'] as const)('no window opens while one is at work in %s', async (db) => {
@@ -397,6 +397,70 @@ describe('pnpm db:migrate and the window', () => {
       expect(side.psql(free)).toBe('t');
     }
     for (const id of [moveId, left.moveId]) expect(await turn(id)).toMatchObject(switched);
+  });
+
+  it.each(['only', 'also'] as const)(
+    'no window opens before a migration that waits for one (%s the generated phase)',
+    async (generated) => {
+      const first = await plantReady(multi.env);
+      const second = await plantReady(multi.env);
+      const left = await plantReady(multi.env, 'read_only');
+      await setHosted(multi.env, left.tenantId, 'read_only');
+      const said: string[] = [];
+      let ended = false;
+      let migrating: Promise<unknown> | undefined;
+      const inside = once('verification', async () => {
+        const log = (line: string) => said.push(line);
+        migrating = migrate({ env: multi.env, generated, log }).finally(() => {
+          ended = true;
+        });
+        migrating.catch(() => {});
+        await pollUntil(async () => said.length > 0);
+        expect(said).toEqual([
+          expect.stringContaining(`the window of the move ${first.moveId} holds the migration lock`),
+        ]);
+        // The next one stands behind the migration, although a window is open that it could share with.
+        const kept = await turn(second.moveId);
+        expect(kept).toMatchObject({ state: 'ready', next: 'window', error: 'migration_running' });
+        expect((await move(second.moveId)).readOnlyStartedAt).toBeNull();
+        // One that a run left open goes on: its tenant cannot save.
+        expect(await turn(left.moveId)).toMatchObject(switched);
+        expect(ended).toBe(false);
+      });
+      expect(await turn(first.moveId, {}, inside)).toMatchObject(switched);
+      await migrating;
+      expect(ended).toBe(true);
+      expect(said.filter((line) => line.includes('holds the migration lock'))).toHaveLength(1);
+      expect(await turn(second.moveId)).toMatchObject(switched);
+    },
+  );
+
+  it('a migration that is killed while it waits leaves nothing that keeps a window out', async () => {
+    const { moveId } = await plantReady(multi.env);
+    const window = platformRunner(multi.main.connect());
+    onTestFinished(() => void window.query('select pg_advisory_unlock_all()'));
+    await window.query(`select pg_advisory_lock_shared${LOCK}`);
+    const waiting = multi.main.connect();
+    const said: string[] = [];
+    const killed = withMigrationLock(
+      waiting,
+      'meta',
+      (what) => said.push(what),
+      async () => 'came in',
+    ).catch((error: { code?: string }) => error.code);
+    await pollUntil(async () => said.length > 0);
+    expect(said).toEqual(['another run holds the migration lock; waiting for it']);
+    expect(await turn(moveId)).toMatchObject({ next: 'window', error: 'migration_running' });
+    // Its process ends, and the server ends its session.
+    await waiting.end({ timeout: 0 });
+    await killed;
+    await pollUntil(
+      async () =>
+        multi.main.psql(
+          `select pg_try_advisory_xact_lock(hashtextextended('erp:migrate:meta:waiting', 0))`,
+        ) === 't',
+    );
+    expect(await turn(moveId)).toMatchObject(switched);
   });
 
   it('two windows on one pair of databases do not keep each other out', async () => {

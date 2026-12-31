@@ -76,8 +76,14 @@ export function registerMoveHook(hook: MoveHook): () => void {
   };
 }
 
+/** The hooks of a run that was given these: the region rule is asked first whatever they are. */
+export const hooksOf = (given: readonly MoveHook[]): readonly MoveHook[] => [
+  REGION_RULE,
+  ...given.filter((hook) => hook !== REGION_RULE),
+];
+
 /** The hooks of every move, in the order they are called. */
-export const moveHooks = (): readonly MoveHook[] => [REGION_RULE, ...registered];
+export const moveHooks = (): readonly MoveHook[] => hooksOf(registered);
 
 /** The source is opened only where the tenant's files decide. */
 const regionContext = (move: Move, ctx: MoveHookContext): RegionContext => ({
