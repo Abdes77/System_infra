@@ -608,7 +608,9 @@ export async function payCharge(
 /**
  * Copies a paid charge so often, each copy with its own invoice, payment and `received` row, at the
  * stand-in and in the database: hundreds of them, without a call for each. Oldest first; every copy
- * is a second younger than the one before it and was read at `syncedAt`.
+ * is a second younger than the one before it and was read at `syncedAt`. What went back of the charge
+ * by then (its refund rows, credit notes and refunds) is copied with it, as the code under test sends
+ * it: the newest charge first.
  */
 export async function copyPaid(
   { mock }: FundsRig,
@@ -617,19 +619,51 @@ export async function copyPaid(
   times: number,
   syncedAt: Date,
 ): Promise<PaidCharge[]> {
-  const { invoices, invoiceLines, invoicePayments } = stateOf(mock);
-  const mine = [invoices, invoiceLines, invoicePayments].map(
-    (map) => [map, [...map].find((entry) => JSON.stringify(entry).includes(invoiceId))] as const,
-  );
+  const { invoices, invoiceLines, invoicePayments, creditNotes, refunds } = stateOf(mock);
+  const mine: (readonly [Map<string, unknown>, unknown])[] = [
+    invoices,
+    invoiceLines,
+    invoicePayments,
+  ].map((map) => {
+    const entry = [...map].find((one) => JSON.stringify(one).includes(invoiceId));
+    if (!entry) throw new Error('copyPaid: the stand-in does not have the invoice');
+    return [map, entry];
+  });
+  const back = await db.read(async (tx) => {
+    const rowsOf = (table: 'ads_refunds' | 'ads_funds', where: string) =>
+      tx.query<{ row: { id: string; stripe_refund_id?: string } }>(
+        `select to_jsonb(t) as row from tenant.${table} t
+          where t.tenant_id = $1::uuid and t.charge_id = $2::uuid and ${where} order by t.id`,
+        [tx.tenantId, chargeId],
+      );
+    return {
+      ads_refunds: (await rowsOf('ads_refunds', 'true')).map(({ row }) => row),
+      ads_funds: (await rowsOf('ads_funds', "t.kind = 'refunded'")).map(({ row }) => row),
+    };
+  });
+  for (const entry of creditNotes) {
+    if (JSON.stringify(entry).includes(invoiceId)) mine.push([creditNotes, entry]);
+  }
+  for (const { stripe_refund_id: id } of back.ads_refunds) {
+    if (id) mine.push([refunds, [id, refunds.get(id)]]);
+  }
+  const backRows = [...back.ads_refunds, ...back.ads_funds];
+  // Ids of one millisecond have no order of their own.
+  const backIds = Array.from({ length: times * backRows.length }, () => newId()).sort();
   const copies = Array.from({ length: times }, (_, n) => {
     const id = newId();
-    const named = (text: string) =>
-      text.replace(/\b(?:in|il|ii|inpay|pi|ch|txn)_\w+/g, `$&x${n}`).replaceAll(chargeId, id);
-    for (const [map, entry] of mine) {
-      if (!entry) throw new Error('copyPaid: the stand-in does not have the invoice');
-      map.set(...(JSON.parse(named(JSON.stringify(entry))) as [string, never]));
+    const ids = new Map([[chargeId, id]]);
+    for (const [at, row] of backRows.entries()) {
+      ids.set(row.id, backIds[(times - 1 - n) * backRows.length + at] as string);
     }
-    return { chargeId: id, invoiceId: named(invoiceId) };
+    const named = (text: string) =>
+      [...ids].reduce(
+        (now, [from, to]) => now.replaceAll(from, to),
+        text.replace(/\b(?:in|il|ii|inpay|pi|ch|txn|re|cn|cnli)_\w+/g, `$&x${n}`),
+      );
+    const again = <T>(value: T) => JSON.parse(named(JSON.stringify(value))) as T;
+    for (const [map, entry] of mine) map.set(...(again(entry) as [string, unknown]));
+    return { chargeId: id, invoiceId: named(invoiceId), back: again(back) };
   });
   const ids = copies.map((copy) => copy.chargeId);
   const invoiceIds = copies.map((copy) => copy.invoiceId);
@@ -657,8 +691,16 @@ export async function copyPaid(
         where f.tenant_id = $1::uuid and f.charge_id = $2::uuid and f.kind = 'received'`,
       [tx.tenantId, chargeId, keys, ids, invoiceIds],
     );
+    for (const table of ['ads_refunds', 'ads_funds'] as const) {
+      await tx.query(
+        `insert into tenant.${table}
+          select t.* from jsonb_populate_recordset(null::tenant.${table}, $2::jsonb) t
+            where t.tenant_id = $1::uuid`,
+        [tx.tenantId, copies.flatMap((copy) => copy.back[table])],
+      );
+    }
   });
-  return copies;
+  return copies.map((copy) => ({ chargeId: copy.chargeId, invoiceId: copy.invoiceId }));
 }
 
 /** Collection has ended now, and what is left is due back. */
