@@ -17,6 +17,15 @@ The staff app has the same makers over the platform's tables, with the staff per
 - packages/server-admin/src/module-views/ (new), src/procedures/views/ (new), its line in procedures/index.ts, two names in `READ_ONLY_PROCEDURES`, the samples of test/coverage.test.ts; packages/server-admin/test/module-views/ (new)
 - what packages/server must export of its makers (one subpath `./module-views`), so that nothing is copied; package.json lines and pnpm-lock.yaml
 
+### Added after TBLK2S01 and TBLK2S02
+
+- `viewInput` (isolation inputs, TBLK2S01) throws when a param of the view is not named: name every param, with `null` for one that is not used. No tsconfig includes `packages/server/test`, so types there are not checked: prove by running, not with `@ts-expect-error`.
+- `makeCursor` takes the stored values by the type of the column, a time with six decimals: a time read in milliseconds needs three zeros added, else it throws. A choice is carried as its value.
+- An atom with `cast: 'bigint'` or `'int'` over a number column first refuses a fraction or a number too large as `invalid_cursor`, and so does `viewId` with an `idCast` other than `text`; otherwise a changed cursor ends in a failed statement. A null for a `notNull` column is `invalid_cursor` already.
+- `readQuery` reads only cursors whose keys are the sort columns. A list with its own `order(row)`, or a view that carries the store's cursor, calls it without `cursor` and reads that with `decodeCursor(cursor, query.q, keys, { id })` and a check of its own on the keys, or adds an option to `readQuery`.
+- Filter with `rowFilter(query.type, query.filter, scope)`, never with `evaluator` itself, which takes a column named `createdAt` or `version` for the value of a record.
+- `makeCursor` takes any printable id, but `readQuery` takes back only a UUID unless `id: viewId` is given: the test of every maker reads a second page.
+
 ## Do not change
 
 - any call of `adminProcedure`, any permission, role or answer of a staff procedure of today; packages/api-contract; apps/**; docs/contracts/**; packages/*/test/contract/**; TBLK1* files, tblk1.sh, tblk2.sh

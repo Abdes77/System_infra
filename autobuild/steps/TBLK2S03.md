@@ -17,6 +17,14 @@ A module's own table becomes a view with one call, and the audit log is the firs
 - a named export in packages/db/src/logs.ts for the view's source and its narrowing (no table name leaves that file), exported from packages/db/src/index.ts
 - packages/module-registry/src/modules/audit.ts, packages/server/src/procedures/views/audit.ts and the other places of a view
 
+### Added after TBLK2S01 and TBLK2S02
+
+- `docs/ARCHITECTURE.md`, section 10: one row for each new view (group `views`). `contract.test.ts` of the API contract compares the contract with that table and is red without it. (Found in TBLK2S01.)
+- `viewInput` (isolation inputs, TBLK2S01) throws when a param of the view is not named: name every param, with `null` for one that is not used. No tsconfig includes `packages/server/test`, so types there are not checked: prove by running, not with `@ts-expect-error`.
+- `makeCursor` takes the stored values by the type of the column, a time with six decimals: a time read in milliseconds needs three zeros added, else it throws. A choice is carried as its value.
+- An atom with `cast: 'bigint'` or `'int'` over a number column first refuses a fraction or a number too large as `invalid_cursor`, and so does `viewId` with an `idCast` other than `text`; otherwise a changed cursor ends in a failed statement. A null for a `notNull` column is `invalid_cursor` already.
+- `makeCursor` takes any printable id, but `readQuery` takes back only a UUID unless `id: viewId` is given: the test of every maker reads a second page.
+
 ## Do not change
 
 - `audit.list`, its statements and answers; packages/server-admin; docs/contracts/**; packages/*/test/contract/**; TBLK1* files, tblk1.sh, tblk2.sh

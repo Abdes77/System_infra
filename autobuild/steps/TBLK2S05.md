@@ -16,6 +16,13 @@ Data that is records reaches a block as a view without a second way around the r
 - packages/server/src/module-views/record.ts; packages/server/test/module-views/records.test.ts (new), cases in twins.test.ts
 - packages/module-registry/src/modules/inbox.ts, packages/server/src/procedures/views/inbox.ts and the other places of a view; what of inbox/leads.ts must be exported
 
+### Added after TBLK2S01 and TBLK2S02
+
+- `docs/ARCHITECTURE.md`, section 10: one row for each new view (group `views`). `contract.test.ts` of the API contract compares the contract with that table and is red without it. (Found in TBLK2S01.)
+- `viewInput` (isolation inputs, TBLK2S01) throws when a param of the view is not named: name every param, with `null` for one that is not used. No tsconfig includes `packages/server/test`, so types there are not checked: prove by running, not with `@ts-expect-error`.
+- `readQuery` reads only cursors whose keys are the sort columns. A list with its own `order(row)`, or a view that carries the store's cursor, calls it without `cursor` and reads that with `decodeCursor(cursor, query.q, keys, { id })` and a check of its own on the keys, or adds an option to `readQuery`.
+- `makeCursor` takes any printable id, but `readQuery` takes back only a UUID unless `id: viewId` is given: the test of every maker reads a second page.
+
 ## Do not change
 
 - packages/records; `inbox.leads.list`; docs/contracts/**; packages/*/test/contract/**; TBLK1* files, tblk1.sh, tblk2.sh

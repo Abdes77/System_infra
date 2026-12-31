@@ -18,6 +18,15 @@ What a function of today returns whole becomes a view with paging, filter and so
 - packages/server/src/procedures/members.ts: its rows, invitations and seats taken out into functions that `members.list` and the views both call
 - packages/module-registry/src/modules/{members,roles,people}.ts and the other places of a view
 
+### Added after TBLK2S01 and TBLK2S02
+
+- `docs/ARCHITECTURE.md`, section 10: one row for each new view (group `views`). `contract.test.ts` of the API contract compares the contract with that table and is red without it. (Found in TBLK2S01.)
+- `viewInput` (isolation inputs, TBLK2S01) throws when a param of the view is not named: name every param, with `null` for one that is not used. No tsconfig includes `packages/server/test`, so types there are not checked: prove by running, not with `@ts-expect-error`.
+- `makeCursor` takes the stored values by the type of the column, a time with six decimals: a time read in milliseconds needs three zeros added, else it throws. A choice is carried as its value.
+- `readQuery` reads only cursors whose keys are the sort columns. A list with its own `order(row)`, or a view that carries the store's cursor, calls it without `cursor` and reads that with `decodeCursor(cursor, query.q, keys, { id })` and a check of its own on the keys, or adds an option to `readQuery`.
+- Filter with `rowFilter(query.type, query.filter, scope)`, never with `evaluator` itself, which takes a column named `createdAt` or `version` for the value of a record.
+- `makeCursor` takes any printable id, but `readQuery` takes back only a UUID unless `id: viewId` is given: the test of every maker reads a second page.
+
 ## Do not change
 
 - any answer of `members.list`, `people.list`, `config.resolved`; who may call them; docs/contracts/**; packages/*/test/contract/**; TBLK1* files, tblk1.sh, tblk2.sh
