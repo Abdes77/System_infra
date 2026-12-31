@@ -7,7 +7,8 @@
 import type { UnsafeDbRoleReason } from './contract.ts';
 import { UnsafeDbRoleError } from './contract.ts';
 import { commandEnv, type DbEnv, type Env, loadDbEnv } from './env.ts';
-import { errorFields, localDatabaseIds, servedIds } from './region-sweep.ts';
+import { answerWithin, NoAnswerError } from './no-answer.ts';
+import { errorFields, type ListWait, localDatabaseIds, servedIds } from './region-sweep.ts';
 import { appRegionProblem, isRegionalDeployment } from './regions.ts';
 import { databaseUrl } from './registry.ts';
 import { unsafeReason } from './role-check.ts';
@@ -80,11 +81,20 @@ async function lookAll(looks: readonly Look[]): Promise<void> {
   if (failed) throw failed.error;
 }
 
+/**
+ * How long a database that the environment names may take for the check, and before it the list of
+ * databases. One that goes silent after the sign-in never answers, and every later caller would share
+ * that one wait: the check must end, with an error, so that a later call looks again. The list and the
+ * credentials are asked for the whole process (registry.ts); one of those that never came is asked
+ * again once `PENDING_SHARE_MS` is over.
+ */
+const CHECK_MS = 10_000;
+
 const lookAt =
   (kind: 'client' | 'admin') =>
   (url: string): Look =>
   (signal) =>
-    unsafeReason(url, kind, undefined, signal);
+    unsafeReason(url, kind, CHECK_MS, signal);
 
 /** The same reason whichever database is checked first: the most serious one wins. */
 function refuse(found: ReadonlySet<UnsafeDbRoleReason>): void {
@@ -104,14 +114,24 @@ const REGISTRY_CHECK_MS = 3000;
  * except one whose listed region another deployment serves, which the guard of tenant-db.ts refuses
  * to the client anyway. An `APP_REGION` that is unfit leaves none out: nothing tells whose they are.
  * Nor does the control plane leave out one it knows nothing of while the list cannot be read.
+ * A list that is not there in time is not taken for an unreadable one alone: what it names is not
+ * known, so the check refuses, after it looked at what the environment names.
  * A regional deployment names no tenant URL, so there the client's sealed credential of each
- * database it serves is checked too; one that cannot be reached is logged only.
+ * database it serves is checked too; one that cannot be reached is logged only. A credential that the
+ * platform never answers for refuses as the list does: the role in it was not seen.
  */
 async function checkClient({ platformUrl, tenantUrls }: DbEnv, env: Env): Promise<void> {
   const named = Object.keys(tenantUrls);
+  const late: Look[] = [];
+  const wait: ListWait = {
+    limitMs: CHECK_MS,
+    onListFailed: (error) => {
+      if (error instanceof NoAnswerError) late.push(() => Promise.reject(error));
+    },
+  };
   const local = isRegionalDeployment(env)
-    ? await localDatabaseIds({ role: 'client', env })
-    : await servedIds(named, 'client', env, { keepUndecided: true });
+    ? await localDatabaseIds({ role: 'client', env, ...wait })
+    : await servedIds(named, 'client', env, { keepUndecided: true, ...wait });
   const own = Object.entries(tenantUrls)
     .filter(([id]) => local.includes(id) || appRegionProblem(env) !== null)
     .map(([, url]) => url);
@@ -120,9 +140,10 @@ async function checkClient({ platformUrl, tenantUrls }: DbEnv, env: Env): Promis
     async (signal) => {
       let url = '';
       try {
-        url = await databaseUrl(id, 'client', env);
+        url = await answerWithin(REGISTRY_CHECK_MS, databaseUrl(id, 'client', env));
         return await unsafeReason(url, 'client', REGISTRY_CHECK_MS, signal);
       } catch (error) {
+        if (url === '' && error instanceof NoAnswerError) throw error;
         console.error(
           `db.role_unchecked ${JSON.stringify({ id, ...errorFields(scrubUrlError(error, url)) })}`,
         );
@@ -130,6 +151,7 @@ async function checkClient({ platformUrl, tenantUrls }: DbEnv, env: Env): Promis
       }
     };
   await lookAll([
+    ...late,
     ...[...new Set([platformUrl, ...own])].map(lookAt('client')),
     ...local.filter((id) => !named.includes(id)).map(listed),
   ]);

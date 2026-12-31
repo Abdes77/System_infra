@@ -329,6 +329,13 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
       return (await recordName(b.typeId, id, rowOf('lead', lead))) ?? lead;
     },
     lead: async (id) => (passes('inbox.leads.list') ? inboxRecord('lead', id) : null),
+    suggestion: async (id) => {
+      const found = await inPages('inbox.leads.suggestions.list', 'items', 50, id);
+      if (!found) return null;
+      const leads = found.leads as unknown as { typeId: string; id: string }[];
+      const names = await Promise.all(leads.map((lead) => recordName(lead.typeId, lead.id)));
+      return names.includes(null) ? null : nameOf(names.map((n) => n?.value).join(' / '));
+    },
     message: async (id) => {
       if (!passes('inbox.messages.list')) return null;
       const b = await boundInbox(ctx.db);

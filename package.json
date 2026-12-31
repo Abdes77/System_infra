@@ -8,7 +8,7 @@
   },
   "scripts": {
     "verify": "node tools/verify.mjs",
-    "typecheck": "turbo run typecheck",
+    "typecheck": "tsc --noEmit -p tools && turbo run typecheck",
     "lint": "biome check .",
     "check": "node tools/checks/run.mjs",
     "test": "vitest run",
@@ -37,6 +37,7 @@
     "fx:load": "tsx tools/fx/load.ts",
     "finder:import": "node --max-old-space-size=3072 --import tsx tools/finder/places-import.mjs",
     "ai:catalogue": "tsx tools/ai/block-catalogue.ts",
+    "modules:catalogue": "tsx tools/modules/catalogue.ts",
     "ai:eval": "node tools/ai-eval/run.mjs",
     "jobs:rebuild": "tsx tools/jobs/rebuild.ts",
     "tenant:restore": "tsx tools/tenant-restore/cli.ts",

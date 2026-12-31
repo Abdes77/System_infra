@@ -1,8 +1,8 @@
 // The country packs of the companies (autobuild/SPEC.md QU06.3): the reads of `money.packs.*`, in
 // the app's query client, and the text of ours for a refused apply. All of it is used only with the
 // feature `money.packs`.
+import { conflictReason, issuesOf } from '@erp/ui/problem';
 import { api } from '../../../api';
-import { conflictReason, issuesOf } from '../parts/problem';
 import type { EntityValues } from './entity-form';
 import type { LegalEntity } from './queries';
 
