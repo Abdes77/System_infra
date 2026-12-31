@@ -28,6 +28,8 @@ import {
   registered,
   retainedLines,
   runToEnd,
+  settlePlantedCharge,
+  settlePlantedRefund,
   stubStores,
 } from './delete-support.ts';
 
@@ -50,6 +52,9 @@ beforeAll(async () => {
   [a, b] = await Promise.all([newTenant('dsa'), newTenant('dsb', 'active')]);
   await plantEveryTable('tenant', a.tenantId);
   await plantEveryTable('tenant', b.tenantId);
+  // Open money would hold the deletion or be settled by it.
+  await settlePlantedCharge(a.tenantId);
+  await settlePlantedRefund(a.tenantId);
   await plantAudit(a.tenantId, [
     { table: 'audit_log', id: twin, at: '2025-02-01T00:00:00Z' },
     { table: 'audit_log_v2', id: twin, at: '2025-02-01T00:00:00Z' },
@@ -119,15 +124,19 @@ describe('the deletion of a tenant with a row in every table (T11FS05)', () => {
     expect(Number(cert?.files_removed)).toBe(before.file_objects);
 
     const seen = new Map<string, unknown>();
+    // The books of the advertising money are kept beside the audit log (`kept-tables.ts`).
+    const books: Record<string, number> = {};
     for (const f of await registered(a.tenantId)) {
       for (const line of await retainedLines(f.object_key)) {
         const id = String(line.id);
         expect(seen.has(id), `row ${id} kept twice`).toBe(false);
-        seen.set(id, line);
+        if (f.kind === 'audit') seen.set(id, line);
+        else books[f.kind] = (books[f.kind] ?? 0) + 1;
       }
     }
     expect(seen).toEqual(audit);
-    expect((await operationRow(op.id))?.result).toMatchObject({ retainedRows: audit.size });
+    expect(books).toEqual({ adsfunds: 1, adscharges: 1, adsrefunds: 1 });
+    expect((await operationRow(op.id))?.result).toMatchObject({ retainedRows: audit.size + 3 });
     expect(await platformCount('platform.tenants where id = $1::uuid', a.tenantId)).toBe(0);
     expect(existsSync(join(stores.objectsDir, 't', a.tenantId))).toBe(false);
 
