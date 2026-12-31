@@ -17215,6 +17215,9 @@ The corrections of the payment events after their required review (R14c), decide
 - TIMPCS06a: `revert` answers `project_closed` and `project_removing` after `nothing_settled` and before `version`; the brief's order names neither. Of two at once the second is told `nothing_settled`, as a repeat is.
 - TIMPCS06a: a choice to use a thing that was taken back is dropped, and the item is matched again; one that uses what another item makes anew follows that item's fresh id.
 - TIMPCS06a review: a load whose undo kept records is refused as before, but as `records_kept`, not `records_stand`, in `undo` and in `revert`, so that a screen can say that no further undo helps and what to do by hand. Whether the kept records still exist is not asked: `counts.undo.kept` holds numbers by reason and no ids, and the ledger that names them is swept after 30 days. With another load that was not undone it is `records_stand`.
+- TIMPCS07: the client of the walk (`packages/server/test/intake/setup-client.ts`) is cut off after every call, reads too, and the answer of every call that changes something is lost once, not of `publish` and `settle` alone: a way takes about a second, and `plan.save`, `propose`, `save` and `draftApply` are sent twice in practice as well.
+- TIMPCS07: the plan of the walk names its new record types and fields as the import's own proposals do, by a key made of the table or column (`x_products`, `x_pipeline_id`), not by the one the set-up publishes from the label (`x_product`, `x_pipeline`). `intake.plan.save` refuses a new thing whose key is published already (`duplicate_target`), so only such a plan can be saved again, word for word, in a second round.
+- TIMPCS07: the rows of the walk hold a stage and a pipeline by its id, and the names and outcomes come from the source info alone, as from a platform; the label two stages share is an open one, and each pipeline has a won and a lost stage of its own.
 
 ## Final build, track T15D
 
