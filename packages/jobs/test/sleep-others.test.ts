@@ -743,6 +743,11 @@ describe('the staff worker beside the client worker', () => {
     expect(looksUntilWake('staff', looks)).toBeLessThanOrEqual(1);
     expect([opened('worker'), closed('worker')]).toEqual([1, 0]);
 
+    // The job is told of before its end is written, and that sends a touch of its own.
+    await until(
+      'the end of the job is written',
+      async () => (await at.inY(`select 1 from pgboss.job where state = 'active'`)).length === 0,
+    );
     await touch.touchesEnded();
     await looked();
     await pass(10 * MINUTE);
