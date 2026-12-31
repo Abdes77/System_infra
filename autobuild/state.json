@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T13:52:04Z",
   "runner": "016RdqYj7yYCi5Q9WamUZnqE",
   "lean": true,
-  "current": {
-    "id": "TBLK2S07",
-    "phase": "review",
-    "attempt": 1,
-    "base": "c3e2f5e49186bc26eda1f99af0daa1166726a65a",
-    "issued": false,
-    "issued_at": "2026-12-31T21:45:56Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TBLK2S01": {
       "status": "done",
@@ -67,8 +58,12 @@
       "review": "applied"
     },
     "TBLK2S07": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T22:42:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TBLK2S08": {
       "status": "todo",
@@ -126,5 +121,6 @@
     "TBLK2S16"
   ],
   "watchdog": "trig_01L9aNRWP59q8EatTFTiwGpp",
-  "runner_started_at": "2026-12-31T13:52:07Z"
+  "runner_started_at": "2026-12-31T13:52:07Z",
+  "reason": "notes from TBLK2S07 for later briefs"
 }

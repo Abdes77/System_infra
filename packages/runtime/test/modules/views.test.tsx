@@ -20,7 +20,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeedAnswer } from '../../src/data/feed.ts';
-import { moduleQueryKey, moduleViewKey } from '../../src/data/keys.ts';
+import { moduleQueryKey, modulesKey, moduleViewKey } from '../../src/data/keys.ts';
 import { createModulesAccess, MODULE_ROW_MATCHES_CONTRACT } from '../../src/data/modules.ts';
 import {
   createRuntimeQueryClient,
@@ -317,6 +317,27 @@ describe('a view', () => {
     expect(rows().status).toBe('unavailable');
     expect(one().status).toBe('unavailable');
     expect(server.requests).toEqual([]);
+  });
+
+  it('asked by the hook of the other kind too leaves the block beside it its rows', async () => {
+    const mixed = [
+      <Rows key="r" query={LIST} />,
+      <One key="o" query={LIST} />,
+      <One key="s" as="seats" query={{ view: 'people.seats' }} />,
+      <Rows key="t" as="wrong" query={{ view: 'people.seats' }} />,
+    ];
+    server.setRows('people.seats', [viewRow('seats', { name: '3' })]);
+    await show(mixed);
+    server.forget();
+    // As the feed does with `all`, and a refresh after an operation.
+    await act(async () => void client.invalidateQueries({ queryKey: modulesKey('t1') }));
+    for (let i = 0; i < 3; i += 1) await tick(1);
+    expect(server.requests.map((r) => r.view).toSorted()).toEqual(['people.list', 'people.seats']);
+    expect(rows()).toMatchObject({ status: 'success', error: null });
+    expect(ids()).toBe('abc');
+    expect(one('seats')).toMatchObject({ status: 'success', row: { id: 'seats' } });
+    expect(one().status).toBe('unavailable');
+    expect(rows('wrong').status).toBe('unavailable');
   });
 
   it('needs its grant, or any of several', async () => {

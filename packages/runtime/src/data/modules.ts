@@ -29,7 +29,7 @@ import {
   refuses,
 } from './cache.ts';
 import { RuntimeDataError, toDataError } from './errors.ts';
-import { moduleQueryKey } from './keys.ts';
+import { MODULE_NOT_ASKED_KEY, moduleQueryKey } from './keys.ts';
 import { later } from './live/later.ts';
 import { askFor } from './own.ts';
 
@@ -121,7 +121,7 @@ export interface ModulesAccessInput {
   catalogue: ModuleCatalogue;
 }
 
-/** What a hook is keyed by that is given no query. */
+/** What a hook asks that is given no query. */
 const NO_QUERY: ModuleRowsQuery = { view: '' };
 
 /** The member `modules` of the runtime. */
@@ -188,7 +188,7 @@ export function createModulesAccess(input: ModulesAccessInput): ModulesAccess {
       const { status, data, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } =
         useInfiniteQuery({
           ...FRESH,
-          queryKey,
+          queryKey: entry ? queryKey : MODULE_NOT_ASKED_KEY,
           enabled: entry !== null,
           initialPageParam: undefined as string | undefined,
           queryFn: async ({ pageParam: cursor }) => {
@@ -238,7 +238,7 @@ export function createModulesAccess(input: ModulesAccessInput): ModulesAccess {
       const queryKey = moduleQueryKey(tenantId, query ?? NO_QUERY);
       const { status, data, error, refetch } = useQuery({
         ...FRESH,
-        queryKey,
+        queryKey: entry ? queryKey : MODULE_NOT_ASKED_KEY,
         enabled: entry !== null,
         queryFn: async () => {
           const answer = await ask(() => call(entry?.procedure ?? '', { params: queryKey[3] }));

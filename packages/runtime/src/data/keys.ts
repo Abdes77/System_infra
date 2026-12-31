@@ -175,6 +175,13 @@ export const moduleQueryKey = (tenantId: string, q: ModuleRowsQuery) =>
     q.pageSize ?? null,
   ] as const;
 
+/**
+ * The entry of every hook that asks no view (none given, not known yet, not for this person, of the
+ * other kind); nothing ever fills it. On the key of the view it would share the entry of a block
+ * that may ask, and that block would be read again with the options of this one.
+ */
+export const MODULE_NOT_ASKED_KEY = ['modules.none'] as const;
+
 // The imports a user started here (`import-jobs.ts`): `['importJobs', tenantId, userId, typeId]`.
 // The user is part of the key, because an import is its starter's alone and its row errors quote
 // cells. Not under `records`: the device copy never stores them, and no read of a type reaches them.
