@@ -1,3 +1,9 @@
+# LEFT OUT OF TRACK TIMPVW, kept for the day the pause ends: names in the place of ids
+
+Not a step of this run. The owner paused the live connections to Airtable, monday.com, Notion, Pipedrive, Jobber, Salesforce, Zoho and ServiceTitan (board order 984 point 1, 26 December 2026).
+Of all sources only Pipedrive gives pipelines and stages, so this step serves a paused connection alone. Until it is built, a plan of a connected Pipedrive account can show the number of a stage as its name.
+Before any of them is switched on, this is built first. The text below is the brief as chain D wrote it on 30 December 2026.
+
 # TIMPVWS05e · Names in the place of ids
 
 ## Outcome

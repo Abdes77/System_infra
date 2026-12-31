@@ -1,3 +1,9 @@
+# LEFT OUT OF TRACK TIMPVW, kept for the day the pause ends: further addresses and numbers of Pipedrive and Jobber
+
+Not a step of this run. The owner paused the live connections to Airtable, monday.com, Notion, Pipedrive, Jobber, Salesforce, Zoho and ServiceTitan (board order 984 point 1, 26 December 2026).
+The half for Google and Outlook contacts is step TIMPVWS05d; what is below for Pipedrive and Jobber (Jobber's service address with it) is left out.
+Before any of them is switched on, this is built first. The text below is the brief as chain D wrote it on 30 December 2026.
+
 # TIMPVWS05d · No less than the file: further addresses and numbers
 
 ## Outcome

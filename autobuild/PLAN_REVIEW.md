@@ -22,7 +22,7 @@ Round 2, the last, brought ten more: the rows counted before a page is written, 
    | B | S02, S03, S05 and the merge of main 44b7b2e62c | S05c |
    | C | S05c, S04 | S04a |
    | D | S04a, S05a | S05b |
-   | E | S05b | S07 |
+   | E | S05b, S05d (a connected address book brings no less than the file) | S07 |
    | F | S07 | you, by `G green F`, before the pause |
    | M | the merge of `main` after the pause | S06 |
    | G | S06, S06a, S06b, S06c | S08 (documents only, so the same run stands at the end; `G green G` once more after its commit) |
@@ -32,6 +32,7 @@ Round 2, the last, brought ten more: the rows counted before a page is written, 
 5. **S05b**: read `Plan changes needed:` in its report before `next`.
 6. **S07's review** is started by the chain session with an agent that has not seen the work (opus, high).
 7. **The pause** after S07: `G green F`, then `node autobuild/ab.mjs pause "S06 needs TIMPS, the screens TIMPSC, in main"`. When both are in `main`: merge `main` by the SPEC's table "Shared with other tracks",
+   compare S06 with TIMPS's contract of preview, load and report (stable at f8d3c62224 of claude/final-build-timps: tables by key; `load.start` refuses with CONFLICT and three lists under `missing`),
    compare the briefs S06a to S06c with TIMPSC's merged code (names in the code win), `G whole M`, `G green M`, `resume`.
 8. **After S07** every change of product code, the merge included, gets an independent review that covers the difference since S07's last commit. S06 to S06c have it as their own review; tell the reviewer that commit.
    Before S08 write the row `| TIMPVW | <last step that changed code> | second look at what changed after S07 (review done on Opus) | <S07's commit>..<last commit> |` into `autobuild/FABLE_OWED.md`. S08's gate
@@ -54,3 +55,6 @@ Round 2, the last, brought ten more: the rows counted before a page is written, 
 - **`green B` is no longer a check of S05c.** Group B's log lay in `/tmp` of chain D's container and is gone with it. The check did its work there: S05c's build gate ran it first and passed it
   (its first attempt failed on a later check, the report), and the hand-over names the run: 787bf7dead, exit 0, 172,488 passed. Only the review gate would have asked for the file again. Nothing was
   written in its place; S05c itself is in group C's whole run, which stays the start condition of S04a.
+- **Left out, order 984 point 1** (live connections to eight platforms paused by the owner): the step "names in the place of ids" (only Pipedrive has pipelines) and the halves of S05d for Pipedrive and Jobber.
+  Their briefs are kept: `autobuild/steps/PAUSED-names-for-ids.md`, `autobuild/steps/PAUSED-further-addresses-pipedrive-jobber.md`; S08 names both in `docs/HUMAN_TODO.md` as work before the pause ends.
+  The other steps are the general path: Pipedrive and the rest stand in them as stand-ins that show what a source can do (lists, users, files, restarts), every key off.
