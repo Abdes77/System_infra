@@ -209,10 +209,13 @@ function Shown({
   const notAvailable = t('chat.parts.notAvailable');
   const workflow = part.action === 'workflow';
   const name = card.title.name;
-  const heading = around(
-    t(`chat.${card.title.key}`, { [workflow ? 'name' : 'type']: SLOT }),
-    <bdi>{name === null ? notAvailable : visibleText(beginningOf(name))}</bdi>,
-  );
+  const heading =
+    name === undefined
+      ? t(`chat.${card.title.key}`)
+      : around(
+          t(`chat.${card.title.key}`, { [workflow ? 'name' : 'type']: SLOT }),
+          <bdi>{name === null ? notAvailable : visibleText(beginningOf(name))}</bdi>,
+        );
   const root = useRef<HTMLElement>(null);
   const focus = useCardFocus(root);
   const open = isOpen(part);
@@ -307,7 +310,7 @@ function Shown({
             <h3 id={headingId} className="text-base font-bold wrap-anywhere">
               {heading}
             </h3>
-            {workflow && name !== null ? (
+            {workflow && name ? (
               <p className="text-sm wrap-anywhere">
                 {around(
                   t('chat.proposal.starts', { name: SLOT }),
@@ -320,8 +323,8 @@ function Shown({
           </div>
 
           {/* Stays while the record is read again, so that "Try again" keeps the focus. A
-              workflow has no fields: only the name of its record is waited for. */}
-          {workflow && !loading ? null : (
+              workflow has no fields: only the name of its record is waited for. Nor has an action. */}
+          {(workflow || part.action === 'action') && !loading ? null : (
             <PartRoot slot="proposal-record">
               {loading ? (
                 <div className="w-full">
@@ -519,11 +522,14 @@ const ICONS = {
   failed: 'M12 8v5M12 16.5v.5M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18z',
   expired: 'M6 3h12M6 21h12M7 3v3l5 6-5 6v3M17 3v3l-5 6 5 6v3',
   begun: 'M9 9a3 3 0 1 1 4 2.8c-.7.3-1 .9-1 1.7V14M12 17.5v.5',
+  running: 'M21 12a9 9 0 1 1-6.2-8.6',
+  unknown: 'M9 9a3 3 0 1 1 4 2.8c-.7.3-1 .9-1 1.7V14M12 17.5v.5',
 } as const;
 const DONE: Readonly<Record<ProposalPart['action'], string>> = {
   create: 'chat.proposal.created',
   update: 'chat.proposal.updated',
   workflow: 'chat.proposal.started',
+  action: 'chat.proposal.done',
 };
 
 /** How a begun one is said depends on whether it can be confirmed again here. */

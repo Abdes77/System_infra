@@ -1065,6 +1065,7 @@
         "create": "Create {{type}}",
         "update": "Update {{type}}",
         "workflow": "Start {{name}}",
+        "action": "Make a change",
         "confirm": "Confirm",
         "dismiss": "Dismiss",
         "current": "Current value",
@@ -1078,7 +1079,9 @@
           "expired": "Expired. Ask again.",
           "begun": "Confirm was pressed and the result is not known. Confirm again to find out; it is done once at most.",
           "begunUnsure": "Confirm was pressed and the result is not known.",
-          "sent": "Sent. Waiting for the answer."
+          "sent": "Sent. Waiting for the answer.",
+          "running": "This is being saved now.",
+          "unknown": "It is not known yet whether this was saved."
         },
         "error": {
           "conflict": "The record changed in the meantime. Ask again.",
@@ -1100,6 +1103,7 @@
         "created": "Created",
         "updated": "Updated",
         "started": "Started",
+        "done": "Done",
         "until": "Can be confirmed until {{time}}",
         "nothingYet": "Nothing changes until you confirm. It is then recorded as done by you.",
         "again": "Confirm again",
