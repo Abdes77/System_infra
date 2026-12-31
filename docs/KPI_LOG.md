@@ -3475,3 +3475,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-30 | TIP10 | K6 | navigation p95 93.4 ms; shell 341.16 kB gzip | target met; visited p95 81.7 ms, hovered p95 93.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-30 | S066 | K5 | signup 8.17 s; provisioning 1.58 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-30 | S081 | K6 | navigation p95 93.7 ms; shell 342.12 kB gzip | target met; visited p95 90 ms, hovered p95 93.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-31 | TS10BS26 | KTM7 | idle run p95 6.5 ms (target under 50 ms) | target met; p50 4.2 ms, longest 9.9 ms; 400 runs, 5,000 workspaces with two types each in the mirror of one database; one read, one platform call; packages/server/test/background/record-type-moves-idle.slow.test.ts |

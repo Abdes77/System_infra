@@ -18469,6 +18469,12 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TS10BS28b: `deleted.ids` is sorted over all tables, as it was for one. The cursor of the preview's step `deleted` names its table; one without a table, saved by the release before, goes on in the shared table and then takes the others. A table that is not in the run's list is an error: its deletions would come back without a question.
 - TS10BS28b: `dropDeletedIndex` leaves out the types that moved; their entries in the old index are the cleaning's (TS10BS24).
 - TS10BS28b (review): `kept-with.test.ts` expects no entry of the record index for a restored record when its type has a table of its own (`pnpm test:moved`), where the columns answer; the case now also looks the values up through the store, in every layout. It had failed there before this step too, one check earlier: the preview named no deletion of a moved type.
+- TS10BS26: `recordTypeMoves.watch` runs every 3,600 seconds, about 83 jobs a minute at 5,000 workspaces (500 at every 600 seconds); KTM7 reads 6.5 ms at the 95th percentile for a run without work. A workspace with a placement or a type of at least `TYPE_MOVE_STAFF_MIN` records is looked at by `records.counts` every ten minutes.
+- TS10BS26: the name of a job may have capitals inside (`JOB_NAME` in `packages/jobs/src/registry.ts`); the names `recordTypeMoves.watch` and `recordTypeMoves.run` of the plan were refused before. The queue took them already; a capital at the start is still refused.
+- TS10BS26: what `flagDecision` answers is written with a new `progress`: the counters at 0 and `answered` from the requests that were judged. A `wait` or `withdraw` for a cancelled type that is still being emptied is written once the emptying is done, because a `flagged` row would lose it; a plan does not wait, the copy empties first.
+- TS10BS26: a requested column or index keeps a placement open only when the type has a table. A type cancelled while `planned` has none, and would be looked at for ever.
+- TS10BS26: `recordTypeMoves.run` is always asked for in a change of its own, also when the run wrote something else: the need for it is judged after the other changes, over all types of the workspace, and once a run. A slice of any type in the last 60 seconds counts as a mover at work.
+- TS10BS26: a column that was only requested keeps its place in the plan when its field no longer gets a column, without an index: the names in the table go by the place.
 
 ## TUI05: merge of main 5067f0a71 (29 December 2026)
 

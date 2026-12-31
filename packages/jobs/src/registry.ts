@@ -104,7 +104,7 @@ export const JOB_QUEUES: readonly QueueName[] = [
   'staff',
 ];
 
-export const JOB_NAME = /^[a-z0-9][a-z0-9_.-]*$/;
+export const JOB_NAME = /^[a-z0-9][A-Za-z0-9_.-]*$/;
 export const STAFF_PREFIX = 'staff.';
 const OUTBOX_PREFIX = 'on.';
 const MIN_SCHEDULE_SECONDS = 60;

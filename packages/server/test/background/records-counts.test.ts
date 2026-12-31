@@ -4,9 +4,12 @@
 // first run writes the counts and `counted_at`, a run with nothing changed writes nothing, a
 // changed count is written in the same run, a type whose last record was deleted loses its row,
 // and an hour later the unchanged counts are written again. The schedule runs every 600 seconds.
+// TS10BS26: a run for a tenant with a large type looks at the requests of staff too, and one for any
+// other tenant does not. Only a request that is refused is made here: a planned type would leave a table
+// to make on `test` (the cases that plan are in record-type-moves-watch.test.ts).
 import { commitChange, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { closeConnections, purgeTenant, withConn } from '@erp/db/testing';
+import { closeConnections, purgeTenant, testRecordPlacement, withConn } from '@erp/db/testing';
 import { configureJobs, jobEvent, registeredSchedules } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import type { RecordTypeDef, SchemaView } from '@erp/records';
@@ -199,6 +202,38 @@ describe('records.counts', () => {
     expect(new Date(now?.counted_at as Date).getTime()).toBeGreaterThanOrEqual(later - 1000);
     expect(await runCounts(a)).toEqual(['done']);
     expect(await refreshes(a)).toBe(3);
+  }, 60_000);
+
+  it('answers staff in the same run once the tenant has a large type, and not before', async () => {
+    // A type of the tenant that is not in its configuration, asked for by staff.
+    const typeId = newId();
+    const mirror = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query<{ state: string; last_error: unknown }>(
+          `select state, last_error from platform.record_type_moves
+            where tenant_id = $1::uuid and type_id = $2::uuid`,
+          [b.tenantId, typeId],
+        ),
+      );
+    await withConn('admin', 'platform', (c) =>
+      c.query(
+        `insert into platform.record_type_moves (tenant_id, type_id, state, requested_at, cancel_requested_at)
+         values ($1::uuid, $2::uuid, 'requested', clock_timestamp(), clock_timestamp())`,
+        [b.tenantId, typeId],
+      ),
+    );
+    expect(await runCounts(b)).toEqual(['done']);
+    expect(await countsOf(b)).toEqual({ [SAMPLE.id]: 4 });
+    if (testRecordPlacement() === 'moved')
+      return expect(await mirror()).toMatchObject([{ state: 'cancelled' }]);
+    expect(await mirror()).toEqual([{ state: 'requested', last_error: null }]);
+    vi.stubEnv('TYPE_MOVE_STAFF_MIN', '4');
+    try {
+      expect(await runCounts(b)).toEqual(['done']);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(await mirror()).toEqual([{ state: 'cancelled', last_error: null }]);
   }, 60_000);
 
   it("counts another tenant's records for that tenant only", async () => {

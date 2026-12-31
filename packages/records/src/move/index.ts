@@ -9,7 +9,24 @@ export {
   startCheck,
 } from './check.ts';
 export { type CancelSlice, cancelMove, cleanMoved, retryMove } from './clean.ts';
+export { columnsOf, type MoveColumn } from './columns.ts';
+export {
+  type MoveLimits,
+  moveLimits,
+  TYPE_MOVE_MAX_COLUMNS,
+} from './constants.ts';
 export { catchUpSlice, copySlice, MoveCopyError, startCopy } from './copy.ts';
+export {
+  answersOf,
+  type ColumnState,
+  type FlagDecision,
+  flagDecision,
+  hasWork,
+  isNewRequest,
+  type PlacementState,
+  type WorkColumn,
+  windowIsStale,
+} from './decide.ts';
 export {
   type MoveContext,
   MoveNotSplitError,
@@ -17,6 +34,7 @@ export {
   type MoveSlice,
 } from './engine.ts';
 export { fillSlice, requestFields, stripSlice } from './fields.ts';
+export { type MoveProgress, progressOf } from './progress.ts';
 export { MoveNotRevertibleError, type RevertOptions, revertType } from './revert.ts';
 export {
   resetStaleWindow,

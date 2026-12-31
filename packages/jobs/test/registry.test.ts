@@ -6,6 +6,7 @@ import {
   defineJob,
   defineSchedule,
   jobByName,
+  jobEvent,
   onEvent,
   type QueueName,
   registeredJobs,
@@ -45,6 +46,11 @@ describe('defineJob', () => {
   it('refuses a name used twice', () => {
     job('x');
     expect(() => job('x')).toThrow(/job "x" is already defined/);
+  });
+
+  it('takes a name with capitals inside, as a work group is named, and an event for it', () => {
+    expect(job('someMoves.watch').name).toBe('someMoves.watch');
+    expect(jobEvent('someMoves.watch', {}).topic).toBe('job.someMoves.watch');
   });
 
   it('refuses a name that does not match the pattern', () => {

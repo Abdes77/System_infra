@@ -73,6 +73,7 @@
         "limits.measure",
         "api_keys.audit",
         "records.index.fill",
+        "recordTypeMoves.watch",
         "lifecycle.sweep",
         "schedule.holds.sweep",
         "schedule.calendly.sync",
