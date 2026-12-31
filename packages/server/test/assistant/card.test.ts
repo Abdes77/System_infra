@@ -1020,6 +1020,30 @@ describe('what a card never leaves out', () => {
     }
   });
 
+  // The names of two leads do not say whether they are one person, so a merge has no card at all.
+  it('a dismissed pair of leads names both, and a merge has no card for anybody', async () => {
+    const { inboxLeadId, inboxOtherLeadId, inboxSuggestionId: id } = w.a.ids;
+    const nameOf = async (leadId: string) =>
+      shownAt(await cardOf(owner, 'inbox.leads.markRead', { leadId }), 'lead');
+    const names = [await nameOf(inboxLeadId), await nameOf(inboxOtherLeadId)];
+    for (const name of names) expect(name).toMatch(/\S/);
+    expect(names[0]).not.toBe(names[1]);
+    const dismissed = await cardOf(owner, 'inbox.leads.suggestions.dismiss', { id });
+    expect(String(shownAt(dismissed, 'suggestion')).split(' / ').sort()).toEqual(names.sort());
+    // Who may read neither lead is told no name.
+    expect(await cardOf(limited, 'inbox.leads.suggestions.dismiss', { id })).toEqual(HIDDEN);
+    const pair = { keepId: inboxLeadId, mergeId: inboxOtherLeadId };
+    for (const [path, input] of [
+      ['inbox.leads.merge', pair],
+      ['inbox.leads.merge', { ...pair, strangersConfirmed: true }],
+      ['inbox.leads.suggestions.accept', { id, keepId: inboxLeadId }],
+      ['inbox.leads.suggestions.accept', { id, keepId: inboxLeadId, strangersConfirmed: true }],
+    ] as const) {
+      for (const who of [owner, limited])
+        expect(await cardOf(who, path, input), path).toEqual(HIDDEN);
+    }
+  });
+
   it('is hidden for names behind a grant the caller lacks', async () => {
     const { memberId, roleId, connectionId, workflowId } = w.a.ids;
     for (const [path, input] of [

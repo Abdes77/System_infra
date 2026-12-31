@@ -113,7 +113,8 @@
         },
         "settings": {
           "get": "Show the inbox setup",
-          "bind": "Set up the inbox"
+          "bind": "Set up the inbox",
+          "bindLeads": "Set up the assessment of leads"
         },
         "channels": {
           "list": "List message channels",
@@ -140,7 +141,19 @@
         "leads": {
           "list": "List leads by latest message",
           "timeline": "Read all messages of a lead",
-          "markRead": "Mark a lead as read"
+          "markRead": "Mark a lead as read",
+          "settings": {
+            "get": "Show what qualifies a lead",
+            "set": "Change what qualifies a lead"
+          },
+          "assessment": {
+            "get": "Show the assessment of a lead"
+          },
+          "assessNow": "Assess a lead now",
+          "suggestions": {
+            "list": "List leads that may be the same person",
+            "dismiss": "Dismiss a suggested pair of leads"
+          }
         },
         "test": {
           "receive": "Receive a test message"
@@ -406,6 +419,7 @@
       "channel": "Channel",
       "conversation": "Conversation",
       "lead": "Lead",
+      "suggestion": "Leads",
       "message": "Message",
       "comment": "Comment",
       "fact": "Fact",
@@ -662,7 +676,8 @@
       "to": "Shared by",
       "emails": "Email addresses",
       "createdAt": "Created",
-      "ownPage": "Your own page"
+      "ownPage": "Your own page",
+      "map": "Fields"
     },
     "statement": {
       "create": "To be created: {{what}}.",

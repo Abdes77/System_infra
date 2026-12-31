@@ -1,4 +1,4 @@
-// `personal.pages` through the API (TUP3S03; autobuild/SPEC.md Q47.302, Q47.304): what is stored,
+// `personal.pages` through the API (TUP3S03; autobuild/archive/TUP3/SPEC.md Q47.302, Q47.304): what is stored,
 // that it is only what the member may show now, that a command sent twice makes one page, every
 // refusal with nothing written behind it, and that nothing of a page stands anywhere but in its row.
 // Who gets whose page is the matrix (rows/tup3.ts); the statements below the API, the part in the

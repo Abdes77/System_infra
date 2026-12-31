@@ -5,6 +5,7 @@
 import { getTenantDb, platformApi, TENANT_TABLES } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
+import { recordTablesOf } from '@erp/records/testing';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { mintApiKey } from '../../../server/src/api-keys/format.ts';
 import { apiKeyKind } from '../../../server/src/api-keys/kind.ts';
@@ -26,6 +27,8 @@ const RUN_CASE_MS = 120_000;
 const ROLE = newId();
 /** A record of the tenant: made before the snapshot and deleted since. */
 const RECORD = newId();
+/** The record table of the tenant's layout: a restore leaves the one it does not use alone. */
+let recordTable: string;
 
 interface Key {
   id: string;
@@ -75,7 +78,7 @@ async function calls(): Promise<Record<string, number>> {
 
 const records = async (): Promise<number> => {
   const [row] = await onTenant(t.tenantId, (q) =>
-    q('select count(*)::int as n from tenant.records where tenant_id = $1::uuid', [t.tenantId]),
+    q(`select count(*)::int as n from ${recordTable} where tenant_id = $1::uuid`, [t.tenantId]),
   );
   return Number(row?.n);
 };
@@ -103,13 +106,14 @@ async function runToEnd(runId: string) {
 beforeAll(async () => {
   await kit.cleanUp();
   [staff, t] = await Promise.all([restoreStaffOwner(), seedRestoreTenant('k')]);
+  recordTable = (await recordTablesOf(getTenantDb(t.tenantId))).records;
   const takenAt = new Date(Date.now() - 180_000);
   at = new Date(takenAt.getTime() + 30_000);
   [kept, revoked] = [await makeKey(), await makeKey()];
   await used(revoked, 3);
   await onTenant(t.tenantId, (q) =>
     q(
-      `insert into tenant.records (tenant_id, id, type_id, data)
+      `insert into ${recordTable} (tenant_id, id, type_id, data)
        values ($1::uuid, $2::uuid, $3::uuid, '{}'::jsonb)`,
       [t.tenantId, RECORD, newId()],
     ),
@@ -123,7 +127,7 @@ beforeAll(async () => {
   await used(revoked, 4);
   await used(later, 5);
   await onTenant(t.tenantId, (q) =>
-    q('delete from tenant.records where tenant_id = $1::uuid', [t.tenantId]),
+    q(`delete from ${recordTable} where tenant_id = $1::uuid`, [t.tenantId]),
   );
 }, HOOK_MS);
 

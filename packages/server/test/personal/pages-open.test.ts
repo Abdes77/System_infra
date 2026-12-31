@@ -1,4 +1,4 @@
-// `personal.pages.get` through the API (TUP3S04; autobuild/SPEC.md Q47.303, Q47.304): a page is
+// `personal.pages.get` through the API (TUP3S04; autobuild/archive/TUP3/SPEC.md Q47.303, Q47.304): a page is
 // answered as its owner may see it at that moment. What they may no longer see is gone, whatever took
 // it away, and comes back with the right, because opening changes nothing; the answer never says what
 // went. That nobody else is served is the matrix (rows/tup3.ts), pages made from a seed are
