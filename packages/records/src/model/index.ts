@@ -49,7 +49,21 @@ export {
 } from '../formula/classify.ts';
 export { computedModes } from '../formula/modes.ts';
 export { formatPattern, parsePattern } from './pattern.ts';
+export {
+  isPersonalFieldType,
+  normalizePersonalValue,
+  PERSONAL_FIELD_TYPES,
+  PERSONAL_LABEL_MAX,
+  PERSONAL_OPTIONS_MAX,
+  type PersonalField,
+  type PersonalFieldType,
+  type PersonalOption,
+  personalLabel,
+  shownPersonalValue,
+  toFieldDef,
+} from './personal-field.ts';
 export { schemaChangeIssues, schemaIssues } from './schema.ts';
+export { unstorableText } from './storable-text.ts';
 export {
   columnKindOf,
   documentTypeOf,

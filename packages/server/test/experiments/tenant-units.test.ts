@@ -373,3 +373,15 @@ describe('changes at once', () => {
     expect(await unitsOf(a, id)).toHaveLength(3);
   });
 });
+
+describe('the texts of a test of a tenant', () => {
+  it('with a NUL or half a surrogate pair are refused by name, before anything is written', async () => {
+    for (const name of ['a\u0000b', 'half \ud83d']) {
+      const input = testInput(standIns().tenant.key, { name });
+      await expect(createTenantTest(a.db, STAFF, input)).rejects.toMatchObject({
+        code: 'invalid',
+        issues: [{ path: 'name', code: 'characters' }],
+      });
+    }
+  });
+});

@@ -20,6 +20,9 @@ import {
 import { mintApiKey } from '../../src/api-keys/format.ts';
 import { apiKeyKind } from '../../src/api-keys/kind.ts';
 import { sameHash } from '../../src/hash.ts';
+import { testApp } from '../../src/testing.ts';
+import { overrideFeatures } from '../permissions/support.ts';
+import { crmWorkspace, ROLE_IDS } from '../procedures/support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -241,4 +244,32 @@ describe('the kind of an API key', () => {
     expect(text).not.toContain(key.slice(-43));
     expect(text).not.toContain(secretHash);
   });
+});
+
+describe('the name given to a key', () => {
+  it('with a NUL or half a surrogate pair is refused as invalid', async () => {
+    const ws = await crmWorkspace();
+    try {
+      await overrideFeatures(ws.tenantId, { 'api.keys': true });
+      const app = testApp();
+      for (const name of ['a\u0000b', 'half \ud83d']) {
+        const res = await app.fetch(
+          new Request(`https://${ws.host}/api/rpc/apiKeys/create`, {
+            method: 'POST',
+            headers: {
+              origin: `https://${ws.host}`,
+              cookie: ws.members.admin.session.cookie,
+              'content-type': 'application/json',
+            },
+            body: JSON.stringify({ json: { id: newId(), name, roleId: ROLE_IDS.viewer } }),
+          }),
+        );
+        expect(res.status).toBe(422);
+        const { json } = (await res.json()) as { json: { data: { issues: unknown } } };
+        expect(json.data.issues).toEqual([{ path: 'name', code: 'invalid' }]);
+      }
+    } finally {
+      await purgeTenant(ws.tenantId);
+    }
+  }, 120_000);
 });
