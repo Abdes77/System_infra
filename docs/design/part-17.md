@@ -1552,8 +1552,9 @@ namespace `purchasing`; block types `purchasing.lines`, `purchasing.summary`, `p
 - T10A, T09C (for T17E): `renderDocumentPdf`, `findTemplate`, `PrintStrictError`, the print page format with
   `print.document` and `print.lines`; `sendEmail` with `tenant.kind`, attachments, `idempotencyKey`,
   `EmailSendError`. If T09C's kinds are a closed list, T17E adds `purchase_order` to it.
-- T11F (if merged): T17O and T17I add their typed tables and `purchasing_payments` to
-  `RETAINED_ON_DELETION`. T12I (if merged): the template marks `purchase_invoice` and its lines
+- T11F (if merged): T17O and T17I add `purchasing_payments` to `RETAINED_ON_DELETION`, and
+  those of their typed tables that are no document table or line table of one: these the registry
+  keeps without an entry (T15D, step S5a; `docs/HOWTO.md`, "Add a document table", point 6). T12I (if merged): the template marks `purchase_invoice` and its lines
   `retainOnErasure: true`. Each is rule 10 of `autobuild/CHAIN.md`, not a need.
 
 If an assumption does not hold when a step starts, the step uses the merged name and keeps the behaviour

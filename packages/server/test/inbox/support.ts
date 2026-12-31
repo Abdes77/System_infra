@@ -37,7 +37,14 @@ import { crmVersion } from '../procedures/support.ts';
 refusalHooks.floorMs = 0;
 
 const actor = { userId: null, staffId: null, requestId: 'inbox-ingest-test' };
-export const unique = (p: string) => `${p}${Math.random().toString(36).slice(2, 8)}`;
+/**
+ * `p` and six random letters. No digits: in a message, a digit beside three letters that are the code of
+ * a currency ("CASE6Q6AUD") names a currency, and the budget beside it is then read as unknown.
+ */
+export const unique = (p: string) => {
+  const random = Math.random().toString(36).slice(2, 8);
+  return p + random.replace(/\d/g, (digit) => 'abcdefghij'.charAt(Number(digit)));
+};
 
 export interface InboxTenant {
   tenantId: string;
@@ -417,6 +424,24 @@ export async function deliverVerification(
   return last;
 }
 
+/**
+ * Gives the leads `leadIds` one address that the channel of somebody on each of them gave: what a
+ * `shared_channel_key` suggestion says of a pair. Verified where that person's channel verifies it.
+ */
+export const shareKey = (t: Pick<InboxTenant, 'db'>, ...leadIds: string[]) =>
+  inChange(t.db, (tx) =>
+    tx.query(
+      `insert into tenant.inbox_identity_keys
+         (tenant_id, kind, value, identity_id, lead_id, source)
+       select distinct on (i.lead_id) $1::uuid, 'email', $3, i.id, i.lead_id, 'channel'
+         from tenant.inbox_identities i
+        where i.tenant_id = $1::uuid and i.lead_id = any($2::uuid[])
+        order by i.lead_id, i.id
+       returning lead_id`,
+      [tx.tenantId, leadIds, `${unique('shared')}@example.test`],
+    ),
+  );
+
 export interface MessageInput {
   id?: string;
   from?: string;
@@ -453,7 +478,10 @@ export function testMessage(input: MessageInput = {}): NormalizedInbound {
   };
 }
 
-/** An inbound email from `from`, in the thread `thread`, as the email adapter normalizes it. */
+/**
+ * An inbound email from `from`, in the thread `thread`, as the email adapter normalizes it: a genuine
+ * one, whose sender the receiving server proved (`email/sender-proof.ts`).
+ */
 export function emailMessage(input: {
   from: string;
   name?: string | null;
@@ -492,7 +520,7 @@ export function emailMessage(input: {
       to: [{ address: 'inbox@example.test', name: null }],
       cc: [],
     },
-    metadata: {},
+    metadata: { senderProven: true },
   };
 }
 

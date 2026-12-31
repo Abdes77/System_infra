@@ -1,0 +1,16 @@
+[
+  {
+    "type": "inboxLeads",
+    "feature": "core",
+    "version": 1,
+    "title": "inboxLeads",
+    "settings": {
+      "type": "object",
+      "properties": {
+        "pageId": {
+          "type": "string"
+        }
+      }
+    }
+  }
+]

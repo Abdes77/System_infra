@@ -36,12 +36,12 @@ const printsOf = (c: SqlRunner) =>
 const rewound = (
   c: SqlRunner,
   before: ReadonlyMap<string, string>,
-  deleted: Record<string, number> = ROWS,
+  deleted: Record<string, number | null> = ROWS,
 ) =>
   guardTableRewound(
     (text, params) => c.query(text, params ?? []),
     before,
-    (table) => deleted[table] ?? 0,
+    (table) => deleted[table] as number | null,
     tenantId,
   );
 /** The drafts nobody holds, by id. */
@@ -127,6 +127,19 @@ describe('guardTableRewound', () => {
       const before = await printsOf(c);
       expect(await rewound(c, before, { ...ROWS, rt_invoice: 6 })).toBe('rt_invoice');
       expect(await rewound(c, before, { ...ROWS, legal_entities: 0 })).toBe('legal_entities');
+    });
+  });
+
+  it('a table the swap did not write is compared by its rows alone', async () => {
+    await asAdmin(async (c) => {
+      const before = await printsOf(c);
+      const left = { ...ROWS, rt_invoice: null };
+      expect(await rewound(c, before, left)).toBeNull();
+      await c.query(
+        'update tenant.rt_invoice set version = version + 1 where tenant_id = $1::uuid and id = $2::uuid',
+        [tenantId, drafts[0]],
+      );
+      expect(await rewound(c, before, left)).toBe('rt_invoice');
     });
   });
 

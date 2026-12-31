@@ -6,8 +6,9 @@
 // database itself writes `reporting.fallback`, at most once per 10 s per database id.
 import type { Env } from './env.ts';
 import { loadReportingUrls, positiveIntegerOr } from './env.ts';
+import { answerWithin } from './no-answer.ts';
 import { unsafeReason } from './role-check.ts';
-import { guardRegion, reportingStatement } from './tenant-db.ts';
+import { guardRegion, reportingStatement, withReportingConnection } from './tenant-db.ts';
 
 export const REPORTING_MAX_LAG_SECONDS_DEFAULT = 300;
 export const REPORTING_STATEMENT_TIMEOUT_MS_DEFAULT = 30_000;
@@ -15,6 +16,12 @@ export const REPORTING_STATEMENT_TIMEOUT_MS_DEFAULT = 30_000;
 const STATE_CACHE_MS = 10_000;
 /** A check slower than this gives `reason: 'error'`. */
 const CHECK_LIMIT_MS = 2_000;
+/**
+ * How long one proof of a copy's identity may take. It goes on after the check that began it gave
+ * up, so that a slow one is still of use to the next check; one without an answer is given up here,
+ * else every later check would wait for it as long as the process lives.
+ */
+const PROOF_LIMIT_MS = 5_000;
 /** The least time between two `reporting.fallback` lines of one database id. */
 const FALLBACK_LOG_MS = 10_000;
 
@@ -98,15 +105,38 @@ const unusable = (reason: NonNullable<ReportingState['reason']>): ReportingState
 
 const SQLSTATE_NOT_READABLE = new Set(['42501', '42883']);
 
+type Ask = (
+  text: string,
+  params?: readonly unknown[],
+) => Promise<readonly Record<string, unknown>[]>;
+
+/**
+ * What `work` finds out with one way to ask each side, or NoAnswerError after `limitMs`. The copy is
+ * asked on a connection of its own, closed at the end: a copy that goes silent keeps none of a
+ * pool's, where each question without an answer would hold one more.
+ */
+async function askBoth<T>(
+  databaseId: string,
+  url: string,
+  env: Env | undefined,
+  limitMs: number,
+  work: (askMain: Ask, askCopy: Ask) => Promise<T>,
+): Promise<T> {
+  return withReportingConnection(url, (own) =>
+    answerWithin(
+      limitMs,
+      work(
+        (text, params) => reportingStatement(databaseId, env, null, text, params),
+        (text, params) => reportingStatement(databaseId, env, url, text, params, own),
+      ),
+    ),
+  );
+}
+
 /** The cluster's `system_identifier`, or null when the role may not read it. */
-async function systemIdOf(databaseId: string, env: Env | undefined, copyUrl: string | null) {
+async function systemIdOf(ask: Ask) {
   try {
-    const [row] = await reportingStatement(
-      databaseId,
-      env,
-      copyUrl,
-      'select system_identifier::text as id from pg_control_system()',
-    );
+    const [row] = await ask('select system_identifier::text as id from pg_control_system()');
     return typeof row?.id === 'string' ? row.id : null;
   } catch (error) {
     if (SQLSTATE_NOT_READABLE.has(String((error as { code?: unknown }).code))) return null;
@@ -121,28 +151,27 @@ const FACTS = 'select current_user::text as user_name, current_database()::text 
  * `erp_client` URL, and that role is safe (tenancy.md §4.3): the role-safety check, the same user
  * and database name, and the same cluster identifier (or one neither side may read).
  */
-async function proveIdentity(databaseId: string, url: string, env: Env | undefined) {
-  if ((await unsafeReason(url, 'client')) !== null) return false;
-  const [main] = await reportingStatement(databaseId, env, null, FACTS);
-  const [copy] = await reportingStatement(databaseId, env, url, FACTS);
+async function proveIdentity(url: string, askMain: Ask, askCopy: Ask) {
+  if ((await unsafeReason(url, 'client', PROOF_LIMIT_MS)) !== null) return false;
+  const [main] = await askMain(FACTS);
+  const [copy] = await askCopy(FACTS);
   if (!main || !copy) return false;
   if (main.user_name !== copy.user_name || main.database_name !== copy.database_name) return false;
-  const [mainId, copyId] = await Promise.all([
-    systemIdOf(databaseId, env, null),
-    systemIdOf(databaseId, env, url),
-  ]);
+  const [mainId, copyId] = await Promise.all([systemIdOf(askMain), systemIdOf(askCopy)]);
   // The same identifier, or neither side may read it (then the facts above are all there is). A
   // copy has the catalog of its database, so the role reads the identifier on both or on neither:
   // one side alone that may not is another cluster.
   return mainId === copyId;
 }
 
-/** The proof of `proveIdentity`, kept for the process once it answered; a failure is not kept. */
+/** The proof of `proveIdentity`, kept for the process once it answered; a failure or no answer is not kept. */
 function identityOf(databaseId: string, url: string, env: Env | undefined): Promise<boolean> {
   const key = `${databaseId}\n${url}`;
   let pending = identities.get(key);
   if (!pending) {
-    const started = proveIdentity(databaseId, url, env);
+    const started = askBoth(databaseId, url, env, PROOF_LIMIT_MS, (askMain, askCopy) =>
+      proveIdentity(url, askMain, askCopy),
+    );
     identities.set(key, started);
     started.catch(() => {
       if (identities.get(key) === started) identities.delete(key);
@@ -159,15 +188,12 @@ function identityOf(databaseId: string, url: string, env: Env | undefined): Prom
 const SERVER = 'select extract(epoch from pg_postmaster_start_time())::text as server';
 
 /**
- * Whether `url` reaches the very server of the database `databaseId` itself. Asked only about a
+ * Whether the copy is on the very server of the database itself. Asked only about a
  * server that is not in recovery, so a standby never needs the function; a side that cannot answer
  * rejects, which is `reason: 'error'`.
  */
-async function sameServer(databaseId: string, url: string, env: Env | undefined) {
-  const [[main], [copy]] = await Promise.all([
-    reportingStatement(databaseId, env, null, SERVER),
-    reportingStatement(databaseId, env, url, SERVER),
-  ]);
+async function sameServer(askMain: Ask, askCopy: Ask) {
+  const [[main], [copy]] = await Promise.all([askMain(SERVER), askCopy(SERVER)]);
   return typeof main?.server === 'string' && main.server === copy?.server;
 }
 
@@ -176,6 +202,36 @@ const asDate = (value: unknown): Date | null => {
   return date && !Number.isNaN(date.getTime()) ? date : null;
 };
 
+/** How far the copy is behind the database itself. May reject. */
+async function measureLag(askMain: Ask, askCopy: Ask): Promise<ReportingState> {
+  const checkedAt = new Date();
+  const [primary] = await askMain('select pg_current_wal_lsn()::text as lsn');
+  if (typeof primary?.lsn !== 'string') return unusable('error');
+  const [copy] = await askCopy(
+    `select pg_is_in_recovery() as recovery,
+            pg_last_wal_replay_lsn() >= $1::pg_lsn as caught_up,
+            pg_last_xact_replay_timestamp() as replayed_at`,
+    [primary.lsn],
+  );
+  if (!copy) return unusable('error');
+  if (copy.recovery !== true) {
+    // Not in recovery: nothing replays there, so it has the database's data only when it is the
+    // database itself, seen through another URL (the local stand-in). Any other server (a standby
+    // that was promoted, a branch or a restored clone, which pass the proof of identity) stopped
+    // following the database and is never used.
+    if (!(await sameServer(askMain, askCopy))) return unusable('error');
+    return { usable: true, lagSeconds: 0, asOf: new Date() };
+  }
+  if (copy.caught_up === true) return { usable: true, lagSeconds: 0, asOf: checkedAt };
+  const replayedAt = asDate(copy.replayed_at);
+  if (!replayedAt) return unusable('lag');
+  const lagSeconds = Math.max(0, (Date.now() - replayedAt.getTime()) / 1000);
+  if (lagSeconds > maxLagSeconds()) {
+    return { usable: false, lagSeconds, asOf: replayedAt, reason: 'lag' };
+  }
+  return { usable: true, lagSeconds, asOf: replayedAt };
+}
+
 /** The state of the copy at `url`: its identity first, then its lag. May reject. */
 async function checkCopy(
   databaseId: string,
@@ -183,49 +239,8 @@ async function checkCopy(
   env: Env | undefined,
 ): Promise<ReportingState> {
   if (!(await identityOf(databaseId, url, env))) return unusable('error');
-  const probe = testProbe;
-  let state: ReportingState;
-  if (probe) {
-    state = { ...(await probe(databaseId)) };
-  } else {
-    const checkedAt = new Date();
-    const [primary] = await reportingStatement(
-      databaseId,
-      env,
-      null,
-      'select pg_current_wal_lsn()::text as lsn',
-    );
-    if (typeof primary?.lsn !== 'string') return unusable('error');
-    const [copy] = await reportingStatement(
-      databaseId,
-      env,
-      url,
-      `select pg_is_in_recovery() as recovery,
-              pg_last_wal_replay_lsn() >= $1::pg_lsn as caught_up,
-              pg_last_xact_replay_timestamp() as replayed_at`,
-      [primary.lsn],
-    );
-    if (!copy) return unusable('error');
-    if (copy.recovery !== true) {
-      // Not in recovery: nothing replays there, so it has the database's data only when it is the
-      // database itself, seen through another URL (the local stand-in). Any other server (a standby
-      // that was promoted, a branch or a restored clone, which pass the proof of identity) stopped
-      // following the database and is never used.
-      if (!(await sameServer(databaseId, url, env))) return unusable('error');
-      state = { usable: true, lagSeconds: 0, asOf: new Date() };
-    } else if (copy.caught_up === true) {
-      state = { usable: true, lagSeconds: 0, asOf: checkedAt };
-    } else {
-      const replayedAt = asDate(copy.replayed_at);
-      if (!replayedAt) return unusable('lag');
-      const lagSeconds = Math.max(0, (Date.now() - replayedAt.getTime()) / 1000);
-      state = { usable: true, lagSeconds, asOf: replayedAt };
-    }
-    if (state.lagSeconds !== null && state.lagSeconds > maxLagSeconds()) {
-      state = { usable: false, lagSeconds: state.lagSeconds, asOf: state.asOf, reason: 'lag' };
-    }
-  }
-  return state;
+  if (testProbe) return { ...(await testProbe(databaseId)) };
+  return askBoth(databaseId, url, env, CHECK_LIMIT_MS, measureLag);
 }
 
 /** `check` within the time limit: a rejection or a late answer is `reason: 'error'`. */

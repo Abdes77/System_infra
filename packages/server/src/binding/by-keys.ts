@@ -16,7 +16,14 @@
 // `restrictStore`, which refuses every type id the tenant did not bind.
 import { ConfigConflictError, effectiveConfig } from '@erp/config';
 import { loadConfigInput, toSchemaView } from '@erp/config/server';
-import { type Actor, commitChange, type TenantDb, ValidationError } from '@erp/db';
+import {
+  type Actor,
+  commitChange,
+  type Json,
+  type TenantDb,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
 import type {
   FieldDef,
   FieldTypeKey,
@@ -67,8 +74,10 @@ export interface BindingSpec<K extends string, P extends string> {
 
 /** The module's settings row that stores the binding, and the audit action of a bind. */
 export interface BindingSettings {
-  /** A table of the tenant schema with a `bindings` jsonb column, e.g. `tenant.inbox_settings`. */
+  /** A settings table of the tenant schema (one row per tenant), e.g. `tenant.inbox_settings`. */
   table: `tenant.${string}_settings`;
+  /** The jsonb column of the binding; default `bindings` (the inbox's lead map: `lead_binding`). */
+  column?: string;
   /** The audit action and outbox topic of a bind, e.g. `inbox.settings.bind`. */
   action: string;
   /** The audit object kind, e.g. `inbox_settings`. */
@@ -92,6 +101,7 @@ export interface BindingStateByKeys<K extends string, P extends string> {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SETTINGS_TABLE = /^tenant\.[a-z][a-z0-9_]*_settings$/;
+const SETTINGS_COLUMN = /^[a-z][a-z0-9_]*$/;
 
 const fieldRules = <K extends string>(
   spec: BindingSpec<K, string>,
@@ -227,6 +237,19 @@ export function staleKeysByKeys<K extends string>(
   return stale;
 }
 
+/** The value of the settings row's binding column as stored; undefined without a row. */
+export async function readStored(settings: BindingSettings, db: TenantDb): Promise<unknown> {
+  const table = settingsTable(settings);
+  const column = settingsColumn(settings);
+  const [row] = await db.read((tx) =>
+    tx.query<{ stored: unknown }>(
+      `select ${column} as stored from ${table} where tenant_id = $1::uuid`,
+      [tx.tenantId],
+    ),
+  );
+  return row?.stored;
+}
+
 /**
  * Reads the stored binding of `settings.table` and checks its ids against `schema` (default: the
  * tenant's published configuration). A tenant without a binding has `bindings` and `stored` null
@@ -238,13 +261,7 @@ export async function readByKeys<K extends string, P extends string>(
   db: TenantDb,
   schema?: SchemaView,
 ): Promise<BindingStateByKeys<K, P>> {
-  const table = settingsTable(settings);
-  const [row] = await db.read((tx) =>
-    tx.query<{ bindings: unknown }>(`select bindings from ${table} where tenant_id = $1::uuid`, [
-      tx.tenantId,
-    ]),
-  );
-  const parsed = parseStored(spec, row?.bindings);
+  const parsed = parseStored(spec, await readStored(settings, db));
   if (!parsed) return { bindings: null, stored: null, issues: [] };
   const missing = parsed.missing;
   const view = missing.length > 0 ? undefined : (schema ?? (await publishedSchema(db.tenantId)));
@@ -298,36 +315,61 @@ export async function bindByKeys<K extends string, P extends string>(
   actor: Actor,
   schema: SchemaView,
 ): Promise<Bindings<K>> {
-  const table = settingsTable(settings);
   const resolved = resolveByKeys(spec, schema);
+  return storeBinding(settings, db, actor, {
+    value: resolved.bindings,
+    issues: resolved.issues,
+    detail: (bindings) => ({ types: typeIdsByKeys(spec, bindings) }),
+  });
+}
+
+/**
+ * Stores a resolved binding in one `commitChange` (audit action and topic `settings.action`): an
+ * upsert of the settings row's binding column with `version + 1`. Refused with `ValidationError`
+ * (each issue `{ path: <key>, code }`), nothing written, when `value` is null. `detail` is what
+ * the audit row and the event say: ids only.
+ */
+export async function storeBinding<T extends object>(
+  settings: BindingSettings,
+  db: TenantDb,
+  actor: Actor,
+  resolved: {
+    value: T | null;
+    issues: readonly { key: string; code: string }[];
+    detail: (value: T) => Json;
+    /** What else the same change writes, after the binding is stored. */
+    also?: (tx: TenantWriteTx) => Promise<void>;
+  },
+): Promise<T> {
+  const table = settingsTable(settings);
+  const column = settingsColumn(settings);
   return commitChange(db, {
     actor,
     action: settings.action,
     object: { kind: settings.kind, id: db.tenantId },
     authorize: async () => {},
     validate: async () => {
-      if (!resolved.bindings) {
+      if (!resolved.value) {
         throw new ValidationError(resolved.issues.map((i) => ({ path: i.key, code: i.code })));
       }
     },
     apply: async (tx) => {
-      const bindings = resolved.bindings as Bindings<K>;
+      const value = resolved.value as T;
       await tx.query(
-        `insert into ${table} (tenant_id, bindings, updated_by)
+        `insert into ${table} (tenant_id, ${column}, updated_by)
          values ($1::uuid, $2::jsonb, $3::uuid)
          on conflict (tenant_id) do update
-           set bindings = excluded.bindings,
+           set ${column} = excluded.${column},
                version = ${table}.version + 1,
                updated_at = now(),
                updated_by = excluded.updated_by`,
-        [tx.tenantId, JSON.stringify(bindings), actor.userId],
+        [tx.tenantId, JSON.stringify(value), actor.userId],
       );
-      return bindings;
+      await resolved.also?.(tx);
+      return value;
     },
-    audit: (bindings) => ({ types: typeIdsByKeys(spec, bindings) }),
-    events: (bindings) => [
-      { topic: settings.action, payload: { types: typeIdsByKeys(spec, bindings) } },
-    ],
+    audit: resolved.detail,
+    events: (value) => [{ topic: settings.action, payload: resolved.detail(value) }],
   });
 }
 
@@ -386,6 +428,13 @@ function settingsTable(settings: BindingSettings): string {
     throw new Error(`not a settings table: ${settings.table}`);
   }
   return settings.table;
+}
+
+/** The binding column, checked for the same reason. */
+function settingsColumn(settings: BindingSettings): string {
+  const column = settings.column ?? 'bindings';
+  if (!SETTINGS_COLUMN.test(column)) throw new Error(`not a settings column: ${column}`);
+  return column;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
