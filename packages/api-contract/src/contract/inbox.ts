@@ -25,18 +25,38 @@
 // `.discardDraft` (no grant: the caller must read the conversation through their store, else
 // `NOT_FOUND`, and hold the update right on it as `setStatus` decides it, else `FORBIDDEN`).
 //
+// TINB4S08 (QINB.69) adds the leads' qualification and merging: the binding of the assessment
+// (`inbox.settings.bindLeads`, feature `inbox.core`) and the qualification settings
+// (`inbox.leads.settings.*`, feature `inbox.ai.leads`), each with the grant `customize`; and the member
+// procedures `inbox.leads.assessment.get`, `inbox.leads.assessNow` (feature `inbox.ai.leads`),
+// `inbox.leads.suggestions.*` and `inbox.leads.merge` (feature `inbox.core`), without a grant: the
+// caller must read each lead concerned through their store (`NOT_FOUND`) and, to change something,
+// hold the update right on it (`FORBIDDEN`). A merge also needs the rights to the lead's status and its
+// reference to the kept lead, to every conversation that moves, to read every conversation of the kept
+// lead and to the text of messages (`FORBIDDEN`, for each reason alike).
+//
 // TUI17S01 (QU17.1) adds the member read `inbox.conversations.replyOptions`, feature `inbox.core`:
 // what the caller can answer with in one conversation.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import { jsonObjectSchema, jsonSchema } from '../schemas/config.ts';
-import { exprSchema, queryScopeSchema, recordRowSchema, sortSchema } from '../schemas/records.ts';
+import {
+  exprSchema,
+  fieldValueSchema,
+  queryScopeSchema,
+  recordRowSchema,
+  sortSchema,
+} from '../schemas/records.ts';
 
 const admin = { feature: 'inbox.core', scope: 'tenant', grant: 'customize' } as const;
 /** The AI's settings (TINB3S08): an administrator's. */
 const aiAdmin = { feature: 'inbox.ai.reply', scope: 'tenant', grant: 'customize' } as const;
 /** The AI's member procedures (TINB3S08): no grant; the caller's record rights decide. */
 const aiMember = { feature: 'inbox.ai.reply', scope: 'tenant' } as const;
+/** The qualification settings of the leads (TINB4S08): an administrator's. */
+const leadsAdmin = { feature: 'inbox.ai.leads', scope: 'tenant', grant: 'customize' } as const;
+/** The assessment of a lead (TINB4S08): no grant; the caller's record rights decide. */
+const leadsMember = { feature: 'inbox.ai.leads', scope: 'tenant' } as const;
 /** The member procedures: no grant; the record rights of the caller's store decide. */
 const member = { feature: 'inbox.core', scope: 'tenant' } as const;
 /** The WhatsApp template procedures (TINB2S10). */
@@ -176,7 +196,10 @@ export const inboxReplyTemplateSchema = z.object({
 
 /** What the caller can answer with in one conversation (TUI17S01). */
 export const inboxReplyOptionsSchema = z.object({
-  /** The caller's create right on messages; a condition on it is decided by `messages.send`. */
+  /**
+   * The caller's create right on messages, and no locked field that a message cannot do without; a
+   * condition on the right is decided by `messages.send`.
+   */
   maySend: z.boolean(),
   window: z.object({
     /** For a member's free text now; `none` where the channel has no messaging window. */
@@ -226,16 +249,21 @@ export const inboxDeliveryStateSchema = z.object({
   failedAt: z.string().nullable(),
 });
 
-/** A message record with its conversation, the channel kind and its delivery state. */
+/**
+ * A message record with its conversation, the channel kind and its delivery state. `senderProven` is of
+ * a stored incoming email: true when its sender is proven to be the person of the conversation; false
+ * when that could not be confirmed, which does not say that the mail is forged; null when nothing can be
+ * known: the provider of the mailbox gives no proof that is believed, or the message is from before
+ * this was kept. Null too for every other message.
+ */
 export const inboxMessageItemSchema = z.object({
   row: recordRowSchema,
   conversationId: z.string(),
   channel: inboxChannelKindSchema.nullable(),
   deliveryState: inboxDeliveryStateSchema.nullable(),
   /**
-   * Of an incoming e-mail: whether its sender's address was confirmed. Null for every other
-   * message, where nothing is known (an e-mail stored before this was kept), and for a caller
-   * from whom the text of messages is hidden.
+   * Null too for a caller from whom the text of messages is hidden. The server always answers it;
+   * optional, so that a client also reads the answer of a server from before it was added.
    */
   senderProven: z.boolean().nullable().optional(),
 });
@@ -244,7 +272,7 @@ export const inboxMessageItemSchema = z.object({
  * A lead record with what the inbox list shows: the record fields `channels`,
  * `last_message_preview`, `last_channel`, `last_message_at` as the caller may read them (empty or
  * null when hidden or without a value) and, from the lead's inbox state, `unreadCount` and
- * `lastInboundAt`.
+ * `lastInboundAt` (null, too, for a caller from whom `last_message_at` or the messages are hidden).
  */
 export const inboxLeadItemSchema = z.object({
   row: recordRowSchema,
@@ -256,7 +284,51 @@ export const inboxLeadItemSchema = z.object({
   lastInboundAt: z.string().nullable(),
 });
 
-/** The largest page of `inbox.leads.list` and of `inbox.leads.timeline`. */
+/**
+ * Where an assessment goes on the bound lead type (TINB4S08): the field id per assessment key, the
+ * status field and its option ids.
+ */
+export const inboxLeadBindingSchema = z.object({
+  typeId: z.string(),
+  fields: z.record(z.string(), z.string()),
+  statusFieldId: z.string(),
+  values: z.object({
+    qualified: z.string(),
+    notAFit: z.string(),
+    merged: z.string(),
+    closed: z.array(z.string()),
+  }),
+});
+
+/** Two leads that may be one person (TINB4S08), as the caller may see them. */
+export const inboxLeadSuggestionSchema = z.object({
+  /** Of this pair: another id once one of the two was merged into a third lead. */
+  id: z.string(),
+  /**
+   * `shared_channel_key`: channels proved one address or number on both sides;
+   * `unverified_channel_key`: a website visitor only typed it, so the two may be strangers;
+   * `conversation_key`: it was found in what one of them wrote; `member`: a member asked.
+   */
+  reason: z.enum(['shared_channel_key', 'unverified_channel_key', 'conversation_key', 'member']),
+  /** The kind of what they share, never its value; null for `member`. */
+  keyKind: z.enum(['email', 'phone']).nullable(),
+  state: z.literal('open'),
+  createdAt: z.string(),
+  /**
+   * Both are known people, and no address or number that channels proved on both sides links them:
+   * merging needs `strangersConfirmed`, with `peopleKey`. Said of who is on the two leads now, so it is
+   * the same for every suggestion of the pair, whatever its `reason`.
+   */
+  betweenStrangers: z.boolean(),
+  /**
+   * Who is on the two leads, as a hash that names nobody: another one once a person joined or left
+   * either lead, the same after a new message of the same people. Sent back with a confirmation.
+   */
+  peopleKey: z.string(),
+  leads: z.tuple([recordRowSchema, recordRowSchema]),
+});
+
+/** The largest page of `inbox.leads.list`, `inbox.leads.suggestions.list` and of `inbox.leads.timeline`. */
 export const INBOX_LEADS_LIMIT_MAX = 50;
 export const INBOX_TIMELINE_LIMIT_MAX = 100;
 
@@ -310,6 +382,18 @@ export const inbox = {
     bind: procedure({ ...admin, effect: 'change' }).output(
       z.object({ bindings: z.record(z.string(), inboxTypeBindingSchema) }),
     ),
+    /**
+     * Binds the assessment of leads to fields of the inbox's bound lead type (TINB4S08): `map` is the
+     * JSON of the template's `inbox/lead-map.json`, which names the field of each assessment key, the
+     * status field and which of its options mean qualified, not a fit, merged and closed. Merges that
+     * waited for a binding are queued. `VALIDATION` with one issue per key (the key in `path`:
+     * `score`, `statusField`, `closedValues.0`, `lead`): `inbox_leads_map_invalid`,
+     * `inbox_not_bound`, `inbox_leads_field_missing`, `inbox_leads_field_type`,
+     * `inbox_leads_value_missing`.
+     */
+    bindLeads: procedure({ ...admin, effect: 'change' })
+      .input(z.object({ map: jsonObjectSchema }))
+      .output(z.object({ leadBinding: inboxLeadBindingSchema })),
   },
   channels: {
     list: procedure({ ...admin, effect: 'read' }).output(
@@ -530,17 +614,21 @@ export const inbox = {
       )
       .output(inboxMessageItemSchema),
     /**
-     * Queues a `failed` outbound message again. `NOT_FOUND` when the caller cannot read it;
-     * `VALIDATION` code `inbox_not_failed` when it is no failed outbound message.
+     * Queues a `failed` outbound message again, with the rights of `send` (TINB4S08e). `NOT_FOUND`
+     * when the caller cannot read it, its conversation or its lead; `FORBIDDEN` without the update
+     * right on the conversation or the right to send such a message; `VALIDATION` codes (path
+     * `messageId`) `inbox_not_failed` when it is no failed outbound message, `inbox_send_limit` when
+     * the channel sent all it may today (each retry counts), `member_required`.
      */
     retry: procedure({ ...member, effect: 'change' })
       .input(z.object({ messageId: z.string() }))
       .output(z.object({ state: z.string() })),
     /**
      * Queues an AI draft for its channel (TINB3S08). An edited `text` replaces the draft and makes
-     * the caller its author; an unedited draft stays the AI's, approved by the caller. Does not
-     * pause the AI. `NOT_FOUND` (message or conversation not readable), `FORBIDDEN` (no update
-     * right on the conversation), `CONFLICT` (the draft changed meanwhile), `VALIDATION` codes
+     * the caller its author; an unedited draft stays the AI's, approved by the caller; the same
+     * `text` is no edit. Does not pause the AI. `NOT_FOUND` (message or conversation not readable),
+     * `FORBIDDEN` (no update right on the conversation; with an edited `text`, no right to send it as
+     * a message of the caller's, TINB4S08e), `CONFLICT` (the draft changed meanwhile), `VALIDATION` codes
      * `inbox_not_draft`, `inbox_send_limit` (path `messageId`), `required`, `too_long` (path
      * `text`).
      */
@@ -596,6 +684,136 @@ export const inbox = {
     markRead: procedure({ ...member, effect: 'change' })
       .input(z.object({ leadId: z.string() }))
       .output(z.object({})),
+    settings: {
+      /**
+       * What qualifies a lead (TINB4S08, QINB.64), every key filled with its default, and the
+       * `version` a `set` names (0 before anything was stored). A stored value that no longer parses
+       * answers the defaults and its `issues`.
+       */
+      get: procedure({ ...leadsAdmin, effect: 'read' }).output(
+        z.object({
+          settings: jsonObjectSchema,
+          version: z.number().int(),
+          issues: z.array(inboxAiSettingsIssueSchema),
+        }),
+      ),
+      /**
+       * Replaces the qualification settings at `expectedVersion` (`CONFLICT` when stale); keys left
+       * out take their defaults. `VALIDATION` with one issue per problem, its path under `settings`
+       * (`settings.serviceArea.postalCodes`), `too_large` (path `settings`) above 16,384 bytes. The
+       * version is the inbox settings row's, which every bind and `inbox.ai.settings.set` also move.
+       */
+      set: procedure({ ...leadsAdmin, effect: 'change' })
+        .input(z.object({ expectedVersion: z.number().int(), settings: jsonObjectSchema }))
+        .output(z.object({ settings: jsonObjectSchema, version: z.number().int() })),
+    },
+    assessment: {
+      /**
+       * The last assessment of a lead (TINB4S08): `values` by assessment key (`score`, `qualified`,
+       * `reasons`, `missing`, the facts), read from the lead record as the caller sees it: a field
+       * hidden from them, and one without a value, is absent; empty without a lead binding.
+       * `unconfirmed` names the keys of `values` whose fact comes from an email whose sender is not
+       * confirmed: nobody proven, and no member, has said it since. Null is "not told": the caller may
+       * read no message of the inbox, or their text is hidden (as `senderProven` of a message).
+       * `assessedAt` is the exact time of the last assessment (`values.assessedAt` can be up to an
+       * hour older), null when there is none or its field is hidden. `state` is `pending` from when
+       * the job took the request up until the assessment is on the record. `NOT_FOUND` when the lead
+       * is not readable.
+       */
+      get: procedure({ ...leadsMember, effect: 'read' })
+        .input(z.object({ leadId: z.string() }))
+        .output(
+          z.object({
+            leadId: z.string(),
+            values: z.record(z.string(), fieldValueSchema),
+            unconfirmed: z.array(z.string()).nullable(),
+            assessedAt: z.string().nullable(),
+            state: z.enum(['idle', 'pending']),
+          }),
+        ),
+    },
+    /**
+     * Queues an assessment of the lead (TINB4S08), which runs at most once a minute per lead.
+     * `NOT_FOUND` (not readable), `FORBIDDEN` (no update right on the lead), `VALIDATION` codes
+     * `inbox_leads_not_bound` (path `inbox`), `inbox_assess_limit` (path `leadId`; 10 per lead and
+     * UTC day). A tenant whose AI tokens of the month reached its quota `ai.tokens_month` gets
+     * `QUOTA_EXCEEDED` (when limits are enforced).
+     */
+    assessNow: procedure({ ...leadsMember, effect: 'spend', quota: 'ai.tokens_month' })
+      .input(z.object({ leadId: z.string() }))
+      .output(z.object({ queued: z.literal(true) })),
+    suggestions: {
+      /**
+       * The open suggestions that two leads are one person (TINB4S08), newest first, at most 50 a
+       * page. Only those whose two leads the caller may read; the others are left out without a sign:
+       * `nextCursor` is set when another one the caller may read follows, or after 1,000 rows read,
+       * where a page may be short. `VALIDATION` `invalid_cursor` for a cursor
+       * of another list.
+       */
+      list: procedure({ ...member, effect: 'read' })
+        .input(
+          z.object({
+            state: z.literal('open').optional(),
+            cursor: z.string().optional(),
+            limit: z.number().int().min(1).max(INBOX_LEADS_LIMIT_MAX).optional(),
+          }),
+        )
+        .output(
+          z.object({
+            items: z.array(inboxLeadSuggestionSchema),
+            nextCursor: z.string().nullable(),
+          }),
+        ),
+      /**
+       * Merges the two leads of a suggestion into `keepId`, one of them (TINB4S08): the merge runs as
+       * a job, and nothing of either lead is lost. The caller says that the two are one person, so the
+       * AI may use what both wrote. A dismissed suggestion can still be accepted. `NOT_FOUND` (no such
+       * suggestion, or a lead of it is not readable), `FORBIDDEN` (no update right on one of them,
+       * on a conversation of the one that is merged, or on a field the merge has to write; a
+       * conversation of the kept one, or the text of messages, they may not read),
+       * `VALIDATION` codes `inbox_leads_keep` (path `keepId`), `inbox_leads_strangers` (path
+       * `strangersConfirmed`: `betweenStrangers`, and not confirmed), `inbox_leads_changed` (path
+       * `peopleKey`: the key is not that of the people on the two leads now, or a pair between
+       * strangers is confirmed without one), `inbox_leads_merged`, `inbox_leads_merging` (path `id`),
+       * `inbox_leads_not_bound` (path `inbox`). The issues `inbox_leads_strangers` and
+       * `inbox_leads_changed` carry the current `peopleKey`.
+       */
+      accept: procedure({ ...member, effect: 'change' })
+        .input(
+          z.object({
+            id: z.string(),
+            keepId: z.string(),
+            strangersConfirmed: z.boolean().optional(),
+            /** The `peopleKey` of the suggestion the member decided on. */
+            peopleKey: z.string().optional(),
+          }),
+        )
+        .output(z.object({ id: z.string(), state: z.literal('merging') })),
+      /**
+       * Dismisses a suggestion (TINB4S08): the pair is never merged without a member from then on.
+       * `NOT_FOUND` as `accept`, `FORBIDDEN` without the update right on both leads; `VALIDATION` `inbox_leads_merged`, `inbox_leads_merging` (path `id`).
+       */
+      dismiss: procedure({ ...member, effect: 'change' })
+        .input(z.object({ id: z.string() }))
+        .output(z.object({ id: z.string(), state: z.literal('dismissed') })),
+    },
+    /**
+     * Merges `mergeId` into `keepId` (TINB4S08), also a pair nobody suggested; answers the suggestion
+     * that records it. The rights and codes of `accept` (`inbox_leads_merged` and
+     * `inbox_leads_merging` at `mergeId` or `keepId`), and `inbox_leads_same` (path `mergeId`) for
+     * one lead twice. Two known people nothing proven links are strangers here too: the `peopleKey` of a
+     * pair without an open suggestion is in the refusal `inbox_leads_strangers`.
+     */
+    merge: procedure({ ...member, effect: 'change' })
+      .input(
+        z.object({
+          keepId: z.string(),
+          mergeId: z.string(),
+          strangersConfirmed: z.boolean().optional(),
+          peopleKey: z.string().optional(),
+        }),
+      )
+      .output(z.object({ suggestionId: z.string(), state: z.literal('merging') })),
   },
   whatsapp: {
     templates: {

@@ -93,6 +93,12 @@ export interface InboxModelTurnInput {
    * runtime reader's features when absent.
    */
   route?: AiRoute;
+  /** Forces the model to call this one tool: the turn is one step (`runModelSteps`). */
+  toolChoice?: { tool: string };
+  /** The most model steps; `INBOX_MAX_STEPS` when absent. */
+  maxSteps?: number;
+  /** The most tokens a step may write; the adapter's limit of a run without a task when absent. */
+  maxOutputTokens?: number;
 }
 
 /** The tenant's limits, its billing state and its route, from the platform runtime. */
@@ -105,7 +111,7 @@ async function tenantAi(tenantId: string) {
   };
 }
 
-/** One AI turn of the inbox: counted, limited, at most `INBOX_MAX_STEPS` steps. */
+/** One AI turn of the inbox: counted, limited, at most `maxSteps` (`INBOX_MAX_STEPS`) steps. */
 export async function inboxModelTurn(input: InboxModelTurnInput): Promise<ModelStepsResult> {
   const at = inboxModelHooks.now();
   const tenant = await tenantAi(input.tenantId);
@@ -139,7 +145,9 @@ export async function inboxModelTurn(input: InboxModelTurnInput): Promise<ModelS
       system: input.system,
       messages: input.messages,
       tools: input.tools,
-      maxSteps: INBOX_MAX_STEPS,
+      maxSteps: input.maxSteps ?? INBOX_MAX_STEPS,
+      ...(input.toolChoice ? { toolChoice: input.toolChoice } : {}),
+      ...(input.maxOutputTokens === undefined ? {} : { maxOutputTokens: input.maxOutputTokens }),
       route,
       spent,
       ...(input.signal ? { abortSignal: input.signal } : {}),

@@ -1395,5 +1395,71 @@
     "test": "packages/market/test/text.test.ts (F-TSHO18-6: a name whose capitals are written with other letters)",
     "step": "TSHO18S06",
     "closedBy": "packages/market/test/text.test.ts"
+  },
+  {
+    "id": "F-TINB4-1",
+    "title": "A customer's message left unanswered without a notice when the last reply run died",
+    "severity": "medium",
+    "boundary": "AI replies of the inbox (track TINB4)",
+    "where": "packages/server/src/inbox/sweep.ts",
+    "fix": "A run of the job `inbox.reply` whose worker ended in its last attempt, and that had booked nothing, left the customer's message without an answer, and nobody on the staff was told. Closed by TINB4S09: the sweep of the inbox finds such a conversation by the lease the run never gave back, and tells staff once by the notice for unanswered messages; no new reply run starts.",
+    "test": "packages/server/test/inbox/dead-run.test.ts (F-TINB4-1: of a customer's message whose last run died, staff are told, once)",
+    "step": "TINB4S09",
+    "closedBy": "packages/server/test/inbox/dead-run.test.ts"
+  },
+  {
+    "id": "F-TINB4-2",
+    "title": "A workspace's own rule on leads stopped a merge half-way for good",
+    "severity": "medium",
+    "boundary": "Leads of the inbox (track TINB4)",
+    "where": "packages/server/src/inbox/leads/merge.ts",
+    "fix": "When a rule of the workspace that names no field, or one the kept lead broke already, refused what the merged lead gives, step 6 of a merge failed on every run: people, bookings and conversations had moved, the merged lead was not marked, and both leads were refused for any other merge. Closed by the review of TINB4S09: the kept lead stays as it is then and the merge ends.",
+    "test": "packages/server/test/inbox/leads-merge-refused.test.ts (F-TINB4-2: a rule that names no field refuses what the merged lead gives)",
+    "step": "TINB4S09",
+    "closedBy": "packages/server/test/inbox/leads-merge-refused.test.ts"
+  },
+  {
+    "id": "F-TINB4-12",
+    "title": "The cursor of the unread leads named the time of the last message to a member from whom it is hidden",
+    "severity": "medium",
+    "boundary": "Members of one company, field rights in the inbox (track TINB4)",
+    "where": "packages/server/src/inbox/leads.ts",
+    "fix": "The list of unread leads pages by the time of a lead's last message, and its cursor held that time readable, also for a member whose role hides the field; a cursor with a time of their own choice found it out too. Closed by TINB4S09: such a member gets a cursor that names the lead alone, whose time the server reads again, and one that names a time is refused.",
+    "test": "packages/server/test/procedures/inbox-unread-cursor.test.ts (F-TINB4-12: a cursor names no time to a member from whom it is hidden, who gets every page)",
+    "step": "TINB4S09",
+    "closedBy": "packages/server/test/procedures/inbox-unread-cursor.test.ts"
+  },
+  {
+    "id": "F-TINB4-13",
+    "title": "A customer's message left unanswered without a notice when the last reply run could not write its failure",
+    "severity": "medium",
+    "boundary": "AI replies of the inbox (track TINB4)",
+    "where": "packages/server/src/inbox/ai/reply/job.ts",
+    "fix": "The last attempt of a run of `inbox.reply` gave its lease back before it wrote its failure and told staff. When that write failed, or the worker ended in between, nothing was left for the sweep to find, and nobody was told. Closed by TINB4S09: the last attempt gives its lease back only once staff were told; else the sweep finds the conversation as that of a run that died.",
+    "test": "packages/server/test/inbox/given-up.test.ts (F-TINB4-13: of a message whose last run failed as it asked the model and could tell nobody, the sweep tells staff, once)",
+    "step": "TINB4S09",
+    "closedBy": "packages/server/test/inbox/given-up.test.ts"
+  },
+  {
+    "id": "F-TINB4-14",
+    "title": "A merge of two leads wrote for a member what their role does not let them write",
+    "severity": "medium",
+    "boundary": "Members of one company, record and field rights in the inbox (track TINB4)",
+    "where": "packages/server/src/inbox/leads/api.ts",
+    "fix": "A member's merge asked only for the update right on both leads, and then wrote with the inbox's own store: the lead's status and its reference to the kept lead, also where the role locks or hides them, the lead of every conversation that moved, also of ones the member may not update or see, and values into fields of the kept lead the member may not write. It also joined the member's own lead with one whose conversations or message texts they may not read, from which the AI then answered. Closed by the review before the merge of TINB4: the merge is refused without those rights and without the right to read the conversations of both leads and the text of messages, alike for every reason, and a value for a field the member may not write stays on the merged lead.",
+    "test": "packages/server/test/procedures/inbox-merge-rights.test.ts (F-TINB4-14: a merge by who may update both leads)",
+    "step": "TINB4S11r",
+    "closedBy": "packages/server/test/procedures/inbox-merge-rights.test.ts"
+  },
+  {
+    "id": "F-TINB4-15",
+    "title": "A website visitor who typed another person's address could have their lead marked as not a fit",
+    "severity": "medium",
+    "boundary": "AI assessment of leads in the inbox (track TINB4)",
+    "where": "packages/server/src/inbox/leads/job.ts",
+    "fix": "The AI's mark of not being a fit lasts for the whole lead, and the assessment took it from any conversation of a lead nobody proved. A second website visitor who typed the first one's address and sent spam gave the first one's lead the mark and the status, and one who came first gave it to the owner of the address. Closed by the review before the merge of TINB4: the mark is taken only while the lead is one person's, ends with its status when a second visitor joins, and on a lead with unproven emails only when a message comes in another conversation than the marked one.",
+    "test": "packages/server/test/inbox/leads/job.test.ts (F-TINB4-15: a mark of not being a fit)",
+    "step": "TINB4S11r",
+    "closedBy": "packages/server/test/inbox/leads/job.test.ts"
   }
 ]
