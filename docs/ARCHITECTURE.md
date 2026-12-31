@@ -1477,9 +1477,9 @@ Track T15J adds three values and six types to that list: the values are `determi
 `NexusPeriodKind`, `NexusRange` and `NexusTotal`. That makes eighteen values in all. The package
 holds no tax rates: the country packs are their one source (`packages/country-packs`, track T15K).
 The repair of 24 December 2026 adds the types `ServicePlace` and `TaxWarning`.
-In track T15J `determine.ts` and `calculate.ts` were unchanged. The callers will be T15I
-(invoices), T15U (the US pack and its provider) and T15N (the nexus reading); none of them is built
-yet, so the app does not use the new code.
+In track T15J `determine.ts` and `calculate.ts` were unchanged. Of the callers, T15I (invoices,
+"Invoices (track T15I)") is built; T15U (the US pack and its provider) and T15N (the nexus reading)
+are named there as later tracks.
 
 - `types.ts`: `TaxCategory` (`S Z E AE K G O L M`), `RateClass` (`standard`, `reduced`, `reduced2`,
   `super_reduced`, `parking`, `zero`, `none`) and `LanguageMap` (language tag to text, `en` always
@@ -4249,7 +4249,7 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 
 **Deletion phases and the certificate:** `check`, `retain`, `objects`, `purge`, `platform` (see the section at the end). The certificate, `platform.deletion_certificates`, holds the workspace's name and subdomain, `closed_at`, `deleted_at`, the rows purged per table, the number of files removed, the retained files (key, rows, bytes, SHA-256) and the Stripe ids. A subscription Stripe does not cancel ends the operation before anything is removed.
 
-**Retained data.** `writeRetainedFile` (`lifecycle/retained.ts`) is the one writer: gzip JSON lines under `retained/<tenant>/<kind>/`, registered in `platform.retained_archives` with rows, bytes, SHA-256 and `expires_at` (end of the period plus `audit_keep_years`). The audit log is always kept; `RETAINED_ON_DELETION` there names further tables a deletion keeps (the ledger, charges and refunds of prepaid advertising money: kinds `adsfunds`, `adscharges`, `adsrefunds`, platform migration `4172`; `docs/HOWTO.md`, "Keep a table after deletion"). The posted financial documents are kept by `lifecycle/documents.ts` (step S5a), through the same writer: kind `documents` (JSON lines, one per document with its lines, after a first line with the tenant's companies and the names of the fields) and kind `documentfiles` (`.tar.gz`, their stored files, each compared with its size and SHA-256). Their years count from `retained_archives.counted_from`, the end of the year after the posting; so do those of a table marked `books`, as the three of advertising money are.
+**Retained data.** `writeRetainedFile` (`lifecycle/retained.ts`) is the one writer: gzip JSON lines under `retained/<tenant>/<kind>/`, registered in `platform.retained_archives` with rows, bytes, SHA-256 and `expires_at` (end of the period plus `audit_keep_years`). The audit log is always kept; `RETAINED_ON_DELETION` there names further tables a deletion keeps (the ledger, charges and refunds of prepaid advertising money: kinds `adsfunds`, `adscharges`, `adsrefunds`, platform migration `4172`; the payments of invoices, `invoicing_payments`, voided ones too: kind `payments`, platform migration `4175`; `docs/HOWTO.md`, "Keep a table after deletion"). The posted financial documents are kept by `lifecycle/documents.ts` (step S5a), through the same writer: kind `documents` (JSON lines, one per document with its lines, after a first line with the tenant's companies and the names of the fields) and kind `documentfiles` (`.tar.gz`, their stored files, each compared with its size and SHA-256). Their years count from `retained_archives.counted_from`, the end of the year after the posting; so do those of a table marked `books`, as the three of advertising money and the payments are (the payments by the day they were recorded).
 
 **Export.** Phases `source`, `tables`, `files`, `platform`, `manifest`, `finish`; the archive is `format: 2` and its `manifest.json` says whether the tenant rows were read from a branch of the database (`snapshot: 'branch'`) or live in pages (`'live'`, each page its own read transaction, so not one consistent moment); its `notClean` counts the stored files in the archive that the scanner has not found clean, by status. Platform and sign-in rows are always read live. The file goes to the customer, so it holds named columns only: `TENANT_COLUMNS` (`lifecycle/export-columns.ts`, one line a table), `PLATFORM_TABLES` (`export.ts`) and `AUTH_COLUMNS` (`auth/tenant-data.ts`). A table or column nobody named is out at run time, and a test compares the lists with the database's catalog, so a migration that adds one turns it red until it is named or gets its line in `COLUMNS_LEFT_OUT` (table, column, reason): sealed secrets, hashes of tokens and codes, addresses that are a secret. `REPLACED_VALUES` writes the word `staff` for the id of a staff member and nothing for the hash of a visitor's token. The manifest names both (`leftOut`, `replaced`). An export begun by a release of before these names starts over. The retained files of a deletion are the law's copy, read by staff only, and hold the audit rows whole. The branch source (`lifecycle/branch.ts`) reuses TRST1's `neonSource` (branch prefix `erp-export-`) and `snapshotTenantDb`; it is used when `NEON_API_KEY` and the Neon project of the tenant's database (`NEON_PROJECT_ID_<ID>`; for `main` `NEON_PROJECT_ID`) and of the platform database are set and the environment names the database's admin connection; a database only the registry knows is read live. The hourly `exportBranches` removes `erp-export-*` branches older than 24 hours.
 
@@ -10554,7 +10554,7 @@ Money wins: after money came in a payment is never `expired` or `waiting`, and `
 
 *All last questions stand in one transaction* (`endWritesUnless` in `lifecycle/delete.ts`), the one that ends the tenant's writes: a posted document (an automatic deletion only), an open refund, advertising money that is not settled, the posted documents against what was written (section on T15D), the kept rows. The first that finds something undoes the closing and takes the mark back.
 
-*Rows of tables the deletion keeps* (`RETAINED_ON_DELETION`: `ads_funds`, `ads_charges`, `ads_refunds`). `retain` notes how many rows each has and a sum over their ids and times of change (`lifecycle/kept-tables.ts`); the closing transaction compares. Different: the mark goes back and a new pass writes them again (`-rows-<pass>`), at most three, then the deletion fails with `kept_rows_changed` and nothing is removed.
+*Rows of tables the deletion keeps* (`RETAINED_ON_DELETION`: `ads_funds`, `ads_charges`, `ads_refunds`, `invoicing_payments`). `retain` notes how many rows each has and a sum over their ids and times of change (`lifecycle/kept-tables.ts`); the closing transaction compares. Different: the mark goes back and a new pass writes them again (`-rows-<pass>`), at most three, then the deletion fails with `kept_rows_changed` and nothing is removed.
 
 The deletion removes the three tables with the other rows of the tenant and the accounts in its last transaction, and keeps the audit rows with the rest of the audit log. The account at Stripe is the tenant's own and stays.
 
@@ -13576,7 +13576,7 @@ A `transient` table is neither copied nor emptied by a restore, and the staff ex
 
 ## Posted documents (track T15D)
 
-The guarantee "a posted document never changes", and what posting a document needs. No procedure posts a document yet and no template uses the tables (track T15I). The attacks, the accepted rest and what is not protected (the setting guards against mistakes, not against SQL run as the client role) are in `docs/THREAT_MODEL.md`, "Posted documents (track T15D)".
+The guarantee "a posted document never changes", and what posting a document needs. The CRM template uses the tables and `invoicing.documents.post` posts them ("Invoices (track T15I)"). The attacks, the accepted rest and what is not protected (the setting guards against mistakes, not against SQL run as the client role) are in `docs/THREAT_MODEL.md`, "Posted documents (track T15D)".
 
 ### Typed, document and line tables
 
@@ -13592,7 +13592,7 @@ Migrations `1510` (functions) and `1515` (repair) hold the rules for `erp_client
 | --- | --- | --- |
 | `tenant_fn.document_guard` | area, date column, entity column, system columns, operational columns | a row is inserted as a draft; a system column changes only with the setting `erp.document_write`; posting needs company, date, number, `posted_at` and an open period; a posted row changes in operational columns only (besides `version`, `updated_at` and `updated_by`), and may go to `reversed`; no `DELETE` |
 | `tenant_fn.document_line_guard` | document table, parent column, system columns | the document is a draft, locked `for share` (also with the setting); no `DELETE` |
-| `tenant_fn.period_guard` | area, date column, entity column | a dated row is not written into a locked period (attached to no table yet; not ready for `DELETE`) |
+| `tenant_fn.period_guard` | area, date column, entity column | a dated row is not written into a locked period (attached to `tenant.invoicing_payments`, track T15I; not ready for `DELETE`) |
 
 Codes: `DOCUMENT_POSTED`, `PERIOD_LOCKED`, `DOCUMENT_SYSTEM_COLUMN`, `DOCUMENT_PARENT`, `DOCUMENT_TRANSITION`, `DOCUMENT_DELETE`; an update that changes `tenant_id` is refused with `42501`. The store turns the first four into `ValidationError` (`document_posted`, `period_locked`, `system_column`, `document_parent`).
 
@@ -17088,3 +17088,101 @@ histories with faults and kills (`test/pretended.test.ts`).
 
 **Live check.** `tools/posts/live-linkedin.mjs` asks the questions marked `(live tool)` of "For the live check"; it is
 written, not run (`docs/HUMAN_TODO.md`, 12.TPO-8).
+
+## Invoices (track T15I)
+
+The design is `docs/design/part-15.md`, D11 to D16 and section 4.6. This section says what the code does. The server code is `packages/server/src/invoicing/`, the procedures `packages/server/src/procedures/invoicing.ts`. The feature is `invoicing.core`: in no plan and off everywhere. No screen is built.
+
+### Types and tables
+
+The CRM template has four types: `invoice` (document, `tenant.rt_invoice`), `invoice_line` (`rt_invoice_line`), `invoice_tax` (`rt_invoice_tax`, rows only the system makes) and `product` (no table of its own). `company` has seven new fields: `vat_number`, `registration_number`, `country`, `billing_address`, `billing_email`, `peppol_id` and `payment_terms_days`. The three tables of the document and their guards are T15D's ("Posted documents (track T15D)"). Code finds the three types by their table and their fields by their column (`context.ts`), never by key or id. An invoice and a credit note are one type (`kind`), counted by one number series per company (`INV-{FY}-{seq:6}`, taken at posting).
+
+This track adds two tables, both protected with `tenant_fn.protect`:
+
+| Table | Migration | Holds | Restore |
+| --- | --- | --- | --- |
+| `tenant.invoicing_payments` | `tenant/1520` | one row per payment or refund of an invoice: day, amount in minor units with currency, method, reference, note, and the time, person and reason of a void. No `DELETE`; a trigger lets an update only void a payment that is not voided; `period_guard` (area `sales`) on `paid_on` | `guard` |
+| `tenant.invoicing_settings` | `tenant/1521` | one row per company: payment terms (30 days), up to 3 accounts, OCR, Peppol id, the pages of the printed invoice and its e-mail, footer, `version`. No row means the defaults | `restore` |
+
+### The tax engine
+
+`tax-engine.ts` is the one place that decides code, category, rate and tax rows. It is pure. `determineSaleTax` and `calculateDocument` of `@erp/tax` do the work, the codes come from the country pack. `defineTaxEngine(name, engine)` registers an engine, `taxEngineFor(pack)` picks the one the pack names (`tax_engine_missing` when none is registered). An engine gets a `TaxContext` (pack, the day, the codes of that day, `find`, the default code) and a document, and refuses a document of another day. It may answer `waiting`. `needsVatCheck` says whether a VAT number that nobody checked stops a line; only then is the check asked for.
+
+Only the engine `pack` is registered, and a posting takes no other (`tax_engine_missing`). The pack engine refuses a code with `providerRated: true` (`regime_not_supported`). T15U adds the engine `provider` through this seam. It has to compare the day itself, and a finished computation must be bound to the locked rows before a posting takes it.
+
+### The calculation
+
+`compute.ts` is the one pure function for a draft, the job and a posting; `load.ts` fills its input. A value of the money that a formula works out only when shown (`value_not_stored`), or that a job has not stored yet (`value_not_ready`), is refused by all three (`unstored.ts`). A draft with more than 1,000 lines has no figures.
+
+`invoicing.documents.calculate` reads with the caller's rights, writes nothing and never asks VIES. It is `FORBIDDEN` when a column it reads or shows is hidden from the caller, or the line or tax type is not readable; so the role `viewer`, which sees no amounts, gets no answer. Two things are read as the system: what a credit note credits, used only for a caller who may see all of it, and the place of a service on a product. It also answers what else a posting would refuse and nobody must be asked about: no issue date, no buyer's name (not said to a caller from whom the name is hidden), `unknown_currency`, `archived_entity`, `no_number_at_posting`.
+
+Only a posting says these: `vat_check_unavailable`, everything about the exchange rate, `period_locked`, `formula_conflict`, and a header value that is out of range or that its field does not take. `formula_conflict` comes when writing the figures changes a value they were made from, or empties a field the posting had to fill; `calculate` writes nothing, so such a draft shows figures and is refused when posted.
+
+### The job `invoicing.recalc`
+
+It runs on every `record.*` event (queue `automation`, `account: 'records'`, `gated`: a workspace known to lack the feature queues none). It judges the type first. It reads and writes as the system, in one change under the document's lock, never asks VIES and writes only what changed. It never touches a posted document. Its own writes change no field of a person, and a version that changed only system columns, or those and formulas, starts no computation: so its events end. A change of a product starts no job. A draft that cannot be computed (no pack, a value nobody stored, more than 1,000 lines) has its figures emptied.
+
+### Posting
+
+`post.ts`. `preparePosting` reads what needs a connection of its own, then `writePosting` is one `commitChange`.
+
+1. Before the change: the draft is read; `post` is asked of the invoice (`ForbiddenError`); `expectedVersion` must be the stored one (`stale_version`); the number field must take its number at posting; a company pack and the engine `pack`; the buyer's VAT number (may ask VIES); the exchange rate; the place of each service is written on lines that take it from the product. A refusal here claims nothing.
+2. In the change: the command id is claimed (a repeat answers the record as it is now); the documents are locked in id order (a credit note and its invoice), then lines, then tax rows, then the company (`for share`).
+3. The locked rows are held to what was read (`stale_version`), computed again and judged; `expectedTotal` is compared again.
+4. `assertPeriodOpen` (area `sales`, the issue date).
+5. The lines and tax rows are written; then the number is taken, last, and written with `posted` in one write. A refusal before that leaves no gap.
+6. The command is completed; one audit row (`invoicing.document.post`) and the events.
+
+The right `post` decides, so a field hidden from the poster never stops a posting. A refusal that rests on values of the document tells nothing about a hidden one: it is `hidden_field`. From a poster who may not see the status, every refusal about the document is `hidden_field` at `id`.
+
+**The VAT-number rule** (`tax-context.ts`). A draft goes by a stored check of the last 30 days and never calls VIES. A posting asks when it has no check of the last 30 days. When VIES gives no answer, or the day's calls are used up, a `valid` check of the last 365 days is enough, unless a newer one said `invalid`; else it is refused `vat_check_unavailable` at `buyer_vat_number`. A check counts for the company that asked, with its own VAT number. VIES is asked only when a line needs the answer.
+
+**What is copied.** An invoice takes from the seller (the company's address, the first account of the settings, the payment terms, the OCR reference) and from the customer the `buyer_*` fields that are empty. A customer's VAT number without a country prefix is completed with the buyer's country. A credit note copies nothing from the customer: an empty buyer field comes from the credited invoice.
+
+**`expectedTotal`.** `documents.post` takes the total the person was shown (minor units and currency). Another total is `stale_version`, and nothing is written; from somebody who may not read `total` it is `hidden_field`, for a right and a wrong amount alike. A call of the assistant without it is refused `required`. It is not in the design. A change that leaves the total as it was is not noticed.
+
+**The place of a service** (`place.ts`, `service_place` on product and line): `supplier` (the seller's country, the start) or `customer`. Goods never use it. A word on the line wins; else the line follows its product as it is now, and the job and the posting write on the line the place they used. The column is never empty, so whether somebody said it is read from the history of the line. Warnings about it come with `calculate` and `post` and are stored nowhere.
+
+### Credit notes
+
+`documents.credit` makes a draft with every line of the posted invoice, dated today in the company's time zone, each line with the code it was posted with. A person removes lines or lowers quantities and posts it. The tax of the credited invoice holds: codes, categories, rates, exemption texts and exchange rate; neither today's rates nor VIES are asked. The line keeps the chosen `tax_code` and the code it was posted with in `posted_tax_code`; credits read the second. The last credit of a tax row takes what tax is left, so a row's tax can differ by a cent or more from taxable times rate.
+
+A credit note is posted with `open_amount` 0; the credited invoice's `credited_amount`, `open_amount`, `payment_state` and `status` change in the same change. An open amount below 0 is what is owed back. An invoice is `reversed` when every tax row is used up, or when its credited amount reaches its total (an invoice of 0 only by the first). With a discount row, the rows of a `reversed` invoice need not sum to 0: whoever reports adds up documents. Refusals: `credit_mismatch`, `not_creditable`, `fully_credited`, `credit_exceeds`, `credit_not_positive`.
+
+### Payments
+
+`payments.ts`, procedures `invoicing.payments.list`, `.record` and `.void`. A payment is added and can be voided once, with a reason; it is never changed. Each change locks the invoice, adds the payments up anew and writes the paid and open amount and the payment state. `record` refuses a draft (`not_posted`), a credit note (`not_payable`), another currency, a day after today, a locked period, `amount_zero`, `overpayment` and `refund_exceeds`. A `reversed` invoice takes payments too, to pay back what is owed. A day before the issue date is allowed.
+
+### Settings
+
+`invoicing.settings.get` (every member) and `.set` (`customize`), one row per company, with `expectedVersion`. The IBAN check digits and the BIC form are checked. A page must be a published page. `sender_id` belongs to T15S and is neither taken nor answered.
+
+### Roles and actions
+
+The named actions are `post` and `pay` on `invoice`. `admin` and the new role `finance` hold both. `sales` writes drafts, changes and deletes them only while `status` is `draft`, and only reads products. `viewer` reads without any money field. A tenant gets `finance` with the next upgrade, and nobody holds it until somebody hands it out. The 17 amounts of the four types carry the tag `financial`. Whoever hides `financial` for a whole role also takes the required price of a line from `sales`.
+
+### Events for parts 16 and 18
+
+- `invoicing.document.posted` `{ typeId, id, kind, legalEntityId }`.
+- `invoicing.payment.recorded` and `invoicing.payment.voided` `{ id, documentId }`.
+- `invoicing.settings.changed` `{ legalEntityId }`.
+- `record.*` for every line and tax row written, and for the invoices a payment or credit note changes.
+
+A posted document's header, lines (`net_base`, `tax_category`) and tax rows (`taxable_base`, `tax_base`) are what design part 15, section 10 lists. A credit note has positive amounts and `kind = 'credit_note'`. No function answers what is left of one credited line: a line of a credit note does not name the line it credits. `creditAmounts` (`amounts.ts`) answers per tax row.
+
+### Departures from the design
+
+- `documents.calculate` does not say everything a posting refuses, though design 4.6 has the summary show it. It also answers `taxPoint`, and `taxCode` and `reason` of each line.
+- A posting needs a buyer's name. The locks are documents, lines, tax rows, company, then the period.
+- An exchange rate that is sent wins over the day's rate; only its form is checked. In the company's own currency, or for a credit note, it is refused `not_needed`.
+- `documents.post` takes `expectedTotal`.
+- The draft of a credit note is written by the system, not through the caller's store; the caller's rules are asked of the rows as written.
+- A repeated `commandId` answers the record as it is now. Commands are remembered for 14 days.
+- The job runs on `automation`, not `interactive`.
+- A `reversed` invoice takes payments.
+- The right `post` is asked of the credit note, not of the credited invoice, which the poster must be able to read.
+- `useInvoicing()` exists, though design 4.6 (order 935) says it is not built.
+
+### Screens (TUI12)
+
+TUI12 builds them as configured pages of the general blocks `lines`, `summary`, `list` and `settings` (order 935, `docs/design/part-60.md` section 11), on the views `invoicing.lines`, `.linesCheck`, `.totals`, `.payments`, `.creditable` and the operations `invoicing.saveLines`, `.post`, `.credit`, `.recordPayment`, `.voidPayment`. No step of this track registers any of them. The hook member `useInvoicing()` (T15IS13) is used by no block and is what those views and operations replace. The default of `issue_date` is the UTC day, so a form must set the day of the company. Who may post but not see the total posts without `expectedTotal`, or is not offered the button. The rows of `autobuild/UI_DEFERRED.md` say the rest.

@@ -84,6 +84,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
+| kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | reading of `docs/acceptance/suites.json` of 2026-12-31T19:33:48Z, acceptance run of track T15I: stopped at its 240 s limit, on time only (see "Final build, track T15I"); the older rows of this id below stay |
 | kpi:k1 | `pnpm kpi:k1` | pass | 221 | 30 December 2026, closing of track T20D on main 13d894911: 0 leaks of 4,678 cases, the reading of `docs/acceptance/suites.json` of 2026-12-30T00:44:50.539Z. Before it: main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06"). 29 December 2026 (T20DS07), the reading of the acceptance run of track T20D of 2026-12-29T22:12:44Z: pass, 227.3 s; `suites.json` keeps main's entry |
 | kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06") |
 | kpi:k1 | `pnpm kpi:k1` | pass | 195.5 | quoted from `docs/acceptance/suites.json` (2026-12-29T19:58:44Z, track TUI18, TUI18S24): 0 leaks, 4,547 cases. The builder of S24 saw the suite run stop at 240 s (missed on time) and its complete run `pnpm kpi:k1 --gate` pass in 243 s; the older rows of this id below stay |
@@ -100,10 +101,12 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | verify | `pnpm verify` | fail | 1001.1 | the acceptance run of T14CS09 (2026-12-21T07:38:32Z): timed out at the 1,000 s cap on time only, every test that ran passed; the full run of T14CS09a exited 0 in 1239 s (`autobuild/reports/T14CS09a.md`; track T14C) |
 | verify | `pnpm verify` | fail | 1001.1 | timed out at the 1,000 s limit after the merge of main a4b11da4; run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
 | verify | `pnpm verify` | pass | 967.2 | reading of `docs/acceptance/suites.json` of 2026-12-18T08:29:46Z (main's entry, kept at the T15V closing merge); earlier it timed out at the 1,000 s limit after the merge of main a4b11da4, while run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
+| test:e2e | `pnpm test:e2e` | pass | 2374 | reading of `docs/acceptance/suites.json` of 2026-12-31T20:33:01Z, track T15I: 275 passed, 0 failed, 0 skipped; the older rows of this id below stay |
 | test:e2e | `pnpm test:e2e` | fail | 2400.1 | main's entry of `docs/acceptance/suites.json` (2026-12-25T20:20:08Z), kept at the second closing merge of track TS9C: stopped at its limit of 2,400 s, no result. GitHub runs the same tests in three parts on the pull request; the older row of this id below stays |
 | test:e2e | `pnpm test:e2e` | pass | 1963.8 | quoted from `docs/acceptance/suites.json` (2026-12-29T20:50:27Z, track TUI18, TUI18S24): 240 passed, 0 failed; the older rows of this id below stay |
 | test:e2e | `pnpm test:e2e` | pass | 587.4 | the browser suite of the client and admin apps, extras included: 96 passed, 0 failed, 0 flaky, 0 skipped |
 | test:a11y | `pnpm test:a11y` | pass | 77.1 | accessibility scan of the main screens (R27): 13 passed, 0 failed, 0 flaky, 0 skipped (the search box was repaired in track T00) |
+| test:pwa | `pnpm test:pwa` | fail | 60 | entry of `docs/acceptance/suites.json` of 2026-12-30T12:38:38Z, not run by track T15I: stopped at its 60 s limit; the older row of this id below stays |
 | test:pwa | `pnpm test:pwa` | pass | 20 | installability, offline shell, service worker rules (R25, R45) |
 | test:split | `pnpm test:split` | fail | 960.1 | track T12G (2026-12-22): timed out at the 960 s limit; run to its end it took 1,468 s and exited 1 with 10 failures in 6 files, nine of them the same on main b72034c57; with the keeper of main (chain B); the limit was not raised |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | the AI measurement of track T13C (reading of `docs/acceptance/suites.json` of 2026-12-22; row added by T12G) |
@@ -10029,3 +10032,89 @@ Deploy: nothing for the client, the console, the portal and the worker beyond th
 migration, variable or online step); the workspace app needs its own project (`docs/HUMAN_TODO.md`, TUI19-1).
 
 Not verified: nothing was deployed; the workspace app ran only locally; no hosting project or domain exists.
+
+## Final build, track T15I
+
+Track T15I built invoicing: the types `product`, `invoice`, `invoice_line` and `invoice_tax` of the CRM template, two tables (migrations `1520`, `1521`), the server code in `packages/server/src/invoicing/`, the procedures `invoicing.documents.*`, `invoicing.payments.*` and `invoicing.settings.*`, the job `invoicing.recalc`, the role `finance`, the feature key `invoicing.core` (off) and the retention of the payments at a deletion (platform migration `4175`). No screen. Described in `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md` ("Invoices (track T15I)") and `docs/THREAT_MODEL.md` ("Invoices: posting, credits, payments (track T15I)").
+
+**Steps.**
+
+- T15IS01a: the type `product` and the company's invoicing fields.
+- T15IS01b: the types `invoice`, `invoice_line` and `invoice_tax`.
+- T15IS02a: the settings table, migration `1521`.
+- T15IS02b: the payments table and its triggers, migration `1520`.
+- T15IS04: the calculation of a draft through the caller's rights.
+- T15IS04a: the one pure computation of invoices and credit notes.
+- T15IS05a: the tax-engine seam and the `pack` engine.
+- T15IS05b: the engine for a company: pack, registrations, codes, VAT-number rule.
+- T15IS05c: the day of the tax context is checked.
+- T15IS06: posting.
+- T15IS06a: the pure money rules.
+- T15IS07: the proof of gap-free numbers, latency and balance.
+- T15IS08: the job of the draft's totals.
+- T15IS09: credit notes.
+- T15IS10: payments.
+- T15IS11a: the feature key, the errors and the settings as functions.
+- T15IS11b: the settings procedures.
+- T15IS12: isolation and permission cases.
+- T15IS13: the `invoicing` hook member and its texts.
+- T15IS14: the roles.
+- T15IS15: the upgrade of an older CRM tenant.
+- T15IS16a: the walk over the foundation.
+- T15IS16: the walk over the whole track.
+- T15IS16b: the place of a service.
+- T15IS17: hardening.
+- T15IS17a: a wrong version tells nobody that a document is posted.
+- T15IS17b: the payments of a deleted workspace are kept.
+- T15IS18: the upgrade under load.
+- T15IS19: the acceptance run.
+- T15IS20: these documents.
+
+| KPI | Start | End | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 failed of 2,510 cases; tables 96/96, procedures 225/225, jobs 49/49 (main 73dab2b50f) | 0 failed of 4,962 cases; tables 166/166, procedures 368/368, jobs 84/84 | 0 leaks; the suite `kpi:k1` is not met, on time only |
+| K2 permissions | 13,003 of 13,003 (main 73dab2b50f) | 27,691 of 27,691 | pass |
+| K4 upgrade | 0 failed of 5,111 (main 73dab2b50f) | 0 failed of 5,111, `1520`, `1521` and `4175` applied under load (T15IS18: 0 of 5,105) | pass |
+| K6 feel | T15IMAIN (merge 14): 341.95 kB, navigation p95 83.9 ms | 342.94 kB, navigation p95 102.2 ms | pass; 0.99 kB above T15IMAIN, bound 1.0 kB |
+| KA browser suite | 190 passed, 0 failed (main 73dab2b50f) | 275 passed, 0 failed, 0 skipped | pass |
+| KI1 posting of 50 lines (log `KINV1`) | T15IS07: p95 135 ms | p95 135 ms, max 203 ms | pass (at most 800 ms) |
+| KI2 balance of base amounts (log `KINV2`) | T15IS07: 0 of 30 unbalanced | 0 unbalanced (629 passed, 1 skipped) | pass |
+| KD2 gap-free numbers (log `KINV3`) | T15IS07: 180 consecutive of 200 posts, 20 refused | the same | pass |
+
+The K1, K2, K4 and K6 starts are from `autobuild/kpi.json` before the first step of the track; main grew by the work of other tracks since, so their differences are not this track's alone.
+
+**The full verify** that proves the code is GitHub run 53004966574, every job green on `df78b81a37`; only files under `autobuild/` and `docs/` changed after it (`docs/DECISIONS.md`, T15IS19).
+
+**Frozen clauses changed** (record lines in `docs/DECISIONS.md`):
+
+| File | Clause | Review |
+| --- | --- | --- |
+| `docs/contracts/tenancy.md` §1.4 | `invoicing_payments`: `SELECT, INSERT, UPDATE`; and the joins with T15K and T15D at merges 2a, 2b and 3 | T15IS02b, T15Imerge2a, 2b, 4 |
+| `docs/contracts/permissions.md` §6.1 and §6.2, `system-importers.allow.json`, `system-importers.test.ts` | `post.ts`, `recalc.ts` and `payments.ts` of `invoicing` may use the system's module; what they read and write | T15IS10 |
+| `docs/contracts/permissions.md` §6.2 | the place of a service read as the system, and `overDefault` | T15IS16b |
+| `docs/contracts/permissions.md` §4.3; `docs/contracts/records.md` §6.9 to 6.11 and 6.17 | a posted document is judged by the version before the state | T15IS17a |
+
+The frozen `packages/db/test/contract/sql-isolation.test.ts` was taken over in slices from the branch of its own repair (reviews `sqlisolationslices` and `sqlisolationslicesfable`), with the same checks.
+
+**Independent reviews.** The rows T15I of `autobuild/FABLE_OWED.md`, all done: T15IS06 (`T15IS06.review.md`), T15IS07 and T15IS14 (`T15I-final.review.md`), T15IS09, 10 and 12 (`T15I-owed-09-10-12.review.md`), T15IS16b, 17, 17a and 17b (their own reports). Each step has a report `autobuild/reports/<step>.review.md` where a review ran. The required review of the whole (`T15I-final.review.md`) approved with two low findings, T15I-R1 and T15I-R2 (`autobuild/FINDINGS.md`).
+
+**Merges** of other work into the track: 1 (T15K), 2a and 2b (T15D, then T15D with main), 3 (`86dcb299c`, T15D with main), 4 and 5 (T15D with main), 6 to 14 (main, last `ac70546eec`). Reviews: `T15Imerge1`, `2a`, `2b`, `4`, `5`, `6` (also merge 7), `8` to `13` (13 also 14) and `merge3.review.md`.
+
+**Not verified:**
+
+- A live VIES call: this machine cannot reach it (`docs/HUMAN_TODO.md`, item 9.T15V-1, `pnpm test:live vies`).
+- `kpi:k1` within 240 s: 240.1 s. Its run to the end had 0 leaks (`autobuild/kpi.json`).
+- `verify` inside `accept:run`: its 1,000 s are shorter than a full run; the GitHub run above stands for it.
+- `node tools/accept/run.mjs --check`: fails for want of entries of other tracks.
+- `test:pwa`: not run by this track; its recorded entry is a fail on time.
+- The hosted deployment: nothing was deployed.
+
+**Deploy:**
+
+- **A workspace gets posting only when S5a of T15D and the retention of the payments (T15IS17b) are in `main` and released on every server.** Before that a deleted workspace would lose its posted invoices or their payments. When this report was written S5a was in `main` (`5067f0a71`) with no release on record, and T15IS17b was on this branch only. Posting stays off.
+- Migrations, additive: tenant `1520` and `1521`, platform `4175` (it writes the whole list of kinds, so it runs after `4172`). A later migration of the kinds, such as `4174` or `4179` on other branches, must list `payments` too and take a number above `4175`.
+- Staff apply the CRM template upgrade. `invoicing.core` is in no plan. No new variable, online step or start-up check.
+- Release note: `upgrades.rollback` is refused (`not_upgraded`) once anything was published after the upgrade; staff then turn `invoicing.core` off.
+
+**For later tracks:** what is left of one credited line has no function (T15U, TFIN5); T12I owes `retainOnErasure` on the three invoice types.
+
