@@ -1048,3 +1048,4 @@ that touches the code named, which repairs the cause with a test and never loose
   3. config 95 (87), permissions 108 (102), db 126 (110, in 52 of 268 files), records 177 (177, in 21 of 156 files; 112 are TS2722).
   4. packages/server 1,060 (954, in 370 of 1,695 files; most TS2322 and TS2345), folder by folder with an `include` that grows.
   An error is repaired in the test's types, never by `any` or a comment that silences it.
+- 2026-12-31 (keeper repairs 14, chain E): closed when this is in main: E1-F4 (inbox AI, billing stage); TINB4-S08d-3 (workflows; the form of the setting follows with the workflow editor of TUI04); TADF2-door-2 (advertising, isolation, low); TADF2-door-3 (advertising, money, low). TUI04S01f-R2 (outgoing webhooks, permissions, low) was closed in main already by af9c3cc60 (repairs 31): its 25 cases pass, nothing changed here. TUI04S01f-F1 (permissions, low): open, not built, on order; the chain session has the estimate.

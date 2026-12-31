@@ -97,6 +97,8 @@
     "@node-saml/node-saml": "catalog:"
   },
   "devDependencies": {
+    "@erp/ads-wire-meta": "workspace:*",
+    "@erp/ads-wire-tiktok": "workspace:*",
     "@better-auth/utils": "catalog:",
     "@erp/inbox-widget-client": "workspace:*",
     "@hono/node-server": "catalog:",
