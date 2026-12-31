@@ -155,7 +155,7 @@ describe('the class swaps of TDSNS05 under pack default', async () => {
 describe('the chart palette', () => {
   const former = ['#2563eb', '#16a34a', '#f59e0b', '#dc2626', '#7c3aed'];
   const palettes = [
-    join(repoRoot, 'packages', 'blocks', 'src', 'blocks', 'chart', 'Component.tsx'),
+    join(repoRoot, 'packages', 'blocks', 'src', 'blocks', 'chart', 'Drawing.tsx'),
     join(repoRoot, 'packages', 'blocks', 'src', 'blocks', 'calendar', 'entries.ts'),
   ];
 

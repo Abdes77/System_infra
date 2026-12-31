@@ -77,7 +77,7 @@ const ISSUES: Partial<Record<FieldType, RowIssue['code'][]>> = {
   date: ['invalid_date'],
   dateTime: ['invalid_date'],
   boolean: ['invalid_boolean'],
-  choice: ['too_long'],
+  choice: ['too_long', 'unknown_option'],
   multiChoice: ['too_long'],
   user: ['invalid_email'],
 };
@@ -407,6 +407,15 @@ function rowFaults(
     if (!field) faults.push(`${to}: an issue of what is no field`);
     else if (!ISSUES[field.type]?.includes(code))
       faults.push(`${to}: ${code} is no issue of a field of type ${field.type}`);
+    else if (code === 'unknown_option') {
+      // Only of a choice of the template, and only of a word that is none of its options.
+      const words = columns.flatMap((column, c) =>
+        Array.isArray(column.to) && column.to.includes(to) ? [textOf(cells[c])] : [],
+      );
+      const known = field.options.flatMap(({ labels }) => labels).find((l) => words.includes(l));
+      if (field.options.length === 0) faults.push(`${to}: ${code} of a field without options`);
+      if (known !== undefined) faults.push(`${to}: ${code}, but ${known} is an option`);
+    }
     if (has(to)) faults.push(`${to}: both a value and an issue`);
   }
   if (new Set(issues).size !== issues.length) faults.push('two issues of one key');
@@ -673,6 +682,27 @@ const DAMAGES: [fault: string, damage: Damage, named: RegExp][] = [
       expectedAt(table('company'), 1).values.industry = { option: { newOption: 'Technology' } };
     },
     /^expected: .*companies.* row 2 industry: Technology is an option of the template/,
+  ],
+  [
+    'an unknown option that the template has',
+    (table) => {
+      const companies = table('company');
+      const at = companies.columns.findIndex(({ header }) => header === 'Industry');
+      const r = companies.rows.findIndex((row) => row[at] === 'Technology');
+      const row = expectedAt(companies, r);
+      delete row.values.industry;
+      row.issues.push({ to: 'industry', code: 'unknown_option' });
+    },
+    /^expected: .*companies.* industry: unknown_option, but Technology is an option$/,
+  ],
+  [
+    'an unknown option of a field the import makes',
+    (table) => {
+      const row = expectedAt(table('contact'), 0);
+      delete row.values.lifecycle_stage;
+      row.issues.push({ to: 'lifecycle_stage', code: 'unknown_option' });
+    },
+    /^expected: .*contacts.* row 1 lifecycle_stage: unknown_option of a field without options$/,
   ],
   [
     'an owner without ownerId',

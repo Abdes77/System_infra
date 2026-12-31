@@ -370,6 +370,16 @@ describe('ads_pace_take', () => {
       };
       await c.query('begin');
       try {
+        // The function counts every old window, also those other files, or a run an hour ago, left
+        // behind: out of this transaction with them, and with those that grow old while it runs.
+        for (const table of ['ads_pace', 'ads_pace_tenants']) {
+          await c.query(
+            `delete from platform.${table} where ctid in (
+               select ctid from platform.${table}
+                where window_start < clock_timestamp() - interval '55 minutes'
+                  for update skip locked)`,
+          );
+        }
         await c.query(
           `insert into platform.ads_pace (platform, bucket, window_start)
            select 'meta', $1 || i, '2000-01-01T00:00:00Z'::timestamptz + i * interval '1 s'
