@@ -1,10 +1,11 @@
 // `sqlView` (autobuild/SPEC.md Q60.22, ../../src/module-views/sql.ts) on a table of this test: every
 // type a view can sort by, both ways, page by page, against an order worked out here; what is
 // refused, what never reaches the statement, and what is wrong in the code of a view. Then the plan
-// of the first view of the product, `audit.entries`, over 100,000 rows of one tenant.
+// of the first view of the product, `audit.entries`, over 100,000 rows of one tenant, in a database
+// of its own.
 import { getTenantDb, uuid7Floor } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, withConn } from '@erp/db/testing';
 import {
   type auditEntries,
   defineModuleParts,
@@ -15,7 +16,8 @@ import {
 import type { FieldTypeKey } from '@erp/records';
 import { encodeCursor } from '@erp/records/query';
 import { f } from '@erp/settings-registry';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SCRATCH_TIMEOUT_MS, scratchDatabases } from '../../../db/test/dated/scratch.ts';
 import { codeSql, sql, sqlView, type ViewHandler } from '../../src/module-views/index.ts';
 import { views } from '../../src/procedures/views/index.ts';
 import {
@@ -830,6 +832,18 @@ interface PlanNode {
   'Actual Loops': number;
 }
 
+/**
+ * The rows go into a database of this file. In the shared one the planner of every other test sees
+ * them, and once they are deleted the pages they stood in, until autovacuum comes by: with those in
+ * eight parts of the log, packages/db/test/logs/quiet.test.ts got another plan and failed.
+ */
+const scratch = scratchDatabases('erp_viewplan_');
+// Registered after the drop of `scratchDatabases`, so it runs before it.
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+});
+
 describe('the plan of audit.entries over 100,000 rows of a tenant', () => {
   const ROWS = 100_000;
   const LIMIT = 25;
@@ -837,11 +851,7 @@ describe('the plan of audit.entries over 100,000 rows of a tenant', () => {
     .handler as ViewHandler<typeof auditEntries>;
   let tenantId: string;
   let userId: string;
-  /**
-   * The newest row, a year from now: the parts of the coming months are there and nobody else has
-   * rows in them. In that of this month, what this test leaves behind in the index would change the
-   * plans other tests look at (packages/db/test/logs/quiet.test.ts).
-   */
+  /** The newest row, a year from now: only this month and the coming ones have parts of their own. */
   const newest = (() => {
     const today = new Date();
     return Date.UTC(today.getUTCFullYear() + 1, today.getUTCMonth(), 20);
@@ -851,12 +861,16 @@ describe('the plan of audit.entries over 100,000 rows of a tenant', () => {
   let atIndexes: Set<string>;
 
   beforeAll(async () => {
+    const db = await scratch.createMigrated();
+    for (const [name, url] of Object.entries(db.env)) vi.stubEnv(name, url);
     const tenant = await createTestTenant();
     tenantId = tenant.tenantId;
     userId = newId();
     // One row every three minutes: seven months, each id made at its time. Every seventh is one a
     // tenant's reader does not get.
     await withConn('migrator', tenant.target, async (c) => {
+      const [at] = await c.query<{ name: string }>('select current_database()::text as name');
+      expect(at?.name).toBe(db.name);
       await c.query('begin');
       await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
       const size = 20_000;
@@ -897,8 +911,7 @@ describe('the plan of audit.entries over 100,000 rows of a tenant', () => {
       filled = new Set(parts.map(({ name }) => name));
       expect(filled.size).toBeGreaterThan(5);
     });
-  }, 120_000);
-  afterAll(() => purgeTenant(tenantId), 120_000);
+  }, SCRATCH_TIMEOUT_MS);
 
   const entries = async (input: Input) => {
     const kept = keeping((fn) => getTenantDb(tenantId).read(fn));
