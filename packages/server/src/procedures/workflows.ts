@@ -534,10 +534,11 @@ export type ButtonBody = WorkflowBody & {
 
 /**
  * The conditions of a start that do not depend on the record, for the objects of the published
- * configuration: the workflow is an enabled button workflow with every feature it needs on (else
- * `not_found`), the request is no preview that changes nothing (T08ES15: a preview as roles is
- * read-only whatever `x-config-preview` says, configuration.md §8.3) and the person holds one of
- * the trigger's roles (else `forbidden`). The roles are the person's own in the published
+ * configuration: the workflow is an enabled button workflow with every feature it needs on and the
+ * person holds one of the trigger's roles (else `not_found`: whether a workflow of another role is
+ * there is not told), and then the request is no preview that changes nothing (else `forbidden`;
+ * T08ES15: a preview as roles is read-only whatever `x-config-preview` says, configuration.md §8.3).
+ * The roles are the person's own in the published
  * configuration, never a preview's, as a member holds them: a portal role's id among the assigned
  * ones opens nothing (`rolesOf`). They are read when a workflow first asks for them, once.
  * `features: false` leaves the features out (`namedButtons`: what may be named, not started).
@@ -565,12 +566,12 @@ function buttonConditions(
     if (features && !workflowFeatureUnits(body).every((key) => on.has(key))) {
       return { refusal: 'not_found' };
     }
-    if (noChange) return { refusal: 'forbidden' };
     const { roles } = body.trigger;
     if (roles !== undefined && roles.length > 0) {
       const mine = await heldRoles();
-      if (!roles.some((roleId) => mine.has(roleId))) return { refusal: 'forbidden' };
+      if (!roles.some((roleId) => mine.has(roleId))) return { refusal: 'not_found' };
     }
+    if (noChange) return { refusal: 'forbidden' };
     return { body };
   };
 }
