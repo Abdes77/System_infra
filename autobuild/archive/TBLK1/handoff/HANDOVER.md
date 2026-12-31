@@ -1,3 +1,5 @@
+> Closed on 31 December 2026: all steps are done and the run is archived here. What follows is the state of 30 December, kept as it was.
+
 # TBLK1: hand-over, 30 December 2026, 17:45 UTC
 
 Stopped by board order 1206 (chain A rests until 5 January 2027, 16:00 UTC); released to the chains that build on. Branch `claude/final-build-tblk1`, draft pull request 296 (not in the lane; its text is of step 4). The run is paused (`ab.mjs pause`), no agent and no run of this track is going, the check-in is deleted. `LOG.md` beside this file is the running log.
