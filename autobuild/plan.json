@@ -9,7 +9,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro95qVk62oRGNBW2TDKB",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYm3qYGMJYfM52ALCAM",
   "requirements": {
     "Q47.301": "Table tenant.personal_pages (migration 4730): a user's own pages, at most 30 a user, 120 characters of title, 32 kB of screen",
     "Q47.302": "personal.pages.create, update, remove and list: the tree goes through checkScreen with the caller's rights; pressed twice makes one page",
