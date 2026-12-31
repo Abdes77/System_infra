@@ -43,7 +43,7 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-31T22:59:18.521Z",
+   "beat": "2026-12-31T23:07:39.647Z",
    "slots": 27,
    "read": 1307
   }
@@ -564,6 +564,14 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
+  },
+  {
+   "pr": 365,
+   "track": "TUI04",
+   "branch": "claude/final-build-tui04-f",
+   "chain": "f",
+   "deploy": "migrations before the new code, all additive: platform 3010 to 3014, 3016, 3115, tenant 3011, 4730; before 3115 the query of the PR's text, no row expected; no new variable needed to start; DATABASE_SECRET_KEYS and DATABASE_DISPATCH_SECRET_KEYS only before the first sealed credential; all new keys off",
+   "at": "2026-12-31T23:07:39.647Z"
   }
  ],
  "laneHeadSince": "2026-12-31T18:40:57.023Z",

@@ -1335,6 +1335,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 ## Lane into main
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
+2. Pull request 365, TUI04, chain f. Deploy: migrations before the new code, all additive: platform 3010 to 3014, 3016, 3115, tenant 3011, 4730; before 3115 the query of the PR's text, no row expected; no new variable needed to start; DATABASE_SECRET_KEYS and DATABASE_DISPATCH_SECRET_KEYS only before the first sealed credential; all new keys off
 
 ## Who builds what
 
@@ -1405,7 +1406,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1308; 12 places
 - d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1308; 14 places
 - e: last heard from 2026-12-31T23:03Z, orders read 1308 of 1308; 26 places
-- f: last heard from 2026-12-31T22:59Z, orders read 1307 of 1308; 27 places
+- f: last heard from 2026-12-31T23:07Z, orders read 1307 of 1308; 27 places
 
 ## Held by the owner
 
