@@ -111,28 +111,30 @@ async function reached(
   }
 }
 
-/** Notes the records of a type as out of reach since `since`, or with null as back; how many. */
+/**
+ * Notes the records `lost` of a type as out of reach since `now` and those of `back` as in reach;
+ * how many. All are locked by one statement: two would leave the one order of locks.
+ */
 async function note(
   tx: TenantWriteTx,
-  who: PersonalUser,
+  { who, now }: Sweep,
   typeId: string,
-  recordIds: readonly string[],
-  since: Date | null,
+  { back, lost }: { back: readonly string[]; lost: readonly string[] },
 ): Promise<number> {
-  if (recordIds.length === 0) return 0;
   const own = ownRows('personal_values', who);
   const locked = await tx.query<{ record_id: string }>(
     `select record_id from tenant.personal_values
       where ${own.text} and type_id = $3::uuid and record_id = any($4::uuid[])
-        and (lost_since is null) = $5::boolean
+        and (lost_since is null) = (record_id = any($5::uuid[]))
       order by type_id, record_id, user_id for update`,
-    [...own.params, typeId, recordIds, since !== null],
+    [...own.params, typeId, [...back, ...lost], lost],
   );
   const noted = await tx.query(
-    `update tenant.personal_values set lost_since = $5::timestamptz
+    `update tenant.personal_values
+        set lost_since = case when record_id = any($5::uuid[]) then $6::timestamptz end
       where ${own.text} and type_id = $3::uuid and record_id = any($4::uuid[])
       returning 1 as noted`,
-    [...own.params, typeId, locked.map((row) => row.record_id), since?.toISOString() ?? null],
+    [...own.params, typeId, locked.map((row) => row.record_id), lost, now.toISOString()],
   );
   mustMatch(noted.length, locked.length);
   return noted.length;
@@ -149,7 +151,7 @@ interface Due {
  * What is due already goes into `due`. False when the time was over first.
  */
 async function judge(sweep: Sweep, due: Due[]): Promise<boolean> {
-  const { db, who, access, now, limit } = sweep;
+  const { db, who, access, limit } = sweep;
   const own = ownRows('personal_values', who);
   if (isOver(sweep)) return false;
   const types = await db.read((tx) =>
@@ -178,12 +180,7 @@ async function judge(sweep: Sweep, due: Due[]): Promise<boolean> {
         else if (lostSince.getTime() <= limit.getTime()) old.recordIds.push(recordId);
       }
       if (back.length + lost.length === 0) continue;
-      await batch(
-        sweep,
-        'mark',
-        async (tx) =>
-          (await note(tx, who, typeId, back, null)) + (await note(tx, who, typeId, lost, now)),
-      );
+      await batch(sweep, 'mark', (tx) => note(tx, sweep, typeId, { back, lost }));
     }
     if (old.recordIds.length > 0) due.push(old);
   }
@@ -256,7 +253,9 @@ async function deleteDue(sweep: Sweep, due: readonly Due[], accessNow: AccessNow
       const inReach = await reached(fresh.store, typeId, ids);
       const back = ids.filter((id) => inReach.has(id));
       const lost = ids.filter((id) => !inReach.has(id));
-      if (back.length > 0) await batch(sweep, 'mark', (tx) => note(tx, who, typeId, back, null));
+      if (back.length > 0) {
+        await batch(sweep, 'mark', (tx) => note(tx, sweep, typeId, { back, lost: [] }));
+      }
       if (lost.length > 0) {
         await batch(sweep, 'delete', (tx) => deleteLost(tx, sweep, typeId, lost));
       }

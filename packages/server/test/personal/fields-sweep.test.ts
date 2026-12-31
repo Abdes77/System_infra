@@ -469,6 +469,77 @@ describe('the look right before the deletion', () => {
   });
 });
 
+describe('orders of sweeps', () => {
+  it('fields sweep 35: what another sweep noted between the look and the batch keeps its date', async () => {
+    const me = member(t);
+    const [id] = ids(1) as [string];
+    await seedValues(me, [id]);
+    const before = () => swept(me, { store: NOTHING, now: daysAgo(1) });
+    expect((await swept(me, { store: NOTHING, before })).batches).toEqual([]);
+    expect(await lostOf(me)).toEqual({ [id]: daysAgo(1).toISOString() });
+  });
+
+  it('fields sweep 36: found in reach, then noted again on an older role: 30 whole days from then', async () => {
+    const me = member(t);
+    const [id] = ids(1) as [string];
+    await seedValues(me, [id], { lostSince: daysAgo(40) });
+    const later = (days: number) => new Date(inDays(days).getTime() + 1000);
+    // The role came back: the question asked anew sees it, the run a second later does not yet.
+    const fresh = sees(accessOf(allBut()));
+    expect((await swept(me, { store: NOTHING, fresh })).batches).toEqual([
+      { did: 'mark', rows: 1 },
+    ]);
+    await swept(me, { store: NOTHING, fresh, now: later(0) });
+    expect(await lostOf(me)).toEqual({ [id]: later(0).toISOString() });
+    // And it is taken away for good, before any sweep looks again.
+    for (const now of [inDays(1), inDays(29), inDays(30)]) {
+      expect((await swept(me, { store: NOTHING, now })).batches).toEqual([]);
+    }
+    expect((await swept(me, { store: NOTHING, now: later(30) })).batches).toEqual([
+      { did: 'delete', rows: 1 },
+    ]);
+  });
+});
+
+describe('one order of locks', () => {
+  it('fields sweep 34: a page with one record back and one lost locks both by record id, not the one back first', async () => {
+    const me = member(t);
+    const [low, high] = ids(2) as [string, string];
+    await seedValues(me, [low]);
+    await seedValues(me, [high], { lostSince: daysAgo(3) });
+    await withConn('migrator', 'tenant', async (c) => {
+      const lock = (id: string) =>
+        c.query(
+          `select 1 from tenant.personal_values
+            where tenant_id = $1::uuid and user_id = $2::uuid and record_id = $3::uuid
+              for update nowait`,
+          [t.tenantId, me.userId, id],
+        );
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
+      await lock(low);
+      const sweep = swept(me, { store: allBut(low) });
+      let waits = false;
+      for (let i = 0; i < 200 && !waits; i += 1) {
+        await pause(25);
+        const waiting = await c.query(
+          'select 1 from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))',
+        );
+        waits = waiting.length > 0;
+      }
+      // Whoever goes by the same order finds the later row free; held already, both would wait.
+      const next = await lock(high).then(
+        () => 'free',
+        () => 'held',
+      );
+      await c.query('rollback');
+      expect((await sweep).batches).toEqual([{ did: 'mark', rows: 2 }]);
+      expect([waits, next]).toEqual([true, 'free']);
+    });
+    expect(await lostOf(me)).toEqual({ [low]: NOW.toISOString(), [high]: null });
+  });
+});
+
 describe('an error is never out of reach', () => {
   it('fields sweep 15: getMany fails on the second page: nothing of it is noted, nothing is deleted', async () => {
     const me = member(t);
