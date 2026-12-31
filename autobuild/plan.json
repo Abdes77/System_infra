@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-tas1",
-  "branch": "claude/final-build-tas1-a",
+  "branch": "claude/final-build-tas1-f",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
