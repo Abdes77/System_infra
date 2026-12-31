@@ -41,7 +41,7 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
   `inbox.leads.merge` or a member merges them again. The people (`inbox_identities`, `keep`) stay with the kept lead and the bookings (`schedule_holds`, `restore`) go back
   to the merged one, so until that second merge the AI neither names nor cancels those meetings; a member does, in the schedule.
 - `docs/BUILD_REPORT.md`: "## Final build, track TINB4" (as the last such section): what was built; what main already had and
-  was reused instead of ported (each DECISIONS line); the KPI readings of TINB4S10; what is not
+  was reused instead of ported (each DECISIONS line); the KPI readings of TINB4S10a; what is not
   verified (no live model call: no Anthropic key in the build); which reviews ran on Fable (TINB4S08e, S08f, S08j, S09, as their reports say) and which on Opus with Fable
   owed (`autobuild/FABLE_OWED.TINB4.md`). The row for the suite `kpi:ai` in the report's suite table came with TINB2: add no second one.
 - `docs/BUILD_REPORT.md`, in the same part: a subsection "### Screens still open". No new row goes into `autobuild/UI_DEFERRED.md` (builder rule 16 of
@@ -66,7 +66,7 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
 
 - `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)
 - `autobuild/SPEC.md` "Screens for later", QINB.71; `docs/DECISIONS.md` lines starting `- TINB4`
-- `autobuild/reports/TINB4S*.md` (their `Deviations:`, `Skipped:`, `UI_DEFERRED:` lines), `autobuild/reports/TINB4S10.md` (readings)
+- `autobuild/reports/TINB4S*.md` (their `Deviations:`, `Skipped:`, `UI_DEFERRED:` lines), `autobuild/reports/TINB4S10a.md` (readings)
 - `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/BUILD_REPORT.md`: their headings (`grep -n '^## '`) and the TINB3 sections as the model (`## AI replies and takeover in the inbox (track TINB3)`, `## Final build, track TINB3`)
 - `docs/BUILD_REPORT.md`, "### Screens left out" of the part of track T12E (how main lists open screens); `autobuild/RULES.md`, builder rules 16 and 17
 
@@ -100,8 +100,8 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
 
 ## For the reviewer
 
-Check the documents against the code and the readings of TINB4S10, and each "reuse existing …
-instead of port" line against the code. TINB4S10 has no reviewer, so this is the track's last
+Check the documents against the code and the readings of TINB4S10a, and each "reuse existing …
+instead of port" line against the code. TINB4S10a has no reviewer, so this is the track's last
 duplicate check: a second copy in the code of something main already had is a MUST; fix a wrong
 line, and put a duplicate in the code into your report under `For the chain session:`. Fix
 documents only.

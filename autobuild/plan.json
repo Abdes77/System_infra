@@ -32,28 +32,28 @@
       "name": "Isolation",
       "target": "0 leaks; 3 tables (inbox_lead_assessments, inbox_merge_suggestions, inbox_identity_confirmations), 9 procedures and 2 jobs (inbox.leads.assess, inbox.leads.merge) more than main with TINB2, all covered",
       "how": "pnpm kpi:k1 --gate",
-      "step": "TINB4S10"
+      "step": "TINB4S10a"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 %, part-36.test.ts with the qualification fields",
       "how": "pnpm kpi:k2 --gate",
-      "step": "TINB4S10"
+      "step": "TINB4S10a"
     },
     {
       "id": "K4",
       "name": "Upgrade",
       "target": "passes with tenant 3630, 3631 and 3632",
       "how": "pnpm kpi:k4 --gate",
-      "step": "TINB4S10"
+      "step": "TINB4S10a"
     },
     {
       "id": "K3-K7",
       "name": "K3, K5, K6, K7",
       "target": "not worse than main",
       "how": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
-      "step": "TINB4S10"
+      "step": "TINB4S10a"
     },
     {
       "id": "KINB10",
@@ -81,14 +81,14 @@
       "name": "Ingest of the inbox",
       "target": "webhook to stored record p95 at most 5 s, and the p50 of an inbox.ingest run at most 10 % over the tree before each step that touches it; measured and reported, not a gate",
       "how": "INBOX_KPI=1 pnpm test packages/server/test/inbox/kpi.test.ts --silent=false",
-      "step": "TINB4S10"
+      "step": "TINB4S10a"
     },
     {
       "id": "KE2E",
       "name": "Browser suite",
       "target": "0 new tests; 2,100 s cap untouched",
       "how": "git diff --stat origin/main -- e2e is empty",
-      "step": "TINB4S10"
+      "step": "TINB4S10a"
     }
   ],
   "milestones": [
@@ -2188,13 +2188,13 @@
       ]
     },
     {
-      "id": "TINB4S10",
-      "title": "Acceptance run of the track",
+      "id": "TINB4S10a",
+      "title": "Acceptance run of the track, the browser suite read on GitHub",
       "milestone": "M5",
       "kind": "accept",
       "model": "opus",
       "effort": "medium",
-      "why": "Running and recording; opus at medium to diagnose a red suite; no review (as TINB3S11), because every reading but the full verify is a command the gate repeats, and isolation, merge and write code is protected here so a real defect becomes an open finding; the full pnpm verify is measured by one complete run of the builder on the final tree (report line), because it takes about 3,500 s on the merged main and no limit is raised (CHAIN_C.md differences 5 and 8, as TEVL2S08); K1 and K2 run by their own commands to their end (as TWS9S18).",
+      "why": "Replaces TINB4S10, whose only failing check was the local test:e2e: over its 2,400 s on this machine (order 1186: then GitHub's browser jobs on the same head are the proof and nobody runs it again) and one red case of main's own (order 1255). Running and recording; opus at medium to diagnose a red suite; no review (as TINB3S11), because every reading but the full verify is a command the gate repeats, and isolation, merge and write code is protected here so a real defect becomes an open finding; the full pnpm verify is measured by one complete run of the builder on the final tree (report line), because it takes about 3,500 s on the merged main and no limit is raised (CHAIN_C.md differences 5 and 8, as TEVL2S08); K1 and K2 run by their own commands to their end (as TWS9S18).",
       "depends_on": [
         "TINB4S09"
       ],
@@ -2226,11 +2226,11 @@
           "timeout_s": 1500
         },
         {
-          "cmd": "K4_STEP=TINB4S10 pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k4,kpi:ai --strict",
+          "cmd": "K4_STEP=TINB4S10a pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k4,kpi:ai --strict",
           "timeout_s": 7200
         },
         {
-          "cmd": "K3_STEP=TINB4S10 K5_STEP=TINB4S10 K6_STEP=TINB4S10 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
+          "cmd": "K3_STEP=TINB4S10a K5_STEP=TINB4S10a K6_STEP=TINB4S10a pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
           "timeout_s": 3600
         },
         {
@@ -2241,7 +2241,8 @@
         "node tools/checks/frozen.mjs --reviewed",
         "node tools/checks/findings.mjs --schema",
         "for i in 01 03 04 06 06b 06c 06d 07a 07b 08 08b 08c 08d 08e 08f 08g 08h 08i 08j 09; do test -s autobuild/reports/TINB4S$i.review.md || { echo \"missing review of TINB4S$i\"; exit 1; }; done",
-        "grep -qE '^Verify: (exit 0 in [0-9.,]+ s|every job green, GitHub run [0-9]+ on [0-9a-f]{40})' autobuild/reports/TINB4S10.md || { echo 'autobuild/reports/TINB4S10.md lacks the Verify line: a full local run to its end, or every job green on the head of the draft pull request (order 1031)'; exit 1; }"
+        "grep -qE '^Verify: (exit 0 in [0-9.,]+ s|every job green, GitHub run [0-9]+ on [0-9a-f]{40})' autobuild/reports/TINB4S10a.md || { echo 'autobuild/reports/TINB4S10a.md lacks the Verify line: a full local run to its end, or every job green on the head of the draft pull request (order 1031)'; exit 1; }",
+        "set -- $(sed -nE 's/^Verify: every job green, GitHub run ([0-9]+) on ([0-9a-f]{40})$/\\1 \\2/p' autobuild/reports/TINB4S10a.md); test $# -eq 2 || { echo 'no GitHub run in the Verify line'; exit 1; }; git diff --quiet $2 -- . ':!autobuild' ':!docs' || { echo \"code, tests, tools or configuration differ from $2\"; exit 1; }; test \"$(gh api repos/Abdes77/System_infra/actions/runs/$1 --jq '.head_sha+\" \"+.conclusion')\" = \"$2 success\" || { echo 'the run is of another commit or not green'; exit 1; }; test \"$(gh api \"repos/Abdes77/System_infra/actions/runs/$1/jobs?per_page=100\" --jq '[.jobs[]|select((.name|test(\"^browser \\\\([123]\\\\)$\")) or .name==\"e2e\" or .name==\"second-factor\" or .name==\"verify\")|select(.conclusion==\"success\")]|length')\" = 6 || { echo 'not every browser job is green'; exit 1; }"
       ],
       "review": null,
       "skip_verify": true,
@@ -2297,7 +2298,7 @@
       "effort": "medium",
       "why": "The closing documents step (kind accept as TINB3S12, so the run ends on it): added sections whose content the brief lists and greps check; sonnet at medium; an opus review at high checks the documents and every DECISIONS line against the code, and is the track's last duplicate check (S10 has no reviewer). Model table of COORDINATION.md section 13 (order 14, 22 December 2026).",
       "depends_on": [
-        "TINB4S10"
+        "TINB4S10a"
       ],
       "covers": [
         "QINB.71"
