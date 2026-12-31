@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TAS1S13",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "cba74a3ba49180f869626824f57d15b71821593a",
     "issued": false,
-    "issued_at": "2026-12-31T16:14:01Z"
+    "issued_at": "2026-12-31T19:10:00Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TAS1S01": {
@@ -235,7 +237,7 @@
     },
     "TAS1S13": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "TAS1S14": {
       "status": "todo",
@@ -287,7 +289,15 @@
     "TAS1S14",
     "TAS1S15"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01AF8V7UYYXsHQMTP7RxpQo8",
   "runner_started_at": "2026-12-24T23:52:04Z",
-  "taken_over_at": "2026-12-31T19:03:57Z"
+  "taken_over_at": "2026-12-31T19:03:57Z",
+  "last_failure": {
+    "id": "TAS1S13",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"for n in 1 2 3 4 5 6 7 8 9 10 11 12; do grep -qE \"^Q$n: (holds|repaired \\(F-TAS1-[0-9]+\\))\" autobuild/reports/TAS1S13.md || { echo \"no answer Q$n in the report\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\nno answer Q4 in the report",
+    "log": "autobuild/logs/TAS1S13.build.1.log",
+    "at": "2026-12-31T19:10:00Z"
+  }
 }
