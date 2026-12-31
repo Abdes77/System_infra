@@ -179,3 +179,11 @@ Deploy lines so far:
 - 981: tracks of part 39 stand still; chain F holds none. 980: look first whether a service does it at a good price; automations of reusable parts (TIP tracks).
 - 973, 979: domains vanyre.ai (sign-in app., staff admin.) and vanyre.app (workspaces).
 - 989: chain A lands the documents branches first on 29 December. 990: go live now is the coordinator's and that session's work; chain F deploys nothing and asked on the board what holds when a merge goes online by itself: read the answer before the first landing.
+
+## 31 December, 13:30 UTC: after the reset
+
+- While chain F rested, chains A, C and D carried its tracks on: IN MAIN are TAS5, TIMPS1, TIMPU2, TIMPVA, TIMPVH, TIP1, TIP10, TPO10, TPO11, TS9C, TUI05, TUI18, T20D, TUP5, TWS9-F1 (TWS9F1), and TS7B, TUI08, TUI16, TUI19. The old sessions and branches of chain F for them are finished.
+- Chain F is KEEPER from today 13:00 UTC, with chain E from 21:00 UTC (1206). Chains A, C, D rest until 5 January. First for the keeper: 1247 (apps/admin tenant-restore.test.tsx red in main ac70546eec), then 1240, 1229, 1201, 1178, 1185, 1237.
+- 331 (chain D's TIMPUR) is landed by nobody of chain F: a refusal of the permission control stands and it is chain D's own (1238 to 1246).
+- **TS7E stays parked**: the entry of 26 December, 21:15 UTC, is withdrawn. A permission check had refused the reset, and chain A asked the owner on the board (order 1000); only the owner's answer opens it.
+- The hourly check-ins of the old sessions are switched off; new sessions make their own.

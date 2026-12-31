@@ -70,6 +70,39 @@ file wins, then `CHAIN_C.md`, then `CHAIN.md`.
     call. Nobody is asked anything: what only the owner can do goes to `docs/HUMAN_TODO.md` and in one
     line to the chain session.
 
+## From 31 December 2026 (this section wins over the text above)
+
+- **Start from the hand-over on your branch**, `autobuild/handoff/<TRACK>/` or `autobuild/handoff/<TRACK>.md`: another
+  chain may have carried the track on while chain F rested. Your branch is a copy ending in `-f`; nobody
+  pushes to the branch it came from. Set `branch` in `autobuild/plan.json`, `node autobuild/ab.mjs takeover`.
+  Main holds the repaired `autobuild/ab.mjs` (order 1216): merge main first, best between two steps.
+  After that merge `git diff --stat origin/main HEAD -- autobuild/archive` must show no other track's
+  files; put such files back from `origin/main` (order 1205).
+- **The whole verify of a step.** It stays: no step is reported without one at exit 0. GitHub's complete green
+  run on the pushed head of your DRAFT pull request counts as it (order 1031): at most one run per
+  track, your own older runs cancelled at once, none started while a pull request of the lane waits for a
+  machine; if it waits longer than 20 minutes, cancel it and run locally. Reviewed steps with different
+  files may share one run (1123); steps of one track that stand on each other may share one on the last
+  commit that holds them, each with its own review and checks (1214). No gate and no check is changed.
+- **Waiting costs usage** (order 1007). A builder starts a long run detached and ends; the session waits
+  with ONE background command; nobody asks every few minutes; a reviewer never runs a full verify.
+- **Reading agents:** at most two or three beside the builder (order 588), on Opus. Fable only for the one
+  required review before the merge (orders 871 to 877), never for building, plans or a second reading.
+- **The owner** is asked nothing in a track session, nothing technical at all (order 988). What only the
+  owner can answer goes to the chain session in plain words with choices and a suggestion; build the safe default
+  meanwhile. Lawyers' reviews are not waited for: the owner decides (983). How a company works becomes
+  a setting that starts safe (978). Domains: vanyre.ai and vanyre.app (973, 979).
+- **A refusal of the permission control stands**: do not go around it, do not ask another session to do
+  it; say it to the chain session and go on with something else.
+- **First load** is at its limit: measure it when you touch the client. A feature key also needs its line in
+  `packages/config/src/feature-keys.ts`; new procedures need their rule row for the assistant; screens
+  are built from blocks first (935). The kinds of kept data in `platform.retained_archives`: whoever
+  lands later writes main's list plus its own under a higher number (1190, 1205).
+- **Public repository:** the attack steps of a fault that is still open in main go to the chain session, not
+  into a pushed file.
+- `[skip ci]` is never used on a branch with an open pull request.
+- Usage: at 95 percent the chain session says so; then save, push, hand over and rest.
+
 ## The chain session
 
 - **Places.** At most 27 working track sessions, so that two places of the account stay free (the
