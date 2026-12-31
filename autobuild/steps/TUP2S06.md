@@ -24,6 +24,7 @@ When a customer is erased, every member's own values on that record can be delet
 - packages/server-admin/src/procedures/personal-data.ts (new) with its line in procedures/index.ts; packages/api-contract-admin/src/contract.ts (group `personalData`) and index.ts
 - tools/checks/personal-tables.mjs (`exportUser`'s importer and the rule on person.ts), its fixtures and test
 - packages/server/test/personal/person.test.ts, packages/server-admin/test/personal-data.test.ts (new), makers.test.ts, the lists of the four staff tests above; docs/ARCHITECTURE.md (the makers' table, the staff procedures' table), docs/DECISIONS.md (`- TUP2S06:`)
+- docs/contracts/records.md **§6.18 alone**: the erasure of everybody's own values on one record and the staff export of one person's, as built here (TUP2S04's review: the clause has to name them); then `pnpm contract:record`, a CONTRACT line in docs/DECISIONS.md that names autobuild/reports/TUP2S06.review.md, and `node tools/checks/frozen.mjs` passes. The review judges the clause against the code
 
 ## Interfaces
 

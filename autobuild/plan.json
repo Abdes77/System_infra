@@ -781,6 +781,10 @@
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only check",
           "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs",
+          "timeout_s": 300
         }
       ],
       "protect": [
@@ -829,8 +833,9 @@
         "packages/blocks/src",
         "autobuild/steps/tup2-checks.mjs",
         "autobuild/UI_DEFERRED.md",
-        "docs/contracts",
-        "tools/contract-frozen.json",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
         "docs/HUMAN_TODO.md",
         "docs/THREAT_MODEL.md",
         "packages/db/migrations/tenant",

@@ -20,6 +20,7 @@ What a member can no longer reach is noted, comes back untouched when they reach
 ## Owns
 
 - packages/server/src/personal/fields-sweep.ts (new), parts/fields.ts (`sweep`), in parts.ts only the answer `time`, in sweep.ts the answer `time` and the user moved behind, both below
+- packages/server/src/personal/fields.ts: **only** the list of removed fields (`fields.list` with `removed: true`) leaves out what `restoreField` would refuse by age, with the same clock and the same bound (found by TUP2S04's review: they were still listed until the sweep came), with a case in own-fields.test.ts on both sides of the 30 days
 - packages/server/test/personal/fields-sweep.test.ts (new), added cases in sweep.test.ts
 - tools/kpi/personal/kup7.mjs, sweep-child.ts, a new fields-child.ts if it reads better; tools/kpi/test/personal-measures.test.ts; docs/DECISIONS.md (`- TUP2S05:`)
 
