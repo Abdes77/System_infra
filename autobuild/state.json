@@ -208,8 +208,14 @@
       "review": "none"
     },
     "T15IS19": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 4,
+      "rescued": true,
+      "retried": true,
+      "done_at": "2026-12-31T20:33:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "T15IS20": {
       "status": "todo",
