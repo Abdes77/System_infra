@@ -7,7 +7,9 @@ import {
   click,
   dialog,
   dialogs,
+  endCase,
   field,
+  loadStaff,
   refusal,
   renderStaffOverFetch,
   tx,
@@ -17,8 +19,11 @@ import {
 
 let page: Awaited<ReturnType<typeof renderStaffOverFetch>> | null = null;
 
+// Loading the console takes seconds on a cold start; they are not the first case's.
+await loadStaff('/alerts?id=a1');
+
 afterEach(async () => {
-  await page?.unmount();
+  await endCase();
   page = null;
 });
 
