@@ -27,6 +27,7 @@ import {
   type DBAdapterDebugLogOption,
 } from 'better-auth/adapters';
 import { FIELD_COLUMNS, keyUuid, snakeCase, UUID_COLUMNS } from './adapter.ts';
+import { assertRecorded } from './changes.ts';
 import { type AuthKey, type AuthModelKeys, authModel, recordAuthCall } from './keys.ts';
 import { closeInvitations, holdSeats, seatRuleOf } from './seats.ts';
 
@@ -465,6 +466,9 @@ export function functionAdapter(db: AuthDb = authDb(), opts: FunctionAdapterOpti
           // A row read without its write key (a session read by its user) is never written.
           if (isNull(keyValue)) throw new AuthWriteNotAllowedError(model, operation);
           const keyCast = isUuidColumn(writes.key) ? 'uuid' : 'text';
+          // An invitation that is opened again takes a change back (the library's own when the member
+          // of an acceptance was not written): never refused.
+          if (!(model === 'invitation' && patch.status === 'pending')) assertRecorded(model);
           if (model === 'invitation') {
             // Changed only while the status is still the one read: a claim happens once.
             const n = await callValue(
@@ -497,6 +501,7 @@ export function functionAdapter(db: AuthDb = authDb(), opts: FunctionAdapterOpti
         ): Promise<{ rows: Row[]; count: number }> => {
           const writes = specOf(model, operation).writes;
           if (!writes?.delete) throw new AuthWriteNotAllowedError(model, operation);
+          assertRecorded(model);
           const gone: Data[] = [];
           if (model === 'session') {
             // A session read by its user has no token: deleted by user and session id.
@@ -621,8 +626,11 @@ export function functionAdapter(db: AuthDb = authDb(), opts: FunctionAdapterOpti
               model === 'verification' && (data as Data).id !== undefined
                 ? { ...(data as Data), id: verificationId((data as Data).id) }
                 : (data as Data);
-            const insert = (on: SqlRunner) =>
-              callRows(on, writes.insert as string, ['jsonb'], [jsonOf(row)]);
+            const insert = (on: SqlRunner) => {
+              // Here, behind the wait for the seats: see `assertRecorded`.
+              assertRecorded(model);
+              return callRows(on, writes.insert as string, ['jsonb'], [jsonOf(row)]);
+            };
             // A row that takes a seat: counted and written in one step (./seats.ts), in the
             // library's own transaction when it opened one.
             const rule = seatRuleOf(model, (data as Data).organizationId);

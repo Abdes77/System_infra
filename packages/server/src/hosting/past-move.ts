@@ -3,7 +3,7 @@
 // window lasts, longer than anybody waits, so it goes on by itself after the caller has its answer, in
 // the database that serves the workspace by then. It lives in this process only: a stopping client API
 // waits for it a few seconds (`afterAnswerDone`), and what is still open when a process ends is lost.
-import { getTenantDb, isDbUnavailable, type TenantDb } from '@erp/db';
+import { getTenantDb, isDbUnavailable, type TenantDb, TransactionTimeoutError } from '@erp/db';
 import { scrubError } from '../adapters/scrub.ts';
 import { keptWork } from '../auth/after-answer.ts';
 import { busySeconds } from '../middleware/busy.ts';
@@ -11,13 +11,25 @@ import { hostingRefusal } from '../middleware/hosting.ts';
 
 /** How long it goes on: longer than the window of a move. */
 export const PAST_MOVE_MS = 30 * 60_000;
-/** How often it tries: often at first, to be there before others that come after the move. */
-const EVERY = { often: 1_000, oftenForMs: 2 * 60_000, rarely: 5_000 } as const;
+/** How often it tries, to the end: a second after the move it is written. */
+const EVERY_MS = 1_000;
+/**
+ * How long somebody waits who takes over a claim that its holder never gave back: the holder may be
+ * writing past a move, and what it knows (new tokens, a part that was sent) must come first.
+ */
+const TAKEN_OVER_WAIT_MS = 2_500;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-const goesOn = (error: unknown): boolean =>
-  hostingRefusal(error) !== null || busySeconds(error) !== null || isDbUnavailable(error);
+/** Waits for a write that may still be kept for a claim just taken over (`TAKEN_OVER_WAIT_MS`). */
+export const keptWritesFirst = (): Promise<void> => sleep(TAKEN_OVER_WAIT_MS);
+
+/** Whether the database took nothing of a write for a reason that passes, so it can be made again. */
+export const tryLater = (error: unknown): boolean =>
+  hostingRefusal(error) !== null ||
+  busySeconds(error) !== null ||
+  isDbUnavailable(error) ||
+  error instanceof TransactionTimeoutError;
 
 async function untilOver(
   tenantId: string,
@@ -27,14 +39,14 @@ async function untilOver(
   const began = Date.now();
   let last: unknown;
   while (Date.now() - began < PAST_MOVE_MS) {
-    await sleep(Date.now() - began < EVERY.oftenForMs ? EVERY.often : EVERY.rarely);
+    await sleep(EVERY_MS);
     try {
       // Asked for anew: the move may have ended in another database.
       await write(getTenantDb(tenantId));
       return;
     } catch (error) {
       last = error;
-      if (!goesOn(error)) break;
+      if (!tryLater(error)) break;
     }
   }
   console.error(`hosting: ${what} was not written after a move: ${scrubError(last)}`);

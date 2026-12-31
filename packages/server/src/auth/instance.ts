@@ -60,6 +60,7 @@ import {
   inChangeScope,
   type RequestActor,
   recordChange,
+  recordMade,
 } from './changes.ts';
 import { sameCodeRefusal } from './code-refusal.ts';
 import { clearLeftRoles, NoMember } from './left-roles.ts';
@@ -812,14 +813,14 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           | { id?: string; organizationId?: string; userId?: string }
           | undefined;
         if (!left || left instanceof Error || !left.id || !left.organizationId) return;
-        await recordChange(
+        // Somebody who joined between the look of the hook before and the library's own has no change open.
+        await recordMade(
           left.organizationId,
           await currentActor(left.userId ?? null),
           'member.remove',
           left.id,
           { userId: left.userId ?? null, organizationId: left.organizationId },
         );
-        await endChange();
       }),
     },
     plugins: [

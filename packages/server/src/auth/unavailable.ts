@@ -13,7 +13,8 @@
 // Never when the call may have changed something: once a write of the call succeeded, or a
 // transaction started, the library's own answer stays. A sign-in code that was used up is not
 // "try again in a minute", and a session that was deleted is a sign-out. The library's 500 for a
-// refusal of the tenant's database after such a change becomes the app's own, so it is reported. Our
+// refusal of the tenant's database after such a change becomes the app's own, so it is reported, and so
+// does the one for a change of members whose audit row could not be written (`noteUnrecorded`). Our
 // own routes that use up a one-time secret outside the library (the hand-off, the code of a signup)
 // keep that rule with `afterSpent`.
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -25,6 +26,8 @@ interface CallScope {
   failure?: unknown;
   /** A write of the call succeeded, or a transaction of it started. */
   changed?: true;
+  /** A change of members could not be made with its audit row (./changes.ts), and why. */
+  unrecorded?: { error: unknown };
 }
 
 const scope = new AsyncLocalStorage<CallScope>();
@@ -42,6 +45,12 @@ export function writes(statement: string): boolean {
     !/^\s*select\b/i.test(statement) ||
     /\bauth_\w+?_(insert|update|delete|save|increment)(?![a-z])/.test(statement)
   );
+}
+
+/** Notes that a change of the call failed for its audit row: a 500 of the library becomes our own. */
+export function noteUnrecorded(error: unknown): void {
+  const call = scope.getStore();
+  if (call) call.unrecorded ??= { error };
 }
 
 /**
@@ -135,6 +144,7 @@ async function surfacing<T>(path: string | undefined, run: () => Promise<T>): Pr
   try {
     const answer = await scope.run(call, run);
     const broke = answer instanceof Response && answer.status >= 500;
+    if (broke && call.unrecorded) throw call.unrecorded.error;
     if (broke && call.changed && hostingRefusal(call.failure)) {
       throw refusedTooLate(call.failure, 'sign-in', 'the call had changed something');
     }
