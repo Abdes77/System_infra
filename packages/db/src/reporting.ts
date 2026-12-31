@@ -4,11 +4,13 @@
 // `erp_client`; its state is measured on the database itself and on the copy and kept 10 s.
 // Nothing here sets a tenant, and no result, error or log holds a URL. A read that falls back to the
 // database itself writes `reporting.fallback`, at most once per 10 s per database id.
+import postgres from 'postgres';
 import type { Env } from './env.ts';
 import { loadReportingUrls, positiveIntegerOr } from './env.ts';
-import { answerWithin, NoAnswerError } from './no-answer.ts';
+import { JSON_TYPES } from './json-types.ts';
+import { answerWithin } from './no-answer.ts';
 import { unsafeReason } from './role-check.ts';
-import { dropReportingPool, guardRegion, reportingStatement } from './tenant-db.ts';
+import { guardRegion, reportingStatement } from './tenant-db.ts';
 
 export const REPORTING_MAX_LAG_SECONDS_DEFAULT = 300;
 export const REPORTING_STATEMENT_TIMEOUT_MS_DEFAULT = 30_000;
@@ -105,15 +107,12 @@ const unusable = (reason: NonNullable<ReportingState['reason']>): ReportingState
 
 const SQLSTATE_NOT_READABLE = new Set(['42501', '42883']);
 
+type Ask = (text: string) => Promise<readonly Record<string, unknown>[]>;
+
 /** The cluster's `system_identifier`, or null when the role may not read it. */
-async function systemIdOf(databaseId: string, env: Env | undefined, copyUrl: string | null) {
+async function systemIdOf(ask: Ask) {
   try {
-    const [row] = await reportingStatement(
-      databaseId,
-      env,
-      copyUrl,
-      'select system_identifier::text as id from pg_control_system()',
-    );
+    const [row] = await ask('select system_identifier::text as id from pg_control_system()');
     return typeof row?.id === 'string' ? row.id : null;
   } catch (error) {
     if (SQLSTATE_NOT_READABLE.has(String((error as { code?: unknown }).code))) return null;
@@ -126,18 +125,33 @@ const FACTS = 'select current_user::text as user_name, current_database()::text 
 /**
  * Whether `url` connects to the database `databaseId` itself (or a copy of it) as the user of its
  * `erp_client` URL, and that role is safe (tenancy.md §4.3): the role-safety check, the same user
- * and database name, and the same cluster identifier (or one neither side may read).
+ * and database name, and the same cluster identifier (or one neither side may read). The copy is
+ * asked on a connection of the proof's own, closed with it: a silent copy keeps none of a pool's.
  */
 async function proveIdentity(databaseId: string, url: string, env: Env | undefined) {
+  const own = postgres(url, { max: 1, onnotice: () => {}, types: JSON_TYPES });
+  try {
+    return await answerWithin(
+      PROOF_LIMIT_MS,
+      compareSides(
+        url,
+        (text) => reportingStatement(databaseId, env, null, text),
+        (text) => reportingStatement(databaseId, env, url, text, [], own),
+      ),
+    );
+  } finally {
+    own.end({ timeout: 0 }).catch(() => {});
+  }
+}
+
+/** The proof itself, with one way to ask each side. */
+async function compareSides(url: string, askMain: Ask, askCopy: Ask) {
   if ((await unsafeReason(url, 'client', PROOF_LIMIT_MS)) !== null) return false;
-  const [main] = await reportingStatement(databaseId, env, null, FACTS);
-  const [copy] = await reportingStatement(databaseId, env, url, FACTS);
+  const [main] = await askMain(FACTS);
+  const [copy] = await askCopy(FACTS);
   if (!main || !copy) return false;
   if (main.user_name !== copy.user_name || main.database_name !== copy.database_name) return false;
-  const [mainId, copyId] = await Promise.all([
-    systemIdOf(databaseId, env, null),
-    systemIdOf(databaseId, env, url),
-  ]);
+  const [mainId, copyId] = await Promise.all([systemIdOf(askMain), systemIdOf(askCopy)]);
   // The same identifier, or neither side may read it (then the facts above are all there is). A
   // copy has the catalog of its database, so the role reads the identifier on both or on neither:
   // one side alone that may not is another cluster.
@@ -149,10 +163,9 @@ function identityOf(databaseId: string, url: string, env: Env | undefined): Prom
   const key = `${databaseId}\n${url}`;
   let pending = identities.get(key);
   if (!pending) {
-    const started = answerWithin(PROOF_LIMIT_MS, proveIdentity(databaseId, url, env));
+    const started = proveIdentity(databaseId, url, env);
     identities.set(key, started);
-    started.catch((error) => {
-      if (error instanceof NoAnswerError) dropReportingPool(url);
+    started.catch(() => {
       if (identities.get(key) === started) identities.delete(key);
     });
     pending = started;
