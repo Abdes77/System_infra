@@ -19941,6 +19941,14 @@ that track follow word for word; where they stand twice after TS10B merged `main
 - A proposal of the assistant with a page about nothing but a record type it adds (part of main): the blocks lose every field they show, so they go and the page with them (configuration.md §5.6, §5.9), as in the preview of the draft after it is applied. The assistant then says that the roles do not see the page, and that they may not read the new type yet and what to do about it (`ProposedPage`). `packages/builder/test/assist/apply.test.tsx`, `packages/config/test/resolve-proposed.test.ts` and `packages/config/test/server/portal-link.test.ts` expect the page or list to be gone where main expected it empty.
 - A file from a report page says nothing of hidden fields (TUI10S04): main's tests of the reporting copy, of stored totals and of a given page expected the notice `reports:notice.hidden` and now expect none.
 - The screen says "Figures as of", the word of the paper (main).
+- TUI10S19: `autobuild/reports/TUI10-screens/shots.ts` now gives every browser context the helper `__name` that `tsx` puts into the functions of main's `e2e/a11y/watch.ts`; without it no picture could be taken after the merge of main, and the script `tui10-shoot.ts` is not edited.
+- TUI10S19: all pictures were taken again on a freshly reset `erp_e2e`, so that they show the code and the seed as they are now.
+
+## Final build, track TUI10 (TUI10S20)
+
+- TUI10S20: default taken by track TUI10, `report.compare`: with figures the comparison's title is the small label inside its card, without them (loading, empty, error, no period chosen) it is the heading above, because the figure carries its label itself (the SPEC's size "Figure") and `ReportFrame` gives every report block without figures the same heading.
+- TUI10S20: default taken by track TUI10, bars of `report.chart`: they keep the width and square corners they have on paper (the bars of a category share its band, no round ends), not the 16 px bars with 4 px corners of the SPEC's sizes, because one drawing, `chartSvg`, draws page and PDF and S15 added for the page only colours, letters and text sizes.
+- TUI10S20: default taken by track TUI10, e-mail preview: the frame is as wide as the e-mail (`EMAIL_PX` 616: its 600 px card and 8 px of grey each side), centred in a card as wide as the column, so on a wide screen the card's own surface shows left and right of the mail's grey ground; the frame's size cannot be measured, so it is given, and the mail is not stretched.
 
 ## Merge of main cd8892af03 (bundle 21) into TUI10 (31 December 2026)
 

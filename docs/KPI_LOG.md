@@ -3593,3 +3593,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-31 | TINB4S11r | K1 | 0 leaks (4981 cases, 0 failed; tenant tables covered 167 of 167; tenant procedures covered 369 of 369; tenant jobs covered 85 of 85) | target met; the final tree 953353c0bb, with the repairs of the review and main ebb138158a; 309 s, over the suite's 240 s: missed on time; pnpm kpi:k1 --gate |
 | 2026-12-31 | TINB4S11r | K2 | 100 % (26541 of 26541 matrix cases) | target met; the same tree; 84 s, inside the suite's 100 s; pnpm kpi:k2 --gate |
 | 2026-12-31 | S081 | K6 | navigation p95 57.8 ms; shell 346.89 kB gzip | target met; visited p95 57.8 ms, hovered p95 45.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-31 | TUI10S19 | KU10a | 45.7 s of wall time, one worker, 7 tests (S18's `Browser seconds:`) | target met (at most 60 s); not measured again here: no product file changed since that run's code |
+| 2026-12-31 | TUI10S19 | KU10d | 0 traces | target met (0); tests of S02 to S04, S06a, S06b, S06d, S12 to S15 and S18 in the green `review-verify` of S18 and in K2 (26,433 of 26,433 matrix cases) |
+| 2026-12-31 | TUI10S19 | K6 | first load 346.89 kB gzip, navigation p95 57.8 ms | target met (at most 350 kB and 150 ms); `tui10-checks.mjs shell` reads 346.9 kB against 341.94 on main ebb138158a alone (at most 346.94) |
