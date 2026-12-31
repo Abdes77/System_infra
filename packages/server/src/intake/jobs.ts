@@ -2,10 +2,12 @@
 import { registerIntakeCollectJob } from '../jobs/intake-collect.ts';
 import { registerIntakeProposeJob } from '../jobs/intake-propose.ts';
 import { registerIntakeSweepJob } from '../jobs/intake-sweep.ts';
+import { registerIntakeUndoJob } from '../jobs/intake-undo.ts';
 
 /** Defines the jobs of the intake, those this process does not know already. */
 export function registerIntakeJobs(): void {
   registerIntakeCollectJob();
   registerIntakeProposeJob();
   registerIntakeSweepJob();
+  registerIntakeUndoJob();
 }

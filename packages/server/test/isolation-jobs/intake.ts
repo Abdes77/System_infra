@@ -5,15 +5,20 @@
 // them. The job reads the run, its project and its owner in the tenant it runs for only, so B's and
 // C's runs stay queued. `isolation/intake-cases/collect.ts` attacks the same job inside a workspace.
 // `intake.propose` runs on `job.intake.propose` in the same way, with waiting runs of its kind: A's
-// must end `done` with a plan saved (the control).
+// must end `done` with a plan saved (the control). `intake.undo` runs on `job.intake.undo`: each
+// workspace has a finished load that made one record, and a waiting undo of it. A's record must be
+// deleted (the control), B's and C's stay.
 //
 // `intake.sweep` runs on its topic `job.intake.sweep`, once with an empty payload (a schedule gives
 // it none) and once each naming the removed project and the tenant of B and of C. A, B and C hold
 // the same rows that are due, for every part of the sweep (`dueRows`): A's must be gone or ended
 // after the run (the control), B's and C's stay as they are, and so do the bytes of their files.
-import { AUDIT_LOG_SOURCE } from '@erp/db';
+import { AUDIT_LOG_SOURCE, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { createRecordStore } from '@erp/records';
+import { systemPolicy } from '@erp/records/system';
 import { objectStore } from '../../src/adapters/object-store.ts';
+import { loadedRun } from '../intake/loaded-run.ts';
 import { asTableOwner, type IntakeHome, type IntakeIds, seedIntake } from '../isolation/world.ts';
 import type { JobEntry, JobInputs } from './types.ts';
 
@@ -33,6 +38,27 @@ async function waiting(home: IntakeHome, kind: string): Promise<Waiting> {
     [ids.intakeRunId, kind],
   );
   return { projectId: ids.intakeProjectId, runId: ids.intakeRunId };
+}
+
+/** A finished load of the owner of `home` that made one record, and an undo of it that waits. */
+async function waitingUndo(home: IntakeHome): Promise<Waiting> {
+  const { tenantId, ownerId, sharedTypeId: typeId } = home;
+  const store = createRecordStore({
+    db: getTenantDb(tenantId),
+    schema: { types: [{ id: typeId, key: 'x_item', storage: 'json', fields: [] }] },
+    policy: systemPolicy(),
+    actor: { userId: ownerId, staffId: null, requestId: 'k1-intake-undo-job' },
+  });
+  const rows = [{ object: 'People', key: 'one', typeId, values: {} }];
+  const load = await loadedRun({ tenantId, store, ownerId, plan: null, rows });
+  const runId = newId();
+  await asTableOwner(
+    tenantId,
+    `insert into tenant.intake_runs (tenant_id, id, project_id, kind, undoes_run_id)
+     select tenant_id, $2::uuid, project_id, 'undo', id from tenant.intake_runs where id = $1::uuid`,
+    [load.runId, runId],
+  );
+  return { projectId: load.projectId, runId };
 }
 
 /** What `intake.sweep` has to do in one workspace: the projects by what is due of them. */
@@ -201,6 +227,7 @@ function runJob(
   name: string,
   kind: string,
   isDone: (run: RowOf, project: RowOf) => boolean,
+  seed = (home: IntakeHome): Promise<Waiting> => waiting(home, kind),
 ): JobEntry {
   /** The waiting runs of this case, made in `setup` before B's and C's rows are read. */
   let runs: { a: Waiting; b: Waiting; c: Waiting } | null = null;
@@ -211,9 +238,9 @@ function runJob(
   return {
     setup: async ({ a, b, c }) => {
       runs = {
-        a: await waiting(a, kind),
-        b: await waiting(b, kind),
-        c: await waiting({ ...c, sharedTypeId: b.sharedTypeId, recordId: newId() }, kind),
+        a: await seed(a),
+        b: await seed(b),
+        c: await seed({ ...c, sharedTypeId: b.sharedTypeId, recordId: newId() }),
       };
     },
     events: ({ b, c }) => {
@@ -258,5 +285,11 @@ export const jobs: JobInputs = {
     'intake.propose',
     'propose',
     (run, project) => run?.state === 'done' && project?.version === 1 && project.plan !== null,
+  ),
+  'intake.undo': runJob(
+    'intake.undo',
+    'undo',
+    (run) => run?.state === 'done' && JSON.stringify(run.counts).includes('"removed":1'),
+    waitingUndo,
   ),
 };

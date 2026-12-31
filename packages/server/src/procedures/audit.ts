@@ -82,14 +82,15 @@ const RESTORE_KIND = 'tenant_restore_run';
  * upkeep of stored totals (`jobs/totals-sync.ts`, `jobs/totals-check.ts`), whose types the row does
  * not name; its other members count stored totals. A load of another system's data
  * (`intake/settle.ts`, `jobs/intake-sweep.ts`) names no type either: its ledger holds a row, and its
- * project a link, for each record written; its other members count runs and rows of files.
+ * project a link, for each record written; its undo (`intake/undo.ts`) tells what became of these
+ * records (`kept` by reason); its other members count runs and rows of files.
  */
 const COUNTS_OF_ALL: ReadonlyMap<string, readonly string[]> = new Map([
   ['tenant_storage', ['rows', 'removed', 'index_rows']],
   [RESTORE_KIND, ['tables', 'outbox', 'totals', 'versions']],
   ['ai_conversation', ['groundsCount']],
   ['totals', ['applied', 'built', 'deleted']],
-  ['intake_run', ['written', 'refused', 'writes']],
+  ['intake_run', ['written', 'refused', 'writes', 'removed', 'restored', 'kept']],
   ['intake_project', ['links']],
 ]);
 /**

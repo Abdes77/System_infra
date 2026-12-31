@@ -11,6 +11,7 @@
 // of them locks the run and finds it still active, else it writes nothing (`moveRun`).
 import { type Change, commitChange, type Json, platformApi, TenantBusyError } from '@erp/db';
 import { accountOpen, type FailedContext, type JobContext, type JobResult } from '@erp/jobs';
+import type { AccessOptions } from '../context.ts';
 import { commitInSlice } from '../intake/collect.ts';
 import {
   change,
@@ -91,7 +92,12 @@ type Work = (
 ) => Promise<JobResult>;
 
 /** One slice of the run, unless it has to wait or to end first. */
-async function slice(ctx: JobContext, at: RunAtWork, work: Work): Promise<JobResult> {
+async function slice(
+  ctx: JobContext,
+  at: RunAtWork,
+  work: Work,
+  rights: AccessOptions | undefined,
+): Promise<JobResult> {
   const { open, limits } = await accountNow(ctx.tenantId);
   if (!open) return { again: { afterSeconds: RUN_PAUSE_SECONDS } };
   const { run, project } = at;
@@ -101,6 +107,8 @@ async function slice(ctx: JobContext, at: RunAtWork, work: Work): Promise<JobRes
     ctx.tenantId,
     project.ownerUserId,
     ctx.idempotencyKey,
+    null,
+    rights,
   );
   if (!owner) return endRun(ctx, run, { state: 'failed', code: 'no_access' });
   return work(at, owner, limits);
@@ -138,13 +146,20 @@ export const noteDropped =
 
 /**
  * Runs `work` for the run of `kind` that the event names with `{ runId }`; nothing for any other id
- * and for a run that is over. An error on the last attempt ends the run as `internal`.
+ * and for a run that is over. An error on the last attempt ends the run as `internal`. `rights` are
+ * the caches the owner's access is built with: the shared ones keep what was true up to 30 seconds
+ * ago, so a job that needs the rights of this moment hands in new ones with every slice.
  */
-export async function workOnRun(ctx: JobContext, kind: RunKind, work: Work): Promise<JobResult> {
+export async function workOnRun(
+  ctx: JobContext,
+  kind: RunKind,
+  work: Work,
+  rights?: AccessOptions,
+): Promise<JobResult> {
   const found = await runAtWork(ctx.db, runIdIn(ctx.event?.payload), kind);
   if (!found) return;
   try {
-    return await slice(ctx, found, work);
+    return await slice(ctx, found, work, rights);
   } catch (error) {
     if (hasEnded(error)) return;
     // A workspace whose places for database work are all taken: the runner queues this run again,

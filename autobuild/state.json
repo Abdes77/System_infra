@@ -4,7 +4,16 @@
   "started_at": "2026-12-29T22:10:19Z",
   "runner": "016RdqYiXUrxwgqEVFr9tUim",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPS2S03",
+    "phase": "review",
+    "attempt": 3,
+    "base": "ec9b216b687415e793e0e34bd4d4cf6c2470cf3f",
+    "issued": false,
+    "issued_at": "2026-12-31T17:38:18Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPS2S01": {
       "status": "done",
@@ -35,7 +44,7 @@
     },
     "TIMPS2S03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 3
     },
     "TIMPS2S04": {
       "status": "todo",
@@ -71,5 +80,13 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-29T22:10:24Z",
-  "taken_over_at": "2026-12-31T13:22:12Z"
+  "taken_over_at": "2026-12-31T13:22:12Z",
+  "last_failure": {
+    "id": "TIMPS2S03",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "\"node autobuild/steps/timps2-gate.mjs verify TIMPS2S03\" exited with code 1 (twice in a row). Last output:\nthe whole run of these files ended with 1: see .tmp/timps2/e64e04e51cbc18b2b1dd50446b2585c45ef5c281.log",
+    "log": "autobuild/logs/TIMPS2S03.build.2.log",
+    "at": "2026-12-31T17:38:18Z"
+  }
 }

@@ -187,6 +187,7 @@ describe('the list of job accounts', () => {
       'inbox.whatsapp.templates.sync',
       'intake.collect',
       'intake.propose',
+      'intake.undo',
       'notifications.deliver',
       'notifications.digest',
       'schedule.calendars.sync',

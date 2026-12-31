@@ -1311,6 +1311,14 @@ describe('audit.list: counts of records', () => {
     const seeds = [
       ['intake.run.settle', 'intake_run', runId, { projectId, runId }, { written: 9, refused: 2 }],
       ['intake.run.clear_ledger', 'intake_run', runId, {}, { writes: 9 }],
+      // As `intake/undo.ts` and `jobs/intake-undo.ts` write them, for a page and for the end.
+      [
+        'intake.run.take_back',
+        'intake_run',
+        runId,
+        { projectId, runId, undoesRunId: runId },
+        { removed: 9, restored: 1, kept: { changed: 2, in_use: 1 } },
+      ],
       [
         'intake.project.delete',
         'intake_project',

@@ -190,6 +190,8 @@ export interface IntakeRun {
   cursorDone: number | null;
   cursorTotal: number | null;
   errorCode: string | null;
+  /** Of an undo: the load it takes back. No procedure answers it. */
+  undoesRunId: string | null;
   undoneByRunId: string | null;
   createdAt: Date;
   startedAt: Date | null;
@@ -225,6 +227,8 @@ export class IntakeConflictError extends Error {
 export const COLLECT_JOB = 'intake.collect';
 /** The job in which the rules propose a plan. */
 export const PROPOSE_JOB = 'intake.propose';
+/** The job that takes back what a load wrote. */
+export const UNDO_JOB = 'intake.undo';
 /**
  * The job of each kind of run, by which a cancel and the sweep queue a run's own topic. A track
  * that builds the job of a kind adds its line; a run of a kind without one is ended at once.
@@ -232,6 +236,7 @@ export const PROPOSE_JOB = 'intake.propose';
 export const RUN_JOBS: Partial<Record<RunKind, string>> = {
   collect: COLLECT_JOB,
   propose: PROPOSE_JOB,
+  undo: UNDO_JOB,
 };
 /** The job that clears a removed project away, and once a day what is no longer needed. */
 export const SWEEP_JOB = 'intake.sweep';
@@ -256,8 +261,8 @@ const cursorNumber = (key: 'done' | 'total') =>
 const RUN_COLUMNS = `id::text as id, project_id::text as project_id, kind, state, phase,
   cancel_requested, counts, coalesce(counts->'replaced', progress->'replaced') as replaced,
   ${cursorNumber('done')} as cursor_done,
-  ${cursorNumber('total')} as cursor_total, error_code, undone_by_run_id::text as undone_by_run_id,
-  created_at, started_at, finished_at`;
+  ${cursorNumber('total')} as cursor_total, error_code, undoes_run_id::text as undoes_run_id,
+  undone_by_run_id::text as undone_by_run_id, created_at, started_at, finished_at`;
 
 /** `counts` as an ended run keeps them: with what it replaced, since `progress` is cleared later. */
 export const COUNTS_AT_END = `counts || case when progress->'replaced' is null then '{}'::jsonb
@@ -291,6 +296,7 @@ interface RunRow extends Row {
   cursor_done: number | null;
   cursor_total: number | null;
   error_code: string | null;
+  undoes_run_id: string | null;
   undone_by_run_id: string | null;
   created_at: Time;
   started_at: Time | null;
@@ -369,6 +375,7 @@ const runOf = (row: RunRow): IntakeRun => ({
   cursorDone: row.cursor_done,
   cursorTotal: row.cursor_total,
   errorCode: row.error_code,
+  undoesRunId: row.undoes_run_id,
   undoneByRunId: row.undone_by_run_id,
   createdAt: new Date(row.created_at),
   startedAt: dateOf(row.started_at),
