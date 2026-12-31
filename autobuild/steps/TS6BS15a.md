@@ -11,6 +11,9 @@ Main ac70546eec was merged into this track after the readings of 30 December 202
 - Figures that main has changed (number of suites, sums, floors, counts of tests and cases) are read from today's tree, never copied from TS6BS15.md or an old report. Compute both sums first. Entries that main lowered or raised stay as main has them.
 - `test:e2e` stopped by its limit is reported by the coordinator's decision of 30 December 2026, 15:09 UTC (docs/DECISIONS.md, the TS6BS15 lines), in the line form `test:e2e: missed on time, GitHub's browser jobs passed | stopped at <n> s | <what it reached> | GitHub's run <id>`. The id is the orchestrator's to add. A failed test in the record is `STATUS: BLOCKED`.
 
+- Main 833fdb67bb was merged after a first round of readings on 31 December 2026 (part of it stands in the BLOCKED report of this step and in `.tmp/ts6bs15/`). That round is an earlier reading now: it serves as a record of slowness and for the comparison, never as a result.
+- `test:a11y` may be stopped by its limit of 566 s (board order 1258): it is then run once to its end and recorded openly; no limit is changed for it, and it is not run again and again.
+
 ## Order of work
 
 1. The short suites that decide the list (`registry`, `regions-guard`, `migrate-all`, `hosts`, and those of the `SLOWEST` table whose limit is lowered), before any K1 or K2 run. Settle `tools/accept/suites.json`, then write `.tmp/ts6bs15/list-final` (one line, the two sums) and **end your turn with a message that the list is final**. The orchestrator commits the list alone and starts GitHub's run; that is the one run of this track. It then sends you on.
@@ -21,7 +24,7 @@ You commit nothing and push nothing. `NEON_API_KEY` is unset in every command. A
 
 ## Read
 
-- autobuild/steps/TS6BS15.md, autobuild/reports/TS6BS15.md, autobuild/reports/TS6BmergeMainac705.md; the TS6BS15 lines of docs/DECISIONS.md
+- autobuild/steps/TS6BS15.md, autobuild/reports/TS6BS15.md, autobuild/reports/TS6BmergeMainac705.md, autobuild/reports/TS6BmergeMain833fd.md; the TS6BS15 lines of docs/DECISIONS.md
 
 ## Owns
 
