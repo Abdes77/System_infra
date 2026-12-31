@@ -125,6 +125,7 @@ const KEYS = [
   'personal.pages',
   'personal.share',
   'blocks.general',
+  'inbox.ai.leads',
 ] as const;
 
 export type FeatureKey = (typeof KEYS)[number];

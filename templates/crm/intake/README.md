@@ -339,7 +339,7 @@ A table is known by `Record ID` and, for contacts, last name, e-mail, telephone 
 | `Lead Name` | | `name` | `hubspot.md` 2.3 |
 | `Lead Owner` | | `assignee`, `ownerId` | `hubspot.md` 2.3 |
 | `Lead Pipeline` | | `pipeline` | `hubspot.md` 2.3 |
-| `Lead Pipeline Stage` | | `status` | `hubspot.md` 2.3 |
+| `Lead Pipeline Stage` | | `status`, `old_status` | `hubspot.md` 2.3 |
 | `Lead Label` | | `lead_label` | `hubspot.md` 2.3 |
 | `Lead Type` | | `lead_type` | `hubspot.md` 2.3 |
 | `Create date` | | none: system | `hubspot.md` 2.3 |
@@ -376,6 +376,7 @@ The headers of the tables left out: `Name`, `SKU`, `Unit price`, `Unit cost`, `B
 
 - `Website URL` fills `website`; without that column the domain name does.
 - A stage or an industry becomes an option of the template only when the word is the same; `Closed won` is `won`, `Closed lost` is `lost`. Every other word becomes a new option. `Is closed won` and `Is closed lost` (from memory) decide before the stage does, so a won sale in a stage with a name of the customer's own is won. `Task status` fills `done` (only `Completed` is done) and keeps its word in `status`.
+- `Lead Pipeline Stage` fills the lead's own `status`, whose options the inbox works with, so no word becomes a new one. `New`, `Qualified`, `Not a fit`, `Won` and `Lost` are options of the template; `Disqualified` is `not_a_fit`. Every other word, `Attempting` and `Connected` among them, gives no value and is reported with its row (`unknown_option`); the store then gives the lead `new`. The word itself is always kept in `old_status`, so a lead that was contacted can still be told from one that was not.
 - An owner is found by the e-mail address. An export that writes names instead leaves the column open.
 - Notes, calls, e-mails and meetings are in no export of this system.
 - `Unsubscribed from all email` fills `email_opt_out`. The subscriptions to single kinds of mail have a column each with a name of the customer's own; the rules make fields of them.
@@ -746,7 +747,7 @@ A table is known by `SystemModstamp` and columns of its own object, so a list of
 | `Website` | | `website` | `salesforce.md` 2.4 |
 | `Description` | | `description` | `salesforce.md` 2.4 |
 | `LeadSource` | | `source` | `salesforce.md` 2.4 |
-| `Status` | | `status` | `salesforce.md` 2.4 |
+| `Status` | | `status`, `old_status` | `salesforce.md` 2.4 |
 | `Industry` | | `industry` | `salesforce.md` 2.4 |
 | `Rating` | | `rating` | `salesforce.md` 2.4 |
 | `AnnualRevenue` | | `annual_revenue` | `salesforce.md` 2.4 |
@@ -912,6 +913,8 @@ The headers that recognise the tables left out, and the reasons to leave them ou
 
 - `IsWon` decides the stage of an opportunity first, then `IsClosed` (lost); else `StageName` does.
 - A task is done by `IsClosed`, without it by the word `Completed` in `Status`.
+- `Status` fills the lead's own `status`, whose options the inbox works with, so no word becomes a new one. `New`, `Qualified`, `Not a fit`, `Won` and `Lost` are options of the template; `Open - Not Contacted` is `new`, `Closed - Converted` is `qualified` (it became a contact and perhaps a sale, not a sale that is won; `converted` and its links say the rest), `Closed - Not Converted` is `lost`, `Unqualified` is `not_a_fit`. Every other word, `Working - Contacted` among them, gives no value and is reported with its row (`unknown_option`); the store then gives the lead `new`. The word itself is always kept in `old_status`, so a lead that was contacted can still be told from one that was not.
+- The address of a lead fills its own `address`, a text of one line and at most 500 signs. A longer one is reported (`too_long`). The plan format cannot join the lines of a `Street` of several lines: the address keeps its line breaks, which that field does not take.
 - Times of day are UTC.
 - `MiddleName` and `Suffix` (from memory) are there only when the company switched them on; a middle name joins the first name.
 - The places on a map, the address of the picture, the state of data cleaning and the times of the last look are in every full backup and are the old system's own (names from memory).
@@ -1061,7 +1064,7 @@ A table is known by `Record Id` and columns of its own module: accounts, leads a
 | `Mobile` | | `mobile_phone` | `zoho-crm.md` 2.4, marked [M] |
 | `Website` | | `website` | `zoho-crm.md` 2.4, marked [M] |
 | `Lead Source` | | `source` | `zoho-crm.md` 2.4, marked [M] |
-| `Lead Status` | | `status` | `zoho-crm.md` 2.4, marked [M] |
+| `Lead Status` | | `status`, `old_status` | `zoho-crm.md` 2.4, marked [M] |
 | `Industry` | | `industry` | `zoho-crm.md` 2.4, marked [M] |
 | `No. of Employees` | | `employees` | `zoho-crm.md` 2.4, marked [M] |
 | `Annual Revenue` | | `annual_revenue` | `zoho-crm.md` 2.4, marked [M] |
@@ -1186,6 +1189,8 @@ The headers that recognise the tables left out come from the note (2.4) or, for 
 
 - A link is made by the `.id` column; without it by the name, where the file of the other module has a column with that name. A `Contact Name` alone finds the person only when the file of contacts has a `Full Name` (from memory).
 - An export without `Record Id`, without the owner of accounts, leads or tasks, without the account of contacts or without the closing date of deals is not recognised and goes to the rules.
+- `Lead Status` fills the lead's own `status`, whose options the inbox works with, so no word becomes a new one. `New`, `Qualified`, `Not a fit`, `Won` and `Lost` are options of the template; `Not Contacted` is `new`, `Junk Lead` and `Not Qualified` are `not_a_fit`, `Lost Lead` is `lost`. Every other word, `Attempted to Contact`, `Contacted`, `Contact in Future` and `Pre-Qualified` among them, gives no value and is reported with its row (`unknown_option`); the store then gives the lead `new`. The word itself is always kept in `old_status`, so a lead that was contacted can still be told from one that was not.
+- The address of a lead fills its own `address`, a text of one line and at most 500 signs. A longer one is reported (`too_long`). The plan format cannot join the lines of a `Street` of several lines: the address keeps its line breaks, which that field does not take.
 - `Email Opt Out` is read as `true` or `false`, from memory also as `yes`, `no`, `1` and `0`. `Unsubscribed Mode` and `Unsubscribed Time` only say how and when.
 - With several currencies in use an annual revenue has its `Currency` beside it too (from memory). The `Exchange Rate` is the old system's own.
 

@@ -3319,6 +3319,8 @@ await cancelBookings(user, { bookingId }, now);
 
 A refusal is an answer, `{ status: 'refused', code }`: `schedule_unavailable`, `schedule_no_times`, `schedule_slot_not_offered`, `schedule_slot_taken`, `schedule_slot_unavailable`, `schedule_day_full`, `schedule_caller_booked` (with the `booking` when its record can be read) and `schedule_nothing_to_cancel`. A malformed proof is a `ForbiddenError`, a malformed input a `ValidationError`.
 
+A lead that was merged with another can have several live bookings. The answers then hold the first in `booking` and the rest in `others`, and `cancelBookings` for a lead or a visitor cancels one only when `bookingId` names it; else the refusal `schedule_several_bookings` says which there are and nothing is cancelled.
+
 What a user's own record store refuses is thrown, not answered: `NotFoundError` for a booking they may not read, `ForbiddenError` for one they may not create or update, `ConflictError` when it changed at the same moment. For a user `liveBooking` always answers `booking: null`: they read bookings through their own store.
 
 | Rule | `inbox_lead` | `website_visitor` | `user` |
@@ -4946,3 +4948,34 @@ sends `camera=(self)`.
    `e2e/camera.ts`, before `page.goto`; more in `e2e/README.md`, "A camera".
 7. **A frame in the client** of our own address or with `srcdoc` that shows foreign content needs `sandbox` without
    `allow-same-origin`, or it has our origin and may use the camera.
+
+## Bind the assessment map
+
+Makes the inbox write scores, facts and statuses into a tenant's lead records (track TINB4). The tenant needs
+`inbox.core` and, for the assessment, `inbox.ai.leads` (off unless granted); the caller needs the grant
+`customize`.
+
+1. Publish a CRM version of the tenant whose lead type has the qualification fields (the CRM template's
+   `lead` object has them: `address`, `service`, `urgency`, `budget`, `score`, `qualified`, `status`, `reasons`,
+   `missing`, `assessed_at`, `merged_into`).
+2. Call `inbox.settings.bind`, then `inbox.settings.bindLeads` with `{ map }`, the content of
+   `templates/crm/inbox/lead-map.json`. A tenant whose fields have other keys sends a map with its keys; the
+   map is only the input of this call. The answer is `{ leadBinding }`; `VALIDATION` names each key that does
+   not fit. Merges that waited for a binding are queued by the call.
+3. Set what counts with `inbox.leads.settings.set` (`{ expectedVersion, settings }`; read the version with
+   `inbox.leads.settings.get`): required facts, services, service area, budget floor, weights and the qualifying
+   score. A stale version is `CONFLICT`.
+4. The assessment then runs on each inbound message (at most once a minute per lead), and on request with
+   `inbox.leads.assessNow` (10 per lead and UTC day).
+
+**Who may merge two leads.** A role that is to use `inbox.leads.merge` and `inbox.leads.suggestions.accept` needs the
+read and update right on leads and on conversations and the read right on messages without a condition or link rule, and may not have the lead's status
+field, the field bound to `mergedInto` or the conversation's `lead` field hidden or read-only, nor the text of messages
+hidden; else the answer is `FORBIDDEN`. A right with a condition must hold on both leads and on each conversation of the
+one that is merged, where a conversation nobody owns counts as its lead's owner's. Each conversation of the lead that is
+kept must be one they may read; they need not be able to update it. Other lead fields may be locked: the merge leaves those as they are on the kept lead.
+
+**A stale binding.** When a later version of the lead type removes or changes a field the binding names, the
+binding answers `inbox_leads_binding_stale` and nothing is assessed. Publish a fitting version (or send a map
+that fits the new one) and call `inbox.settings.bindLeads` again; when the inbox's own binding is stale too,
+call `inbox.settings.bind` first.

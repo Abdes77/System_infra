@@ -2031,6 +2031,7 @@ The live mailbox check is `pnpm test:live inbox-email` (`docs/HUMAN_TODO.md`, 9.
 ## Inbox: personal data and deleting a tenant
 
 `tenant.inbox_identities` and `tenant.inbox_identity_keys` hold personal data (names, email addresses, phone numbers). The erasure of one person (T12I) must erase their rows in both tables, as well as their records. Deleting a tenant (`packages/server-admin/src/procedures/delete.ts`) removes its `platform.inbox_routes` rows since TINBS01.
+Since TINB4: `tenant.inbox_lead_assessments.written_values` (and `pending_values` of a write under way) and the conversation keys of `tenant.inbox_identity_keys` hold personal data too, so an erasure of one person (T12I) clears them, with that person's rows of `tenant.inbox_identity_confirmations`.
 
 ## Inbox: a Meta token was revoked (track TINB2)
 
@@ -2393,6 +2394,13 @@ Variables (`docs/ARCHITECTURE.md` section 18): `RESTORE_SOURCE` (`none`, `fake`,
 (empty: Neon's own) and the secret `NEON_API_KEY`. The live check on Neon is
 `docs/HUMAN_TODO.md` item 12.TRST1-1.
 
+Merged leads (track TINB4). A restore to a time before a merge brings both lead records back unmerged, with the
+merge suggestion as it stood then (both lead tables are `restore`), and the next run of `inbox.leads.merge` (an
+automatic pair) or a member merges them again; a suggestion written after that time is gone, and a member merges.
+The people (`inbox_identities`, `keep`) stay with the kept lead and the bookings (`schedule_holds`, `restore`) go
+back to the merged one, so until that second merge the AI neither names nor cancels those meetings; a member does,
+in the schedule. Open: F-TINB4-mergemain-6 (restore, merge suggestions; low).
+
 ## Passkeys and the platform domain (track T05)
 
 A passkey is bound to the platform address `app.<APP_DOMAIN>` (its relying party id, design
@@ -2472,11 +2480,13 @@ needs to go down; idle tabs already poll every 60 s.
 
 Every AI turn of the inbox counts one request on the same counter as `ai.ask` (`ai-requests:<tenant id>:<UTC day>`). The limit is `limits.aiRequests` of the tenant's plan, default 200 a day. Past it the model is not asked, the turn is recorded as `limit` in `tenant.inbox_ai_turns`, the conversation is handed over to people, and the notification `inbox.handoff` with reason `ai_limit` goes out once a UTC day (key `inbox.handoff:ai_limit:<day>`).
 
+More precisely (TINB4S06d): past the limit the conversation is not handed over; the customer gets the fixed safety notice, the message stays unanswered until a later run reaches the model, and staff get `inbox.unanswered` with the cause `limit`, at most once an hour per conversation, instead of the once-a-day notice. This also replaces what the correction below says of the message counting as handled.
+
 Correction (review of TINB3S12): past the limit the conversation is not held. The customer's message counts as handled (`handled_through_seq` moves to it) and is left to members, with no hold set; the AI answers the customer's next message once the limit allows.
 
 To raise the limit for one tenant: `overrides.setLimit` (admin app, Tenants, the tenant, Plan; permission `plans.write`) with the tenant, key `aiRequests` and a whole number; `value: null` takes the override off. The change shows within the tenant's runtime cache time (30 seconds). The counter resets at 00:00 UTC.
 
-The month's AI tokens (`ai.tokens_month`) stop a turn in the same way, with the same turn `limit` and the same notice, once a UTC day until the month ends or the limit is raised. The notice names the first conversation of the day only; the others are left to the members in the inbox. It acts only where limits are enforced ("Tenant limits").
+The month's AI tokens (`ai.tokens_month`) stop a turn in the same way, until the month ends or the limit is raised, and only where limits are enforced ("Tenant limits"). The turn is recorded as `limit`, and the message stays unanswered until a later run reaches the model. The customer gets the fixed safety notice, at most once an hour per conversation, again with a message they write after that hour. Staff get `inbox.unanswered` with the cause `limit` for each such conversation, also at most once an hour. An hour brings at most 5 of these notices for website chats and 30 for all other channels together, each cap shared with the other causes except forged mail; past a cap one closing notice stands for the rest. A long stop can therefore bring many notices: raise the limit, or set the channel's `ai_mode` to `off` and let the team answer.
 
 ## Inbox AI: a stuck lease or an unanswered conversation
 
@@ -5689,3 +5699,38 @@ stored: such a row says `proposed` with an `expires_at` that has passed.
 | "It is not known whether this was done." | no answer came, or the workspace was being moved | the card reads the conversation again by itself, and offers "Check again" when that fails. When Confirm is back, pressing it does the change once at most. After a reload open the conversation from the list |
 | "Not confirmed. Nothing was changed." | the card cannot be shown in full, or the workspace has no `ai.actions` any more | the workspace's features; else make the change on the record |
 | "This did not work. Try again." | the proposal itself was refused, as a rule because `ai.actions` was switched off a moment ago | the workspace's features |
+
+## Inbox leads: an interrupted merge
+
+Use this when two leads stay apart after a member accepted a suggestion, or a suggestion stays in state `merging`.
+
+1. Read the row in `tenant.inbox_merge_suggestions` (of the tenant): `state` `merging`, `keep_lead_id`,
+   `updated_at` and `merge_cursor`. `merge_cursor.step` is the next step to run: 1 checks, 2 identities, keys and
+   bookings, 3 conversations, 4 the assessment row, 5 unread state, 6 the two lead records, 7 nothing points at
+   the merged lead, 8 the suggestion is marked `merged`. It holds only step names, ids and command ids.
+2. The sweeper (`inbox.sweep`) queues `job.inbox.leads.merge` again for a `merging` row not updated for 5 minutes,
+   and the job resumes from the cursor; nothing is written twice.
+3. A row that stays: no lead binding, or a stale one (bind again, `docs/HOWTO.md`, "Bind the assessment map"); an
+   assessment write open on the merged lead (`tenant.inbox_lead_assessments.writing_seq`), which the sweep
+   finishes first, in an account that is not open only after it opened; a rule of the workspace that refuses the
+   mark of the merged lead (put the record or the rule right); or a failing job (`jobs.failures`).
+4. A merge cannot be undone yet. Do not edit the rows by hand. A pair that must not merge is dismissed with
+   `inbox.leads.suggestions.dismiss` while it is `open`.
+
+## Inbox leads: an assessment that does not appear
+
+1. Is `inbox.ai.leads` on for the tenant, the tenant active and its account open (`inbox.leads.assess` drops the
+   events of an account that is not open), and is there a model on its route?
+2. Is the lead binding there and not stale (`docs/HOWTO.md`, "Bind the assessment map")?
+3. The daily AI limit of the plan (`limits.aiRequests`, "Inbox AI: the daily limit") and the month's AI tokens
+   (`ai.tokens_month`): past either the model is not asked and the turn is `limit`.
+4. Read the turn rows: `tenant.inbox_ai_turns` with `task` `inbox.leads` (`assessed`, `limit`, `failed`), and the
+   row of the lead in `tenant.inbox_lead_assessments`: `requested_at`, `last_run_at`, `assessed_seq`, `error_code`
+   and `writing_seq`. A set `writing_seq` not updated for 5 minutes is a run that died; the sweeper queues the job
+   again and its run finishes the stored write. Without the feature, a model on the route or a fitting lead binding
+   the sweeper drops the stored write instead (or confirms it when the record already has it); in an account that
+   is not open the write stays until it opens.
+5. No assessment is expected for a lead that is won, lost or merged, for a website visitor's words on the lead of
+   the person whose address they typed, for an email that proved no sender on the lead of a verified person, or for
+   a message marked `automated`. An assessment that changes nothing within an hour writes no new record version
+   (the time is exact on the row). `inbox.leads.assessNow` asks for one.
