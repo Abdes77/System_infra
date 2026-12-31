@@ -1076,10 +1076,11 @@ the template `crm`.
 3. The stored totals of existing records fill in the background; watch them with `formulas.status`.
 4. To undo, roll back as in "Upgrade a customer to a new template version, and roll it back".
 
-The quote print template is reachable only through the print procedures (`print.preview`,
-`print.render`) until the deferred quote page and `print.button` (T10AS11, `autobuild/UI_DEFERRED.md`)
-exist. Giving a customer the feature `print.templates` does not yet give its people a quote PDF in the
-app.
+The template `crm` has no quote page yet (`autobuild/UI_DEFERRED.md`, T10DS04) and puts no
+`print.button` on a page, so giving a customer the feature `print.templates` does not by itself give
+its people a quote PDF in the app. The block exists (track TUI10): a builder can put it on a page of
+the customer; without that the quote print template is reached through the print procedures
+(`print.preview`, `print.render`).
 
 ## Release the rule that the lines of a quote follow the quote (chain F repair F3)
 
@@ -1451,6 +1452,22 @@ Use this when someone says a PDF "never came", a file is missing from their list
 
 **When the renderer is down.** People see a failed file with `renderer_failed` or `renderer_timeout`; when no renderer address is configured at all (or no file store), `print.render` is refused with `print_unavailable` and no row is made; the preview in the page keeps working because it is built in the request without the renderer. Nothing is lost: bring the renderer back (see "Run the PDF renderer"; locally `pnpm print:renderer`) and ask again. Rows that stayed `queued` are failed after an hour by the cleanup.
 
+**What a person sees for a file error** (track TUI10). The words come from the catalog by the code, never from the server's message: in the dialog of "Download PDF", beside the export buttons of a report page, and in "My files" (`/outputs`).
+
+| Code | What the person reads |
+| --- | --- |
+| `print_stale` | "My files" and the export block: "This file no longer fits what you may see. Make it again." The print dialog: "The record changed while the document was being made. Try again." |
+| `print_not_ready` | "The document is not ready yet." (also a file whose seven days have ended) |
+| `print_unavailable` | "Printing is not available." A report export: "Exporting is not available." |
+| `too_many` | "Too many documents are waiting. Try again later." A report export: "Too many exports are waiting. Try again later." |
+| `FORBIDDEN` at a print | "You may not export this record.", without "Try again" |
+| `FORBIDDEN` or `NOT_FOUND` at a download | "This file is not available." |
+| `print_not_for_person` | "This document cannot be made for you. Ask an administrator of your workspace." (a holder of `config.edit.pages` reads that a hidden field is needed, `print_hidden_field`) |
+| `print_template_missing`, `print_record_missing`, `print_member_missing` | the print template, the record or the person's access is not there any more; a report says "This page is not available." for its page |
+| `renderer_failed`, `renderer_timeout`, `print_timeout`, `report_too_large` and the other codes of a failed row | the text of `print:error.<code>` or `reports:error.<code>`; an unknown code reads "The document could not be made. Try again." (report: "The report could not be made. Try again.") |
+| another failure of a download | "The file could not be downloaded. Try again." |
+| a refused "Attach to record" | in its dialog, the text of `print:files.refusal.<code>` (record changed, may not change, not available, field full, read only), else "The file could not be attached. Try again." |
+
 ## Report exports: failures and report_too_large
 
 Use this when someone says a report's PDF or spreadsheet "never came", says "too large", or the notification `report.failed` appears (track T10B; `docs/ARCHITECTURE.md`, "Report pages and exports").
@@ -1470,9 +1487,7 @@ Use this when someone says a report's PDF or spreadsheet "never came", says "too
 | `print_timeout` | the row stayed `queued` or `running` for an hour: no worker ran the job, or `reports.export` is off for the tenant (the queue skips the job) | check that `pnpm worker` runs and the feature is on |
 | `print_failed` | the job failed on its last attempt with an error of no known kind | look at the worker's log for the job `reports.export.pdf` or `reports.export.xlsx` |
 
-A person who cannot see a field gets an empty column and a notice on the file, not a failure; that is by design and needs no repair.
-
-Since step TUI10S04 the sentence above no longer holds as written: a report file is the page the person sees, so a column, sort, parameter or block that names a field hidden from them, or a record type they may not read, is not in the file at all and no notice says so; a record or a person whose name they may not read prints "Not available". Two people can so get files of different width from one page; that is by design and needs no repair. `print_template_missing` also stands for a page that is dropped for the person, or on which no `report.*` block is left for them.
+A report file is the page the person sees, so a column, sort, parameter or block that names a field hidden from them, or a record type they may not read, is not in the file at all and no notice says so; a record or a person whose name they may not read prints "Not available". Two people can so get files of different width from one page; that is by design and needs no repair. `print_template_missing` also stands for a page that is dropped for the person, or on which no `report.*` block is left for them.
 
 **Seeing the jobs.** In the staff app, Operations lists the queues and failed jobs (`jobs.failures`, the code only); a worker must be alive (`pnpm worker`). A row `queued` for long with a worker running usually means the feature `reports.export` is off for that tenant. The person is told by the notification `report.failed` (title only, link to their files) and finds the row in their files with its state.
 

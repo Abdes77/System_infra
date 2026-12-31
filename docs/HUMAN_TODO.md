@@ -1100,11 +1100,10 @@ runs no online steps.
    start off: no plan has them until staff give them in the admin app (plans, or an override per
    customer). Until then print templates, previews, the PDF and e-mail templates do not answer.
    - Confirm: you gave the two keys to the plan or customer that should print.
-11.4 (from T10AS15) **The T10A screens wait for your mockups.** The screens of track T10A (print
-   block screens, the print button and its dialog, "My files", the builder starters and the document
-   preview) are not built: `autobuild/UI_DEFERRED.md`, rows T10A. The procedures they call exist and
-   are tested.
-   - Confirm: you know these screens come after your mockups.
+11.4 (from T10AS15) **The T10A screens are built; nothing to do.** The print block screens, the print
+   button and its dialog, "My files", the builder starters and the document preview came with track
+   TUI10. What is left for you is in "Documents and reports on screen (track TUI10)" at the end.
+   - Confirm: nothing to confirm.
 
 11.T05-1 (from T05S16, track T05) **Changing `AUTH_SECRET` signs everyone out and makes every authenticator unusable.** The authenticator secrets are encrypted with it. Change it only if it leaked, and announce it first (`docs/RUNBOOK.md`, "Switch sign-in methods on, and what a secret or domain change breaks").
    - Confirm: you know this before touching the variable.
@@ -2220,3 +2219,16 @@ as for `portal`, 9.TS7A-9).
    - Confirm: `https://work.vanyre.ai/api/health` answers 200, the sign-in page shows tenant one's logo, and
      a member of tenant one signs in by emailed code and finds "Team note" in the builder.
 - [ ] Nothing for the owner, for the keeper of main: the acceptance of track TUI19 (step TUI19S15b) is not closed, because the suite `test:pwa` needs 82.9 s of its 60 s since main's new tests. Its other checks passed. Run it again once the keeper has the time down: `pnpm accept:run --only test:pwa --strict`. Report: `autobuild/archive/TUI19/reports/TUI19S15b.md`.
+
+## Documents and reports on screen (track TUI10)
+
+TUI10-1 (**owner** decides which plans get them) **The four feature keys of documents and reports are in no
+plan.** `print.templates` and `print.emails` (item 11.3), `reports.pages` and `reports.export`. Until staff
+give them to a plan or a customer in the admin app, people see no print button, no document, e-mail or
+report page, no export and no menu entry "My files". "Attach to record" also needs `files.attachments`.
+   - Confirm: the plans or customers that should have them do.
+
+TUI10-2 (no new item) **The hosted app needs the file store and the PDF renderer**, or files and exports
+say "not available": `FILES_S3_BUCKET` is asked for in item 9.T03-1, `PDF_RENDERER_URL` in item 2.9.
+Set up what those two items say; there is nothing more to do for this track.
+   - Confirm: items 2.9 and 9.T03-1 are done.

@@ -2540,7 +2540,7 @@ QNAV.4: no change to sign-in, host rules or permissions.
 
 ## Final build, track T10A
 
-Track T10A adds print templates and PDFs made on the server: the table `tenant.print_outputs` (tenant migration `1000`), the fifteen print definitions of `@erp/print/blocks`, `printAccess`, `loadPrintCtx`, `buildPrint` and `loadImage`, the job `print.render` and the daily `print.outputs.cleanup`, eight `print.*` procedures, `renderDocumentPdf` and `renderEmailTemplate` for part 15, `BlockRuntime.print` and `usePrint()`, the sample templates of `pnpm print:samples`, and the permission matrix and hardening suites of part 10A. Nothing changes on a screen: the screens of the track are deferred to the owner's mockups (`autobuild/UI_DEFERRED.md`, rows T10A), and `print.templates` and `print.emails` are off for every plan.
+Track T10A adds print templates and PDFs made on the server: the table `tenant.print_outputs` (tenant migration `1000`), the fifteen print definitions of `@erp/print/blocks`, `printAccess`, `loadPrintCtx`, `buildPrint` and `loadImage`, the job `print.render` and the daily `print.outputs.cleanup`, eight `print.*` procedures, `renderDocumentPdf` and `renderEmailTemplate` for part 15, `BlockRuntime.print` and `usePrint()`, the sample templates of `pnpm print:samples`, and the permission matrix and hardening suites of part 10A. That track changed nothing on a screen (the screens came with "Final build, track TUI10"), and `print.templates` and `print.emails` are off for every plan.
 
 | Step | Title | Status |
 | --- | --- | --- |
@@ -3056,7 +3056,7 @@ change, through the request path; the time to the repaint in a real browser is n
 T06AS10b only where their reports carry a `Fable owed:` line (they have none).
 ## Final build, track T10B
 
-Track T10B adds report pages and their exports: the seven report definitions of `@erp/print/report` (`report.params`, `report.table`, `report.pivot`, `report.chart`, `report.compare`, `report.list`, `report.export`; feature keys `reports.pages` and `reports.export`, both off for every plan), date ranges and calculated columns, the two-level totals `thenBy` and `key2` of `store.totals`, the loader's report flag, `exportReport` and the jobs `reports.export.pdf` and `reports.export.xlsx` (file kind `report_export`, notifications `report.ready` and `report.failed`), the procedure `reports.export`, the audit `records.exported` of `records.exportCsv`, `BlockRuntime.reports` and `useReports()`, the `reports` catalog, the permission matrix of part 10B, the hardening and isolation proofs, and the harnesses KB1 and KB2. Nothing changes on a screen: the screens of the track are deferred to the owner's mockups (`autobuild/UI_DEFERRED.md`, rows T10B). The architecture is in `docs/ARCHITECTURE.md`, "Report pages and exports (track T10B)".
+Track T10B adds report pages and their exports: the seven report definitions of `@erp/print/report` (`report.params`, `report.table`, `report.pivot`, `report.chart`, `report.compare`, `report.list`, `report.export`; feature keys `reports.pages` and `reports.export`, both off for every plan), date ranges and calculated columns, the two-level totals `thenBy` and `key2` of `store.totals`, the loader's report flag, `exportReport` and the jobs `reports.export.pdf` and `reports.export.xlsx` (file kind `report_export`, notifications `report.ready` and `report.failed`), the procedure `reports.export`, the audit `records.exported` of `records.exportCsv`, `BlockRuntime.reports` and `useReports()`, the `reports` catalog, the permission matrix of part 10B, the hardening and isolation proofs, and the harnesses KB1 and KB2. That track changed nothing on a screen (the screens came with "Final build, track TUI10"). The architecture is in `docs/ARCHITECTURE.md`, "Report pages and exports (track T10B)".
 
 | Step | Title | Status |
 | --- | --- | --- |
@@ -9016,8 +9016,9 @@ key, no new variable.
 **What people notice.** In a workspace with `totals.rollups`, report files over large record types are
 made faster and say "Figures as of". With a reporting copy they say "Data as of". Without either,
 nothing changes. One change applies everywhere: a report export in which a list could not be read now
-fails and is tried again, instead of giving a file with an empty table. The report screens and the
-staff section come with part 59, the screens put off.
+fails and is tried again, instead of giving a file with an empty table. The staff section comes with
+part 59, the screens put off; the report screens are built ("Final build, track TUI10"), without the
+note on stored totals.
 
 Deploy: nothing (no migration, no variable a process needs, no start-up check).
 
@@ -10029,3 +10030,31 @@ Deploy: nothing for the client, the console, the portal and the worker beyond th
 migration, variable or online step); the workspace app needs its own project (`docs/HUMAN_TODO.md`, TUI19-1).
 
 Not verified: nothing was deployed; the workspace app ran only locally; no hosting project or domain exists.
+
+## Final build, track TUI10
+
+Part 59, documents and reports: the screens over tracks T10A and T10B. No migration, online step, new feature key or new procedure.
+
+**What people get.** A person opens a document of a record, sees it as it will be printed and downloads the PDF, from the document page or from a button on a record's page. E-mail templates show subject, HTML and text. Every file they asked for stands seven days in "My files", from where they download it or attach it to a record. On a report page they choose the period, the customer or the colleague at the top, see tables, cross tables, charts, comparisons and lists, and export the page as PDF or spreadsheet. Whoever builds the app starts a print template, an e-mail template or a report page from "New page" and sees a draft document with a real record before publishing. All of it is off until a plan or customer gets the feature keys (`docs/HUMAN_TODO.md`, TUI10-1). How it is built: `docs/ARCHITECTURE.md`, "Documents, files and report pages on screen (track TUI10)".
+
+**Repaired on the way.** Answers, files and the configuration sent to a browser no longer say anything about fields hidden from the person; a file is no longer given after the person's units or groups changed (in a workspace whose roles read units, groups or colleagues, files made before the release answer "stale" and are made again, once); "All time" on a page is all time in its file; header and footer of a PDF have the side margins.
+
+| KPI | Target | Reading | Result |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks | 0 of 4,913 cases | met |
+| K2 permission matrix | 100 % | 26,433 of 26,433 | met |
+| K6 first load, navigation p95 | at most 350 kB and 5 kB over main; at most 150 ms | 346.89 kB (341.94 on main `ebb138158a` alone), 57.8 ms | met, 0.05 kB left under the track's limit |
+| KU10a browser time of the track | at most 60 s | 45.7 s, 7 tests | met |
+| KU10b a hostile document in the preview | 0 requests elsewhere, 0 scripts run | 0 and 0 | met |
+| KU10c document, PDF, report page | 2,000, 5,000 and 2,000 ms | 651, 4,462 and 1,158 ms | met in the last reading; the first PDF after a start was missed once before the queue change (5,382 ms) and now takes 4,462 to 4,539 ms |
+| KU10d traces of a hidden field | 0 | 0 | met |
+
+The browser suite had 290 tests in 1,998.4 s of 2,400 and the accessibility suite 80, all passed (step TUI10S19, `autobuild/reports/TUI10S19.md`). The readings are of the track's code with main `ebb138158a`.
+
+**Not met, or open** (as of this section; `autobuild/reports/TUI10S19.md` and its review):
+
+- A very long word without a space is slow in the browser's own layout (100,000 characters 3.7 to 3.9 s), over KU10c when several such fields stand in one document. Left, because the repair would change how every document looks.
+- On a phone the e-mail preview puts a label against its value ("Quantity7"); the headings of "My files" are not in capitals like other tables; the two pictures `document-two-pages` show the top of the document only.
+- A colleague without a name shows as an id in the report page's person filter, and a grouping by unit shows the unit's id, on the page as on paper.
+- The page editor still has no way to add an empty page. Sending an e-mail template, scheduled reports and the note about stored totals on report blocks (TS9C) are not built.
+- Publishing a starter's template and a second person's blank field are proven in server and matrix tests, not in the browser.
