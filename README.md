@@ -1295,7 +1295,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TBLK1: chain f, since 2026-12-31T13:11Z
 - TIMPC: chain f, since 2026-12-31T13:12Z
 - TIMPS: chain d, since 2026-12-29T21:31Z
-- TIMPS2: chain d, since 2026-12-29T21:31Z
+- TIMPS2: chain f, since 2026-12-31T13:12Z
 - TIMPSC: chain d, since 2026-12-30T08:04Z
 - TIMPU: chain d, since 2026-12-29T21:31Z
 - TIMPU3: chain d, since 2026-12-29T21:31Z
