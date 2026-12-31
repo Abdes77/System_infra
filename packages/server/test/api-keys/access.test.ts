@@ -540,6 +540,15 @@ describe('the handlers', () => {
       'changes.since': 'changes.since was called without a tenant, member or database',
       // Takes no context: the function list of the formula language, the same for everyone.
       'formulas.functions': 'answered',
+      // `personalCaller` comes first in each and refuses who is no member as `FORBIDDEN`, with the
+      // contract's plain message: a key has a role and no person, so nothing of its own.
+      'personal.fields.create': 'Not allowed',
+      'personal.fields.list': 'Not allowed',
+      'personal.fields.remove': 'Not allowed',
+      'personal.fields.restore': 'Not allowed',
+      'personal.fields.update': 'Not allowed',
+      'personal.values.get': 'Not allowed',
+      'personal.values.set': 'Not allowed',
     });
   });
 });

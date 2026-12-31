@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-31T13:50:52Z",
   "runner": "016RdqYjt2vHSekhMn2ZYt3L",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUP2S04a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "8df5395e69889926fa6b378f0950529aa2ebc209",
+    "issued": false,
+    "issued_at": "2026-12-31T21:05:07Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUP2S01": {
       "status": "done",
@@ -62,6 +71,10 @@
     "TUP2S10": {
       "status": "todo",
       "attempts": 0
+    },
+    "TUP2S04a": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
@@ -78,6 +91,5 @@
     "TUP2S10"
   ],
   "watchdog": "trig_016izmm377Asfz9MqCFQZdcw",
-  "runner_started_at": "2026-12-31T13:50:55Z",
-  "reason": "review notes into the briefs of TUP2S05 and TUP2S06"
+  "runner_started_at": "2026-12-31T13:50:55Z"
 }
