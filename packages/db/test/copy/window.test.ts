@@ -369,10 +369,10 @@ describe('pnpm db:migrate and the window', () => {
     await gate.query(`select pg_advisory_unlock_shared${LOCK}`);
     await migrating;
     expect(run).toMatchObject(switched);
-    expect(said[0]).toMatch(/another run holds the migration lock; waiting for it/);
     const users = (db: 'main' | 'b') =>
       multi[db].psql(`select user_id from tenant.user_roles where tenant_id = '${tenantId}'`);
     expect([users('main'), users('b')]).toEqual([changed, changed]);
+    expect(said[0]).toMatch(/another run holds the migration lock; waiting for it/);
   });
 
   it.each(['main', 'b'] as const)('no window opens while one is at work in %s', async (db) => {
