@@ -198,9 +198,13 @@
       "review": "applied"
     },
     "TINB4S10a": {
-      "status": "todo",
-      "attempts": 0,
-      "rescue_child": true
+      "status": "done",
+      "attempts": 2,
+      "rescue_child": true,
+      "done_at": "2026-12-31T17:19:34Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     }
   },
   "known": [
@@ -231,13 +235,5 @@
   ],
   "watchdog": "trig_01Hcmg5sDSmwuEmUdnAdrX59",
   "runner_started_at": "2026-12-18T19:20:50Z",
-  "taken_over_at": "2026-12-31T13:24:16Z",
-  "last_failure": {
-    "id": "TINB4S10",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TINB4S10.md) says:\n# TINB4S10: acceptance run of the track\n\n**What blocks:** one \"Done when\" item does not hold. The acceptance command of item 1 exits 1, because `test:e2e` does not end inside its 2,400 s on this machine (stopped twice). A complete run without that limit took 2,544 s and had 274 passed and 1 failed; the failed test passes alone, twice. So there is no complete green local browser run. On the same commit every browser job of GitHub is green. Every other item holds; KINB1 is measured and missed, which the brief allows.\nNothing was repaired, and no code, test, tool or configuration was changed: only `docs/KPI_LOG.md` (20 lines added), `autobuild/kpi.json` and `docs/acceptance/suites.json` (readings).\n\nVerify runs: GitHub run 52972691710\nVerify: every job green, GitHub run 52972691710 on 03f784fbbd890d649bef3bff68a4e52de17bbc8b\n\n## Done when\n\n| Item | Result |\n| --- | --- |\n| Full verify | Not run locally, on the chain session's instruction. The GitHub run above was read here with `gh api`: head commit as named, conclusion `success`, every job `success`; `migrate` and `deploy` skipped, as they are on a pull request. The eight test jobs' logs add up to 174,976 tests passed, 0 failed, 92 s",
-    "log": null,
-    "at": "2026-12-31T16:47:10Z"
-  }
+  "taken_over_at": "2026-12-31T13:24:16Z"
 }
