@@ -3,11 +3,42 @@
   "status": "running",
   "started_at": "2026-12-31T18:06:51Z",
   "runner": "016RdqYjw5Dt2n5Zn6rMyhTe",
-  "lean": false,
+  "lean": true,
   "current": null,
-  "steps": {},
+  "steps": {
+    "TOF1S01": {
+      "status": "todo",
+      "attempts": 2,
+      "rescued": true
+    },
+    "TOF1S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TOF1S03b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TOF1S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TOF1S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TOF1S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TOF1S01a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    }
+  },
   "known": [
-    "TOF1S01",
+    "TOF1S01a",
     "TOF1S03",
     "TOF1S03b",
     "TOF1S02",
@@ -15,5 +46,13 @@
     "TOF1S05"
   ],
   "watchdog": null,
-  "runner_started_at": "2026-12-31T18:06:55Z"
+  "runner_started_at": "2026-12-31T18:06:55Z",
+  "last_failure": {
+    "id": "TOF1S01",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TOF1S01.md) says:\nThe code of the step is complete and its own checks pass. Two of the four long checks do not hold, so\n\"the gate runs the long ones\" is not met:\n\n1. `node tools/verify.mjs --only test --shard 1/4` needs more than its limit of 1,200 s in\n   `autobuild/plan.json`. No test fails.\n2. `node tools/verify.mjs --only test --shard 4/4` ended with exit 1 (one failed test), and also needs\n   more than 1,200 s.\n\n## The four quarters\n\nNone of them was run in this attempt. Figures of the track session on this working tree, each quarter\nonce to its end; for 1/4 the log of the gate was read as well.\n\n| Quarter | Exit | Time | Files | Tests | Failed | Limit |\n| --- | --- | --- | --- | --- | --- | --- |\n| 1/4 | green | 1,268 s | 961 | 45,995 | 0 | 1,200 s: over |\n| 2/4 | 0 | 1,108 s | 961 | 45,355 | 0 | inside |\n| 3/4 | 0 | 1,181 s | 961 | 46,288 | 0 | inside, by 19 s |\n| 4/4 | **1** | 1,356 s | 962 | 36,344 | **1** | 1,200 s: over |\n\n- Quarter 1/4 in the gate (`autobuild/logs/TOF1S01.build.1.log`): `Test Files 951 passed | 10 skipped\n  (961)`, `Tests 45970 passed | 25 skipped (45995)`, `Duration 1265.73s`. The limit is in the plan,\n  which a builder does not edit.\n- The failed test of 4/4: `packages",
+    "log": null,
+    "at": "2026-12-31T20:17:51Z"
+  }
 }

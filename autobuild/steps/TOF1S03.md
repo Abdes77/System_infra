@@ -12,7 +12,7 @@ Depends on: nothing. Requirements Q42.104 (the trial only) and Q42.106 of `autob
 - **Everybody can read this repository.** Keep secrets, addresses of people and any hint how a limit could be passed out of code, tests, reports and commit messages.
 - **These values are a first offer to test**, not a rule. They stand in the seed and nowhere else; no code asks for "the trial" or "the free version" by name.
 - **Nothing here talks to Stripe** and nothing is bought; the stand-in is all a test may use. Ask for no key.
-- **Detached and patient:** what takes over five minutes runs in the background with its output in `.tmp/`; no looking every few minutes. No whole `pnpm verify` in this step, by the builder or the reviewer; the reviewer keeps to this step's own checks.
+- **Detached and patient:** what takes over five minutes runs in the background with its output in `.tmp/`; no looking every few minutes. No whole `pnpm verify` in this step, by the builder or the reviewer; the reviewer keeps to this step's own checks. After the build the gate runs all tests of `packages/server`, `packages/server-admin`, `packages/api-contract` and `packages/db` in six parts (`autobuild/steps/tof1-gate.mjs`; its header says what runs after a review), so you do not run them all. Your own runs are `pnpm test tools/seed/` and `pnpm test packages/server/test/signup/`.
 - **They/them** for any person in a text or report.
 - Your gate is `autobuild/plan.json`; leave it and the checks it calls as they are.
 - **Never a hosted database.** Only the local ones. The command for the live one goes into `docs/HUMAN_TODO.md`.
@@ -63,7 +63,7 @@ Depends on: nothing. Requirements Q42.104 (the trial only) and Q42.106 of `autob
 - the command, run twice by the test on its own database, prints `added`, then `kept`; both outputs stand in the report. It never runs on the shared test database or on `erp_e2e`, and no database is left behind
 - the item `7.TOF1-1` is in `docs/HUMAN_TODO.md`
 - every short command of this step in `autobuild/plan.json` exits 0; the gate runs the long ones
-- the report `autobuild/reports/TOF1S03.md` holds `Deploy:` (nothing by the release itself; the command once, by hand) and `## Closing block` with the exported names
+- the report `autobuild/reports/TOF1S03.md` holds the line `Whole run: owed until TOF1S03b`, `Deploy:` (nothing by the release itself; the command once, by hand) and `## Closing block` with the exported names
 
 ## Out of scope
 

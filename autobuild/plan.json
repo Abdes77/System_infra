@@ -39,7 +39,7 @@
       "id": "K4",
       "name": "Upgrade under load",
       "target": "0 failed of 5,000 requests, 0 jobs lost or run twice",
-      "how": "pnpm kpi:k4 --gate, because S01 adds a migration; once by the builder, with its report line",
+      "how": "pnpm kpi:k4 --gate, because S01a adds a migration; once by the builder, with its report line",
       "step": "TOF1S05"
     },
     {
@@ -75,12 +75,12 @@
     },
     {
       "id": "M3",
-      "title": "Accepted: the first pull request, S01 to S05 alone"
+      "title": "Accepted: the first pull request, S01a to S05 alone"
     }
   ],
   "steps": [
     {
-      "id": "TOF1S01",
+      "id": "TOF1S01a",
       "title": "The terms of a signup on the server, and what the visitor has seen",
       "milestone": "M1",
       "kind": "build",
@@ -95,11 +95,11 @@
       ],
       "checks": [
         {
-          "cmd": "test -s packages/server/src/billing/sale-price.ts && test -s packages/server/test/signup/terms.test.ts && test -s packages/db/migrations/platform/4200_offer_get.sql && test -s packages/db/test/platform/offer-get.test.ts",
+          "cmd": "test -s packages/server/src/billing/sale-price.ts && test -s packages/server/test/signup/terms.test.ts && test -s packages/db/migrations/platform/4200_offer_get.sql && test -s packages/db/test/platform/offer-get.test.ts && grep -qE '^- TOF1S01a .*gate' docs/DECISIONS.md",
           "timeout_s": 30
         },
         {
-          "cmd": "f=autobuild/reports/TOF1S01.md; for l in '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+          "cmd": "f=autobuild/reports/TOF1S01a.md; for l in '^Whole run: owed until TOF1S03b' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
           "timeout_s": 30
         },
         {
@@ -115,19 +115,27 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only test --shard 1/4",
+          "cmd": "node autobuild/steps/tof1-gate.mjs 1/6",
           "timeout_s": 1200
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only test --shard 2/4",
+          "cmd": "node autobuild/steps/tof1-gate.mjs 2/6",
           "timeout_s": 1200
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only test --shard 3/4",
+          "cmd": "node autobuild/steps/tof1-gate.mjs 3/6",
           "timeout_s": 1200
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only test --shard 4/4",
+          "cmd": "node autobuild/steps/tof1-gate.mjs 4/6",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tof1-gate.mjs 5/6",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tof1-gate.mjs 6/6",
           "timeout_s": 1200
         }
       ],
@@ -177,7 +185,8 @@
         "tools/accept/suites.json",
         "apps",
         "e2e",
-        "tools/seed"
+        "tools/seed",
+        "autobuild/steps/tof1-gate.mjs"
       ],
       "skip_verify": true
     },
@@ -204,7 +213,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "f=autobuild/reports/TOF1S03.md; for l in '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+          "cmd": "f=autobuild/reports/TOF1S03.md; for l in '^Whole run: owed until TOF1S03b' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
           "timeout_s": 30
         },
         {
@@ -224,11 +233,27 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 1/2",
+          "cmd": "node autobuild/steps/tof1-gate.mjs 1/6",
           "timeout_s": 1200
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 2/2",
+          "cmd": "node autobuild/steps/tof1-gate.mjs 2/6",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tof1-gate.mjs 3/6",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tof1-gate.mjs 4/6",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tof1-gate.mjs 5/6",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tof1-gate.mjs 6/6",
           "timeout_s": 1200
         }
       ],
@@ -282,7 +307,8 @@
         "packages/db/migrations",
         "packages/server/src",
         "packages/server-admin/src",
-        "packages/config/src"
+        "packages/config/src",
+        "autobuild/steps/tof1-gate.mjs"
       ],
       "skip_verify": true
     },
@@ -306,7 +332,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "f=autobuild/reports/TOF1S03b.md; for l in '^Verify: exit 0 in [0-9][0-9.,]* s' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+          "cmd": "f=autobuild/reports/TOF1S03b.md; for l in '^Whole run: GitHub.s run on the draft pull request' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
           "timeout_s": 30
         },
         {
@@ -326,15 +352,31 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 1/2",
+          "cmd": "node autobuild/steps/tof1-gate.mjs 1/6",
           "timeout_s": 1200
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 2/2",
+          "cmd": "node autobuild/steps/tof1-gate.mjs 2/6",
           "timeout_s": 1200
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/ apps/",
+          "cmd": "node autobuild/steps/tof1-gate.mjs 3/6",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tof1-gate.mjs 4/6",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tof1-gate.mjs 5/6",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tof1-gate.mjs 6/6",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/",
           "timeout_s": 900
         }
       ],
@@ -390,7 +432,8 @@
         "packages/config",
         "packages/server-admin",
         "packages/server/src/middleware/allowance.ts",
-        "packages/server/src/procedures/signup.ts"
+        "packages/server/src/procedures/signup.ts",
+        "autobuild/steps/tof1-gate.mjs"
       ],
       "skip_verify": true
     },
@@ -403,7 +446,7 @@
       "effort": "medium",
       "why": "One section on an existing page with a fixed contract behind it is sonnet work; it is what a customer agrees to, so opus reviews it at high.",
       "depends_on": [
-        "TOF1S01"
+        "TOF1S01a"
       ],
       "covers": [
         "Q42.101",
@@ -507,7 +550,8 @@
         "e2e/plan-and-settings.spec.ts",
         "e2e/seats.spec.ts",
         "e2e/nonpayment.spec.ts",
-        "e2e/a11y"
+        "e2e/a11y",
+        "autobuild/steps/tof1-gate.mjs"
       ],
       "skip_verify": true
     },
@@ -611,7 +655,8 @@
         "tools/accept/suites.json",
         "apps",
         "packages",
-        "tools/seed"
+        "tools/seed",
+        "autobuild/steps/tof1-gate.mjs"
       ],
       "skip_verify": true
     },
@@ -637,7 +682,7 @@
       ],
       "checks": [
         {
-          "cmd": "f=autobuild/reports/TOF1S05.md; for l in '^Verify: exit 0 in [0-9][0-9.,]* s' '^K4: exit 0' '^K5: exit 0' '^K6: exit 0' '^KPIs: ' '^Browser suite: GitHub.s run on the pull request' '^Floor: unchanged' '^Deploy: ' '^Deleted files: ' '^Not verified: ' '^For the chain session: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+          "cmd": "f=autobuild/reports/TOF1S05.md; for l in '^Whole run: TOF1S03b: GitHub run [0-9]+, every job green at [0-9a-f]{40}' '^Verify: exit 0 in [0-9][0-9.,]* s' '^K4: exit 0' '^K5: exit 0' '^K6: exit 0' '^KPIs: ' '^Browser suite: GitHub.s run on the pull request' '^Floor: unchanged' '^Deploy: ' '^Deleted files: ' '^Not verified: ' '^For the chain session: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
           "timeout_s": 30
         },
         {
@@ -651,6 +696,10 @@
         {
           "cmd": "test \"$(git rev-parse --is-shallow-repository)\" = false || { echo \"the track session fetches the history first: git fetch --unshallow origin\"; exit 1; }",
           "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TOF1-whole-runs.md; h=$(sed -nE 's/^TOF1S03b: GitHub run [0-9]+, every job green at ([0-9a-f]{40})$/\\1/p' $f | tail -1); [ -n \"$h\" ] || { echo \"$f lacks the line of the green GitHub run over TOF1S01a, TOF1S03 and TOF1S03b; the track session writes it\"; exit 1; }; git merge-base --is-ancestor $h HEAD || { echo \"$h is not in this branch\"; exit 1; }; for s in TOF1S01a TOF1S03 TOF1S03b; do git log --format=%s origin/main..$h | grep -xF \"$s: review\" >/dev/null || { echo \"$h does not hold the reviewed $s\"; exit 1; }; done",
+          "timeout_s": 60
         },
         {
           "cmd": "node tools/checks/frozen.mjs --reviewed",
@@ -731,7 +780,8 @@
         "packages/db/migrations/tenant",
         "packages/db/online",
         "packages/config/src/features.ts",
-        "templates"
+        "templates",
+        "autobuild/steps/tof1-gate.mjs"
       ],
       "skip_verify": true
     }
