@@ -110,11 +110,17 @@ export type IssueText = (issue: RefusalIssue) => string | undefined;
 export const ROLE_ISSUES: readonly string[] = ['portal_role_grant', 'audience_changed'];
 /** The codes, and the messages of `exceeds_own_rights`, that `builder.publishIssue` has a text for. */
 const PUBLISH_ISSUES = ['invalid_formula', 'exceeds_own_rights', ...ROLE_ISSUES];
-const FIELD_REFUSALS = ['field_shown', 'field_returning', 'field_hidden'];
+const NAMED_REFUSALS = [
+  'field_shown',
+  'field_returning',
+  'field_hidden',
+  'field_cascades',
+  'role_still_held',
+];
 
 /**
  * The `IssueText` of a publish or a rollback; `t` translates in the namespace `builder`, and
- * `nameOf` gives the name of an object of the draft. A refusal about a field names that field,
+ * `nameOf` gives the name of an object of the draft. A refusal about a field or a role names it,
  * which the draft shows anyway, and never what is hidden.
  */
 export function publishIssueText(
@@ -125,9 +131,13 @@ export function publishIssueText(
   const code = String(issue.code);
   if (!PUBLISH_ISSUES.includes(code)) return undefined;
   const message = String(issue.message);
-  if (!FIELD_REFUSALS.includes(message)) return t(`publishIssue.${code}`);
+  if (!NAMED_REFUSALS.includes(message)) return t(`publishIssue.${code}`);
   const id = String(issue.path).replace(/^objects\./, '');
-  return t(`publishIssue.${message}`, { field: nameOf(id) ?? id });
+  const name = nameOf(id) ?? id;
+  return t(
+    `publishIssue.${message}`,
+    message.startsWith('role') ? { role: name } : { field: name },
+  );
 }
 
 /** The name of a live object in `language`, else in English, else its key. */

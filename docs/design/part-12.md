@@ -227,9 +227,17 @@ it. Checked, on the server, whatever the browser sends:
   either. Staff publishing a template and staff upgrades are not tenant principals and are not
   checked.
 - The same publish when a role stays as written and a field its conditions depend on changes its
-  value (the formula of the field, or anything that formula reads; for a link rule, a field in a
-  read condition of the linked type): the publisher must hold the action on the type without a
-  condition. Holding the role itself does not count here.
+  value (the formula or the default of the field, or anything these read; for a link rule, a field
+  in a read or update condition of the linked type): the publisher must hold the action on the type
+  without a condition. Holding the role itself does not count here.
+- The same publish when another role comes to give more or other records of a type: every role that
+  reads or writes through a link to that type is judged in the same way, though it stays as written
+  (chain E, repairs 17).
+- A role for other people than before (a members' role that becomes a portal role) is a changed role.
+- A role published under an id that somebody still has reaches them at once, so it needs
+  `manageMembers` as handing it out does; the refusal says so in words.
+- A link that comes to delete its record along with the one it points at needs an unconditional right
+  to delete records of the linking type.
 - Everywhere above, a condition over a field hidden from the member is not covered by an
   unconditional right: only the same condition in one of their own roles covers it (review of
   24 December 2026, F1). Which records the role shows would tell them the value.

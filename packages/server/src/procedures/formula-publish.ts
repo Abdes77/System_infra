@@ -45,7 +45,7 @@ export interface FormulaPublishInput {
 }
 
 /** Why a field is refused with `exceeds_own_rights`: the `message` of the issue. */
-export type FieldRefusal = 'field_shown' | 'field_returning' | 'field_hidden';
+export type FieldRefusal = 'field_shown' | 'field_returning' | 'field_hidden' | 'field_cascades';
 
 const refusal = (fieldId: string, message: FieldRefusal): ValidationIssue => ({
   path: `objects.${fieldId}`,
@@ -196,6 +196,72 @@ const answering = (field: FieldDef | undefined): string => written(field, ANSWER
 const filling = (field: FieldDef | undefined): string =>
   written(field, field?.type === 'legalEntity' ? [...FILLING, 'required'] : [...FILLING]);
 
+type Layers = () => { prev: SchemaView; next: SchemaView };
+
+/**
+ * Whether a field is the template's own work: the template layers alone say the same of it as the
+ * write leaves it, and, given `field`, as it was before the write.
+ */
+function templateJudge(
+  below: Layers,
+  same: (a: FieldDef, b: FieldDef) => boolean,
+): (field: FieldDef | undefined, is: FieldDef) => boolean {
+  let templates: { was: Map<string, FieldDef>; now: Map<string, FieldDef> } | undefined;
+  return (field, is) => {
+    if (templates === undefined) {
+      const layers = below();
+      templates = { was: fieldsOf(layers.prev), now: fieldsOf(layers.next) };
+    }
+    const now = templates.now.get(is.id);
+    if (now === undefined || !same(now, is)) return false;
+    const was = templates.was.get(is.id);
+    return field === undefined || (was !== undefined && same(was, field));
+  };
+}
+
+export interface FieldsCascadingInput {
+  prev: SchemaView;
+  next: SchemaView;
+  /** The published rights of the publisher. */
+  policy: AccessPolicy;
+  below: Layers;
+}
+
+/** The type whose deleted records take the record of this link along; null for any other field. */
+const cascadesFrom = (field: FieldDef | undefined): string | null =>
+  field?.onDelete === 'cascade' ? (field.targetTypeId ?? '') : null;
+
+/**
+ * `exceeds_own_rights` (`field_cascades`) at each link that the write makes delete its record along
+ * with the one it points at (`onDelete: 'cascade'`, new, or now with another target), when the
+ * publisher may not delete every record of the linking type: the store carries that rule out as the
+ * system, so by deleting a record they may delete they would delete those too. What the template
+ * layers alone say, on both sides, is staff's. With the linking type of each, for the caller to
+ * leave out a type that holds nothing of anybody else.
+ */
+export function fieldsCascading({
+  prev,
+  next,
+  policy,
+  below,
+}: FieldsCascadingInput): { typeId: string; issue: ValidationIssue }[] {
+  const published = fieldsOf(prev);
+  const isTemplates = templateJudge(below, (a, b) => cascadesFrom(a) === cascadesFrom(b));
+  const found: { typeId: string; issue: ValidationIssue }[] = [];
+  for (const type of next.types) {
+    const own = Object.hasOwn(policy.types, type.id) ? policy.types[type.id] : policy.all;
+    const rule = own?.delete;
+    if (rule?.allow === true && rule.when === undefined && rule.via === undefined) continue;
+    for (const field of type.fields) {
+      const target = cascadesFrom(field);
+      const was = published.get(field.id);
+      if (target === null || cascadesFrom(was) === target || isTemplates(was, field)) continue;
+      found.push({ typeId: type.id, issue: refusal(field.id, 'field_cascades') });
+    }
+  }
+  return found.sort((a, b) => byPath(a.issue, b.issue));
+}
+
 export interface FieldsFilledInput {
   prev: SchemaView;
   next: SchemaView;
@@ -206,7 +272,7 @@ export interface FieldsFilledInput {
   /** As `fieldsShown` takes them. */
   earlier?: FieldsShownInput['earlier'];
   /** The schemas of the template layers alone, below each side; asked only when a field changed. */
-  below: () => { prev: SchemaView; next: SchemaView };
+  below: Layers;
   /**
    * The record types nobody but the publisher ever wrote a record of and no role works with once
    * the write is live. Absent: none.
@@ -236,20 +302,11 @@ export function fieldsFilled(input: FieldsFilledInput): ValidationIssue[] {
   const hidden = hiddenIn(policy, prev);
   const hiddenThen = after === undefined ? () => false : hiddenIn(after, next);
   const published = fieldsOf(prev);
-  let templates: { was: Map<string, FieldDef>; now: Map<string, FieldDef> } | undefined;
-  const same = (a: FieldDef, b: FieldDef): boolean =>
-    answering(a) === answering(b) && filling(a) === filling(b);
   /** `field`, before the write, is left out where only what the write leaves is judged. */
-  const isTemplates = (field: FieldDef | undefined, is: FieldDef): boolean => {
-    if (templates === undefined) {
-      const layers = input.below();
-      templates = { was: fieldsOf(layers.prev), now: fieldsOf(layers.next) };
-    }
-    const now = templates.now.get(is.id);
-    if (now === undefined || !same(now, is)) return false;
-    const was = templates.was.get(is.id);
-    return field === undefined || (was !== undefined && same(was, field));
-  };
+  const isTemplates = templateJudge(
+    input.below,
+    (a, b) => answering(a) === answering(b) && filling(a) === filling(b),
+  );
   const issues: ValidationIssue[] = [];
   for (const type of next.types) {
     const works = worksIn(policy, type.id);
