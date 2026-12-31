@@ -1,12 +1,14 @@
 // `BlockRuntime.print` (docs/design/part-10.md 4.2 "Client"): print templates, the preview of a
-// document, the PDF a job makes and its download link, and the e-mail preview. This file is in the
-// shell of the app and says which members there are; what they do is `print/access.ts`, loaded when
-// something first uses one (`live/later.ts`).
+// document and the PDF a job makes; `BlockRuntime.outputs`: the state of a made file and its
+// download link; `BlockRuntime.emails`: the e-mail preview. This file is in the shell of the app and
+// says which members there are; what they do is `print/access.ts`, loaded when something first uses
+// one (`live/later.ts`).
 import type { TenantContract } from '@erp/api-contract';
-import type { PrintRuntime } from '@erp/blocks';
+import type { EmailTemplatesRuntime, OutputsRuntime, PrintRuntime } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import type { ContractRouterClient } from '@orpc/contract';
 import { type MutableRefObject, useEffect } from 'react';
+import { RuntimeDataError } from './errors.ts';
 import { later } from './live/later.ts';
 
 /** The part of `print.*` the runtime calls. */
@@ -46,27 +48,66 @@ export function PrintLanguage({ into }: { into: MutableRefObject<string | null> 
   return null;
 }
 
-export interface PrintRuntimeOptions {
+const layer = later(() => import('./print/access.ts'));
+
+export interface OutputsRuntimeOptions {
   /** The tenant of the provider (a hook). */
   useTenantId(): string;
-  /** The i18n language last seen, for `render`. */
-  language(): string | null;
-  /** Whether the tenant has `print.emails` and the client `print.emailPreview`. */
-  withEmail: boolean;
-  /** Whether the client is still the user's this member is for. */
+  /** False once somebody else is signed in (`OwnCache.mine`): what a press asks for is for its user alone. */
   mine(): boolean;
 }
 
-const layer = later(() => import('./print/access.ts'));
+/** `call`, refused before anything else once somebody else is signed in than who was given it. */
+const own =
+  <A extends unknown[], T>(mine: () => boolean, call: (...args: A) => Promise<T>) =>
+  async (...args: A): Promise<T> => {
+    if (!mine()) throw new RuntimeDataError('UNAUTHENTICATED', 'Somebody else is signed in');
+    return call(...args);
+  };
+
+/** `BlockRuntime.outputs`: the user's made files. */
+export function createOutputsRuntime(
+  print: Pick<PrintApi, 'outputGet' | 'outputDownload'>,
+  options: OutputsRuntimeOptions,
+): OutputsRuntime {
+  const { mine } = options;
+  const { hook, call } = layer((module) => module.createOutputMembers(print, options), mine);
+  return { useOutput: hook('useOutput'), download: own(mine, call('download')) };
+}
+
+/** `BlockRuntime.emails`: the previews of e-mail templates. */
+export function createEmailTemplatesRuntime(
+  print: Pick<PrintApi, 'emailPreview'>,
+  options: OutputsRuntimeOptions,
+): EmailTemplatesRuntime {
+  const { hook } = layer((module) => module.createEmailMembers(print, options), options.mine);
+  return { useEmailPreview: hook('useEmailPreview') };
+}
+
+export interface PrintRuntimeOptions extends OutputsRuntimeOptions {
+  /** The i18n language last seen, for `render`. */
+  language(): string | null;
+  /** The files (`createOutputsRuntime`), whose two members `print` has too. */
+  outputs: OutputsRuntime;
+  /** The e-mail previews; absent without `print.emails`. */
+  emails?: EmailTemplatesRuntime | undefined;
+}
 
 export function createPrintRuntime(print: PrintApi, options: PrintRuntimeOptions): PrintRuntime {
-  const { hook, call } = layer((module) => module.createPrintMembers(print, options), options.mine);
+  const { mine, outputs, emails } = options;
+  const { hook, call } = layer((module) => module.createPrintMembers(print, options), mine);
   return {
     useTemplates: hook('useTemplates'),
     usePreview: hook('usePreview'),
-    render: call('render'),
-    useOutput: hook('useOutput'),
-    download: call('download'),
-    ...(options.withEmail && { useEmailPreview: hook('useEmailPreview') }),
+    render: own(mine, call('render')),
+    // The same functions as `BlockRuntime.outputs`.
+    useOutput: outputs.useOutput,
+    download: outputs.download,
+    ...(emails && {
+      useEmailPreview({ pageId, recordId }) {
+        const { status, email } = emails.useEmailPreview({ pageId, recordId });
+        return { status, email };
+      },
+    }),
   };
 }

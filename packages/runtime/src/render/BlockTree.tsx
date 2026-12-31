@@ -30,8 +30,12 @@ export function BlockTree({ node }: { node: BlockNode }) {
   const { scope, runner } = useOpenPage('BlockTree');
   if (!isVisible(node.visibleWhen, scope)) return null;
 
+  // Own members only: an event named like a member of `Object.prototype` is not bound by that.
+  const actionOf = (event: string) =>
+    node.on && Object.hasOwn(node.on, event) ? node.on[event] : undefined;
+  const leads = (event: string) => actionOf(event) !== undefined;
   const emit = (event: string, payload: EventPayload = {}) => {
-    const action = node.on?.[event];
+    const action = actionOf(event);
     if (!action) return;
     runner.run(action, payload).catch((error: unknown) => {
       console.warn(`the action of "${event}" on block ${node.id} failed`, error);
@@ -44,7 +48,7 @@ export function BlockTree({ node }: { node: BlockNode }) {
       )
     : undefined;
   return (
-    <BlockBoundary registry={registry} node={node} emit={emit} slots={slots}>
+    <BlockBoundary registry={registry} node={node} emit={emit} leads={leads} slots={slots}>
       {children}
     </BlockBoundary>
   );

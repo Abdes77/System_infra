@@ -7,7 +7,8 @@
 // `shared` with that of TAS5, `usage` and `modules` with those of TUI08, and `channels`, `ai-replies`
 // and `knowledge` with those of TUI18, `portal` with that of TUI23.
 // `personal` came with the page of TUP5; its own cases are personal.test.ts.
-// `chat` with that of TUI16.
+// `chat` with that of TUI16, and `print.outputs` ("My files") with that of TUI10: one entry of two
+// features.
 import type { FeatureKey } from '@erp/config';
 import type { PublicPlan } from '@erp/db';
 import { closeConnections, withConn } from '@erp/db/testing';
@@ -56,6 +57,8 @@ const KEYS = [
   'assistant.share',
   'device.copy',
   'ai.chat',
+  'print.templates',
+  'reports.export',
 ] as const satisfies readonly FeatureKey[];
 type Key = (typeof KEYS)[number];
 
@@ -67,7 +70,7 @@ const ROWS: Row[] = [
   [
     'all',
     KEYS,
-    'chat builder',
+    'chat builder print.outputs',
     'members usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
@@ -93,168 +96,197 @@ const ROWS: Row[] = [
   ['only assistant.share', ['assistant.share'], '', 'members usage shared', false],
   ['only device.copy', ['device.copy'], '', 'members usage device', false],
   ['only ai.chat', ['ai.chat'], 'chat', 'members usage', true],
+  ['only print.templates', ['print.templates'], 'print.outputs', 'members usage', false],
+  ['only reports.export', ['reports.export'], 'print.outputs', 'members usage', false],
   [
     'all but builder',
     without('builder'),
-    'chat',
+    'chat print.outputs',
     'members usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but org.units',
     without('org.units'),
-    'chat builder',
+    'chat builder print.outputs',
     'members usage legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but money.entities',
     without('money.entities'),
-    'chat builder',
+    'chat builder print.outputs',
     'members usage organisation groups currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but money.currencies',
     without('money.currencies'),
-    'chat builder',
+    'chat builder print.outputs',
     'members usage organisation groups legal-entities navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but settings.module',
     without('settings.module'),
-    'chat builder',
+    'chat builder print.outputs',
     'members usage organisation groups legal-entities currencies design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but design.packs',
     without('design.packs'),
-    'chat builder',
+    'chat builder print.outputs',
     'members usage organisation groups legal-entities currencies navigation modules personal domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but domains.custom',
     without('domains.custom'),
-    'chat builder',
+    'chat builder print.outputs',
     'members usage organisation groups legal-entities currencies navigation modules personal design portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but portal',
     without('portal'),
-    'chat builder',
+    'chat builder print.outputs',
     'members usage organisation groups legal-entities currencies navigation modules personal design domain portal-links portal-domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but portal.links',
     without('portal.links'),
-    'chat builder',
+    'chat builder print.outputs',
     'members usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but portal.domains',
     without('portal.domains'),
-    'chat builder',
+    'chat builder print.outputs',
     'members usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links email connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but email.domains',
     without('email.domains'),
-    'chat builder',
+    'chat builder print.outputs',
     'members usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain connections channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but connectors.core',
     without('connectors.core'),
-    'chat builder',
+    'chat builder print.outputs',
     'members usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email channels imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but inbox.core',
     without('inbox.core'),
-    'chat builder',
+    'chat builder print.outputs',
     'members usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections imports ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but imports.scheduled',
     without('imports.scheduled'),
-    'chat builder',
+    'chat builder print.outputs',
     'members usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels ai-replies scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but inbox.ai.reply',
     without('inbox.ai.reply'),
-    'chat builder',
+    'chat builder print.outputs',
     'members usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports scheduling knowledge voice shared device',
     true,
   ],
   [
     'all but schedule.core',
     without('schedule.core'),
-    'chat builder',
+    'chat builder print.outputs',
     'members usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies knowledge voice shared device',
     true,
   ],
   [
     'all but knowledge.core',
     without('knowledge.core'),
-    'chat builder',
+    'chat builder print.outputs',
     'members usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling voice shared device',
     true,
   ],
   [
     'all but assistant.voice',
     without('assistant.voice'),
-    'chat builder',
+    'chat builder print.outputs',
     'members usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge shared device',
     true,
   ],
   [
     'all but assistant.share',
     without('assistant.share'),
-    'chat builder',
+    'chat builder print.outputs',
     'members usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge voice device',
     true,
   ],
   [
     'all but device.copy',
     without('device.copy'),
-    'chat builder',
+    'chat builder print.outputs',
     'members usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge voice shared',
     true,
   ],
   [
     'all but ai.chat',
     without('ai.chat'),
-    'builder',
+    'builder print.outputs',
     'members usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge voice shared device',
     false,
+  ],
+  [
+    'all but print.templates',
+    without('print.templates'),
+    'chat builder print.outputs',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge voice shared device',
+    true,
+  ],
+  [
+    'all but reports.export',
+    without('reports.export'),
+    'chat builder print.outputs',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge voice shared device',
+    true,
+  ],
+  [
+    'all but print.templates and reports.export',
+    KEYS.filter((k) => k !== 'print.templates' && k !== 'reports.export'),
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain portal portal-links portal-domain email connections channels imports ai-replies scheduling knowledge voice shared device',
+    true,
   ],
 ];
 
 /** With every feature on, what a role with this one grant has (`customize` implies `config.*`). */
 const OF_GRANT: Record<GrantSet, [user: string, settings: string]> = {
-  none: ['chat', 'portal-links voice shared'],
+  none: ['chat print.outputs', 'portal-links voice shared'],
   customize: [
-    'chat builder',
+    'chat builder print.outputs',
     'legal-entities currencies navigation modules personal design domain portal-links portal-domain email connections channels imports ai-replies scheduling knowledge voice shared device',
   ],
-  manageMembers: ['chat', 'members usage organisation groups portal portal-links voice shared'],
-  'config.edit.pages': ['chat builder', 'portal-links voice shared'],
-  'config.edit.data': ['chat builder', 'portal-links voice shared'],
-  'config.edit.workflows': ['chat builder', 'portal-links connections imports voice shared'],
-  'config.edit.roles': ['chat builder', 'portal-links voice shared'],
-  'config.publish': ['chat builder', 'portal-links voice shared'],
+  manageMembers: [
+    'chat print.outputs',
+    'members usage organisation groups portal portal-links voice shared',
+  ],
+  'config.edit.pages': ['chat builder print.outputs', 'portal-links voice shared'],
+  'config.edit.data': ['chat builder print.outputs', 'portal-links voice shared'],
+  'config.edit.workflows': [
+    'chat builder print.outputs',
+    'portal-links connections imports voice shared',
+  ],
+  'config.edit.roles': ['chat builder print.outputs', 'portal-links voice shared'],
+  'config.publish': ['chat builder print.outputs', 'portal-links voice shared'],
 };
 
 const states = (on: readonly Key[]) =>
@@ -279,8 +311,13 @@ describe('me.get shell', () => {
       for (const role of ROLE_NAMES) {
         const shell = await shellAnswer(g.ws.members[role].session, g.ws.host, app);
         const admin = role === 'admin';
-        // The entries without a right: the chat, and every member's own links, recordings and shares.
-        const chat = on.includes('ai.chat') ? 'chat' : '';
+        // The entries without a right: the chat, and every member's own files, links, recordings and
+        // shares.
+        const files = on.includes('print.templates') || on.includes('reports.export');
+        const mine = [
+          ...(on.includes('ai.chat') ? ['chat'] : []),
+          ...(files ? ['print.outputs'] : []),
+        ].join(' ');
         const own = [
           ...(on.includes('portal.links') ? ['portal-links'] : []),
           ...(on.includes('assistant.voice') ? ['voice'] : []),
@@ -296,7 +333,7 @@ describe('me.get shell', () => {
           },
           role,
         ).toEqual({
-          user: admin ? user : chat,
+          user: admin ? user : mine,
           settings: admin ? settings : own,
           // No "Settings" for a member who has none.
           menu: admin || own !== '' ? 'settings' : '',
@@ -336,6 +373,7 @@ describe('me.get shell', () => {
       user: [
         { key: 'chat', labelKey: 'shell:chat.menu', to: '/chat' },
         { key: 'builder', labelKey: 'shell:builder', to: '/builder' },
+        { key: 'print.outputs', labelKey: 'print:myFiles', to: '/outputs' },
       ],
       settings: [
         to('members', 'members', 'shell:members.menu', 'users'),

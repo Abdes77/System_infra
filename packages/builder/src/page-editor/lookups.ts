@@ -59,6 +59,7 @@ export function lookupsOf(
                   type: f.body.type,
                   name: f.body.name,
                   options: f.body.options,
+                  targetTypeId: f.body.targetTypeId,
                   mode: modes?.get(f.id),
                   indexed: f.body.indexed === true,
                 })),

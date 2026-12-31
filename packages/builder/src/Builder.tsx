@@ -14,6 +14,7 @@ import { IssueText } from './datasource-editor/IssueText.tsx';
 import { FormulaToolsProvider } from './formulas/tools.tsx';
 import { rolePickerRoles } from './portal-notes.tsx';
 import { Preview, type PreviewApi, type PreviewApiFor } from './preview/Preview.tsx';
+import { builderRegistry } from './print/registry.ts';
 import { type BuilderSection, defaultSections } from './sections.ts';
 import { type BuilderApi, type DraftSource, tenantSource } from './source.ts';
 import { objectName, publishIssueText, useDraftStore } from './store.ts';
@@ -61,6 +62,8 @@ export function Builder({
       (id) => objectName(objects, id, i18n.language),
     ),
   );
+  // The given blocks and the inner blocks of a template, for the editors and the preview.
+  const blocks = useMemo(() => builderRegistry(registry, features), [registry, features]);
   const [pageId, setPageId] = useState<string | null>(null);
   const [newBlockType, setNewBlockType] = useState('');
   const [sectionKey, setSectionKey] = useState(sections[0]?.key ?? '');
@@ -146,7 +149,7 @@ export function Builder({
         store,
         api,
         source: own,
-        registry,
+        registry: blocks,
         previewApi,
         features,
         pageId,
@@ -255,7 +258,7 @@ export function Builder({
               api={previewApi}
               apiFor={previewApiFor}
               canGoLive={publishes}
-              registry={registry}
+              registry={blocks}
               pageId={pageId}
               rev={state.rev}
               features={features}

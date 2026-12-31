@@ -7,6 +7,8 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 
 **Changed on 22 December 2026** (the owner: "Fable should be used when it is required"): the reviews no longer wait for the end. `autobuild/COORDINATION.md` section 13 names the four kinds of review that are required on Fable; a line below of one of those kinds is still owed and is done now, as each account's Fable usage allows; every other line is closed as done on Opus. The keeper of main sorts the list once.
 
+Done on Fable on 31 December 2026, before it came on the list: the rights review of track TUI10, by one review of the whole track (`autobuild/archive/TUI10/reports/TUI10rights.review.md`: accept, no must or should finding). The merge of bundle 21 after it was reviewed on Opus (`TUI10merge2.md` there). Nothing is owed.
+
 Done on Fable on 31 December 2026, before it came on the list: the rows of track TINB4, by one review of the whole track (`autobuild/archive/TINB4/FABLE_OWED.md`; the repairs, reviewed on Opus, in `autobuild/archive/TINB4/reports/TINB4closing-repairs.md`). Nothing is owed.
 
 Done on 30 December 2026 and taken off the list: the nineteen rows of track TADY, by one review of its whole money code on the merged head (`autobuild/archive/TADY/reports/MERGE29.review.md`; its repairs, reviewed as usual, in `MERGE29R.review.md`).

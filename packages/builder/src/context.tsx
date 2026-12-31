@@ -16,7 +16,7 @@ export interface BuilderContextValue {
   registry: BlockRegistry;
   /**
    * The read-only preview client (`BuilderProps.previewApi`); undefined: none. "Try it" of a data
-   * source and the preview of a saved view read through it.
+   * source, the preview of a saved view and the document preview read through it.
    */
   previewApi?: PreviewApi | undefined;
   /** The feature keys that are on for the tenant: the blocks to offer. */

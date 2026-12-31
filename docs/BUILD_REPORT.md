@@ -2577,7 +2577,7 @@ QNAV.4: no change to sign-in, host rules or permissions.
 
 ## Final build, track T10A
 
-Track T10A adds print templates and PDFs made on the server: the table `tenant.print_outputs` (tenant migration `1000`), the fifteen print definitions of `@erp/print/blocks`, `printAccess`, `loadPrintCtx`, `buildPrint` and `loadImage`, the job `print.render` and the daily `print.outputs.cleanup`, eight `print.*` procedures, `renderDocumentPdf` and `renderEmailTemplate` for part 15, `BlockRuntime.print` and `usePrint()`, the sample templates of `pnpm print:samples`, and the permission matrix and hardening suites of part 10A. Nothing changes on a screen: the screens of the track are deferred to the owner's mockups (`autobuild/UI_DEFERRED.md`, rows T10A), and `print.templates` and `print.emails` are off for every plan.
+Track T10A adds print templates and PDFs made on the server: the table `tenant.print_outputs` (tenant migration `1000`), the fifteen print definitions of `@erp/print/blocks`, `printAccess`, `loadPrintCtx`, `buildPrint` and `loadImage`, the job `print.render` and the daily `print.outputs.cleanup`, eight `print.*` procedures, `renderDocumentPdf` and `renderEmailTemplate` for part 15, `BlockRuntime.print` and `usePrint()`, the sample templates of `pnpm print:samples`, and the permission matrix and hardening suites of part 10A. That track changed nothing on a screen (the screens came with "Final build, track TUI10"), and `print.templates` and `print.emails` are off for every plan.
 
 | Step | Title | Status |
 | --- | --- | --- |
@@ -2635,7 +2635,7 @@ KA1_STANDIN: 244 ms (pass)
 GITHUB_E2E: not seen (gh api returned total_count 0 for branch claude/final-build-t10a: the workflow runs only on pull requests and pushes to main)
 Repairs: none
 
-Not verified: the real renderer (Gotenberg; only the fake and the local stand-in ran, KA1 on the stand-in is 244 ms); how the sample templates look and Arabic joined by the real renderer (the owner, `docs/HUMAN_TODO.md` item 9.23, and items 9.10 and 9.11); the screens (none built: `autobuild/UI_DEFERRED.md`, rows T10A); GitHub's checks `verify` and `e2e` (none ran on this branch); the Fable second looks owed for T10AS01, T10AS04, T10AS16, T10AS05, T10AS06, T10AS07, T10AS08, T10AS11 and T10AS12 (`autobuild/FABLE_OWED.md`). Flaky checks (`flaky_checks` in `autobuild/state.json`): `pnpm verify` at T10AS04, T10AS16, T10AS09, T10AS10 and T10AS11.
+Not verified: the real renderer (Gotenberg; only the fake and the local stand-in ran, KA1 on the stand-in is 244 ms); how the sample templates look and Arabic joined by the real renderer (the owner, `docs/HUMAN_TODO.md` item 9.23, and items 9.10 and 9.11); the screens (none built by that track; they came with "Final build, track TUI10"); GitHub's checks `verify` and `e2e` (none ran on this branch); the Fable second looks owed for T10AS01, T10AS04, T10AS16, T10AS05, T10AS06, T10AS07, T10AS08, T10AS11 and T10AS12 (`autobuild/FABLE_OWED.md`). Flaky checks (`flaky_checks` in `autobuild/state.json`): `pnpm verify` at T10AS04, T10AS16, T10AS09, T10AS10 and T10AS11.
 
 Merge of `main` at the track's closing (11 December 2026, tracks T02B, TK3, T07C and the others merged since): the shared documents keep both sides; `autobuild/kpi.json` and `docs/acceptance/suites.json` kept `main`'s readings and were measured again; `pnpm contract:record` found nothing to record (`docs/contracts/permissions.md` changed by T10A only, `records.md` and `tenancy.md` by `main` only). One repair: K1 case 5 of `packages/server/test/isolation/print.test.ts` wrote the forged image value to `tenant.records` by name; test databases now start in T02B's split layout, so it writes the tenant's own table through `recordTablesOf`. Readings after the merge: `pnpm verify` pass (723.3 s); `pnpm test:e2e` 184 passed, 0 failed (1962.5 s of 2,100); K1 0 leaks (1226 cases; tables 47 of 47, procedures 100 of 100, jobs 20 of 20); K2 100 % (8403 of 8403); K3 list p95 33 ms, grouped total 447.3 ms; K4 0 failed of 5112; K5 signup 3.52 s, provisioning 0.65 s; K6 navigation p95 37.2 ms, shell 297.17 kB; K7 68 of 68. `test:a11y` was not run again after the merge.
 ## Final build, track TDEP
@@ -3093,7 +3093,7 @@ change, through the request path; the time to the repaint in a real browser is n
 T06AS10b only where their reports carry a `Fable owed:` line (they have none).
 ## Final build, track T10B
 
-Track T10B adds report pages and their exports: the seven report definitions of `@erp/print/report` (`report.params`, `report.table`, `report.pivot`, `report.chart`, `report.compare`, `report.list`, `report.export`; feature keys `reports.pages` and `reports.export`, both off for every plan), date ranges and calculated columns, the two-level totals `thenBy` and `key2` of `store.totals`, the loader's report flag, `exportReport` and the jobs `reports.export.pdf` and `reports.export.xlsx` (file kind `report_export`, notifications `report.ready` and `report.failed`), the procedure `reports.export`, the audit `records.exported` of `records.exportCsv`, `BlockRuntime.reports` and `useReports()`, the `reports` catalog, the permission matrix of part 10B, the hardening and isolation proofs, and the harnesses KB1 and KB2. Nothing changes on a screen: the screens of the track are deferred to the owner's mockups (`autobuild/UI_DEFERRED.md`, rows T10B). The architecture is in `docs/ARCHITECTURE.md`, "Report pages and exports (track T10B)".
+Track T10B adds report pages and their exports: the seven report definitions of `@erp/print/report` (`report.params`, `report.table`, `report.pivot`, `report.chart`, `report.compare`, `report.list`, `report.export`; feature keys `reports.pages` and `reports.export`, both off for every plan), date ranges and calculated columns, the two-level totals `thenBy` and `key2` of `store.totals`, the loader's report flag, `exportReport` and the jobs `reports.export.pdf` and `reports.export.xlsx` (file kind `report_export`, notifications `report.ready` and `report.failed`), the procedure `reports.export`, the audit `records.exported` of `records.exportCsv`, `BlockRuntime.reports` and `useReports()`, the `reports` catalog, the permission matrix of part 10B, the hardening and isolation proofs, and the harnesses KB1 and KB2. That track changed nothing on a screen (the screens came with "Final build, track TUI10"). The architecture is in `docs/ARCHITECTURE.md`, "Report pages and exports (track T10B)".
 
 | Step | Title | Status |
 | --- | --- | --- |
@@ -3152,7 +3152,7 @@ Repairs: none
 
 Finding: K3's list p95 and grouped total are slower than at the start of the track, as every timing of the sessions was (the list path is untouched by the track); both stay far inside their targets. The first acceptance attempt (T10BS10) read navigation p95 at 57.7 ms against a bound of 49 ms taken from an early reading and ended BLOCKED; it found no cause in the track's code (shell 299.06 kB, unchanged), and the bound was corrected by the orchestrator (T10BS10a).
 
-Not verified: the screens (none built: `autobuild/UI_DEFERRED.md`, rows T10B); the real renderer (Gotenberg; reports were exported only with the fake renderer and the local stand-in); how a report PDF looks and Arabic joined by the real renderer (the owner, `docs/HUMAN_TODO.md`); GitHub's checks `verify` and `e2e` (none ran on this branch); the Fable second looks owed for the track (`autobuild/FABLE_OWED.md`, rows T10B, commits filled at closing).
+Not verified: the screens (none built by that track; they came with "Final build, track TUI10"); the real renderer (Gotenberg; reports were exported only with the fake renderer and the local stand-in); how a report PDF looks and Arabic joined by the real renderer (the owner, `docs/HUMAN_TODO.md`); GitHub's checks `verify` and `e2e` (none ran on this branch); the Fable second looks owed for the track (`autobuild/FABLE_OWED.md`, rows T10B, commits filled at closing).
 
 ## Final build, track TOAU
 
@@ -9053,8 +9053,9 @@ key, no new variable.
 **What people notice.** In a workspace with `totals.rollups`, report files over large record types are
 made faster and say "Figures as of". With a reporting copy they say "Data as of". Without either,
 nothing changes. One change applies everywhere: a report export in which a list could not be read now
-fails and is tried again, instead of giving a file with an empty table. The report screens and the
-staff section come with part 59, the screens put off.
+fails and is tried again, instead of giving a file with an empty table. The staff section comes with
+part 59, the screens put off; the report screens are built ("Final build, track TUI10"): they say
+"Figures as of" and do not yet show the advice about stored totals.
 
 Deploy: nothing (no migration, no variable a process needs, no start-up check).
 
@@ -10319,3 +10320,30 @@ For `migrate-all` and `hosts`, plainly: nothing runs their slow files after this
 **Not verified or open.** Nothing ran at a real Neon project or a real host. The split run leaves out `packages/db/test/contract/sql-isolation.test.ts` (TS6A-F5) and `packages/server/test/isolation/not-compared.test.ts` (TS6B-F28). `test:e2e` did not pass on this machine. Open findings are in `autobuild/FINDINGS.md`; region North America stays closed while `OPENING_WAITS_FOR` names any.
 
 Deploy: the platform and tenant migrations of this track, all additive; before the release `DATABASE_SECRET_KEYS` as a GitHub secret where sealed credentials exist, and `docs/HUMAN_TODO.md`, "Creating databases (track TS6B)".
+
+## Final build, track TUI10
+
+Part 59, documents and reports: the screens over tracks T10A and T10B. No migration, online step, new feature key or new procedure.
+
+**What people get.** A person opens a document of a record, sees it as it will be printed and downloads the PDF, from the document page or from a button on a record's page. E-mail templates show subject, HTML and text. Every file they asked for stands seven days in "My files", from where they download it or attach it to a record. On a report page they choose the period, the customer or the colleague at the top, see tables, cross tables, charts, comparisons and lists, and export the page as PDF or spreadsheet. Whoever builds the app starts a print template, an e-mail template or a report page from "New page" and sees a draft document with a real record before publishing. All of it is off until a plan or customer gets the feature keys (`docs/HUMAN_TODO.md`, TUI10-1). How it is built: `docs/ARCHITECTURE.md`, "Documents, files and report pages on screen (track TUI10)".
+
+**Repaired on the way.** Answers, files and the configuration sent to a browser no longer say anything about fields hidden from the person; a file is no longer given after the person's units or groups changed (in a workspace whose roles read units, groups or colleagues, files made before the release answer "stale" and are made again, once); "All time" on a page is all time in its file; header and footer of a PDF have the side margins.
+
+| KPI | Target | Reading | Result |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks | 0 of 4,913 cases | met |
+| K2 permission matrix | 100 % | 26,433 of 26,433 | met |
+| K6 first load, navigation p95 | at most 350 kB and 5 kB over main; at most 150 ms | 346.89 kB (341.94 on main `ebb138158a` alone), 57.8 ms | met, 0.05 kB left under the track's limit |
+| KU10a browser time of the track | at most 60 s | 45.7 s, 7 tests | met |
+| KU10b a hostile document in the preview | 0 requests elsewhere, 0 scripts run | 0 and 0 | met |
+| KU10c document, PDF, report page | 2,000, 5,000 and 2,000 ms | 651, 4,462 and 1,158 ms | met in the last reading; the first PDF after a start was missed once before the queue change (5,382 ms) and now takes 4,462 to 4,539 ms |
+| KU10d traces of a hidden field | 0 | 0 | met |
+
+The browser suite had 290 tests in 1,998.4 s of 2,400 and the accessibility suite 80, all passed (step TUI10S19, `autobuild/archive/TUI10/reports/TUI10S19.md`). The readings are of the track's code with main `ebb138158a`.
+
+**Not met, or open** (as of this section; `autobuild/archive/TUI10/reports/TUI10S19.md` and its review):
+
+- A very long word without a space is slow in the browser's own layout (100,000 characters 3.7 to 3.9 s), over KU10c when several such fields stand in one document. Left, because the repair would change how every document looks.
+- A colleague without a name shows as an id in the report page's person filter, and a grouping by unit shows the unit's id, on the page as on paper.
+- The page editor still has no way to add an empty page. Sending an e-mail template, scheduled reports and the advice about stored totals on report blocks (TS9C) are not built; the time of stored figures is shown ("Figures as of").
+- Publishing a starter's template and a second person's blank field are proven in server and matrix tests, not in the browser.

@@ -290,7 +290,8 @@ export const QUEUE_SETTINGS: Readonly<Record<QueueName, Readonly<QueueSettings>>
     attempts: 3,
     retryDelaySeconds: 30,
     retryDelayMaxSeconds: 600,
-    pollingSeconds: 2,
+    // A person waits for the file in a dialog: asked as often as `interactive` (TUI10S18).
+    pollingSeconds: 0.5,
   },
   // Calls to a customer's own receiver, which may hang for 10 seconds. On `automation` (4 places,
   // one per tenant) one dead receiver would stop that workspace's workflows, and four of them

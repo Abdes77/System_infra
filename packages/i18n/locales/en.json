@@ -1476,6 +1476,19 @@
         }
       }
     },
+    "printButton": {
+      "close": "Close",
+      "tryAgain": "Try again",
+      "downloadAgain": "Download again",
+      "settings": {
+        "typeId": "Record type",
+        "recordId": "Record",
+        "recordValue": "Record id",
+        "recordVar": "Page variable",
+        "templatePageId": "Print template",
+        "label": "Button text"
+      }
+    },
     "share": {
       "error": {
         "screen": {
@@ -1681,8 +1694,26 @@
         "work_order": "Work order",
         "rental": "Rental",
         "storage_set": "Storage set",
+        "thisMonth": "This month",
+        "lastMonth": "Last month",
+        "thisQuarter": "This quarter",
+        "lastQuarter": "Last quarter",
+        "thisYear": "This year",
+        "lastYear": "Last year",
+        "last12Months": "Last 12 months",
+        "none": "None",
         "info": "Information",
         "warning": "Warning"
+      },
+      "union": {
+        "period": "Period",
+        "record": "Record",
+        "choice": "Choice",
+        "user": "Person",
+        "text": "Text",
+        "number": "Number",
+        "logo": "Logo",
+        "field": "Image of the record"
       },
       "dataSource": {
         "none": "There are no data sources yet.",
@@ -1814,8 +1845,37 @@
         "inboxLeads": "Inbox: leads",
         "inboxConversation": "Inbox: conversation",
         "meetings": "Meetings",
+        "print": {
+          "button": "Print button",
+          "document": "Document",
+          "text": "Text",
+          "field": "Field",
+          "value": "Value",
+          "fields": "Fields",
+          "lines": "Lines",
+          "totals": "Totals",
+          "image": "Image",
+          "barcode": "Barcode",
+          "columns": "Columns",
+          "divider": "Divider",
+          "spacer": "Spacer",
+          "pageBreak": "Page break",
+          "pageNumber": "Page number"
+        },
+        "email": {
+          "document": "E-mail"
+        },
         "module_panels": "Record panels",
         "datasource.table": "Table of outside data",
+        "report": {
+          "params": "Report filters",
+          "table": "Report table",
+          "export": "Report export",
+          "compare": "Report comparison",
+          "pivot": "Report cross table",
+          "chart": "Report chart",
+          "list": "Report list"
+        },
         "staffws.note": "Team note",
         "timeline": "Timeline"
       },
@@ -2222,6 +2282,53 @@
       "iconTooLarge": "The app icon made from this image is larger than 512 kB. Use a simpler image, for example one with fewer colours or details.",
       "unreadable": "The image could not be read.",
       "uploadFailed": "The upload failed and nothing was changed. {{detail}}"
+    },
+    "documentPreview": {
+      "title": "Document preview",
+      "show": "Show the document",
+      "hide": "Hide the document",
+      "record": "Record shown in the document",
+      "loading": "Loading the document.",
+      "invalid": "The draft has settings that are not valid. Correct them to see the document.",
+      "noClient": "There is no preview here.",
+      "noType": "There is no record to show this document with.",
+      "failed": "The draft could not be read.",
+      "tryAgain": "Try again",
+      "pdf": "A PDF is made from the published page.",
+      "hiddenNames": "Hidden from you, so a legal document would be refused: {{names}}",
+      "hiddenCount_one": "Hidden from you, so a legal document would be refused: {{count}} field",
+      "hiddenCount_other": "Hidden from you, so a legal document would be refused: {{count}} fields"
+    },
+    "starters": {
+      "new": "New page",
+      "type": "Record type",
+      "typeOptional": "Record type (optional)",
+      "chooseType": "Choose a record type.",
+      "noTypes": "There is no record type yet. Add one under Data first.",
+      "create": "Create",
+      "cancel": "Cancel",
+      "print": {
+        "menu": "Print template",
+        "about": "A document to print or save as PDF, for one record.",
+        "title": "{{name}} (print)",
+        "titleNone": "Print template"
+      },
+      "email": {
+        "menu": "E-mail template",
+        "about": "An e-mail about one record, or about none.",
+        "title": "{{name}} (e-mail)",
+        "titleNone": "E-mail",
+        "body": "Write your message here."
+      },
+      "report": {
+        "menu": "Report page",
+        "about": "A page that counts records by one field over a period.",
+        "title": "{{name}} (report)",
+        "titleNone": "Report",
+        "body": "Choose a period to see the figures.",
+        "addToMenu": "Add to the menu",
+        "notInMenu": "You can add it to the menu later, under the tab Navigation."
+      }
     },
     "draftMoved": "The draft was changed meanwhile. What you had typed there and was not saved yet is gone.",
     "assist": {
@@ -7308,7 +7415,8 @@
       "overTime": "{{title}} is over {{date}}, {{time}}.",
       "cancel": "Moving {{title}} was cancelled."
     },
-    "pdf": "Download PDF"
+    "pdf": "Download PDF",
+    "instructionsMove": "Press Enter for a menu to move this entry to another day, or drag it with the pointer onto another day or hour."
   },
   "formula": {
     "issue": {
@@ -7740,8 +7848,11 @@
       "print_record_missing": "This record is not available.",
       "print_member_missing": "Your access to this workspace has ended.",
       "print_preview": "Documents cannot be made in a preview.",
+      "print_hidden_field": "This document needs a field that is hidden from you, so it is not made. Ask an administrator for access to the fields of the template.",
+      "print_not_for_person": "This document cannot be made for you. Ask an administrator of your workspace.",
       "renderer_failed": "The document could not be made. Try again.",
-      "renderer_timeout": "Making the document took too long. Try again."
+      "renderer_timeout": "Making the document took too long. Try again.",
+      "forbidden": "You may not export this record."
     },
     "notice": {
       "error": "{{count}} blocks could not be printed and were left out.",
@@ -7760,9 +7871,195 @@
     "attachNotice": "Once attached, the file follows the record's rules: everyone who may see the record's field can download it.",
     "myFiles": "My files",
     "emailSubject": "{{name}}",
-    "emailText": "Your document \"{{name}}\" is attached."
+    "emailText": "Your document \"{{name}}\" is attached.",
+    "preview": {
+      "record": "Record",
+      "choose": "Choose a record",
+      "loading": "Loading the document…",
+      "unavailable": "This document is not available.",
+      "failed": "The document could not be loaded.",
+      "refused": "This document cannot be shown here.",
+      "tryAgain": "Try again",
+      "zoom": "Size of the page",
+      "fit": "Fit",
+      "full": "100 %",
+      "document": "Document",
+      "header": "Header",
+      "body": "Body",
+      "footer": "Footer",
+      "scroll": "The page at full size",
+      "pages": "The PDF divides longer documents into pages.",
+      "notices": "Notes on this document",
+      "unnamed": "Record without a name",
+      "searchFailed": "The records could not be loaded.",
+      "searchMore": "There are more records. Type a part of the name to find one."
+    },
+    "email": {
+      "subject": "Subject",
+      "noSubject": "No subject",
+      "parts": "Parts of the e-mail",
+      "html": "HTML",
+      "text": "Text",
+      "frame": "E-mail",
+      "loading": "Loading the e-mail…",
+      "failed": "The e-mail could not be loaded."
+    },
+    "part": {
+      "line": "{{name}}: {{detail}}",
+      "logo": "Logo",
+      "code128": "Code 128",
+      "qr": "QR code",
+      "mm": "{{mm}} mm"
+    },
+    "files": {
+      "intro": "The files you asked for. A file is removed after seven days unless it is attached to a record.",
+      "caption": "My files",
+      "loading": "Loading your files…",
+      "empty": "You have no files yet.",
+      "loadFailed": "Your files could not be loaded.",
+      "tryAgain": "Try again",
+      "more": "Load more",
+      "untitled": "Document",
+      "columns": {
+        "title": "Title",
+        "kind": "Kind",
+        "state": "State",
+        "asked": "Asked",
+        "keptUntil": "Kept until",
+        "size": "Size",
+        "actions": "Actions"
+      },
+      "kind": {
+        "print": "Document",
+        "report": "Report"
+      },
+      "format": {
+        "pdf": "PDF",
+        "xlsx": "Spreadsheet"
+      },
+      "kindLine": "{{kind}}, {{format}}",
+      "download": "Download",
+      "downloadNamed": "Download {{title}}",
+      "attachNamed": "Attach to record: {{title}}",
+      "attached": "Attached",
+      "withRecord": "With the record",
+      "notAvailable": "This file is not available.",
+      "stale": "This file no longer fits what you may see. Make it again.",
+      "downloadFailed": "The file could not be downloaded. Try again.",
+      "type": "Record type",
+      "field": "Field",
+      "confirm": "Attach",
+      "refusal": {
+        "conflict": "The record changed meanwhile and was read again. Press Attach once more.",
+        "forbidden": "You may not change this record or export this file.",
+        "notFound": "This record is not available.",
+        "too_many": "This field cannot hold another file.",
+        "read_only": "You may not change this field.",
+        "unknown_field": "This field is not available.",
+        "not_attachment": "This field does not hold files.",
+        "failed": "The file could not be attached. Try again."
+      }
+    }
   },
   "reports": {
+    "other": "Other",
+    "total": "Total",
+    "notAvailable": "Not available",
+    "asOf": "Figures as of {{time}}",
+    "measure": {
+      "count": "Count",
+      "sum": "Sum of {{field}}",
+      "avg": "Average of {{field}}"
+    },
+    "period": {
+      "week": "Week of {{date}}",
+      "quarter": "Q{{quarter}} {{year}}"
+    },
+    "field": {
+      "id": "Record",
+      "ownerId": "Owner",
+      "createdAt": "Created",
+      "createdBy": "Created by",
+      "updatedAt": "Updated",
+      "updatedBy": "Updated by",
+      "version": "Version"
+    },
+    "firstRows": "First {{count}} rows",
+    "firstRows_one": "First row",
+    "chart": {
+      "alt": "{{measure}} by {{group}}",
+      "altSeries": "{{measure}} by {{group}} and {{series}}",
+      "pieSeries": "{{series}}: {{name}}"
+    },
+    "compare": {
+      "earlier": "Earlier value",
+      "change": "Change",
+      "changePercent": "Change (%)",
+      "up": "Up",
+      "down": "Down",
+      "same": "No change",
+      "percent": "{{value}}%"
+    },
+    "params": {
+      "period": "Period",
+      "from": "from",
+      "to": "to",
+      "record": "Record",
+      "choice": "Choice",
+      "user": "Person",
+      "text": "Text",
+      "number": "Number",
+      "filters": "Filters",
+      "filtersSet": "Filters ({{number}})",
+      "reset": "Reset",
+      "fromDate": "From",
+      "toDate": "To",
+      "periods": {
+        "thisMonth": "This month",
+        "lastMonth": "Last month",
+        "thisQuarter": "This quarter",
+        "lastQuarter": "Last quarter",
+        "thisYear": "This year",
+        "lastYear": "Last year",
+        "last12Months": "Last 12 months",
+        "none": "All time",
+        "own": "Own dates"
+      },
+      "since": "from {{date}}",
+      "until": "until {{date}}",
+      "wrongOrder": "The start is after the end. Still shown: {{period}}",
+      "wrongDate": "This date is not complete. Still shown: {{period}}"
+    },
+    "screen": {
+      "loading": "Loading…",
+      "empty": "Nothing to show for this choice.",
+      "tryAgain": "Try again",
+      "caption": "{{type}} by {{group}}",
+      "captionTwo": "{{type}} by {{group}} and {{then}}",
+      "showFigures": "Show figures",
+      "truncated": "There are more groups than fit here; only the first ones are shown.",
+      "error": {
+        "general": "The report could not be read. Try again.",
+        "unavailable": "This report is not available.",
+        "refused": "The report could not be read as it is set up. Ask an administrator.",
+        "busy": "There are too many requests at the moment. Try again shortly.",
+        "unreachable": "The service cannot be reached. Try again shortly.",
+        "moving": "The workspace is being moved. Try again in a few minutes.",
+        "offline": "The report needs a connection. Try again once you are online.",
+        "notIndexed": "There are too many records to read this report as it is set up. Ask an administrator.",
+        "notIndexedField": "There are too many records to read this report without an index on the field “{{field}}”. Switch on its index in the field's settings.",
+        "preparing": "This report is being prepared. Try again later.",
+        "preparingField": "The index on the field “{{field}}” is being prepared. Try again later.",
+        "tooSlow": "Reading this report took too long. Choose a shorter period or try again.",
+        "tooSlowField": "Reading this report took too long. An index on the field “{{field}}” may help."
+      },
+      "compare": {
+        "choosePeriod": "Choose a period to compare.",
+        "changedPercent": "{{change}} ({{percent}}) from {{earlier}}",
+        "changed": "{{change}} from {{earlier}}",
+        "earlier": "Earlier value: {{earlier}}"
+      }
+    },
     "notice": {
       "firstRows": "{{count}} lists show their first rows only",
       "firstRows_one": "{{count}} list shows its first rows only",
@@ -7810,6 +8107,7 @@
       "pdf": "Export PDF",
       "xlsx": "Export spreadsheet",
       "queued": "The export is waiting to start.",
+      "running": "The export is being made.",
       "done": "The export is ready.",
       "failed": "The export failed."
     }
