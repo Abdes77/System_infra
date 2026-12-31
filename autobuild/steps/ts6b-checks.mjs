@@ -845,7 +845,7 @@ function fullrun(step) {
  * When the code the acceptance suites measure last changed, in ms. The commit that is pushed for
  * GitHub's run (order 1031) is made after the readings and holds nothing but them, the reports and
  * tools/accept/suites.json: it makes no reading old. In its place `suites` compares the list with that
- * at the start of the step (`changedList`) and each reading's command with the list. A merge counts
+ * of the main this branch holds (`changedList`) and each reading's command with the list. A merge counts
  * with its own time, whatever it brings: main records readings of its own tree in the same file.
  */
 function codeChangedAt() {
@@ -880,20 +880,29 @@ function missedOnTime(entry, bad) {
  * (docs/DECISIONS.md, docs/KPI_LOG.md, autobuild/reports/keeper-budget-table.md and every version of
  * docs/acceptance/suites.json, read on 25 December 2026 and again on the tree joined with main
  * 5656e4d24a). No limit goes under 1.5 times that run. `kpi:billing` gives nothing: 255.8 s on 25
- * December, by docs/KPI_LOG.md.
+ * December, by docs/KPI_LOG.md. Read once more on 31 December 2026, by commit of docs/acceptance/suites.json
+ * unless another file is named: `blocks:chat` 7c25e00431, `hosting` 4bedd1a0ed, `portal:containment`
+ * 92faadfc42, `regions-signup` 3f7cd69b68; `api-keys:safety` and `billing-stage:matrix`
+ * autobuild/reports/TS6BS15.attempt1.md; `test:replica` and `rehearse:standby` the keeper's table;
+ * `access-delegation` ("Bundle 6, acceptance time budget") and `logs:slow` (T11AS10) docs/DECISIONS.md.
  */
 const SLOWEST = {
-  'blocks:chat': 7.0,
-  hosting: 28.6,
+  'blocks:chat': 16.8,
+  hosting: 33.6,
   'egress:attacks': 16.6,
   'regions-messages': 2.9,
   'frozen:reviewed': 3.3,
-  'api-keys:safety': 27.1,
-  'portal:containment': 11.8,
-  'billing-stage:matrix': 37,
+  'api-keys:safety': 29.5,
+  'portal:containment': 19.2,
+  'billing-stage:matrix': 55.3,
   'sso:library-facts': 17.0,
   webhooks: 77.3,
   'kpi:billing': 255.8,
+  'access-delegation': 48.1,
+  'logs:slow': 27.8,
+  'test:replica': 62.8,
+  'rehearse:standby': 77,
+  'regions-signup': 27.2,
 };
 
 /**
@@ -980,17 +989,21 @@ const STEP_OF = { 'migrate-all': 'TS6BS09', hosts: 'TS6BS12' };
 const GREW = ['registry', 'regions-guard'];
 
 /**
- * What TS6BS15 changed in the list of suites, against the list the step began with, that its brief does
- * not allow. Allowed is only: the entries of `want`, at the end, word for word; a limit of `SLOWEST`
+ * What the track changed in the list of suites, whichever step did it, that the brief of TS6BS15 does
+ * not allow: against the list of the main this branch holds, its merge base with origin/main. Main's
+ * own changes come in with a merge and count for nobody. Allowed is only: the entries of `want`, at
+ * the end, word for word; a limit of `SLOWEST`
  * lowered, not under `leastLimit`; a limit of `GREW` raised to 1.5 times the reading in the report's
  * line `<id>: limit raised | from <n> s to <m> s | measured <s> s`, rounded up. Everything else, the
  * commands, the floors (`minPassed`) and the order too, is as it was.
  */
 function changedList(want, now, entries) {
-  const began = fileAt(baseOf('TS6BS15'), LIST);
-  if (began === null) return [`${LIST} could not be read at the commit TS6BS15 began at`];
+  fullHistory();
+  const held = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: root, encoding: 'utf8' });
+  const began = held.status === 0 ? fileAt(held.stdout.trim(), LIST) : null;
+  if (began === null) return [`${LIST} could not be read at the main this branch holds`];
   const bad = [];
-  const wrong = (why) => bad.push(`${LIST} is not the one TS6BS15 began with: ${why}`);
+  const wrong = (why) => bad.push(`${LIST} is not the one of the main this branch holds: ${why}`);
   const { suites: before, ...rest } = JSON.parse(began);
   const { suites: list, ...restNow } = now;
   const same = (a, b) => isDeepStrictEqual(a, b);
