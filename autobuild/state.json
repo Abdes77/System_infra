@@ -4,7 +4,14 @@
   "started_at": "2026-12-24T23:52:01Z",
   "runner": "016RdqYk6u5GDdJeyY1qW4n5",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAS1S14",
+    "phase": "build",
+    "attempt": 1,
+    "base": "322d766973f04ba8285b40b7295c38cb7aef5e75",
+    "issued": true,
+    "issued_at": "2026-12-31T19:38:32Z"
+  },
   "steps": {
     "TAS1S01": {
       "status": "done",
@@ -236,7 +243,7 @@
     },
     "TAS1S14": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TAS1S15": {
       "status": "todo",
