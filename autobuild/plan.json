@@ -57,7 +57,7 @@
   {
    "id": "M1",
    "title": "The skeleton: page, form, entry, lead",
-   "note": "Whole verify at TWS8S03, by the track session."
+   "note": "Whole verify at TWS8S03, by the track session (autobuild/handoff/TWS8/verify-run.sh S03)."
   },
   {
    "id": "M2",
@@ -177,6 +177,8 @@
     "tools/kpi/sites.mjs",
     "tools/kpi/sites/lib.mjs",
     "tools/accept/suites.json",
+    "autobuild/handoff/TWS8/verify-run.sh",
+    "autobuild/handoff/TWS8/verify-check.sh",
     "packages/site/src",
     "packages/site/test",
     "packages/server/src/sites/door",
@@ -206,11 +208,15 @@
      "timeout_s": 60
     },
     {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/entries packages/server/test/sites/door packages/site/test/parts",
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/entries packages/server/test/sites/door packages/site/test/parts packages/server/test/sites/order.test.ts",
      "timeout_s": 1200
     },
     {
      "cmd": "node tools/kpi/sites.mjs --only KWS2 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/sites.spec.ts",
      "timeout_s": 900
     },
     {
@@ -271,7 +277,6 @@
     "packages/server/src/middleware/stage.ts",
     "packages/server/src/images",
     "packages/server/test/images",
-    "packages/server/src/sites/serve.ts",
     "packages/server/src/sites/pages.ts",
     "packages/server/src/sites/store.ts",
     "packages/server/src/sites/outcomes.ts",
@@ -289,6 +294,8 @@
     "tools/kpi/sites.mjs",
     "tools/kpi/sites/lib.mjs",
     "tools/accept/suites.json",
+    "autobuild/handoff/TWS8/verify-run.sh",
+    "autobuild/handoff/TWS8/verify-check.sh",
     "packages/site/src/check",
     "packages/site/src/client",
     "packages/db/migrations",
@@ -314,8 +321,12 @@
    ],
    "checks": [
     {
-     "cmd": "head -n 1 autobuild/reports/TWS8S03.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:' 'Verify: exit 0'; do grep -q \"^$w\" autobuild/reports/TWS8S03.md || exit 1; done",
+     "cmd": "head -n 1 autobuild/reports/TWS8S03.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S03.md || exit 1; done",
      "timeout_s": 60
+    },
+    {
+     "cmd": "bash autobuild/handoff/TWS8/verify-check.sh S03",
+     "timeout_s": 120
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/entries packages/server/test/isolation/jobs.test.ts packages/permissions/test/contract",
@@ -344,42 +355,6 @@
     {
      "cmd": "node tools/verify.mjs --only check",
      "timeout_s": 900
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 1/9",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 2/9",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 3/9",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 4/9",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 5/9",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 6/9",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 7/9",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 8/9",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server packages/permissions packages/api-contract packages/config packages/i18n packages/runtime packages/builder packages/blocks packages/ui packages/site apps/ tools/ --shard 9/9",
-     "timeout_s": 1200
     }
    ],
    "review": {
@@ -409,6 +384,8 @@
     "tools/kpi/sites.mjs",
     "tools/kpi/sites/lib.mjs",
     "tools/accept/suites.json",
+    "autobuild/handoff/TWS8/verify-run.sh",
+    "autobuild/handoff/TWS8/verify-check.sh",
     "packages/site/src",
     "packages/site/test",
     "packages/server/src/sites/door",
@@ -519,6 +496,8 @@
     "tools/kpi/sites.mjs",
     "tools/kpi/sites/lib.mjs",
     "tools/accept/suites.json",
+    "autobuild/handoff/TWS8/verify-run.sh",
+    "autobuild/handoff/TWS8/verify-check.sh",
     "packages/server/src/sites/door",
     "packages/server/test/sites/door",
     "packages/site/src/check",
@@ -532,9 +511,9 @@
    "title": "Reading, deciding, telling",
    "milestone": "M2",
    "kind": "build",
-   "model": "sonnet",
-   "effort": "medium",
-   "why": "Procedures and notices after models that are there: sonnet at medium; an opus review at high, because it decides who sees a person's words.",
+   "model": "opus",
+   "effort": "high",
+   "why": "Who sees a stranger's words, a writer that races the job, three notices and a figure for staff: opus at high; an opus review at high.",
    "depends_on": [
     "TWS8S03"
    ],
@@ -550,7 +529,7 @@
      "timeout_s": 60
     },
     {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/entries packages/server/test/procedures/site-entries.test.ts packages/server/test/billing-stage packages/server/test/isolation/procedures",
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/entries packages/server/test/procedures/site-entries.test.ts packages/server/test/billing-stage packages/server/test/isolation/procedures packages/server/test/notifications packages/server-admin/test/fleet",
      "timeout_s": 1200
     },
     {
@@ -641,6 +620,8 @@
     "tools/kpi/sites.mjs",
     "tools/kpi/sites/lib.mjs",
     "tools/accept/suites.json",
+    "autobuild/handoff/TWS8/verify-run.sh",
+    "autobuild/handoff/TWS8/verify-check.sh",
     "packages/site/src",
     "packages/site/test",
     "packages/server/src/sites/door",
@@ -749,6 +730,8 @@
     "tools/kpi/sites.mjs",
     "tools/kpi/sites/lib.mjs",
     "tools/accept/suites.json",
+    "autobuild/handoff/TWS8/verify-run.sh",
+    "autobuild/handoff/TWS8/verify-check.sh",
     "packages/site/src",
     "packages/site/test",
     "packages/server/src/sites/door",
@@ -777,8 +760,12 @@
    ],
    "checks": [
     {
-     "cmd": "head -n 1 autobuild/reports/TWS8S06.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:' 'Verify: exit 0'; do grep -q \"^$w\" autobuild/reports/TWS8S06.md || exit 1; done",
+     "cmd": "head -n 1 autobuild/reports/TWS8S06.md | grep -qx 'STATUS: DONE' && for w in 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S06.md || exit 1; done",
      "timeout_s": 60
+    },
+    {
+     "cmd": "bash autobuild/handoff/TWS8/verify-check.sh S06",
+     "timeout_s": 120
     },
     {
      "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS8S06 node tools/kpi/sites.mjs --only KWS8 --gate",
@@ -836,6 +823,8 @@
     "tools/kpi/sites.mjs",
     "tools/kpi/sites/lib.mjs",
     "tools/accept/suites.json",
+    "autobuild/handoff/TWS8/verify-run.sh",
+    "autobuild/handoff/TWS8/verify-check.sh",
     "packages/server/src/sites/door",
     "packages/server/test/sites/door",
     "packages/site/src/check",
@@ -974,7 +963,9 @@
     "tools/checks",
     "tools/kpi/sites.mjs",
     "tools/kpi/sites/lib.mjs",
-    "tools/accept/suites.json"
+    "tools/accept/suites.json",
+    "autobuild/handoff/TWS8/verify-run.sh",
+    "autobuild/handoff/TWS8/verify-check.sh"
    ]
   },
   {
@@ -1002,8 +993,12 @@
    ],
    "checks": [
     {
-     "cmd": "head -n 1 autobuild/reports/TWS8S08.md | grep -qx 'STATUS: DONE' && for w in 'Verify: exit 0' 'Frozen:' 'E2E gate:' 'Deploy:' 'Deleted files:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S08.md || exit 1; done",
+     "cmd": "head -n 1 autobuild/reports/TWS8S08.md | grep -qx 'STATUS: DONE' && for w in 'Frozen:' 'E2E gate:' 'Deploy:' 'Deleted files:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS8S08.md || exit 1; done",
      "timeout_s": 60
+    },
+    {
+     "cmd": "bash autobuild/handoff/TWS8/verify-check.sh S08",
+     "timeout_s": 120
     },
     {
      "cmd": "node tools/checks/frozen.mjs --reviewed",
@@ -1065,6 +1060,8 @@
    "skip_verify": true,
    "protect": [
     "autobuild/UI_DEFERRED.md",
+    "autobuild/handoff/TWS8/verify-run.sh",
+    "autobuild/handoff/TWS8/verify-check.sh",
     "packages",
     "apps",
     "tools",

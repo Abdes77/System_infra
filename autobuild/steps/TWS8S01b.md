@@ -25,6 +25,8 @@ S01a.
 - apps/site/server/routes/form.ts (new) and one line in apps/site/server/routes/index.ts
 - packages/site/src/parts/form/{index.tsx,sample.ts,style.ts,texts.ts} (new), the part's test in packages/site/test/parts/; one line each in packages/site/src/parts/index.ts and examples/samples.ts; the words in packages/site/locales/{ar,en,sv}.json; one section in the example `consultancy`
 - one line in packages/server/src/sites/door/rules.ts (`DOOR_RULES`) and one driver in packages/server/test/sites/door/drivers.ts (TWS18's lists)
+- TWS1's packages/server/src/sites/serve.ts, **the body of the refusal `site_presentation_only` alone** (point 6; TWS1 agreed), packages/server/src/sites/entries/closed-page.ts and its case in packages/server/test/sites/order.test.ts
+- e2e/sites.spec.ts, one word: `sites.forms` in its `FEATURES`
 - docs/DECISIONS.md (end)
 
 ## Do not change
@@ -48,10 +50,13 @@ Files of the other tracks, beyond the lines named under "Owns": TWS1 (packages/s
    **No lead is looked for in the request**: neither the words nor the time of the answer depend on whether one exists.
 4. **`GET /_s/form/sent`**: the page of the document with the form's words of thanks; `p` and `l` are looked up in the document and otherwise the first page and the main language are taken; nothing of the address is shown. Every page made here is `no-store`, `noindex`, has the referrer policy of the other pages (not `no-referrer`: the browser would send `Origin: null` and the door would refuse), and the content policy of `contentPolicy`.
 5. **`answer-page.ts`**: `readDoc` → a copy of the document whose page holds only the form's section → `renderPage` with the data of point 2 and `siteBase`. pages.ts is not changed and its memory not asked.
+6. **A site that takes nothing** (`siteMode` `pages`; serve.ts, `onlyLookedAt`): today a person without script reads `{"code":"site_presentation_only"}`. Only the BODY changes: a request whose `Accept` names `application/json` (the site's script), or does not name `text/html`, gets the JSON of today, byte for byte; one that names `text/html` and not `application/json` gets a page: the site's frame, the catalog's sentence `form.closed` and the way back. Both are 403 and `no-store`, at the same place in the order (after the feature, before the limit), with the headers every page of the site has (`contentPolicy`, `sealAnswer`), the page `noindex`. It says nothing about why, and nothing of what was sent, which is not read. It holds for every `POST` that is refused there, a form's or not. The page is made once for a version and a language and kept in the process (a bounded memory as pages.ts has), because this refusal comes before any limit. A site without a version to draw: `plainAnswer(403)`.
 
 ## Done when
 
 - The new tests pass, over the real app of `createSiteApp`: sent with and without a ticket; twice the same ticket and words (also 20 at once, also with the answer lost): one entry, the same answer; the same ticket with corrected words: asked again, then two entries; a place of another site, another tenant, another version, a page without a form: 404 each, the same bytes; every field wrong in every way; a preview and the mode `pages` store nothing.
+- In the mode `pages` two cases in order.test.ts: `Accept: application/json` gives the bytes of before; a browser's `Accept` gives the page, in the site's language, 403, `no-store`, with the usual headers and none of the words sent; the case that is there stays as it is.
+- `pnpm test:e2e e2e/sites.spec.ts` passes: the example `consultancy` now has a form, so the test's tenant needs `sites.forms`.
 - A test measures nothing of time but proves by counting: the statements of a sending are the same for an address a lead has and one it has not.
 - A marked value from each field, the `Referer` and the query is found in the entry alone, and never in a header.
 - `pnpm test packages/server/test/sites packages/site packages/server/test/isolation/sites.test.ts packages/server/test/isolation/site-entries.test.ts` passes; `node tools/kpi/sites.mjs --only KWS2 --gate` passes with the new part.
@@ -59,7 +64,7 @@ Files of the other tracks, beyond the lines named under "Owns": TWS1 (packages/s
 
 ## For the reviewer
 
-You did not see the work and try to break it. Read "What a caller owes" and go through its nine points against the code. Then: can a stranger make the page show his words to somebody else (a link with a query, a form on a foreign page that posts here)? Can he store an entry for another site, for a version nobody agreed to, for a page without a form? Can he tell from status, bytes, headers or the number of statements whether a lead exists, or whether he is suspect? Press the button twice, go back and correct, lose the answer. Run the step's tests, follow each new function to ALL its callers, and list what you ran and what you only read. You never run a whole verify (order 1007). If you change anything outside autobuild/ and docs/, say so in the first lines of your review report.
+You did not see the work and try to break it. Read "What a caller owes" and go through its nine points against the code. Then: can a stranger make the page show his words to somebody else (a link with a query, a form on a foreign page that posts here)? Can he store an entry for another site, for a version nobody agreed to, for a page without a form? Read the change in serve.ts line by line: is anything but the body different, and does the page say why, or anything of what was sent? Can he tell from status, bytes, headers or the number of statements whether a lead exists, or whether he is suspect? Press the button twice, go back and correct, lose the answer. Run the step's tests, follow each new function to ALL its callers, and list what you ran and what you only read. You never run a whole verify (order 1007). If you change anything outside autobuild/ and docs/, say so in the first lines of your review report.
 
 ## Proving it
 

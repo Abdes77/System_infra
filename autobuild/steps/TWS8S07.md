@@ -26,15 +26,15 @@ Files of the other tracks, beyond the lines named under "Owns": TWS1 (packages/s
 
 Answer each question **by trying, with a case**; keep the cases that hold.
 
-1. **Another tenant, another site**: the place in the form, the host, a ticket of another site, a command id seen elsewhere, an entry id in a job's payload, a cursor, `forRecord` with another type.
+1. **Another tenant, another site**: the place in the form, the host, a ticket of another site, a command id seen elsewhere, an entry id in a job's payload, a cursor of `resume`, `forRecord` with another type.
 2. **What the answers and their time tell**: a known and an unknown address, a suspect and a trusted sender, a version nobody agreed to, a section that is gone; bytes, headers, statements, the time over 1,000 sendings each.
 3. **Writing into an existing lead**: any way from the form, the job, accept, a changed binding, a type with formulas or workflows on `records.created`, to a changed field; a workflow or webhook that a stranger can start as often as he likes.
 4. **The binding**: a type of the workspace's own, a hidden field, a stale one, a type somebody else's module owns, a change between two parts of the job.
 5. **The store with every right**: everything that can be reached through `entryRecords`; the frozen contract's wording against what the file does.
 6. **What a member sees** of an entry whose lead they may not read: list, get, forRecord, the notice, the assistant's answers, the export, the change feed.
-7. **Personal data**: a marked value in every place a stranger can fill; audit, outbox, logs, errors of PostgreSQL, notices, the command log, after an erasure and after a restore.
-8. **Order and locks**: withdrawal, erasure, deletion, release, accept, discard and the job on one person at once.
-9. **The page**: hostile words in the confirm page, the errors and the thanks; a form on a foreign page; a frame; the cache of the network; a preview and the mode `pages`.
+7. **Personal data**: a marked value in every place a stranger can fill; audit, outbox, logs, errors of PostgreSQL, notices and what is mailed of them, the staff's figures, the command log, after an erasure and after a restore. Name, e-mail and phone may be in the lead and in the record store's own copies (T12I's), nowhere else.
+8. **Order and locks**: withdrawal, erasure, deletion, release, close, accept, discard and the job on one person at once; the person's lock before all others; two leads of one person by e-mail and by phone.
+9. **The page**: hostile words in the confirm page, the errors and the thanks; a form on a foreign page; a frame; the cache of the network; a preview and the mode `pages` (both bodies of the refusal).
 10. **Flood**: the door's lanes, the day's limit, the notices, the size of the table, 200 fields, 64 kB, a sender who keeps the connection open.
 11. **The assistant**: words in a form that ask it to do something.
 
@@ -46,7 +46,7 @@ Answer each question **by trying, with a case**; keep the cases that hold.
 
 ## For the reviewer
 
-You did not see the work and try to break it. **You are the required review, on Fable at high, over the WHOLE range of the track, not over this step's change.** Read at least: packages/server/src/sites/entries/**, apps/site/server/routes/form.ts, packages/site/src/parts/form/**, packages/db/migrations/tenant/451*, packages/api-contract/src/contract/site-entries.ts, packages/server/src/procedures/site-entries.ts, the lines in register.ts, settings.ts, door/rules.ts, assistant/rules/siteEntries.ts, export-columns.ts, tenant-tables.ts, and the frozen files docs/contracts/permissions.md and packages/permissions/test/contract/system-importers.*. Take questions 2, 3, 5 and 6 before you read the builder's table; then compare. **List every changed frozen file by its full path** with the word whether you agree. Run the step's tests, follow each new function to ALL its callers, and list what you ran and what you only read. You never run a whole verify (order 1007). If you change anything outside autobuild/ and docs/, say so in the first lines of your review report.
+You did not see the work and try to break it. **You are the required review, on Fable at high, over the WHOLE range of the track, not over this step's change.** Read at least: packages/server/src/sites/entries/**, apps/site/server/routes/form.ts, packages/site/src/parts/form/**, packages/db/migrations/tenant/451*, packages/api-contract/src/contract/site-entries.ts, packages/server/src/procedures/site-entries.ts, the lines in register.ts, settings.ts, the change in serve.ts, notifications/kinds.ts and procedures/notifications.ts, fleet/site-rules.ts, door/rules.ts, assistant/rules/siteEntries.ts, export-columns.ts, tenant-tables.ts, and the frozen files docs/contracts/permissions.md and packages/permissions/test/contract/system-importers.*. Take questions 2, 3, 5 and 6 before you read the builder's table; then compare. **List every changed frozen file by its full path** with the word whether you agree. Run the step's tests, follow each new function to ALL its callers, and list what you ran and what you only read. You never run a whole verify (order 1007). If you change anything outside autobuild/ and docs/, say so in the first lines of your review report.
 
 ## Proving it
 
