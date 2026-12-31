@@ -100,7 +100,9 @@ export interface OptOutChange {
  * time, and nothing is answered again); a `start` word lifts an opt-out. When it changed the
  * identity, the thread's `handled_through_seq` moves to the message (the AI does not answer the
  * word itself) and the change gets the events: the identity's, and `job.inbox.reply
- * { conversationId, optOut, seq }` for the one answer. Null when nothing changed.
+ * { conversationId, optOut, seq }` for the one answer, with `unanswered: true` when a stop word so
+ * marked earlier messages handled that nobody had answered (TINB4S06d: the job tells staff; those
+ * before a start word were told when they came). Null when nothing changed.
  */
 export async function applyOptOutWord(
   tx: TenantWriteTx,
@@ -118,15 +120,19 @@ export async function applyOptOutWord(
     [tx.tenantId, conversationId, word],
   );
   if (!identity) return null;
-  const [thread] = await tx.query<{ seq: number }>(
-    `update tenant.inbox_threads
-        set handled_through_seq = greatest(handled_through_seq, message_seq), updated_at = now()
-      where tenant_id = $1::uuid and conversation_id = $2::uuid
-      returning message_seq as seq`,
+  // The row is this change's already (`message_seq` moved), so what is read before is the latest.
+  const [thread] = await tx.query<{ seq: number; before: number }>(
+    `update tenant.inbox_threads t
+        set handled_through_seq = greatest(t.handled_through_seq, t.message_seq), updated_at = now()
+       from (select handled_through_seq from tenant.inbox_threads
+              where tenant_id = $1::uuid and conversation_id = $2::uuid) o
+      where t.tenant_id = $1::uuid and t.conversation_id = $2::uuid
+      returning t.message_seq as seq, o.handled_through_seq as before`,
     [tx.tenantId, conversationId],
   );
   const answer: OptOutAnswer = word === 'stop' ? 'confirmed' : 'lifted';
   const seq = Number(thread?.seq ?? 0);
+  const unanswered = word === 'stop' && Number(thread?.before ?? 0) < seq - 1;
   return {
     change: { answer, identityId: identity.id, seq },
     events: [
@@ -134,18 +140,25 @@ export async function applyOptOutWord(
         topic: word === 'stop' ? INBOX_IDENTITY_OPTED_OUT : INBOX_IDENTITY_OPTED_IN,
         payload: { conversationId, identityId: identity.id },
       },
-      jobEvent(INBOX_REPLY_JOB, { conversationId, optOut: answer, seq }),
+      jobEvent(INBOX_REPLY_JOB, {
+        conversationId,
+        optOut: answer,
+        seq,
+        ...(unanswered ? { unanswered } : {}),
+      }),
     ],
   };
 }
 
 /** The opt-out answer an event of the reply job asks for, or null. */
-export function optOutRequestOf(payload: unknown): { answer: OptOutAnswer; seq: number } | null {
+export function optOutRequestOf(
+  payload: unknown,
+): { answer: OptOutAnswer; seq: number; unanswered: boolean } | null {
   if (typeof payload !== 'object' || payload === null) return null;
-  const p = payload as { optOut?: unknown; seq?: unknown };
+  const p = payload as { optOut?: unknown; seq?: unknown; unanswered?: unknown };
   if (p.optOut !== 'confirmed' && p.optOut !== 'lifted') return null;
   if (typeof p.seq !== 'number' || !Number.isInteger(p.seq) || p.seq < 1) return null;
-  return { answer: p.optOut, seq: p.seq };
+  return { answer: p.optOut, seq: p.seq, unanswered: p.unanswered === true };
 }
 
 /** Thrown inside the answer's change: answered already, or the identity changed again. */

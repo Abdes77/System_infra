@@ -22,12 +22,13 @@
 //    calls the owner function `tenant_fn.restore_swap` (`RESTORE_SWAP_SQL`): the tenant's rows of
 //    every `restore` table that exists live (the table of a moved type among them, and with
 //    `erp.type_move_restore` on for this transaction the rows it left behind in the shared one),
-//    and of every `guard` table the function's rule does not leave alone, are replaced by the staged rows, the staged `counter` rows are merged to the
-//    greater value of each named column, the stage is deleted. The function takes only the tables
-//    its rule lets through (`tenant_fn.rule_of_restore`, migration 3811) and never writes the
-//    `guard` table `storage_state` or a document table (3815): it compares the staged rows with the
-//    live ones and raises `changed_since:<table>` before it deletes anything when they differ (the
-//    check phase's guard could not see a change made after it). The record layout (design part-02 2.15) is also
+//    and of every `guard` table the function's rule does not leave alone, are replaced by the staged
+//    rows, the staged `counter` rows are merged to the greater value of each named column, the stage
+//    is deleted. The function takes only the tables its rule lets through
+//    (`tenant_fn.rule_of_restore`, migration 3811) and never writes the `guard` table
+//    `storage_state` or a document table (3815): it compares the staged rows with the live ones and
+//    raises `changed_since:<table>` before it deletes anything when they differ (the check phase's
+//    guard could not see a change made after it). The record layout (design part-02 2.15) is also
 //    checked around it, under the shared tenant lock every write holds, so the copy engine cannot
 //    begin or flip meanwhile: refused `records_copying` when the tenant's records are being moved,
 //    and `changed_since:storage_state` when the layout after the rows were replaced is not the one

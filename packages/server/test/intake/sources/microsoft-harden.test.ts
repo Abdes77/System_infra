@@ -130,9 +130,10 @@ function listen(): void {
   }
 }
 
-async function start(options: MicrosoftWorldOptions = {}) {
+/** `near`: the gate without its network (kit.ts), for the cases that ask hundreds of times. */
+async function start(options: MicrosoftWorldOptions = {}, near = false) {
   const fake = { ...microsoftFake, world: () => microsoftWorld(options) };
-  const s = await startSource(microsoftContacts, fake);
+  const s = await startSource(microsoftContacts, fake, { near });
   started = s;
   return { s, open: await s.open() };
 }
@@ -940,7 +941,7 @@ describe('H5 trees and reads without end', () => {
   });
 
   it('a new child for every folder: the walk ends at 200 and says so', async () => {
-    const t = await start();
+    const t = await start({}, true);
     const world = small(t);
     world.longTokens(40);
     world.endlessFolders();
@@ -951,7 +952,7 @@ describe('H5 trees and reads without end', () => {
   });
 
   it('5,000 folders: 200 are read, and the rest is said', async () => {
-    const t = await start();
+    const t = await start({}, true);
     const world = small(t);
     world.longTokens(40);
     world.addFolders(5_000);
@@ -965,7 +966,7 @@ describe('H5 trees and reads without end', () => {
   it.each(['skip', 'token'] as const)(
     'a list of folders that grows between its pages (%s) ends the same way',
     async (lists) => {
-      const t = await start({ lists });
+      const t = await start({ lists }, true);
       small(t, { lists });
       worldOf(t).longTokens(40);
       worldOf(t).addFolders(100);
@@ -1357,7 +1358,7 @@ describe('H8 nothing is lost without a word', () => {
   it.each(CHANGES)(
     '$name: at every stage of a whole read and of one of changes, right after the next',
     async ({ options, before, steps }) => {
-      const t = await start(options);
+      const t = await start(options, true);
       /** One read; one that says that it has lost its place is made anew, from nothing. */
       const settled = async (
         mark: string | null,
@@ -2282,7 +2283,7 @@ describe('H15 a mailbox that answers 404 for a while', () => {
   ])(
     '%s: from every request on, for one request or more, nobody who lives is named or missing',
     async (_name, options, empty, lengths) => {
-      const t = await start(options);
+      const t = await start(options, true);
       const world = small(t, options);
       const before = smallMailbox();
       if (empty) {
@@ -2363,7 +2364,7 @@ describe('H15 a mailbox that answers 404 for a while', () => {
   });
 
   it('a folder that answers again is read on as if nothing had been, page by page of two people', async () => {
-    const t = await start();
+    const t = await start({}, true);
     const world = small(t);
     const everyone = sorted(smallMailbox().keys());
     const mark = (await read(t)).mark as string;

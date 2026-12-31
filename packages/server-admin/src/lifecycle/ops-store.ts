@@ -21,7 +21,9 @@
 // `deletions/<tenant>/<operation>.json.gz` each. It is written, read and listed (`listDeletions`)
 // only: no link opens it and nothing here removes it.
 import { createHash, randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import {
+  copyFile,
   mkdir,
   open,
   readdir,
@@ -33,6 +35,8 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { createGunzip } from 'node:zlib';
 import {
   AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
@@ -245,8 +249,12 @@ export interface LocalOpsStore extends OpsStoreBase {
   resetPending(key: string, length: number): Promise<void>;
   /** Writes `bytes` into `<key>.pending` at `position` (the writer's own end of it). */
   writePending(key: string, position: number, bytes: Uint8Array): Promise<void>;
-  /** Moves `<key>.pending` to `key` (the finished file). */
-  promotePending(key: string): Promise<void>;
+  /**
+   * Makes `<key>.pending` the finished file `key`. Another writer of the key may have started or cut
+   * the pending file meanwhile, so what is put in place is a copy that was read through first: its
+   * `length` bytes must unpack to `rawBytes` bytes, else it is `resume_failed` and `key` stays as it was.
+   */
+  promotePending(key: string, length: number, rawBytes: number): Promise<void>;
   /** The key a valid, unexpired token of this store opens, with its file name; null otherwise. */
   openLink(token: string): { key: string; fileName: string } | null;
 }
@@ -300,8 +308,10 @@ export interface S3OpsStoreOptions {
 const statusOf = (e: unknown): number | undefined =>
   (e as { $metadata?: { httpStatusCode?: number } } | null)?.$metadata?.httpStatusCode;
 const nameOf = (e: unknown): string => String((e as { name?: unknown } | null)?.name ?? 'Error');
+// A bucket that is not there says nothing about a file.
 const isMissing = (e: unknown): boolean =>
-  statusOf(e) === 404 || ['NotFound', 'NoSuchKey'].includes(nameOf(e));
+  nameOf(e) !== 'NoSuchBucket' &&
+  (statusOf(e) === 404 || ['NotFound', 'NoSuchKey'].includes(nameOf(e)));
 
 /** An S3 failure as a store error: the error's name and status only, never its message. */
 function s3Failure(action: string, e: unknown): OpsStoreError {
@@ -637,6 +647,28 @@ const namesIn = async (path: string): Promise<string[]> => {
   }
 };
 
+/** Cuts the gzip file `path` to `length` bytes, on disk; whether those unpack to `rawBytes` bytes. */
+async function isWhole(path: string, length: number, rawBytes: number): Promise<boolean> {
+  const file = await open(path, 'r+');
+  try {
+    if ((await file.stat()).size < length) return false;
+    await file.truncate(length);
+    await file.sync();
+  } finally {
+    await file.close();
+  }
+  let unpacked = 0;
+  try {
+    await pipeline(createReadStream(path), createGunzip(), async (chunks) => {
+      for await (const chunk of chunks) unpacked += (chunk as Buffer).byteLength;
+    });
+  } catch (e) {
+    if (String((e as NodeJS.ErrnoException).code).startsWith('Z_')) return false;
+    throw e;
+  }
+  return unpacked === rawBytes;
+}
+
 /** The stand-in on folder `dir`: the object of key `k` is the file `<dir>/<k>`. */
 export function createLocalOpsStore(options: LocalOpsStoreOptions): LocalOpsStore {
   const { dir } = options;
@@ -777,8 +809,21 @@ export function createLocalOpsStore(options: LocalOpsStoreOptions): LocalOpsStor
         await handle.close();
       }
     },
-    async promotePending(key) {
-      await rename(pendingOf(key), join(dir, checkOpsKey(key)));
+    async promotePending(key, length, rawBytes) {
+      const pending = pendingOf(key);
+      const copy = `${join(dir, key)}.${randomUUID()}.part`;
+      try {
+        await copyFile(pending, copy);
+        if (!(await isWhole(copy, length, rawBytes))) {
+          throw new OpsStoreError('resume_failed', 'the pending file is not whole');
+        }
+        await rename(copy, join(dir, key));
+      } catch (e) {
+        await rm(copy, { force: true });
+        if (isAbsent(e)) throw new OpsStoreError('resume_failed', 'the pending file is missing');
+        throw e;
+      }
+      await rm(pending, { force: true });
     },
     openLink(token) {
       const facts = openLinkToken(secret(), OPS_TOKEN_DOMAIN, token);
