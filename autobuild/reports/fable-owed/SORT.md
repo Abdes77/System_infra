@@ -3,8 +3,8 @@
 Sorted for chain E: the lines of chains A, B and E and of the keeper. Lines of chains C, D and F were left as they are.
 "Order 472" is chain F's reading of main on Fable at high on 24 and 25 December 2026, reviews A to F, one verdict per owed
 line; "done" says that the review happened, and its findings have their own numbers and repairs. A line it read only in
-part stays on the list with the part that is left. The rows of TUI08 rest on two reviews on Fable of 29 December that
-chain D's log records with their verdicts (`autobuild/handoff/CHAIN_D.md`, 22:57 to 23:59 UTC); they have no report file.
+part stays on the list with the part that is left. The rows of TUI08 (payments and sign-up) stay owed: two reviews on Fable of 29 December are
+named in chain D's log, but they left no report file.
 
 | Row (old line) | Track | Step | Closed as | Evidence |
 | --- | --- | --- | --- | --- |
@@ -252,23 +252,6 @@ chain D's log records with their verdicts (`autobuild/handoff/CHAIN_D.md`, 22:57
 | 536 | TUI18 | TUI18S07 | done on Fable already | entry: second look on Fable 25 Dec, sufficient |
 | 537 | TUI18 | TUI18S19 | done on Fable already | entry: second look on Fable 25 Dec, sufficient |
 | 538 | TUI18 | TUI18S20 | done on Fable already | entry: ran on Fable in the step |
-| 540 | TUI08 | TUI08S01 | done on Fable already | 29 Dec Fable join reviews (handoff/CHAIN_D.md 22:57-23:59; no report in tree): sign-in/permissions/isolation |
-| 541 | TUI08 | TUI08S12 | done on Fable already | Fable handoff/reviews/tui08-fable-server.md (read list); 29 Dec Fable join reviews (handoff/CHAIN_D.md 22:57-23:59; no report in tree) |
-| 542 | TUI08 | TUI08S12a | done on Fable already | Fable handoff/reviews/tui08-fable-server.md (read list); 29 Dec Fable join reviews (handoff/CHAIN_D.md 22:57-23:59; no report in tree) |
-| 543 | TUI08 | TUI08S12c | done on Fable already | Fable handoff/reviews/tui08-fable-server.md (read list); 29 Dec Fable join reviews (handoff/CHAIN_D.md 22:57-23:59; no report in tree) |
-| 544 | TUI08 | TUI08S12d | done on Fable already | tui08-fable-server.md (fleet diffs); 29 Dec Fable join reviews (handoff/CHAIN_D.md 22:57-23:59; no report in tree) |
-| 545 | TUI08 | TUI08S13 | done on Fable already | Fable handoff/reviews/tui08-fable-{screens,signin}.md; 29 Dec Fable join reviews (handoff/CHAIN_D.md 22:57-23:59; no report in tree) |
-| 547 | TUI08 | TUI08S13b | done on Fable already | Fable handoff/reviews/tui08-fable-server.md (read list); 29 Dec Fable join reviews (handoff/CHAIN_D.md 22:57-23:59; no report in tree) |
-| 548 | TUI08 | TUI08S13c | done on Fable already | Fable handoff/reviews/tui08-fable-server.md (read list); 29 Dec Fable join reviews (handoff/CHAIN_D.md 22:57-23:59; no report in tree) |
-| 549 | TUI08 | TUI08S14 (page) | done on Fable already | Fable handoff/reviews/tui08-fable-{screens,signin}.md; 29 Dec Fable join reviews (handoff/CHAIN_D.md 22:57-23:59; no report in tree) |
-| 550 | TUI08 | trial limits | done on Fable already | Fable handoff/reviews/tui08-fable-server.md (read list); 29 Dec Fable join reviews (handoff/CHAIN_D.md 22:57-23:59; no report in tree) |
-| 551 | TUI08 | fixed dates | done on Fable already | Fable handoff/reviews/tui08-fable-server.md (read list); 29 Dec Fable join reviews (handoff/CHAIN_D.md 22:57-23:59; no report in tree) |
-| 552 | TUI08 | TUI08S14 (server) | done on Fable already | Fable handoff/reviews/tui08-fable-server.md (read list); 29 Dec Fable join reviews (handoff/CHAIN_D.md 22:57-23:59; no report in tree) |
-| 553 | TUI08 | second reading, payments | done on Fable already | 29 Dec Fable join reviews (handoff/CHAIN_D.md 22:57-23:59; no report in tree) |
-| 554 | TUI08 | second reading, plans | done on Fable already | 29 Dec Fable join reviews (handoff/CHAIN_D.md 22:57-23:59; no report in tree) |
-| 555 | TUI08 | sign-in at signup | done on Fable already | Fable handoff/reviews/tui08-fable-{screens,signin}.md; 29 Dec Fable join reviews (handoff/CHAIN_D.md 22:57-23:59; no report in tree) |
-| 556 | TUI08 | closed workspace | done on Fable already | 29 Dec Fable join reviews (handoff/CHAIN_D.md 22:57-23:59; no report in tree) |
-| 557 | TUI08 | merge with main, payments | done on Fable already | 29 Dec Fable join reviews (handoff/CHAIN_D.md 22:57-23:59; no report in tree) |
 | 559 | TUI08 | label at signup | done on Opus, sufficient by the rule of 22 December 2026 | section 13: none of its four kinds |
 | 568 | TS9B | plan review | done on Opus, sufficient by the rule of 22 December 2026 | section 13: none of its four kinds |
 | 569 | TS9B | TS9BS01 (review) | done on Fable already | Fable 23-24 Dec whole track: autobuild/archive/TS9B/reports/TS9BS16.review.md (line 571) |
