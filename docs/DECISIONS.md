@@ -18455,6 +18455,7 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TS10BS28: the staff app shows the two new codes of a refused restore as codes, as it does for any code without words (`restore.run.code`); `pnpm tenant:restore` explains them (`explain.ts`). The brief allows no change under `apps/`.
 - TS10BS28c: an export of another rule that finds a finished file under its key writes a checkpoint first and removes the file only when that was accepted. "No removal" alone is not enough: `finish` takes a file under the key for its own, so the archive of the old rule would have ended as this one's.
 - TS10BS28c: that checkpoint keeps the position and progress exactly as they were, not the new start: a worker that stops before or after the removal leaves an operation that is still seen as another rule's, and the next one removes the file. Without a finished file nothing is written or removed; the writer begins the unfinished one anew.
+- TS10BS28c (review): `finish` takes a file under the key for this export's own only when it has the length of the last checkpoint (nothing is added after it), else it finishes its own over it: a worker of the other rule can finish its file after the start over looked and found none, and that archive would have been handed out as the new one.
 
 ## TUI05: merge of main 5067f0a71 (29 December 2026)
 

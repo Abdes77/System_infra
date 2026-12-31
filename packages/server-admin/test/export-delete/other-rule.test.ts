@@ -1,7 +1,8 @@
 // An export begun under another rule than this release's (`EXPORT_RULE`) starts over (TS10BS28c, finding
 // TS10B-F6). A worker that stood still while another one finished the operation takes no finished file.
 // The holder of the operation replaces whatever the other rule left under the key: a finished file, also
-// when the worker stops on either side of its removal, or an unfinished one with its upload.
+// when the worker stops on either side of its removal or the other rule's worker finishes it late, or an
+// unfinished one with its upload. Its own finished file it takes as it is.
 import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createExportRunner, exportKeyOf, liveSource } from '../../src/lifecycle/export.ts';
@@ -69,22 +70,25 @@ const cursorOfRule = (
   ofTheOtherRule: true,
 });
 
-/** An export of the other rule that stopped in `phase`; its file is finished only in `finish`. */
-async function begunByOther(store: OpsStore, phase: 'tables' | 'finish') {
+/**
+ * An export of the other rule that stopped in `phase`; its file is finished only in `finish`, and not
+ * there either when `late`: then its worker still has to do so (`finishLate`).
+ */
+async function begunByOther(store: OpsStore, phase: 'tables' | 'finish', late = false) {
   const operation = await createOperation(tenant.tenantId, 'export', { notBefore: START });
   const key = exportKeyOf(operation);
   const writer = await openWriter(store, key);
   // Enough for a part of its own: on S3 an upload stays open until somebody ends it.
   await writer.append(tarEntry(OLD_ENTRY, noise(6 * MiB), 0));
   const cursor = cursorOfRule(EXPORT_RULE + 1, phase, key, await writer.checkpoint());
-  if (phase === 'finish') await writer.finish();
+  if (phase === 'finish' && !late) await writer.finish();
   await withConn('migrator', 'platform', (c) =>
     c.query('update platform.tenant_operations set cursor = $2::jsonb where id = $1::uuid', [
       operation.id,
       JSON.stringify(cursor),
     ]),
   );
-  return { id: operation.id, key, cursor };
+  return { id: operation.id, key, cursor, finishLate: () => writer.finish() };
 }
 
 /** The file of the operation is a whole one of this rule, and nothing unfinished is left. */
@@ -172,6 +176,56 @@ describe('an export begun under another rule', () => {
         expect((await operationRow(id))?.cursor).toEqual(cursor);
         const start = new Date(START.getTime() + 61_000);
         expect((await runExport(id, { runner, start })).state).toBe('done');
+        await expectReplaced(id, key, store, s3);
+      },
+      CASE_MS,
+    );
+
+    it(
+      'never hands out a file that its late worker finished after the start over',
+      async () => {
+        const { store, s3 } = make();
+        const { id, key, finishLate } = await begunByOther(store, 'finish', true);
+        expect(await store.stat(key)).toBeNull();
+        let old = 0;
+        const source: typeof liveSource = {
+          ...liveSource,
+          // The other worker wakes while this one opens its source (a branch takes minutes).
+          async open(...args) {
+            if (old === 0) old = (await finishLate()).bytes;
+            return liveSource.open(...args);
+          },
+        };
+        const runner = createExportRunner({ source, objects: () => null, store: () => store });
+        expect((await runExport(id, { runner, start: START })).state).toBe('done');
+        expect(old).toBeGreaterThan(0);
+        await expectReplaced(id, key, store, s3);
+      },
+      CASE_MS,
+    );
+
+    it(
+      'takes its own finished file when it stopped before the end of the operation',
+      async () => {
+        const { store, s3 } = make();
+        const { id } = await createOperation(tenant.tenantId, 'export', { notBefore: START });
+        const key = exportKeyOf({ id, tenantId: tenant.tenantId });
+        let finished: Uint8Array | null = null;
+        const source: typeof liveSource = {
+          ...liveSource,
+          // Asked right after the file was finished.
+          async close(...args) {
+            if (finished) return liveSource.close(...args);
+            finished = await store.read(key);
+            throw new Error('test stop after the finish');
+          },
+        };
+        const runner = createExportRunner({ source, objects: () => null, store: () => store });
+        const ran = await quietly(() => runExport(id, { runner, start: START }));
+        expect(ran).toEqual({ state: 'done', runs: 2 });
+        // Finished once: a second time its unfinished file would be missing.
+        expect(finished).not.toBeNull();
+        expect(await store.read(key)).toEqual(finished);
         await expectReplaced(id, key, store, s3);
       },
       CASE_MS,

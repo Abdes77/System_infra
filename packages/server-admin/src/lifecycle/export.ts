@@ -984,9 +984,12 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
         }
         case 'finish': {
           const key = c.key as string;
-          // A finish that completed before its cursor said so: the object is the whole file.
+          // A finish that completed before its cursor said so: the object is the whole file, of the
+          // very length the last checkpoint wrote. One of another length is not this export's: a late
+          // worker of another rule finished it after the start over above, and it is replaced.
+          const there = c.writer ? await store.stat(key) : null;
           const finished =
-            c.writer && (await store.stat(key))
+            there && there.size === c.writer?.bytes
               ? await hashBack(store, key)
               : await (writer ?? (await openWriter(store, key, c.writer ?? undefined))).finish();
           writer = null;
