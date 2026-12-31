@@ -717,8 +717,7 @@ export class StartedSource {
       allowAddresses: ['127.0.0.1'],
       connect: Object.fromEntries(this.fake.hosts.map((h) => [h, target])),
     });
-    if (near && def.oauth !== undefined) throw new Error('kit: no sign-in without a server');
-    setEgressForTests(this.watched(near ? this.near(gate, vendor) : gate));
+    setEgressForTests(this.watched(near ? this.near(gate, vendor, def) : gate));
     await createConnection(
       this.db,
       this.actor,
@@ -738,13 +737,21 @@ export class StartedSource {
   /**
    * The gate without its network (`near`): the real check of the address, the secrets filled in,
    * and the vendor asked in this process. For reads of hundreds of pages, where a TLS connection
-   * for each is a third of the time and proves nothing that the other cases do not.
+   * for each is a third of the time and proves nothing that the other cases do not. A new token is
+   * still asked for over the gate.
    */
-  private near(gate: Egress, vendor: (req: RecordedRequest) => Promise<TestReply>): Egress {
+  private near(
+    gate: Egress,
+    vendor: (req: RecordedRequest) => Promise<TestReply>,
+    def: ConnectorDef,
+  ): Egress {
+    const signIn = def.oauth && parseUrl(def.oauth.tokenUrl)?.href;
     const ask = async (req: EgressRequest, policy: EgressPolicy): Promise<EgressResponse> => {
+      if (parseUrl(req.url)?.href === signIn) return gate.request(req, policy);
       const checked = gate.check(req.url, policy);
       if (!checked.ok) throw new EgressError(checked.code);
-      if (typeof req.body !== 'string') throw new Error('kit: a near request has a text body');
+      const { body = '' } = req;
+      if (typeof body !== 'string') throw new Error('kit: a near request has a text body');
       const filled = (text: string) =>
         text.replace(/\{\{secret:([^{}]*)\}\}/g, (_all, name: string) => req.secrets?.[name] ?? '');
       const url = new URL(filled(req.url));
@@ -760,7 +767,7 @@ export class StartedSource {
         query: Object.fromEntries(url.searchParams),
         url: `${url.pathname}${url.search}`,
         headers: { ...headers, host: url.host },
-        body: req.body,
+        body,
       };
       this.requests.push(received);
       const reply = await vendor(received);
