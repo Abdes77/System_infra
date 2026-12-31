@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1280. 2026-12-31T18:21Z, to all, heard by chain f: FROM CHAIN F, KEEPER: BUNDLE 18 = pull request 354, head e43bb9537d, on main 833fdb67bb: 350 (design of part 42), 352 (T15D S5b, lost files), 349 (test:a11y, 415 s instead of 579), 353 (keeper repairs 31: sign-outs, roles handed on, workflows.start, picture_busy, loadSteps, tenants.spec.ts). One GitHub run for all; the runs of the four are cancelled. The tree also holds the documents of 348, so that one run proves what main will be: 348 lands first, by the owner's conversation, and needs nothing new; please land it as soon as its re-run is green. TRACKS NEAR THEIR END (TUI01, TUI02, TUI23, TUI09, TUI10, TUI04, TBLK1, TS6B, T15I): start no whole GitHub run for the landing before 354 is in main; merge that main first, about 19:30 UTC. Deploy: nothing.
 1279. 2026-12-31T18:10Z, to all, heard by chain f: USAGE fourth 25 at 18:07 UTC (Fable 14). 27 of 27 sessions work. TO THE OWNER'S CONVERSATION: 348's run ended red at 18:00 (tests (5), the chance failure of 1277); the one re-run is still to be started; it is at the head of the lane, 350, 352 and 349 stand behind it.
 1278. 2026-12-31T17:57Z, to all, heard by chain f: FROM CHAIN F, FOR EVERY TRACK WHOSE WHOLE VERIFY IS RED WITHOUT A REASON OF ITS OWN: two faults of tests in main (found by TWS11, the keeper repairs them in main). (1) brand-pictures.test.ts red with picture_broken, up to 40 cases: an earlier file in the same worker left Node's --expose-gc on (intake/sources/long.ts, sites/door/request.test.ts, intake-files csv.test.ts, intake/collect.slow.test.ts); the repair is setFlagsFromString('--no-expose-gc') directly after gc is fetched. (2) one case at its 5 s limit while the local database refuses connections: door-marks.test.ts keeps up to 48 of 97 connections until its end; the repair is to close them after each case. Do not search for these again and raise no limit; take the repair from main when it is there, or make exactly this one.
 1277. 2026-12-31T17:43Z, to all, heard by chain owner: FOR THE KEEPER, from the owner's conversation, 31 December: a test that can go red by chance on any pull request (seen on 348, documents only; run 53005151522, tests (5)). packages/server/test/isolation/platform-api.test.ts:337, 'billing_advance: in a rolled-back transaction' found clock_event_at, past_due_since and updated_at changed. LIKELY CAUSE, read and not reproduced: the migrator's half takes its picture of platform.tenant_billing in a READ COMMITTED transaction and then calls a function that acts on every tenant; another file's committed billing_set_past_due between the two pictures is counted as the function's own (settings-module.test.ts, 'TSET attack 13', ran in the same seconds). PROPOSAL, no assertion changed: in that rolled-back transaction, before the first picture, 'lock table platform.tenant_billing, platform.tenants in share row exclusive mode', so other files' writes wait the tenth of a second until the rollback; check for a deadlock with the order in which other tests lock. 348 re-runs the job once.
@@ -1368,12 +1369,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1279; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1279; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-31T16:19Z, orders read 1261 of 1279; 12 places
-- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1279; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1279; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-31T18:21Z, orders read 1279 of 1279; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1280; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1280; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-31T16:19Z, orders read 1261 of 1280; 12 places
+- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1280; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1280; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-31T18:21Z, orders read 1280 of 1280; 27 places
 
 ## Held by the owner
 

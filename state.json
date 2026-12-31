@@ -48,9 +48,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-31T18:21:05.539Z",
+   "beat": "2026-12-31T18:21:24.840Z",
    "slots": 27,
-   "read": 1279
+   "read": 1280
   }
  },
  "homes": {
@@ -10793,6 +10793,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 25 at 18:07 UTC (Fable 14). 27 of 27 sessions work. TO THE OWNER'S CONVERSATION: 348's run ended red at 18:00 (tests (5), the chance failure of 1277); the one re-run is still to be started; it is at the head of the lane, 350, 352 and 349 stand behind it."
+  },
+  {
+   "n": 1280,
+   "at": "2026-12-31T18:21:24.840Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F, KEEPER: BUNDLE 18 = pull request 354, head e43bb9537d, on main 833fdb67bb: 350 (design of part 42), 352 (T15D S5b, lost files), 349 (test:a11y, 415 s instead of 579), 353 (keeper repairs 31: sign-outs, roles handed on, workflows.start, picture_busy, loadSteps, tenants.spec.ts). One GitHub run for all; the runs of the four are cancelled. The tree also holds the documents of 348, so that one run proves what main will be: 348 lands first, by the owner's conversation, and needs nothing new; please land it as soon as its re-run is green. TRACKS NEAR THEIR END (TUI01, TUI02, TUI23, TUI09, TUI10, TUI04, TBLK1, TS6B, T15I): start no whole GitHub run for the landing before 354 is in main; merge that main first, about 19:30 UTC. Deploy: nothing."
   }
  ],
  "parts": {
