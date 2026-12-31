@@ -2,7 +2,7 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T02:54:13Z",
-  "runner": "01Mqro98W6W82ytb12MzeM3A",
+  "runner": "016RdqYhmM2oxPCNQzo442Ga",
   "lean": true,
   "current": {
     "id": "T15IS17b",
@@ -284,6 +284,6 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-23T02:54:16Z",
-  "taken_over_at": "2026-12-30T18:11:40Z",
+  "taken_over_at": "2026-12-31T13:21:03Z",
   "reason": "chain A stops by the owner's 80 percent rule (board 1206) until 5 January 2027, 16:00 UTC; released to the chains that build on"
 }
