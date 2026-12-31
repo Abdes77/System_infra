@@ -1,5 +1,6 @@
 // The rest between the two factors of a sign-in (TUI01S14): what the page reads by itself waits,
 // loses nothing of what is on screen, and is read once afterwards.
+import { type AskRunner, useAsk } from '@erp/blocks';
 import { focusManager, QueryClient, skipToken } from '@tanstack/react-query';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -269,4 +270,64 @@ describe('the page while the code is asked for', () => {
     expect(onRefused).not.toHaveBeenCalled();
     stop();
   });
+});
+
+describe('the kept conversations of the chat, which are read without a query', () => {
+  it.each([
+    ['list', 'conversationList'],
+    ['get', 'conversationGet'],
+  ] as const)(
+    'the runner\'s "%s" waits for the end; a question goes out at once',
+    async (member, name) => {
+      const fake = fakeApi([]);
+      fake.me.mockImplementation(async () => ({
+        ...meOf(),
+        features: ['core', 'ai.chat', 'ai.history'],
+      }));
+      const ai = {
+        ask: vi.fn(),
+        converse: vi.fn(async () => {
+          throw NOBODY();
+        }),
+        conversationList: vi.fn(async () => ({ items: [], nextCursor: null })),
+        conversationGet: vi.fn(async () => ({ id: 'c1', title: 'T', closed: false, messages: [] })),
+        conversationRemove: vi.fn(),
+      };
+      Object.assign(fake.api, { ai });
+      let runner: AskRunner | null = null;
+      function Chat() {
+        runner = useAsk();
+        return null;
+      }
+      mounted = await mountRuntime(fake.api, <Chat />);
+      await tick(1);
+      const { list, get, converse } = runner as unknown as Required<AskRunner>;
+
+      beginRest();
+      const waits = member === 'list' ? list() : get('c1');
+      await tick(600_000);
+      expect(ai[name]).not.toHaveBeenCalled();
+      await expect(
+        converse({ conversationId: null, messageId: 'm1', text: 'Hello?' }),
+      ).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+      expect(ai.converse).toHaveBeenCalledTimes(1);
+      await endRest(async () => true);
+      await waits;
+      expect(ai[name]).toHaveBeenCalledTimes(1);
+
+      // Somebody else signed in meanwhile: nothing is asked in their name.
+      beginRest();
+      const theirs = member === 'list' ? list() : get('c1');
+      const refused = expect(theirs).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+      await tick(1);
+      await endRest(async () => {
+        await act(async () => {
+          mounted?.client.setQueryData(['me'], { ...meOf({ user: 'u2' }), features: ['core'] });
+        });
+        return true;
+      });
+      await refused;
+      expect(ai[name]).toHaveBeenCalledTimes(1);
+    },
+  );
 });

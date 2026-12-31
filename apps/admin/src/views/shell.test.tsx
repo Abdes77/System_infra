@@ -127,11 +127,14 @@ describe('the sidebar of the admin app', () => {
     ['usage.read', '/limits'],
     ['jobs.read', '/operations'],
     ['credits.read', '/credits'],
-    ['advertising.read', '/money'],
     ['automations.read', '/automations'],
     ['staff.manage', '/staff'],
   ])('offers the entry of %s, and only that one, to a role that holds it', async (name, href) => {
     expect(await entries([name])).toEqual([...ALWAYS, href]);
+  });
+
+  it('offers our catalogue of businesses, then Money, both and nothing else, to a role that holds advertising.read', async () => {
+    expect(await entries(['advertising.read'])).toEqual([...ALWAYS, '/catalogue', '/money']);
   });
 
   it('does not take the manage names for the read names', async () => {
@@ -158,6 +161,17 @@ describe('the sidebar of the admin app', () => {
     // Both procedures of its page name that permission.
     expect(permissionOf('personalSwitch.get')).toBe('jobs.manage');
     expect(permissionOf('personalSwitch.set')).toBe('jobs.manage');
+  });
+
+  it('does not offer Personal changes to a role that holds every permission but jobs.manage', async () => {
+    const all = contractToJson(adminContract).procedures.flatMap(
+      (p) => (p.meta as { permission?: string } | undefined)?.permission ?? [],
+    );
+    expect(all).toContain('jobs.manage');
+    const others = [...new Set(all)].filter((name) => name !== 'jobs.manage');
+    const offered = await entries(others, 'owner');
+    expect(offered).toContain('/operations');
+    expect(offered).not.toContain('/personal-switch');
   });
 
   it('offers all eight, in order, to a role that holds the three', async () => {

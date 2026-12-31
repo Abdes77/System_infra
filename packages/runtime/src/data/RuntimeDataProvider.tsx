@@ -32,6 +32,7 @@ import {
   type PageScope,
   type PeopleLookup,
   type PeopleState,
+  type RecordOpener,
   type RecordState,
   type RecordsQuery,
   type RecordsState,
@@ -45,7 +46,7 @@ import {
   type ViewRecordsQuery,
   type ViewTotalsQuery,
 } from '@erp/blocks';
-import type { ResolvedDataSource, ResolvedView } from '@erp/config';
+import type { ResolvedDataSource, ResolvedRecordType, ResolvedView } from '@erp/config';
 import { newId } from '@erp/db/id';
 import type { Scope } from '@erp/records/expr';
 import type { RecordRow, RecordTypeDef, ValuesPatch } from '@erp/records/model';
@@ -136,6 +137,7 @@ import {
   totalsKey,
   typeKey,
 } from './keys.ts';
+import { whenAwake } from './live/rest.ts';
 import { createMeetingsAccess } from './meetings.ts';
 import { watchMoneyChanges } from './money.ts';
 import {
@@ -297,6 +299,8 @@ export interface RuntimeExtension {
    * query (its `page.` and `vars.` variables). Called in the block's render; it never throws.
    */
   useScope?(): Scope | null;
+  /** Opens a record at the page that shows it; a runtime without it offers none. */
+  useRecordOpener?(): RecordOpener;
 }
 
 export interface RecordChanges {
@@ -334,6 +338,8 @@ export interface RuntimeDataProviderProps {
    * view listed here; without them every view read is `view_unavailable`.
    */
   views?: readonly ResolvedView[];
+  /** The record types and fields the user sees (`ResolvedConfig.recordTypes`). */
+  recordTypes?: readonly ResolvedRecordType[];
   /**
    * The data sources of the configuration (`ResolvedConfig.dataSources`): rows are asked only for
    * one listed here; without them every data source is `data_source_unavailable`.
@@ -436,7 +442,13 @@ function hasActionsApi(ai: RuntimeApi['ai']): ai is ActionsApi {
 /** The members of the chat's runner on the user's stored conversations. */
 function historyMembers(
   ai: HistoryApi,
+  cache: OwnCache,
 ): Required<Pick<AskRunner, 'converse' | 'list' | 'get' | 'remove'>> {
+  // The chat reads by itself too (on opening, after an answer, when the hour of a proposal is over),
+  // and not through a query: both reads wait between the two factors of a sign-in, as queries do.
+  // One that waited is not made for the next person.
+  const ask = askFor(cache);
+  const read = <T,>(call: () => Promise<T>) => askCall(() => whenAwake(() => ask(call)));
   return {
     converse: (input) =>
       askCall(async () => {
@@ -451,8 +463,8 @@ function historyMembers(
           answer: message.parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join('\n\n'),
         };
       }),
-    list: (cursor) => askCall(() => ai.conversationList(cursor === undefined ? {} : { cursor })),
-    get: (id) => askCall(() => ai.conversationGet({ id })),
+    list: (cursor) => read(() => ai.conversationList(cursor === undefined ? {} : { cursor })),
+    get: (id) => read(() => ai.conversationGet({ id })),
     remove: (id) =>
       askCall(async () => {
         await ai.conversationRemove({ id });
@@ -1387,6 +1399,7 @@ export function RuntimeDataProvider({
   device,
   dependentsOf,
   views,
+  recordTypes,
   dataSources,
   offline: given,
 }: RuntimeDataProviderProps) {
@@ -1426,6 +1439,7 @@ export function RuntimeDataProvider({
         device={device}
         dependentsOf={dependentsOf}
         views={views}
+        recordTypes={recordTypes}
         dataSources={dataSources}
         offline={offline}
       >
@@ -1443,6 +1457,7 @@ function MeGate({
   device,
   dependentsOf,
   views,
+  recordTypes,
   dataSources,
   offline,
 }: {
@@ -1453,6 +1468,7 @@ function MeGate({
   device: DeviceBoot | undefined;
   dependentsOf: ((typeId: string) => readonly string[]) | undefined;
   views: readonly ResolvedView[] | undefined;
+  recordTypes: readonly ResolvedRecordType[] | undefined;
   dataSources: readonly ResolvedDataSource[] | undefined;
   offline: OfflineRuntime | undefined;
 }) {
@@ -1601,7 +1617,7 @@ function MeGate({
           return { answer: result.answer, stopped: result.stopped };
         }),
     };
-    if (hasHistory && hasHistoryApi(ai)) Object.assign(runner, historyMembers(ai));
+    if (hasHistory && hasHistoryApi(ai)) Object.assign(runner, historyMembers(ai, cache));
     if (hasActions && hasActionsApi(ai) && tenantId !== undefined) {
       Object.assign(runner, actionMembers(ai, client, cache, tenantId));
     }
@@ -1724,6 +1740,7 @@ function MeGate({
         ? {
             features,
             ...(views ? { views } : {}),
+            ...(recordTypes ? { recordTypes } : {}),
             ...(csv ? { csv } : {}),
             ...(hasPeopleList ? { people: peopleLookup } : {}),
             ...(hasOrgUnits ? { orgUnits: unitsLookup } : {}),
@@ -1770,11 +1787,13 @@ function MeGate({
               if (extension?.usePageScope) return extension.usePageScope();
               return notProvided('usePageScope');
             },
+            ...(extension?.useRecordOpener ? { useRecordOpener: extension.useRecordOpener } : {}),
           }
         : null,
     [
       features,
       views,
+      recordTypes,
       extension,
       csv,
       hasChat,

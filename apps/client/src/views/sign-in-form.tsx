@@ -18,6 +18,7 @@ import {
 } from 'react';
 import { type PlatformLinkOptions, platformHref, platformLink } from '../after-sign-in';
 import { type SigninRefusal, sendCode, signInWithCode } from '../api';
+import { linksToPlatform, SignInNote } from '../app-kind';
 import { isAppHost } from '../host';
 import {
   type KeptPage,
@@ -305,6 +306,7 @@ export function SignInForm(props: SignInFormProps) {
     // Without an answer yet the one the person came for has its button all the same.
     (options?.methods.includes(method) ?? method === begin) &&
     (method !== 'passkey' || hasPasskeys()) &&
+    (onPlatform || linksToPlatform()) &&
     (search !== undefined || (onPlatform && method === 'passkey'));
   const ways = PLATFORM_METHODS.filter(offered);
   ways.sort((a, b) => Number(suits(b)) - Number(suits(a)));
@@ -622,7 +624,7 @@ export function UnderSignIn({ options }: { options: SigninOptions | null }) {
   const { t } = useTranslation('auth');
   return (
     <>
-      {/* The place of <SignInNote /> (track TUI19): directly under the card, above the line below. */}
+      <SignInNote />
       {options?.methods.some((method) => method !== 'email-code') ? (
         <p className="max-w-sm text-center text-sm text-muted-foreground">
           {t('securedBy', { domain: options.platformDomain })}

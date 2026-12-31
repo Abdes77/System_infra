@@ -545,6 +545,9 @@ importers:
       '@erp/money':
         specifier: workspace:*
         version: link:../../packages/money
+      '@erp/scheduling':
+        specifier: workspace:*
+        version: link:../../packages/scheduling
       '@erp/server-admin':
         specifier: workspace:*
         version: link:../../packages/server-admin
@@ -753,6 +756,61 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
+
+  apps/workspace:
+    dependencies:
+      '@erp/blocks-staff':
+        specifier: workspace:*
+        version: link:../../packages/blocks-staff
+      '@erp/client':
+        specifier: workspace:*
+        version: link:../client
+      '@erp/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@erp/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+      '@erp/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      '@hono/node-server':
+        specifier: 'catalog:'
+        version: 2.1.11(hono@4.13.23)
+      hono:
+        specifier: 'catalog:'
+        version: 4.13.23
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.7
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.3)
+      '@vitejs/plugin-react':
+        specifier: 'catalog:'
+        version: 6.3.1(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.5
+      tsx:
+        specifier: 'catalog:'
+        version: 4.23.15
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vite:
+        specifier: 'catalog:'
+        version: 8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1)
 
   packages/ads:
     dependencies:
@@ -991,6 +1049,9 @@ importers:
       '@erp/config':
         specifier: workspace:*
         version: link:../config
+      '@erp/db':
+        specifier: workspace:*
+        version: link:../db
       '@erp/formula':
         specifier: workspace:*
         version: link:../formula
@@ -1043,7 +1104,28 @@ importers:
       '@erp/blocks':
         specifier: workspace:*
         version: link:../blocks
+      '@erp/i18n':
+        specifier: workspace:*
+        version: link:../i18n
+      '@erp/ui':
+        specifier: workspace:*
+        version: link:../ui
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.3)
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
       typescript:
         specifier: 'catalog:'
         version: 7.0.2

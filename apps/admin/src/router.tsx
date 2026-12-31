@@ -1,6 +1,7 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
-// `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
-// `/personal-switch`, `/operations`, `/billing-policies`, `/trials`, `/limits`, `/setting-presets`, `/credits`, `/credits/<month>`, `/automations`, `/automations/<key>/<number>`, `/money`, `/money/<tenant id>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review`, `/email` and `/passkeys`.
+// `/tenants`, `/tenants/<id>?tab=&days=&run=`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
+// `/personal-switch`, `/operations`, `/billing-policies`, `/trials`, `/limits`, `/setting-presets`, `/credits`, `/credits/<month>`, `/automations`, `/automations/<key>/<number>`, `/money`, `/money/<tenant id>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review`, `/email` and `/passkeys`,
+// and the pages of `views/care/routes.tsx` (`/alerts`).
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import {
   createRootRoute,
@@ -40,6 +41,8 @@ import { templateQuery, templateVersionsQuery } from './routes/templates/queries
 import { offersQuery, validateTrialsSearch } from './routes/trials/queries';
 import { UpgradesPage } from './routes/upgrades/page';
 import { ReviewPage } from './routes/upgrades/review';
+import { careRoutes } from './views/care/routes';
+import { validateTenantSearch } from './views/care/tenant-tabs';
 import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
 import { Root } from './views/root';
@@ -47,7 +50,7 @@ import { StaffShell } from './views/shell';
 import { StaffLayout } from './views/staff/layout';
 import { RolesPage } from './views/staff/roles';
 import { UsersPage } from './views/staff/users';
-import { TenantPage, validateTenantSearch } from './views/tenants/detail';
+import { TenantPage } from './views/tenants/detail';
 import { TenantsPage, validateTenantsSearch } from './views/tenants/list';
 import { overridesQuery } from './views/tenants/overrides-query';
 
@@ -123,8 +126,7 @@ const tenantsRoute = createRoute({
 const tenantRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/tenants/$tenantId',
-  // `?tab=`. Typed as no search of its own, as `/trials` is.
-  validateSearch: validateTenantSearch as (raw: Record<string, unknown>) => object,
+  validateSearch: validateTenantSearch,
   // The plan and billing tabs draw `overrides.get` and the plans; they load with the tenant.
   gcTime: 0,
   // A tab chosen on the page changes only the search, which runs no loader: it asks for its own data.
@@ -136,7 +138,8 @@ const tenantRoute = createRoute({
     ]),
   component: function Tenant() {
     const { tenantId } = tenantRoute.useParams();
-    const { tab } = validateTenantSearch(tenantRoute.useSearch() as Record<string, unknown>);
+    // The router hands on what `validateSearch` dropped, so it is dropped here once more.
+    const { tab } = validateTenantSearch(tenantRoute.useSearch());
     return <TenantPage tenantId={tenantId} tab={tab} />;
   },
 });
@@ -408,6 +411,7 @@ export const router = createRouter({
       moneyRoute,
       moneyTenantRoute,
       staffRoute.addChildren([staffIndexRoute, staffRolesRoute, staffUsersRoute]),
+      ...careRoutes(authRoute),
     ]),
   ]),
 });

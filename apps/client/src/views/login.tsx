@@ -40,6 +40,10 @@ import { useFactorEnd } from '../use-factor-end';
 import { showSwitch } from './show-switch';
 import { SignInForm, type SigninNotice, UnderSignIn } from './sign-in-form';
 
+/** On a phone what is pressed or typed in is 44 px high; the box "Stay signed in" keeps its form. */
+const TOUCH =
+  'max-md:[&_:is(button:not([role=checkbox]),a[data-slot=button],input:not([type=checkbox]),select)]:min-h-11';
+
 /**
  * Of `/login` and of `/signed-in`, which share this chunk. The router keeps the component when one
  * leads to the other, so the address of now decides, not the one it was first drawn for.
@@ -157,60 +161,62 @@ function SignIn() {
   }, [shows]);
 
   return (
-    <AuthLayout
-      logo={
-        <AuthBrand
-          name={branding.data?.name ?? t('common:brand')}
-          logoUrl={branding.data?.logoUrl}
-        />
-      }
-      title={<h1>{t('signIn')}</h1>}
-      footer={<UnderSignIn options={options} />}
-    >
-      {shows === 'wait' ? (
-        <p className="text-sm text-muted-foreground">{t('secondFactor.hint.checking')}</p>
-      ) : null}
-      {shows === 'ask' && owner ? (
-        <ContinueAs
-          owner={owner}
-          workspace={options?.workspace?.name}
-          onOther={setOwner}
-          onContinue={goOn}
-          onSignedOut={() => {
-            pressed.current = true;
-            setOwner(null);
-          }}
-        />
-      ) : null}
-      {shows === 'form' ? (
-        <div ref={form} className="flex flex-col gap-5">
-          {arrived.signinPasswordSet ? (
-            <p role="status" className="text-sm">
-              {t('reset.done')}
-            </p>
-          ) : null}
-          <SignInForm
-            key={round}
-            options={options}
-            startWith={arrived.signinPasswordSet ? 'password' : undefined}
-            initialEmail={arrived.signinEmail}
-            onForgotten={toPassword}
-            search={wanted()}
-            kept={keptOf(router.state.location.state)}
-            beginWith={search.method}
-            onLeave={() => search.method && readdress({ ...search, method: undefined })}
-            notice={refused}
-            onFactor={again ? () => tellFactor(true) : undefined}
-            // Without an answer the session of before may be gone: the other tabs wait on.
-            onNoFactor={(why) => why !== 'lost' && tellFactor(false)}
-            onSession={goOn}
-            onChallenge={() => toChallenge(router.history, secondFactorHref(wanted()))}
-            onOutdated={read}
+    <main className={TOUCH}>
+      <AuthLayout
+        logo={
+          <AuthBrand
+            name={branding.data?.name ?? t('common:brand')}
+            logoUrl={branding.data?.logoUrl}
           />
-        </div>
-      ) : null}
-      <LanguageSwitch appEnv={showSwitch} />
-    </AuthLayout>
+        }
+        title={<h1>{t('signIn')}</h1>}
+        footer={<UnderSignIn options={options} />}
+      >
+        {shows === 'wait' ? (
+          <p className="text-sm text-muted-foreground">{t('secondFactor.hint.checking')}</p>
+        ) : null}
+        {shows === 'ask' && owner ? (
+          <ContinueAs
+            owner={owner}
+            workspace={options?.workspace?.name}
+            onOther={setOwner}
+            onContinue={goOn}
+            onSignedOut={() => {
+              pressed.current = true;
+              setOwner(null);
+            }}
+          />
+        ) : null}
+        {shows === 'form' ? (
+          <div ref={form} className="flex flex-col gap-5">
+            {arrived.signinPasswordSet ? (
+              <p role="status" className="text-sm">
+                {t('reset.done')}
+              </p>
+            ) : null}
+            <SignInForm
+              key={round}
+              options={options}
+              startWith={arrived.signinPasswordSet ? 'password' : undefined}
+              initialEmail={arrived.signinEmail}
+              onForgotten={toPassword}
+              search={wanted()}
+              kept={keptOf(router.state.location.state)}
+              beginWith={search.method}
+              onLeave={() => search.method && readdress({ ...search, method: undefined })}
+              notice={refused}
+              onFactor={again ? () => tellFactor(true) : undefined}
+              // Without an answer the session of before may be gone: the other tabs wait on.
+              onNoFactor={(why) => why !== 'lost' && tellFactor(false)}
+              onSession={goOn}
+              onChallenge={() => toChallenge(router.history, secondFactorHref(wanted()))}
+              onOutdated={read}
+            />
+          </div>
+        ) : null}
+        <LanguageSwitch appEnv={showSwitch} />
+      </AuthLayout>
+    </main>
   );
 }
 
@@ -237,20 +243,22 @@ function SignedInPage() {
     };
   }, [router]);
   return (
-    <AuthLayout
-      logo={
-        <AuthBrand
-          name={branding.data?.name ?? t('common:brand')}
-          logoUrl={branding.data?.logoUrl}
-        />
-      }
-      title={<h1>{t(isIn ? 'signedIn.title' : 'signIn')}</h1>}
-    >
-      <p role="status" className="text-sm text-muted-foreground">
-        {t(isIn ? 'signedIn.text' : 'secondFactor.hint.checking')}
-      </p>
-      <LanguageSwitch appEnv={showSwitch} />
-    </AuthLayout>
+    <main className={TOUCH}>
+      <AuthLayout
+        logo={
+          <AuthBrand
+            name={branding.data?.name ?? t('common:brand')}
+            logoUrl={branding.data?.logoUrl}
+          />
+        }
+        title={<h1>{t(isIn ? 'signedIn.title' : 'signIn')}</h1>}
+      >
+        <p role="status" className="text-sm text-muted-foreground">
+          {t(isIn ? 'signedIn.text' : 'secondFactor.hint.checking')}
+        </p>
+        <LanguageSwitch appEnv={showSwitch} />
+      </AuthLayout>
+    </main>
   );
 }
 
