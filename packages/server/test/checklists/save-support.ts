@@ -255,13 +255,45 @@ export function pointsFor(office: () => SaveOffice, givers: () => readonly Giver
     expect((await rowsOf(office().tenantId, id)).past[0]?.version).toBe(2);
   });
 
-  it('3: the same answer changes nothing, whatever was seen', async () => {
+  it('2: the same answer of who saw the stored one is stored again, with its time', async () => {
+    const [a] = three();
+    const id = await office().begin();
+    await a.save(id, { answers: [says('A')] });
+    await a.save(id, { answers: [says('A', { base: 2, answeredAt: at(5) })] });
+    const { answers, past } = await rowsOf(office().tenantId, id);
+    expect(answers[0]).toMatchObject({ note: 'A', version: 3, at: at(5).toISOString() });
+    expect(past).toMatchObject([{ note: 'A', version: 2, at: at(1).toISOString() }]);
+    // Typed between the two on another device, on the answer both saw, and here last.
+    await a.save(id, { answers: [says('B', { base: 2, answeredAt: at(3) })] });
+    expect(await damage(id)).toEqual({
+      ...{ checklist: 4, version: 3, stored: ['A', a.id], rival: null },
+      past: [
+        ['A', a.id, 'replaced'],
+        ['B', a.id, 'replaced'],
+      ],
+    });
+  });
+
+  it('2: who gives the stored answer after they saw it stands by it', async () => {
+    const [a, b] = three();
+    const id = await office().begin();
+    await a.save(id, { answers: [says('A')] });
+    await b.save(id, { answers: [says('A', { base: 2, answeredAt: at(2) })] });
+    // The first changes their mind and has not seen that: two disagree, and both are kept.
+    await a.save(id, { answers: [says('B', { base: 2, answeredAt: at(3) })] });
+    expect(await damage(id)).toEqual({
+      ...{ checklist: 4, version: 4, stored: ['A', b.id], rival: ['B', a.id] },
+      past: [['A', a.id, 'replaced']],
+    });
+  });
+
+  it('3: the same answer of who had not seen the stored one changes nothing', async () => {
     const [a, b] = three();
     const id = await office().begin();
     await a.save(id, { answers: [says('A')] });
     const before = await rowsOf(office().tenantId, id);
     for (const giver of [a, b]) {
-      for (const base of [null, 0, 1, 2, 7]) {
+      for (const base of [null, 0, 1, 7]) {
         await giver.save(id, { answers: [says('A', { base, answeredAt: at(5) })] });
       }
     }
@@ -296,6 +328,14 @@ export function pointsFor(office: () => SaveOffice, givers: () => readonly Giver
     expect(await damage(id)).toMatchObject({ stored: ['second', a.id], rival: null });
     const { answers, past } = await rowsOf(office().tenantId, id);
     for (const one of [...answers, ...past]) expect(one.at.slice(0, 4)).not.toBe('9000');
+  });
+
+  it('4: a clock before 1970 loses no answer', async () => {
+    const [a] = three();
+    const id = await office().begin();
+    await a.save(id, { answers: [says('A', { answeredAt: new Date(Date.UTC(-5000, 0)) })] });
+    const { answers } = await rowsOf(office().tenantId, id);
+    expect(answers[0]).toMatchObject({ note: 'A', at: '1970-01-01T00:00:00.000Z' });
   });
 
   it.each(ORDERS)('5: the first is stored, the second beside it, the third kept: %s', async (o) => {
@@ -346,11 +386,35 @@ export function pointsFor(office: () => SaveOffice, givers: () => readonly Giver
     expect(await rowsOf(office().tenantId, id)).toEqual(before);
   });
 
+  it('5: the second answer given again later is not replaced by one typed before that', async () => {
+    const [a, b] = three();
+    const id = await office().begin();
+    await a.save(id, { answers: [says('A')] });
+    for (const minute of [2, 6]) {
+      await b.save(id, { answers: [says('B', { answeredAt: at(minute) })] });
+    }
+    await b.save(id, { answers: [says('between', { answeredAt: at(4) })] });
+    expect(await damage(id)).toMatchObject({
+      ...{ checklist: 5, stored: ['A', a.id], rival: ['B', b.id] },
+      past: [
+        ['B', b.id, 'replaced'],
+        ['between', b.id, 'replaced'],
+      ],
+    });
+    // The very same one again, as after an answer that did not arrive, changes nothing.
+    const before = await rowsOf(office().tenantId, id);
+    await b.save(id, { answers: [says('B', { answeredAt: at(6) })] });
+    expect(await rowsOf(office().tenantId, id)).toEqual(before);
+  });
+
   it('5: who comes round to the stored answer disagrees no longer', async () => {
     const [a, b] = three();
     const id = await office().begin();
     await a.save(id, { answers: [says('A')] });
     await b.save(id, { answers: [says('B', { answeredAt: at(2) })] });
+    // What they had typed before they disagreed takes nothing back.
+    await b.save(id, { answers: [says('A', { answeredAt: at(1) })] });
+    expect(await damage(id)).toMatchObject({ checklist: 3, rival: ['B', b.id], past: [] });
     await b.save(id, { answers: [says('A', { answeredAt: at(3) })] });
     expect(await damage(id)).toEqual({
       ...{ checklist: 4, version: 4, stored: ['A', a.id], rival: null },

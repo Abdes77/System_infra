@@ -133,6 +133,17 @@ describe('a save through a link', () => {
     expect(await damageOf(office.tenantId, id)).toMatchObject({ stored: ['A', linkId] });
   });
 
+  it('has the limits of one save, as a person has', async () => {
+    const id = await office.begin();
+    const answers = Array.from({ length: 101 }, () => says('A'));
+    for (const save of [{ answers }, { answers: [says('x'.repeat(256 * 1024))] }]) {
+      expect(await issuesOf(saveByLink(office, newId(), id, save))).toEqual([
+        { path: 'answers', code: 'too_large' },
+      ]);
+    }
+    expect((await rowsOf(office.tenantId, id)).version).toBe(1);
+  });
+
   it('knows only a checklist that is there', async () => {
     for (const id of [newId(), 'x']) {
       await expect(saveByLink(office, newId(), id, {})).rejects.toThrow(NotFoundError);

@@ -1,9 +1,10 @@
 // Saving a checklist (docs/design/part-50.md 6.2, points 1 to 7; autobuild/SPEC.md Q50.105, Q50.118).
 //
 // - An answer is saved per point, with `base`, the version of the answer the person saw. Whoever saw
-//   the stored one replaces it. Of two answers of the same person (or the same link) the later one
-//   wins, whatever they saw. Two people who disagree are both kept: the stored answer stays and the
-//   other becomes its `rival`. A third one goes to the history. Nothing is refused, nothing is lost.
+//   the stored one replaces it, also with the same answer, which is theirs from then on. Of two
+//   answers of the same person (or the same link) the later one wins, whatever they saw. Two people
+//   who disagree are both kept: the stored answer stays and the other becomes its `rival`. A third
+//   one goes to the history. Nothing is refused, nothing is lost.
 // - `answered_at` comes from a device whose clock may be wrong. It is cut to now and decides between
 //   two answers of the same person only.
 // - A save that changes anything raises `checklists.version` by one, and every answer it stores or
@@ -70,7 +71,7 @@ export interface SaveInput {
   complete?: boolean;
 }
 /**
- * `same`: it is the stored answer already; `rival`: it stands beside the answer of somebody else;
+ * `same`: it is the stored answer already, which the person had not seen; `rival`: it stands beside the answer of somebody else;
  * `kept_in_history`: it is neither. Of a repeated command the last one means only that: it is not
  * the stored answer and not the rival now.
  */
@@ -246,7 +247,11 @@ function judge(
   }
   const { rival, ...present } = stored;
   const ownRival = rival !== null && sameGiver(rival, given);
-  if (sameAnswer(stored, given)) {
+  // Asked before the values are compared (point 2 before point 3): the same answer given again by
+  // who saw the stored one is theirs from now on, with its time. One typed before it that arrives
+  // late is then the older one of theirs, or that of somebody who disagrees.
+  const seen = base === stored.version;
+  if (!seen && sameAnswer(stored, given)) {
     // Whoever disagreed says the same by now: their other answer is an earlier one of theirs.
     if (!ownRival || given.at < rival.at) return { outcome: 'same' };
     return {
@@ -256,7 +261,6 @@ function judge(
     };
   }
 
-  const seen = base === stored.version;
   if (seen || sameGiver(stored, given)) {
     if (!seen && given.at < stored.at) {
       return { outcome: 'kept_in_history', past: [{ ...given, version, why: 'replaced' }] };
@@ -275,7 +279,8 @@ function judge(
 
   const beside: StoredAnswer = { ...present, version, rival: { ...given, version } };
   if (rival === null) return { outcome: 'rival', next: beside };
-  if (sameAnswer(rival, given)) return { outcome: 'rival' };
+  // Theirs given again later takes the later time, so that one typed in between is the older one.
+  if (sameAnswer(rival, given) && !(ownRival && given.at > rival.at)) return { outcome: 'rival' };
   if (!ownRival) {
     return { outcome: 'kept_in_history', past: [{ ...given, version, why: 'third' }] };
   }

@@ -210,7 +210,8 @@ export const checklists = {
   /**
    * Saves answers and photos, at most 100 of each and 256 kB together (`too_large`). `base` is the
    * version of the answer the caller saw, null or 0 for none. The outcome of each answer: `stored`;
-   * `same` as the stored one; `rival` beside the answer of somebody else, until one is chosen;
+   * `same` as the stored one, which the caller had not seen (with the `base` of the stored one it is
+   * `stored` again); `rival` beside the answer of somebody else, until one is chosen;
    * `kept_in_history`. `version` is that of the stored answer now: after `rival` and
    * `kept_in_history` it is an answer the caller has not seen, so read the checklist before that
    * point is saved again. One answer or photo that does not fit refuses the whole call, as do
