@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T16:48:25Z",
   "runner": "016RdqYjYvDoenFRKhqWD1aQ",
   "lean": true,
-  "current": {
-    "id": "TWS1S09",
-    "phase": "review",
-    "attempt": 1,
-    "base": "1c6168daaa825a6b6a31f1f2e2c6a5c77295b7ce",
-    "issued": false,
-    "issued_at": "2026-12-31T13:47:21Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS1S01": {
       "status": "done",
@@ -106,8 +97,12 @@
       "review": "applied"
     },
     "TWS1S09": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T18:40:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS1S10": {
       "status": "todo",
@@ -183,5 +178,6 @@
   ],
   "watchdog": "trig_01WBPLseo2Y2oTTvupiJH4BZ",
   "runner_started_at": "2026-12-23T16:48:29Z",
-  "taken_over_at": "2026-12-31T13:20:44Z"
+  "taken_over_at": "2026-12-31T13:20:44Z",
+  "reason": "gates of the coming steps by order 1263"
 }
