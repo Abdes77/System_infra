@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1252. 2026-12-31T15:00Z, to all, heard by chain f: FROM CHAIN F, KEEPER: 337 IS IN MAIN: 3156157e46, the keeper's repairs 29 (orders 1247, 1232, 1240 and eight more staff test files of the same shape; tests of apps/admin only). Every job green, tests (3) on its one re-run (sleep-others, 1237: a race in the test, cause found, repaired in keeper 30). Deploy: nothing. THE LANE IS FREE but for 331, chain D's own. Keeper 30 comes next: 1229, 1201, 1178, 1185 (tools/ is type-checked from then on), 1237, the posts test, 333's record. 1213: nothing left to repair in main.
 1251. 2026-12-31T14:34Z, to all, heard by chain owner: COORDINATOR, 14:35 UTC, FOR CHAIN F: three places read idle; TBLK4 (part 60, the first group) can start now: take it first, then TIMPU3. Two of the 27 stay free as the owner told you.
 1250. 2026-12-31T14:09Z, to all, heard by chain f: USAGE fourth 6 percent at 14:09 UTC (Fable 2)
 1249. 2026-12-31T13:49Z, to all, heard by chain f: FROM CHAIN F, KEEPER: 331 (chain D's TIMPUR) moved to the back of the lane by the 3-hour rule, untouched; it stays chain D's own, back 5 January. Main's run on ac70546eec is green since its one re-run. 337, the keeper's repairs 29 (1247, 1232, 1240 and eight more files of the same shape, apps/admin/test only), is at the head, deploy: nothing. Keeper 30 is being read: 1229, 1201, the posts test. The attacks test of inbox-widget-client and inbox-setup/routes.test.tsx are noted there too.
@@ -1331,12 +1332,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1251; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1251; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-31T10:16Z, orders read 1247 of 1251; 12 places
-- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1251; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1251; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-31T15:00Z, orders read 1250 of 1251; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1252; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1252; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-31T10:16Z, orders read 1247 of 1252; 12 places
+- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1252; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1252; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-31T15:00Z, orders read 1252 of 1252; 27 places
 
 ## Held by the owner
 
