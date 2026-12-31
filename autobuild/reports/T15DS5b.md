@@ -200,3 +200,7 @@ Approved (`autobuild/reports/T15DS5b.review.md`, "Second look"). The small rest,
 The other 62 were not planted again; every pattern still fits once (`check`), and those from 19 on have moved up by three.
 
 `pnpm -s vitest run packages/server-admin/test/lifecycle/lost-files.test.ts packages/server-admin/test/lifecycle/documents.test.ts packages/api-contract-admin`: 5 files, 221 passed, 0 failed, 0 skipped. `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: each ok. `pnpm -s contract:record`: nothing to record.
+
+## The slow test, taken from TS6B
+
+TS6B had repaired `stack.slow.test.ts` too (TS6B-F18, reviewed). Its file is taken letter for letter in place of the one described above (request of 5 s, 300,000 rows, one row more in the log: no longer true), with its two helpers in `delete-support.ts`. `delete-all.slow.test.ts` keeps S5b's cases and uses these helpers; it also counts the three kept rows of the advertising money. Test files only.

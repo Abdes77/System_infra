@@ -290,6 +290,51 @@ export async function plantDocumentFile(
   return { fileId, path: join(stores.objectsDir, 't', tenantId, path) };
 }
 
+/**
+ * Brings the refund that `plantEveryTable` planted to its end, for an open one holds the deletion
+ * (`open-refunds.ts`): the payment was paid and the provider refused to give the money back, as
+ * `settleRefused` stores it (packages/server/src/tenant-payments/refunds.ts). Both rows stay.
+ */
+export async function settlePlantedRefund(tenantId: string): Promise<void> {
+  await inTenant(tenantId, async (q) => {
+    const paid = await q(
+      `update tenant.payments p
+          set session_id = 'cs_planted', intent_id = 'pi_planted', state = 'paid', paid_at = now(),
+              received_minor = p.amount_minor, received_currency = p.currency,
+              merged_look_at = now(), looked_at = now(), updated_at = now()
+         from tenant.payment_refunds r
+        where p.tenant_id = $1::uuid and p.state = 'started'
+          and r.tenant_id = p.tenant_id and r.payment_id = p.id and r.state = 'asked'
+        returning p.id`,
+      [tenantId],
+    );
+    const refused = await q(
+      `update tenant.payment_refunds
+          set state = 'failed', error_code = 'balance_insufficient', updated_at = now()
+        where tenant_id = $1::uuid and state = 'asked' and provider_refund_id is null
+        returning id`,
+      [tenantId],
+    );
+    expect([paid.length, refused.length]).toEqual([1, 1]);
+  });
+}
+
+/**
+ * Brings the advertising charge that `plantEveryTable` planted to its end: a draft can still be paid,
+ * so the deletion would end it itself (`isCollecting`), which adds a row to the audit log. It is void
+ * and never had an invoice, as after a stop. The row stays.
+ */
+export async function settlePlantedCharge(tenantId: string): Promise<void> {
+  const settled = await inTenant(tenantId, (q) =>
+    q(
+      `update tenant.ads_charges set state = 'void', next_at = null, updated_at = now()
+        where tenant_id = $1::uuid and state = 'draft' returning id`,
+      [tenantId],
+    ),
+  );
+  expect(settled).toHaveLength(1);
+}
+
 export interface PlantedAudit {
   table: 'audit_log' | 'audit_log_v2';
   id: string;

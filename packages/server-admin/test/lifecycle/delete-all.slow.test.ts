@@ -25,7 +25,6 @@ import { createOperation } from '../../src/lifecycle/operations.ts';
 import { opsStore } from '../../src/lifecycle/ops-store.ts';
 import {
   auditLog,
-  inTenant,
   newTenant,
   operationRow,
   plantAudit,
@@ -35,6 +34,8 @@ import {
   registered,
   retainedLines,
   runToEnd,
+  settlePlantedCharge,
+  settlePlantedRefund,
   stubStores,
 } from './delete-support.ts';
 import { untar } from './export-support.ts';
@@ -62,14 +63,9 @@ beforeAll(async () => {
   [a, b] = await Promise.all([newTenant('dsa'), newTenant('dsb', 'active')]);
   await plantEveryTable('tenant', a.tenantId);
   await plantEveryTable('tenant', b.tenantId);
-  // An open refund holds a deletion, rightly (refunds.test.ts): that of A has arrived.
-  await inTenant(a.tenantId, (q) =>
-    q(
-      `update tenant.payment_refunds set state = 'done', provider_refund_id = 're_planted'
-        where tenant_id = $1::uuid and state = 'asked'`,
-      [a.tenantId],
-    ),
-  );
+  // Open money would hold the deletion or be settled by it.
+  await settlePlantedCharge(a.tenantId);
+  await settlePlantedRefund(a.tenantId);
   march = await plantDocument(a.tenantId, '2026-03-31T23:59:59.999999Z');
   april = await plantDocument(a.tenantId, '2026-04-01T00:00:00Z', 'reversed');
   await plantDocumentFile(stores, a.tenantId, march, 'pdf', '%PDF of march');
@@ -104,8 +100,7 @@ describe('the deletion of a tenant with a row in every table (T11FS05)', () => {
     const tables = await tenantTables('tenant');
     const names = tables.map((t) => t.name);
     const bBefore = await fingerprint('tenant', b.tenantId, tables);
-    // What A holds once `check` is over, which books the end of its advertising money: from then on the
-    // deletion writes nothing in A's database.
+    // What A holds once `check` is over: from then on the deletion writes nothing in A's database.
     let before: Record<string, number> = {};
     let audit = new Map<string, unknown>();
 
@@ -153,6 +148,8 @@ describe('the deletion of a tenant with a row in every table (T11FS05)', () => {
     expect(Number(cert?.files_removed)).toBe(before.file_objects);
 
     const seen = new Map<string, unknown>();
+    // The books of the advertising money are kept beside the audit log (`kept-tables.ts`).
+    const books: Record<string, number> = {};
     const documents: string[] = [];
     const stored: [string, string][] = [];
     for (const f of await registered(a.tenantId)) {
@@ -168,15 +165,15 @@ describe('the deletion of a tenant with a row in every table (T11FS05)', () => {
         documents.push(...lines.map((l) => String((l.document as { id: string }).id)));
         continue;
       }
-      // Our own books of advertising money have cases of their own (advertising.test.ts).
-      if (f.kind !== 'audit') continue;
       for (const line of await retainedLines(f.object_key)) {
         const id = String(line.id);
         expect(seen.has(id), `row ${id} kept twice`).toBe(false);
-        seen.set(id, line);
+        if (f.kind === 'audit') seen.set(id, line);
+        else books[f.kind] = (books[f.kind] ?? 0) + 1;
       }
     }
     expect(seen).toEqual(audit);
+    expect(books).toEqual({ adsfunds: 1, adscharges: 1, adsrefunds: 1 });
     expect(documents.sort()).toEqual([march, april].sort());
     expect(stored.map(([name]) => name).sort()).toEqual(
       [`${march}/einvoice.xml`, `${march}/pdf.pdf`, `${april}/pdf.missing.json`].sort(),

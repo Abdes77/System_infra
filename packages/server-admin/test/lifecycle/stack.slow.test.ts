@@ -65,15 +65,15 @@ import {
   registered,
   retainedLines,
   setAutoDelete,
+  settlePlantedCharge,
+  settlePlantedRefund,
   stubStores,
   unique,
   useFakeInbox,
 } from './delete-support.ts';
 import { checkTables, exportedCounts, readArchive } from './export-support.ts';
 
-// Enough for the phase `check` of a tenant with advertising money, which begins to settle it only while
-// FUNDS_RESERVE_MS and FUNDS_LEAST_MS (3.5 s) are left, and then too little for BULK rows.
-const { INLINE_MS } = vi.hoisted(() => ({ INLINE_MS: 5_000 }));
+const { INLINE_MS } = vi.hoisted(() => ({ INLINE_MS: 2_100 }));
 // The seam of the request's budget: only `runOperationInline` gets less time, it stays the real one.
 vi.mock('../../src/lifecycle/tick.ts', async (original) => {
   const real = await original<typeof import('../../src/lifecycle/tick.ts')>();
@@ -86,13 +86,14 @@ useFakeInbox();
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** Audit rows of tenant B: many more pages than INLINE_MS leaves time for. */
-const BULK = 300_000;
+/** Audit rows of tenant B: many more pages than one tick of SHORT_TICK_MS leaves time for. */
+const BULK = 250_000;
 /**
- * The most a tick gets while B is deleted, so its deletion takes several ticks. Too short to settle advertising
- * money, which the request has done by then: a deletion still in `check` would never get out of it.
+ * The most a tick gets while B is deleted, so its deletion takes several ticks. Three quarters of it
+ * are the slice's, which settles advertising money only with 3.5 s (`open-funds.ts`). INLINE_MS is
+ * less than that, so the request itself never gets past the money.
  */
-const SHORT_TICK_MS = 3_200;
+const SHORT_TICK_MS = 6_000;
 const SECRET = unique('t11f-stack-secret-');
 const PROJECT = 't11f-stack-project';
 /** The staff worker's timer here (the product's is LIFECYCLE_WORKER_EVERY_MS, 30 s). */
@@ -301,15 +302,10 @@ describe.each([
       await plantObject(t.tenantId);
       await plantAuditAt(t.tenantId, inOldMonth, rows);
     }
-    // An open refund holds a deletion, rightly (refunds.test.ts): those of B and C have arrived.
+    // An open refund would hold their deletions (refunds.test.ts shows that one waits).
     for (const t of [b, c]) {
-      await inTenant(t.tenantId, (q) =>
-        q(
-          `update tenant.payment_refunds set state = 'done', provider_refund_id = 're_planted'
-            where tenant_id = $1::uuid and state = 'asked'`,
-          [t.tenantId],
-        ),
-      );
+      await settlePlantedCharge(t.tenantId);
+      await settlePlantedRefund(t.tenantId);
     }
     await plantAuditAt(b.tenantId, new Date(now.getTime() - 2 * HOUR), BULK);
     for (const t of [a, b, c]) {
@@ -394,8 +390,6 @@ describe.each([
       confirmSubdomain: b.subdomain,
     });
     expect(answer.deleted).toBe(false);
-    // It is the size that the request had no time for: what `check` has to do is done.
-    expect((await operationRow(answer.operationId))?.progress?.phase).not.toBe('check');
     await until('the deletion of B', async () => (await stateOf(answer.operationId)) === 'done');
     tickMs = Number.POSITIVE_INFINITY;
     const slices = runs.filter((r) => r.summary.operation?.kind === 'delete');
@@ -416,10 +410,7 @@ describe.each([
     await checkRetained(b, certificate.retained);
   }, 120_000);
 
-  /**
-   * The deletion's files hold the tenant's audit log exactly once, as the certificate names them: what the
-   * database held, and the one row the deletion wrote itself when it stopped the advertising money.
-   */
+  /** The deletion's files hold the tenant's audit log exactly once, as the certificate names them. */
   async function checkRetained(
     t: Tenant,
     named: { key: string; rows: number; bytes: number; sha256: string }[],
@@ -438,13 +429,7 @@ describe.each([
       }
     }
     expect(lines).toBe(kept.size);
-    const held = audit.get(t.tenantId);
-    const added = [...kept].filter(([id]) => !held?.has(id));
-    expect(added.map(([, row]) => row)).toEqual([
-      expect.objectContaining({ action: 'advertising.funds.stopped', tenant_id: t.tenantId }),
-    ]);
-    for (const [id] of added) kept.delete(id);
-    expect(kept).toEqual(held);
+    expect(kept).toEqual(audit.get(t.tenantId));
   }
 
   it('copies the old month and tells the billing user of C once; the owner drop waits for C', async () => {
