@@ -22,6 +22,11 @@
 // finishing phase (`dropDeletedIndex`), as the tenant's own role. Stored computed values that count
 // other records are calculated anew. Ids and counts only, never a value.
 //
+// Records stand in more than one table once a type moved to its own (`recordPlaces` of moved-types.ts):
+// everything here asks each of them, and never a row a move left behind in the shared one, which is no
+// record and which the database lets nobody write. A deletion carries its table. A moved type has no
+// index rows to drop: its columns answer for a deleted record.
+//
 // Two more things a person takes away without deleting a record come back too (F12-20) and are in
 // `report.deleted`: `comments`, whose text a deletion empties, with the same choice as a record; and
 // `files` taken off a record that is still there. A file is part of the record's own values, which
@@ -30,6 +35,7 @@
 import type { EffectiveConfig } from '@erp/config';
 import {
   commitChange,
+  currentTypePlacement,
   getTenantDb,
   type Json,
   type JsonObject,
@@ -37,13 +43,21 @@ import {
   type Row,
   type SqlRunner,
   type TenantDb,
+  type TenantReadTx,
 } from '@erp/db';
 import { carryDeletes, type DeleteRow, lastDeletes } from '@erp/records';
 import type { PhaseContext, RestoreRun } from './engine.ts';
 import { RestoreRefusal } from './errors.ts';
+import {
+  isRecord,
+  leftBehind,
+  type RecordPlace,
+  recordPlacesHere,
+  type SharedTable,
+  standsIn,
+} from './moved-types.ts';
 
 type Query = (text: string, params?: readonly unknown[]) => Promise<Row[]>;
-export type RecordTable = 'records' | 'records_v2';
 
 /** At most this many ids in `report.deleted.ids`, and in the start's `keepDeleted`. */
 export const DELETED_IDS_MAX = 10_000;
@@ -70,44 +84,42 @@ const reading = <T>(db: TenantDb, fn: (q: Query) => Promise<T>): Promise<T> =>
 // ---- the preview ----
 
 /**
- * One page of the comparison: the live records of the snapshot after `after`, asked for in the
- * live table. Fills `report.deleted` and `report.changedRecords`; answers the last id read, or
- * null at the end.
+ * One page of the comparison: the live records of the snapshot in one table after `after`, asked for
+ * in the live table. Fills `report.deleted` and `report.changedRecords`, anew when it is the `first`
+ * page of all tables; answers the last id read, or null at the end of the table.
  */
 export async function countDeleted(
   ctx: PhaseContext,
-  table: RecordTable,
-  after: string | null,
+  place: RecordPlace,
+  { after, first }: { after: string | null; first: boolean },
   limit: number,
 ): Promise<{ used: number; after: string | null }> {
   const { tenantId } = ctx.run;
   const live = liveOf(ctx);
-  const then = await reading(await ctx.snapshotTenant(), (q) =>
-    q(
-      `select r.id::text as id, r.version from tenant.${table} r
+  const asked: unknown[] = [tenantId, after, limit];
+  const page = `select r.id::text as id, r.version from ${place.table} r
         where r.tenant_id = $1::uuid and r.deleted_at is null
-          and ($2::uuid is null or r.id > $2::uuid)
-        order by r.id limit $3::int`,
-      [tenantId, after, limit],
-    ),
-  );
+          and ($2::uuid is null or r.id > $2::uuid)${isRecord(place, asked)}
+        order by r.id limit $3::int`;
+  const then = await reading(await ctx.snapshotTenant(), (q) => q(page, asked));
   const report = ctx.run.report;
-  const deleted: JsonObject =
-    after === null
-      ? { total: 0, byType: {}, ids: [], complete: true }
-      : { ...asObject(report.deleted) };
-  const changedRecords: JsonObject = after === null ? {} : { ...asObject(report.changedRecords) };
+  const deleted: JsonObject = first
+    ? { total: 0, byType: {}, ids: [], complete: true }
+    : { ...asObject(report.deleted) };
+  const changedRecords: JsonObject = first ? {} : { ...asObject(report.changedRecords) };
   if (then.length > 0) {
-    const now = await reading(live, (q) =>
-      q(
-        `select r.id::text as id, r.type_id::text as type_id, r.deleted_at is not null as deleted
+    const params: unknown[] = [
+      tenantId,
+      then.map((r) => String(r.id)),
+      then.map((r) => Number(r.version)),
+    ];
+    const compared = `select r.id::text as id, r.type_id::text as type_id,
+                r.deleted_at is not null as deleted
            from unnest($2::uuid[], $3::int[]) s(id, version)
-           join tenant.${table} r on r.tenant_id = $1::uuid and r.id = s.id
+           join ${place.table} r on r.tenant_id = $1::uuid and r.id = s.id
           where r.deleted_at is not null or r.version <> s.version
-          order by r.id`,
-        [tenantId, then.map((r) => String(r.id)), then.map((r) => Number(r.version))],
-      ),
-    );
+          order by r.id`;
+    const now = await reading(live, (q) => q(compared, params));
     const byType: JsonObject = { ...asObject(deleted.byType) };
     const ids = texts(deleted.ids);
     for (const row of now) {
@@ -122,7 +134,8 @@ export async function countDeleted(
       else deleted.complete = false;
     }
     deleted.byType = byType;
-    deleted.ids = ids;
+    // In one order, whatever tables they come from.
+    deleted.ids = ids.sort();
   }
   ctx.run.report = { ...report, deleted, changedRecords };
   return {
@@ -131,22 +144,31 @@ export async function countDeleted(
   };
 }
 
+/** The record of a file, and the one a link points from, for `standsIn`. */
+const OF_FILE = { alias: 'f', type: 'type_id', id: 'record_id' } as const;
+const OF_LINK = { alias: 'l', type: 'from_type_id', id: 'from_record_id' } as const;
+const LIVE = 'r.deleted_at is null';
+
 /** What came apart from a live tenant since the point, asked for in both databases. */
 const TAKEN = {
   comments: {
-    live: (_table: RecordTable) => `select c.id::text as id from tenant.comments c
+    live: (
+      _places: readonly RecordPlace[],
+      _params: unknown[],
+    ) => `select c.id::text as id from tenant.comments c
        where c.tenant_id = $1::uuid and c.deleted_at > $2::timestamptz - ${BEGAN_BEFORE}`,
     point: `select c.id::text as id from tenant.comments c
        where c.tenant_id = $1::uuid and c.id = any($2::uuid[]) and c.deleted_at is null`,
   },
   // The files of a deleted record go with the record: its own choice says what happens.
   files: {
-    live: (table: RecordTable) => `select f.id::text as id from tenant.file_objects f
+    live: (
+      places: readonly RecordPlace[],
+      params: unknown[],
+    ) => `select f.id::text as id from tenant.file_objects f
        where f.tenant_id = $1::uuid and f.detached_at > $2::timestamptz - ${BEGAN_BEFORE}
          and f.deleted_at is null and f.record_id is not null
-         and not exists (select 1 from tenant.${table} r
-                          where r.tenant_id = f.tenant_id and r.id = f.record_id
-                            and r.deleted_at is not null)`,
+         and not ${standsIn(places, params, OF_FILE, 'r.deleted_at is not null')}`,
     point: `select f.id::text as id from tenant.file_objects f
        where f.tenant_id = $1::uuid and f.id = any($2::uuid[]) and f.detached_at is null
          and f.deleted_at is null and f.record_id is not null`,
@@ -155,15 +177,15 @@ const TAKEN = {
 const TAKEN_TABLE = { comments: 'comments', files: 'file_objects' } as const;
 
 /** Fills `report.deleted.comments` and `report.deleted.files`, once the records are counted. */
-export async function countTaken(ctx: PhaseContext, table: RecordTable): Promise<void> {
+export async function countTaken(ctx: PhaseContext, places: readonly RecordPlace[]): Promise<void> {
   const { tenantId, at } = ctx.run;
   const live = liveOf(ctx);
   const snapshot = await ctx.snapshotTenant();
   const part: JsonObject = { ...asObject(ctx.run.report.deleted) };
   for (const kind of ['comments', 'files'] as const) {
-    const now = await reading(live, (q) =>
-      q(TAKEN[kind].live(table), [tenantId, at.toISOString()]),
-    );
+    const params: unknown[] = [tenantId, at.toISOString()];
+    const taken = TAKEN[kind].live(places, params);
+    const now = await reading(live, (q) => q(taken, params));
     const back: string[] = [];
     for (let n = 0; n < now.length; n += DELETED_IDS_MAX) {
       const page = now.slice(n, n + DELETED_IDS_MAX).map((r) => String(r.id));
@@ -234,10 +256,11 @@ export function deletedChoice(
 
 // ---- the swap ----
 
-/** The records that stay deleted: ids and their `deleted_at`, in step. */
+/** The records that stay deleted: ids, their `deleted_at` and their tables, in step. */
 export interface KeptDeletions {
   ids: string[];
   times: string[];
+  tables: string[];
   /** Those of them that only followed another one by its delete rules. */
   along: ReadonlySet<string>;
   /**
@@ -255,6 +278,7 @@ export interface KeptDeletions {
 interface Follower {
   id: string;
   at: string;
+  table: string;
   after: readonly string[];
 }
 
@@ -290,6 +314,8 @@ export const DELETE_RULES_WAITING = 'delete_rules_waiting';
 /** A record deleted since the point; `mark` changes with every write of its row. */
 interface Deletion {
   id: string;
+  /** Where its row is (`RecordPlace`). */
+  table: string;
   typeId: string;
   at: string;
   mark: string;
@@ -306,43 +332,59 @@ interface DeletionDetail {
   held: readonly string[];
 }
 
-/** The details read before the lock, and the table they come from. */
+/**
+ * The details read before the lock, by `placeOf`: a mark says nothing about the row of another table,
+ * and two types may have a record of the same id.
+ */
 export interface KnownDeletions {
-  table: RecordTable;
   details: ReadonlyMap<string, DeletionDetail>;
 }
+const placeOf = (d: Pick<Deletion, 'table' | 'id'>): string => `${d.table}/${d.id}`;
 
 /** Records per page of the details. */
 const DETAIL_PAGE = 5_000;
 
 type RunPart = Pick<RestoreRun, 'tenantId' | 'at' | 'options'>;
 
+/**
+ * The deletions of every table, one statement each. It is the only one that looks through the rows of
+ * a table (none has an index for it); all else goes from these deletions by primary key.
+ */
 async function deletionsSince(
   q: Query,
   run: RunPart,
-  table: RecordTable,
+  places: readonly RecordPlace[],
   preview: JsonObject,
 ): Promise<Deletion[]> {
-  const rows = await q(
-    `select r.id::text as id, r.type_id::text as type_id, r.xmin::text as mark,
-            to_char(r.deleted_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at,
-            r.deleted_at > $3::timestamptz as later
-       from tenant.${table} r
-      where r.tenant_id = $1::uuid and r.deleted_at > $2::timestamptz - ${BEGAN_BEFORE}
-      order by r.id`,
-    [
+  const list: Deletion[] = [];
+  for (const place of places) {
+    const params: unknown[] = [
       run.tenantId,
       run.at.toISOString(),
       typeof preview.askedAt === 'string' ? preview.askedAt : run.at.toISOString(),
-    ],
-  );
-  return rows.map((r) => ({
-    id: String(r.id),
-    typeId: String(r.type_id),
-    at: String(r.at),
-    mark: String(r.mark),
-    later: r.later === true,
-  }));
+    ];
+    const rows = await q(
+      `select r.id::text as id, r.type_id::text as type_id, r.xmin::text as mark,
+            to_char(r.deleted_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at,
+            r.deleted_at > $3::timestamptz as later
+       from ${place.table} r
+      where r.tenant_id = $1::uuid
+        and r.deleted_at > $2::timestamptz - ${BEGAN_BEFORE}${isRecord(place, params)}
+      order by r.id`,
+      params,
+    );
+    for (const r of rows) {
+      list.push({
+        id: String(r.id),
+        table: place.table,
+        typeId: String(r.type_id),
+        at: String(r.at),
+        mark: String(r.mark),
+        later: r.later === true,
+      });
+    }
+  }
+  return list;
 }
 
 /** The deletions that stay for themselves: chosen by the start, or not shown by the preview. */
@@ -355,41 +397,83 @@ function rootsOf(list: readonly Deletion[], run: RunPart, preview: JsonObject): 
   return new Set(list.filter((d) => chosen.has(d.id) || unnamed(d)).map((d) => d.id));
 }
 
-/** The details of at most one page of deletions. */
+/**
+ * SQL of the values of the row `r` by field id, those of `fields` as the record store reads them. A
+ * moved type has a value in the column of its field, which wins, or in `extra`: a field without a
+ * column, one whose column is still being filled, one that took a type of another kind since.
+ */
+function valuesSql(place: RecordPlace, fields: readonly string[], params: unknown[]): string {
+  if (place.typeId === null) return 'r.data';
+  const columns = currentTypePlacement(place.typeId)?.columns ?? {};
+  const parts = ['r.extra'];
+  for (const field of fields) {
+    const made = Object.hasOwn(columns, field) ? columns[field] : undefined;
+    if (made?.state !== 'live' && made?.state !== 'filling') continue;
+    const column = `r."${made.column.replaceAll('"', '""')}"`;
+    parts.push(
+      `jsonb_strip_nulls(jsonb_build_object($${params.push(field)}::text, to_jsonb(${column})))`,
+    );
+  }
+  return parts.join(' || ');
+}
+
+/** The details of at most one page of deletions, by `placeOf`. */
 async function detailsOf(
   tx: Tx,
-  table: RecordTable,
+  places: readonly RecordPlace[],
   page: readonly Deletion[],
   cascade: readonly string[],
 ): Promise<[string, DeletionDetail][]> {
-  const ids = page.map((d) => d.id);
-  const held = await tx.query(
-    `select r.id::text as id, array(
+  const holds = new Map<string, string[]>();
+  for (const place of places) {
+    const ids = page.filter((d) => d.table === place.table).map((d) => d.id);
+    if (ids.length === 0) continue;
+    const params: unknown[] = [tx.tenantId, ids, [...cascade]];
+    const held = await tx.query(
+      `select r.id::text as id, array(
               select distinct p.id from unnest($3::text[]) f(id)
                cross join lateral jsonb_array_elements_text(
-                 case jsonb_typeof(r.data -> f.id) when 'array' then r.data -> f.id
-                      when 'string' then jsonb_build_array(r.data -> f.id)
+                 case jsonb_typeof(v.data -> f.id) when 'array' then v.data -> f.id
+                      when 'string' then jsonb_build_array(v.data -> f.id)
                       else '[]'::jsonb end) p(id)) as held
-       from tenant.${table} r
+       from ${place.table} r
+       cross join lateral (select ${valuesSql(place, cascade, params)} as data) v
       where r.tenant_id = $1::uuid and r.id = any($2::uuid[])`,
-    [tx.tenantId, ids, [...cascade]],
-  );
-  const holds = new Map(held.map((r) => [String(r.id), (r.held as unknown[]).map(String)]));
+      params,
+    );
+    for (const r of held) {
+      holds.set(
+        placeOf({ table: place.table, id: String(r.id) }),
+        (r.held as unknown[]).map(String),
+      );
+    }
+  }
   const history = await lastDeletes(
     tx,
     page.map((d) => d.typeId),
-    ids,
+    page.map((d) => d.id),
   );
-  const rows = new Map(history.map((h) => [h.recordId, h.row]));
+  // The row names its type: two types may have a record of the same id.
+  const ofType = (typeId: unknown, id: string) => `${String(typeId)}/${id}`;
+  const rows = new Map(history.map((h) => [ofType(h.row.type_id, h.recordId), h.row]));
   return page.map((d) => [
-    d.id,
-    { mark: d.mark, row: rows.get(d.id), held: holds.get(d.id) ?? [] },
+    placeOf(d),
+    {
+      mark: d.mark,
+      row: rows.get(ofType(d.typeId, d.id)),
+      held: holds.get(placeOf(d)) ?? [],
+    },
   ]);
 }
 
+/** The shared table of the layout a transaction read. */
+const sharedOf = (tx: Pick<TenantReadTx, 'storage'>): SharedTable =>
+  tx.storage.records === 'split' ? 'records_v2' : 'records';
+
 /**
  * Before the lock: the details of the deletions, so that under it only their marks are compared.
- * Nothing when nothing stays deleted, the usual undoing of a large deletion.
+ * Nothing when nothing stays deleted, the usual undoing of a large deletion. A type that moves
+ * meanwhile has its records in another table under the lock, so they are read again there.
  */
 export async function knownDeletions(
   db: TenantDb,
@@ -397,21 +481,20 @@ export async function knownDeletions(
   preview: JsonObject,
   cascade: readonly string[],
 ): Promise<KnownDeletions> {
-  const tableNow = (split: boolean): RecordTable => (split ? 'records_v2' : 'records');
-  const [table, list] = await db.read(async (tx) => {
-    const from = tableNow(tx.storage.records === 'split');
+  const list = await db.read((tx) => {
     const q: Query = (text, params) => tx.query(text, params ?? []);
-    return [from, await deletionsSince(q, run, from, preview)] as const;
+    return deletionsSince(q, run, recordPlacesHere(sharedOf(tx)), preview);
   });
   const details = new Map<string, DeletionDetail>();
-  if (rootsOf(list, run, preview).size === 0) return { table, details };
+  if (rootsOf(list, run, preview).size === 0) return { details };
   for (let n = 0; n < list.length; n += DETAIL_PAGE) {
     const page = list.slice(n, n + DETAIL_PAGE);
-    for (const [id, detail] of await db.read((tx) => detailsOf(tx, table, page, cascade))) {
-      details.set(id, detail);
-    }
+    const read = await db.read((tx) =>
+      detailsOf(tx, recordPlacesHere(sharedOf(tx)), page, cascade),
+    );
+    for (const [key, detail] of read) details.set(key, detail);
   }
-  return { table, details };
+  return { details };
 }
 
 /**
@@ -453,52 +536,59 @@ function reasonsOf(detail: DeletionDetail | undefined): Set<string> | null {
 }
 
 /**
- * Under the swap's lock, before the rows are replaced: the live deletions that stay. `known` is
- * what was read before the lock (null: nothing); only a deletion that was written since is read again.
+ * Under the swap's lock, before the rows are replaced: the live deletions that stay, in the `shared`
+ * table of the layout and in those of the moved types. `known` is what was read before the lock (null:
+ * nothing); only a deletion that was written since is read again.
  */
 export async function deletedToKeep(
   tx: Tx,
   run: RunPart,
-  table: RecordTable,
+  shared: SharedTable,
   preview: JsonObject,
   cascade: readonly string[],
   known: KnownDeletions | null,
 ): Promise<KeptDeletions> {
   const q: Query = (text, params) => tx.query(text, params ?? []);
-  const list = await deletionsSince(q, run, table, preview);
+  const places = recordPlacesHere(shared);
+  const list = await deletionsSince(q, run, places, preview);
   const roots = rootsOf(list, run, preview);
   if (roots.size === 0) {
-    return { ids: [], times: [], along: new Set(), pending: new Map(), others: [], history: [] };
+    return {
+      ...{ ids: [], times: [], tables: [], along: new Set(), pending: new Map() },
+      ...{ others: [], history: [] },
+    };
   }
-  const details = new Map(known?.table === table ? known.details : []);
-  const stale = list.filter((d) => details.get(d.id)?.mark !== d.mark);
+  const details = new Map(known?.details);
+  const stale = list.filter((d) => details.get(placeOf(d))?.mark !== d.mark);
   for (let n = 0; n < stale.length; n += DETAIL_PAGE) {
-    const page = await detailsOf(tx, table, stale.slice(n, n + DETAIL_PAGE), cascade);
-    for (const [id, detail] of page) details.set(id, detail);
+    const page = await detailsOf(tx, places, stale.slice(n, n + DETAIL_PAGE), cascade);
+    for (const [key, detail] of page) details.set(key, detail);
   }
   const reasons = new Map<string, Set<string>>();
-  for (const { id } of list) {
-    const after = reasonsOf(details.get(id));
-    if (after !== null) reasons.set(id, after);
+  for (const d of list) {
+    const after = reasonsOf(details.get(placeOf(d)));
+    if (after !== null) reasons.set(d.id, new Set([...(reasons.get(d.id) ?? []), ...after]));
   }
   const along = new Set(followers(roots, reasons));
   const stays = new Set([...roots, ...along]);
   const kept = list.filter((d) => stays.has(d.id));
   const ids = kept.map((d) => d.id);
   const history: DeleteRow[] = [];
-  for (const { id } of list) {
-    const row = details.get(id)?.row;
+  for (const d of list) {
+    const { id } = d;
+    const row = details.get(placeOf(d))?.row;
     if (row === undefined || !(stays.has(id) || reasons.has(id))) continue;
     history.push({ recordId: id, row: withAlso(row, reasons.get(id) ?? new Set(), stays) });
   }
   return {
     ids,
     times: kept.map((d) => d.at),
+    tables: kept.map((d) => d.table),
     along,
-    pending: await rulesUnderWay(q, run.tenantId, table, ids, cascade),
+    pending: await rulesUnderWay(q, run.tenantId, places, ids, cascade),
     others: list
       .filter((d) => !stays.has(d.id) && reasons.has(d.id))
-      .map((d) => ({ id: d.id, at: d.at, after: [...(reasons.get(d.id) ?? [])] })),
+      .map(({ id, at, table }) => ({ id, at, table, after: [...(reasons.get(id) ?? [])] })),
     history,
   };
 }
@@ -531,7 +621,7 @@ function refuseWaiting(id: string): never {
 async function rulesUnderWay(
   q: Query,
   tenantId: string,
-  table: RecordTable,
+  places: readonly RecordPlace[],
   ids: readonly string[],
   cascade: readonly string[],
 ): Promise<Map<string, string[]>> {
@@ -560,14 +650,13 @@ async function rulesUnderWay(
   const seen = new Set<string>();
   let level = [...allowed.keys()];
   for (let depth = 0; level.length > 0 && depth <= PENDING_MAX; depth++) {
+    const params: unknown[] = [tenantId, level, cascade];
     const links = await q(
       `select distinct l.to_record_id::text as "to", l.from_record_id::text as id
          from tenant.record_links l
-         join tenant.${table} r
-           on r.tenant_id = l.tenant_id and r.id = l.from_record_id and r.deleted_at is null
         where l.tenant_id = $1::uuid and l.to_record_id = any($2::uuid[])
-          and l.field_id = any($3::uuid[])`,
-      [tenantId, level, cascade],
+          and l.field_id = any($3::uuid[]) and ${standsIn(places, params, OF_LINK, LIVE)}`,
+      params,
     );
     level = [];
     for (const link of links) {
@@ -607,22 +696,21 @@ async function rulesUnderWay(
 async function checkLaterLevels(
   q: Query,
   tenantId: string,
-  table: RecordTable,
+  places: readonly RecordPlace[],
   pending: KeptDeletions['pending'],
   cascade: readonly string[],
 ): Promise<void> {
   const members = [...new Set([...pending.values()].flat())];
   if (members.length === 0) return;
+  const params: unknown[] = [tenantId, members, cascade];
   const [reached] = await q(
     `with members as materialized (select m.id from unnest($2::uuid[]) m(id))
      select l.to_record_id::text as id from tenant.record_links l
-       join tenant.${table} r
-         on r.tenant_id = l.tenant_id and r.id = l.from_record_id and r.deleted_at is null
       where l.tenant_id = $1::uuid and l.to_record_id = any($2::uuid[])
-        and l.field_id = any($3::uuid[])
+        and l.field_id = any($3::uuid[]) and ${standsIn(places, params, OF_LINK, LIVE)}
         and not exists (select 1 from members m where m.id = l.from_record_id)
       limit 1`,
-    [tenantId, members, cascade],
+    params,
   );
   if (reached === undefined) return;
   const top = [...pending].find(([, list]) => list.includes(String(reached.id)));
@@ -650,12 +738,13 @@ async function stillLinked(
 }
 
 /**
- * After the rows are replaced: the records are deleted again. A restored record that points at one
- * of them is left to the job of the delete rules, which writes as every save of the app does.
+ * After the rows are replaced: the records are deleted again, each in its own table. A restored record
+ * that points at one of them is left to the job of the delete rules, which writes as every save of the
+ * app does.
  */
 export async function keepDeleted(
   tx: Tx,
-  table: RecordTable,
+  shared: SharedTable,
   kept: KeptDeletions,
   cascade: readonly string[],
 ): Promise<KeptResult> {
@@ -664,17 +753,26 @@ export async function keepDeleted(
   const q: Query = (text, params) => tx.query(text, params ?? []);
   const added = await stillLinked(q, tenantId, kept, cascade);
   const along = new Set([...kept.along, ...added.map((a) => a.id)]);
-  const rows = await q(
-    `update tenant.${table} r set deleted_at = k.at
+  const places = recordPlacesHere(shared);
+  const staying = [
+    ...kept.ids.map((id, n) => ({ id, at: kept.times[n], table: kept.tables[n] })),
+    ...added,
+  ];
+  const rows: Row[] = [];
+  for (const place of places) {
+    // A deletion names the table it was read in (`deletionsSince`), so never a row left behind.
+    const here = staying.filter((d) => d.table === place.table);
+    if (here.length === 0) continue;
+    const params: unknown[] = [tenantId, here.map((d) => d.id), here.map((d) => d.at)];
+    const deleted = await q(
+      `update ${place.table} r set deleted_at = k.at
        from unnest($2::uuid[], $3::timestamptz[]) k(id, at)
       where r.tenant_id = $1::uuid and r.id = k.id and r.deleted_at is null
       returning r.id::text as id, r.type_id::text as type_id`,
-    [
-      tenantId,
-      [...kept.ids, ...added.map((a) => a.id)],
-      [...kept.times, ...added.map((a) => a.at)],
-    ],
-  );
+      params,
+    );
+    for (const row of deleted) rows.push(row);
+  }
   if (rows.length === 0) return { total: 0, along: 0, rules: [] };
   // Why they are deleted, for the next restore: the history as it was, not a new entry.
   const again = new Set(rows.map((r) => String(r.id)));
@@ -707,7 +805,7 @@ export async function keepDeleted(
   await q(`update tenant.computed_fields set formula_hash = '' where tenant_id = $1::uuid`, [
     tenantId,
   ]);
-  await checkLaterLevels(q, tenantId, table, kept.pending, cascade);
+  await checkLaterLevels(q, tenantId, places, kept.pending, cascade);
   const pointedAt = await q(
     `select distinct k.type_id::text as type_id, k.id::text as id from ${from}
        join tenant.record_links l on l.tenant_id = $1::uuid and l.to_record_id = k.id
@@ -775,21 +873,22 @@ export async function keepComments(
 export async function filesNotNamed(
   q: Query,
   run: Pick<RestoreRun, 'tenantId' | 'at'>,
-  table: RecordTable,
+  shared: SharedTable,
   preview: JsonObject,
 ): Promise<string[]> {
   const named = asObject(asObject(preview.deleted).files);
   const known = new Set(texts(named.ids));
+  const params: unknown[] = [
+    run.tenantId,
+    run.at.toISOString(),
+    named.complete !== false,
+    typeof preview.askedAt === 'string' ? preview.askedAt : run.at.toISOString(),
+  ];
   const rows = await q(
     `select f.id::text as id from tenant.file_objects f
-      where f.id::text in (${TAKEN.files.live(table)}) and f.tenant_id = $1::uuid
-        and ($3::boolean or f.detached_at > $4::timestamptz)`,
-    [
-      run.tenantId,
-      run.at.toISOString(),
-      named.complete !== false,
-      typeof preview.askedAt === 'string' ? preview.askedAt : run.at.toISOString(),
-    ],
+      where f.id::text in (${TAKEN.files.live(recordPlacesHere(shared), params)})
+        and f.tenant_id = $1::uuid and ($3::boolean or f.detached_at > $4::timestamptz)`,
+    params,
   );
   return rows.map((r) => String(r.id)).filter((id) => !known.has(id));
 }
@@ -823,7 +922,10 @@ function refuseFiles(ids: string[]): never {
 
 // ---- after the swap ----
 
-/** The index rows of deleted records go, as after every delete; repeatable. */
+/**
+ * The index rows of deleted records go, as after every delete; repeatable. What lies in the index of a
+ * type that moved is the cleaning's: it answers no question any more.
+ */
 export async function dropDeletedIndex(run: RestoreRun): Promise<void> {
   const db = getTenantDb(run.tenantId);
   await commitChange(db, {
@@ -839,8 +941,9 @@ export async function dropDeletedIndex(run: RestoreRun): Promise<void> {
           using tenant.${split ? 'records_v2' : 'records'} r
           where i.tenant_id = $1::uuid and r.tenant_id = $1::uuid and r.id = i.record_id
             and r.type_id = i.type_id and r.deleted_at is not null
+            and not (r.type_id = any($2::uuid[]))
           returning 1 as one`,
-        [tx.tenantId],
+        [tx.tenantId, [...leftBehind()]],
       );
       return rows.length;
     },

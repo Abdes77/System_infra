@@ -12,8 +12,8 @@
 //   moved is counted in its own table (moved-types.ts); the rows it left in the shared one are in
 //   `tables` only;
 // - `deleted`: the records deleted since the restore point that a restore would bring back, per type,
-//   with up to 10,000 ids; `changedRecords`: per type, how many go back to an earlier content
-//   (`kept` above counts keys only);
+//   with up to 10,000 ids, those of a moved type from its own table; `changedRecords`: per type, how
+//   many go back to an earlier content (`kept` above counts keys only);
 // - `keepLive`: the live row count of every `keep` table;
 // - `outbox`: the unprocessed events made after the restore point (point.ts) that the swap sets
 //   aside (topic not `job.staff.*`): `setAside`, `byTopic`, up to 10,000 `ids`;
@@ -52,7 +52,7 @@ import { checkFilesReviewed, countDeleted, countTaken } from './deleted.ts';
 import type { PhaseContext, RestorePhase } from './engine.ts';
 import { RestoreRefusal } from './errors.ts';
 import { openLinks } from './links.ts';
-import { withMovedTypes } from './moved-types.ts';
+import { recordPlaces, type SharedTable, withMovedTypes } from './moved-types.ts';
 import { afterPoint, eventsAtPoint } from './point.ts';
 import { layoutRefusals, recordLayoutOf } from './replay.ts';
 import {
@@ -81,9 +81,9 @@ type Step = 'tables' | 'deleted' | 'keep' | 'outbox' | 'access' | 'objects' | 's
 
 interface Cursor {
   step: Step;
-  /** `tables`: the table being counted. */
+  /** `tables`, `deleted`: the table being counted; for `deleted` as `recordPlaces` names it. */
   table?: string;
-  /** `tables`, `objects`: the last key counted (text of each key column); null at the start. */
+  /** `tables`, `deleted`, `objects`: the last key counted (text of each key column); null at the start. */
   after?: string[] | null;
 }
 
@@ -113,7 +113,7 @@ const RECORD_TABLES: ReadonlySet<string> = new Set(['records', 'records_v2']);
  * layout guard otherwise. Read again for every page of a record table, as the layout can change
  * after the check (the copy engine's begin or flip).
  */
-async function typedTable(ctx: PhaseContext): Promise<'records' | 'records_v2'> {
+async function typedTable(ctx: PhaseContext): Promise<SharedTable> {
   const now = await recordLayoutOf(live(ctx));
   const then = await recordLayoutOf(await ctx.snapshotTenant());
   const refusals = layoutRefusals(now, then);
@@ -441,14 +441,30 @@ async function tablesStep(ctx: PhaseContext, cursor: Cursor, budget: number): Pr
 
 // ---- deleted records ----
 
-/** One page of the records deleted, or changed, since the restore point (deleted.ts). */
+/**
+ * One page of the records deleted, or changed, since the restore point (deleted.ts), of one table: the
+ * shared one, then that of each moved type. A cursor without a table is at the beginning, or it was
+ * saved by a release that knew the shared table alone.
+ */
 async function deletedStep(ctx: PhaseContext, cursor: Cursor, budget: number): Promise<StepResult> {
-  const table = await typedTable(ctx);
-  const page = await countDeleted(ctx, table, cursor.after?.[0] ?? null, Math.max(1, budget));
-  if (page.after === null) await countTaken(ctx, table);
-  const next: Cursor =
-    page.after === null ? { step: 'keep' } : { step: 'deleted', after: [page.after] };
-  return { used: Math.max(1, page.used), cursor: next };
+  const places = recordPlaces(await typedTable(ctx), ctx.movedTypes);
+  const n = cursor.table === undefined ? 0 : places.findIndex((p) => p.table === cursor.table);
+  const place = places[n];
+  // Never past a table: its deletions would come back without a question.
+  if (place === undefined) throw new Error(`restore count: ${cursor.table} is not there any more`);
+  const after = cursor.after?.[0] ?? null;
+  const first = n === 0 && after === null;
+  const page = await countDeleted(ctx, place, { after, first }, Math.max(1, budget));
+  const used = Math.max(1, page.used);
+  if (page.after !== null) {
+    return { used, cursor: { step: 'deleted', table: place.table, after: [page.after] } };
+  }
+  const following = places[n + 1];
+  if (following !== undefined) {
+    return { used, cursor: { step: 'deleted', table: following.table, after: null } };
+  }
+  await countTaken(ctx, places);
+  return { used, cursor: { step: 'keep' } };
 }
 
 // ---- keep, outbox, access ----
