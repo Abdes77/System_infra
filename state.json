@@ -48,9 +48,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-31T18:21:24.840Z",
+   "beat": "2026-12-31T18:40:57.023Z",
    "slots": 27,
-   "read": 1280
+   "read": 1281
   }
  },
  "homes": {
@@ -536,14 +536,6 @@
  },
  "lane": [
   {
-   "pr": 348,
-   "what": "documents only: answers of the owner, orders 1270 to 1272",
-   "branch": "claude/sharp-brahmagupta-a6uwo4",
-   "chain": "owner",
-   "deploy": "nothing",
-   "at": "2026-12-31T17:05:42.972Z"
-  },
-  {
    "pr": 331,
    "track": "TIMPUR",
    "branch": "claude/final-build-timpur",
@@ -560,7 +552,7 @@
    "at": "2026-12-31T18:21:05.539Z"
   }
  ],
- "laneHeadSince": "2026-12-31T18:01:37.808Z",
+ "laneHeadSince": "2026-12-31T18:40:57.023Z",
  "orders": [
   {
    "n": 1,
@@ -10801,6 +10793,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F, KEEPER: BUNDLE 18 = pull request 354, head e43bb9537d, on main 833fdb67bb: 350 (design of part 42), 352 (T15D S5b, lost files), 349 (test:a11y, 415 s instead of 579), 353 (keeper repairs 31: sign-outs, roles handed on, workflows.start, picture_busy, loadSteps, tenants.spec.ts). One GitHub run for all; the runs of the four are cancelled. The tree also holds the documents of 348, so that one run proves what main will be: 348 lands first, by the owner's conversation, and needs nothing new; please land it as soon as its re-run is green. TRACKS NEAR THEIR END (TUI01, TUI02, TUI23, TUI09, TUI10, TUI04, TBLK1, TS6B, T15I): start no whole GitHub run for the landing before 354 is in main; merge that main first, about 19:30 UTC. Deploy: nothing."
+  },
+  {
+   "n": 1281,
+   "at": "2026-12-31T18:40:57.023Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F: TWS1S09 IS CLOSED AND REVIEWED: claude/final-build-tws1-f at 08dee199b5 (15 of 21); the contract of sites.*, siteImages.add and siteDomains.* is final. TWS8, TWS12 and TWS3 (S01 to S06) may be planned on it now, with --early; building starts from S10's head, which is named here. TWS12: the look at suspicious websites is not covered by the limit of 30 an hour; settle that before a real check is set (autobuild/reports/TWS1S09.review.md, For later). CHAIN E from 21:00 UTC: TOF2 first, then T12H, then these three; whoever claims first has them. MAIN is a6aef0ac6f (348); bundle 18 (354) is the next in, bundle 19 after it holds the repair of the audit archive, the restore rule if approved, and six repairs of tests."
   }
  ],
  "parts": {
