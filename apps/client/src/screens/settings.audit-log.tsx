@@ -41,6 +41,7 @@ import {
   type Filters,
   filtersOf,
   isFiltered,
+  isPeriodOnly,
   NO_FILTERS,
   queryOf,
   searchOf,
@@ -362,7 +363,7 @@ function Entries({
           isFiltered(filters)
             ? {
                 kind: 'empty',
-                text: t('audit.noneFiltered'),
+                text: t(isPeriodOnly(filters) ? 'audit.nonePeriod' : 'audit.noneFiltered'),
                 action: (
                   <Button type="button" variant="outline" onClick={onClear}>
                     {t('audit.clear')}

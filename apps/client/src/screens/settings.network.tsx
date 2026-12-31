@@ -65,8 +65,10 @@ export default function NetworkPage() {
   );
 
   if (!me.data) return null;
-  // Without the key and without a list the workspace has no such page.
-  if (!allowed || errorCode(list.error) === 'NOT_FOUND') return <NotFound />;
+  // Without the key and without a list the workspace has no such page; nor has a person who lost the
+  // right since `me` was read.
+  const code = errorCode(list.error);
+  if (!allowed || code === 'NOT_FOUND' || code === 'FORBIDDEN') return <NotFound />;
 
   const state: PageState = list.data
     ? { kind: 'ready' }
@@ -212,6 +214,8 @@ function Networks({
     },
     onError: async (error, input) => {
       const found = refusalOf(error, input.sent);
+      // Read again first: for whoever lost the right meanwhile the page is not found (above).
+      if (found.problem === 'forbidden') await reread();
       setRefusal(found);
       // The key went off meanwhile: the page is read again, and what was typed stays to be seen.
       if (found.problem === 'editing_locked') {

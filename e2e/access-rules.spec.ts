@@ -28,6 +28,18 @@ test.afterEach(() => putBack(undo));
 
 const main = (page: Page) => page.getByRole('main');
 
+/**
+ * Waits until the server knows these roles of the member signed in on the page: a file before this one
+ * may have asked about them less than 30 s ago. It costs nothing otherwise.
+ */
+const rolesHold = (page: Page, roleIds: string[]) =>
+  expect
+    .poll(
+      async () => (await call(page, NORDIC, 'me.get')).data.roles?.map((r: { id: string }) => r.id),
+      { timeout: 35_000 },
+    )
+    .toEqual(roleIds);
+
 test('a unit field: choose, read, filter, archive', async ({ page }) => {
   test.setTimeout(240_000);
   const s = await unitSetup();
@@ -154,7 +166,9 @@ test('the field editor: a unit field with its default, and a tag', async ({ page
   await keepInView(page, '[data-slot="field-form"]');
   await picture(page, 'field-editor-unit');
   await fieldForm.getByRole('button', { name: 'Add field' }).click();
-  await expect(work.locator(`[data-field-key="x_${key}"]`)).toContainText('Org unit');
+  await expect(
+    work.locator(`[data-field-key="x_${key}"]`).getByRole('cell', { name: 'Unit', exact: true }),
+  ).toBeVisible();
   await work.getByRole('button', { name: 'Create list and form pages' }).click();
   // A page opens only from the navigation: the new list gets an item, its form opens from it.
   let listPage: string | undefined;
@@ -180,10 +194,30 @@ test('the field editor: a unit field with its default, and a tag', async ({ page
 
   // --- The member fills in the name only: the unit is theirs.
   await signIn(member, 'branch@nordic.test', NORDIC);
+  const { members } = await ok(admin, 'members.list');
+  await rolesHold(
+    member,
+    members.find((m: { email: string }) => m.email === 'branch@nordic.test').roleIds,
+  );
   const { config } = (await call(member, NORDIC, 'config.resolved')).data;
   const company = config.recordTypes.find((t: { id: string }) => t.id === COMPANY);
   const fieldId = (k: string) => company.fields.find((f: { key: string }) => f.key === k).id;
   const pageId = (k: string) => config.pages.find((p: { key: string }) => p.key === k).id;
+  // As `rolesHold`, for the unit: a company of the member's own has it, and goes again.
+  const unitOf = async () => {
+    const { status, data } = await call(member, NORDIC, 'records.create', {
+      typeId: COMPANY,
+      values: { [fieldId('name')]: unique('Try') },
+    });
+    if (status !== 200) return `${status}`;
+    await ok(admin, 'records.remove', {
+      typeId: COMPANY,
+      id: data.id,
+      expectedVersion: data.version,
+    });
+    return data.values[fieldId(`x_${key}`)];
+  };
+  await expect.poll(unitOf, { timeout: 35_000, intervals: [0, 1000, 2000, 4000] }).toBe(unit.id);
   await member.goto(`http://${NORDIC}/p/${pageId('x_company_list')}`);
   const list = member.getByRole('main').locator('[data-slot="list-block"]');
   // The button of the list stands in the page's title row.
@@ -372,6 +406,7 @@ test('the role editor: a tag rule hides a field, and exporting is a right of its
   const member = await (await browser.newContext()).newPage();
   undo.push(() => member.context().close());
   await signIn(member, 'viewer@nordic.test', NORDIC);
+  await rolesHold(member, [VIEWER]);
   const answer = await call(member, NORDIC, 'records.list', { typeId: COMPANY });
   expect(answer.status).toBe(200);
   expect(answer.data.rows).toHaveLength(all.length);
@@ -485,6 +520,7 @@ test('a refusal is said at the role: publishing, rolling back and giving roles',
     expect(await latest()).toBe(inForce);
   };
   await signIn(page, 'sales@nordic.test', NORDIC);
+  await rolesHold(page, [lesser.id]);
   await page.goto(`http://${NORDIC}/builder`);
   const sections = page.getByRole('navigation', { name: 'Sections' });
 

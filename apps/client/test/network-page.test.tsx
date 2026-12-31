@@ -492,6 +492,19 @@ describe('the list with the key', () => {
     expect(status()).toBe('');
   });
 
+  it('is not found for whoever lost the right while the page was open', async () => {
+    await mount();
+    await click(button(text.add));
+    await type(fields()[2] as HTMLInputElement, '192.0.2.0/24');
+    fake.setError = { code: 'FORBIDDEN' };
+    fake.getError = 'FORBIDDEN';
+    await save();
+    const said = document.querySelector('main')?.textContent ?? '';
+    expect(said).toContain(en.shell.notFoundTitle);
+    expect(said).not.toContain(text.title);
+    expect(said).not.toContain('203.0.113');
+  });
+
   it('says that it saves, and takes no second press meanwhile', async () => {
     await mount();
     let release = () => {};

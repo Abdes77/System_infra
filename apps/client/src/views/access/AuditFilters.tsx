@@ -8,6 +8,7 @@ import {
   AlertDescription,
   Button,
   Checkbox,
+  cn,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -20,6 +21,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useId, useState } from 'react';
 import { api, queryClient } from '../../api';
+import { SELECT_CLASS } from '../settings/parts/controls';
 import { useReturnFocus } from '../settings/parts/return-focus';
 import { AUDIT_ACTIONS, AUDIT_KINDS, actionKey, kindKey } from './audit-words';
 
@@ -66,6 +68,10 @@ export function searchOf(filters: Filters): string {
 }
 
 export const isFiltered = (filters: Filters) => searchOf(filters) !== '';
+
+/** Whether the days are the only filter: then an empty list says something of the period. */
+export const isPeriodOnly = (filters: Filters) =>
+  isFiltered(filters) && !isFiltered({ ...filters, from: '', to: '' });
 
 /** Midnight of the reader's day `text`, `later` days on; null when `text` is not a day. */
 function midnight(text: string, later: number): Date | null {
@@ -254,8 +260,8 @@ function DayField({
   );
 }
 
-const SELECT =
-  'h-9 min-w-0 rounded-md border border-input bg-card px-2 text-sm text-foreground aria-invalid:border-destructive';
+/** The settings pages' select; white like the inputs beside it, for no card is behind them here. */
+const SELECT = cn(SELECT_CLASS, 'bg-card');
 
 function Choice({
   label,

@@ -173,7 +173,7 @@ test('who did what: filters, pages, details and the file', async ({ page, browse
 
   await main.getByLabel('From').fill('2020-01-01');
   await main.getByLabel('To').fill('2020-01-02');
-  await expect(main.getByText('Nothing in this period.')).toBeVisible();
+  await expect(main.getByText('Nothing matches these filters.')).toBeVisible();
   await picture(page, 'audit-log-empty');
 
   // --- An admin whose role hides the phone: not on the page and not in the file.

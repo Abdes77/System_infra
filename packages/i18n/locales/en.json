@@ -1893,7 +1893,7 @@
         "url": "Web address",
         "multiReference": "References to several records",
         "attachment": "Files",
-        "orgUnit": "Org unit",
+        "orgUnit": "Unit",
         "legalEntity": "Legal entity"
       },
       "type_": {
@@ -2462,7 +2462,7 @@
         "now": "now",
         "orgUnits": "my units",
         "orgUnitsBelow": "my units and the units below",
-        "primaryOrgUnit": "my main unit",
+        "primaryOrgUnit": "my primary unit",
         "colleagues": "my colleagues",
         "portalRecord": "the portal user's own record"
       },
@@ -11723,7 +11723,7 @@
       "load": "Load the new list",
       "signInAgain": "Sign in again",
       "done": {
-        "saved": "The list is saved. It applies within half a minute.",
+        "saved": "The list is saved. It applies from the next minute on.",
         "removed": "The list is removed.",
         "reloaded": "The new list is loaded."
       },
@@ -11767,7 +11767,8 @@
       "loading": "Loading the audit log…",
       "loadFailed": "The audit log could not be loaded.",
       "none": "Nothing has been written to the log yet.",
-      "noneFiltered": "Nothing in this period.",
+      "nonePeriod": "Nothing in this period.",
+      "noneFiltered": "Nothing matches these filters.",
       "clear": "Clear filters",
       "filter": "Filter",
       "filters": "Filters",
@@ -11954,8 +11955,8 @@
       "staff": "Only support staff",
       "caption": "Entries of the audit log, newest first",
       "time": "Time",
-      "person": "Who",
-      "what": "What",
+      "person": "Person",
+      "what": "What happened",
       "thing": "Object",
       "details": "Details",
       "show": "Details of {{what}}, {{time}}",

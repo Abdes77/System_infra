@@ -121,7 +121,7 @@ describe('the unit field', () => {
     async (keys) => {
       const { host, source } = await open(keys, await withBranch({ orgUnitDefault: 'creator' }));
       await click(byName(host, 'Change field Branch'));
-      expect(form(host).textContent).toContain('Org unit');
+      expect([...form(host).querySelectorAll('dd')].map((d) => d.textContent)).toContain('Unit');
       expect(labelled(form(host), DEFAULT)).toBeNull();
       expect(form(host).querySelector('[data-slot="unit-default"]')?.textContent).toBe(DEFAULT);
       await click(button(form(host), 'Save field'));

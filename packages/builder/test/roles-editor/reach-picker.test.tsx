@@ -331,7 +331,7 @@ describe('the names', () => {
     );
     expect([...(values?.options ?? [])].map((o) => o.textContent)).toEqual([
       'Choose a unit',
-      'my main unit',
+      'my primary unit',
       'North',
       '\u00a0\u00a0Airport',
       '\u00a0\u00a0Harbour',

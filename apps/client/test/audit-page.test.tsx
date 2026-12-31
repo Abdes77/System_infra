@@ -352,6 +352,16 @@ describe('the rows', () => {
     expect(said()).toContain(text.none);
   });
 
+  it('speaks of the period only when the days are the only filter', async () => {
+    fake.list = () => page([]);
+    const { router } = await mount('/settings/audit-log?from=2026-06-01&to=2026-06-02');
+    expect(said()).toContain(text.nonePeriod);
+    await act(async () => router.history.push('/settings/audit-log?from=2026-06-01&staff=true'));
+    await settle();
+    expect(said()).toContain(text.noneFiltered);
+    expect(said()).not.toContain(text.nonePeriod);
+  });
+
   it('says that the log could not be loaded, and tries again', async () => {
     let fail = true;
     fake.list = () => (fail ? { code: 'INTERNAL' } : page([row(1)]));
