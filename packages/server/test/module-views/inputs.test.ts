@@ -41,13 +41,13 @@ describe('viewInput', () => {
 
   it('gives a view with an id among its params that id, swapped as the suite swaps it', () => {
     const entry: ProcedureEntry = viewInput(ofMember, {
-      params: (t) => ({ memberId: t.memberId }),
+      params: (t) => ({ memberId: t.memberId, day: null }),
       swap: { memberId: 'spareId' },
       valid: [200, 404],
     });
-    expect(entry.input(ids)).toEqual({ params: { memberId: 'member-a' } });
+    expect(entry.input(ids)).toEqual({ params: { memberId: 'member-a', day: null } });
     expect(entry.input({ ...ids, memberId: 'member-b' })).toEqual({
-      params: { memberId: 'member-b' },
+      params: { memberId: 'member-b', day: null },
     });
     expect(entry.swap).toEqual({ memberId: 'spareId' });
     expect(entry.valid).toEqual([200, 404]);
@@ -55,6 +55,8 @@ describe('viewInput', () => {
 
   it('refuses a view whose params nobody named, and params or a swap where there are none', () => {
     expect(() => viewInput(ofMember)).toThrow(/takes params/);
+    const partly = viewInput(ofMember, { params: (t) => ({ memberId: t.memberId }) as never });
+    expect(() => partly.input(ids)).toThrow(/name the params day/);
     expect(() => viewInput(all, { params: () => ({}) })).toThrow(/takes no params/);
     expect(() => viewInput(all, { swap: { memberId: 'memberId' } })).toThrow(/takes no params/);
   });
@@ -96,13 +98,13 @@ describe('a refused input of a view', () => {
   type Input = Parameters<Client['plans']['ofMember']>[0];
 
   /** The answer of the router to a request, as the request path gives it one. */
-  async function ask(path: string, json?: unknown) {
+  async function ask(path: string, json?: unknown, meta?: unknown) {
     const handler = new RPCHandler({ views: group });
     const { response } = await handler.handle(
       new Request(`http://t.test/api/rpc/views/plans/${path}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        ...(json !== undefined && { body: JSON.stringify({ json }) }),
+        ...(json !== undefined && { body: JSON.stringify({ json, meta }) }),
       }),
       { prefix: '/api/rpc', context: {} },
     );
@@ -152,6 +154,16 @@ describe('a refused input of a view', () => {
     ['no input', undefined, [['', 'invalid_type']]],
   ])('is VALIDATION and calls no handler: %s', async (_, input, issues) => {
     expect(await ask('ofMember', input)).toEqual(invalid(...issues));
+    expect(called).toEqual([]);
+  });
+
+  it.each<[string, unknown, number]>([
+    ['a map', [['tenantId', 'b']], 7],
+    ['a set', ['b'], 6],
+    ['a date', '2026-01-01T00:00:00.000Z', 1],
+  ])('is VALIDATION for a whole input that the protocol sends as %s', async (_, json, type) => {
+    // `all` takes a call without input, so what is read as an object without members would pass.
+    expect(await ask('all', json, [[type]])).toEqual(invalid(['', 'invalid_type']));
     expect(called).toEqual([]);
   });
 

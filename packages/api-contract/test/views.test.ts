@@ -168,6 +168,11 @@ describe('the input of a view', () => {
     ['a tenant in the input', rows, { tenantId: 'b' }, [' unrecognized_keys']],
     ['no object', rows, 'x', [' invalid_type']],
     ['null', rows, null, [' invalid_type']],
+    ['a list', rows, [], [' invalid_type']],
+    ['a map', rows, new Map<string, unknown>([['tenantId', 'b']]), [' invalid_type']],
+    ['a set', none, new Set(['b']), [' invalid_type']],
+    ['a date', none, new Date(0), [' invalid_type']],
+    ['a file', none, new Blob(['b']), [' invalid_type']],
     ['a filter of kind one', none, { filter }, [' unrecognized_keys']],
     ['a sort of kind one', none, { sort: [] }, [' unrecognized_keys']],
     ['a limit of kind one', none, { limit: 1 }, [' unrecognized_keys']],
@@ -377,9 +382,14 @@ function differences({ parts, contract, server }: Sides): string[] {
     if (!p) problems.push(`${name}: not in the contract`);
     if (!handler) problems.push(`${name}: no handler`);
     if (p && isContractProcedure(p)) {
-      const { effect, publicApi } = p['~orpc'].meta as ProcedureMeta;
+      const meta = p['~orpc'].meta as ProcedureMeta;
+      const { effect, publicApi, scope } = meta;
+      if (scope !== 'tenant') problems.push(`${name}: its scope is ${scope}`);
       if (effect !== 'read') problems.push(`${name}: its effect is ${effect}`);
       if (publicApi !== undefined) problems.push(`${name}: in the public API`);
+      for (const member of ['lockExempt', 'quota'] as const) {
+        if (meta[member] !== undefined) problems.push(`${name}: its meta names ${member}`);
+      }
       if (spec) {
         const shape = (procedure: AnyContractRouter) => {
           const [json] = contractToJson({ procedure }).procedures;
@@ -448,6 +458,9 @@ describe('the three sets', () => {
   it.each<[string, Json, string[]]>([
     ['that changes', { effect: 'change' }, ['members.seats: its effect is change']],
     ['of the public API', { publicApi: true }, ['members.seats: in the public API']],
+    ['without a session', { scope: 'public' }, ['members.seats: its scope is public']],
+    ['that a lock lets by', { lockExempt: true }, ['members.seats: its meta names lockExempt']],
+    ['with a quota', { quota: 'records.count' }, ['members.seats: its meta names quota']],
   ])('fail for a procedure %s', (_, more, expected) => {
     const { input, output } = viewSchemas(seats);
     const meta = { feature: 'core', scope: 'tenant', effect: 'read', ...more } as ProcedureMeta;

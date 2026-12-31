@@ -85,18 +85,33 @@ export type ViewOutput<S extends ModuleViewSpec> = S['kind'] extends 'one'
 const encoder = new TextEncoder();
 
 /**
+ * Whether a value is an object as JSON has it. The rpc protocol can also send a map, a set, a date
+ * or a file, which a schema takes for an object without members, whatever it holds.
+ */
+function isJsonObject(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+/** Refuses a whole input that is no object of JSON; a missing one is the schema's to refuse. */
+function checkInput(value: unknown, ctx: z.RefinementCtx): unknown {
+  if (value !== undefined && !isJsonObject(value)) {
+    ctx.addIssue({ code: 'invalid_type', expected: 'object', input: value });
+  }
+  return value;
+}
+
+/**
  * What the params are before their fields are looked at: an object of JSON of at most
- * `VIEW_PARAMS_MAX_BYTES`. The rpc protocol can also send a map, a set or a date, which would
- * otherwise pass for an object without members.
+ * `VIEW_PARAMS_MAX_BYTES`.
  */
 function checkParams(value: unknown, ctx: z.RefinementCtx): unknown {
   // A missing one is the schema's to refuse.
   if (value === undefined) return value;
-  const proto: unknown =
-    typeof value === 'object' && value !== null ? Object.getPrototypeOf(value) : undefined;
   let json: string | undefined;
   try {
-    if (proto === Object.prototype || proto === null) json = JSON.stringify(value);
+    if (isJsonObject(value)) json = JSON.stringify(value);
   } catch {
     // A big integer, a cycle, or nested deeper than the stack.
   }
@@ -175,7 +190,8 @@ export function viewSchemas<const S extends ModuleViewSpec>(
           limit: z.number().int().min(1).max(VIEW_LIMIT_MAX).optional(),
           cursor: z.string().optional(),
         });
-  const input: z.ZodType = optional ? members.prefault({}) : members;
+  const checked = z.preprocess(checkInput, members);
+  const input: z.ZodType = optional ? checked.prefault({}) : checked;
   const output: z.ZodType = spec.kind === 'one' ? viewOneSchema : viewRowsSchema;
   // The types are read from the spec; test/views.test.ts holds them against the schemas.
   return { input, output } as unknown as ReturnType<typeof viewSchemas<S>>;

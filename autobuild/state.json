@@ -4,20 +4,15 @@
   "started_at": "2026-12-31T13:52:04Z",
   "runner": "016RdqYj7yYCi5Q9WamUZnqE",
   "lean": true,
-  "current": {
-    "id": "TBLK2S01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "b4ab62db2158668f6ac54025472deecf606cde5f",
-    "issued": false,
-    "issued_at": "2026-12-31T13:52:09Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TBLK2S01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T14:33:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TBLK2S02": {
       "status": "todo",
