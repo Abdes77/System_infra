@@ -43,14 +43,23 @@ vi.mock('postgres', async (importOriginal) => {
   type Fn = (...args: unknown[]) => unknown;
   const real = actual.default as Fn;
   const wrapped = (...args: unknown[]): unknown => {
-    const sql = real(...args) as { unsafe: Fn };
-    const unsafe = sql.unsafe;
-    sql.unsafe = (...query: unknown[]) => {
-      if (databasesList.isLost && String(query[0]).includes('platform_api.databases_list')) {
-        databasesList.refused += 1;
-        return Promise.reject(new Error('the list cannot be read'));
-      }
-      return unsafe(...query);
+    const sql = real(...args) as { unsafe: Fn; reserve: Fn };
+    const losing =
+      (unsafe: Fn): Fn =>
+      (...query) => {
+        if (databasesList.isLost && String(query[0]).includes('platform_api.databases_list')) {
+          databasesList.refused += 1;
+          return Promise.reject(new Error('the list cannot be read'));
+        }
+        return unsafe(...query);
+      };
+    sql.unsafe = losing(sql.unsafe);
+    // A statement with a limit goes on a connection of its own.
+    const reserve = sql.reserve;
+    sql.reserve = () => {
+      const lease = reserve() as Promise<{ unsafe: Fn }> & { cancel(): Promise<void> };
+      const own = lease.then((conn) => Object.assign(conn, { unsafe: losing(conn.unsafe) }));
+      return Object.assign(own, { cancel: () => lease.cancel() });
     };
     return sql;
   };

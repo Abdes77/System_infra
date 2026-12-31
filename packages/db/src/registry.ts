@@ -20,9 +20,10 @@
 // scrubbed, the one log line names ids and the role only.
 import { createHash } from 'node:crypto';
 import type { DatabaseEntry, DatabaseKind, DatabaseState, DbRole } from './contract.ts';
-import { SealError, UnknownDatabaseError } from './contract.ts';
+import { PlatformTimeout, SealError, UnknownDatabaseError } from './contract.ts';
 import { currentDbRole } from './db-role.ts';
 import { commandEnv, DbEnvError, type Env, loadDbEnv, platformUrlOf, tenantUrlOf } from './env.ts';
+import { NoAnswerError } from './no-answer.ts';
 import { platformApi } from './platform-api.ts';
 import { CONTROL_PLANE_REGION, isRegionalDeployment } from './regions.ts';
 import { credentialAad, loadRoleKeys, openSecret, ringVariable } from './seal.ts';
@@ -36,8 +37,8 @@ export const CREDENTIAL_TTL_MS = 5 * 60_000;
 export const UNUSABLE_TTL_MS = 60_000;
 /**
  * How long a question to the registry still without an answer is shared by later calls. One that is
- * never answered must not stand for the answer as long as an answer itself would. It still holds one
- * of the few connections of the platform's pool.
+ * never answered must not stand for the answer as long as an answer itself would. It ends a little
+ * later (`REGISTRY_LIMIT_MS`) and gives its connection back.
  */
 export const PENDING_SHARE_MS = 30_000;
 
@@ -146,11 +147,15 @@ const platformOf = (role: DbRole, env?: Env): string =>
  */
 const readerOf = (role: DbRole): DbRole => (role === 'dispatch' ? currentDbRole() : role);
 
-/** `run()` with any database URL and the password of `url` taken out of its error. */
+/**
+ * `run()` with any database URL and the password of `url` taken out of its error. A question without
+ * an answer is a NoAnswerError, by which the role check knows that it saw nothing (role-safety.ts).
+ */
 async function scrubbing<T>(url: string, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
+    if (error instanceof PlatformTimeout) throw new NoAnswerError(error.limitMs);
     throw scrubUrlError(error, url);
   }
 }

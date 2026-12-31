@@ -38,7 +38,7 @@ vi.mock('postgres', async (importOriginal) => {
   type Fn = (...args: unknown[]) => unknown;
   const real = actual.default as unknown as Fn;
   const recording = (...args: unknown[]): unknown => {
-    const sql = real(...args) as { unsafe: Fn };
+    const sql = real(...args) as { unsafe: Fn; reserve: () => Promise<{ unsafe: Fn }> };
     if (typeof args[0] !== 'string') return sql;
     const url = new URL(args[0]);
     const login = url.username;
@@ -46,32 +46,41 @@ vi.mock('postgres', async (importOriginal) => {
     if (madeByTenantDb()) {
       driver.made.push({ login, database: url.pathname.slice(1) });
     }
-    const unsafe = sql.unsafe;
-    sql.unsafe = (...unsafeArgs: unknown[]) => {
-      if (String(unsafeArgs[0]).includes('platform_api.databases_list')) {
-        driver.lists.push(login);
-        if (driver.listFails) return Promise.reject(driver.listFails());
-        const { listHeld } = driver;
-        driver.listHeld = null;
-        if (listHeld) {
-          return Promise.resolve(unsafe(...unsafeArgs)).then((rows) => {
-            listHeld.found();
-            return listHeld.held.then(() => rows);
-          });
+    const watched =
+      (unsafe: Fn): Fn =>
+      (...unsafeArgs) => {
+        if (String(unsafeArgs[0]).includes('platform_api.databases_list')) {
+          driver.lists.push(login);
+          if (driver.listFails) return Promise.reject(driver.listFails());
+          const { listHeld } = driver;
+          driver.listHeld = null;
+          if (listHeld) {
+            return Promise.resolve(unsafe(...unsafeArgs)).then((rows) => {
+              listHeld.found();
+              return listHeld.held.then(() => rows);
+            });
+          }
         }
-      }
-      if (driver.credential && String(unsafeArgs[0]).includes('platform_api.database_endpoint')) {
-        const { asked, held } = driver.credential;
-        driver.credential = null;
-        asked();
-        return held.then(() => unsafe(...unsafeArgs));
-      }
-      if (driver.proof && unsafeArgs[0] === 'select 1') {
-        const { asked, held } = driver.proof;
-        asked();
-        return held.then(() => unsafe(...unsafeArgs));
-      }
-      return unsafe(...unsafeArgs);
+        if (driver.credential && String(unsafeArgs[0]).includes('platform_api.database_endpoint')) {
+          const { asked, held } = driver.credential;
+          driver.credential = null;
+          asked();
+          return held.then(() => unsafe(...unsafeArgs));
+        }
+        if (driver.proof && unsafeArgs[0] === 'select 1') {
+          const { asked, held } = driver.proof;
+          asked();
+          return held.then(() => unsafe(...unsafeArgs));
+        }
+        return unsafe(...unsafeArgs);
+      };
+    sql.unsafe = watched(sql.unsafe);
+    // A statement with a limit goes on a connection of its own.
+    const reserve = sql.reserve;
+    sql.reserve = () => {
+      const lease = reserve() as Promise<{ unsafe: Fn }> & { cancel(): Promise<void> };
+      const own = lease.then((conn) => Object.assign(conn, { unsafe: watched(conn.unsafe) }));
+      return Object.assign(own, { cancel: () => lease.cancel() });
     };
     return sql;
   };
