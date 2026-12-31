@@ -19086,6 +19086,7 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TAB3S14b: `experiment_worse` of a tenant's test closes as soon as the platform hears that the test ended, not a day after the note. Why: as on the platform there is no winner left that could be worse. A test whose index row is late goes on being told.
 - TAB3S14b: the rule of TAB3S09b (the watched winner stands in for an old version that a limit stops) stays as it is. Why: its reason holds; the winner is asked for that very act itself, and is taken away by every line of design 5.1 that takes it away otherwise (`TAB3 attack 51`, both homes and the page).
 - TAB3S14b: a tenant without the feature keeps getting the watched winner from `tenantArmFor` and version `a` from a page until the closing, five minutes at most while the ticks run. Why: both are versions in use that pass their limits, nobody is counted, a wanted return gives `a` in both, and stories of the guard state the first.
+- TAB3S14b (review): the review changed no product code; what it found stays open as TAB3-R1 to TAB3-R3 in autobuild/FINDINGS.md, and docs/ARCHITECTURE.md now says what a kind's `current` must answer after an `apply`. Why: each point is about a call that no code makes yet (a kind that watches itself, a kind's own `current`), nothing passes a limit by any of them, and a repair here would decide for part 44 how its kinds end a test.
 
 
 ## TADY-F8: the Stripe webhook leaves the sign-in limits (30 December 2026)

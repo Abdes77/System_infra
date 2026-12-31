@@ -9,8 +9,8 @@
     "phase": "review",
     "attempt": 1,
     "base": "a26a0b0a7d7988a983642c6aafb72bea738b2c92",
-    "issued": false,
-    "issued_at": "2026-12-30T12:29:05Z",
+    "issued": true,
+    "issued_at": "2026-12-31T13:42:31Z",
     "idle": 0,
     "review_try": 1,
     "built": "70edf1a715ff3e7e8ecc4cfa9ec2b3e18967fd98"
@@ -263,5 +263,5 @@
   "runner_started_at": "2026-12-23T07:50:22Z",
   "taken_over_at": "2026-12-31T13:24:06Z",
   "push_failures": 0,
-  "reason": "the model of the required review of TAB3S14b"
+  "reason": "one full run after the review of TAB3S14b"
 }

@@ -8130,6 +8130,9 @@ transaction of the platform's tick waits 2 seconds for a lock at most (`tickTran
 process holds keeps its own test from moving and no other.
 When the 14 days are over and the winner is in use no more, because somebody put something else there by hand
 (`endOverHand`), the test ends as `stopped`, code `undo_blocked`: that stays, `finish` is not called, staff are told.
+Whether the winner is still in use says the kind's `current`: after an `apply` it must answer the `ref` and the
+`content` the test holds for that version, as it does for version `a` at a start. A kind that words what it applied
+differently has every watch end so, and `finish` is never called for it.
 For 10 seconds after `finish` another process or a page may still come with version `a`. What a page may give ends with
 the confirmation of the watch, when that is over before the 10 seconds of the answer.
 
