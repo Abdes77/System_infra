@@ -4,7 +4,12 @@
 // replaced by a probe whose first line is `personalCaller`, so that the caller itself is asked over
 // HTTP with real sessions and headers, and tests of the makers get a context the request path made.
 import { ERRORS } from '@erp/api-contract';
-import type { FeatureKey } from '@erp/config';
+import {
+  type FeatureKey,
+  PERSONAL_LISTS,
+  type PersonalLayout,
+  type ResolvedConfig,
+} from '@erp/config';
 import {
   commitChange,
   markPersonal,
@@ -25,6 +30,7 @@ import {
 } from '../../src/context.ts';
 import type { RequestContext, TenantContext } from '../../src/middleware/context.ts';
 import type { PersonalCallKind, PersonalCallPart } from '../../src/personal/caller.ts';
+import { dropLayouts, writeLayout } from '../../src/personal/layouts.ts';
 import { personalCaller } from '../../src/personal/makers.ts';
 import { PERSONAL_MODULE, PERSONAL_SHARE } from '../../src/personal/settings.ts';
 import type { PersonalSwitch } from '../../src/personal/switch.ts';
@@ -144,6 +150,58 @@ export const mark = (
       if (on !== undefined) await markPersonal(tx, who, part, on);
     }
   });
+
+/** Stores a layout of a user as it is, whatever it says, or with null removes that of the target. */
+export const setLayout = (
+  db: TenantDb,
+  userId: string,
+  target: string | null,
+  layout: PersonalLayout | null,
+): Promise<void> =>
+  ownChange(db, userId, async (tx, who) => {
+    if (layout === null || target === null) await dropLayouts(tx, who, target);
+    else await writeLayout(tx, who, target, layout);
+  });
+
+/** What a user's row of `tenant.personal_layouts` holds. */
+export interface LayoutRow {
+  layout: PersonalLayout;
+  previous: PersonalLayout | null;
+  version: number;
+}
+/** A user's rows of `tenant.personal_layouts` by target. */
+export async function layoutRows(
+  db: TenantDb,
+  userId: string,
+): Promise<Readonly<Record<string, LayoutRow>>> {
+  const own = ownRows('personal_layouts', personalUser(db.tenantId, userId));
+  const rows = await db.read((tx) =>
+    tx.query<LayoutRow & { target: string }>(
+      `select target, layout, previous, version from tenant.personal_layouts where ${own.text}`,
+      [...own.params],
+    ),
+  );
+  return Object.fromEntries(rows.map(({ target, ...row }) => [target, row]));
+}
+
+/** A list of columns of a page: its key in a layout and the ids in it. */
+export interface PageList {
+  page: string;
+  key: string;
+  ids: string[];
+}
+/** Of each page of an app that has one, the first list with three or more columns. */
+export function columnListsOf({ pages }: ResolvedConfig): PageList[] {
+  return pages.flatMap(({ id, root }) => {
+    const nodes = [root];
+    for (const node of nodes) {
+      const ids = node.type === 'list' ? PERSONAL_LISTS.list?.read(node.settings)?.[0] : undefined;
+      if (ids && ids.length >= 3) return [{ page: id, key: `${node.id}#columns`, ids }];
+      nodes.push(...(node.children ?? []), ...Object.values(node.slots ?? {}).flat());
+    }
+    return [];
+  });
+}
 
 /** Sets a setting of the module `personal` for a workspace, whatever stands there. */
 export async function setPersonal(db: TenantDb, key: string, value: unknown): Promise<void> {

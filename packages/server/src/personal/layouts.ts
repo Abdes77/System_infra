@@ -43,6 +43,20 @@ export async function readLayouts(
   );
 }
 
+/** Whether `who` has a layout of `target` now: a look, which holds no lock and marks nobody. */
+export async function hasLayout(
+  tx: TenantReadTx,
+  who: PersonalUser,
+  target: string,
+): Promise<boolean> {
+  const own = ownRows('personal_layouts', who);
+  const found = await tx.query(
+    `select 1 from tenant.personal_layouts where ${own.text} and target = $3`,
+    [...own.params, target],
+  );
+  return found.length > 0;
+}
+
 /**
  * The layout of one target and the one before it, locked for a change; null without a row. What is
  * no layout counts as an empty one, so that a damaged row can be arranged anew.

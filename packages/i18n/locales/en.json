@@ -8514,6 +8514,13 @@
       "people": {
         "list": "Find people"
       },
+      "personal": {
+        "layout": {
+          "change": "Change your own arrangement of the app",
+          "undo": "Undo the last change of your own arrangement",
+          "reset": "Go back to the company's arrangement for yourself"
+        }
+      },
       "portalDomains": {
         "list": "List portal domains",
         "remove": "Remove a portal domain",
@@ -8888,7 +8895,20 @@
       "screen": "Screen",
       "to": "Shared by",
       "emails": "Email addresses",
-      "createdAt": "Created"
+      "createdAt": "Created",
+      "target": "Part of the app",
+      "arrangedMenu": "the menu",
+      "arrangedHow": "What to do",
+      "arrangedWays": {
+        "hide": "hide",
+        "show": "show",
+        "place": "place"
+      },
+      "arrangedWhat": "Entry",
+      "arrangedAfter": "Behind",
+      "arrangedFirst": "nothing, as the first",
+      "arrangedIn": "In the list",
+      "arrangedTop": "top of the menu"
     },
     "statement": {
       "create": "To be created: {{what}}.",

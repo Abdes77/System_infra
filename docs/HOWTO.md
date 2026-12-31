@@ -2173,7 +2173,8 @@ Every procedure of `packages/api-contract` has one row that says how the assista
    `write` is a closed list, because such a row can be saved without a question: `records.create`,
    `records.update`, `print.render`, `print.outputAttach`, `reports.export`,
    `notifications.archive`, `notifications.markRead`, `notifications.prefsSet`,
-   `inbox.leads.markRead`. A new one is added to `WRITE_ROWS` of
+   `inbox.leads.markRead`, `personal.layout.change`, `personal.layout.undo`,
+   `personal.layout.reset`. A new one is added to `WRITE_ROWS` of
    `tools/checks/assistant-actions.mjs` and here, with an independent review. A procedure that
    spends money, has a grant and changes something, or whose last name part starts with `remove`,
    `delete`, `send`, `publish`, `rollback`, `invite`, `pay` or `post` is `always` or `never`.

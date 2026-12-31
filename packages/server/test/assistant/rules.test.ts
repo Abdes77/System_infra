@@ -142,6 +142,9 @@ describe('the rows', () => {
       'notifications.archive',
       'notifications.markRead',
       'notifications.prefsSet',
+      'personal.layout.change',
+      'personal.layout.reset',
+      'personal.layout.undo',
       'print.outputAttach',
       'print.render',
       'records.create',
@@ -433,6 +436,8 @@ describe('the rows whose second call does more than the first', () => {
       'notifications.test',
       // a unit without a code is created again
       'org.unitSave',
+      // a second one brings back what the first took away
+      'personal.layout.undo',
       'portalUsers.invite',
       'portalUsers.resendInvitation',
       // also ends a session started after the first call
