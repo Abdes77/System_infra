@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "d4688d643b56b4d1de801a65aef061f609bbf1d0",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-31T16:54:15Z"
   },
   "steps": {
@@ -167,7 +167,7 @@
     "TIP8S17",
     "TIP8S19"
   ],
-  "watchdog": "trig_01Uugqn1KA1HvW6ncxhHZvbt",
+  "watchdog": null,
   "runner_started_at": "2026-12-29T22:42:25Z",
   "last_failure": {
     "id": "TIP8S08",
@@ -177,5 +177,5 @@
     "log": null,
     "at": "2026-12-31T13:19:30Z"
   },
-  "taken_over_at": "2026-12-31T13:19:09Z"
+  "taken_over_at": "2026-12-31T17:00:04Z"
 }
