@@ -10,7 +10,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { act } from 'react';
 import { vi } from 'vitest';
-import { mount, settle, click as staffClick } from './staff-page';
+import { mount, settle, click as staffClick, step } from './staff-page';
 
 export * from './staff-page';
 
@@ -127,6 +127,17 @@ export async function until(check: () => void): Promise<void> {
   }
 }
 
+/** From now on time stands still for the timers of the queries alone; call it before the page is drawn. */
+export const slowly = () => vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+
+/** That time passes, at once: what a page reads again after seconds costs a case none of them. */
+export const later = step(async (ms: number) => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+  await settle();
+});
+
 /** `answer`, given once the gate is open. */
 export const after =
   (held: { opened: Promise<void> }, answer: unknown) =>
@@ -170,7 +181,7 @@ export async function loadStaff(address: string): Promise<void> {
  * The console at `address`: the real router with the app's own `queryClient`, each time loaded
  * afresh, so the cache and the router start empty. Call `staffApi` first.
  */
-export async function renderStaff(address: string, fetcher?: typeof fetch) {
+export const renderStaff = step(async (address: string, fetcher?: typeof fetch) => {
   vi.resetModules();
   // The platform's design is read without the oRPC client; there is no server to ask.
   vi.stubGlobal('fetch', fetcher ?? (async () => new Response(null, { status: 404 })));
@@ -180,19 +191,14 @@ export async function renderStaff(address: string, fetcher?: typeof fetch) {
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
-  );
-  await settle();
-  return {
-    ...page,
-    client: queryClient,
-    router,
-    unmount: async () => {
-      await page.unmount();
+    () => {
       queryClient.clear();
       vi.unstubAllGlobals();
     },
-  };
-}
+  );
+  await settle();
+  return { ...page, client: queryClient, router };
+});
 
 /** One request that the real client sent: its method, the procedure's path and the input. */
 export type SentRequest = { method: string; path: string; input: unknown };

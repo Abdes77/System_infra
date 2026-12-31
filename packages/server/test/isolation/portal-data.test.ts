@@ -350,13 +350,16 @@ describe('T20B attack: a portal role opens a workflow button', () => {
     const start = (who: Who, workflowId: string) =>
       call(who, 'workflows.start', { workflowId, commandId: newId() });
     const refused = await start('attacker', PORTAL_BUTTON);
-    expect([refused.status, (refused.data as { code?: string }).code]).toEqual([403, 'FORBIDDEN']);
+    // As a workflow that is not there: whether one of another role is there is not told.
+    expect([refused.status, (refused.data as { code?: string }).code]).toEqual([404, 'NOT_FOUND']);
+    const unknown = await start('attacker', newId());
+    expect([unknown.status, (unknown.data as { code?: string }).code]).toEqual([404, 'NOT_FOUND']);
     expect(await runs()).toEqual([]);
     // The control: a member role the trigger names opens its button.
     const started = await start('control', TWIN_BUTTON);
     expect(started.status, JSON.stringify(started.data)).toBe(200);
     expect((await runs()).map((r) => r.workflow_id)).toEqual([TWIN_BUTTON]);
-    expect((await start('attacker', TWIN_BUTTON)).status).toBe(403);
+    expect((await start('attacker', TWIN_BUTTON)).status).toBe(404);
   });
 
   it('T20B attack: a portal role opens a workflow button: not to a portal user who holds it either', async () => {

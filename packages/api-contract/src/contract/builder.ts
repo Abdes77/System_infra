@@ -62,10 +62,18 @@ export const builder = {
    * Publishes an earlier version again. Refuses with `VALIDATION` what `publish` refuses of roles
    * and workflows, and `feature_off` at `objects.<id>` for each object of which it would take away
    * or change parts that a feature the workspace does not have governs, its `message` the key of
-   * that feature.
+   * that feature. `expectedVersion`: the published version the caller saw; when another one is
+   * published by now, nothing is changed and the answer is `CONFLICT` `stale_base`. Left out, it is
+   * not checked, and a version published meanwhile by somebody else stops being the live one.
    */
   rollback: procedure({ ...publisher, effect: 'change' })
-    .input(z.object({ toVersion: z.number().int(), note: z.string().optional() }))
+    .input(
+      z.object({
+        toVersion: z.number().int(),
+        expectedVersion: z.number().int().optional(),
+        note: z.string().optional(),
+      }),
+    )
     .output(versionInfoSchema),
   /**
    * Stores a file of the theme and gives its id for the theme object. `data` is the file in
