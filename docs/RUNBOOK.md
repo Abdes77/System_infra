@@ -5613,6 +5613,41 @@ no link opens: `overrides.setFeature` opens again those that neither ended nor h
 A shut workspace answers `TENANT_LOCKED`, a moving one `TENANT_MOVING` and a limit `RATE_LIMITED`; none of
 these means the link ended.
 
+## A person says "my conversation is gone" or "I cannot confirm" (track TUI16)
+
+**The conversation.** Ask which sentence the chat shows.
+
+| Sentence | Cause | Where to look |
+| --- | --- | --- |
+| "This conversation no longer exists. Start a new one." | the person deleted it, or it expired (`ai.conversationDays`, 90 days by default) | audit `ai.conversation_remove`, `ai.conversations_expire` (a count only) |
+| "This conversation ended because your access changed. Start a new one." | the person's roles, units or field rights changed; it cannot be opened again | audit `ai.conversation_close`; `closed_at`, `closed_reason` in `tenant.ai_conversations` |
+| "This answer uses records you may no longer read, so it is not shown." | a record the answer rests on was removed or is out of reach, or it rests on more than 200 | the person's rights; `docs/ARCHITECTURE.md`, section 28 |
+| "This conversation is not kept: ..." | no `ai.history`, a preview or a support session: nothing was stored | the workspace's features |
+| "This conversation is full. Start a new one." | it has 40 messages, the most one takes | nothing; the old one stays in the list |
+| the chat is empty after a reload | it starts a new conversation; the kept one is in the list | nothing |
+
+**Confirm.** The card says why. Every write of a proposal is in the audit log: `ai.action_start`, `ai.action_confirm`,
+`ai.action_fail`, `ai.action_dismiss` (object `ai_proposal`). `tenant.ai_proposals` holds `state`, `decided_at` (Confirm
+was pressed, or it is decided), `expires_at` and `result`, which for a failed one is `{ "code": ... }`. `expired` is never
+stored: such a row says `proposed` with an `expires_at` that has passed.
+
+| What the person sees | Meaning | What to do |
+| --- | --- | --- |
+| no Confirm, and "This proposal cannot be shown in full, so it cannot be confirmed here. ..." | a value or a name cannot be said: files, a unit, a record or person the person cannot read, an option that is gone, a field the person may not change, a workflow that was switched off or is another role's | make the change on the record |
+| "The record could not be loaded." | the reading failed, so there is no Confirm yet | "Try again" on the card |
+| "Show the whole text first. Then you can confirm." | a text of more than 300 characters was not opened | press "Show all" |
+| "Expired. Ask again." | a proposal can be confirmed for one hour | ask again |
+| "This record changed after the proposal was made." | somebody changed a proposed field while the card was open | ask again |
+| "Failed." with a reason | the server refused the change and did not make it: the record changed, no right or the record is gone, not valid, the workflow runs of the month are used up | the code in `result`; ask again once the cause is gone |
+| "A limit of this workspace is reached, so this cannot be done now." without "Failed." | no room for a new record (quota `records.count`); the proposal stays open for its hour | make room or raise the limit, then Confirm |
+| "This workspace is locked.", "... is read-only until the payment is made. ..." | the state of the workspace; nothing was done, the proposal stays open for its hour | the workspace's billing state |
+| "This proposal can no longer be confirmed or dismissed." | it was decided elsewhere (another tab), it failed before, or the chat went on in a preview, which keeps nothing | the audit actions above |
+| "This answer uses records you may no longer read. Ask again." | a record the answer rests on was removed or is out of reach, or it rests on more than 200 | the person's rights; ask again |
+| "Confirm was pressed and the result is not known." | `ai.action_start` without an end | "Confirm again" finds out, and does it once at most; where the card offers only "Check again", read the record and the audit log |
+| "It is not known whether this was done." | no answer came, or the workspace was being moved | the card reads the conversation again by itself, and offers "Check again" when that fails. When Confirm is back, pressing it does the change once at most. After a reload open the conversation from the list |
+| "Not confirmed. Nothing was changed." | the card cannot be shown in full, or the workspace has no `ai.actions` any more | the workspace's features; else make the change on the record |
+| "This did not work. Try again." | the proposal itself was refused, as a rule because `ai.actions` was switched off a moment ago | the workspace's features |
+
 ## The website of a company that does not pay (track TWS1)
 
 What happens to a company's websites when it does not pay is a setting of staff, `unpaid.website` of the module `sites`. The company neither sees nor changes it.

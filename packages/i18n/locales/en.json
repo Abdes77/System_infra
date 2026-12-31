@@ -202,6 +202,12 @@
       "saveFailed": "The change could not be saved. Try again.",
       "conflict": "Someone else changed this setting. The page shows the newest values."
     },
+    "chat": {
+      "menu": "AI chat",
+      "title": "AI chat",
+      "loading": "Loading the AI chat…",
+      "notInPlan": "The AI chat is not part of this workspace's plan. Ask your administrator."
+    },
     "personal": {
       "layout": "Own layout",
       "layoutHelp": "Members can move and hide menu items and blocks for themselves.",
@@ -994,6 +1000,7 @@
       "you": "You:",
       "assistant": "Assistant:",
       "unavailable": "The chat is not available in this workspace.",
+      "badge": "AI",
       "error": {
         "failed": "The question could not be answered. Try again.",
         "dailyLimit": "The daily limit of questions for this workspace is used up. Try again tomorrow.",
@@ -1003,11 +1010,60 @@
         "readOnly": "This workspace is read-only until the payment is made. Questions cannot be asked now.",
         "declined": "The assistant declined to answer this.",
         "unavailable": "The assistant is not available right now.",
-        "moving": "This workspace is being moved. Try again in a minute."
+        "moving": "This workspace is being moved. Try again in a minute.",
+        "noAnswer": "The assistant gave no answer. Ask in other words."
       },
       "history": {
         "closed": "This conversation ended because your access changed. Start a new one.",
-        "full": "This conversation is full. Start a new one."
+        "full": "This conversation is full. Start a new one.",
+        "gone": "This conversation no longer exists. Start a new one.",
+        "withheld": "This answer uses records you may no longer read, so it is not shown.",
+        "notKept": "This conversation is not kept: it ends when you leave this page.",
+        "notSaved": "This conversation is not kept: it ends at the latest when you reload or close this page.",
+        "loading": "Loading the conversation…",
+        "loadFailed": "The conversation could not be loaded.",
+        "retry": "Try again",
+        "new": "New conversation"
+      },
+      "parts": {
+        "unknown": "This part cannot be shown.",
+        "notAvailable": "Not available",
+        "empty": "Empty",
+        "open": "Open {{label}} ({{type}})",
+        "table": "Table: {{type}}",
+        "tableLoading": "Loading the table…",
+        "tableFailed": "The table could not be loaded.",
+        "showAll": "Show all {{total}}",
+        "showing": "Showing {{shown}} of {{total}} rows.",
+        "missing_one": "{{count}} record is not available.",
+        "missing_other": "{{count}} records are not available.",
+        "columns_one": "{{count}} column is not available.",
+        "columns_other": "{{count}} columns are not available.",
+        "most": "A table holds at most 20 records; there may be more."
+      },
+      "chart": {
+        "loading": "Loading the chart…",
+        "count": "Count",
+        "sum": "Sum of {{field}}",
+        "avg": "Average of {{field}}",
+        "caption": "{{type}}: {{measure}}",
+        "captionBy": "{{type}}: {{measure}} by {{field}}",
+        "figures": "Figures: {{caption}}",
+        "quarter": "Q{{quarter}} {{year}}",
+        "atLeast": "At least {{value}}",
+        "filtered": "Only some of the {{type}} are counted: this chart has a filter.",
+        "truncated": "Only the first groups are shown; there are more.",
+        "notConverted": "Not converted: {{currencies}}."
+      },
+      "said": {
+        "table_one": "With {{count}} table.",
+        "table_other": "With {{count}} tables.",
+        "chart_one": "With {{count}} chart.",
+        "chart_other": "With {{count}} charts.",
+        "record_one": "With {{count}} record.",
+        "record_other": "With {{count}} records.",
+        "proposal_one": "With {{count}} proposal.",
+        "proposal_other": "With {{count}} proposals."
       },
       "proposal": {
         "create": "Create {{type}}",
@@ -1019,10 +1075,14 @@
         "proposed": "Proposed value",
         "state": {
           "proposed": "Waiting for you to confirm.",
+          "notConfirmed": "Not confirmed. Nothing was changed.",
           "confirmed": "Confirmed.",
           "dismissed": "Dismissed. Nothing was changed.",
           "failed": "Failed.",
-          "expired": "Expired. Ask again."
+          "expired": "Expired. Ask again.",
+          "begun": "Confirm was pressed and the result is not known. Confirm again to find out; it is done once at most.",
+          "begunUnsure": "Confirm was pressed and the result is not known.",
+          "sent": "Sent. Waiting for the answer."
         },
         "error": {
           "conflict": "The record changed in the meantime. Ask again.",
@@ -1033,11 +1093,58 @@
           "notOpen": "This proposal can no longer be confirmed or dismissed.",
           "withheld": "This answer uses records you may no longer read. Ask again.",
           "failed": "This did not work. Try again."
+        },
+        "suggested": "Suggested by AI",
+        "starts": "This starts the workflow {{name}}.",
+        "field": "Field",
+        "set": "Set to",
+        "noChange": "No change",
+        "defaults": "Other fields get their default value or stay empty.",
+        "incomplete": "This proposal cannot be shown in full, so it cannot be confirmed here. Ask again, or make the change yourself.",
+        "created": "Created",
+        "updated": "Updated",
+        "started": "Started",
+        "until": "Can be confirmed until {{time}}",
+        "nothingYet": "Nothing changes until you confirm. It is then recorded as done by you.",
+        "again": "Confirm again",
+        "length_one": "{{value}} character in all.",
+        "length_other": "{{value}} characters in all.",
+        "showAll": "Show all",
+        "loading": "Loading the record…",
+        "recordFailed": "The record could not be loaded.",
+        "confirming": "Confirming…",
+        "dismissing": "Dismissing…",
+        "unknown": "It is not known whether this was done.",
+        "check": "Check again",
+        "askAgain": "Ask again",
+        "readFirst": "Show the whole text first. Then you can confirm.",
+        "changedSince": "This record changed after the proposal was made.",
+        "changed": "Changed",
+        "begunIncomplete": "This proposal cannot be shown in full, so it cannot be confirmed again here.",
+        "said": {
+          "create": "Created {{type}}: {{name}}.",
+          "update": "Updated {{type}}: {{name}}.",
+          "workflow": "Started {{name}}."
         }
       },
       "settings": {
         "title": "Title",
         "placeholder": "Input hint"
+      },
+      "list": {
+        "title": "Conversations",
+        "loading": "Loading the conversations…",
+        "none": "No conversations yet.",
+        "failed": "The conversations could not be loaded.",
+        "more": "Load more",
+        "moreFailed": "No more conversations could be loaded. Try again.",
+        "closed": "Closed",
+        "delete": "Delete: {{title}}",
+        "deleteTitle": "Delete this conversation?",
+        "deleteText": "It is deleted for good, with its answers. Proposals that are not confirmed end with it.",
+        "remove": "Delete",
+        "cancel": "Cancel",
+        "deleteFailed": "The conversation could not be deleted. Try again."
       }
     },
     "figure": {
