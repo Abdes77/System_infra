@@ -2242,3 +2242,16 @@ What remains:
   that is soon enough.
 - **Two staff members in one browser**: a tab that has not read `me` since the other signed in in another tab sends
   with the other's cookie. The server's audit row names the session, not the tab.
+
+## A workspace that moves: its audit rows and its outside calls (track TS6D)
+
+Added by TS6DS14a (design `docs/design/part-30.md` 2.4, 2.21). While a tenant moves to another database its database
+refuses writes for some seconds, longer for a large tenant. What has a part elsewhere, in the sign-in library's
+store or at an outside system, must not be done there without its row here.
+
+| Row | Threat | Control | Residual risk | Proof |
+| --- | --- | --- | --- | --- |
+| HM-1 (TS6DS14a) | a member or an invitation changes beside a move and the tenant's audit log does not say so | the change runs inside the tenant's write transaction that writes the row, which holds the shared hosting lock from before the library's change until its commit; a move takes that lock alone before it closes the tenant (`auth/changes.ts`) | the two stores share no transaction: when the tenant's commit fails for another reason after the library's, an invitation is put back, and for a member the request fails and is reported | `packages/server/test/hosting/member-change-window.test.ts` |
+| HM-2 (TS6DS14a) | money is taken, given back or lost twice because the answer of the payment provider could not be stored | the tenant is asked whether it takes a write right before a call that takes money; every such call has a key of its own, made of stored ids, so the repeat is the same payment or refund (`advertising/funds`, `tenant-payments`) | the provider forgets a key after its own time, after which the stored rows are compared with what it knows, as without a move | `packages/server/test/advertising/funds/window.test.ts`, `packages/server/test/hosting/last-attempt-moving.test.ts` |
+| HM-3 (TS6DS14a) | an outside system is changed and nothing here says so, or a new credential is lost | a call that changes something there is refused before it is sent when the tenant cannot store it, or is taken back; an answer that exists once is kept and written after the move (`connectors/call.ts`, `hosting/past-move.ts`, `connectors/oauth/store-surely.ts`) | the kept answer lives in the process: one that ends before the move does loses it, and a vendor's sign-in is then asked for again | `packages/server/test/hosting/outside-calls-moving.test.ts`, `packages/server/test/hosting/oauth-moving.test.ts` |
+| HM-4 (TS6DS14a) | a refusal of the database is taken for an answer: "the record is gone", "nothing to do", "failed for good" | a job throws it on before it closes its work, on the last attempt too (`hosting/waits.ts`); a print and an export throw it on instead of leaving a record out | another failed read (a lost connection) still counts as a failure of the job, as without a move | `packages/server/test/hosting/last-attempt-moving.test.ts` |

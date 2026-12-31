@@ -52,7 +52,15 @@ import {
 } from './adapter-functions.ts';
 import { afterAnswer, answering } from './after-answer.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
-import { cancelInvitation, type RequestActor, recordChange } from './changes.ts';
+import {
+  beginChange,
+  type ChangeAction,
+  cancelInvitation,
+  endChange,
+  inChangeScope,
+  type RequestActor,
+  recordChange,
+} from './changes.ts';
 import { sameCodeRefusal } from './code-refusal.ts';
 import { clearLeftRoles, NoMember } from './left-roles.ts';
 import {
@@ -68,7 +76,7 @@ import {
   unmailedCodeRequest,
   withClientAddress,
 } from './rate-limit.ts';
-import { inSeatScope, limitMembers } from './seats.ts';
+import { closedWithMember, inSeatScope, limitMembers } from './seats.ts';
 import {
   gateSession,
   guardBodies,
@@ -421,15 +429,31 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
   }
 
   /**
-   * Asked before the library changes a member: it changes its own rows first and only then
-   * `recordChange` writes the tenant's audit row, which a workspace on the move would refuse.
+   * The last thing before the library changes a member or an invitation: opens the tenant's transaction
+   * that `endChange` writes the change's row in (./changes.ts). A workspace on the move refuses it
+   * here, before anything changed; the refusal is noted, for the library answers it with its own 500.
    */
-  const requireRecordable = async (tenantId: string): Promise<void> =>
-    assertTenantWritable(getTenantDb(tenantId), await currentActor(null));
+  const begin = (
+    tenantId: string,
+    action: ChangeAction,
+    fallbackUserId: string | null,
+  ): Promise<void> =>
+    noting(async () => beginChange(tenantId, await currentActor(fallbackUserId), action));
+
+  /** Moves an invitation in the library's store; false when it was not in the state `from`. */
+  async function moveInvitationHere(id: string, from: string, to: string): Promise<boolean> {
+    const { adapter } = (await self.instance?.$context) ?? {};
+    const where = [
+      { field: 'id', value: id },
+      { field: 'status', value: from },
+    ];
+    const set = { status: to };
+    return Boolean(await adapter?.incrementOne({ model: 'invitation', where, increment: {}, set }));
+  }
 
   /**
-   * A hook of an acceptance whose failure is noted (`noting`): a move may begin after
-   * `requireRecordable` was asked, and the library answers a refusal in the hook with its own 500.
+   * A hook of an acceptance whose failure is noted (`noting`): the library answers a refusal in the
+   * hook with its own 500.
    */
   const noted =
     <A extends unknown[]>(hook: (...args: A) => Promise<void>) =>
@@ -730,19 +754,21 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               tenantOf,
               alias,
             );
-            if (tenantId !== null) await requireRecordable(tenantId);
+            // Nothing is changed yet, not even what the hook below clears: asked first.
+            if (tenantId !== null) {
+              await assertTenantWritable(getTenantDb(tenantId), await currentActor(null));
+            }
           });
           return;
         }
         if (ctx.path === LEAVE_PATH) {
-          await noting(async () => {
-            const { organizationId } = (ctx.body ?? {}) as { organizationId?: unknown };
-            const { userId } = await currentActor(null);
-            // Anyone else is refused by the library, and no workspace of theirs is asked.
-            if (typeof organizationId !== 'string' || userId === null) return;
-            if (await hasMember({ organizationId, userId }))
-              await requireRecordable(organizationId);
-          });
+          const { organizationId } = (ctx.body ?? {}) as { organizationId?: unknown };
+          const { userId } = await currentActor(null);
+          // Anyone else is refused by the library, and no workspace of theirs is asked.
+          if (typeof organizationId !== 'string' || userId === null) return;
+          if (await hasMember({ organizationId, userId })) {
+            await begin(organizationId, 'member.remove', userId);
+          }
           return;
         }
         if (ctx.path !== STRIPE_WEBHOOK_PATH) return;
@@ -793,6 +819,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           left.id,
           { userId: left.userId ?? null, organizationId: left.organizationId },
         );
+        await endChange();
       }),
     },
     plugins: [
@@ -879,20 +906,32 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               name: org.name,
             });
           },
+          async beforeUpdateOrganization({ member, user }) {
+            await begin(member.organizationId, 'organization.update', user.id);
+          },
           async afterUpdateOrganization({ organization: org, user }) {
             if (!org) return;
             await recordChange(org.id, await currentActor(user.id), 'organization.update', org.id, {
               name: org.name,
             });
+            await endChange();
+          },
+          async beforeAddMember({ member, user }) {
+            await begin(member.organizationId, 'member.add', user.id);
           },
           async afterAddMember({ member, user }) {
-            await recordChange(
-              member.organizationId,
-              await currentActor(user.id),
-              'member.add',
-              member.id,
-              { userId: member.userId },
-            );
+            const { organizationId, id, userId } = member;
+            const actor = await currentActor(user.id);
+            await recordChange(organizationId, actor, 'member.add', id, { userId });
+            // Closed in the transaction of the membership (./seats.ts), recorded in the one of its row.
+            for (const { id: closed, email } of closedWithMember()) {
+              const detail = { email, reason: 'joined' };
+              await recordChange(organizationId, actor, 'invitation.cancel', closed, detail);
+            }
+            await endChange();
+          },
+          async beforeUpdateMemberRole({ member, user }) {
+            await begin(member.organizationId, 'member.update', user.id);
           },
           async afterUpdateMemberRole({ member, user }) {
             await recordChange(
@@ -902,6 +941,10 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               member.id,
               { userId: member.userId },
             );
+            await endChange();
+          },
+          async beforeRemoveMember({ member }) {
+            await begin(member.organizationId, 'member.remove', null);
           },
           async afterRemoveMember({ member }) {
             await recordChange(
@@ -911,8 +954,10 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               member.id,
               { userId: member.userId },
             );
+            await endChange();
           },
-          async beforeCreateInvitation() {
+          async beforeCreateInvitation({ invitation, inviter }) {
+            await begin(invitation.organizationId, 'invitation.create', inviter.id);
             const carried = invitationRoles.getStore();
             if (!carried || carried.roleIds.length === 0) return;
             return { data: { role: carried.roleIds.join(',') } };
@@ -925,6 +970,10 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               invitation.id,
               { email: invitation.email },
             );
+            await endChange(() => moveInvitationHere(invitation.id, 'pending', 'canceled'));
+          },
+          async beforeCancelInvitation({ invitation, cancelledBy }) {
+            await begin(invitation.organizationId, 'invitation.cancel', cancelledBy.id);
           },
           async afterCancelInvitation({ invitation, cancelledBy }) {
             await recordChange(
@@ -934,6 +983,10 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               invitation.id,
               { email: invitation.email },
             );
+            await endChange(() => moveInvitationHere(invitation.id, 'canceled', 'pending'));
+          },
+          async beforeRejectInvitation({ invitation, user }) {
+            await begin(invitation.organizationId, 'invitation.reject', user.id);
           },
           async afterRejectInvitation({ invitation, user }) {
             await recordChange(
@@ -943,6 +996,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               invitation.id,
               { email: invitation.email },
             );
+            await endChange();
           },
           // A new member starts with the roles of the invitation and no others: what an earlier
           // membership left (a removal cut short, a role given while it ran) goes first.
@@ -959,17 +1013,9 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               const held = await getUserRoleIds(db, invitation.inviterId);
               const delegation = await delegationOf(organizationId);
               if (!(await inviterCovers(delegation, invitation, held))) {
-                await cancelInvitation(organizationId, actor, invitation, async (from, to) => {
-                  const { adapter } = (await self.instance?.$context) ?? {};
-                  const where = [
-                    { field: 'id', value: invitation.id },
-                    { field: 'status', value: from },
-                  ];
-                  const set = { status: to };
-                  return Boolean(
-                    await adapter?.incrementOne({ model: 'invitation', where, increment: {}, set }),
-                  );
-                });
+                await cancelInvitation(organizationId, actor, invitation, (from, to) =>
+                  moveInvitationHere(invitation.id, from, to),
+                );
                 throw new APIError('BAD_REQUEST', {
                   code: 'INVITATION_NOT_FOUND',
                   message: 'Invitation not found',
@@ -980,6 +1026,8 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
             await clearLeftRoles(db, actor, user.id, isMemberNow);
             // So do the units and groups such a removal left: role rules read them.
             if (!(await isMemberNow())) await removeOrgMember(db, actor, user.id);
+            // Last: the library accepts the invitation and adds the member while it is open.
+            await beginChange(organizationId, actor, 'invitation.accept');
           }),
           afterAcceptInvitation: noted(async ({ invitation, member, user }) => {
             const actor = await currentActor(user.id);
@@ -993,6 +1041,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
             await recordChange(member.organizationId, actor, 'member.add', member.id, {
               userId: member.userId,
             });
+            await endChange();
             // The invitation named tenant roles: the new member gets them, and the library's
             // own role of the member goes back to a name it knows. Only while this membership
             // lasts, looked at under the lock (./left-roles.ts): removed meanwhile, they get
@@ -1071,7 +1120,7 @@ const aliases = new WeakMap<ClientAuth, AuthWorkspace | null>();
  */
 export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
   const alias = aliasOf(deps.workspace);
-  const instance = inSeatScope(surfacingUnavailable(build(deps, alias)));
+  const instance = inChangeScope(inSeatScope(surfacingUnavailable(build(deps, alias))));
   const api: Record<string, AuthEndpoint> = {};
   for (const [name, endpoint] of Object.entries(instance.api as Record<string, AuthEndpoint>)) {
     const wrapped = ((input?: { headers?: HeadersInit }) =>

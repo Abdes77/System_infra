@@ -16,21 +16,15 @@ import {
   jobEvent,
 } from '@erp/jobs';
 import { failComputed, RECALC_PAGE_MAX, recalcComputed, type SchemaView } from '@erp/records';
+import { waitsForDatabase } from '../hosting/waits.ts';
 import { defaultSchemaOf } from '../usage-sweep.ts';
+import { OPEN_JOB_EVENT } from './open-event.ts';
 
 export const FORMULA_RECALC_JOB = 'formula.recalc';
 /** Records per slice (design 2.23). */
 export const FORMULA_RECALC_PAGE = RECALC_PAGE_MAX;
 /** The attempt that ends the run with `failed` instead of an error (the queue `bulk` gives five). */
 export const FORMULA_RECALC_ATTEMPTS = 5;
-
-/** An outbox row with this many attempts failed for good (`failEvent` of `@erp/db`). */
-export const FAILED_ATTEMPTS = 10;
-/**
- * The condition of an event `o` of the outbox that will still run `formula.recalc` for a type;
- * `$2` is the job's topic. Shared with the daily pass (`formula-reconcile.ts`).
- */
-export const OPEN_RECALC = `o.topic = $2 and o.processed_at is null and o.attempts < ${FAILED_ATTEMPTS}`;
 
 export interface FormulaRecalcOptions {
   /** The published schema of a tenant; default `defaultSchemaOf`. */
@@ -101,7 +95,8 @@ export async function recalcFormulas(
     );
     return more ? { again: {} } : undefined;
   } catch (error) {
-    if (!ctx.lastAttempt && ctx.attempt < FORMULA_RECALC_ATTEMPTS) throw error;
+    const isLast = ctx.lastAttempt || ctx.attempt >= FORMULA_RECALC_ATTEMPTS;
+    if (!isLast || waitsForDatabase(error)) throw error;
     await failComputed(
       { db: ctx.db, schema: { types: [] }, requestId: ctx.idempotencyKey },
       { typeId, code: recalcErrorCode(error) },
@@ -123,7 +118,7 @@ async function otherRecalcOpen(
   const found = await db.read((tx) =>
     tx.query(
       `select 1 from ${OUTBOX_SOURCE} o
-        where o.tenant_id = $1::uuid and ${OPEN_RECALC} and o.payload ->> 'typeId' = $3
+        where o.tenant_id = $1::uuid and ${OPEN_JOB_EVENT} and o.payload ->> 'typeId' = $3
           and ($4::uuid is null or o.id <> $4::uuid)
         limit 1`,
       [tx.tenantId, `job.${FORMULA_RECALC_JOB}`, typeId, eventId],

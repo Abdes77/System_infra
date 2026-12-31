@@ -9,12 +9,15 @@
 // off (`ctx.signal`); never `ctx.commit`, which would record the event done and lose the `again`.
 // One change per page: its row, its new link rows, the event `knowledge.page.recorded` and, for a
 // page read with new content and at least `MIN_PAGE_CHARS` of text, `knowledge.page.changed`
-// with the page's text for the extraction (TKNWS07). On its last attempt a run first closes the
-// source as `failed` (`knowledge_crawl_failed`), so a run cut off then still leaves it closed.
+// with the page's text for the extraction (TKNWS07). A run that fails for good closes the
+// source as `failed` (`knowledge_crawl_failed`): here on its last attempt, and by the job's `failed`
+// (`crawlFailed`) when it was cut off. A run that only has to wait closes nothing.
 import type { Change, Json, OutboxEvent, TenantDb, TenantWriteTx } from '@erp/db';
-import { commitChange } from '@erp/db';
-import type { JobContext, JobResult } from '@erp/jobs';
+import { commitChange, OUTBOX_SOURCE } from '@erp/db';
+import type { FailedContext, JobContext, JobResult } from '@erp/jobs';
 import { egress } from '../adapters/egress.ts';
+import { waitsForDatabase } from '../hosting/waits.ts';
+import { OPEN_JOB_EVENT } from '../jobs/open-event.ts';
 import {
   type CrawlLimits,
   type CrawlLink,
@@ -29,7 +32,7 @@ import { AI_OFF } from './extract-gate.ts';
 import { mayLeave } from './may-leave.ts';
 import { extractReader } from './readers.ts';
 import { siteOf, sitePolicy } from './site.ts';
-import { KNOWLEDGE_SOURCE_UPDATED } from './sources.ts';
+import { KNOWLEDGE_CRAWL_JOB, KNOWLEDGE_SOURCE_UPDATED } from './sources.ts';
 
 /** One event per page the crawl recorded: `{ sourceId, urlHash }`. */
 export const KNOWLEDGE_PAGE_RECORDED = 'knowledge.page.recorded';
@@ -95,7 +98,7 @@ async function holdSource(tx: TenantWriteTx, id: string): Promise<void> {
 
 /** One change of the source row; `set` is SQL over the row's own columns, `$3` and on. */
 function sourceChange(
-  ctx: JobContext,
+  ctx: Pick<JobContext, 'actor'>,
   sourceId: string,
   action: string,
   set: string,
@@ -270,18 +273,7 @@ export async function runKnowledgeCrawl(
   const commit = commitOf(ctx);
 
   try {
-    if (ctx.lastAttempt) {
-      await commit(
-        sourceChange(
-          ctx,
-          sourceId,
-          'knowledge.crawl.fail',
-          `status = 'failed', last_error_code = $3`,
-          [CRAWL_FAILED],
-          { status: 'failed', code: CRAWL_FAILED },
-        ),
-      );
-    } else if (source.status === 'queued') {
+    if (source.status === 'queued') {
       await commit(
         sourceChange(ctx, sourceId, 'knowledge.crawl.start', `status = 'crawling'`, [], {
           status: 'crawling',
@@ -329,13 +321,51 @@ export async function runKnowledgeCrawl(
       );
       return;
     }
-    // A last attempt has closed the source already: what it read stays, the rest waits for a
-    // new request.
-    if (ctx.lastAttempt) return;
     return { again: {} };
   } catch (error) {
     // The source was removed while the run read its pages: nothing is left to write.
     if (error instanceof KnowledgeNotFoundError) return;
+    if (ctx.lastAttempt && !waitsForDatabase(error)) await failCrawl(ctx, sourceId);
     throw error;
   }
+}
+
+/** Closes the source as failed; also for a run whose time is up, for nothing comes after it. */
+async function failCrawl(ctx: Pick<JobContext, 'db' | 'actor'>, sourceId: string): Promise<void> {
+  try {
+    await commitChange(
+      ctx.db,
+      sourceChange(
+        ctx,
+        sourceId,
+        'knowledge.crawl.fail',
+        `status = 'failed', last_error_code = $3`,
+        [CRAWL_FAILED],
+        { status: 'failed', code: CRAWL_FAILED },
+      ),
+    );
+  } catch (error) {
+    if (!(error instanceof KnowledgeNotFoundError)) throw error;
+  }
+}
+
+/**
+ * The job's own "failed for good" (`failed` of `@erp/jobs`): closes a source that a run cut off left
+ * open, unless another event will still read it.
+ */
+export async function crawlFailed(ctx: FailedContext): Promise<void> {
+  const sourceId = sourceIdOf(ctx.event?.payload);
+  if (sourceId === null) return;
+  const source = await readSourceRow(ctx.db, sourceId);
+  if (source === null || (source.status !== 'queued' && source.status !== 'crawling')) return;
+  const others = await ctx.db.read((tx) =>
+    tx.query(
+      `select 1 from ${OUTBOX_SOURCE} o
+        where o.tenant_id = $1::uuid and ${OPEN_JOB_EVENT} and o.payload ->> 'sourceId' = $3
+          and o.id <> $4::uuid
+        limit 1`,
+      [tx.tenantId, `job.${KNOWLEDGE_CRAWL_JOB}`, sourceId, ctx.event?.id],
+    ),
+  );
+  if (others.length === 0) await failCrawl(ctx, sourceId);
 }

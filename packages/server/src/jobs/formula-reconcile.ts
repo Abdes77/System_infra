@@ -17,7 +17,8 @@ import {
 } from '@erp/jobs';
 import { type FormulaReconcilePlan, reconcileComputed, type SchemaView } from '@erp/records';
 import { defaultSchemaOf } from '../usage-sweep.ts';
-import { FORMULA_RECALC_JOB, OPEN_RECALC } from './formula-recalc.ts';
+import { FORMULA_RECALC_JOB } from './formula-recalc.ts';
+import { OPEN_JOB_EVENT } from './open-event.ts';
 
 export const FORMULA_RECONCILE_JOB = 'formula.reconcile';
 
@@ -50,7 +51,7 @@ export async function requeueLostRecalcs(ctx: Pick<JobContext, 'db' | 'actor'>):
       `select distinct c.type_id::text as type_id from tenant.computed_fields c
         where c.tenant_id = $1::uuid and c.state = 'filling'
           and not exists (select 1 from ${OUTBOX_SOURCE} o
-                           where o.tenant_id = c.tenant_id and ${OPEN_RECALC}
+                           where o.tenant_id = c.tenant_id and ${OPEN_JOB_EVENT}
                              and o.payload ->> 'typeId' = c.type_id::text)
         order by 1`,
       [tx.tenantId, `job.${FORMULA_RECALC_JOB}`],

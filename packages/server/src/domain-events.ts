@@ -3,8 +3,9 @@
 // (`tenantAdmins`). The job in `custom-domains.ts` writes the events, for the workspace's names
 // without a `scope` and for the portal's with `scope: 'portal'` (T20ES03b: the email then speaks
 // of the "portal address"); any other scope throws, so the outbox keeps the event rather than
-// mail it with the wrong text. A failed send makes the outbox retry the whole event, so an admin
-// who already got the email may get a second copy (decided, as for `staff_access.started`).
+// mail it with the wrong text. A failed send, and a tenant's database that does not take the event's
+// end (it moves), make the outbox send the whole event again. The key of each email, event and admin,
+// keeps an admin who already got it from getting a second copy (as for `staff_access.started`).
 import type { OutboxDelivery, OutboxHandler } from '@erp/db';
 import { sendEmail } from './adapters/email.ts';
 import {
@@ -49,7 +50,12 @@ function domainNoticeHandler(kind: DomainNoticeKind, topic: string): OutboxHandl
         // Platform mail (design part 9, 2.23): the platform's own notice about the custom
         // domain it hosts, from EMAIL_FROM, as the sending-domain alert. Sent for the event's
         // tenant: counted as its `emails_sent` (design part 11, 2.19).
-        await sendEmail({ ...message, platform: true, tenantId: event.tenantId });
+        await sendEmail({
+          ...message,
+          platform: true,
+          tenantId: event.tenantId,
+          idempotencyKey: `${topic}:${event.id}:${admin.userId}`,
+        });
       } catch (error) {
         failures.push(error);
       }

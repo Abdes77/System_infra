@@ -415,6 +415,99 @@ describe('a refused job waits and uses no attempt', () => {
   });
 });
 
+describe('a closed tenant', () => {
+  const closed = async () => {
+    const t = await newTenant();
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `update platform.tenants set status = 'closed', closed_at = now() where id = $1::uuid`,
+        [t.tenantId],
+      ),
+    );
+    return t;
+  };
+  /** A deletion of the tenant that stands where its cursor says; null takes it away. */
+  const deletion = (t: MultiTenant, state: string, cursor: Json) =>
+    withConn('migrator', 'platform', async (c) => {
+      await c.query('delete from platform.tenant_operations where tenant_id = $1::uuid', [
+        t.tenantId,
+      ]);
+      if (cursor === null) return;
+      await c.query(
+        `insert into platform.tenant_operations (id, tenant_id, kind, state, cursor)
+         values ($1::uuid, $2::uuid, 'delete', $3, $4::text::jsonb)`,
+        [newId(), t.tenantId, state, JSON.stringify(cursor)],
+      );
+    });
+  const settle = (t: MultiTenant, ref: string) => ({
+    ...dataOf(t, SETTLE_JOB, null),
+    refs: [ref],
+  });
+
+  it('settles its events after the window of its move, and stops once its deletion removes rows', async () => {
+    const t = await closed();
+    const ref = await topicEvent(t, `${jobName()}.made`);
+    await setState('main', t, 'read_only');
+    await main.queue.send('bulk', settle(t, ref));
+    // In a window, also beside a deletion that waits for the end of the move.
+    for (let i = 0; i < 3; i++) expect(await runNext(t, 'main', 'bulk')).toBe('again');
+    await deletion(t, 'queued', { phase: 'objects' });
+    expect(await runNext(t, 'main', 'bulk')).toBe('again');
+    // The same mark on the database, and no end of it: the deletion is past its line.
+    for (const state of ['running', 'failed']) {
+      await main.queue.send('bulk', settle(t, ref));
+      await deletion(t, state, { phase: 'purge' });
+      while ((await waiting(t)).length > 0) {
+        expect(await runNext(t, 'main', 'bulk')).toBe('skipped');
+      }
+    }
+    expect((await eventIn('main', t, ref))?.closed).toBe(false);
+    await deletion(t, '', null);
+    expectNoFailure();
+  });
+
+  it('runs its settling job after the window, there or in the new database, and no other', async () => {
+    const [here, moved] = [await closed(), await closed()];
+    const settling = defineJob({
+      name: jobName(),
+      queue: 'interactive',
+      feature: 'core',
+      account: 'settles',
+      handler: async (ctx) => {
+        await ctx.commit(effect(ctx));
+      },
+    });
+    const other = define(async (ctx) => {
+      await ctx.commit(effect(ctx));
+    });
+    const refs = [
+      await eventFor(here, settling.name),
+      await eventFor(moved, settling.name),
+    ] as const;
+    for (const [t, ref] of [
+      [here, refs[0]],
+      [moved, refs[1]],
+    ] as const) {
+      await setState('main', t, 'read_only');
+      await send(t, settling.name, ref);
+      for (let i = 0; i < 3; i++) expect(await runNext(t)).toBe('again');
+      expect(await effects(t)).toBe(0);
+    }
+    await setState('main', here, 'active');
+    expect(await runNext(here)).toBe('done');
+    expect(await effects(here)).toBe(1);
+    await send(here, other.name, await eventFor(here, other.name));
+    expect(await runNext(here)).toBe('skipped');
+
+    await switchToB(moved, refs[1]);
+    expect(await runNext(moved)).toBe('skipped');
+    await dispatchOnce(b.queue, { tenantIds: [moved.tenantId], workerIds: [] });
+    expect(await runNext(moved, 'b')).toBe('done');
+    expect([await effects(moved, 'main'), await effects(moved, 'b')]).toEqual([0, 1]);
+    expectNoFailure();
+  });
+});
+
 describe('a refused job does not repeat its outside calls', () => {
   it('calls out at the first refusal, not while the tenant is remembered, and once afterwards', async () => {
     const [t, neighbour] = [await newTenant(), await newTenant()];
@@ -623,6 +716,34 @@ describe('after the switch', () => {
     expect([await effects(t, 'main'), await effects(t, 'b')]).toEqual([0, 2]);
     expect((await eventIn('b', t, ref))?.closed).toBe(true);
     expect(await waiting(t, 'main')).toEqual([]);
+    expectNoFailure();
+  });
+});
+
+describe('a scheduled job without a loop', () => {
+  // What a window of five minutes leaves of a schedule of one minute, as the mail poll: the key of a
+  // job that waits holds its number, so no start meets an earlier one. The repeated runs find
+  // nothing new (packages/server/test/inbox/email/poll.test.ts runs them at once).
+  it('leaves one waiting run for each interval of the window, and each runs once', async () => {
+    const t = await newTenant();
+    const job = define(async (ctx) => {
+      await ctx.commit(effect(ctx));
+    });
+    await setState('main', t, 'read_only');
+    for (let minute = 0; minute < 5; minute++) {
+      expect(await send(t, job.name, null)).not.toBeNull();
+      // Every waiting job comes twice a minute.
+      for (let half = 0; half < 2; half++) {
+        for (let left = (await waiting(t)).length; left > 0; left--) {
+          expect(await runNext(t)).toBe('again');
+        }
+      }
+    }
+    expect(await waiting(t)).toHaveLength(5);
+    await setState('main', t, 'active');
+    for (let i = 0; i < 5; i++) expect(await runNext(t)).toBe('done');
+    expect(await waiting(t)).toEqual([]);
+    expect(await effects(t)).toBe(5);
     expectNoFailure();
   });
 });

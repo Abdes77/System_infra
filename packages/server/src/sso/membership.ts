@@ -21,7 +21,6 @@ import {
   verifiedEmail,
 } from '../auth/index.ts';
 import { revokeLinksOf } from '../auth/left-roles.ts';
-import { assertTenantWritable } from '../hosting/writable.ts';
 import type { TenantState } from '../middleware/context.ts';
 import { runtimeReader } from '../middleware/tenant-state.ts';
 import { recomputeMembers, rolesOfJoining } from '../scim/mapping.ts';
@@ -149,9 +148,8 @@ async function giveRoles(
 /**
  * Adds the membership; false when a request beside this one did. Throws `SsoRefused` (`seat_limit`)
  * when the last seat is gone by now: over the member limit, or as `seats` (the answer of
- * `requireSeat`) counts them. The library adds the member before the tenant's audit row is
- * written, so whether the tenant's database takes that row is asked first: a workspace on the move
- * gets no member its log does not know (../hosting/writable.ts).
+ * `requireSeat`) counts them. The library adds the member inside the tenant's transaction that writes
+ * its audit row: a workspace on the move gets no member its log does not know (../auth/changes.ts).
  */
 export async function addMembership(
   tenantId: string,
@@ -160,8 +158,6 @@ export async function addMembership(
   actor?: RequestActor,
   seats?: SeatsAsked,
 ): Promise<boolean> {
-  const asking: Actor = actor ?? { userId, staffId: null, requestId: newId() };
-  await assertTenantWritable(getTenantDb(tenantId), asking);
   try {
     await addOrganizationMember(tenantId, userId, auth, actor, seats);
   } catch (error) {

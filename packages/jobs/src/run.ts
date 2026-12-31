@@ -414,13 +414,16 @@ async function settlesNow(def: JobDef, tenantId: string, role: DbRole): Promise<
 }
 
 /**
- * Whether a run of a job that `settles` failed because the deletion of its closed tenant began to
- * remove rows meanwhile: its database takes no write any more, or the rows it read are gone. The
- * run ends quietly then, like one that came later; the next one would be passed by.
+ * Whether a run failed because the deletion of its closed tenant began to remove rows meanwhile: its
+ * database takes no write any more, or the rows it read are gone. The run ends quietly then, like one
+ * that came later; the next one would be passed by. Only a job that `settles` runs for a closed
+ * tenant, and `@settle`, which has no definition and whose rows go with the others.
  */
 async function overtaken(data: QueueJobData, role: DbRole): Promise<boolean> {
-  const def = jobByName(data.job);
-  if (!def || def.queue === 'staff' || accountOf(def) !== 'settles') return false;
+  if (data.job !== SETTLE_JOB) {
+    const def = jobByName(data.job);
+    if (!def || def.queue === 'staff' || accountOf(def) !== 'settles') return false;
+  }
   try {
     const api = platformApi(role);
     if ((await api.tenant_runtime(data.tenantId))?.status === 'active') return false;

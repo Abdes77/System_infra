@@ -9,8 +9,9 @@
 // Commits: `ctx.commit` records the event done, and an event that is done runs no more. So only an
 // end uses it; taking the run up, `progress_at` and a pause go through `commitInSlice`. Every one
 // of them locks the run and finds it still active, else it writes nothing (`moveRun`).
-import { type Change, commitChange, type Json, platformApi, TenantBusyError } from '@erp/db';
+import { type Change, commitChange, type Json, platformApi } from '@erp/db';
 import { accountOpen, type FailedContext, type JobContext, type JobResult } from '@erp/jobs';
+import { waitsForDatabase } from '../hosting/waits.ts';
 import { commitInSlice } from '../intake/collect.ts';
 import {
   change,
@@ -147,9 +148,9 @@ export async function workOnRun(ctx: JobContext, kind: RunKind, work: Work): Pro
     return await slice(ctx, found, work);
   } catch (error) {
     if (hasEnded(error)) return;
-    // A workspace whose places for database work are all taken: the runner queues this run again,
-    // without using an attempt.
-    if (ctx.lastAttempt && !(error instanceof TenantBusyError)) {
+    // The database lets the workspace in later: the runner queues this run again, without using an
+    // attempt.
+    if (ctx.lastAttempt && !waitsForDatabase(error)) {
       await endRun(ctx, found.run, { state: 'failed', code: 'internal' }).catch((failure) => {
         if (!hasEnded(failure)) throw failure;
       });

@@ -187,7 +187,14 @@ export function afterAnswer(failure: string, work: () => Promise<void>): void {
   keepAlive(done);
 }
 
-/** Resolves once no work given to `afterAnswer` waits or runs any more. */
+/** Work that has begun and goes on after the answer: kept like the work of `afterAnswer`. Never fails. */
+export function keptWork(work: Promise<void>): void {
+  pending.add(work);
+  void work.finally(() => pending.delete(work));
+  keepAlive(work);
+}
+
+/** Resolves once no work given to `afterAnswer` or `keptWork` waits or runs any more. */
 export async function afterAnswerDone(): Promise<void> {
   while (pending.size > 0) await Promise.all(pending);
 }

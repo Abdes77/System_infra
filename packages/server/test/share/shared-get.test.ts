@@ -28,6 +28,7 @@ import { addMembership } from '../../src/sso/membership.ts';
 import { portalApp, portalSignIn, seedPortalUser, testApp } from '../../src/testing.ts';
 import { keyFor, v1 } from '../api-keys/support.ts';
 import { sql, unique } from '../auth/support.ts';
+import { setHosting } from '../hosting/support.ts';
 import { redeemedSupportHandoff } from '../notifications/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { inTenant } from '../print/support.ts';
@@ -453,6 +454,28 @@ describe('screens.sharedGet', () => {
     expect(lines[0]).toContain('E_TEST');
     expect(lines[0]).not.toContain('Quokka');
     expect(await opensOf(ws.tenantId, id)).toEqual([]);
+  });
+
+  it('while the workspace moves: shown with an opening of the day, else later, and noted then', async () => {
+    const { admin, sales, limited } = ws.members;
+    const id = await share(limited, screenOf(list()));
+    await opened(sales, id);
+    await setHosting(ws.tenantId, 'read_only');
+    try {
+      // The second opening of the day writes nothing, and the owner's is never noted.
+      for (const m of [sales, limited]) expect((await opened(m, id)).removed).toBe(0);
+      const refused = await get(admin, id);
+      expect(refused.status, refused.text).toBe(503);
+      expect(refused.data).toMatchObject({ code: 'TENANT_MOVING' });
+      expect(refused.text).not.toContain(DEAL);
+    } finally {
+      await setHosting(ws.tenantId, null);
+    }
+    expect((await openingsOf(id)).map((a) => a.actor)).toEqual([sales.userId]);
+    await opened(admin, id);
+    expect((await openingsOf(id)).map((a) => a.actor)).toEqual([sales.userId, admin.userId]);
+    const topics = (await eventsOf(ws.tenantId, id)).map((e) => e.topic);
+    expect(topics.filter((topic) => topic === 'screen.share_open')).toHaveLength(2);
   });
 
   it('is one NOT_FOUND, whatever stands in the way', async () => {

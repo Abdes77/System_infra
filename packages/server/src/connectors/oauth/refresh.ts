@@ -37,7 +37,8 @@
 //     hours in a row staff are warned, once per connector; after a day the connection's page says it.
 //
 // A new token the vendor gave is stored whatever else its answer holds, and the store is tried again
-// when the database fails: the old refresh token may be dead the moment the vendor answered.
+// when the database fails: the old refresh token may be dead the moment the vendor answered. While the
+// workspace moves the store goes on after the answer `oauth_refresh_busy` (`store-surely.ts`).
 //
 // The request is built from the row read under the lease. With account hosts its host must be the
 // one its settings give, there and again under the row lock of `storeTokens` or, when the vendor
@@ -58,7 +59,7 @@ import { egress } from '../../adapters/egress.ts';
 import { getConnector, oauthFlowUsable, platformValues } from '../registry.ts';
 import { retryAfterOf } from '../retry-after.ts';
 import { SecretsUnavailableError } from '../secret-box.ts';
-import { ConnectionInputError, ConnectionNotFoundError, readConnection } from '../store.ts';
+import { ConnectionNotFoundError, readConnection } from '../store.ts';
 import {
   cleanTokenAnswer,
   clientSecretValues,
@@ -84,10 +85,9 @@ import {
   readOAuthStatus,
   refreshLeaseRunning,
   releaseRefreshLease,
-  type StoreTokensInput,
   signInTarget,
-  storeTokens,
 } from './store.ts';
+import { storeSurely } from './store-surely.ts';
 
 /** How long a refused client-credentials connection waits before one new try. */
 export const CLIENT_CREDENTIALS_RETRY_MS = 15 * 60_000;
@@ -178,8 +178,6 @@ const DEAD_WORDS: ReadonlyMap<string, readonly string[]> = new Map([
 ]);
 /** From this many in a row on staff see a code nobody listed. */
 const STAFF_SEE_AFTER = 3;
-/** The waits before new tokens the database did not take are stored again; within the lease. */
-const STORE_AGAIN_MS: readonly number[] = [200, 1_000, 3_000];
 
 const NOT_REFRESHED: RefreshResult = { ok: true, refreshed: false };
 /** The token in the box changed since this call began (here or by another caller). */
@@ -239,33 +237,6 @@ function notNow(
   }
   if (!waits) return null;
   return passesByItself(status.refreshRefusedCode ?? '') ? PASSING : PAUSED;
-}
-
-/** An error of `storeTokens` that a second try would only repeat. */
-const isFinal = (error: unknown): boolean =>
-  error instanceof OAuthLeaseLostError ||
-  error instanceof OAuthHostChangedError ||
-  error instanceof ConnectionNotFoundError ||
-  error instanceof ConnectionInputError ||
-  error instanceof SecretsUnavailableError ||
-  error instanceof TypeError;
-
-/**
- * `storeTokens`, tried again when the database fails: these tokens are nowhere else, and the vendor
- * may have ended the old ones. A try that was committed though its answer got lost gave the lease
- * back, so the next one writes nothing (`OAuthLeaseLostError`).
- */
-async function storeSurely(db: TenantDb, actor: Actor, input: StoreTokensInput): Promise<void> {
-  for (const wait of STORE_AGAIN_MS) {
-    try {
-      await storeTokens(db, actor, input);
-      return;
-    } catch (error) {
-      if (isFinal(error)) throw error;
-      await sleep(wait);
-    }
-  }
-  await storeTokens(db, actor, input);
 }
 
 /**
@@ -569,15 +540,18 @@ export async function refreshConnection(
 
     // 9. The tokens, only while this caller still holds the lease.
     const first = flow === 'client_credentials' && (now?.connectedAt ?? null) === null;
-    await storeSurely(db, actor, {
+    const stored = await storeSurely(db, actor, {
       connectionId: id,
       flow,
       tokens: answer.tokens,
       kind: first ? 'connect' : 'refresh',
       leaseId,
+      replaces: grant.type === 'refresh_token' ? grant.refreshToken : null,
       ...target,
     });
     settled = true;
+    // The workspace moves: the lease stays, and nobody spends the old token while it runs.
+    if (stored === 'later') return BUSY;
     // Only a hint (`othersRefreshed`): a failing note changes no answer. A client of the connection
     // says nothing of the others'.
     if (!ownClient) {

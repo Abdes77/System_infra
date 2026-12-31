@@ -53,9 +53,16 @@ export const runWaitsForMoveSql = (run: string): string =>
                  and not exists (select 1 from platform.tenant_moves needing
                                   where ${moveNeedsRunSql('needing', run)}))))`;
 
-/** A cleaning is removing rows from the run's database that the run has not counted. */
-export const runMeetsCleaningSql = (run: string): string =>
+/**
+ * The run may have counted while the end of a move changed its part: a cleaning is removing rows of a
+ * tenant that the run does not name, or a move of its database has ended since `since` (an SQL
+ * expression, the time of the claim). The next count is made after that end, so nobody waits for the
+ * same move twice.
+ */
+export const runMetMoveEndSql = (run: string, since: string): string =>
   `exists (
-     select 1 from platform.tenant_moves cleaned
-      where cleaned.from_database_id = ${run}.database_id and cleaned.state = 'cleaning'
-        and not ${runNamesSql(run, 'cleaned.tenant_id')})`;
+     select 1 from platform.tenant_moves ended
+      where (ended.from_database_id = ${run}.database_id and ended.state = 'cleaning'
+             and not ${runNamesSql(run, 'ended.tenant_id')})
+         or (${run}.database_id in (ended.from_database_id, ended.to_database_id)
+             and ended.state in ('done', 'aborted') and ended.updated_at >= ${since}))`;

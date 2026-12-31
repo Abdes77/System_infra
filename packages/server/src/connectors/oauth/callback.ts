@@ -27,7 +27,9 @@ import { EgressError } from '@erp/egress';
 import { egress } from '../../adapters/egress.ts';
 import { accessFor } from '../../context.ts';
 import { resolveWorkspace, tenantDomain } from '../../domain.ts';
+import { assertTenantWritable } from '../../hosting/writable.ts';
 import type { HostInfo } from '../../middleware/context.ts';
+import { hostingRefusal } from '../../middleware/hosting.ts';
 import { stageRefusal } from '../../middleware/rpc.ts';
 import { authenticate } from '../../middleware/session.ts';
 import { runtimeReader } from '../../middleware/tenant-state.ts';
@@ -58,12 +60,15 @@ import { isVerifierShape } from './pkce.ts';
 import { OAUTH_FINISH_PATH, oauthRedirectUri } from './redirect.ts';
 import { oauthStateOwner, openStateTarget } from './start.ts';
 import { isStateShape, stateHash } from './state.ts';
-import { OAuthHostChangedError, signInTarget, storeTokens } from './store.ts';
+import { OAuthHostChangedError, openTokens, signInTarget } from './store.ts';
+import { storeSurely } from './store-surely.ts';
 
 /** The grant of `connections.*`, read from the published configuration. */
 const GRANT = 'config.edit.workflows';
 /** The page the finish sends the browser back to, on the tenant's host. */
 export const OAUTH_SETTINGS_PATH = '/settings/connections';
+/** What a person is told while the workspace moves: try again in a moment. */
+const MOVING = 'oauth_refresh_busy';
 /** The longest code taken from a vendor. */
 export const MAX_CODE_LENGTH = 2048;
 
@@ -317,6 +322,14 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
   const finisher = await finisherOf(input, tenant.id, row.connectionId, peekedBox);
   if (!finisher.ok) return finisher.refusal;
 
+  // While the workspace moves nothing could store the tokens: the state stays, for the next try.
+  try {
+    await assertTenantWritable(getTenantDb(tenant.id), finisher.actor);
+  } catch (error) {
+    if (hostingRefusal(error)) return failed(MOVING);
+    throw error;
+  }
+
   // 2. The take: once, whoever else is finishing the same state at this moment.
   const taken = await platformApi().oauth_state_take(hash);
   if (taken === null || taken.tenantId !== tenant.id || taken.connectionId !== row.connectionId) {
@@ -375,13 +388,16 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
 
   // 6. The tokens into the connection's box, as the session's actor.
   try {
-    await storeTokens(db, finisher.actor, {
+    const stored = await storeSurely(db, finisher.actor, {
       connectionId: connection.id,
       flow: 'code',
       tokens: answer.tokens,
       kind: 'connect',
       ...signInTarget(connection, def),
+      replaces: openTokens(connection, def).refreshToken ?? null,
     });
+    // The workspace moves since the exchange: the tokens are stored when it is over.
+    if (stored === 'later') return failed(MOVING);
   } catch (error) {
     if (error instanceof OAuthHostChangedError) return failed('oauth_state_invalid');
     if (error instanceof ConnectionNotFoundError) return failed('connection_missing');

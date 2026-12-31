@@ -18,6 +18,7 @@ import { textDir } from '@erp/print';
 import { sendEmail } from '../adapters/email.ts';
 import { canSendEmail } from '../adapters/email-provider.ts';
 import { digestMessage } from '../emails/index.ts';
+import { waitsForDatabase } from '../hosting/waits.ts';
 import { recipientAccess } from '../notifications/recipient.ts';
 import { type RenderRow, renderMany } from '../notifications/render.ts';
 import { tenantLink } from './tenant-link.ts';
@@ -245,7 +246,10 @@ async function sendDigest(
     });
     if (sent.status === 'sent') return 'sent';
     return sent.status === 'suppressed' ? 'skipped' : 'failed';
-  } catch {
+  } catch (error) {
+    // The tenant's database refused: nothing is marked, so the items are in the summary of tomorrow
+    // (the day is claimed), and the users that are left are still due in the next run.
+    if (waitsForDatabase(error)) throw error;
     // No host, or the provider refused: no error text is kept with the notifications.
     return 'failed';
   }

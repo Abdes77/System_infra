@@ -24,7 +24,7 @@
 // loses rows it has. The run then waits as for a deletion; `archive-moves.ts` says for which moves,
 // and why the two never wait in a circle.
 import type postgres from 'postgres';
-import { moveNeedsRunSql, runMeetsCleaningSql, runWaitsForMoveSql } from './archive-moves.ts';
+import { moveNeedsRunSql, runMetMoveEndSql, runWaitsForMoveSql } from './archive-moves.ts';
 import { DatedPartsError, type DatedPartsRefusal, dropArchivedPartOn } from './dated-parts.ts';
 import { type Env, loadDbEnv } from './env.ts';
 import { connect } from './migrate.ts';
@@ -88,19 +88,21 @@ async function deletionsOf(
 }
 
 /**
- * Whether the run waits for a move. `counted`: the part holds other rows than the run expects, which
- * the cleaning of a tenant that the run does not name explains as well.
+ * Whether the run waits for a move. `countedSince`: the part held other rows than the run expects, which
+ * the cleaning of a tenant that the run does not name explains as well, and so does the end of any move
+ * of the database since that time, the one of the claim.
  */
 async function waitsForMove(
   platform: postgres.Sql,
   databaseId: string,
   part: string,
-  { counted }: { counted: boolean },
+  countedSince: string | null,
 ): Promise<boolean> {
   const [run] = await platform.unsafe(
-    `select ${runWaitsForMoveSql('r')}${counted ? ` or ${runMeetsCleaningSql('r')}` : ''} as waits
+    `select ${runWaitsForMoveSql('r')}
+            or ($3::timestamptz is not null and ${runMetMoveEndSql('r', '$3::timestamptz')}) as waits
        from platform.archive_runs r where r.database_id = $1 and r.part = $2`,
-    [databaseId, part],
+    [databaseId, part, countedSince],
   );
   return run?.waits === true;
 }
@@ -127,7 +129,7 @@ async function finishRun(
     `update platform.archive_runs set lease_until = now() + interval '${LEASE}'
       where database_id = $1 and part = $2 and state = 'copied'
         and (lease_until is null or lease_until < now())
-      returning lease_until::text as lease, expected, cursor ? 'dropping' as dropping`,
+      returning lease_until::text as lease, now()::text as since, expected, cursor ? 'dropping' as dropping`,
     [databaseId, part],
   );
   if (!claimed) return { ...about, outcome: 'waits', for: 'other_run' };
@@ -177,7 +179,7 @@ async function finishRun(
       await write('lease_until = null');
       return { ...about, outcome: 'waits', for: 'deletion' };
     }
-    if (await waitsForMove(platform, databaseId, part, { counted: false })) {
+    if (await waitsForMove(platform, databaseId, part, null)) {
       await write('lease_until = null');
       return { ...about, outcome: 'waits', for: 'move' };
     }
@@ -206,8 +208,8 @@ async function finishRun(
           await release();
           return { ...about, outcome: 'waits', for: 'deletion' };
         }
-        // So is a move that began to copy after it.
-        if (await waitsForMove(platform, databaseId, part, { counted: true })) {
+        // So is a move that began to copy after it, or that ended while the rows were counted.
+        if (await waitsForMove(platform, databaseId, part, String(claimed.since))) {
           await release();
           return { ...about, outcome: 'waits', for: 'move' };
         }

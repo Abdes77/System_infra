@@ -2,9 +2,10 @@
 // library's server API (docs/ARCHITECTURE.md section 11). Handlers use these functions and never
 // the `auth` tables. A function that acts for a person takes the request's `headers` (their
 // session cookie): the library checks the session and the organization (id = tenant id).
-import { authDb, platformApi } from '@erp/db';
+import { type Actor, authDb, platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { APIError } from 'better-auth/api';
-import type { InvitationState } from './changes.ts';
+import { changeRecorded, type InvitationState } from './changes.ts';
 import { createAuth } from './index.ts';
 import { instanceOf, invitationRoles, roleIdsOf } from './instance.ts';
 import { recordAuthCall } from './keys.ts';
@@ -491,20 +492,32 @@ export async function removeMember(
 
 /**
  * Removes a user from the tenant for a caller without a session (the tenant's directory), through
- * the library's store (`auth_member_delete`); the member id, or null when the user is no member.
- * None of the library's hooks and checks run: the caller records `member.remove` and ends the
- * sessions, and the only owner is removed too.
+ * the library's store (`auth_member_delete`), with the audit row and event `member.remove`
+ * (./changes.ts); the member id, or null when the user is no member. None of the library's hooks and
+ * checks run: the caller ends the sessions, and the only owner is removed too.
  */
 export async function removeOrganizationMember(
   tenantId: string,
   userId: string,
   auth?: ClientAuth,
+  actor: Actor = { userId: null, staffId: null, requestId: newId() },
 ): Promise<string | null> {
   const member = await tenantMember(tenantId, userId, auth);
   if (!member) return null;
+  const { memberId } = member;
   const { adapter } = await instanceOf(auth ?? createAuth()).$context;
-  await adapter.delete({ model: 'member', where: [{ field: 'id', value: member.memberId }] });
-  return member.memberId;
+  const row = {
+    actor,
+    action: 'member.remove',
+    objectId: memberId,
+    detail: { userId },
+  } as const;
+  const removed = await changeRecorded(tenantId, row, async () => {
+    if ((await tenantMember(tenantId, userId, auth))?.memberId !== memberId) return false;
+    await adapter.delete({ model: 'member', where: [{ field: 'id', value: memberId }] });
+    return true;
+  });
+  return removed ? memberId : null;
 }
 
 /** An invitation as the audit log names it. */
@@ -529,22 +542,6 @@ export async function invitationsOf(
   return (await pendingInvitations(tenantId, auth))
     .filter((invitation) => invitation.email.toLowerCase() === email)
     .map(({ id, email: address }) => ({ id, email: address }));
-}
-
-/**
- * Cancels those of `invitations` that are still pending, as the library's own cancellation does, and
- * returns them; the caller records `invitation.cancel`.
- */
-export async function cancelInvitations(
-  invitations: readonly InvitationRef[],
-  auth?: ClientAuth,
-): Promise<InvitationRef[]> {
-  const cancelled: InvitationRef[] = [];
-  for (const invitation of invitations) {
-    if (await moveInvitation(invitation.id, 'pending', 'canceled', auth))
-      cancelled.push(invitation);
-  }
-  return cancelled;
 }
 
 /** The address of an invitation of the tenant that was cancelled, or null for any other. */

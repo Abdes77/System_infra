@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import { commitChange, type Json, platformApi, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
-import type { JobContext, JobResult } from '@erp/jobs';
+import type { FailedContext, JobContext, JobResult } from '@erp/jobs';
 import { extractPage, moneyAmounts, quoteIsOnPage } from '@erp/knowledge';
 import { generateText } from 'ai';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
@@ -25,6 +25,7 @@ import {
 } from '../../src/adapters/model.ts';
 import {
   type ChangedPage,
+  extractFailed,
   extractHooks,
   MAX_WEBSITE_FACTS,
   runKnowledgeExtract,
@@ -816,6 +817,22 @@ describe('knowledge.extract on the source fixture pages (KK2)', () => {
         error_code: 'knowledge_spend_paused',
       });
     }
+  });
+
+  it('marks the page of a run that was cut off for good, and leaves one with a mark alone', async () => {
+    const t = await knowledgeTenant('kx');
+    const site = await seedSite(t);
+    const cutOff = async (path: string) => {
+      const { lastAttempt: _last, attempt: _attempt, ...ctx } = jobContext(t, pageOf(site, path));
+      await extractFailed({ ...ctx, code: 'timeout' } as FailedContext);
+      return pageRow(t, pageOf(site, path));
+    };
+    const failed = { content_hash: null, error_code: 'knowledge_extract_failed' };
+    expect(await cutOff('/services')).toEqual(failed);
+    expect(await cutOff('/services')).toEqual(failed);
+    extractHooks.runtime = runtimeWith({ stage: 'restricted' });
+    await extract(t, pageOf(site, '/about'));
+    expect(await cutOff('/about')).toMatchObject({ error_code: 'knowledge_spend_paused' });
   });
 
   it('ends a slow call within the run limit, writes the usage and keeps the last attempt mark', async () => {

@@ -28,7 +28,7 @@
 //
 // A feature that is off ends the job in `@erp/jobs`. Who knows the shape of a checked screen hands
 // in `cut`; no process defines the job without it.
-import { type Json, platformApi, TenantBusyError } from '@erp/db';
+import { type Json, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   accountOpen,
@@ -47,6 +47,7 @@ import { tenantMemberByEmail } from '../auth/members.ts';
 import { type MemberAccess, permissionsVersion } from '../context.ts';
 import { screenShareMessage } from '../emails/index.ts';
 import { shareTitle } from '../emails/screen-share-title.tsx';
+import { waitsForDatabase } from '../hosting/waits.ts';
 import { TenantLinkError, tenantLink } from '../jobs/tenant-link.ts';
 import { allowanceIn } from '../middleware/allowance.ts';
 import { type Recipient, recipientAccess } from '../notifications/recipient.ts';
@@ -218,10 +219,10 @@ async function ask(run: Run, mailsLeft: boolean): Promise<Standing | Ending> {
   try {
     return await standingNow(run, mailsLeft);
   } catch (error) {
-    // Every place of the tenant's database was taken: the runner comes back and uses no attempt. A
-    // run whose time is up can end nothing.
+    // The database lets the tenant in later: the runner comes back and uses no attempt. A run whose
+    // time is up can end nothing.
     const { lastAttempt, signal } = run.ctx;
-    if (error instanceof TenantBusyError || !lastAttempt || signal.aborted) throw error;
+    if (waitsForDatabase(error) || !lastAttempt || signal.aborted) throw error;
     return mailsLeft
       ? { state: 'failed', code: CHECK_FAILED, error }
       : { state: 'done', code: null, error };
@@ -363,6 +364,8 @@ async function sendTaken(
     );
     state = result.status;
   } catch (error) {
+    // The next run mails with the same key, once the lease of this one is over.
+    if (waitsForDatabase(error)) throw error;
     const code = error instanceof EmailSendError ? error.code : '';
     if (error instanceof EmailSendError && !error.transient) {
       state = 'failed';
@@ -438,9 +441,9 @@ async function contentsOf(run: Run, now: Standing): Promise<Contents | Ending> {
   try {
     return await copyContents(run, now);
   } catch (error) {
-    // Every place of the tenant's database was taken: the runner comes back after a wait and uses
-    // no attempt, so the share does not end here, also not on the last one.
-    if (error instanceof TenantBusyError) throw error;
+    // The database lets the tenant in later: the runner comes back after a wait and uses no attempt,
+    // so the share does not end here, also not on the last one.
+    if (waitsForDatabase(error)) throw error;
     const code = error instanceof ScreenCopyError ? error.code : COPY_FAILED;
     if (COPY_ENDS.has(code)) return { state: 'failed', code };
     if (run.ctx.lastAttempt) return { state: 'failed', code, error };

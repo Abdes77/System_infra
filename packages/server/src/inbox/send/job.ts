@@ -79,6 +79,8 @@ import {
   type ValuesPatch,
 } from '@erp/records';
 import { SecretsUnavailableError } from '../../connectors/secret-box.ts';
+import { writePastMove } from '../../hosting/past-move.ts';
+import { waitsForDatabase } from '../../hosting/waits.ts';
 import type { InboxBindings } from '../binding.ts';
 import { connectorTransport } from '../channels/connector-transport.ts';
 import {
@@ -735,7 +737,8 @@ export async function storedParts(db: TenantDb, messageId: string): Promise<Map<
 
 /**
  * Sends one part through the channel's adapter with the key `inbox.send:<message_id>:<part>`.
- * What the adapter throws is a passing failure (the contract's rule), kept as a code only.
+ * What the adapter throws is a passing failure (the contract's rule), kept as a code only; but not
+ * that the database lets the tenant in later: the message did not leave then (`callConnector`).
  */
 export async function sendPart(
   adapter: ChannelAdapter,
@@ -748,7 +751,8 @@ export async function sendPart(
   const idempotencyKey = `${INBOX_SEND_JOB}:${messageId}:${index}`;
   try {
     return await adapter.send(channel, { ...target, message: part }, idempotencyKey);
-  } catch {
+  } catch (error) {
+    if (waitsForDatabase(error)) throw error;
     return {
       ok: false,
       error: {
@@ -765,7 +769,9 @@ export async function sendPart(
 /**
  * Stores a part's provider id before the next part is sent, and renews the claim. Resolves to
  * false when that failed: the part went out, so it is not failed here; the run sends no later
- * part (`PartNotStored`), and a last part is recorded by the finish with the others.
+ * part (`PartNotStored`), and a last part is recorded by the finish with the others. When the database
+ * lets the tenant in later, the run ends with that and the id is written by itself as soon as it does,
+ * before the claim of this run is over and another one could send the part again.
  */
 async function storePart(
   db: TenantDb,
@@ -774,8 +780,8 @@ async function storePart(
   channelId: string,
   part: SentPart,
 ): Promise<boolean> {
-  try {
-    await commitChange(db, {
+  const store = (served: TenantDb) =>
+    commitChange(served, {
       actor,
       action: 'inbox.message.part',
       object: { kind: 'inbox_message', id: messageId },
@@ -792,8 +798,14 @@ async function storePart(
       audit: () => ({ part: part.part }),
       events: () => [{ topic: 'inbox.message.part', payload: { messageId, part: part.part } }],
     });
+  try {
+    await store(db);
     return true;
-  } catch {
+  } catch (error) {
+    if (waitsForDatabase(error)) {
+      writePastMove(db.tenantId, 'the id of a message part that went out', store);
+      throw error;
+    }
     // See above: the caller stops before the next part.
     return false;
   }
@@ -837,7 +849,7 @@ export async function touchRecords(
       });
     }
   } catch (error) {
-    if (!ctx.lastAttempt) throw error;
+    if (!ctx.lastAttempt || waitsForDatabase(error)) throw error;
   }
 }
 

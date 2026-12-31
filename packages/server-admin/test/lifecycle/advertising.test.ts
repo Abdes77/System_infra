@@ -13,6 +13,7 @@ import '../../src/index.ts';
 import {
   DELETION_ADVERTISING_RULE,
   DELETION_DUE_RULE,
+  DELETION_REFUNDS_RULE,
   DELETION_STUCK_RULE,
 } from '../../src/lifecycle/alert-rules.ts';
 import {
@@ -22,9 +23,12 @@ import {
 } from '../../src/lifecycle/delete.ts';
 import { DELETE_FUNDS_WAIT_MS } from '../../src/lifecycle/open-funds.ts';
 import {
+  cancelOperation,
   createOperation,
+  deletionRunning,
   keyLostSql,
   type LifecycleRunner,
+  pastCheckSql,
 } from '../../src/lifecycle/operations.ts';
 import { RETAINED_ON_DELETION } from '../../src/lifecycle/retained.ts';
 import { runLifecycleTick } from '../../src/lifecycle/tick.ts';
@@ -513,4 +517,238 @@ describe('a deletion and prepaid advertising money', () => {
       ['ads_refunds', 'updated_at'],
     ]);
   });
+});
+
+/** What can hold a deletion at the same time. */
+type Hold = 'move' | 'refunds' | 'advertising';
+const ORDERS: Hold[][] = [
+  ['move', 'refunds', 'advertising'],
+  ['move', 'advertising', 'refunds'],
+  ['refunds', 'move', 'advertising'],
+  ['refunds', 'advertising', 'move'],
+  ['advertising', 'move', 'refunds'],
+  ['advertising', 'refunds', 'move'],
+];
+const PAYMENTS = ['payment_refunds', 'payments'];
+
+/** A payment with a refund nobody knows the end of; what ends that. */
+async function openRefund(tenantId: string): Promise<() => Promise<void>> {
+  const [paymentId, refundId] = [newId(), newId()];
+  const account = `acct_${tenantId.replaceAll('-', '')}`;
+  await sql(
+    `insert into platform.payment_accounts (account_id, tenant_id, provider, state, checked_at)
+     values ($1, $2::uuid, 'stripe', 'ready', now())`,
+    [account, tenantId],
+  );
+  await inTenant(tenantId, async (q) => {
+    await q(
+      `insert into tenant.payments
+         (tenant_id, id, purpose, reference_id, command_id, amount_minor, currency, lines,
+          automatic_tax, success_url, cancel_url, account_id, pay_token_hash, pay_until, state,
+          paid_at, received_minor, received_currency, intent_id)
+       values ($1::uuid, $2::uuid, 'test', 'order', $3::uuid, 1000, 'SEK',
+               '[{"name": "Chair", "quantity": 1, "unitMinor": 1000}]', false,
+               'https://shop.example.test/', 'https://shop.example.test/', $4,
+               encode(sha256($2::text::bytea), 'hex'), now(), 'paid', now(), 1000, 'SEK', $5)`,
+      [tenantId, paymentId, newId(), account, `pi_${paymentId.replaceAll('-', '')}`],
+    );
+    await q(
+      `insert into tenant.payment_refunds
+         (tenant_id, id, payment_id, command_id, amount_minor, state)
+       values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 400, 'asked')`,
+      [tenantId, refundId, paymentId, newId()],
+    );
+  });
+  return async () => {
+    await inTenant(tenantId, (q) =>
+      q(
+        `update tenant.payment_refunds set state = 'done', provider_refund_id = $3, updated_at = now()
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tenantId, refundId, `re_${refundId.replaceAll('-', '')}`],
+      ),
+    );
+  };
+}
+
+/** An open move of the tenant; what ends it. */
+async function openMove(tenantId: string): Promise<() => Promise<void>> {
+  const database = `tw${newId().replaceAll('-', '').slice(-16)}`;
+  await sql(
+    `insert into platform.databases (id, region, state, accepts_new)
+     values ($1, 'eu', 'retired', false)`,
+    [database],
+  );
+  await sql(
+    `insert into platform.tenant_moves
+       (id, tenant_id, from_database_id, to_database_id, state, window_at, reason)
+     values ($1::uuid, $2::uuid, 'main', $3, 'copying', now(), 'three waits test')`,
+    [newId(), tenantId, database],
+  );
+  return async () => {
+    await sql('delete from platform.tenant_moves where to_database_id = $1', [database]);
+    await sql('delete from platform.databases where id = $1', [database]);
+  };
+}
+
+/**
+ * An automatic deletion that all three hold, in its `check` or, asked for after it, at its line; and
+ * what ends each.
+ */
+async function heldByAll(at: 'check' | 'line') {
+  const tenant = await paidTenant(at === 'check' ? 2 : 8);
+  const { tenantId, db, invoiceId } = tenant;
+  const w = await deletionOf(tenant, 'automatic');
+  const end = {} as Record<Hold, () => Promise<void>>;
+  if (at === 'check') {
+    end.refunds = await openRefund(tenantId);
+    end.advertising = () => fund(db, { stoppedAt: new Date(Date.now() - 8 * DAY) });
+  } else {
+    const afterLine = async () => {
+      end.refunds = await openRefund(tenantId);
+      const [note] = (await stripe.creditNotes.list({ invoice: invoiceId })).data;
+      const refund = note?.refunds[0]?.refund;
+      const refundId = typeof refund === 'string' ? refund : refund?.id;
+      await control(`/mock/refunds/${refundId}/fail`, { reason: 'lost_or_stolen_card' });
+      const { syncInvoice } = await import('../../../server/src/advertising/funds/sync.ts');
+      await syncInvoice(invoiceId, { stripe });
+    };
+    expect(await go(w, { afterLine, onlyTables: [...TABLES, ...PAYMENTS] })).toBe('queued');
+    end.advertising = async () => {
+      const { staffRefund } = await import('@erp/server');
+      await staffRefund(db, { userId: null, staffId, requestId: newId() }, { stripe });
+    };
+  }
+  end.move = await openMove(tenantId);
+  return { tenant, w, end };
+}
+
+/** What the platform's own conditions and alerts say of the waiting deletion. */
+async function saidOf(w: World) {
+  const [found] = await sql<{ past: boolean; lost: boolean }>(
+    `select ${pastCheckSql('o')} as past, ${keyLostSql('o')} as lost
+       from platform.tenant_operations o where o.id = $1::uuid`,
+    [w.opId],
+  );
+  const alerts = async (days: number) => {
+    const ctx = { now: new Date(w.now.getTime() + days * DAY), tenantIds: [w.t.tenantId] };
+    const rules = {
+      refunds: DELETION_REFUNDS_RULE,
+      advertising: DELETION_ADVERTISING_RULE,
+      stuck: DELETION_STUCK_RULE,
+    };
+    const out: string[] = [];
+    for (const [name, rule] of Object.entries(rules)) {
+      if ((await rule.evaluate(ctx)).length > 0) out.push(name);
+    }
+    return out;
+  };
+  return { ...found, soon: await alerts(2), late: await alerts(41) };
+}
+
+describe('a deletion that refunds, advertising money and a move hold at once', () => {
+  const cases = (['check', 'line'] as const).flatMap((at) =>
+    ORDERS.map((order) => [at, order.join(', then '), order] as const),
+  );
+  it.each(cases)(
+    'held at its %s: %s ends, and it says at each look what still holds it',
+    async (at, _name, order) => {
+      const { tenant, w, end } = await heldByAll(at);
+      const { tenantId } = tenant;
+      const open = new Set<Hold>(order);
+      // What it found last: at the line it found the refund.
+      let last: Exclude<Hold, 'move'> | null = at === 'line' ? 'refunds' : null;
+      try {
+        for (const ends of [null, ...order]) {
+          if (ends) {
+            await end[ends]();
+            open.delete(ends);
+          }
+          // Beside a move Stripe is not asked: with no answer from there it would wait for the money.
+          vi.stubEnv('STRIPE_MOCK_URL', open.has('move') ? DEAD : mock.url);
+          const state = await go(w, { onlyTables: [...TABLES, ...PAYMENTS] });
+          if (open.size === 0) {
+            expect(state).toBe('done');
+            continue;
+          }
+          expect(state).toBe('queued');
+          if (!open.has('move')) last = open.has('refunds') ? 'refunds' : 'advertising';
+          const { progress, cursor, error_code } = await row(w);
+          expect(error_code).toBeNull();
+          expect(progress.waiting ?? null).toBe(open.has('move') ? 'move_open' : null);
+          expect(progress.waitingFor ?? null).toBe(last);
+          expect(progress.refunds ?? null).toBe(last === 'refunds' ? 1 : null);
+          expect(typeof progress.advertising).toBe(last === 'advertising' ? 'string' : 'undefined');
+          expect(cursor).toMatchObject({ removalStartedAt: null, filesRemoved: null });
+          expect(await deletionRunning(tenantId)).toBe(false);
+          expect(await hosted(tenantId)).not.toBe('read_only');
+          expect(await statusOf(tenant)).toBe(at === 'check' ? 'active' : 'canceled');
+
+          const waitsLong = last === null ? [] : [last];
+          const stuck = open.has('move') ? ['stuck'] : [];
+          expect(await saidOf(w)).toEqual({
+            past: at === 'line',
+            lost: false,
+            soon: stuck,
+            late: [...waitsLong, ...stuck],
+          });
+          // Its switch holds it, whatever it waits for beside the move, and no alert counts it then.
+          await setAutoDelete(tenantId, false);
+          expect(await saidOf(w)).toMatchObject({ lost: true, soon: [] });
+          await setAutoDelete(tenantId);
+        }
+      } finally {
+        vi.stubEnv('STRIPE_MOCK_URL', mock.url);
+        await end.move();
+      }
+      await expectGone(w);
+      expect(await statusOf(tenant)).toBe('canceled');
+      // Paid back once: what the bank gave back is the only one that is there twice.
+      const paidBack = (await keptOf(tenantId)).adsrefunds?.map((r) => r.state).sort();
+      expect(paidBack).toEqual(at === 'check' ? ['done'] : ['done', 'failed']);
+    },
+    60_000,
+  );
+
+  it.each(['check', 'line'] as const)(
+    'held at its %s: staff cancel it, and the tenant opened again works',
+    async (at) => {
+      const { tenant, w, end } = await heldByAll(at);
+      try {
+        expect(await go(w, { onlyTables: [...TABLES, ...PAYMENTS] })).toBe('queued');
+        expect(await cancelOperation(w.opId, 'staff_cancelled')).toMatchObject({
+          state: 'cancelled',
+        });
+        // Past its `check` it owes a cleanup: a lease that has ended says so to the tick.
+        const [owed] = await sql<{ ended: boolean | null }>(
+          'select lease_until <= now() as ended from platform.tenant_operations where id = $1::uuid',
+          [w.opId],
+        );
+        expect(owed?.ended).toBe(at === 'line' ? true : null);
+        await setStatus(tenant.tenantId, 'active');
+        expect(await hosted(tenant.tenantId)).not.toBe('read_only');
+        // It takes changes, and what held the deletion can end there.
+        await end.refunds();
+        await fund(tenant.db, { stoppedAt: new Date(Date.now() - 8 * DAY) });
+        expect(await statusOf(tenant)).toBe(at === 'check' ? 'active' : 'canceled');
+      } finally {
+        await end.move();
+      }
+    },
+    60_000,
+  );
+
+  it('opened again while all hold it: it ends by itself, and nothing is asked at Stripe', async () => {
+    const { tenant, w, end } = await heldByAll('check');
+    try {
+      await go(w);
+      await setStatus(tenant.tenantId, 'active');
+      vi.stubEnv('STRIPE_MOCK_URL', DEAD);
+      expect(await go(w)).toBe('cancelled');
+      expect(await row(w)).toMatchObject({ error_code: 'not_closed' });
+    } finally {
+      vi.stubEnv('STRIPE_MOCK_URL', mock.url);
+      await end.move();
+    }
+    expect(await statusOf(tenant)).toBe('active');
+  }, 60_000);
 });

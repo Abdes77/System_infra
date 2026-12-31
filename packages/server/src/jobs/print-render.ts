@@ -28,6 +28,7 @@ import { type Change, commitChange, type Json, type TenantWriteTx } from '@erp/d
 import { defineJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import { objectStore } from '../adapters/object-store.ts';
 import { PdfRendererError } from '../adapters/pdf.ts';
+import { waitsForDatabase } from '../hosting/waits.ts';
 import { PrintRenderError, PrintStrictError } from '../print/load.ts';
 import {
   claimOutput,
@@ -202,7 +203,8 @@ export async function printRenderRun(ctx: JobContext): Promise<JobResult> {
       return;
     }
     // Tried again by the queue; the last attempt leaves the row failed with its code first.
-    if (ctx.lastAttempt) await fail(ctx, claimed, code ?? PRINT_FAILED_CODE);
+    if (ctx.lastAttempt && !waitsForDatabase(error))
+      await fail(ctx, claimed, code ?? PRINT_FAILED_CODE);
     throw error;
   }
 

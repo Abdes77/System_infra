@@ -224,6 +224,11 @@ export interface StoreTokensInput {
    * with account hosts.
    */
   apiHost?: string;
+  /**
+   * The refresh token these tokens take the place of, null for none: the box must still hold it. For a
+   * store whose lease may have run out while the workspace moved (`store-surely.ts`).
+   */
+  replaces?: string | null;
 }
 
 /**
@@ -239,7 +244,7 @@ export async function storeTokens(
   actor: Actor,
   input: StoreTokensInput,
 ): Promise<{ expiresAt: Date | null }> {
-  const { connectionId, flow, tokens, kind, leaseId, connector, apiHost } = input;
+  const { connectionId, flow, tokens, kind, leaseId, connector, apiHost, replaces } = input;
   if (kind !== 'connect' && kind !== 'refresh') throw new TypeError('storeTokens: unknown kind');
   if (flow !== 'code' && flow !== 'client_credentials') {
     throw new TypeError('storeTokens: unknown flow');
@@ -281,6 +286,9 @@ export async function storeTokens(
       const owner = boxOwner(row);
       const values: Record<string, string> =
         row.secretBox === null ? {} : openSecrets(row.tenantId, owner, row.secretBox);
+      if (replaces !== undefined && (values[REFRESH] ?? null) !== replaces) {
+        throw new OAuthLeaseLostError();
+      }
       values[ACCESS] = tokens.accessToken;
       if (tokens.refreshToken !== undefined) values[REFRESH] = tokens.refreshToken;
       else if (kind === 'connect') delete values[REFRESH];

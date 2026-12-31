@@ -4,14 +4,13 @@
 import { ForbiddenError, ValidationError, type ValidationIssue } from '@erp/db';
 import { rolesPerUserLimit } from '@erp/permissions';
 import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
-import { recordChange } from '../auth/changes.ts';
 import {
   cancelInvitation,
-  cancelInvitations,
   clearLeftRoles,
   countSeats,
   findMember,
   type InvitationRow,
+  type InvitationState,
   invitationsInLastDay,
   invitationsOf,
   inviteMember,
@@ -29,7 +28,6 @@ import {
   writeInvitationCancelled,
 } from '../auth/index.ts';
 import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
-import { assertTenantWritable } from '../hosting/writable.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import {
   decidedByDirectory,
@@ -366,10 +364,8 @@ export const members = {
       }
       const today = await invitationsInLastDay(t.tenant.id);
       if (today >= room.perDay) throw full('day', today, room.perDay);
-      // The library stores the invitation before its audit row is written: a workspace on the move
-      // refuses that row, so it is asked first. So for `revokeInvitation`; `remove` and `setRoles`
-      // write to the tenant before anything else.
-      await assertTenantWritable(t.db, t.actor);
+      // The invitation is stored inside the tenant's transaction that writes its row: a workspace on
+      // the move refuses it before anything is stored (../auth/changes.ts). So for `revokeInvitation`.
       const made = await inviteMember(
         t.headers,
         t.tenant.id,
@@ -394,7 +390,6 @@ export const members = {
   revokeInvitation: impl.members.revokeInvitation.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const t = tenantContext(context);
-      await assertTenantWritable(t.db, t.actor);
       if (!(await revokeInvitation(t.headers, t.tenant.id, input.invitationId, t.auth))) {
         throw errors.NOT_FOUND();
       }
@@ -436,8 +431,11 @@ export const members = {
       // they are still a member: when the removal stops halfway, asking again finds no member and
       // would leave it open.
       const open = await invitationsOf(t.tenant.id, input.userId, t.auth);
-      for (const { id, email } of await cancelInvitations(open, t.auth)) {
-        await recordChange(t.tenant.id, t.actor, 'invitation.cancel', id, { email });
+      for (const invitation of open) {
+        const { id, email } = invitation;
+        const move = (from: InvitationState, to: InvitationState) =>
+          moveInvitation(id, from, to, t.auth);
+        await cancelInvitation(t.tenant.id, t.actor, invitation, move, { email });
       }
       let removed: boolean;
       try {
