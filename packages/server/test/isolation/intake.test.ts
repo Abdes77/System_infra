@@ -17,7 +17,7 @@
 //
 // The last two are titled `TIMPS2 …` (docs/design/part-40-core.md 5.6; autobuild/SPEC.md Q40.167).
 // They were written before their code too: a file named in `WAITING` runs with `INTAKE_CASES=all` only,
-// until the step that builds what it asks takes its name out.
+// until the step that builds what it asks takes its name out, as it did for `undo-mark.ts`.
 //
 // Every test makes the owner's own valid call (or the import's own quiet write) first, since a
 // procedure that does not work refuses a colleague just as well.
@@ -105,7 +105,7 @@ const CASES: Record<string, Cases> = {
   undo,
 };
 /** The files whose code is not built yet; nothing else may be left out. */
-const WAITING: readonly string[] = ['undo-mark', 'undo'];
+const WAITING: readonly string[] = ['undo'];
 const MOUNTED = Object.entries(CASES).filter(
   ([name]) => process.env.INTAKE_CASES === 'all' || !WAITING.includes(name),
 );

@@ -1,5 +1,5 @@
 // The nine tables of the intake core (TIMPS1S02, docs/design/part-40-core.md section 3 with
-// autobuild/CORRECTIONS.md, migrations 4000 to 4006). From the catalog: every column with type,
+// autobuild/CORRECTIONS.md, migrations 4000 to 4007). From the catalog: every column with type,
 // null and default, the key, each index and each check, exactly as the design names them. As
 // erp_client: every allowed value of each check and one refused, the bounds, the unique indexes,
 // and one tenant's rows unreachable from another. Every transaction is rolled back.
@@ -256,6 +256,7 @@ const TABLES: Record<string, Expected> = {
       intake_writes_undo_idx:
         'unique (tenant_id, undo_command_id) WHERE (undo_command_id IS NOT NULL)',
       intake_writes_import_idx: '(tenant_id, import_id) WHERE (import_id IS NOT NULL)',
+      intake_writes_record_idx: '(tenant_id, type_id, record_id)',
     },
     checks: ['action', 'pass', 'state'],
     restore: 'restore',

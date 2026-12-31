@@ -5,11 +5,13 @@ import { type Change, commitChange, type Json, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
 import { type JobContext, jobByName } from '@erp/jobs';
+import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { importMarkOf, isQuiet, type NoiseKind } from '../../src/intake/mark.ts';
 import { linkOf } from '../../src/intake/store.ts';
 import { WORKFLOWS_TRIGGER_JOB } from '../../src/jobs/workflows-trigger.ts';
-import { COMPANY, DEAL, NAME, objectOf } from '../procedures/support.ts';
+import { principalOf } from '../../src/workflows/principal.ts';
+import { COMPANY, DEAL, NAME, objectOf, ROLE_IDS } from '../procedures/support.ts';
 import {
   addLoad,
   closeTriggerJob,
@@ -222,6 +224,139 @@ describe('which row of the ledger counts', () => {
       [some.projectId],
     );
     expect(await isQuiet(ws.db, at(1), 'workflows')).toBe(true);
+  });
+});
+
+describe("only the undo's own write is quiet, not its id used again", () => {
+  /** A colleague who may write every deal: the project is the administrator's. */
+  let colleague: MarkWorkspace['store'];
+  beforeAll(async () => {
+    const { userId } = ws.mover;
+    await setUserRoles(
+      ws.db,
+      { userId: null, staffId: null, requestId: 'import-mark-test' },
+      userId,
+      [ROLE_IDS.admin],
+    );
+    const ref = { kind: 'user', userId, roleId: null } as const;
+    colleague = (await principalOf(ws.db, ref, 'import-mark-test')).store;
+  });
+
+  interface Undoing {
+    id: string;
+    undoId: string;
+  }
+  /** A record a load wrote as version 1, whose undo has its id in the ledger and has not written. */
+  async function undoing(load = ws.quiet): Promise<Undoing> {
+    const id = await importDeal(ws, load);
+    const undoId = newId();
+    const given = await sql(
+      ws,
+      `update tenant.intake_writes set state = 'written', written_version = 1, undo_command_id = $3::uuid
+        where tenant_id = $1::uuid and record_id = $2::uuid returning 1`,
+      [id, undoId],
+    );
+    expect(given).toHaveLength(1);
+    return { id, undoId };
+  }
+  type Action = 'update' | 'remove';
+  /** Writes the record from version `from` with the undo's id. */
+  async function write(
+    store: MarkWorkspace['store'],
+    { id, undoId }: Undoing,
+    from: number,
+    action: Action = 'update',
+  ): Promise<void> {
+    const how = { expectedVersion: from, commandId: undoId };
+    if (action === 'remove') await store.remove(DEAL, id, how);
+    else await store.update(DEAL, id, { ...how, values: values(`from ${from}`) });
+  }
+  /** The command log forgets the id, as its sweep does after 14 days. */
+  async function forget({ undoId }: Undoing): Promise<void> {
+    const gone = await sql(
+      ws,
+      'delete from tenant.command_log where tenant_id = $1::uuid and command_id = $2::uuid returning 1',
+      [undoId],
+    );
+    expect(gone).toHaveLength(1);
+  }
+  const quietAt = ({ id }: Undoing, version: number) =>
+    isQuiet(ws.db, { typeId: DEAL, id, version }, 'workflows');
+
+  it.each(['update', 'remove'] as const)(
+    "the undo's own %s is quiet, before and after the command log forgot its id",
+    async (action) => {
+      const undone = await undoing();
+      await write(ws.store, undone, 1, action);
+      expect(await quietAt(undone, 2)).toBe(true);
+      await forget(undone);
+      expect(await quietAt(undone, 2)).toBe(true);
+    },
+  );
+
+  it.each(['update', 'remove'] as const)(
+    "a second write with the id, the owner's or a colleague's %s, is not",
+    async (action) => {
+      for (const store of [ws.store, colleague]) {
+        const undone = await undoing();
+        await write(ws.store, undone, 1);
+        await forget(undone);
+        await write(store, undone, 2, action);
+        expect([await quietAt(undone, 2), await quietAt(undone, 3)]).toEqual([true, false]);
+      }
+    },
+  );
+
+  it.each(['update', 'remove'] as const)(
+    "a colleague's first %s with the id is not quiet, whatever the state of the row",
+    async (action) => {
+      const early = await undoing();
+      await write(colleague, early, 1, action);
+      for (const state of STATES) {
+        await setLedger(early.undoId, state, 1);
+        expect(await quietAt(early, 2), state).toBe(false);
+      }
+    },
+  );
+
+  it("a colleague's write with the id does not take the quiet from the undo that comes after it", async () => {
+    const early = await undoing();
+    await write(colleague, early, 1);
+    await forget(early);
+    await write(ws.store, early, 2);
+    expect([await quietAt(early, 2), await quietAt(early, 3)]).toEqual([false, true]);
+  });
+
+  it('what the load sets off is set off by its undo too, and nothing else', async () => {
+    const some = await addLoad(ws, ['webhooks', 'ai']);
+    const undone = await undoing(some);
+    await write(ws.store, undone, 1);
+    const at = { typeId: DEAL, id: undone.id, version: 2 };
+    expect(await importMarkOf(ws.db, at)).toEqual({
+      ...some,
+      setsOff: new Set(['webhooks', 'ai']),
+    });
+    expect(await isQuiet(ws.db, at, 'webhooks')).toBe(false);
+    expect(await isQuiet(ws.db, at, 'workflows')).toBe(true);
+  });
+
+  it("an id that stands as a load's own in one row and as an undo's in another is the load's", async () => {
+    const early = await undoing(ws.loud);
+    await ledger(ws, [{ run_id: ws.quiet.runId, command_id: early.undoId, record_id: early.id }]);
+    await write(colleague, early, 1);
+    expect(await quietAt(early, 2)).toBe(true);
+  });
+
+  it('the history is asked for an id of undo alone, after the ledger and once', async () => {
+    const undone = await undoing();
+    await write(ws.store, undone, 1);
+    const asked = async (version: number) => {
+      const { db, sent } = noting(ws.db);
+      expect(await isQuiet(db, { typeId: DEAL, id: undone.id, version }, 'workflows')).toBe(true);
+      return sent.map((s) => (s.text.includes('intake_') ? 'ledger' : 'history'));
+    };
+    expect(await asked(1)).toEqual(['history', 'ledger']);
+    expect(await asked(2)).toEqual(['history', 'ledger', 'history']);
   });
 });
 

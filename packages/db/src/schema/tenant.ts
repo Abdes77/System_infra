@@ -3080,6 +3080,7 @@ export const intakeWrites = tenantSchema.table(
     index('intake_writes_import_idx')
       .on(t.tenantId, t.importId)
       .where(sql`${t.importId} is not null`),
+    index('intake_writes_record_idx').on(t.tenantId, t.typeId, t.recordId),
   ],
 );
 
