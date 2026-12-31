@@ -322,7 +322,7 @@ describe('the hourly part autoDeletions', () => {
   });
 
   it('makes no deletion of a tenant another region serves and tells nobody; back in the EU it does (TS7B-F4)', async () => {
-    const t = await tenant(at(-25 * DAY));
+    const t = await tenant(at(-85 * DAY));
     const since = Date.now();
     // `ca` has no deployment of its own: the one of `na` serves it.
     for (const region of ['na', 'ca']) {
@@ -354,7 +354,7 @@ describe('the hourly part autoDeletions', () => {
     sql('update platform.tenants set region = $2 where id = $1::uuid', [id, region]);
 
   it('says each hour how many workspaces of another region stay past their day, without an id (TS7B-F4)', async () => {
-    const [first, second] = await Promise.all([tenant(at(-40 * DAY)), tenant(at(-30 * DAY))]);
+    const [first, second] = await Promise.all([tenant(at(-100 * DAY)), tenant(at(-90 * DAY))]);
     const both = [first.id, second.id];
     await inRegion(first.id, 'na');
     await inRegion(second.id, 'ca');
@@ -375,7 +375,7 @@ describe('the hourly part autoDeletions', () => {
   });
 
   it('is silent about one of another region that staff hold or whose key is off, and speaks without an ops store too', async () => {
-    const [held, keyless] = await Promise.all([tenant(at(-40 * DAY)), tenant(at(-40 * DAY))]);
+    const [held, keyless] = await Promise.all([tenant(at(-100 * DAY)), tenant(at(-100 * DAY))]);
     await run(T0, [held.id]);
     const [op] = await ops(held.id);
     await cancelOperation(op?.id as string, 'staff_hold');

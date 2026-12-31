@@ -179,11 +179,10 @@ async function leftInOtherRegions(
   const [left] = await db.query<{ n: number }>(
     `select count(*)::int as n
        from platform.tenants t
-       left join platform.tenant_retention r on r.tenant_id = t.id
       where t.status = 'closed' and t.closed_at is not null
         and not ${servedByStaffSql('t')}
-        and ${DELETE_AT_SQL} <= $1::timestamptz
-        and ${autoDeleteOnSql('t.id')} and not ${blockedSql('$1')}
+        and ${whenAutoDeletedSql(`${DELETE_AT_SQL} <= $1::timestamptz`)}
+        and not ${blockedSql('$1')}
         and ($2::uuid[] is null or t.id = any($2::uuid[]))`,
     [now, tenants],
   );
