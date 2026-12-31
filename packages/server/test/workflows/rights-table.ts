@@ -1,4 +1,4 @@
-// The table of rights of the workflows (autobuild/steps/TUI04S17.md): for every kind of member and
+// The table of rights of the workflows (autobuild/archive/TUI04/steps/TUI04S17.md): for every kind of member and
 // every action, what the server answers and what is told in it. `rights-table.test.ts` runs each
 // cell against the procedures, `apps/client/test/workflow-rights.test.tsx` against the screens,
 // which it gives the answers written here. Data only: nothing of the server is imported.

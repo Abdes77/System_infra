@@ -1,4 +1,4 @@
-// What the workflows have used of the plan's limits (autobuild/steps/TUI04S12.md): four meters,
+// What the workflows have used of the plan's limits (autobuild/archive/TUI04/steps/TUI04S12.md): four meters,
 // and what was not started. It only draws what `workflows.list` answered; the limits are the plan's
 // and are changed by staff alone.
 import { useTranslation } from '@erp/i18n';

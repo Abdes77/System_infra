@@ -10052,7 +10052,7 @@ What a user notices once the keys are on:
 - Staff, already without a key: a tenant's plan view lists the four workflow limits with their defaults; a
   template upgrade or its rollback says when a role's condition needs a look.
 
-The pictures are `autobuild/reports/TUI04-screens/<name>-desktop.jpg` and `<name>-phone.jpg` (52).
+The pictures are `autobuild/archive/TUI04/reports/TUI04-screens/<name>-desktop.jpg` and `<name>-phone.jpg` (52).
 
 **Acceptance (TUI04S18, 31 December, code of `d908c489e4`; `docs/acceptance/suites.json`, `docs/KPI_LOG.md`).**
 

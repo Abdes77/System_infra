@@ -1,4 +1,4 @@
-// "Settings, Workflows" (autobuild/steps/TUI04S12.md): `/settings/workflows`, rendered by the real
+// "Settings, Workflows" (autobuild/archive/TUI04/steps/TUI04S12.md): `/settings/workflows`, rendered by the real
 // client router inside the real shell against a fake API (set up as in approvals.test.tsx). The fake
 // answers like the server: the published workflows with their counts, what is used of the plan's
 // limits, and "cancel all", which answers how many runs it cancelled. Each test loads the app's

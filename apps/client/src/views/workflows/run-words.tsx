@@ -1,4 +1,4 @@
-// What a run and its steps say in words (autobuild/steps/TUI04S14.md): who started it, why it
+// What a run and its steps say in words (autobuild/archive/TUI04/steps/TUI04S14.md): who started it, why it
 // stopped and what a step did. The server gives identifiers, a branch and a status only
 // (`reducedOutput`): no value of a record or of an outside system, and nothing for a member it does
 // not know. A person or a record it leaves out is left out here without a word.

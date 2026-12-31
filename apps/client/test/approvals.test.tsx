@@ -1,4 +1,4 @@
-// "Approvals" (autobuild/steps/TUI04S11.md): the two screens `/approvals` and `/approvals/$id`,
+// "Approvals" (autobuild/archive/TUI04/steps/TUI04S11.md): the two screens `/approvals` and `/approvals/$id`,
 // rendered by the real client router inside the real shell against a fake API (set up as in
 // page-data-settings.test.tsx). The fake answers like the server: the lists by filter and cursor,
 // one approval, and a decision, with `me.approvals.open` for the number at the menu. Each test loads

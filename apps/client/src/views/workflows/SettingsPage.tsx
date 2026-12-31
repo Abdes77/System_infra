@@ -1,6 +1,6 @@
 // `/settings/workflows`: the published workflows, how often they ran and failed in seven days, what
 // is used of the plan's limits, and "cancel all open runs" of one workflow
-// (autobuild/steps/TUI04S12.md). Who may open it stands in `data-in-access.ts`; everyone else gets
+// (autobuild/archive/TUI04/steps/TUI04S12.md). Who may open it stands in `data-in-access.ts`; everyone else gets
 // the not-found page and no call is made. What it reads and does stands apart from what it draws.
 import { TABLE_HEAD_CLASS } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';

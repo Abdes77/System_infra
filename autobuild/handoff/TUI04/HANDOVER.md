@@ -4,9 +4,8 @@ Branch: `claude/final-build-tui04-f`, with a draft pull request of its own that 
 
 ## Where it stands
 
-- **26 of 28 steps closed and reviewed**, S16, S16b and S17 on one full run (exit 0, 175,295 tests, `d026716458`). The rights review on Fable is done (`autobuild/reports/TUI04S17.review.md`).
-- Main `ebb138158a` is merged on top. The code has not changed since that merge.
-- **To do:** S18 acceptance (GitHub's run on the draft pull request takes the place of its full verify; the readings of the browser suite, the scans and K1, K2, K6 are taken on the session's machine), S19 documents, the closing (`autobuild/CHAIN.md`, "A track session", step 6).
+- **28 of 28 steps closed and reviewed**; the run is archived in `autobuild/archive/TUI04/`. The rights reviews: `reports/TUI04S17.review.md` there.
+- **To do:** the closing: main merged once, the checks, GitHub's full run on that head, "ready" to the chain session, which merges.
 
 ## Traps
 

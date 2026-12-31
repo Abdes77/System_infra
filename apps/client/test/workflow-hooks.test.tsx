@@ -1,4 +1,4 @@
-// Incoming addresses (autobuild/steps/TUI04S13.md): the drawer `?addresses=` over Settings,
+// Incoming addresses (autobuild/archive/TUI04/steps/TUI04S13.md): the drawer `?addresses=` over Settings,
 // Workflows, and the secret that is shown once; rendered by the real client router inside the real
 // shell against a fake API (set up as in workflow-settings.test.tsx). A secret is only ever compared
 // as a boolean, so no failing expectation prints it.

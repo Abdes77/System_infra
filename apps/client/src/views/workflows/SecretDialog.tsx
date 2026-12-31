@@ -1,4 +1,4 @@
-// The secret of an incoming address, the one time it can be read (autobuild/steps/TUI04S13.md). It
+// The secret of an incoming address, the one time it can be read (autobuild/archive/TUI04/steps/TUI04S13.md). It
 // holds nothing of its own: the secret is a prop from the answer that made it, and it is gone with
 // this dialog. Only "I have copied it" closes it.
 import { useTranslation } from '@erp/i18n';

@@ -1,6 +1,6 @@
 // The pictures of the workflows (track TUI04), every screen at desktop and phone width, written as
-// JPEG into `autobuild/reports/TUI04-screens/` for the owner's page. The names are `SHOTS` of
-// autobuild/steps/tui04-checks.mjs. The workspace is `flows`, renamed to a company, with data that
+// JPEG into `autobuild/archive/TUI04/reports/TUI04-screens/` for the owner's page. The names are `SHOTS` of
+// autobuild/archive/TUI04/steps/tui04-checks.mjs. The workspace is `flows`, renamed to a company, with data that
 // reads like real work; it is made anew by the reset before every run, so nothing is put back.
 // The secret of an address never reaches the page: the browser is given dots in its place.
 import { mkdirSync } from 'node:fs';
@@ -31,7 +31,7 @@ import {
 } from '../workflows';
 import { SIZES, type Size, still } from './pictures';
 
-const OUT = join(import.meta.dirname, '../../autobuild/reports/TUI04-screens');
+const OUT = join(import.meta.dirname, '../../autobuild/archive/TUI04/reports/TUI04-screens');
 const HOST = 'https://hooks.northwind.example.com';
 const BOTH: Size[] = ['desktop', 'phone'];
 

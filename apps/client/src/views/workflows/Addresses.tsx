@@ -1,4 +1,4 @@
-// The incoming addresses of one workflow (autobuild/steps/TUI04S13.md): a drawer over Settings,
+// The incoming addresses of one workflow (autobuild/archive/TUI04/steps/TUI04S13.md): a drawer over Settings,
 // Workflows, named by `?addresses=<workflow id>`. It lists them, makes one, gives one a new secret
 // and removes one. A secret lives only in the answer of the mutation that made it, which is kept no
 // longer than the dialog that shows it (`SECRET_MUTATION`, `reset()`): never in a query, an address,

@@ -1,5 +1,5 @@
 // One run in a drawer over the runs (`&run=<id>`): its steps in order with what each did, "cancel"
-// while it goes on and "try again" when it failed (autobuild/steps/TUI04S14.md). What it reads and
+// while it goes on and "try again" when it failed (autobuild/archive/TUI04/steps/TUI04S14.md). What it reads and
 // sends stands apart from what it draws.
 //
 // NOT FROM BLOCKS: module data and operations reach blocks with part 60.

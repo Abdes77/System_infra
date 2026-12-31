@@ -1,4 +1,4 @@
-// The table of rights of the workflows on the screens (autobuild/steps/TUI04S17.md, QU04.12): for
+// The table of rights of the workflows on the screens (autobuild/archive/TUI04/steps/TUI04S17.md, QU04.12): for
 // every kind of member of `packages/server/test/workflows/rights-table.ts` which entries the menu
 // has, which pages open by their address and what each button does, with a fake API that answers
 // what the table says the server answers. Then what is tried around them: a second person in the

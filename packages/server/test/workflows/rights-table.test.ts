@@ -1,4 +1,4 @@
-// Who may see, start, approve, cancel, retry and read the workflows (autobuild/steps/TUI04S17.md,
+// Who may see, start, approve, cancel, retry and read the workflows (autobuild/archive/TUI04/steps/TUI04S17.md,
 // QU04.12): the table of `rights-table.ts`, one test for each member and action. A cell says what
 // the answer is and everything it tells; the test fails for a thing told that the cell does not
 // name as well. A refusal changes nothing, and is the same for what is not there. One workspace, in
