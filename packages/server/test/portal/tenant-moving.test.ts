@@ -179,6 +179,41 @@ describe('a portal request its tenant database refuses', () => {
   });
 });
 
+describe('a sign-out of a tenant that is moving', () => {
+  const SIGN_OUT = '/api/portal/signout';
+  // It ends its session ahead of every other refusal (signout.test.ts); this one it cannot.
+  it.each([
+    ['read_only', null],
+    ['restored', null],
+    ['incoming', null],
+    ['moved', 'elsewhere'],
+  ] as const)(
+    '%s: is never said to be done, and ends the session once the tenant is served again',
+    async (state, movedTo) => {
+      const address = `leaver-${newId().slice(-10)}@portal-moving.test`;
+      await seedPortalUser({ tenantId, email: address, name: 'Leaver' });
+      const { cookie } = await portalSignIn(address, host);
+      const report = vi.fn();
+      const app = portalApp({ reportError: report });
+      const own = async () => (await post(app, '/api/rpc/portal/me', {}, cookie)).status;
+      expect(await own()).toBe(200);
+
+      await setState(state, movedTo);
+      const refused = await post(app, SIGN_OUT, {}, cookie);
+      expect(refused.headers.getSetCookie()).toEqual([]);
+      await expectMoving(refused);
+      expect(report).not.toHaveBeenCalled();
+
+      await setState(null);
+      expect(await own()).toBe(200);
+      const done = await post(app, SIGN_OUT, {}, cookie);
+      expect(done.status, await done.clone().text()).toBe(200);
+      expect(done.headers.getSetCookie()[0]).toMatch(/^erp_portal=;.*Max-Age=0/);
+      expect(await own()).toBe(401);
+    },
+  );
+});
+
 const START = '/api/portal/signin/start';
 const VERIFY = '/api/portal/signin/verify';
 const RIGHT = '246810';

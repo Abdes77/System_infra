@@ -182,6 +182,7 @@ import {
   documentsUnchanged,
   keepDocuments,
   newDocuments,
+  ofAnotherWord,
 } from './documents.ts';
 import {
   KEPT_ROWS_CHANGED,
@@ -1697,6 +1698,12 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           if (!store) return { failed: 'no_store' };
           if (c.filesRemoved === null && c.documents?.step !== 'done') {
             // A cursor of an earlier release, before its first removal.
+            await enter('documents');
+            break;
+          }
+          if (!pastLine(c) && c.documents && ofAnotherWord(c.documents, c.acceptLostFiles)) {
+            // It waited here, for a move or for its next slice, and another request took it over: what was
+            // given up for the first is not given up for it.
             await enter('documents');
             break;
           }
