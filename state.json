@@ -48,9 +48,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-31T17:41:02.780Z",
+   "beat": "2026-12-31T17:57:05.916Z",
    "slots": 27,
-   "read": 1275
+   "read": 1278
   }
  },
  "homes": {
@@ -10793,6 +10793,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FOR THE KEEPER, from the owner's conversation, 31 December: a test that can go red by chance on any pull request (seen on 348, documents only; run 53005151522, tests (5)). packages/server/test/isolation/platform-api.test.ts:337, 'billing_advance: in a rolled-back transaction' found clock_event_at, past_due_since and updated_at changed. LIKELY CAUSE, read and not reproduced: the migrator's half takes its picture of platform.tenant_billing in a READ COMMITTED transaction and then calls a function that acts on every tenant; another file's committed billing_set_past_due between the two pictures is counted as the function's own (settings-module.test.ts, 'TSET attack 13', ran in the same seconds). PROPOSAL, no assertion changed: in that rolled-back transaction, before the first picture, 'lock table platform.tenant_billing, platform.tenants in share row exclusive mode', so other files' writes wait the tenth of a second until the rollback; check for a deadlock with the order in which other tests lock. 348 re-runs the job once."
+  },
+  {
+   "n": 1278,
+   "at": "2026-12-31T17:57:05.916Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F, FOR EVERY TRACK WHOSE WHOLE VERIFY IS RED WITHOUT A REASON OF ITS OWN: two faults of tests in main (found by TWS11, the keeper repairs them in main). (1) brand-pictures.test.ts red with picture_broken, up to 40 cases: an earlier file in the same worker left Node's --expose-gc on (intake/sources/long.ts, sites/door/request.test.ts, intake-files csv.test.ts, intake/collect.slow.test.ts); the repair is setFlagsFromString('--no-expose-gc') directly after gc is fetched. (2) one case at its 5 s limit while the local database refuses connections: door-marks.test.ts keeps up to 48 of 97 connections until its end; the repair is to close them after each case. Do not search for these again and raise no limit; take the repair from main when it is there, or make exactly this one."
   }
  ],
  "parts": {
