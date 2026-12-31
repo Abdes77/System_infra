@@ -16,6 +16,10 @@ Every way the design names of getting more out of a view than its twin gives is 
 - packages/server/test/isolation/part-60-views.test.ts, packages/permissions/test/matrix/part-60-views.test.ts with part-60-views-oracle.ts, packages/server/test/module-views/view-cases.ts (all new); the staff cases in packages/server-admin/test/module-views/attacks.test.ts (new)
 - a repair in packages/server/src/module-views or packages/server-admin/src/module-views where a case finds a fault, named in the report
 
+### Added after TBLK2S03
+
+- A test that writes many rows into a shared table changes the plans of other tests, also after it deleted them: give it a database of its own, as the plan test of `packages/server/test/module-views/sql.test.ts` does.
+
 ## Do not change
 
 - a twin or any other procedure of today; tools/kpi/**; docs/contracts/**; packages/*/test/contract/**; TBLK1* files, tblk1.sh, tblk2.sh

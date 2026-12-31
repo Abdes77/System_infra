@@ -27,6 +27,13 @@ What a function of today returns whole becomes a view with paging, filter and so
 - Filter with `rowFilter(query.type, query.filter, scope)`, never with `evaluator` itself, which takes a column named `createdAt` or `version` for the value of a record.
 - `makeCursor` takes any printable id, but `readQuery` takes back only a UUID unless `id: viewId` is given: the test of every maker reads a second page.
 
+### Added after TBLK2S03
+
+- `rowsHandler(spec, { hidden, can, hiddenDefault, id }, load)` in `packages/server/src/module-views/handler.ts` reads the query, maps the errors and checks each value against its field type; `load` gives `{ rows, nextCursor, truncated? }`. It serves kind `rows` only. `oneView` needs its own beside it.
+- `can` is a record of functions, `{ 'members.remove': (ctx, row) => boolean }`, so that its names are checked when the server starts.
+- A new module's texts need a line in `packages/i18n/test/i18n.test.ts`; a new exported function of `@erp/db` one in `packages/db/test/write-path/exports.test.ts`.
+- A test that writes many rows into a shared table changes the plans of other tests, also after it deleted them: give it a database of its own, as the plan test of `packages/server/test/module-views/sql.test.ts` does.
+
 ## Do not change
 
 - any answer of `members.list`, `people.list`, `config.resolved`; who may call them; docs/contracts/**; packages/*/test/contract/**; TBLK1* files, tblk1.sh, tblk2.sh
