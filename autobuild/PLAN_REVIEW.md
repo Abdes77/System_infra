@@ -62,6 +62,26 @@ Round 1, 23 December 2026: three independent critics (A completeness, B step des
 - **S08**: two unrelated results, one inside the builder, one across four packages.
 - **S12**: a list page of one app, and an optional way through three packages.
 
+## Joined on 31 December 2026
+
+- **TUI02S13, S14, S15 are TUI02S13a** (orders 1031, item 2, and 1214): all three were built ahead as patches, and a step costs a whole run. The three briefs stay in force as its parts. Kept: every check, every `covers` id, every line of the reports (now asked for by screen), the picture names. C14 is overtaken: the staff part has a review, and TUI02S16 still reads it. B13 holds: it depends on S04b (and S01), not on S10 to S12b.
+- Protection: open are only the files a part owns (`signin.ts`, `audit.ts`, the plan tab with its test); the rest of `apps/admin` and `packages/server/src` is listed path by path. `apps/client` is guarded as it was for S13 and S14.
+- It stands before TUI02S11a: the patches were made without S11 to S12b and share the catalogs and `e2e/a11y/access.spec.ts` with them.
+- About 1,960 new lines of code, most of them the audit log's own (1,400), and 11 of the staff part: more than PLANNING.md 5 aims at, in three parts that hardly touch each other; the review goes part by part.
+- **TUI02S11 and S12a are TUI02S11a**: two views of one page file, one chunk, one spec, the same allowance (2.5 kB). `packages/builder` is protected whole, as in S12a. Sonnet at high in place of medium, since the build is longer.
+- **TUI02S12b and S15a are TUI02S12c**, on Opus: the button and the three pages are there for whom they are meant and for nobody else. The smaller allowance (2.7 kB) binds both. In blocks, runtime and builder all but the button's own files is protected, existing tests included. About 100 lines of code and four test files, so one build and one review hold it. C8 and A3 are overtaken in their split, not in what they ask.
+- S12b stays apart from S11a: it crosses three packages that every page of every workspace is drawn with.
+
+## Two parts (31 December 2026, order 1264)
+
+- **The first part lands alone:** S01 to S10 and S13a, closed by three new steps. TUI02S13b takes what S16 asked for the pages that exist, S13c what S17 asked, S13d what S18 and S19 asked. Acceptance and documents are one step, since the documents repeat its readings and neither changes code; the review on Fable stays alone.
+- **What was asked of the whole track is asked of each part.** Moved to the first part only: the eight questions about roles, tags, network, audit log and the join of the merge, KU2a, KU2b, KU2f. In both: the whole browser suite, K1, K2, K6, KU2c, KU2d, KU2e, KU2g, `frozen`, `e2e-gate`. S16 to S19 lost the staff part, `packages/builder` whole and the tag tests from their own lists; S16 and S18 still have a whole run over them.
+- **Nothing leads to what is not there:** `tui02-checks.mjs absent` in the gates of S13b, S13c and S13d, and one test in `e2e/access-closed.spec.ts` that S11a deletes when it brings the page.
+- **Two reviews on Fable**, both required by COORDINATION.md section 13, item 1: the first part before it lands, the access pages before they do. S16 and S17 read the diff of all code against main, so commits of the session and joined conflicts are in it. Fable is in `models` only for these two moments (plan note FABLE).
+- **S11a depends on S03, S08b and S10 only**, so it can be built ahead as S13 to S15 were; S12c depends on S11a and S13a. S16 depends on S13d, and the gate of S18 asks for both reviews, so the second part cannot close without the first part's review.
+- **Every step keeps its whole run.** Order 1263 allows a run of only the packages a step touched and of those that use them. A check for that was drafted and taken out after an independent reading: tests reach other packages by relative path (permissions and the server, i18n's catalogs read by config, formula and server tests), `tools/` imports packages, tests read `docs/`, and a dropped review counted as proven. Made complete it would run nearly everything.
+- First load: the first part may take 3 kB over main as before; the second 1 kB over a main that holds the first.
+
 ## Warnings of `ab.mjs validate`
 
 - "the last step should be kind accept": kept. `autobuild/CHAIN.md` lets the documents follow the acceptance, because they repeat its readings; TUI02S19 changes no code and its gate protects `apps`, `packages` and `e2e`.

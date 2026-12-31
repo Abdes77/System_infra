@@ -1,5 +1,7 @@
 # TUI02S12a · "Who can see this?": the list of people for one record
 
+**A part of TUI02S11a since 31 December 2026**, no step of its own: `autobuild/steps/TUI02S11a.md` says how the parts are joined and what the code has changed since, and there is one report, `autobuild/reports/TUI02S11a.md`. All else below holds as it stands.
+
 Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens. Rule 17, "Blocks first", holds too (section 9 of the design file).
 
 Track TUI02, plan `autobuild/plan.json`, spec `autobuild/SPEC.md`. First read `autobuild/steps/TUI02-DESIGN.md`, at least the sections named under "Read" (look, texts, rights, states, browser tests, how a step ends). Report: `autobuild/reports/TUI02S12a.md`, with the line `Verify: GitHub` (section 8, "The full verify runs on GitHub").
@@ -47,6 +49,7 @@ A coded part of the coded page of TUI02S11. The block `list` reads records throu
 
 ## Working
 
+**When a permission check refuses a command, stop and report it. Do not make the same change by another tool** (order 1256; builder and reviewer).
 Run independent suites at the same time in one command where they share no port, database or build output. Keep any measuring script you write near one minute unless a longer run is needed for a reliable reading. Never drop, shorten or skip a test or a check to save time, and never raise a limit. A command over ten minutes runs detached (section 8).
 Do not change: any frozen contract file (`packages/*/test/contract`, `docs/contracts`), `packages/ui`, migrations, `tools/checks`, the runners' configurations, the plan and the briefs. The shell's registry is in main: how a page gets its address and its entry stands in section 3 of the design file, and no route is written.
 Reviewer: changed nothing, run only what a doubt needs; changed files, run the tests they touch and write `Verify: GitHub` (section 8, "For the reviewer").

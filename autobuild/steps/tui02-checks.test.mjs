@@ -1,4 +1,5 @@
-// Tests of the proof of a full verify in tui02-checks.mjs (`report`, `github`, `run-verify`), each in a throwaway git repository
+// Tests of the proof of a full verify in tui02-checks.mjs (`report`, `github`, `run-verify`), and of `absent`, `fable`,
+// `requirements`, `pictures first` and `shell`, each in a throwaway git repository
 // with a fake `gh` and a fake `pnpm`. Run: node --test autobuild/steps/tui02-checks.test.mjs
 // TUI02_CHECKS=<file> runs them against another version of the script.
 import assert from 'node:assert/strict';
@@ -499,4 +500,95 @@ test('B5: a green run of the same commit on another branch', () => {
   refuses(t.gate(), /green on branch track\/other, not track\/one/);
   t.ci(22, sha);
   passes(t.gate());
+});
+
+// ---------- the two parts of the track ----------
+
+test('absent: a page, a text, a link, a call or a menu entry of the second part is found', () => {
+  const t = repo();
+  const features = (text) => t.write('packages/config/src/features.ts', `  {\n    key: 'access.explain',\n    description:\n      '${text}',\n  },\n`);
+  features('An admin asks why; off unless granted');
+  t.write('packages/i18n/locales/en.json', JSON.stringify({ a: { b: 'Everyone who can see this field sees it.' } }));
+  t.write('packages/server/src/procedures/access.ts', "import { x } from '../access-explain.ts';\n// access.viewers\n");
+  t.write('packages/builder/src/words.ts', '// the answer of `access.explain`\n');
+  passes(t.run(['absent']));
+  for (const [file, text] of [
+    ['apps/client/src/screens/settings.access-explain.tsx', 'x'],
+    ['apps/client/src/members.tsx', "navigate({ to: '/settings/access-explain' });"],
+    ['packages/blocks/src/detail.tsx', 'api.access.viewers.queryOptions({})'],
+    ['packages/server/src/procedures/members.ts', "registerShellEntries([{ key: 'access-explain' }]);"],
+    ['packages/i18n/locales/en.json', JSON.stringify({ a: { b: 'Who can see this?' } })],
+    ['packages/i18n/locales/en.json', JSON.stringify({ a: { b: 'Check access' } })],
+    ['packages/server/src/emails/locales/en.json', JSON.stringify({ a: { b: 'Open "Check access" to see why.' } })],
+    ['packages/server/src/advertising/funds/locales/en.json', JSON.stringify({ a: 'Who can see this record?' })],
+  ]) {
+    const was = existsSync(join(t.dir, file)) ? readFileSync(join(t.dir, file), 'utf8') : null;
+    t.write(file, text);
+    refuses(t.run(['absent']), /something leads to/);
+    if (was === null) rmSync(join(t.dir, file));
+    else t.write(file, was);
+  }
+  passes(t.run(['absent']));
+  features('An admin asks why; on for all');
+  refuses(t.run(['absent']), /off unless granted/);
+});
+test('fable: the named step alone counts, by its review or by its own line', () => {
+  const t = repo();
+  const plan = (first, second) => t.write('autobuild/plan.json', JSON.stringify({ branch: BRANCH, steps: [{ id: 'TUI02S13c', review: { model: first } }, { id: 'TUI02S17', review: { model: second } }] }));
+  const reviewed = (review) => t.write('autobuild/state.json', JSON.stringify({ steps: { TUI02S13c: { review }, TUI02S17: { review: 'applied' } } }));
+  plan('opus', 'fable');
+  reviewed('applied');
+  refuses(t.run(['fable', 'TUI02S13c']), /no commit of TUI02S13c/);
+  t.commit('TUI02S13c: review');
+  refuses(t.run(['fable', 'TUI02S13c']), /without a fable review/);
+  t.write('autobuild/FABLE_OWED.md', '| TUI02 | TUI02S17 | x | y |\n');
+  refuses(t.run(['fable', 'TUI02S13c']), /without a fable review/);
+  t.write('autobuild/FABLE_OWED.md', '| TUI02 | TUI02S13c | x | y |\n');
+  passes(t.run(['fable', 'TUI02S13c']));
+  rmSync(join(t.dir, 'autobuild/FABLE_OWED.md'));
+  // A plan that names fable only after the step closed proves nothing.
+  plan('fable', 'fable');
+  refuses(t.run(['fable', 'TUI02S13c']), /without a fable review/);
+  t.commit('TUI02S13c: review');
+  passes(t.run(['fable', 'TUI02S13c']));
+  reviewed('dropped');
+  refuses(t.run(['fable', 'TUI02S13c']), /not applied/);
+  reviewed('applied');
+  // Fable is taken out of the plan between the two reviews; what was reviewed stays so.
+  plan('opus', 'opus');
+  t.commit('autobuild: replan');
+  passes(t.run(['fable', 'TUI02S13c']));
+  refuses(t.run(['fable']), /name a step/);
+});
+test('requirements: the named ones, or all twelve', () => {
+  const t = repo();
+  t.write(REPORT, '| QU02.7 | `packages/a/index.ts` | met |\n| QU02.8 | `packages/a/gone.ts` | met |\n');
+  passes(t.run(['requirements', STEP, '7']));
+  refuses(t.run(['requirements', STEP, '7', '8']), /QU02\.8: no existing file/);
+  refuses(t.run(['requirements', STEP]), /begins with QU02\.1/);
+});
+test('pictures first: those of the second part are not asked for', () => {
+  const t = repo();
+  refuses(t.run(['pictures', 'first', '--stored']), /unit-field-desktop\.jpg is missing/);
+  const names = readFileSync(script, 'utf8').match(/const PICTURES = \[([\s\S]*?)\];/)[1].match(/[\w-]+(?=')/g);
+  const later = ['check-access', 'check-access-record', 'who-can-see', 'record-button'];
+  for (const n of names.filter((x) => !later.includes(x))) for (const w of ['desktop', 'phone']) t.write(`autobuild/reports/TUI02-screens/${n}-${w}.jpg`, 'x'.repeat(4000));
+  passes(t.run(['pictures', 'first', '--stored']));
+  refuses(t.run(['pictures', 'all', '--stored']), /check-access-desktop\.jpg is missing/);
+});
+test('shell: the second number holds once the first part of the track is in the merge base', () => {
+  const t = repo();
+  t.write('autobuild/kpi.json', JSON.stringify({ K6: { value: { shellKb: 340 } } }));
+  const main = () => t.git('update-ref', 'refs/remotes/origin/main', t.commit('main'));
+  const size = (shellKb) => t.write('apps/client/dist/bundle-report.json', JSON.stringify({ shellKb }));
+  main();
+  size(342);
+  passes(t.run(['shell', '3', '1']));
+  t.write('autobuild/archive/TUI02A/plan.json', '{}');
+  main();
+  size(342);
+  refuses(t.run(['shell', '3', '1']), /at most 341\.00/);
+  passes(t.run(['shell', '3']));
+  size(341);
+  passes(t.run(['shell', '3', '1']));
 });

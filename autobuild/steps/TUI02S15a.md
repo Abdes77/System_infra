@@ -1,14 +1,16 @@
 # TUI02S15a · The three pages in the real shell: each opens for whom it is meant, and for nobody else
 
+**A part of TUI02S12c since 31 December 2026**, no step of its own: `autobuild/steps/TUI02S12c.md` says how the parts are joined and what the code has changed since, and there is one report, `autobuild/reports/TUI02S12c.md`. All else below holds as it stands.
+
 Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens. Rule 17, "Blocks first", holds too (section 9 of the design file).
 
 Track TUI02, plan `autobuild/plan.json`, spec `autobuild/SPEC.md`. First read `autobuild/steps/TUI02-DESIGN.md`, at least the sections named under "Read" (look, texts, rights, states, browser tests, how a step ends). Report: `autobuild/reports/TUI02S15a.md`, with the line `Verify: GitHub` (section 8, "The full verify runs on GitHub").
 
 ## Outcome
 
-Every page of this track opens for whom it is meant and for nobody else, and is listed where people look for it. One test on the client's real router proves this for all of them together. The shell's registry has been in main since 5067f0a71, the pages were built as files in TUI02S11 to S14 and the entries registered in S13 and S14, so what is left is the proof and the repair of what it finds.
+Every page of this track opens for whom it is meant and for nobody else, and is listed where people look for it. One test on the client's real router proves this for all of them together. The shell's registry has been in main since 5067f0a71, the pages were built as files in TUI02S11, S12a and S13a and the two entries registered in S13a, so what is left is the proof and the repair of what it finds.
 
-This step was made smaller on 29 December 2026: the case "main has no registry yet" and the file of moves (`autobuild/reports/TUI02-shell-moves.md`) are gone with it, and the spec's request (1) to TUI01 is met by S11 to S14.
+This step was made smaller on 29 December 2026: the case "main has no registry yet" and the file of moves (`autobuild/reports/TUI02-shell-moves.md`) are gone with it, and the spec's request (1) to TUI01 is met by S11, S12a and S13a.
 
 ## Read
 
@@ -33,7 +35,7 @@ This step was made smaller on 29 December 2026: the case "main has no registry y
 
 ## Blocks first
 
-No new screen. The three pages are code for the reasons their own briefs give (TUI02S11, S13, S14); this step changes nothing of that.
+No new screen. The three pages are code for the reasons their own briefs give (TUI02S11; TUI02S13 and S14, the parts of TUI02S13a); this step changes nothing of that.
 
 ## Done when
 
@@ -51,6 +53,7 @@ No new screen. The three pages are code for the reasons their own briefs give (T
 
 ## Working
 
+**When a permission check refuses a command, stop and report it. Do not make the same change by another tool** (order 1256; builder and reviewer).
 Run independent suites at the same time in one command where they share no port, database or build output. Keep any measuring script you write near one minute unless a longer run is needed for a reliable reading. Never drop, shorten or skip a test or a check to save time, and never raise a limit. A command over ten minutes runs detached (section 8).
 Do not change: any frozen contract file (`packages/*/test/contract`, `docs/contracts`), `packages/ui`, migrations, `tools/checks`, the runners' configurations, the plan and the briefs.
 Reviewer: changed nothing, run only what a doubt needs; changed files, run the tests they touch and write `Verify: GitHub` (section 8, "For the reviewer").

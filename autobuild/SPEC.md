@@ -41,7 +41,7 @@ person and any record what that means. They say from which networks people may w
 - **QU02.11 Every screen.** Loading, empty, error and no-permission states; phone width without sideways scroll, keyboard, screen reader;
   catalog texts, `start/end`, tokens; a browser test and `pnpm test:a11y` in English and `ar-XB`; the server refuses again when a page is opened by its address;
   what a member may not see is not named, not counted and not hinted at in an error or an empty state. Pictures at desktop and phone width.
-- **QU02.12 Closing.** One independent review of the whole track on Fable (TUI02S17: Opus at high reviews and repairs, Fable at high then reviews the whole track, those repairs included), the acceptance run, the documents.
+- **QU02.12 Closing.** The track lands in two parts (order 1264, 31 December 2026): first S01 to S10 and S13a, then the pages "Check access" and "Who can see this?" (S11a, S12c). For each part one independent review on Fable (TUI02S13c, TUI02S17: Opus at high reviews and repairs, Fable at high then reviews the whole part, those repairs included), the acceptance run (S13d, S18), the documents (S13d, S19). Where this file names S16 to S18 for a page of the first part, S13b to S13d do it for that part.
 
 ## What stands in main, and what each screen calls
 
@@ -143,6 +143,6 @@ dropped and no limit raised. The specs make their data through the API, sign in 
 
 ## Closing
 
-Verify, the browser suites, a11y, K1, K2, K6 and the track's own KPIs, pictures of each screen for the owner's page in `autobuild/reports/TUI02-screens/`. One independent review on Fable of the whole track before it
-is ready: it is the screen on which a company gives away access. It is the review of TUI02S17 (built on Opus at high, reviewed on Fable at high over the whole diff since main). With the week's Fable usage at 70 % or more it runs on Opus and a line in `autobuild/FABLE_OWED.md` keeps it owed;
-the gate of TUI02S18 checks that one of the two holds. An engine fault found on the way is repaired in TUI02S10 or S17 by cause, never worked around on a screen, and read first by that review.
+Verify, the browser suites, a11y, K1, K2, K6 and the track's own KPIs, pictures of each screen for the owner's page in `autobuild/reports/TUI02-screens/`. One independent review on Fable of each of the two parts before it
+is ready: these are the screens on which a company gives away access. They are the reviews of TUI02S13c and TUI02S17 (built on Opus at high, reviewed on Fable at high over the whole part). With the week's Fable usage at 70 % or more such a review runs on Opus and a line in `autobuild/FABLE_OWED.md` keeps it owed;
+the gates of TUI02S13d and TUI02S18 check that one of the two holds. An engine fault found on the way is repaired in TUI02S10, S13c or S17 by cause, never worked around on a screen, and read first by that review.

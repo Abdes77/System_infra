@@ -38,11 +38,14 @@ The shell of TUI01 part A is in main (5067f0a71). `docs/HOWTO.md`, "Add a screen
 | S08a | 1.5 | classes of the builder, 0.1 kB at most |
 | S08b | 1.5 | the check before the PDF and the key of its toast |
 | S09 | 2 | nothing new |
-| S11, S12a | 2.5 | the name of the namespace `access` |
-| S12b | 2.7 | one hook, one prop |
-| S13 to S17 | 3 | one sentence of the error page |
+| S11a | 2.5, later 0.5 | the name of the namespace `access` |
+| S12c | 2.7, later 0.7 | one hook, one prop |
+| S13a, S13b, S13c, S13d | 3 | one sentence of the error page (S13a, which is built before S11a and leaves it its room: it took 0.3 kB) |
+| S16, S17, S18 | 3, later 1 | nothing new |
 
-The allowances grow from step to step, the room they share does not: what one step takes, the next one does not have. So each step writes the line `First load:` into its report with the reading before and after it, and aims at **0.1 kB or less of its own** (S12b: 0.2 kB). Everything else is **loaded on demand**: each page and its parts (its own chunk), dialogs and drawers of a page, the condition words, the builder with all editors, the blocks. An allowance is never raised, and neither is the limit; over it, find what came in (`apps/client/dist/bundle-report.json`) and move it behind a dynamic import. A module that a page shares with a file of the first load is cut into the first load: keep such a file apart (`views/settings/data-in-access.ts` says how).
+"Later" is: once main holds the first part of the track, and with it what that part took (`tui02-checks.mjs shell <n> <later>` sees it by itself).
+
+The allowances grow from step to step, the room they share does not: what one step takes, the next one does not have. So each step writes the line `First load:` into its report with the reading before and after it, and aims at **0.1 kB or less of its own** (S12c: 0.2 kB). Everything else is **loaded on demand**: each page and its parts (its own chunk), dialogs and drawers of a page, the condition words, the builder with all editors, the blocks. An allowance is never raised, and neither is the limit; over it, find what came in (`apps/client/dist/bundle-report.json`) and move it behind a dynamic import. A module that a page shares with a file of the first load is cut into the first load: keep such a file apart (`views/settings/data-in-access.ts` says how).
 If a newer main is merged, its first load is measured first (`plan.json`, note "SHELL SIZE"); the check takes the smaller of 350 kB and main plus n.
 
 ## 4. Rights and what is given away
@@ -81,6 +84,8 @@ Phone: at 390 px no sideways scroll of the page, controls at least 36 px high; a
 
 The gate runs the step's checks, `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check`; it does not run the whole `pnpm verify`. One full run per step is still required, see "The full verify" below.
 
+**When a permission check refuses a command** (order 1256): the builder or reviewer stops and reports it, and does not make the same change by another tool.
+
 **A command over ten minutes** (`<name>`, `<command>`): start it detached, then wait for it. Never in the foreground: a killed call leaves servers and half a reading behind.
 
 1. `mkdir -p .tmp && rm -f .tmp/<name>.log && setsid nohup bash -c 's=$(date +%s); <command> > .tmp/<name>.log 2>&1; c=$?; echo "exit $c in $(( $(date +%s) - s )) s" >> .tmp/<name>.log' >/dev/null 2>&1 &`
@@ -90,17 +95,17 @@ The gate runs the step's checks, `node tools/verify.mjs --only typecheck`, `--on
 
 **For the session: how the proof is given** (`tui02-checks.mjs`; "the code" is every file outside `autobuild/`, untracked ones included).
 
-- The build's gate passes on `Verify: GitHub`, commits, and writes that commit into `state.json` (`current.built`). The review's gate then asks for a proof of the code as it is; it asks for none only when the build was proven by a local run and nothing differs from `current.built`, commits of the session included. TUI02S18 follows the same rule.
+- The build's gate passes on `Verify: GitHub`, commits, and writes that commit into `state.json` (`current.built`). The review's gate then asks for a proof of the code as it is; it asks for none only when the build was proven by a local run and nothing differs from `current.built`, commits of the session included. TUI02S13d and S18 follow the same rule.
 - **On GitHub.** The run stands on a commit of the plan's branch with exactly this code, with every job by name. Commit and push what the review changed, let it run, then `node autobuild/steps/tui02-checks.mjs github <step>`; start the gate only when that passes, since a gate that fails uses up a try.
 - **Red before green**, for both ways of proof. A run that is repeated until it is green proves nothing. For each red on this code the session writes one line into the report, or into the review report while a review is judged, with the cause from the log: `Red before green: <run id> <job>: <cause>` for each failed job of a run or an earlier attempt, also of a run that was cancelled afterwards (a cancelled run without a failed job needs none), and `Red before green: local <n>: <cause>` for each local run that did not end green; `run-verify` keeps its log as `.tmp/<step>-verify.red-<n>.log`. Never delete such a log. The check does not see reds of another worktree or of a container that is gone: the session reports them itself, in the same form.
-- **A step without a review** (TUI02S15) has one gate only: the session commits, pushes and proves the build before it, on GitHub or here.
+- **A step without a review** (none is left: TUI02S15 is a part of TUI02S13a, which has one) has one gate only: the session commits, pushes and proves the build before it, on GitHub or here.
 - **Here**, when GitHub has no machine for 20 minutes. GitHub must still answer, since the check asks it for reds on this code; without an answer nothing is proven. The session (never the builder) commits, with a message that does not begin with the step's id, and starts:
   `pg_ctlcluster 16 main start; mkdir -p .tmp; setsid nohup node autobuild/steps/tui02-checks.mjs run-verify <step> > .tmp/run-verify.out 2>&1 &`
   It writes `.tmp/<step>-verify.log`: the commit and the state of the tree at the start, the output, both again at the end, and `exit <n> in <s> s`, the line to wait for (step 2 above; also after a refusal). It refuses a tree with uncommitted code. During the run nothing outside `autobuild/` is touched and nothing is committed in that worktree; it may be another worktree of the same commit, whose log is then copied here under the same name. Green: before the build's gate the session replaces `Verify: GitHub` in the report by `Verify: exit 0`; after it, it writes `Verify: exit 0`, alone on a line, into the review report.
 - Readings a gate's own check wrote outside `autobuild/` (`docs/acceptance/suites.json`, `docs/KPI_LOG.md`) count as code when that gate then fails: put them back, or commit and prove them, before the next try.
 - After three failed tries of a review `ab.mjs` keeps the build without another gate. Then run `github <step>` by hand before `next`: the step is not proven otherwise.
 
-The lines a `Done when` item names (`Browser seconds:`, `Seams repaired:` and the like) each begin a line of the report, with "none" when there is nothing to say. No brief of this track expects `STATUS: BLOCKED`: a fault outside your files goes under `Review items:` with its evidence, and TUI02S17 owns those files.
+The lines a `Done when` item names (`Browser seconds:`, `Seams repaired:` and the like) each begin a line of the report, with "none" when there is nothing to say. No brief of this track expects `STATUS: BLOCKED`: a fault outside your files goes under `Review items:` with its evidence, and TUI02S13c (first part) and TUI02S17 (second part) own those files.
 
 **For the reviewer.** Never run the full verify and never wait for one. If you changed nothing, run only what a doubt needs and begin the report with `No changes needed.` If you changed files, run the tests they touch, typecheck, lint and check, and write `Verify: GitHub`, alone on a line, into the review report: the session has the repaired code run on GitHub before the gate. (This settles what `autobuild/RULES.md`, rule 4 for reviewers, leaves open for this track.)
 
@@ -112,14 +117,14 @@ Rule 17 of `autobuild/RULES.md` and `docs/REQUIREMENTS.md` section 4.2: before a
 | --- | --- | --- |
 | S07a, S07b, S08a | role editor: reach, conditions, tags, named actions | coded: editors stay code (part 60, sections 2 and 11) |
 | S08b | refusals; the Export and PDF buttons | role editor and members page: code that is there; the buttons: existing blocks, no new setting |
-| S11, S12a | `/settings/access-explain` | coded: draws answers of a calculation, which no block reads yet |
-| S12b | the button on a record | part of the existing block `detail` |
-| S13 | `/settings/network` | coded: a list with a guard, which the settings registry cannot hold |
-| S14 | `/settings/audit-log` | coded over `audit.list` |
-| S15 | staff app, plan tab | one row in code that is there |
+| S11a (parts S11, S12a) | `/settings/access-explain` | coded: draws answers of a calculation, which no block reads yet |
+| S12c (part S12b) | the button on a record | part of the existing block `detail` |
+| S13a (part S13) | `/settings/network` | coded: a list with a guard, which the settings registry cannot hold |
+| S13a (part S14) | `/settings/audit-log` | coded over `audit.list` |
+| S13a (part S15) | staff app, plan tab | one row in code that is there |
 
 - Of part 60 nothing is in main yet: no module views (`audit.entries`, TBLK2), no block `settings` over a module's own procedures (TBLK4), no `list` over a module view and no `layout` (TBLK5). A step that starts after a merge brought one of them looks again and says so in its report; every "Done when" item still has to be met.
-- Every coded screen has its line `NOT FROM BLOCKS: <screen>: <reason>` in the step's report, at the start of a line; the gate asks for it. The words stand in the brief. TUI02S16 and S18 collect the lines.
+- Every coded screen has its line `NOT FROM BLOCKS: <screen>: <reason>` in the step's report, at the start of a line; the gate asks for it. The words stand in the brief. TUI02S13b and S13d collect the lines of the first part, S16 and S18 those of the second.
 - No step makes a new block, a table for settings or a form for values the settings registry can hold.
 
 ## 10. Where `autobuild/SPEC.md` is older than the code

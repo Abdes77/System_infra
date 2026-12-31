@@ -16,19 +16,24 @@
 //                                  that did not end green (.tmp/<step>-verify.red-<n>.log)
 //   run-verify <step>              the local full run, for the session: pnpm verify on a commit, into .tmp/<step>-verify.log, with
 //                                  the commit and the state of the tree at its start and its end; keeps an earlier log that is not green
-//   pictures <name> ... | all [--stored]  each picture at desktop and phone width: stored for the owner's page, and made by
-//                                  this gate's own browser run (.tmp/gate-pictures, not older than three hours) unless --stored
+//   absent                         the first part of the track: no page, text, link, call or menu entry of "Check access" and "Who can
+//                                  see this?" is in the code of the apps or in a catalog, and the key access.explain is off unless granted
+//   pictures <name> ... | all | first [--stored]  each picture at desktop and phone width: stored for the owner's page, and made by
+//                                  this gate's own browser run (.tmp/gate-pictures, not older than three hours) unless --stored;
+//                                  `first`: those of the first part of the track
 //   budget <json> <max s> <spec> ...  Playwright's JSON report: the seconds of these spec files together
 //   moved                          the org-units specs hold the titles and at least the assertions they had before the track
-//   shell <kB>                     bundle-report.json: the first load at most that much over main's reading (K6), or over what
+//   shell <kB> [<kB later>]        bundle-report.json: the first load at most that much (the second number once the first part of the
+//                                  track is in the merge base) over main's reading (K6), or over what
 //                                  was measured at the merge base where that reading is older than the merge base (MEASURED)
 //   seconds <suite> <max>          docs/acceptance/suites.json: passed after the newest change of code, in that time, with at
 //                                  least the passed tests of main's reading plus those of the specs this track added
 //   kpi <step> <id> ...            docs/KPI_LOG.md: a row of that step for each id that says "target met" or "target missed";
 //                                  a missed one is named under "Not met:" in the step's report
-//   requirements <step>            the report's table names for QU02.1 to QU02.12 an existing file as proof
+//   requirements <step> [<n> ...]  the report's table names for QU02.<n>, or for QU02.1 to QU02.12, an existing file as proof
 //   changed-since <step>           exit 0 when code changed after that step's last commit, 1 when not, 2 when unknown
-//   fable                          TUI02S17 was reviewed on fable, or autobuild/FABLE_OWED.md has its line
+//   fable <step>                   that step was reviewed on fable, by the plan its own last commit holds (fable leaves the plan again
+//                                  between the two reviews), or autobuild/FABLE_OWED.md has its line
 import { execFileSync, spawnSync } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, writeSync } from 'node:fs';
 
@@ -77,6 +82,8 @@ const PICTURES = [
   'check-access', 'check-access-record', 'who-can-see', 'record-button',
   'network', 'network-warning', 'network-refused', 'audit-log', 'audit-log-export', 'audit-log-empty', 'plan-roles-per-user',
 ];
+/** What only the second part of the track draws. */
+const LATER = ['check-access', 'check-access-record', 'who-can-see', 'record-button'];
 const STORED = 'autobuild/reports/TUI02-screens';
 const MADE = '.tmp/gate-pictures';
 
@@ -312,7 +319,12 @@ const MEASURED = {
   '37dc321c4cc4798b9eaf7f5836ab648c349632b4': 340.77,
   // Its kpi.json says 342.12 kB; three builds on 31 December 2026: 341.93 to 341.95 kB (docs/DECISIONS.md).
   ac70546eece2ed0756f061a6728b1f52b8a6af65: 341.94,
+  // Its kpi.json says 342.12 kB; three builds on 31 December 2026: 341.95 to 341.96 kB (docs/DECISIONS.md).
+  '833fdb67bbf2083fef348a5d899e77c5627f2d84': 341.95,
 };
+
+/** Is in main once the first part of the track is (plan.json, note "LANDING"). */
+const FIRST_LANDED = 'autobuild/archive/TUI02A/plan.json';
 
 const testCount = (text) => (text.match(/^\s*test\(/gm) ?? []).length;
 
@@ -341,7 +353,7 @@ const commands = {
   pictures: (given) => {
     const stored = given.includes('--stored');
     const wanted = given.filter((n) => n !== '--stored');
-    const names = wanted[0] === 'all' ? PICTURES : wanted;
+    const names = wanted[0] === 'all' ? PICTURES : wanted[0] === 'first' ? PICTURES.filter((n) => !LATER.includes(n)) : wanted;
     if (names.length === 0) stop('name at least one picture');
     let sum = 0;
     for (const name of names) {
@@ -384,9 +396,10 @@ const commands = {
       if (is.includes('withPlan')) stop(`${f} still uses withPlan`);
     }
   },
-  shell: ([delta]) => {
+  shell: ([alone, later]) => {
     const { shellKb } = JSON.parse(read('apps/client/dist/bundle-report.json'));
     const start = MEASURED[base()] ?? JSON.parse(git('show', `${base()}:autobuild/kpi.json`)).K6.value.shellKb;
+    const delta = later !== undefined && tryGit('cat-file', '-e', `${base()}:${FIRST_LANDED}`) !== null ? later : alone;
     const max = Math.min(350, start + Number(delta));
     console.log(`shell ${shellKb} kB, at most ${max.toFixed(2)} (main ${start} + ${delta})`);
     if (!(shellKb <= max)) stop('the first load is too large');
@@ -418,9 +431,9 @@ const commands = {
       } else if (!/target met/.test(text)) stop(`the row of ${id} says neither "target met" nor "target missed"`);
     }
   },
-  requirements: ([step]) => {
+  requirements: ([step, ...ids]) => {
     const rows = read(reportOf(step)).split('\n').filter((l) => l.startsWith('|'));
-    for (let n = 1; n <= 12; n += 1) {
+    for (const n of ids.length ? ids : Array.from({ length: 12 }, (_, i) => i + 1)) {
       const row = rows.find((l) => l.split('|')[1].trim() === `QU02.${n}`);
       if (!row) stop(`${reportOf(step)} has no table row that begins with QU02.${n}`);
       if (![...row.matchAll(/`([^`\s]+)`/g)].some((m) => m[1].includes('/') && existsSync(m[1]))) stop(`QU02.${n}: no existing file is named in backticks`);
@@ -434,14 +447,40 @@ const commands = {
     console.log(changed ? `code changed after ${step}` : `no change of code after ${step}`);
     process.exit(changed ? 0 : 1);
   },
-  fable: () => {
-    const step = JSON.parse(read('autobuild/plan.json')).steps.find((s) => s.id === 'TUI02S17');
-    const state = JSON.parse(read('autobuild/state.json')).steps?.TUI02S17;
-    const owed = existsSync('autobuild/FABLE_OWED.md') && /TUI02[^\n]*TUI02S17/.test(readFileSync('autobuild/FABLE_OWED.md', 'utf8'));
-    if (owed) return console.log('the review on fable is written down as owed');
-    if (step?.review?.model !== 'fable') stop('TUI02S17 was planned without a fable review and autobuild/FABLE_OWED.md has no line "| TUI02 | TUI02S17 | …"');
-    if (state?.review !== 'applied') stop(`the review of TUI02S17 is "${state?.review}", not applied`);
-    console.log('TUI02S17 was reviewed on fable');
+  fable: ([id]) => {
+    if (!/^TUI02S\w+$/.test(id ?? '')) stop('name a step of the plan: fable <step>');
+    if (existsSync('autobuild/FABLE_OWED.md') && new RegExp(`TUI02[^\\n]*\\b${id}\\b`).test(readFileSync('autobuild/FABLE_OWED.md', 'utf8'))) return console.log(`the review of ${id} on fable is written down as owed`);
+    const at = git('log', '-1', '--format=%H', `--grep=^${id}: `);
+    if (!at) stop(`no commit of ${id}, and autobuild/FABLE_OWED.md has no line of it`);
+    const step = JSON.parse(git('show', `${at}:autobuild/plan.json`)).steps.find((s) => s.id === id);
+    if (step?.review?.model !== 'fable') stop(`${id} was planned without a fable review and autobuild/FABLE_OWED.md has no line "| TUI02 | ${id} | …"`);
+    const review = JSON.parse(read('autobuild/state.json')).steps?.[id]?.review;
+    if (review !== 'applied') stop(`the review of ${id} is "${review}", not applied`);
+    console.log(`${id} was reviewed on fable`);
+  },
+  absent: () => {
+    const found = [];
+    for (const f of ['apps/client/src/screens/settings.access-explain.tsx', 'packages/blocks/src/record-access.tsx']) if (existsSync(f)) found.push(f);
+    const files = git('ls-files', '--cached', '--others', '--exclude-standard', '--', 'apps', 'packages').split('\n').filter((f) => existsSync(f));
+    // What the apps draw and what fills their menus. The server's own two procedures are there, behind the key.
+    const drawn = files.filter((f) => /^(apps\/[^/]+|packages\/(blocks|blocks-staff|builder|runtime|ui|site)|packages\/server\/src\/(shell|procedures))\/.*\.(tsx?|mjs)$/.test(f) && !/\/test\/|\.test\.tsx?$/.test(f));
+    for (const f of drawn) {
+      const code = readFileSync(f, 'utf8');
+      const server = f.startsWith('packages/server/');
+      if (/['"`/]access-explain['"`?/]/.test(code) || (!server && /\baccess\s*\.\s*(explain|viewers)\s*\./.test(code))) found.push(f);
+    }
+    for (const f of files.filter((x) => /^packages\/(i18n|server\/src\/(.+\/)?[^/]+)\/locales\/en\.json$/.test(x))) {
+      const walk = (value, path) => {
+        if (typeof value === 'string') {
+          if (/\bcheck access\b|\bwho can see this(?: record)?\s*(\?|$)/i.test(value)) found.push(`${f} ${path}`);
+        } else for (const [k, v] of Object.entries(value ?? {})) walk(v, path ? `${path}.${k}` : k);
+      };
+      walk(JSON.parse(readFileSync(f, 'utf8')), '');
+    }
+    if (found.length) stop(`something leads to "Check access" or "Who can see this?", or draws it: ${found.join(', ')}`);
+    const about = read('packages/config/src/features.ts').match(/key: 'access\.explain',\s*description:\s*(['"])([\s\S]*?)\1/)?.[2];
+    if (!/off unless granted$/.test(about ?? '')) stop('packages/config/src/features.ts: access.explain is not described as "off unless granted"');
+    console.log(`nothing in ${drawn.length} files leads to "Check access" or "Who can see this?"`);
   },
 };
 if (!commands[what]) stop('unknown command; the head of this file lists them');
