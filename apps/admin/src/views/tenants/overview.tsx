@@ -68,6 +68,10 @@ function withoutStore(error: unknown): boolean {
 
 /** The conflicts of `tenants.delete` that have words of their own (`delete.refused`). */
 const NOT_DELETED = new Set([
+  'document_file_altered',
+  'document_file_missing',
+  'documents_incomplete',
+  'no_file_store',
   'move_open',
   'no_store',
   'not_closed',
@@ -106,6 +110,18 @@ function postedDocuments(error: unknown): number | 'unreadable' | null {
   if (data?.reason !== 'posted_documents' || !Array.isArray(data.fields)) return null;
   const count = Number(data.fields[0]);
   return Number.isSafeInteger(count) && count > 0 ? count : null;
+}
+
+/** What a deletion that met lost files says of them in `fields`, after the operation's id. */
+function filesFound(error: unknown): { missing: number; altered: number; files: number } | null {
+  const data = (error as { data?: { reason?: unknown; fields?: unknown } } | null)?.data;
+  if (data?.reason !== 'document_file_missing' && data?.reason !== 'document_file_altered') {
+    return null;
+  }
+  const [, ...counts] = Array.isArray(data.fields) ? data.fields.map(Number) : [];
+  if (counts.length !== 3 || !counts.every((n) => Number.isSafeInteger(n) && n >= 0)) return null;
+  const [missing = 0, altered = 0, files = 0] = counts;
+  return { missing, altered, files };
 }
 
 const when = (iso: string | null, lang: string): string =>
@@ -149,9 +165,14 @@ function DeletionRefused({
         : posted !== null && postedDocuments(error) !== null
           ? t('delete.posted.found', { count: posted })
           : t(deletionProblem(error), { subscription: namedSubscription(error) });
+  const found = filesFound(error);
   return (
     <p role="alert" className="text-sm text-destructive">
       {text}
+      {found ? ` ${t('delete.refused.files_found', found)}` : null}
+      {found && found.files > 0 && found.missing === found.files
+        ? ` ${t('delete.refused.files_all_missing')}`
+        : null}
       {reason === 'advertising_refund_open' ? (
         <>
           {' '}

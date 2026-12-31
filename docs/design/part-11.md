@@ -185,8 +185,9 @@ account closes; today's `tenants.delete` deletes it. A deletion therefore writes
 still in the database (both tables) to retained storage, one file per month
 (`retained/<tenant id>/audit/<YYYY-MM>-deletion-<operation id>.jsonl.gz`), registers each file in
 `platform.retained_archives` with `expires_at = end of month + audit_keep_years`, and only then
-purges. Later parts that must keep other data after deletion (posted financial documents, part
-15) add their table to `RETAINED_ON_DELETION` in `packages/server-admin/src/lifecycle/retained.ts`.
+purges. Later parts that must keep other data after deletion add their table to
+`RETAINED_ON_DELETION` in `packages/server-admin/src/lifecycle/retained.ts`; posted financial
+documents are kept by the registry of the typed tables, without an entry (T15D, step S5a).
 Record history leaves with the records (it is kept for the life of the record).
 
 **2.12 Automatic deletion.** A closed tenant is deleted `closed_keep_days` (default 30, at least

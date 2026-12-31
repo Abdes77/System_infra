@@ -75,6 +75,12 @@ function withSecrets<T>(fn: () => T): T {
 
 const noCheck = async (): Promise<void> => {};
 
+/**
+ * Throws when the caller may not have an endpoint act as its role. Asked in the transaction that
+ * writes, so that neither the role nor the caller's rights change in between.
+ */
+export type RoleCheck = (tx: TenantWriteTx) => Promise<void>;
+
 /** One change of an endpoint or its deliveries: its audit row, and its event `{ endpointId }`. */
 function commitWebhook<T>(
   db: TenantDb,
@@ -83,12 +89,13 @@ function commitWebhook<T>(
   endpointId: string,
   apply: (tx: TenantWriteTx) => Promise<T>,
   detail: (result: T) => Record<string, Json> = () => ({}),
+  authorize: RoleCheck = noCheck,
 ): Promise<T> {
   return commitChange(db, {
     actor,
     action,
     object: { kind: 'webhook_endpoint', id: endpointId },
-    authorize: noCheck,
+    authorize,
     validate: noCheck,
     apply,
     audit: (result) => ({ endpointId, ...detail(result) }),
@@ -241,6 +248,7 @@ export async function createEndpoint(
   actor: Actor,
   input: NewEndpoint,
   limit: number,
+  mayActAs: RoleCheck,
 ): Promise<{ id: string; secret: string }> {
   const { id, name, url, host, events, typeIds, roleId } = input;
   const secret = newWebhookSecret();
@@ -277,6 +285,7 @@ export async function createEndpoint(
       await assertWithinLimit(tx, limit);
     },
     () => ({ host, events: [...events], typeIds: typeIds && [...typeIds], roleId }),
+    mayActAs,
   );
   return { id, secret };
 }
@@ -312,13 +321,14 @@ async function expireWaiting(tx: TenantWriteTx, endpointId: string): Promise<num
 /**
  * Changes the endpoint (`webhook.update`) when it is still at `expectedVersion`. A new address
  * starts `url_since` anew; enabling a disabled endpoint clears its failures and counts it against
- * `limit`; disabling ends what waits for it.
+ * `limit`; disabling ends what waits for it. `mayActAs`: absent for a change that sends nothing else.
  */
 export async function updateEndpoint(
   db: TenantDb,
   actor: Actor,
   input: { id: string; expectedVersion: number; roleId: string; change: EndpointChange },
   limit: number,
+  mayActAs: RoleCheck | undefined,
 ): Promise<{ version: number }> {
   const { id, expectedVersion, roleId, change } = input;
   const { name, address, events, typeIds, status } = change;
@@ -373,6 +383,7 @@ export async function updateEndpoint(
       ...(status ? { status } : {}),
       ...(status === 'disabled' ? { expired } : {}),
     }),
+    mayActAs,
   );
   return { version };
 }
@@ -426,6 +437,7 @@ export async function resumeEndpoint(
   db: TenantDb,
   actor: Actor,
   input: { id: string; roleId: string },
+  mayActAs: RoleCheck,
 ): Promise<{ queued: number; expired: number }> {
   const { id, roleId } = input;
   return commitWebhook(
@@ -467,6 +479,7 @@ export async function resumeEndpoint(
       return { queued: Number(row?.queued ?? 0), expired: Number(row?.expired ?? 0) };
     },
     (counts) => ({ ...counts }),
+    mayActAs,
   );
 }
 
