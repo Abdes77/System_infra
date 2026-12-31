@@ -91,3 +91,26 @@ not the server's card, so the hash would claim that the user saw what they did n
    difference to main; no file of main is deleted; no conflict marker is left in the shared documents.
 
 Verdict: not sound, `packages/blocks` does not typecheck (finding 1); the two hand-resolved files are right.
+
+## Second look: db41538fb3 (the repairs)
+
+Read only, from the commit; nothing was run, so the typecheck and the tests are judged by reading.
+
+- Finding 1 is closed. `ICONS` has `running` and `unknown`, `DONE` has `action`: every member of the two
+  unions of `hooks.ts` has its entry, without a cast. The keys `proposal.action`, `proposal.done`,
+  `proposal.state.running` and `proposal.state.unknown` are in both catalogs. The two catalogs have the
+  same keys, and each letter of the new `ar-XB` texts is the one the other texts use for it.
+- Finding 2 is closed. `cardOf` has `!ofTurn` in `complete` of the workflow and of the create and update,
+  and an `action` is never complete, so `confirm` in `ProposalCard.tsx` is null for each. `cardHash` is not
+  sent from this card. A begun one offers "Check again" and no Confirm.
+- The tests prove it. The same create, update and workflow have Confirm without `card` and lose it with
+  `card`, open and begun. An `action` is drawn in every state with its words and its buttons, without a raw
+  key. The two new states are in the table of states of an ordinary proposal.
+- Ordinary proposals (no `card`) are as before: `ofTurn` is false, so `complete` has its old value. Their
+  title always has a name or null, so the heading takes the old branch; `workflow && name` equals
+  `name !== null`, because an empty name was made null already. The record's place is left out for the new
+  kind only.
+
+No new finding.
+
+Verdict: sound

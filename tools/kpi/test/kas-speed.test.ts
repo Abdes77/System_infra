@@ -3,31 +3,38 @@
 // in the bundle of the child processes, never in the product: a statement that sleeps, a query that no
 // index serves, a stop that is not looked at. The databases are this file's own, copies of the scratch
 // template of the global setup.
+//
+// Other files run beside this one, on two to four processors: it keeps ONE busy (TAS1R1). So there is one
+// bundle, made in one thread and not beside the fill, and one process at a time starts or works.
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createFromScratchTemplate } from '../../../packages/db/src/testing.ts';
 import { psql } from '../../db/lib.mjs';
-import { bundleChild, dropDatabase, makeDatabase, stopAll } from '../assistant/database.mjs';
+import { dropDatabase, makeDatabase, stopAll } from '../assistant/database.mjs';
 import { readingOf as kas6, sendsOf } from '../assistant/kas6.mjs';
 import { readingOf as kas8, runOn, timeOf, wholeReads } from '../assistant/kas8.mjs';
 import { fill, LEFT_ALONE } from '../assistant/kas8-fill.mjs';
 import { readingOf as kas10, lateness, makeStopBase, measuredRun } from '../assistant/kas10.mjs';
-import { quantile, TURNS_CHILD } from '../assistant/turns.mjs';
+import { quantile } from '../assistant/turns.mjs';
+import { inOneThread, isFault, withFault } from './one-bundle.ts';
 
 const TURNS = 'packages/server/src/assistant/turns';
+/** A process has all the faults or none: each is looked for in the reading it belongs to. */
+const FAULTY = isFault('faulty');
 /** The user's own turn is found with half a tenth of a second of sleep. */
 const SLOWED = {
   file: `${TURNS}/store.ts`,
   from: "      where t.tenant_id = $1::uuid and t.id = $2::uuid and t.user_id = $3::uuid\n      ${lock ?? ''}`",
-  to: "      where t.tenant_id = $1::uuid and t.id = $2::uuid and t.user_id = $3::uuid\n      and pg_sleep(0.05) is not null ${lock ?? ''}`",
+  to: `      where t.tenant_id = $1::uuid and t.id = $2::uuid and t.user_id = $3::uuid
+      \${${FAULTY} ? 'and pg_sleep(0.05) is not null' : ''} \${lock ?? ''}\``,
 };
 /** The turns that were left are looked for without an index, as if there were none for them. */
 const NO_INDEX = {
   file: `${TURNS}/store.ts`,
   from: 'const rows = await db.read((tx) =>\n    send<RawTurn>(',
-  to: `const rows = await db.read(async (tx) => (await tx.query("select set_config('enable_indexscan', 'off', true), set_config('enable_bitmapscan', 'off', true)", [])) &&
+  to: `const rows = await db.read(async (tx) => (!${FAULTY} || await tx.query("select set_config('enable_indexscan', 'off', true), set_config('enable_bitmapscan', 'off', true)", [])) &&
     send<RawTurn>(`,
 };
 /** Nobody asks whether the assistant is still on: not before a request, nor a permit, nor a save. */
@@ -35,22 +42,24 @@ const NOT_STOPPED = [
   {
     file: `${TURNS}/call.ts`,
     from: "if (mode === 'off' || !featuresOn) run.end('off');",
-    to: '',
+    to: `if (!${FAULTY} && (mode === 'off' || !featuresOn)) run.end('off');`,
   },
   {
     file: 'packages/server/src/assistant/state.ts',
     from: 'return { mode: await mode(), featuresOn, autosave };',
-    to: "await mode(); return { mode: 'on' as const, featuresOn: true, autosave: true };",
+    to: `const modeNow = await mode();
+      if (${FAULTY}) return { mode: 'on' as const, featuresOn: true, autosave: true };
+      return { mode: modeNow, featuresOn, autosave };`,
   },
   {
     file: 'packages/server/src/procedures/assistant.ts',
     from: "if ((await assistantMode()) === 'off') throw refusal(errors, '', 'assistant_off');",
-    to: '',
+    to: `if (!${FAULTY} && (await assistantMode()) === 'off') throw refusal(errors, '', 'assistant_off');`,
   },
   {
     file: 'packages/server/src/ai/actions.ts',
     from: "if (mode !== 'on' && mode !== 'ask_always') throw new ProposalRefusal('assistant_off');",
-    to: '',
+    to: `if (!${FAULTY} && mode !== 'on' && mode !== 'ask_always') throw new ProposalRefusal('assistant_off');`,
   },
 ];
 
@@ -84,20 +93,16 @@ let folder: string;
 let base: Awaited<ReturnType<typeof makeStopBase>>;
 let filled: Awaited<ReturnType<typeof fill>>;
 let run: Awaited<ReturnType<typeof runOn>>;
-/** All the faults in one bundle: each is looked for in the reading it belongs to. */
+/** The same with the faults. */
 let faulty: typeof base;
 
 beforeAll(async () => {
   folder = mkdtempSync(join(tmpdir(), 'kas-speed-'));
-  const more = { deals: 12, cards: 15, make, faults: SHORT_LIVED };
-  base = await makeStopBase(name, folder, more);
-  faulty = { ...base, bundle: join(folder, 'faulty.mjs') };
   const faults = [...SHORT_LIVED, SLOWED, NO_INDEX, ...NOT_STOPPED];
-  // Not beside the other bundle: each takes 1 GB.
-  [filled] = await Promise.all([
-    fill(name, base.world, SIZE),
-    bundleChild(TURNS_CHILD, faulty.bundle, faults as never),
-  ]);
+  const more = { deals: 12, cards: 15, make, faults };
+  base = await inOneThread(() => makeStopBase(name, folder, more));
+  faulty = { ...base, bundle: withFault(base.bundle, 'faulty') };
+  filled = await fill(name, base.world, SIZE);
 }, 300_000);
 afterAll(async () => {
   await stopAll();
@@ -188,8 +193,14 @@ describe('KAS8 and KAS6 on a few thousand turns', () => {
 
 describe('KAS10 with the stop of staff', () => {
   it('nothing begins after the stop; without the question it does, and is reported', async () => {
-    const off = { scope: 'all', ...SHORT };
-    // Beside each other: both wait for most of their time.
+    // Beside each other: both wait for most of their time. What does not wait is done in turn.
+    let last: Promise<unknown> = Promise.resolve();
+    const inTurn = <T>(work: () => Promise<T>) => {
+      const mine = last.then(work);
+      last = mine.catch(() => {});
+      return mine;
+    };
+    const off = { scope: 'all', ...SHORT, inTurn };
     const [asIs, broken] = await Promise.all([
       measuredRun(`${name}_a`, base, { ...off, way: 'plain' }),
       measuredRun(`${name}_b`, faulty, { ...off, way: 'permit', permitMs: 1_000 }),

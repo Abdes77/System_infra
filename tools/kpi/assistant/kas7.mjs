@@ -396,20 +396,34 @@ class Lane {
   /** Turns that nobody had ended when their user came back, though the clean-up or a cancel was to. */
   left = [];
 
-  constructor(name, bundle, { world, deals, known }) {
+  /**
+   * `oneByOne`: a process starts only while no other one of the lane works, for a test that has
+   * neighbours. Else both start at once, and a new one while the other goes on.
+   */
+  constructor(name, bundle, { world, deals, known }, oneByOne = false) {
     this.name = name;
     this.world = world;
     this.deals = deals;
     this.known = known;
     this.start = () => new Child(bundle, databaseEnv(name), { do: 'use', world });
+    this.oneByOne = oneByOne;
     this.main = this.start();
+    if (!oneByOne) this.other = this.start();
+  }
+
+  /** From here on both processes are there, or on their way. */
+  async begin() {
+    if (!this.oneByOne) return;
+    await this.main.ready;
     this.other = this.start();
+    await this.other.ready;
   }
 
   /** The killed process is gone; the one beside it takes its place. */
-  replace() {
+  async replace() {
     this.main = this.other;
     this.other = this.start();
+    if (this.oneByOne) await this.other.ready;
   }
 
   counted(at, { who }, { way }) {
@@ -542,7 +556,7 @@ class Lane {
         const now = queue.shift();
         this.counted(out.at, turn, now);
         if (now.way === 'kill') {
-          this.replace();
+          await this.replace();
           if (leave && queue.length === 0) return null;
           // The client had no answer, so it sends the message again.
           out = await this.main.ask(this.sendOf(turn, armed()));
@@ -581,7 +595,7 @@ class Lane {
         const { way } = next;
         next = undefined;
         this.counted(out.at, turn, { way });
-        if (way === 'kill') this.replace();
+        if (way === 'kill') await this.replace();
         else {
           const { turnId } = turn;
           await this.beside(turn, way === 'pause' ? order : { do: 'cancel', who, turnId });
@@ -621,7 +635,7 @@ class Lane {
         if (!out.at) this.missed.push(`turn ${turn.n}: ${point} (${way})`);
         else {
           this.counted(out.at, turn, job.cancel);
-          if (way === 'kill') this.replace();
+          if (way === 'kill') await this.replace();
           else {
             // Paused: the clean-up ends it meanwhile. Cancelled: the user cancels once more.
             await this.other.ask({ do: 'later', turnId });
@@ -648,7 +662,7 @@ class Lane {
         if (!out.at) this.missed.push(`turn ${turn.n}: ${point} (${way})`);
         else {
           this.counted(out.at, turn, job.job);
-          if (way === 'kill') this.replace();
+          if (way === 'kill') await this.replace();
           else {
             const { who, turnId } = job.turns[2];
             const cancel = { do: 'cancel', who, turnId };
@@ -734,17 +748,20 @@ class Lane {
   }
 
   stop() {
-    return Promise.all([this.main.stop(), this.other.stop()]);
+    return Promise.all([this.main.stop(), this.other?.stop()]);
   }
 }
 
 // ---------- the run ----------
 
-/** The database that every lane copies: migrated (`make`), with one workspace and the deals. */
-export async function makeBase(name, folder, jobs, make = makeDatabase) {
+/**
+ * The database that every lane copies: migrated (`make`), with one workspace and the deals; `faults` as
+ * `bundleChild` takes them.
+ */
+export async function makeBase(name, folder, jobs, { make = makeDatabase, faults } = {}) {
   await make(name);
   const bundle = join(folder, 'child.mjs');
-  await bundleChild(CHILD, bundle);
+  await bundleChild(CHILD, bundle, faults);
   const child = new Child(bundle, databaseEnv(name));
   try {
     const deals = jobs.flatMap(({ turns }) => turns.map(({ deal }) => deal));
@@ -760,7 +777,7 @@ export async function makeBase(name, folder, jobs, make = makeDatabase) {
 export async function play(
   base,
   jobs,
-  { lanes: count = LANES, bundle = base.bundle, tag = '', log = () => {} } = {},
+  { lanes: count = LANES, bundle = base.bundle, tag = '', log = () => {}, oneByOne } = {},
 ) {
   const started = Date.now();
   const lanes = [];
@@ -771,12 +788,13 @@ export async function play(
   try {
     for (const name of names) {
       copyDatabase(base.name, name);
-      lanes.push(new Lane(name, bundle, base));
+      lanes.push(new Lane(name, bundle, base, oneByOne));
     }
     const left = jobs.entries();
     let done = 0;
     await Promise.all(
       lanes.map(async (lane) => {
+        await lane.begin();
         // One iterator: a lane that is free takes the next piece.
         for (const [, job] of left) {
           lane.jobs ??= [];

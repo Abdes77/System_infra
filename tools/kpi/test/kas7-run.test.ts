@@ -4,7 +4,9 @@
 // the end of cancelled turns nobody is told of a save, a clean-up that ends nothing leaves its turns to a
 // user who may never come back, and a cancel that is not written lets the change be saved after it.
 //
-// The databases are this file's own, copies of the scratch template of the global setup.
+// The databases are this file's own, copies of the scratch template of the global setup. Other files run
+// beside this one: it keeps ONE processor busy (TAS1R1), with one bundle for all, one lane and one process
+// that starts at a time.
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,31 +14,43 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createFromScratchTemplate } from '../../../packages/db/src/testing.ts';
 import { psql } from '../../db/lib.mjs';
 import { bundleChild, dropDatabase, makeDatabase, stopAll } from '../assistant/database.mjs';
-import { fixed, makeBase, numbered, play } from '../assistant/kas7.mjs';
+import { fixed, makeBase, numbered, play as playBeside } from '../assistant/kas7.mjs';
+import { inOneThread, isFault, withFault } from './one-bundle.ts';
 
 const STORE = 'packages/server/src/assistant/turns/store.ts';
 const END = 'packages/server/src/assistant/turns/end.ts';
 const LEASE = {
   file: STORE,
   from: "  if (row.leaseId !== lease.leaseId) throw new TurnLostError('lease');\n",
-  to: '',
+  to: `  if (!${isFault('no-lease')} && row.leaseId !== lease.leaseId) throw new TurnLostError('lease');\n`,
 };
 const CANCELLED = {
   file: END,
   from: "if (row?.state !== 'working' && row?.state !== 'cancelled') throw",
-  to: "if (row?.state !== 'working') throw",
+  to: `if (row?.state !== 'working' && (${isFault('no-end')} || row?.state !== 'cancelled')) throw`,
 };
 const NO_CLEANUP = {
   file: 'packages/server/src/jobs/assistant-turns-expire.ts',
   from: '      await endTurn(port, left, leftEnd(row));\n',
-  to: '',
+  to: `      if (!${isFault('no-cleanup')}) await endTurn(port, left, leftEnd(row));\n`,
 };
 const NOT_CANCELLED = {
   file: 'packages/server/src/assistant/turns/work.ts',
   from: 'const row = await cancelTurn(ctx.db, actorOf(ctx), turnId);',
-  to: 'const row = await readTurn(ctx.db, ctx.user.id, turnId);',
+  to: `const row = await (${isFault('no-cancel')}
+    ? readTurn(ctx.db, ctx.user.id, turnId)
+    : cancelTurn(ctx.db, actorOf(ctx), turnId));`,
 };
-const CHILD = 'tools/kpi/assistant/kas7-child.ts';
+
+/** One lane, in which a process starts only while the others wait. */
+const play = (
+  of: typeof base,
+  jobs: typeof few,
+  { tag, fault }: { tag: string; fault?: string },
+) => {
+  const bundle = fault === undefined ? of.bundle : withFault(of.bundle, fault);
+  return playBeside(of, jobs, { lanes: 1, bundle, tag, oneByOne: true });
+};
 
 // A second run beside this one has another name.
 const name = `erp_assistant_kpi_test_${process.pid}`;
@@ -59,10 +73,12 @@ let base: Awaited<ReturnType<typeof makeBase>>;
 
 beforeAll(async () => {
   folder = mkdtempSync(join(tmpdir(), 'kas7-'));
-  base = await makeBase(name, folder, few, async (of: string) => {
+  const make = async (of: string) => {
     dropDatabase(of);
     if (!createFromScratchTemplate(of, psql)) await makeDatabase(of);
-  });
+  };
+  const faults = [LEASE, CANCELLED, NO_CLEANUP, NOT_CANCELLED];
+  base = await inOneThread(() => makeBase(name, folder, few, { make, faults }));
 }, 300_000);
 afterAll(async () => {
   await stopAll();
@@ -72,7 +88,7 @@ afterAll(async () => {
 
 describe('a few turns', () => {
   it('lose nothing and save nothing twice', async () => {
-    const run = await play(base, few, { lanes: 2, tag: 'as_is_' });
+    const run = await play(base, few, { tag: 'as_is_' });
     expect(run).toMatchObject({ turns: 9, planned: 7, missed: [], notes: [] });
     expect(run.result).toMatchObject({ lost: [], double: [], saves: 7 });
     expect(Object.fromEntries(run.hits)).toEqual({
@@ -89,40 +105,32 @@ describe('a few turns', () => {
   }, 240_000);
 
   it('without the check of the lease, one save is double', async () => {
-    const bundle = join(folder, 'no-lease.mjs');
-    await bundleChild(CHILD, bundle, [LEASE]);
-    const { result } = await play(base, asleep, { lanes: 1, bundle, tag: 'no_lease_' });
+    const { result } = await play(base, asleep, { fault: 'no-lease', tag: 'no_lease_' });
     expect(result.double).toEqual(['turn 1: saved again']);
   }, 240_000);
 
   it('without the end of cancelled turns, one save is lost', async () => {
-    const bundle = join(folder, 'no-end.mjs');
-    await bundleChild(CHILD, bundle, [CANCELLED]);
-    const { result } = await play(base, cancelled, { lanes: 1, bundle, tag: 'no_end_' });
+    const { result } = await play(base, cancelled, { fault: 'no-end', tag: 'no_end_' });
     expect(result.lost).toEqual(['turn 1: no conversation tells of its save']);
     expect(result.double).toEqual([]);
   }, 240_000);
 
   it('with a clean-up that ends nothing, every turn it was to end is lost', async () => {
-    const bundle = join(folder, 'no-cleanup.mjs');
-    await bundleChild(CHILD, bundle, [NO_CLEANUP]);
-    const { result } = await play(base, cleaned, { lanes: 1, bundle, tag: 'no_cleanup_' });
+    const { result } = await play(base, cleaned, { fault: 'no-cleanup', tag: 'no_cleanup_' });
     expect(result.lost.sort()).toEqual([1, 2, 3].map((n) => `turn ${n}: still working`));
     expect(result.double).toEqual([]);
   }, 240_000);
 
   it('with a cancel that is not written, the save after it is one too many', async () => {
-    const bundle = join(folder, 'no-cancel.mjs');
-    await bundleChild(CHILD, bundle, [NOT_CANCELLED]);
-    const { result, missed } = await play(base, early, { lanes: 1, bundle, tag: 'no_cancel_' });
+    const { result, missed } = await play(base, early, { fault: 'no-cancel', tag: 'no_cancel_' });
     expect(result.double).toEqual(['turn 1: nobody ordered it']);
     expect(missed).toEqual(['turn 1: the cancel at read, working']);
   }, 240_000);
 
   it('a fault that is not in the source is no fault: the bundle is refused', async () => {
     const gone = { ...LEASE, from: 'this line is nowhere' };
-    await expect(bundleChild(CHILD, join(folder, 'none.mjs'), [gone])).rejects.toThrow(
-      'not found once',
-    );
+    // The bundle of the file itself: the child has a thousand more.
+    const none = inOneThread(() => bundleChild(STORE, join(folder, 'none.mjs'), [gone]));
+    await expect(none).rejects.toThrow('not found once');
   }, 60_000);
 });

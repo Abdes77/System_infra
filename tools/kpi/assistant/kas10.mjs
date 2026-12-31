@@ -137,8 +137,12 @@ export function readingOf(runs, seconds = 0) {
   };
 }
 
-/** One run on `name`, a copy of `base` that is its own; `more` in place of what `SCOPES` and `WAYS` say. */
-export async function runOne(name, base, { scope, way, ...more }) {
+/**
+ * One run on `name`, a copy of `base` that is its own; `more` in place of what `SCOPES` and `WAYS` say.
+ * `inTurn` gets each piece of work that keeps a processor busy: a process that starts, and the first second
+ * of the play. Here they are all done at once; a test that has neighbours does one after the other.
+ */
+export async function runOne(name, base, { scope, way, inTurn = (work) => work(), ...more }) {
   const { limitMs, forMs } = { ...SCOPES[scope], ...more };
   const { world, deals, cards } = base;
   copyDatabase(base.name, name);
@@ -157,9 +161,18 @@ export async function runOne(name, base, { scope, way, ...more }) {
       { lane: 'press', who: 'on', cards },
     ],
   ];
-  const started = lanes.map(() => childOn(name, base));
+  const started = [];
   try {
-    await Promise.all(started.map((child, i) => child.ask({ do: 'warm', who: lanes[i][0].who })));
+    await Promise.all(
+      lanes.map(async ([{ who }], i) => {
+        // Two turns load what a turn loads.
+        await inTurn(() => {
+          started[i] = childOn(name, base);
+          return started[i].ask({ do: 'sends', who, n: 2, reads: 4 });
+        });
+        await started[i].ask({ do: 'rest' });
+      }),
+    );
     const marks = started.map(() => ({}));
     let offAt = 0;
     const off = new Promise((resolve, reject) => {
@@ -184,9 +197,12 @@ export async function runOne(name, base, { scope, way, ...more }) {
       }
     });
     const order = { do: 'play', ...WAYS[way], ...more, forMs };
-    const played = Promise.all(started.map((child, i) => child.ask({ ...order, lanes: lanes[i] })));
-    // Ends without it when a child dies or no cache is ever filled.
-    await Promise.race([off, played]);
+    let played;
+    await inTurn(() => {
+      played = Promise.all(started.map((child, i) => child.ask({ ...order, lanes: lanes[i] })));
+      // Ends without it when a child dies or no cache is ever filled.
+      return Promise.race([off, played]);
+    });
     const children = await played;
     if (offAt === 0) throw new Error(`${scope} ${way}: it was never switched off`);
     const saves = rowsOf(
@@ -196,7 +212,7 @@ export async function runOne(name, base, { scope, way, ...more }) {
     ).map(({ at }) => at);
     return lateness({ scope, way, offAt, children, saves }, { limitMs });
   } finally {
-    await Promise.all(started.map((child) => child.stop()));
+    await Promise.all(started.map((child) => child?.stop()));
   }
 }
 

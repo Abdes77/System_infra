@@ -27,8 +27,8 @@ type Order =
   | { do: 'use'; world: World }
   /** `n` turns of the user, one after the other, five to a conversation. */
   | { do: 'sends'; who: Switch; n: number; reads: number }
-  /** Loads what a turn loads, and waits until nothing that was read for it is kept any more. */
-  | { do: 'warm'; who: Switch }
+  /** Waits until nothing that was read for the turns before is kept any more. */
+  | { do: 'rest' }
   /** Turns that propose, and the cards the user is shown of them. */
   | { do: 'cards'; who: Switch; n: number }
   | { do: 'clean'; tenantId: string; poisoned: string }
@@ -296,8 +296,7 @@ await serve<Order>(async (order) => {
       return sends(order);
     case 'cards':
       return cards(order);
-    case 'warm':
-      await sends({ do: 'sends', who: order.who, n: 2, reads: 4 });
+    case 'rest':
       await sleep(RUNTIME_TTL_MS + 500);
       return {};
     case 'clean':
