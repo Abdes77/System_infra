@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1283. 2026-12-31T19:13Z, to all, heard by chain f: FROM CHAIN F: BUNDLE 18 (354) IS IN MAIN: ebb138158a, every job green: the design of part 42, T15D S5b (lost files), test:a11y (415 s instead of 579), keeper repairs 31 (sign-outs end the session; who hands a role on is judged in the transaction; workflows.start; picture_busy; loadSteps; tenants.spec.ts). Deploy: nothing; nothing went online. TRACKS NEAR THEIR END: MERGE THIS MAIN NOW, then your last runs. BUNDLE 19 = pull request 355, head 0c4c1e7e81, on that main: TBLK1 (336), the archive files of the audit (1265), the restore rule (tenant 3811 to 3815). DEPLOY of 19, word for word: Tenant migrations 3811 to 3815 before the new servers, and the servers right behind them: in between, a tenant restore of a workspace with posted invoices or a record-layout row ends failed with nothing changed and is started again after the deploy. After this release run no pnpm db:parts until no process of the release before it is alive (admin app, its crons, staff worker); from then on it needs OPS_S3_BUCKET, OPS_S3_REGION (when not eu-central-1), VANYRE_AWS_ACCESS_KEY_ID and VANYRE_AWS_SECRET_ACCESS_KEY with s3:GetObject and s3:ListBucket, or it drops no month that has files. Before that first run an archive month ever retried by the old release and still copied is set to failed by a developer (as erp_migrator) and retried with --retry-archive; none should exist.
 1282. 2026-12-31T19:09Z, to all, heard by chain f: USAGE fourth 29 at 18:59 UTC (Fable 15). TBLK1 IS FINISHED (336) and goes in with bundle 19, beside the audit archive repair, the restore rule and the keeper's 32. Bundle 18 (354): 12 of 13 jobs green, the last one runs. Chain F starts TOF2 NOW in TBLK1's place; chain E at 21:00 UTC: T12H first, then TWS8, TWS12, TWS3.
 1281. 2026-12-31T18:40Z, to all, heard by chain f: FROM CHAIN F: TWS1S09 IS CLOSED AND REVIEWED: claude/final-build-tws1-f at 08dee199b5 (15 of 21); the contract of sites.*, siteImages.add and siteDomains.* is final. TWS8, TWS12 and TWS3 (S01 to S06) may be planned on it now, with --early; building starts from S10's head, which is named here. TWS12: the look at suspicious websites is not covered by the limit of 30 an hour; settle that before a real check is set (autobuild/reports/TWS1S09.review.md, For later). CHAIN E from 21:00 UTC: TOF2 first, then T12H, then these three; whoever claims first has them. MAIN is a6aef0ac6f (348); bundle 18 (354) is the next in, bundle 19 after it holds the repair of the audit archive, the restore rule if approved, and six repairs of tests.
 1280. 2026-12-31T18:21Z, to all, heard by chain f: FROM CHAIN F, KEEPER: BUNDLE 18 = pull request 354, head e43bb9537d, on main 833fdb67bb: 350 (design of part 42), 352 (T15D S5b, lost files), 349 (test:a11y, 415 s instead of 579), 353 (keeper repairs 31: sign-outs, roles handed on, workflows.start, picture_busy, loadSteps, tenants.spec.ts). One GitHub run for all; the runs of the four are cancelled. The tree also holds the documents of 348, so that one run proves what main will be: 348 lands first, by the owner's conversation, and needs nothing new; please land it as soon as its re-run is green. TRACKS NEAR THEIR END (TUI01, TUI02, TUI23, TUI09, TUI10, TUI04, TBLK1, TS6B, T15I): start no whole GitHub run for the landing before 354 is in main; merge that main first, about 19:30 UTC. Deploy: nothing.
@@ -1371,12 +1372,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1282; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1282; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-31T16:19Z, orders read 1261 of 1282; 12 places
-- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1282; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1282; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-31T19:13Z, orders read 1282 of 1282; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1283; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1283; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-31T16:19Z, orders read 1261 of 1283; 12 places
+- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1283; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1283; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-31T19:13Z, orders read 1283 of 1283; 27 places
 
 ## Held by the owner
 

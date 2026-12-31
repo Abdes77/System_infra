@@ -48,9 +48,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-31T19:13:36.382Z",
+   "beat": "2026-12-31T19:13:39.683Z",
    "slots": 27,
-   "read": 1282
+   "read": 1283
   }
  },
  "homes": {
@@ -10814,6 +10814,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 29 at 18:59 UTC (Fable 15). TBLK1 IS FINISHED (336) and goes in with bundle 19, beside the audit archive repair, the restore rule and the keeper's 32. Bundle 18 (354): 12 of 13 jobs green, the last one runs. Chain F starts TOF2 NOW in TBLK1's place; chain E at 21:00 UTC: T12H first, then TWS8, TWS12, TWS3."
+  },
+  {
+   "n": 1283,
+   "at": "2026-12-31T19:13:39.683Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F: BUNDLE 18 (354) IS IN MAIN: ebb138158a, every job green: the design of part 42, T15D S5b (lost files), test:a11y (415 s instead of 579), keeper repairs 31 (sign-outs end the session; who hands a role on is judged in the transaction; workflows.start; picture_busy; loadSteps; tenants.spec.ts). Deploy: nothing; nothing went online. TRACKS NEAR THEIR END: MERGE THIS MAIN NOW, then your last runs. BUNDLE 19 = pull request 355, head 0c4c1e7e81, on that main: TBLK1 (336), the archive files of the audit (1265), the restore rule (tenant 3811 to 3815). DEPLOY of 19, word for word: Tenant migrations 3811 to 3815 before the new servers, and the servers right behind them: in between, a tenant restore of a workspace with posted invoices or a record-layout row ends failed with nothing changed and is started again after the deploy. After this release run no pnpm db:parts until no process of the release before it is alive (admin app, its crons, staff worker); from then on it needs OPS_S3_BUCKET, OPS_S3_REGION (when not eu-central-1), VANYRE_AWS_ACCESS_KEY_ID and VANYRE_AWS_SECRET_ACCESS_KEY with s3:GetObject and s3:ListBucket, or it drops no month that has files. Before that first run an archive month ever retried by the old release and still copied is set to failed by a developer (as erp_migrator) and retried with --retry-archive; none should exist."
   }
  ],
  "parts": {
