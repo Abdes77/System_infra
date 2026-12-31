@@ -84,6 +84,9 @@ const PHONE = uuid(2);
 const STAGE = uuid(3);
 const OWNER = uuid(4);
 const TAGS = uuid(5);
+const UNIT = uuid(6);
+const COMPANY = uuid(7);
+const FILES = uuid(8);
 const ALICE = uuid(10);
 const BOB = uuid(11);
 const GONE = uuid(12);
@@ -106,6 +109,9 @@ const RESOLVED = {
           },
           { id: OWNER, key: 'owner', type: 'user', name: { en: 'Owner' } },
           { id: TAGS, key: 'tags', type: 'multiChoice', name: { en: 'Tags' }, options: [] },
+          { id: UNIT, key: 'unit', type: 'orgUnit', name: { en: 'Branch' } },
+          { id: COMPANY, key: 'company', type: 'legalEntity', name: { en: 'Company' } },
+          { id: FILES, key: 'files', type: 'attachment', name: { en: 'Files' } },
         ],
       },
     ],
@@ -517,6 +523,25 @@ describe('the details', () => {
     ]);
     expect(box.textContent).not.toContain(TYPE);
     expect(box.textContent).not.toContain(uuid(9));
+  });
+
+  it('show a unit, a legal entity and files as linked items, never by their ids', async () => {
+    const changes = {
+      [UNIT]: [null, uuid(20)],
+      [COMPANY]: [uuid(21), uuid(22)],
+      [FILES]: [[], [uuid(23), uuid(24)]],
+    };
+    fake.list = () => page([row(1, { detail: { typeId: TYPE, version: 2, changes } })]);
+    await mount();
+    const { empty, linked } = text.detail;
+    const cells = [...(await detailsOf(0)).querySelectorAll('tbody tr')].map((tr) =>
+      [...tr.querySelectorAll('td')].map((td) => td.textContent),
+    );
+    expect(cells).toEqual([
+      ['Branch', empty, linked],
+      ['Company', linked, linked],
+      ['Files', empty, `${linked}, ${linked}`],
+    ]);
   });
 
   it.each([

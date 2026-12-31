@@ -13,13 +13,13 @@ type Field = Config['recordTypes'][number]['fields'][number];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The field types whose stored values are ids of something else. */
-const LINKS: ReadonlySet<string> = new Set([
+const LINKS: ReadonlySet<Field['type']> = new Set<Field['type']>([
   'reference',
   'multiReference',
   'user',
   'orgUnit',
-  'file',
-  'image',
+  'legalEntity',
+  'attachment',
 ]);
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
