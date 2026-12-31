@@ -29,6 +29,10 @@ You do not run `pnpm verify` or the whole browser suite: the orchestrator has th
 
 You did not see the work. Is any `expect` weaker than before (`git diff` of the file)? Would the file still pass with 200 more tenants of any name? Repeat the proof with names of your own. You never run the full verify.
 
+## Second attempt
+
+The first was stopped by a mistake of the orchestrator in autobuild/steps/tblk1.sh (it looked for the run of TBLK1S07 on the wrong branch), repaired since; nothing of the work was judged. The spec file, the two lines and the proof are in the tree: check them against this brief, repeat the proof for the report, change only what the brief asks for.
+
 ## Out of scope
 
 - The page size, the list, other spec files.

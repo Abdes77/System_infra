@@ -266,7 +266,8 @@ red_logs() { # <run id>: the end of the log of each job that failed by itself
 github() { # [commit]
   local want runs id sha status result begin
   want=$(fpd "$1") || return 2
-  runs=$(ci_runs "$BRANCH") || { echo 'the runs of GitHub could not be read'; return 2; }
+  # The steps before 31 December had their runs on chain A's branch, of which this one is a copy; a run counts by its code.
+  runs=$(ci_runs "$BRANCH" && ci_runs "${BRANCH%-f}") || { echo 'the runs of GitHub could not be read'; return 2; }
   while IFS=$'\t' read -r id sha status result begin; do
     [ -n "$id" ] && [ "$result" != cancelled ] || continue
     git cat-file -e "$sha^{commit}" 2> /dev/null || continue
