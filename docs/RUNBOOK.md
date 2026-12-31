@@ -2919,9 +2919,19 @@ tables only with the owner's decision: the readers read both tables, so rows of 
 
 ## The portal project (track T20A)
 
-The hosting project `portal` (`apps/portal`) serves the portal API only: sign-in by emailed code and
-`portal.me` and `portal.profileSet`, on hosts `<workspace>.<PORTAL_DOMAIN>`. There is no sign-in page
-yet (the screens are deferred), so `GET /api/portal/bootstrap` answering 200 is the proof it works.
+**The portal's screens reach nobody until the hosting project `portal` exists and is deployed**
+(`docs/HUMAN_TODO.md`, "Portals", item 1). `ci.yml` has no step that deploys it, so whatever a company
+switches on, nobody outside sees a portal before that. The settings pages and the builder's part reach
+companies with the client's normal deployment.
+
+The hosting project `portal` (`apps/portal`) serves the app and its API, on hosts `<workspace>.<PORTAL_DOMAIN>`
+and on a company's own address: sign-in by emailed code, the pages the company built for its customers, their
+profile and the page behind a public link (`docs/ARCHITECTURE.md`, "The portal's screens (track TUI23)").
+
+**Proof.** In the repository `pnpm test:portal` runs the screens on the demonstration portal (no secret is
+needed; `pnpm dev:stack` shows the same on `http://nordic.portal.localhost:3002`). On a deployment,
+`https://<workspace>.portal.<tenant domain>/api/health` answers 200, `/api/portal/bootstrap` answers 200 for a
+company whose portal is on, and the root address shows the sign-in page.
 
 The portal project is no target of `pnpm standby:switch` yet: after a switch it stays at the old database until its database variables are changed by hand ("Switch to the standby (lost region)").
 
@@ -2936,6 +2946,40 @@ or `overrides.setFeature` with `{ tenantId, key: "portal", enabled: true }`, per
 (2) The tenant's admin (grant `manageMembers`) calls `portalSettings.set` with `enabled: true` (and a
 title and session limits if wanted; `version` 0 for the first write), then `portalUsers.invite`.
 Until both, every portal route answers 404.
+
+**The same in the app, step by step.**
+
+1. Staff switch `portal` on for the company, as above. Each of these is a feature of its own, only if wanted:
+   `portal.links` (public links), `portal.domains` (an own address), `files.attachments` (files of a record),
+   `builder.role_apps` (a home page per role).
+2. An admin (right `manageMembers`) opens Settings, "Customer portal" (`/settings/portal`), ticks "Customers
+   can use the portal", gives a title if wanted and saves. The page shows the portal's address.
+3. In the builder: "New role", "Who holds this role?" "Customers in the portal". Choose what each action
+   reaches ("Their own record" first, on the record type that stands for the customer). If customers may
+   change or delete records "they made themselves", choose "Records that match a condition" and ask for both
+   the link to the customer's record and who made it: who made a record alone lets a customer move it to
+   another company.
+4. In the builder: the pages for customers, their menu items and the views their blocks use; name the
+   customers' role on each of them. Give them a welcome with a block `text` at the top of their home page
+   (without `builder.role_apps` that is the first page of their menu). Publish.
+5. Settings, "Customer portal", "Invite a customer": email address, name, the record they are, their roles.
+   They get an invitation by email.
+6. Optional: "Public links" (`/settings/portal/links`, every member) and "Portal address"
+   (`/settings/portal/domain`, right `customize`).
+
+**What a customer sees.**
+
+| State | On screen |
+| --- | --- |
+| The company lacks the feature, or its portal is off | "There is no portal at this address" (an open page says it within about a minute, or shows the sign-in page first) |
+| The company's portal is shut because of its payment stage | "The portal is not available at the moment" |
+| The server cannot be reached | "The portal could not be loaded", with a way to try again |
+| Not signed in | the sign-in page: email address, then the 6 digits of the code from the email. The page says the same for every address |
+| Signed in, nothing shared | "Nothing has been shared with you yet" |
+| Signed in | the home page of their role, else the first page of their menu; "Your profile" |
+| A role is taken away | gone from the screen within 30 s |
+| Disabled, removed or sessions ended | signed out at the next request |
+| A public link `/l#…` | the one record; or "This link does not open", "This link ended on …", "Open the link you were sent again" |
 
 **End a portal user's sessions.** `portalUsers.sessionsEnd` with `{ id }` (the tenant's admin), or
 `portalUsers.disable`, `remove` or a new address, which end them in the same transaction. Switching
@@ -2959,7 +3003,8 @@ sends again. Locally both are files in the fake inbox (`FAKE_INBOX_DIR`, default
 ## Custom portal domains (track T20E)
 
 A tenant's portal can answer on a hostname of its own (for example `portal.acme.example`) besides
-`<workspace>.<PORTAL_DOMAIN>`. The page for it is deferred, so the tenant's admin uses the procedures.
+`<workspace>.<PORTAL_DOMAIN>`. The tenant's admin does this on Settings, "Portal address" (`/settings/portal/domain`),
+or with the procedures below.
 
 **Switch it on.** Staff switch the feature `portal.domains` on for the tenant (admin app, or
 `overrides.setFeature` with `{ tenantId, key: "portal.domains", enabled: true }`, permission `plans.write`);
@@ -3403,7 +3448,7 @@ To go back, unset `LIMITS_ENFORCE` (or set it to anything but `1`) and redeploy.
 ## Portal fair use (track T20C)
 
 Requests on portal hosts and the ceilings on portal users and public links (`docs/ARCHITECTURE.md`,
-"Portal fair use (track T20C)"). There is no portal screen for a refusal yet (`autobuild/UI_DEFERRED.md`).
+"Portal fair use (track T20C)"). The portal app says a refusal itself (track TUI23).
 
 **Raise one tenant's limit.** `overrides.setLimit { tenantId, key, value }` (permission `plans.write`)
 with `key` `rate.portal` (requests a minute of one portal visitor), `portal.users` or `portal.links` and
@@ -3426,7 +3471,7 @@ hosting project, then redeploy. What then changes:
 
 - from the portal project's variable: a portal visitor over `rate.portal`, or any request once the
   tenant is over `rate.tenant` there, gets `429 RATE_LIMITED` with `Retry-After` and the `RateLimit-*`
-  headers (the portal has no screen for it yet: nothing retries); work over `db.concurrent` waits up to
+  headers (the portal app tries a refused read again, twice at most, and never a write); work over `db.concurrent` waits up to
   2 s, then gets `429 TENANT_BUSY` (a sign-in step answers as for an unknown address or a wrong code
   instead; the visitor asks again);
 - from the client API project's variable, not the portal's (invitations are made in the client app): an
@@ -5564,8 +5609,8 @@ platform database uses what it read in the last 5 minutes, else its own base, th
 ## Public links (track T20D)
 
 A member shares one record by an address that anybody who has it can open, read-only, until a date
-(`docs/ARCHITECTURE.md`, "Public links (track T20D)"). There is no screen yet: the steps below use API
-procedures.
+(`docs/ARCHITECTURE.md`, "Public links (track T20D)"). The member does this on Settings, "Public links"
+(`/settings/portal/links`); the steps below name the API procedures, for staff and for support.
 
 **Switch on for one tenant.** `overrides.setFeature` for `portal` first, then `portal.links` (staff, permission
 `plans.write`). The portal itself must be switched on by the tenant (`portalSettings.set`, `enabled: true`).
