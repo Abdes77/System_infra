@@ -129,6 +129,11 @@ describe('the shell and a cancelled subscription', () => {
   it('shell ending: the banner of the last day, without saying read-only', async () => {
     fake.api.me.get.mockResolvedValue(me(LAST));
     const host = await mountApp();
+    // Its part is loaded on demand, anew in every test (`resetModules`): however long that takes.
+    await vi.waitFor(async () => {
+      await settle();
+      expect(host.querySelector('[data-slot="ending-banner"]')).not.toBeNull();
+    });
     const banner = host.querySelector('[data-slot="ending-banner"]');
     expect(banner?.textContent).toContain('Mar 31, 2030');
     expect(banner?.textContent).not.toMatch(/read-only/i);

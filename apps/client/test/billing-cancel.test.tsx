@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { BILLING_CANCEL_REFUSALS } from '@erp/api-contract';
 import { onlineManager } from '@tanstack/react-query';
 import { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BillingPage } from '../src/views/billing/billing-page';
 import { EndingBanner } from '../src/views/billing/ending-banner';
 import { accessProblems, en, i18n, mount, settle } from './plan-page';
@@ -541,6 +541,9 @@ describe('ended', () => {
 });
 
 describe("the shell's banner", () => {
+  // The banner loads its part on demand; loaded before, it is there after `settle` however busy the machine is.
+  beforeAll(() => import('../src/views/billing/ending-reminder'));
+
   const banner = () => <EndingBanner endsAt={LAST} />;
 
   it('the payer: the day, one press to keep, and the link', async () => {
