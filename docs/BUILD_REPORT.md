@@ -10403,3 +10403,113 @@ Deploy: the migration 4730 (tenant), additive; no variable, no start-up check, n
 Not verified: nothing was deployed and no production database migrated. No screen makes a page, so none was made by
 hand in a browser. A personal write against a running restore swap was judged by reading alone. No erasure calls
 `forgetPersonal` yet.
+
+## Final build, track TUI04
+
+Track TUI04 built the screens of workflows and approvals over the engine and the logic of T08B to T08E. It adds no
+table, migration, online step, job, procedure or feature key. **This track switches no `workflows.*` key on, and none
+is in a plan**, so no customer sees anything yet; the staff's part needs no key. One seed names one: `workflows.core`
+for the local test workspace `fjord` (`tools/seed/index.mjs`, from track TUI16). How it works:
+`docs/ARCHITECTURE.md`, "The workflow screens (track TUI04)".
+
+What a user notices once the keys are on:
+
+- In the builder, a section "Workflows": list, new from five starting points, duplicate, remove, on and off; a
+  trigger form per kind; "Runs with the rights of"; a tree of steps with a form per step, the AI step included;
+  problems at their place while typing; a refused publish explained, and a notice before publishing where it
+  may be refused.
+- A block's button can "Run a workflow".
+- "Approvals" in the menu with the number of open ones; a page to approve or reject.
+- Settings, Workflows: runs of the last 7 days, failures, limits, "cancel all", incoming addresses with a secret
+  shown once; the runs with filters, one run with its steps, cancel and try again.
+- A workflow no longer tells its publisher who saved a record that the publisher may not read.
+- Staff, already without a key: a tenant's plan view lists the four workflow limits with their defaults; a
+  template upgrade or its rollback says when a role's condition needs a look.
+
+The pictures are `autobuild/archive/TUI04/reports/TUI04-screens/<name>-desktop.jpg` and `<name>-phone.jpg` (52).
+
+**Acceptance (TUI04S18, 31 December, code of `d908c489e4`; `docs/acceptance/suites.json`, `docs/KPI_LOG.md`).**
+
+| What | Result |
+| --- | --- |
+| Full verify | green on GitHub, draft pull request 358 (15 jobs); not run on the build machine |
+| Browser suite (`pnpm test:e2e`) | 285 passed, 0 failed, 2,088.9 of 2,400 s; the track's two browser tests 38.4 of 60 s |
+| `pnpm test:a11y` | 78 passed, 374.5 of 566 s; 0 serious or critical findings, English and `ar-XB` |
+| K1 | 0 leaks (4,909 cases; tables 164/164, procedures 360/360, jobs 83/83), 218.8 of 240 s: little room |
+| K2 | 26,275 of 26,275 |
+| K6 | 343.33 kB gzip (main 342.12, +1.21, under 350); navigation p95 65.7 ms |
+| Rights table (KU4c) | 537 tests passed (procedures 418, screens 119) |
+| Secret of an address (KU4d) | 0 occurrences outside its dialog |
+| Cost on normal pages (KU4e) | 0 added requests; one `workflows.check` per 400 ms pause |
+| Catalog growth | `en.json` 129.71 kB to 139.59 kB (`gzip -9`), against main `ebb138158a`, the main merged into the track |
+
+**At the closing (31 December, main `2efc83bb8f` merged, then bundle 21):** GitHub's full run on `9272b24841`
+green (tests, browser suite, static checks). K1 0 leaks in 4,982 cases, 235.2 of 240 s; an earlier run beside
+other work was stopped at 240 s. K2 26,541 of 26,541. K6 343.94 kB, navigation p95 71.3 ms. After that run came a
+repair of the check at a template upgrade (a field's default formula; `TUI04S01d.fable.review.md`,
+`TUI04default.review.md`), bundle 21, and the pickers of a workflow leaving portal roles out: checked by typecheck,
+lint, `pnpm check`, the tests of the touched packages and the track's two browser tests, not yet by a full run.
+
+`test:pwa` was not run for this acceptance: its record in `docs/acceptance/suites.json` is another track's run of 30 December,
+stopped at its limit of 60 s.
+
+**Readings of the brief and deviations** (each also a line in `docs/DECISIONS.md` or in the step's report):
+
+- The rule about the person of a run is wider than first written: it also judges `CURRENT_USER()` in a run as the
+  person and a hidden field with the key `trigger_user`. At a template upgrade it judges step by step, and staff
+  are told (not refused) when a role's condition starts to pick records by a hidden value.
+- A schedule or incoming-call workflow without a role can be saved; publishing refuses it.
+- A drawer saves a body of a valid shape even with problems of the check; publishing refuses those.
+- "Fields to watch" offers only what the person may be told under the draft.
+- "Approvals" is an entry of the menu, not of the user menu.
+- The browser check for staff repeats three checks of the server's `workflows.check`.
+- The browser tests are one journey and one accessibility spec (`e2e/workflows.spec.ts`,
+  `e2e/a11y/workflows.spec.ts`), not the files the deferred rows name.
+- The pages are hand-coded (`NOT FROM BLOCKS`): a block can neither read approvals, runs or addresses nor run
+  their operations; part 60 can move them.
+
+**What is shared with other tracks, last state.**
+
+| What | State |
+| --- | --- |
+| Formula editor (TUI05) | its `FormulaEditor` is in the tree and used; `inputs/FormulaInput.tsx` alone draws it; no stand-in left |
+| TUI02 | `DraftStore.refused` shared; its condition editor is deliberately not used |
+| Shell (TUI01) | two entries, `approvals` and `workflows`; no route or user-menu line written |
+| Staff tenant plan (TUI08) | the four limits added; `apps/admin/src/routes/plans/limit-names.ts` still says "The platform's own limit" without the figure |
+| Builder files | shared by several tracks, changed in place |
+| Blocks `form` and `detail` | not touched |
+| Drawer and page frame | those of TUI06 used by the client pages |
+| Texts | namespaces `workflowEditor` and `workflows`, one key `builder:sections.workflows` |
+
+**Left out or not met.**
+
+- No browser test runs a workflow with the AI step and sees its output: the browser stack has no AI provider, the
+  run is proven on the server (`packages/server/test/workflows/ai-step.test.ts`), and a run never shows the
+  answer. The form itself is tested and scanned.
+- Not every screen is scanned: there are nine scans. Not scanned are the drawers of condition, create, change,
+  wait, email, notify and connected system, the button and incoming-call triggers, "Runs with the rights of" and
+  "New workflow": the browser suite's time (60 s for the track); they are made of the parts the scanned drawers
+  hold, and component tests prove labels, focus and keyboard.
+- Not a browser test per screen: one journey over all pages. A connected system is not called in the browser
+  (component tests and `packages/server/test/workflows/connector-step.test.ts`).
+- No requirement of the track is reported as not met.
+
+Out of scope, not built: switching any key on; a canvas, dragging, joining branches; a test run from the editor;
+values or an export of the run history; step types of later tracks; the "approvals waiting for you" block on
+Today; the notification list; the audit log view; the AI platform's automation card; people and connections for
+staff; the two low findings of 12 December (limits at UTC midnight, a run in flight at a restore point).
+
+Open, found on the way and not repaired:
+
+- A step's saved name must be lowercase, while some connectors name outputs such as `userUri`: later steps cannot
+  read those. A call's `json` inputs cannot fill the general connector's `query` and `headers` objects.
+- In the page editors, several other action kinds cannot be chosen by switching an existing action in the list.
+- The data source editor tells staff "A template has no connections of its own" also in a customer's configuration
+  (main's text, not this track's).
+- `rollouts.targets` names an API key or a webhook by kind and id only, and one made in the moment of the upgrade
+  is not in the notice.
+
+Deploy: nothing beyond the normal release (no migration, online step, variable or plan key).
+
+Not verified: nothing was deployed; no live AI provider or connected system was called; the upgrade notices in the
+console have component tests only, no browser or accessibility run of their own.

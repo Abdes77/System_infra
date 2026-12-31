@@ -4,6 +4,7 @@ import type { ResolvedDataSource, ViewBody } from '@erp/config';
 import type { LocalizedText } from '@erp/i18n';
 import type { FieldTypeKey } from '@erp/records/model';
 import { createContext, type ReactNode, useContext } from 'react';
+import type { WorkflowButtonChoice } from '../workflow-editor/button.ts';
 import { type Path, pathKey } from './schema.ts';
 
 /** A field of a record type, as the field picker needs it (a `ResolvedField` fits). */
@@ -47,6 +48,8 @@ export interface FormLookups {
   pages: readonly PickerPage[];
   /** The data sources of the draft; none when absent. */
   dataSources?: readonly PickerDataSource[];
+  /** The draft's workflows a button can run; none when absent. */
+  workflows?: readonly WorkflowButtonChoice[];
   /** The languages a language map may get a text in; `['en']` when absent. */
   languages?: readonly string[];
   /** The saved views of the draft; absent: saved views are not on. */
@@ -83,6 +86,19 @@ export const usePlaceScope = (): string | undefined => useContext(PlaceScope);
 const DataSourceScope = createContext<string | undefined>(undefined);
 export const DataSourceScopeProvider = DataSourceScope.Provider;
 export const useDataSourceScope = (): string | undefined => useContext(DataSourceScope);
+
+/** The event of a block whose action is edited, with what it can hand on to a workflow. */
+export interface EventScope {
+  event: string;
+  recordTypeIds: readonly string[];
+  /** Whether the tenant has workflows; without them none is offered and none runs. */
+  workflowsOn: boolean;
+  /** The page's first parameter of type `id`. */
+  pageParam?: string | undefined;
+}
+const EventScopeContext = createContext<EventScope | undefined>(undefined);
+export const EventScopeProvider = EventScopeContext.Provider;
+export const useEventScope = (): EventScope | undefined => useContext(EventScopeContext);
 
 /** Which field types a field picker offers, by the tail of its `x-label` or the full key. */
 const FieldTypes = createContext<Readonly<Record<string, readonly FieldTypeKey[]>>>({});

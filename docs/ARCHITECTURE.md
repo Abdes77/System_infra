@@ -110,7 +110,7 @@ print         -> records (/expr, /model), config, formula (/parse, /check, /eval
 api-contract  -> records (/expr, /model), permissions, config
 blocks        -> ui, i18n, records (/expr, /model, /formula without /formula/server), formula (index, eval, print), config, db (/id only), print
 runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), print
-builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), workflow, print
+builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), workflow, print, formula (/functions only)
 server        -> db, records, permissions, config, api-contract, workflow, print, automations (track TSI1)
               + tax (T15T), einvoice (T15X), ads-text (TADW)
               + experiments (track TAB1; also `server-admin`, `apps/client` and `apps/admin`)
@@ -174,7 +174,8 @@ Further rules, each enforced by a check in `pnpm verify`:
   `tenant.records` and typed tables is keyed by tenant, type and record id and returned only
   after the store has re-checked the ids and removed hidden fields.
 - `packages/formula` imports no workspace package. `records`, `server` and `server-admin` may
-  import it; `blocks`, `runtime` and `builder` only its `index`, `eval` and `print` entries;
+  import it; `blocks` and `runtime` only its `index`, `eval` and `print` entries; `builder` only
+  its `functions` entry (the list the formula editor offers, TUI04S03b);
   `config` only its `index`,
   `parse` and `check` entries, `parse` and `check` from `src/workflow-check.ts` only (track T08C)
   (`.dependency-cruiser.cjs`, track T07B).
@@ -2908,7 +2909,7 @@ The grant `config.edit.workflows` opens draft operations on workflows (`grantOfK
 
 ### The workflow editor's logic (track T08D)
 
-Track T08D built, in chain B (18 December 2026), only the logic under the deferred workflow editor; its screens wait for the owner's mockups (`autobuild/UI_DEFERRED.md`, old T08DS01 to old T08DS09; builder rule 16). No screen, page, block visual, catalog text, browser test, API procedure, table, migration or feature key was added. Everything below is pure, proven by unit tests, and reuses what `@erp/workflow` (T08B) and the builder already had.
+Track T08D built, in chain B (18 December 2026), only the logic under the workflow editor, whose screens were then put off (`autobuild/UI_DEFERRED.md`, old T08DS01 to old T08DS09). Track TUI04 built them since: section "The workflow screens (track TUI04)". In T08D itself no screen, page, block visual, catalog text, browser test, API procedure, table, migration or feature key was added. Everything below is pure, proven by unit tests, and reuses what `@erp/workflow` (T08B) and the builder already had.
 
 The model of a workflow is on the subpath `@erp/workflow/editor` (`packages/workflow/src/editor/index.ts`, entry `./editor` in `packages/workflow/package.json`), not in the stable entry: the public names of `@erp/workflow` are stable from T08B (design part 8, section 10.2; the list of 4.2a), pinned by `packages/workflow/test/exports.test.ts`, so the editor model may grow without touching that contract. The subpath holds explicit named exports only, never `export *`. All of `packages/workflow/src/` is browser code; the dependency-cruiser rule `workflow-browser-core` refuses a Node built-in there.
 
@@ -17729,3 +17730,79 @@ storage limit and `notifyAll`.
 
 **Not verified.** No live model call was made (no Anthropic key in the build); every turn runs on the AI SDK's mock
 model.
+
+## The workflow screens (track TUI04)
+
+The screens over the engine (T08E), the format (T08B, T08C) and the editor's logic (T08D). No table, migration,
+online step, job, procedure or feature key was added. Every `workflows.*` key starts off and is in no plan.
+
+### The editor: the builder's section "Workflows"
+
+`packages/builder/src/sections.ts` offers it to the grant `config.edit.workflows` with `workflows.core`;
+`workflow-editor/Section.tsx` loads the rest when the section is first opened. Paths below are in
+`packages/builder/src/workflow-editor/`.
+
+| Files | What they do |
+| --- | --- |
+| `Workflows.tsx`, `WorkflowList.tsx`, `NewWorkflow.tsx`, `list.ts`, `ops.ts` | the list, on and off, duplicate, remove, new from five starting points |
+| `WorkflowEditor.tsx` | the page of one workflow: trigger, "Runs with the rights of", the tree; its `save` is the one way the page writes |
+| `TriggerForm.tsx`, `ScheduleFields.tsx`, `WebhookInputs.tsx`, `trigger-words.ts`, `RunAsPicker.tsx`, `right-words.ts` | the trigger and the rights, each a card with a drawer |
+| `StepTree.tsx`, `StepCard.tsx`, `AddStep.tsx`, `StepDrawer.tsx`, `step-words.ts`, `block-types.ts` | the step tree: lanes, add, move, remove, one line per card |
+| `steps/` | one form per step type, listed in `steps/index.ts` (`docs/HOWTO.md`, "Add a workflow step type") |
+| `inputs/`, `RecipientsPicker.tsx`, `ConnectionPicker.tsx` | formula (TUI05's `FormulaEditor`, drawn only by `inputs/FormulaInput.tsx`), text with placeholders, text per language, the names offered, recipients, connections |
+| `use-workflow-check.ts`, `browser-check.ts`, `DrawerCheck.tsx`, `issues.ts`, `issue-text.ts`, `FeatureOff.tsx` | the check while editing and where a problem stands |
+| `DraftProblems.tsx`, `PublishRefusal.tsx`, `HiddenNotice.tsx`, `RefusedNote.tsx` | problems of the draft, a refused publish, a notice of what publishing may refuse |
+| `button.ts`, `RunWorkflowFields.tsx` | the block action "Run a workflow" (a setting of the action editor, `forms/ActionEditor.tsx`) |
+
+**The check, two ways.** `useWorkflowCheck` asks 400 ms after the last change and drops an answer that
+comes for an older body; until the new answer is there, the last one shown stays. A member's builder asks
+`workflows.check`. Staff have no such procedure: `browser-check.ts`, loaded only then with the formula parser, answers the same from the draft (`packages/server/test/workflows/browser-check.test.ts`
+holds the two together). It makes `run_as_required`, `trigger_needs_type` and `missing_ref` again, a second copy
+of that part of `packages/server/src/procedures/workflows.ts`.
+
+**How a drawer saves.** A drawer (`EditorDrawer.tsx`) works on a copy, checked with its own `DrawerCheck`, so a
+problem stands at its field while typing. It saves by its button only, asks before it drops changes, and saves
+only a body that `workflowBodySchema` takes; problems of the check do not stop a save, they stop a publish. Saving
+is `DraftStore.applyOps(workflowUpdateOps(id, body))`, on the draft's `rev`. A refused save leaves the drawer open
+with what was typed. An untouched save changes nothing.
+
+### Whose person a run hands on
+
+A workflow runs with the rights of the person or of a role, and only who holds what it reads and writes may publish
+it (a member; what staff publish is not judged so). Who saved a record is a value of that record (`updatedBy`), so
+on a record trigger each place that hands the person on is a read of that field, which the publisher must have on every record: `trigger_user` in a formula, a
+placeholder or the trigger's condition (run as the person or as a role); in a run as the person also
+`CURRENT_USER()`, every notify step, every `createRecord` and each `updateRecord` on another record than the
+trigger's. The refusal is `run_as_exceeds`. The run history names the starter of a record-triggered run only to a
+caller who can read the record or reads that type on every record, else `startedBy` is null. Places:
+`workflowPersonReads` (`packages/config/src/workflow-check.ts`); `rolePersonReads`, `rolePersonIssues` and
+`triggerReadIssues` (`packages/server/src/workflows/publish-check.ts`); `workflowUpgradeIssues`
+(`packages/server-admin/src/config/upgrade-check.ts`) for a template upgrade and its rollback;
+`readsEveryRecord` and `PERSON_FIELD` in `packages/server/src/procedures/workflows.ts` for the history. An upgrade
+that makes a role's own condition pick records by a value hidden from that role is not refused for that: the
+console shows a notice (`apps/admin/src/routes/upgrades/upgrade-notices.tsx`, `docs/RUNBOOK.md`, "An upgrade that
+asks for a look at a role's condition").
+
+### The four pages of the client
+
+One file each in `apps/client/src/screens/`; the views are in `apps/client/src/views/workflows/`. Two shell
+entries (`registerShellEntries`): `approvals` (menu, with the number of open ones, feature `workflows.approvals`,
+no right of its own, `packages/server/src/procedures/approvals.ts`) and `workflows` (Settings, feature
+`workflows.core`, right `config.edit.workflows`, sold apart, `packages/server/src/procedures/workflows.ts`).
+
+| Address | Who | What |
+| --- | --- | --- |
+| `/approvals` | any member with `workflows.approvals` | open and decided approvals (`ApprovalList.tsx`) |
+| `/approvals/<id>` | the same; the procedures say what this person sees and may decide | approve, reject (`ApprovalPage.tsx`) |
+| `/settings/workflows` | `config.edit.workflows`, `workflows.core` | published workflows, 7 days of runs, limits, cancel all (`SettingsPage.tsx`, `Usage.tsx`); `?addresses=<workflow id>` opens the incoming addresses, with `workflows.incoming` (`Addresses.tsx`) |
+| `/settings/workflows/runs` | the same as `/settings/workflows` | runs with filters; `?run=<id>` opens one with its steps, cancel, try again (`RunsPage.tsx`, `RunDrawer.tsx`) |
+
+**The secret of an address** is stored sealed with the row of the endpoint (`tenant.workflow_hooks`,
+`sealSecrets` in `packages/server/src/workflows/hooks.ts`) and answered once, by create and rotate. On the client
+it lives only in the answer of that mutation and in the dialog (`SecretDialog.tsx`): never in a query, an address,
+a log or a toast.
+
+**What it costs.** A normal page of the app makes no added request. The editor, the pages and the parser are
+loaded when opened; the first load was 343.33 kB gzip (main 342.12 kB; `docs/KPI_LOG.md`, TUI04S18). The editor
+asks at most one `workflows.check` per 400 ms pause. The runs page reads again every 10 s while a shown run goes
+on and the tab is seen.

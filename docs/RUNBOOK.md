@@ -3601,7 +3601,8 @@ minute.
    needs the version.
 4. **Read the preview report.** `rollouts.targets` (`rolloutId`, filters `state` and `wave`, paged
    by `cursor`). `planned` customers show the counts of added, changed, removed, kept and merged
-   objects. `blocked` customers show the issues or an error code; they are never upgraded, so
+   objects, and `notices` when a role's condition needs a look ("An upgrade that asks for a look at
+   a role's condition" below; the customer is upgraded all the same). `blocked` customers show the issues or an error code; they are never upgraded, so
    decide what to do about each (`upgrades.plan` shows their change list). `skipped` customers are
    already at the version or closed. Customers not on the template are not listed. The plan reads
    health snapshots that are up to 15 minutes old: a customer whose template version changed just
@@ -3667,7 +3668,8 @@ The steps below are for the procedures.
 2. `rollouts.rollback` with `rolloutId`, and optionally `wave` (1 or higher) or `tenantIds`;
    without a filter it takes every applied customer. Tenant number one (wave 0) is taken with
    `tenantIds` or without a filter; `wave: 0` is refused.
-3. The answer holds `rolledBack`, `refused` (tenant and code) and `left`. One call takes at most
+3. The answer holds `rolledBack`, `refused` (tenant and code) and `left`, and `notices` for a rolled
+   back customer with a role's condition that needs a look (below). One call takes at most
    100 customers: call again while `left` is above 0. Refused customers stay `applied` and are
    taken again first by the next call, so when many are refused, name the others with `tenantIds`
    or a wave. `CONFLICT` `rollout_busy` means another rollback or the tick holds the rollout: wait
@@ -3680,13 +3682,73 @@ longer the one the rollout wrote (they published a change, were rolled back alre
 again since). Nothing was changed; look at their versions and agree with them before doing
 anything, and if a later upgrade lies on top, undo that one first. `workflow_issues`: going back
 is refused by the customer's workflow checks; `upgrades.rollback` for that customer answers the
-issues in full. `not_provisioned`: the customer has no configuration. `ERROR` or another code:
+issues in full (see "Rollback refused for a customer" below). `not_provisioned`: the customer has no configuration. `ERROR` or another code:
 read the error reports and try again.
 
 **When to use `upgrades.rollback` instead:** for one customer whose newest upgrade was not made by
 this rollout (an upgrade with `upgrades.apply`), or to see the workflow issues of a refused one. It
 takes only `tenantId`, undoes only the newest upgrade, and does not mark the rollout's target (a
 later `rollouts.rollback` then answers `not_upgraded` for it).
+
+**Rollback refused for a customer: why, and what to do instead.** Going back would let a workflow of
+that customer do more than it does now, so it is refused and nothing is written. This happens
+although the target is what the customer had before the upgrade: a workflow is judged against what
+it may do today, because a rollback has no publisher whose own rights could cover more. Trying
+again gives the same answer. Instead:
+
+1. Read the issues: press "Roll back the last upgrade" on the Configuration tab of the customer in
+   the console, or call `upgrades.rollback`. The console names each workflow (its id when your role
+   may not read the configuration) with the reason and the code; the `message` of the issue in the
+   answer of the call names the steps, record types and fields. An issue at `objects.<id>` is about
+   the workflow with that id, one at `objects` about all of them.
+   - `run_as_exceeds`: it could read or change more than it can now, or its role would be wider.
+   - `missing_ref`: it names a record type or field that it may not see.
+   - `invalid_formula`: one of its formulas names something that it may not see.
+   - `too_many_active`: more workflows would be switched on than the customer's plan allows
+     (`workflows.active`). For this one, raise the limit and roll back again. When the customer
+     switches a workflow off instead, that publishes a version, and the rollback then answers
+     `not_upgraded`.
+2. Publish a new version of the template that takes the bad change back and leaves what the refused
+   workflow leans on as it is now: keep the field, the reference or the role the issues name.
+3. Upgrade that customer to it (`upgrades.apply`, or "Upgrades" in the console). An upgrade is
+   checked the same way: when it is refused as well, the new version still takes back what the
+   issues name.
+
+**An upgrade that asks for a look at a role's condition.** The upgrade or the rollback went through
+(or, in a plan, can go through), nothing was switched off and nothing is refused, but a workflow, an
+API key or an outgoing webhook of that customer now picks its records by a value its own role may not
+see. It happens when the
+condition of the role ("reads the tickets whose total is x") uses a computed field or a number, and
+the version makes that field read a field that is hidden from the role, or gives the role such a
+condition. Who sees what the workflow does, holds the key or receives the webhook's calls can then
+learn the hidden value. The console says it
+under the change list, under the result of the upgrade and under "Roll back the last upgrade";
+`upgrades.plan`, `upgrades.apply`, `upgrades.rollback`, `rollouts.targets` and `rollouts.rollback`
+answer it as `notices`. Rollouts have no screen yet, so read their `notices` in the answer.
+
+1. Read the notice, code `role_condition_hidden`: what acts as the role, `roleId`, and the condition by
+   record type (`typeId`), `action` and field (`fieldId`). `reaches` holds the ids of the hidden
+   fields that field reads. The console shows names, or ids when your role may not read the
+   configuration. What acts as the role is a workflow (`workflowId`), or `acting` with its `kind`
+   (`api_key` or `webhook`), its id and the name the customer gave it. `rollouts.targets` leaves that
+   name out; the answer of `rollouts.rollback` has it. Only live ones are named: not a revoked or
+   expired key, nor a webhook that is off; a paused webhook is. Without the name, ask the customer's
+   admin: the workspace's own lists (`apiKeys.list`, `webhooks.list`) show the id, the name and the
+   role of each.
+2. Decide which of the two is right:
+   - The role should not depend on the hidden value: change the condition of the role to a field it
+     may see. When the template holds the role, publish a new version of the template and upgrade
+     the customer; when the customer holds it, agree it with their admin.
+   - The role may know the value: let the role see the hidden field.
+   - Only the key or the webhook should not: give it another role. The role of a key or a webhook
+     cannot be changed, so ask the customer's admin to make a new one with that role and then revoke
+     the old key or remove the old webhook. Nothing stops it before that.
+3. Was the new formula of the field the mistake? Publish a new version of the template that takes it
+   back, then upgrade the customer to it.
+4. A key or a webhook is not judged again when it is used, so the notice is all that says it. The
+   notice is given once, by the write that causes it: a later upgrade does not repeat it. In a
+   rollout it stays on the customer's target (`rollouts.targets`). The workflow editor does not say
+   it either.
 
 ## Legal entities and the default entity (track T14E)
 

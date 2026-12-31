@@ -600,7 +600,7 @@ itself.
 8.3 Open `https://<subdomain>.<tenant-domain>`, sign in with your owner email and the code, and check
    that the CRM dashboard, companies, contacts and the deals board open.
    (from T01A) The tenant's address is `https://<subdomain>.<tenant-domain>`, not under `<domain>`.
-   Workflows: BEFORE any `workflows.*` key goes on, the low finding "trigger_user reveals who saved a record the publisher cannot read" (autobuild/FINDINGS.md, T08E) must be closed by a merged track (owner's conversation, 12 December 2026). Then switch the `workflows.*` keys on for tenant number one first (Tenants, your tenant, Overrides, each feature key), then by plan (`docs/REQUIREMENTS.md` C6: tier 2 and above) with the feature override. (from T08ES17)
+   Workflows: the low finding "trigger_user reveals who saved a record the publisher cannot read" (autobuild/FINDINGS.md, T08E), which had to be closed before any `workflows.*` key goes on (owner's conversation, 12 December 2026), is closed by track TUI04 (S01), reviewed. The keys stay off. Then switch the `workflows.*` keys on for tenant number one first (Tenants, your tenant, Overrides, each feature key), then by plan (`docs/REQUIREMENTS.md` C6: tier 2 and above) with the feature override. (from T08ES17)
 
 ## 9. Live checks skipped in the build
 
@@ -2214,6 +2214,14 @@ Nothing here was tried against monday.com. Keep the order.
 
 12.TIMPVD-6 (Claude, before the pinned API version ends) **The end of the pasted token.** From API version `2027-04` the vendor's API "accepts only OAuth 2.1 tokens", and no page says whether personal tokens still work then. Before the pinned version ends, the sign-in of TIMPVO must be there, or the vendor must be asked.
    - Confirm: the sign-in is built and in use, or the vendor's written answer is recorded in `docs/DECISIONS.md`.
+
+## The workflow builder's screens (track TUI04)
+
+Nothing here needs doing today: no workspace has the feature keys `workflows.*` on.
+
+- **TUI04-1** **A template upgrade can refuse one customer and accept another that looks the same.** When: only if staff upgrade a customer who renamed a workflow of the template. If the new template version changes a field that workflow reads, but not the workflow itself, that customer is refused (`run_as_exceeds`, `missing_ref` or `invalid_formula`); a customer who never touched the workflow is upgraded, and so is the renamed one when the same version also changes the workflow. This is on purpose, the safe side: once a customer has changed a workflow, it is judged as the customer's own.
+  - **What staff do:** publish a template version that also touches the workflow (a changed description is enough), or ask the customer to put the workflow back to the template's, then upgrade again.
+  - **What staff tell the customer:** "Your workflow <name> is your own version. The update changes what it can read, so we did not apply it without asking. Nothing has changed for you. We will send an update that fits, or you can go back to our version of the workflow."
 
 ## Sharing a screen (track TAS5)
 

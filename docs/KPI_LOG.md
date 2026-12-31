@@ -3638,3 +3638,14 @@ fails unless this table has a row for that KPI.
 | 2026-12-31 | TUP3S08 | K6 | navigation p95 107.1 ms; shell 342.31 kB gzip | target met; visited p95 94.7 ms, hovered p95 107.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-31 | TUP3S08 | K1 | 0 leaks (4933 cases, 0 failed; tenant tables covered 165 of 165; tenant procedures covered 365 of 365; tenant jobs covered 83 of 83) | target met; pnpm kpi:k1 --gate, 348 s |
 | 2026-12-31 | TUP3S08 | K2 | 100% (26275 of 26275 matrix cases pass, 0 fail) | target met; pnpm kpi:k2 --gate, 117 s |
+| 2026-12-31 | TUI04S18 | K6 | navigation p95 65.7 ms; shell 343.33 kB gzip | target met; visited p95 56.9 ms, hovered p95 65.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-31 | TUI04S18 | K1 | 0 leaks (4909 cases, 0 failed; tenant tables covered 164 of 164; tenant procedures covered 360 of 360; tenant jobs covered 83 of 83) | target met (0 leaks); pnpm accept:run --only kpi:k1, 218.8 s of 240 |
+| 2026-12-31 | TUI04S18 | K2 | 100% (26275 of 26275 matrix cases pass, 0 fail) | target met (100 %); pnpm accept:run --only kpi:k2, 58.8 s |
+| 2026-12-31 | TUI04S18 | KU4a | the track's browser tests 38.4 s; test:e2e 2088.9 s, 285 passed, 0 failed | target met (at most 60 s; under 2,400 s); tui04-checks journeys and accept:run --only test:e2e |
+| 2026-12-31 | TUI04S18 | KU4b | 0 serious or critical findings, English and ar-XB; test:a11y 374.5 s, 78 passed, 0 failed | target met (0 findings; the suite's limit is 566 s) |
+| 2026-12-31 | TUI04S18 | KU4c | rights table 100 % of its rows, procedures and screens: 537 tests passed (server 418, screens 119) | target met (100 %); rights-table.test.ts, workflow-rights.test.tsx |
+| 2026-12-31 | TUI04S18 | KU4d | the secret of an address: 0 occurrences outside its dialog | target met (0); apps/client/test/workflow-hooks.test.tsx (37 passed), e2e/workflows.spec.ts (passed) |
+| 2026-12-31 | TUI04S18 | KU4e | 0 added requests on a page of the app; one workflows.check per 400 ms pause while editing | target met (0; at most 1); workflow-rights.test.tsx (119 passed), workflow-editor/check.test.tsx (52 passed) |
+| 2026-12-31 | TUI04close | K6 | navigation p95 71.3 ms; shell 343.94 kB gzip | target met; visited p95 71.3 ms, hovered p95 62.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-31 | TUI04close | K1 | 0 leaks (4982 cases, 0 failed; tenant tables covered 167 of 167; tenant procedures covered 369 of 369; tenant jobs covered 85 of 85) | target met (0 leaks); on the merge of main 2efc83bb8f; pnpm accept:run --only kpi:k1, 235.2 s of 240 (an earlier run beside other work was stopped at 240 s) |
+| 2026-12-31 | TUI04close | K2 | 100% (26541 of 26541 matrix cases pass, 0 fail) | target met (100 %); on the merge of main 2efc83bb8f; pnpm accept:run --only kpi:k2, 69.8 s |

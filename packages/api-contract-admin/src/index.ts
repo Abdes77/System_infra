@@ -191,6 +191,7 @@ export {
   type UpgradeApplyResult,
   type UpgradeCandidate,
   type UpgradeChoicesInput,
+  type UpgradeNotice,
   type UpgradePlanResult,
   type UsageDay,
   type UsageMeter,

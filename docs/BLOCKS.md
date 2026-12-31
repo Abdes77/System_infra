@@ -31,7 +31,9 @@ no literal text), so a new block passes it before anything else.
 - `component: () => import('./Component.tsx')`, always a literal path.
 - `migrate(settings, fromVersion)` upgrades stored settings when `version` goes up; with
   version 1 it is `(s) => settings.parse(s)`. Never change what a stored version means.
-- `events`: the names a page may bind to one of the five actions (`on` of the node). The
+- `events`: the names a page may bind to one of the seven actions of `ACTION_KINDS` (`@erp/config`: `openPage`,
+  `openDrawer`, `createRecord`, `updateRecord`, `setVariable`, `openModal`, and `runWorkflow`, shown as
+  "Run a workflow" and offered only where a button workflow fits the block) (`on` of the node). The
   component calls `emit(name, payload)`; the payload holds plain values (`id`, `version`,
   field values by field id) that actions read with `{ "field": "<name>" }`.
 - A control whose event leads nowhere is not drawn: no greyed button, no hint. `leads?(event)` of the
