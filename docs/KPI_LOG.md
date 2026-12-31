@@ -3465,3 +3465,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-30 | S081 | K6 | navigation p95 93.7 ms; shell 342.12 kB gzip | target met; visited p95 90 ms, hovered p95 93.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-31 | TUI02S10 | KU2g | p95 735.4 ms | target met; at most 2000 ms; p50 672.7 ms; one page of 20 members with 5 roles each, 20 calls |
 | 2026-12-31 | TUI02S10 | KU2g | p95 722 ms | target met; at most 2000 ms; p50 602.3 ms; one page of 20 members with 5 roles each, 20 calls |
+| 2026-12-31 | TUI02S10 | KU2g | p95 649.7 ms | target met; at most 2000 ms; p50 598.6 ms; one page of 20 members with 5 roles each, 20 calls |
