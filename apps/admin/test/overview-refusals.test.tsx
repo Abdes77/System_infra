@@ -163,6 +163,12 @@ describe.each(['en', 'ar-XB'])('the refusals of the Overview tab in %s', (lang) 
     ['VALIDATION', { issues: [{ path: 'tenantId', code: 'not_closed' }] }, 'not_closed'],
     ['CONFLICT', { reason: 'stripe_cancel_failed', fields: ['sub_7'] }, 'stripe_cancel_failed'],
     ['CONFLICT', { reason: 'tenant_gone', fields: ['op1'] }, 'tenant_gone'],
+    ...[
+      'document_file_missing',
+      'document_file_altered',
+      'no_file_store',
+      'documents_incomplete',
+    ].map((reason): [string, object, string] => ['CONFLICT', { reason, fields: ['op1'] }, reason]),
     ['NOT_FOUND', undefined, 'tenant_gone'],
   ])('deletion refused with %s %o: %s', async (code, data, words) => {
     fake.code = code;
@@ -175,6 +181,33 @@ describe.each(['en', 'ar-XB'])('the refusals of the Overview tab in %s', (lang) 
     expect(text).toBeTruthy();
     expect(alertText()).toBe(text?.replace('{{subscription}}', 'sub_7'));
   });
+
+  it.each([
+    ['document_file_missing', [2, 1, 7], false],
+    ['document_file_altered', [0, 3, 3], false],
+    ['document_file_missing', [7, 0, 7], true],
+    ['document_file_missing', [0, 0, 0], false],
+  ] as const)(
+    'deletion refused with %s and the numbers %o: said, and when all are missing what that points to',
+    async (reason, [missing, altered, inAll], all) => {
+      fake.code = 'CONFLICT';
+      fake.data = { reason, fields: ['op1', ...[missing, altered, inAll].map(String)] };
+      await mount(lang);
+      await press(texts().delete.open);
+      await typeSubdomain();
+      await press(texts().delete.confirm);
+      const said = texts().delete.refused;
+      const found = said.files_found
+        ?.replace('{{missing}}', String(missing))
+        .replace('{{altered}}', String(altered))
+        .replace('{{files}}', String(inAll));
+      expect(found).toBeTruthy();
+      expect(said.files_all_missing).toBeTruthy();
+      expect(alertText()).toBe(
+        [said[reason], found, ...(all ? [said.files_all_missing] : [])].join(' '),
+      );
+    },
+  );
 
   it.each([
     ['nothing happened: the call was not taken', 'FORBIDDEN', undefined, 'failed'],

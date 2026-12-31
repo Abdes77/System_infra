@@ -21,7 +21,13 @@ import {
 import { startFundsPort } from './advertising/funds/index.ts';
 import { plainAnswerStage, publicApiStage } from './api-keys/stage.ts';
 import { bindAnswer } from './auth/after-answer.ts';
-import { authRouter, authWorkspaceOf, type ClientAuth, createAuth } from './auth/index.ts';
+import {
+  AUTH_BASE_PATH,
+  authRouter,
+  authWorkspaceOf,
+  type ClientAuth,
+  createAuth,
+} from './auth/index.ts';
 import { routeOf } from './auth/router.ts';
 import { billingChanges } from './billing/index.ts';
 import { workspaceResolver } from './domain.ts';
@@ -205,6 +211,9 @@ function appAuth(
   return given;
 }
 
+/** The sign-out: refused neither for an old build nor for what the workspace may no longer use. */
+const LEAVING: readonly string[] = [`POST ${AUTH_BASE_PATH}/sign-out`];
+
 export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const router = deps.router ?? (procedures as unknown as Router<never, RequestContext>);
@@ -264,7 +273,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   app.notFound((c) => errorResponse('NOT_FOUND', undefined, c.get('requestId')));
 
   // 2. build check.
-  app.use('/api/*', buildCheck());
+  app.use('/api/*', buildCheck(LEAVING));
 
   // 2a. the open routes' limits per address, in memory, for every method: before the host stage,
   // any database read and the route's handler (route-limiter.ts). On the workspace's address
@@ -283,7 +292,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
 
   // The workspace's address serves a tenant only while it is active and holds `staff`; a refused
   // request writes no usage.
-  if (alias) app.use('/api/*', staffGate(runtime));
+  if (alias) app.use('/api/*', staffGate(runtime, LEAVING));
 
   // The app's own request buckets, when it was given some, for `chargeRate`.
   const rate = deps.rateStore;

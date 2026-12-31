@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-29T13:22:19Z",
+  "runner": "016RdqYh7vVst7u6u9GAHTij",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TBLK1S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T18:24:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TBLK1S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T20:29:43Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TBLK1S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T23:07:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TBLK1S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T01:17:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TBLK1S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T03:18:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TBLK1S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T07:26:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TBLK1S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T16:27:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "dropped",
+      "review_changed_protected": [
+        "autobuild/steps/tblk1.sh"
+      ]
+    },
+    "TBLK1S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T14:14:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "autobuild/steps/tblk1.sh"
+      ]
+    },
+    "TBLK1S09": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2026-12-31T17:40:26Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TBLK1S10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T18:00:15Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TBLK1S08b": {
+      "status": "done",
+      "attempts": 2,
+      "rescue_child": true,
+      "done_at": "2026-12-31T16:39:45Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TBLK1S01",
+    "TBLK1S02",
+    "TBLK1S03",
+    "TBLK1S04",
+    "TBLK1S05",
+    "TBLK1S06",
+    "TBLK1S07",
+    "TBLK1S08",
+    "TBLK1S08b",
+    "TBLK1S09",
+    "TBLK1S10"
+  ],
+  "watchdog": "trig_01AypvBJbXFtuDjw4ZeeW7Rh",
+  "runner_started_at": "2026-12-29T13:22:22Z",
+  "taken_over_at": "2026-12-31T15:39:18Z",
+  "finished_at": "2026-12-31T18:00:17Z"
+}

@@ -12,8 +12,13 @@ export function isOlderBuild(build: string, minimum: string): boolean {
   return minimum !== '' && build < minimum;
 }
 
-export function buildCheck(): MiddlewareHandler<AppEnv> {
+/**
+ * The stage. `except`: calls an old build may still make, as exact `<METHOD> <path>`: a sign-out
+ * ends its session whatever the build, or the next person at the device is signed in as this one.
+ */
+export function buildCheck(except: readonly string[] = []): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
+    if (except.includes(`${c.req.method} ${c.req.path}`)) return next();
     const build = c.req.header(BUILD_HEADER)?.trim();
     // Read at each request, like the other deployment settings.
     const minimum = (process.env.MIN_CLIENT_BUILD ?? '').trim();

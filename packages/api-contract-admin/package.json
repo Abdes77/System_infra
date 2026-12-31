@@ -5,6 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./modules": "./src/modules/index.ts",
+    "./modules/catalogue.json": "./src/modules/catalogue.json",
     "./roles": "./src/roles.ts"
   },
   "scripts": {
@@ -13,6 +15,7 @@
   "dependencies": {
     "@erp/api-contract": "workspace:*",
     "@erp/config": "workspace:*",
+    "@erp/module-registry": "workspace:*",
     "@orpc/contract": "catalog:",
     "zod": "catalog:"
   },

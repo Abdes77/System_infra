@@ -50,6 +50,7 @@ export {
   PORTAL_SIGNIN_START_PATH,
   PORTAL_SIGNIN_VERIFY_PATH,
   PORTAL_SIGNOUT_PATH,
+  PORTAL_SIGNOUTS_PER_MINUTE,
   portalSignInStartRoute,
   portalSignInVerifyRoute,
   portalSignOutRoute,
