@@ -38,7 +38,8 @@ interface Failure {
 const en = (text: string) => ({ en: text });
 
 const [ACCOUNT, NAME] = [newId(), newId()];
-const [ORDER, NO, NOTE, MARGIN, STATE, CUSTOMER_REF] = [
+const [ORDER, NO, NOTE, MARGIN, STATE, CODE, CUSTOMER_REF] = [
+  newId(),
   newId(),
   newId(),
   newId(),
@@ -76,6 +77,7 @@ const objects = [
   field(NOTE, ORDER, 'x_note'),
   field(MARGIN, ORDER, 'x_margin', { type: 'number' }),
   field(STATE, ORDER, 'x_state'),
+  field(CODE, ORDER, 'x_code', { unique: true }),
   field(CUSTOMER_REF, ORDER, 'x_customer', { type: 'reference', targetTypeId: ACCOUNT }),
   type(MEMO, 'x_memo', SUBJECT),
   field(SUBJECT, MEMO, 'x_subject'),
@@ -86,7 +88,7 @@ const objects = [
       create: throughAccount,
       update: throughAccount,
       delete: { allow: true, when: when('ownerId', 'user.id') },
-      fields: { [MARGIN]: 'hidden', [STATE]: 'readonly' },
+      fields: { [MARGIN]: 'hidden', [STATE]: 'readonly', [CODE]: 'readonly' },
     },
   }),
   role(READER, 'x_readers', { [ACCOUNT]: { read: linked }, [ORDER]: { read: throughAccount } }),
@@ -276,6 +278,33 @@ describe.each<Layout>(['legacy', 'split'])('in the %s layout', (layout) => {
     expect(memo).toEqual(nothing);
     expect(await all(w, ACCOUNT)).toHaveLength(2);
     expect(await all(w, MEMO)).toEqual([]);
+  });
+
+  it('a value of a unique field they only read cannot be tried: taken or free, the answer is the same', async () => {
+    const w = world();
+    const theirs = await seed(w, ORDER, {
+      [NO]: 'Of Ben',
+      [CODE]: 'TAKEN-1',
+      [CUSTOMER_REF]: w.ben.account,
+    });
+    const mine = await order(w.ann);
+    const answers = [];
+    for (const code of ['TAKEN-1', 'taken-1', 'FREE-1']) {
+      const values = { [NO]: 'Mine', [CODE]: code, [CUSTOMER_REF]: w.ann.account };
+      const created = await call(w.ann, 'create', { typeId: ORDER, values });
+      const changed = await call(w.ann, 'update', {
+        typeId: ORDER,
+        id: mine.id,
+        expectedVersion: (await stored(mine.id))?.version,
+        values: { [CODE]: code },
+      });
+      // Not whether another record holds it, and not that the field is unique.
+      expect(JSON.stringify([created, changed])).not.toMatch(/unique|TAKEN|taken|FREE/);
+      expect((await stored(mine.id))?.values).not.toHaveProperty(CODE);
+      answers.push([created.status, created.code, changed.status, changed.code]);
+    }
+    expect(answers).toEqual([answers[0], answers[0], answers[0]]);
+    expect((await stored(theirs))?.values).toMatchObject({ [CODE]: 'TAKEN-1' });
   });
 
   it('update: what they may change, with their id; another company’s record is no record', async () => {
