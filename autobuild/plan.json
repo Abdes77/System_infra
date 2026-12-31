@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-tip8",
-  "branch": "claude/final-build-tip8-d",
+  "branch": "claude/final-build-tip8-f",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -9,7 +9,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro97LF9DHkkWMMnYEmSh",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYja3wKntmV6897EPSm",
   "requirements": {
     "Q48.801": "Kinds of layer",
     "Q48.802": "The manifest",
