@@ -6,7 +6,7 @@
 
 ## Read
 
-- autobuild/reports/TBLK1S09.md (the evidence), e2e/admin/tenants.spec.ts, e2e/admin/tenants-list.spec.ts, apps/admin/src/views/tenants/list.tsx (`validateTenantsSearch`: `sort=name_asc`, `search`), `PAGE_SIZE` in apps/admin/src/api.ts
+- autobuild/handoff/TBLK1/acceptance-1.md (the evidence), e2e/admin/tenants.spec.ts, e2e/admin/tenants-list.spec.ts, apps/admin/src/views/tenants/list.tsx (`validateTenantsSearch`: `sort=name_asc`, `search`), `PAGE_SIZE` in apps/admin/src/api.ts
 
 ## Owns
 

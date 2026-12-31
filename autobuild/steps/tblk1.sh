@@ -473,15 +473,15 @@ case "$what" in
     [ $code = 0 ] && exit 0
     [ $code = 1 ] && [ -n "$RUN" ] && red_logs "$RUN"
     # TBLK1S09 measures and changes no code: orders 159 and 1123 let it share the one whole run of
-    # TBLK1S08, only while every file of the code is the same. What it writes in docs/ is read by the
+    # TBLK1S08b, only while every file of the code is the same. What it writes in docs/ is read by the
     # phase `check`, which its gate runs beside this.
     if [ "$1" = TBLK1S09 ] && [ "$(fp)" = "$(fp HEAD)" ]; then
-      if green TBLK1S08 && ! alive verify-TBLK1S08 && [ "$(cat "$dir/verify-TBLK1S08.start" 2> /dev/null)" = "$(fp)" ]; then
-        echo "the green full verify of TBLK1S08 here is one of this very code: shared"; exit 0
+      if green TBLK1S08b && ! alive verify-TBLK1S08b && [ "$(cat "$dir/verify-TBLK1S08b.start" 2> /dev/null)" = "$(fp)" ]; then
+        echo "the green full verify of TBLK1S08b here is one of this very code: shared"; exit 0
       fi
-      for at in $(git log -30 --format=%H --grep='^TBLK1S08 reviewed: the code'); do
+      for at in $(git log -30 --format=%H --grep='^TBLK1S08b reviewed: the code'); do
         [ "$(fp "$at")" = "$(fp)" ] || continue
-        github "$at" && { echo "the green full verify of TBLK1S08 on GitHub is one of this very code: shared"; exit 0; }
+        github "$at" && { echo "the green full verify of TBLK1S08b on GitHub is one of this very code: shared"; exit 0; }
       done
     fi
     echo "$1 has no green full verify of its code, neither here nor on GitHub"
