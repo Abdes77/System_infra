@@ -6,7 +6,7 @@ bring in, starts and follows the read on the import page.
 
 The design is `docs/design/part-40-sources.md` (called "the design" here), part of `docs/design/part-40.md`, with
 `docs/design/part-40-core.md` ("the core"). Step ids are `TIMPVWS01` to `TIMPVWS08`, some with a letter. No migration, no
-online step. Branch `claude/final-build-timpvw`. **Needs in `main`:** TIMPV1, TIMPS1 and TIMPP, which are there; step S06
+online step. Branch `claude/final-build-timpvw-e`. **Needs in `main`:** TIMPV1, TIMPS1 and TIMPP, which are there; step S06
 also needs TIMPS, and the screens (S06a to S06c) need TIMPSC. The vendor tracks in `main` at planning time are included; none is waited for. The chain rules are
 `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 
