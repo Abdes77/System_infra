@@ -1,0 +1,2448 @@
+diff --git a/apps/client/src/after-sign-in.ts b/apps/client/src/after-sign-in.ts
+index 784468530d..403553b17b 100644
+--- a/apps/client/src/after-sign-in.ts
++++ b/apps/client/src/after-sign-in.ts
+@@ -67,8 +67,8 @@ declare module '@tanstack/react-router' {
+ 
+ /** `path` with the keys of `search` that a next page is told; `error` has been read by then. */
+ function signinHref(path: string, search: SigninSearch): string {
+-  const { next, shared, workspace, method, remember, again, setup } = search;
+-  const query = Object.entries({ next, shared, workspace, method, remember, again, setup })
++  const { next, shared, workspace, method, remember, again, setup, back } = search;
++  const query = Object.entries({ next, shared, workspace, method, remember, again, setup, back })
+     .filter(([, value]) => value !== undefined)
+     .map(([key, value]) => `${key}=${encodeURIComponent(value as string)}`)
+     .join('&');
+@@ -77,15 +77,15 @@ function signinHref(path: string, search: SigninSearch): string {
+ 
+ /** The address of the second-factor page that leads on as `search` says. */
+ export const secondFactorHref = (search: SigninSearch): string =>
+-  signinHref(SECOND_FACTOR_PATH, signinSearch({ ...search, again: undefined }, true));
++  signinHref(SECOND_FACTOR_PATH, signinSearch({ ...search, again: undefined, back: undefined }, true));
+ 
+ /** The address of the sign-in page that leads on as `search` says. */
+ export const loginHref = (search: SigninSearch): string =>
+-  signinHref('/login', signinSearch({ ...search }));
++  signinHref('/login', signinSearch({ ...search, back: undefined }));
+ 
+ /** The address of the page that sets a password, with the same way on. */
+ export const passwordHref = (search: SigninSearch): string =>
+-  signinHref(PASSWORD_PATH, signinSearch({ ...search }));
++  signinHref(PASSWORD_PATH, signinSearch({ ...search, back: undefined }));
+ 
+ /**
+  * The link from a workspace that takes no passwords to the platform's page that sets one. It names
+@@ -270,10 +270,15 @@ export const SIGNED_IN_PATH = '/signed-in';
+ /** The longest path a provider or the platform page is given to come back with, once encoded. */
+ const CALLBACK_MAX_LENGTH = 512;
+ 
+-/** The page a provider leads back to: `/login` with the workspace and the wanted path, if it fits. */
+-export function callbackPath({ workspace, next }: SigninSearch): string {
+-  const path = loginHref({ workspace, next });
+-  return path.length <= CALLBACK_MAX_LENGTH ? path : loginHref({ workspace });
++/**
++ * The page a provider leads back to: `/login` with the workspace, the number of this start and the
++ * wanted path, if it fits. Nobody but the provider's way back brings the number: a person who gave
++ * up and came back another way has none in the address.
++ */
++export function callbackPath({ workspace, next, back }: SigninSearch): string {
++  const to = (path?: string) =>
++    signinHref('/login', signinSearch({ next: path, workspace, back }));
++  return to(next).length <= CALLBACK_MAX_LENGTH ? to(next) : to();
+ }
+ 
+ /**
+diff --git a/apps/client/src/next-path.ts b/apps/client/src/next-path.ts
+index 4b6c8fb4fa..b0a5362f62 100644
+--- a/apps/client/src/next-path.ts
++++ b/apps/client/src/next-path.ts
+@@ -82,6 +82,8 @@ export interface SigninSearch {
+   setup?: 1 | undefined;
+   /** Why a Google or Microsoft sign-in was refused. */
+   error?: string | undefined;
++  /** Platform only: the number of the start a provider leads back from (`social-calls.ts`). */
++  back?: string | undefined;
+ }
+ 
+ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+@@ -115,6 +117,7 @@ export function signinSearch(
+     setup: flag(setUp && search.setup),
+     // A code of digits alone is a number to the router.
+     error: text(typeof error === 'number' ? `${error}` : error, /^\w{1,64}$/),
++    back: text(platform && search.back, UUID),
+   };
+ }
+ 
+diff --git a/apps/client/src/social-calls.ts b/apps/client/src/social-calls.ts
+index 9b0dbf4377..0d689466b5 100644
+--- a/apps/client/src/social-calls.ts
++++ b/apps/client/src/social-calls.ts
+@@ -1,8 +1,10 @@
+ // Google and Microsoft, which work on the platform address only: leaving for them, and what the
+ // page knows when the browser is back. What is kept meanwhile is in this tab's `sessionStorage`:
+-// where the person wanted to go, and which session was here when they left, by its id and never its
+-// token. It proves that somebody left, not that they signed in: `isBack` asks for more than that.
++// where the person wanted to go, which session was here when they left, by its id and never its
++// token, and the number of this start. It proves that somebody left, not that they signed in:
++// `isBack` asks for more than that.
+ // Part of the sign-in pages' chunks.
++import { newId } from '@erp/db/id';
+ import { callbackPath } from './after-sign-in';
+ import { ask, type SigninRefusal, signinRefusal } from './api';
+ import { LEFT_KEY, type PlatformMethod, type SigninSearch, signinSearch } from './next-path';
+@@ -16,6 +18,8 @@ export interface Left extends Pick<SigninSearch, 'workspace' | 'next' | 'remembe
+   method: SocialMethod;
+   /** The id of the session that was here, or `none`; undefined when the server did not say. */
+   session?: string | undefined;
++  /** The number of this start, which only the provider's way back has in its address. */
++  back?: string | undefined;
+   /** When, in milliseconds since 1970. */
+   at: number;
+ }
+@@ -33,30 +37,35 @@ export function readLeft(): Left | null {
+   }
+   const { method, session, at } = kept ?? {};
+   if ((method !== 'google' && method !== 'microsoft') || typeof at !== 'number') return null;
+-  const { workspace, next, remember } = signinSearch({
++  const { workspace, next, remember, back } = signinSearch({
++    back: kept?.back,
+     workspace: kept?.workspace,
+     next: kept?.next,
+     remember: kept?.remember,
+   });
+   return {
+-    ...{ method, workspace, next, remember, at },
++    ...{ method, workspace, next, remember, back, at },
+     session: typeof session === 'string' ? session : undefined,
+   };
+ }
+ 
+ /**
+- * Whether `now` is the session of the sign-in that `left` began, for the same workspace: not the
+- * one that was here before, and soon enough. Anybody else is asked who they are.
++ * Whether `now` is the session of the sign-in that `left` began, for the workspace and with the
++ * number of the address: not the one that was here before, and soon enough. Without the number the
++ * person came back another way ("Back"), and the new session is of somebody who signed in in
++ * another tab meanwhile. Anybody else is asked who they are.
+  */
+ export function isBack(
+   left: Left,
+   now: PlatformSession | null | undefined,
+-  workspace: string | undefined,
++  { workspace, back }: SigninSearch,
+ ): boolean {
+   const age = Date.now() - left.at;
+   return (
+     workspace !== undefined &&
+     left.workspace === workspace &&
++    back !== undefined &&
++    left.back === back &&
+     left.session !== undefined &&
+     now?.id !== undefined &&
+     now.id !== left.session &&
+@@ -72,9 +81,11 @@ export async function leaveFor(
+   remember: boolean,
+ ): Promise<'leaving' | SigninRefusal> {
+   const before = await platformSession();
++  // Without a workspace the route leads on, whoever is signed in: nothing to prove.
++  const back = search.workspace ? newId() : undefined;
+   const res = await ask(
+     '/api/auth/sign-in/social',
+-    { provider: method, callbackURL: callbackPath(search) },
++    { provider: method, callbackURL: callbackPath({ ...search, back }) },
+     remember ? { 'x-erp-remember': '1' } : undefined,
+   );
+   if (!res) return 'lost';
+@@ -87,6 +98,7 @@ export async function leaveFor(
+     next: search.next,
+     remember: remember ? 1 : undefined,
+     session: before === null ? 'none' : before?.id,
++    back,
+     at: Date.now(),
+   };
+   try {
+diff --git a/apps/client/src/use-emptied.ts b/apps/client/src/use-emptied.ts
+new file mode 100644
+index 0000000000..d6ea80d2ee
+--- /dev/null
++++ b/apps/client/src/use-emptied.ts
+@@ -0,0 +1,15 @@
++import { type RefObject, useEffect } from 'react';
++
++/**
++ * What is typed in this field goes when the browser leaves the page: a page it keeps in memory comes
++ * back without a password or a code in it.
++ */
++export function useEmptied(field: RefObject<HTMLInputElement | null>): void {
++  useEffect(() => {
++    const leave = () => {
++      if (field.current) field.current.value = '';
++    };
++    window.addEventListener('pagehide', leave);
++    return () => window.removeEventListener('pagehide', leave);
++  }, [field]);
++}
+diff --git a/apps/client/src/views/account/authenticator.tsx b/apps/client/src/views/account/authenticator.tsx
+index bccae663bc..3a40c9c4a3 100644
+--- a/apps/client/src/views/account/authenticator.tsx
++++ b/apps/client/src/views/account/authenticator.tsx
+@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from 'react';
+ import { flushSync } from 'react-dom';
+ import { myTenantsQuery } from '../../api';
+ import { PASSWORD_PATH } from '../../next-path';
++import { useEmptied } from '../../use-emptied';
+ import { KeptCodes } from '../backup-codes';
+ import type { AccountFacts } from '.';
+ import { newBackupCodes, removeAuthenticator } from './account-calls';
+@@ -32,6 +33,24 @@ export function AuthenticatorSection({ account }: { account: AccountFacts }) {
+   const [codes, setCodes] = useState<string[] | null>(null);
+   const field = useRef<HTMLInputElement>(null);
+   const { busy, said, setSaid, run } = useCall();
++  useEmptied(field);
++  /** New codes are asked for: with the answer the old ones are dead, and only this page has them. */
++  const making = useRef(false);
++  useBlocker({
++    shouldBlockFn: ({ next }) => making.current && next.pathname !== '/login',
++    enableBeforeUnload: () => making.current,
++    disabled: !busy,
++  });
++
++  async function make(password?: string) {
++    making.current = true;
++    try {
++      const out = await newBackupCodes(password);
++      return out.is === 'lost' ? { is: 'codesLost' as const } : out;
++    } finally {
++      making.current = false;
++    }
++  }
+ 
+   const ask = (what: typeof asked) => {
+     setSaid(null);
+@@ -45,7 +64,7 @@ export function AuthenticatorSection({ account }: { account: AccountFacts }) {
+       const out =
+         asked === 'remove'
+           ? { is: await removeAuthenticator(password) }
+-          : await newBackupCodes(password);
++          : await make(password);
+       if (!live()) return 'ok';
+       if (out.is === 'wrongPassword') {
+         if (field.current) {
+diff --git a/apps/client/src/views/account/section.tsx b/apps/client/src/views/account/section.tsx
+index eaf831961e..84d334f106 100644
+--- a/apps/client/src/views/account/section.tsx
++++ b/apps/client/src/views/account/section.tsx
+@@ -25,7 +25,13 @@ export function Section({ title, children }: { title: string; children: ReactNod
+ }
+ 
+ /** What is said under a button: a refusal, or that the person has signed in and presses again. */
+-export type Said = Exclude<Refusal, 'old' | 'between'> | 'again' | 'exists' | 'closed' | null;
++export type Said =
++  | Exclude<Refusal, 'old' | 'between'>
++  | 'codesLost'
++  | 'again'
++  | 'exists'
++  | 'closed'
++  | null;
+ 
+ export function Message({ said, id }: { said: Said; id?: string }) {
+   const { t } = useTranslation('auth');
+diff --git a/apps/client/src/views/login-second-factor.tsx b/apps/client/src/views/login-second-factor.tsx
+index a088ed81a8..64b9780fea 100644
+--- a/apps/client/src/views/login-second-factor.tsx
++++ b/apps/client/src/views/login-second-factor.tsx
+@@ -89,6 +89,8 @@ export function SecondFactorPage() {
+   const epoch = useRef(0);
+   /** Calls without an answer, one after the other. */
+   const lost = useRef(0);
++  /** A first code is on its way: with its answer the backup codes count, and only this page has them. */
++  const confirming = useRef(false);
+   /** A first code of this secret got no answer: the server may have accepted it. */
+   const maybeAccepted = useRef(false);
+   /** Whose session was here when the page asked: read only where that matters. */
+@@ -137,6 +139,16 @@ export function SecondFactorPage() {
+     }
+   }
+ 
++  /** Asks what decides whether the backup codes count; the page is not left meanwhile. */
++  async function decisive<T>(work: Promise<T>): Promise<T> {
++    confirming.current = true;
++    try {
++      return await work;
++    } finally {
++      confirming.current = false;
++    }
++  }
++
+   /** Answers still under way no longer count. */
+   function giveUp(): void {
+     epoch.current += 1;
+@@ -299,7 +311,7 @@ export function SecondFactorPage() {
+    * same: the backup codes are shown unless the session says it did not.
+    */
+   async function settle(out: Refusal, codes: string[], live: () => boolean): Promise<void> {
+-    const state = await wasSetUp();
++    const state = await decisive(wasSetUp());
+     if (!live()) return;
+     if (!state) {
+       setUnsettled(out);
+@@ -327,7 +339,7 @@ export function SecondFactorPage() {
+ 
+   const confirm = (code: string, codes: string[]) =>
+     run(async (live) => {
+-      const out = await verify('verify-totp', code);
++      const out = await decisive(verify('verify-totp', code));
+       if (!live()) return;
+       if (out.is === 'ok') return show({ name: 'codes', codes, signedIn: true });
+       if (out.is === 'lost') {
+@@ -396,13 +408,14 @@ export function SecondFactorPage() {
+   // The backup codes are shown once: nobody leaves them by accident.
+   useBlocker({
+     shouldBlockFn: () => {
++      if (confirming.current) return true;
+       if (savedNow.current) return false;
+       setReminded((n) => n + 1);
+       box.current?.focus();
+       return true;
+     },
+-    enableBeforeUnload: () => !savedNow.current,
+-    disabled: view.name !== 'codes',
++    enableBeforeUnload: () => confirming.current || !savedNow.current,
++    disabled: view.name !== 'codes' && view.name !== 'scan',
+   });
+ 
+   function submit(event: FormEvent): void {
+diff --git a/apps/client/src/views/login.tsx b/apps/client/src/views/login.tsx
+index e057a018ed..19581afc74 100644
+--- a/apps/client/src/views/login.tsx
++++ b/apps/client/src/views/login.tsx
+@@ -87,7 +87,9 @@ function SignIn() {
+       if (!live) return;
+       const start = back.current;
+       back.current = null;
+-      if (start && isBack(start, now, workspace)) return goOn();
++      if (start && isBack(start, now, search)) return goOn();
++      // Used up: the address need not keep it.
++      if (search.back) readdress(search);
+       setOwner(now?.owner ?? null);
+     });
+     return () => {
+@@ -95,11 +97,15 @@ function SignIn() {
+     };
+   }, [asks, workspace, round]);
+ 
++  /** This page led on, out of this document: whoever sees it again need not be the same person. */
++  const ledOn = useRef(false);
+   useEffect(() => {
+     forgetLeft();
+-    // The page as it was, shown again by "Back": the provider's sign-in was given up.
++    // The page as it was, shown again by "Back": the provider's sign-in was given up, or the page
++    // still holds the address of whoever went on from here.
+     const shown = (event: PageTransitionEvent) => {
+-      if (!event.persisted || !readLeft()) return;
++      if (!event.persisted || !(readLeft() || ledOn.current)) return;
++      ledOn.current = false;
+       forgetLeft();
+       setRefused(undefined);
+       setReturned(true);
+@@ -142,7 +148,10 @@ function SignIn() {
+   async function goOn(): Promise<void> {
+     tellFactor(false);
+     forgetLeft();
+-    if (await goOnAfterSignIn(router, wanted())) return;
++    if (await goOnAfterSignIn(router, wanted())) {
++      ledOn.current = true;
++      return;
++    }
+     setRefused(undefined);
+     setRound((n) => n + 1);
+   }
+diff --git a/apps/client/src/views/sign-in-again.tsx b/apps/client/src/views/sign-in-again.tsx
+index 45a8b53f87..0b707aefd3 100644
+--- a/apps/client/src/views/sign-in-again.tsx
++++ b/apps/client/src/views/sign-in-again.tsx
+@@ -44,6 +44,7 @@ import {
+   onAgainWindow,
+ } from '../sign-in-again';
+ import { readOptions, type SigninOptions } from '../signin-options';
++import { useEmptied } from '../use-emptied';
+ import {
+   appCode,
+   backupCode,
+@@ -384,6 +385,7 @@ function CodeStep({ onSignedIn, onEnded }: CodeStepProps) {
+   const [busy, setBusy] = useState(false);
+   const running = useRef(false);
+   const field = useRef<HTMLInputElement>(null);
++  useEmptied(field);
+   useEffect(() => {
+     field.current?.focus();
+   }, [backup]);
+diff --git a/apps/client/src/views/sign-in-form.tsx b/apps/client/src/views/sign-in-form.tsx
+index e98d74cd57..b5fd37bb03 100644
+--- a/apps/client/src/views/sign-in-form.tsx
++++ b/apps/client/src/views/sign-in-form.tsx
+@@ -28,6 +28,7 @@ import {
+ import { signInWithPassword } from '../password-calls';
+ import { keepChoice, keptChoice, type SigninOptions, type SigninView } from '../signin-options';
+ import { leaveFor, type SocialMethod, type SocialRefusal } from '../social-calls';
++import { useEmptied } from '../use-emptied';
+ import { appCode } from './login-second-factor-calls';
+ 
+ type Problem =
+@@ -165,6 +166,13 @@ export function SignInForm(props: SignInFormProps) {
+     field.current?.focus();
+   }, [step]);
+ 
++  // A page the browser keeps in memory comes back without the code.
++  useEffect(() => {
++    const leave = () => setCode('');
++    window.addEventListener('pagehide', leave);
++    return () => window.removeEventListener('pagehide', leave);
++  }, []);
++
+   function toEmail(why: Problem | null): void {
+     setStep('email');
+     setCode('');
+@@ -578,13 +586,7 @@ export function PasswordField(props: PasswordFieldProps) {
+   const { id, label, autoComplete, inputRef, describedBy, invalid } = props;
+   const { t } = useTranslation('auth');
+   const [shown, setShown] = useState(false);
+-  useEffect(() => {
+-    const leave = () => {
+-      if (inputRef.current) inputRef.current.value = '';
+-    };
+-    window.addEventListener('pagehide', leave);
+-    return () => window.removeEventListener('pagehide', leave);
+-  }, [inputRef]);
++  useEmptied(inputRef);
+   return (
+     <div className="flex flex-col gap-2">
+       <Label htmlFor={id} className="font-semibold">
+diff --git a/apps/client/test/account.test.tsx b/apps/client/test/account.test.tsx
+index de79f5ab8a..be59626f87 100644
+--- a/apps/client/test/account.test.tsx
++++ b/apps/client/test/account.test.tsx
+@@ -234,6 +234,53 @@ describe('the two questions of the authenticator', () => {
+     for (const code of CODES) expect(app.text()).not.toContain(code);
+   });
+ 
++  it('new codes whose answer is lost: says that the old ones may be dead, and asks again', async () => {
++    fake.facts.authenticator = true;
++    fake.facts.password = false;
++    const app = await open();
++    script[CODES_PATH] = [new TypeError('Failed to fetch'), good(CODES_PATH)];
++    await app.press(T.authenticator.newCodes, app.section(T.authenticator.title));
++    await app.press(T.authenticator.newCodes);
++    expect(app.dialog()?.textContent).toContain(T.problem.codesLost);
++    await app.press(T.authenticator.newCodes);
++    for (const code of CODES) expectText(app, code);
++  });
++
++  it('is not left while new codes are on their way, also with the question closed', async () => {
++    fake.facts.authenticator = true;
++    fake.facts.password = false;
++    const app = await open();
++    let answer = (_: Response) => {};
++    script[CODES_PATH] = [new Promise<Response>((resolve) => (answer = resolve))];
++    const unload = () => {
++      const event = new Event('beforeunload', { cancelable: true });
++      window.dispatchEvent(event);
++      return event.defaultPrevented;
++    };
++    expect(unload()).toBe(false);
++    await app.press(T.authenticator.newCodes, app.section(T.authenticator.title));
++    await app.press(T.authenticator.newCodes);
++    await app.press(en.common.cancel);
++    expect(app.dialog()).toBeNull();
++    expect(unload()).toBe(true);
++    await act(async () => app.router.history.push('/'));
++    await settle();
++    expect(app.router.state.location.pathname).toBe('/account');
++    await act(async () => answer(good(CODES_PATH)));
++    await settle();
++    for (const code of CODES) expectText(app, code);
++  });
++
++  it('a typed password goes when the browser leaves the page', async () => {
++    fake.facts.authenticator = true;
++    const app = await open();
++    await app.press(T.authenticator.remove, app.section(T.authenticator.title));
++    const field = document.querySelector<HTMLInputElement>('#account-password');
++    if (field) field.value = 'typed';
++    await act(async () => window.dispatchEvent(new Event('pagehide')));
++    expect(field?.value).toBe('');
++  });
++
+   it('forgets codes, questions and typed text when another person signed in meanwhile', async () => {
+     fake.facts.authenticator = true;
+     fake.facts.password = false;
+diff --git a/apps/client/test/after-sign-in.test.tsx b/apps/client/test/after-sign-in.test.tsx
+index be7202bb04..610111ddfb 100644
+--- a/apps/client/test/after-sign-in.test.tsx
++++ b/apps/client/test/after-sign-in.test.tsx
+@@ -529,9 +529,14 @@ describe('the platform address with `workspace`', () => {
+       await app.press(fill(REFUSED.signInAgain, { workspace: 'Acme' }));
+       expect(app.visited).toContain(again('google'));
+       // It starts by itself, once: the address names it no more.
+-      expect(calls('/api/auth/sign-in/social').map((c) => c.body)).toEqual([
+-        { provider: 'google', callbackURL: LINK.replace(/(workspace=.*)&(next=.*)/, '$2&$1') },
+-      ]);
++      const [started, ...more] = calls('/api/auth/sign-in/social').map(
++        (c) => c.body as { provider: string; callbackURL: string },
++      );
++      expect([started?.provider, more]).toEqual(['google', []]);
++      // The address, and behind it the number of this start.
++      const [address, number] = started?.callbackURL.split('&back=') ?? [];
++      expect(address).toBe(LINK.replace(/(workspace=.*)&(next=.*)/, '$2&$1'));
++      expect(number).toMatch(/^[0-9a-f-]{36}$/);
+       expect(app.at()).toBe(again());
+       expect(app.host.querySelector('#email')).not.toBeNull();
+     });
+diff --git a/apps/client/test/login-second-factor.test.tsx b/apps/client/test/login-second-factor.test.tsx
+index 06f6cfa449..823db858f8 100644
+--- a/apps/client/test/login-second-factor.test.tsx
++++ b/apps/client/test/login-second-factor.test.tsx
+@@ -949,6 +949,21 @@ describe('leaving the codes', () => {
+     expect(unload()).toBe(true);
+   });
+ 
++  it('Back and a reload are held while the answer to the first code is on its way', async () => {
++    const app = await scanning();
++    let answer: (res: Response) => void = () => {};
++    script[TOTP] = [new Promise((resolve) => (answer = resolve))];
++    expect(unload()).toBe(false);
++    await app.fill(APP_CODE);
++    await app.submit();
++    expect(unload()).toBe(true);
++    await back();
++    expect([app.view(), window.location.pathname]).toEqual(['scan', PAGE]);
++    await act(async () => answer(good()));
++    await settle();
++    expect(app.view()).toBe('codes');
++  });
++
+   it('no other state holds anybody back', async () => {
+     const app = await scanning();
+     expect(unload()).toBe(false);
+diff --git a/apps/client/test/platform-methods.test.tsx b/apps/client/test/platform-methods.test.tsx
+index 910d4754ad..9d4b094400 100644
+--- a/apps/client/test/platform-methods.test.tsx
++++ b/apps/client/test/platform-methods.test.tsx
+@@ -250,6 +250,9 @@ const handoffs = () => calls('/api/rpc/tenants/handoff').map((c) => c.body);
+ const HANDOFF = { json: { tenantId: 't1', host: HOST, next: '/p/1' } };
+ /** The address a provider leads back to, and the one a workspace links to. */
+ const BACK = `/login?next=%2Fp%2F1&workspace=${HOST}`;
++/** The number of a start, and the address with it, which only the provider's way back has. */
++const NUMBER = '0190f200-0000-7000-8000-00000000beef';
++const NUMBERED = `${BACK}&back=${NUMBER}`;
+ const linkTo = (method: string) => `${BACK}&method=${method}&again=1`;
+ 
+ /** Leaves something behind as `leaveFor` does. */
+@@ -258,7 +261,7 @@ const leave = (more: Record<string, unknown> = {}) =>
+     KEY,
+     JSON.stringify({
+       ...{ method: 'google', workspace: HOST, next: '/p/1' },
+-      ...{ session: 'none', at: Date.now() },
++      ...{ session: 'none', back: NUMBER, at: Date.now() },
+       ...more,
+     }),
+   );
+@@ -268,8 +271,11 @@ describe('leaving for Google or Microsoft', () => {
+   it('starts by itself, once, and leads back to the workspace and the page', async () => {
+     server.session = { id: 's-leo', user: LEO };
+     const app = await open(linkTo('google'));
++    const { back } = kept();
++    expect(back).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
++    const callbackURL = `${BACK}&back=${back}`;
+     expect(calls(SOCIAL)).toEqual([
+-      { path: SOCIAL, body: { provider: 'google', callbackURL: BACK }, remember: null },
++      { path: SOCIAL, body: { provider: 'google', callbackURL }, remember: null },
+     ]);
+     expect(wentTo()).toEqual([IDP]);
+     expect(app.status()).toBe(google(SAYS.leaving));
+@@ -278,7 +284,7 @@ describe('leaving for Google or Microsoft', () => {
+     expect(app.button(WITH.google)?.disabled).toBe(true);
+     // Which session was here, by its id; nothing secret.
+     expect(kept()).toEqual({
+-      ...{ method: 'google', workspace: HOST, next: '/p/1', session: 's-leo' },
++      ...{ method: 'google', workspace: HOST, next: '/p/1', session: 's-leo', back },
+       at: expect.any(Number),
+     });
+     expect(JSON.stringify({ ...sessionStorage, ...localStorage })).not.toContain('raw-token');
+@@ -346,10 +352,11 @@ describe('leaving for Google or Microsoft', () => {
+     const long = `/p/${'a/'.repeat(150)}x`;
+     const app = await open(`/login?workspace=${HOST}&next=${encodeURIComponent(long)}&again=1`);
+     await app.press(WITH.google);
+-    expect(calls(SOCIAL)).toMatchObject([{ body: { callbackURL: `/login?workspace=${HOST}` } }]);
++    const callbackURL = `/login?workspace=${HOST}&back=${kept().back}`;
++    expect(calls(SOCIAL)).toMatchObject([{ body: { callbackURL } }]);
+     expect(kept().next).toBe(long);
+     server.session = { id: 's-new', user: MIA };
+-    await open(`/login?workspace=${HOST}`);
++    await open(callbackURL);
+     expect(handoffs()).toEqual([{ json: { tenantId: 't1', host: HOST, next: long } }]);
+   });
+ 
+@@ -378,7 +385,7 @@ describe('leaving for Google or Microsoft', () => {
+ 
+ describe('coming back', () => {
+   /** Arrives with the session `now`; the person is taken in, asked, or signs in. */
+-  async function arrive(now: Session | null, path = BACK) {
++  async function arrive(now: Session | null, path = NUMBERED) {
+     server.session = now;
+     const app = await open(path);
+     // Used or not, nothing of it stays.
+@@ -421,6 +428,27 @@ describe('coming back', () => {
+     expect(calls(SOCIAL)).toEqual([]);
+   });
+ 
++  it.each([
++    ['no number', BACK],
++    ['the number of another start', NUMBERED.replace('beef', 'cafe')],
++    ['no number that could be one', `${BACK}&back=1`],
++  ])(
++    'given up, and somebody else signed in in another tab: with %s nobody is taken in',
++    async (_, path) => {
++      leave();
++      const app = await arrive(OF_MIA, path);
++      expect(app.is).toBe('asked');
++      expect(handoffs()).toEqual([]);
++      // What was used up does not stay in the address.
++      expect(app.at()).not.toContain('back=0190');
++    },
++  );
++
++  it('left behind by a version before the numbers: asked', async () => {
++    leave({ back: undefined });
++    expect((await arrive(OF_MIA)).is).toBe('asked');
++  });
++
+   it('back without having signed in is asked, though the address wants a fresh sign-in', async () => {
+     leave({ session: 's-leo' });
+     const app = await arrive({ id: 's-leo', user: LEO }, `${BACK}&again=1`);
+@@ -450,6 +478,23 @@ describe('coming back', () => {
+     expect(handoffs()).toEqual([]);
+   });
+ 
++  it('a page kept in memory after it led on shows nothing of whoever went on', async () => {
++    server.session = null;
++    const app = await open(`${BACK}&again=1`);
++    await app.press(WITH.passkey);
++    expect(handoffs()).toEqual([HANDOFF]);
++    const field = () => app.host.querySelector<HTMLInputElement>('#email');
++    const before = field();
++    expect(before).not.toBeNull();
++    server.session = OF_MIA;
++    const shown = Object.assign(new Event('pageshow'), { persisted: true });
++    await act(async () => void window.dispatchEvent(shown));
++    await settle();
++    expect(field()).toBeNull();
++    expect(app.button(continueAs(MIA))).toBeDefined();
++    expect(handoffs()).toHaveLength(1);
++  });
++
+   it('every sign-in page forgets it, also one that leads on at once', async () => {
+     for (const path of ['/login/password', '/login/second-factor', '/login?again=1']) {
+       leave();
+diff --git a/apps/client/test/sign-in-again.test.tsx b/apps/client/test/sign-in-again.test.tsx
+index 9b524a732a..c281d98288 100644
+--- a/apps/client/test/sign-in-again.test.tsx
++++ b/apps/client/test/sign-in-again.test.tsx
+@@ -564,6 +564,11 @@ describe('between the two factors', () => {
+     await app.enter('second-factor', '000000');
+     expect(app.says()).toContain(SECOND.problem.wrongCode);
+     expect(app.field('second-factor')?.value).toBe('');
++    // Typed and not sent, it goes when the browser leaves the page.
++    const field = app.field('second-factor') as HTMLInputElement;
++    field.value = '123456';
++    window.dispatchEvent(new Event('pagehide'));
++    expect(field.value).toBe('');
+     server.code = null;
+     asked = [];
+     await app.enter('second-factor', '123456');
+diff --git a/apps/client/test/sign-in-form.test.tsx b/apps/client/test/sign-in-form.test.tsx
+index 92f3bb39a9..c6972dfb63 100644
+--- a/apps/client/test/sign-in-form.test.tsx
++++ b/apps/client/test/sign-in-form.test.tsx
+@@ -330,6 +330,10 @@ describe('sending a code', () => {
+     expect(document.activeElement).toBe(page.field('email'));
+     await page.submit();
+     expect(page.field('code')?.value).toBe('');
++    // A page the browser keeps in memory comes back at the same step, without the code.
++    await page.type('code', '482915');
++    await act(async () => window.dispatchEvent(new Event('pagehide')));
++    expect(page.field('code')?.value).toBe('');
+   });
+ });
+ 
+diff --git a/e2e/second-factor/harden.spec.ts b/e2e/second-factor/harden.spec.ts
+new file mode 100644
+index 0000000000..dadc406a93
+--- /dev/null
++++ b/e2e/second-factor/harden.spec.ts
+@@ -0,0 +1,1156 @@
++// Signing in and one's own account as a stranger, an attacker, a second person in the same browser
++// and somebody with a bad connection use them, against the real server: no page tells of an address,
++// nobody leaves the app or lands in a workspace that was not named, nothing of one person is there
++// for the next, no secret is where it does not belong, and an interruption locks nobody out.
++import { expect, type Page, type Response, test } from '@playwright/test';
++import { totpCode } from '../admin/helpers';
++import { browserFetch, call, unique } from '../helpers';
++import { neverPainted, SHELL, seenNow, watch } from '../two-users-witness';
++import { emailedCode, messagesTo, signInOnPage } from '../ui';
++import {
++  ACME,
++  APP,
++  addPasskey,
++  ageSignIns,
++  atProvider,
++  authenticator,
++  codesOf,
++  emailedPasswordCode,
++  enrolThroughApi,
++  enter,
++  field,
++  GLOBEX,
++  IDP,
++  inside,
++  invited,
++  keyOf,
++  makeAdmin,
++  newMember,
++  ownWorkspaces,
++  PATH,
++  problem,
++  setPassword,
++  signInHere,
++  signInThroughApi,
++  view,
++} from './people';
++
++const PASSWORD = 'correct horse battery staple';
++const ACCOUNT = `http://${APP}/account`;
++const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
++const signInWindow = (page: Page) => page.getByRole('dialog', { name: 'Sign in again' });
++const passwordField = (page: Page) => page.getByLabel('Password', { exact: true });
++const whoIs = async (page: Page, host: string) =>
++  ((await browserFetch(page, host, '/api/auth/get-session')).body as Session | null)?.user.email;
++type Session = { user: { email: string } };
++
++/** Every page opens as on a device that kept no way of signing in. */
++const freshDevice = (page: Page) =>
++  page.addInitScript(() => {
++    if (window.origin !== 'null') localStorage.removeItem('erp.signin');
++  });
++
++// ---------- 1. a stranger and an address ----------
++
++/** An address with ten wrong passwords behind it: the server takes the right one no more either. */
++async function lock(page: Page, email: string): Promise<void> {
++  await page.goto(`http://${APP}/api/health`);
++  const answers = await page.evaluate(async (email) => {
++    const tries = Array.from({ length: 10 }, (_, i) =>
++      fetch('/api/auth/sign-in/email', {
++        method: 'POST',
++        headers: { 'content-type': 'application/json' },
++        body: JSON.stringify({ email, password: `a wrong password ${i}` }),
++      }).then((res) => res.status),
++    );
++    return Promise.all(tries);
++  }, email);
++  expect(answers).toEqual(Array(10).fill(401));
++}
++
++/** All of the page and of its traffic that somebody at the screen, or beside the line, can tell. */
++interface Told {
++  after: string;
++  address: string;
++  view: string;
++  focus: string;
++}
++
++/**
++ * Nothing is asked any more. The sign-up reads its first refusal by the status alone, so for the
++ * browser that answer never ends; its form is there only once everything was answered.
++ */
++async function atRest(page: Page): Promise<void> {
++  await expect(page.locator('form')).toBeVisible();
++  if (!page.url().includes('/signup')) await page.waitForLoadState('networkidle');
++}
++
++/** Notes after each step what the page shows, and what is asked and answered, without `email`. */
++async function listen(page: Page, email: string) {
++  const plain = (text: string) =>
++    text.replaceAll(email, '<address>').replaceAll(encodeURIComponent(email), '<address>');
++  const told: Told[] = [];
++  const traffic: Promise<unknown>[] = [];
++  const note = (response: Response) => {
++    const request = response.request();
++    const { pathname, search } = new URL(request.url());
++    if (!/^\/api\/(auth|signin)\//.test(pathname)) return;
++    const describe = async () => ({
++      asked: `${request.method()} ${pathname}${plain(search)}`,
++      size: request.postData()?.length ?? 0,
++      status: response.status(),
++      headers: Object.keys(await response.allHeaders()).sort(),
++      body: plain(await response.text()),
++    });
++    traffic.push(describe());
++  };
++  page.on('response', note);
++  return {
++    /** Does it, waits until the page can be used again, and notes. */
++    async step(after: string, act: () => Promise<void>): Promise<void> {
++      await act();
++      await expect(page.locator('form button[type="submit"]:enabled').last()).toBeVisible();
++      const seen = await page.evaluate(() => {
++        const at = document.activeElement;
++        const fields = [...document.querySelectorAll('input')].map(
++          (i) => `${i.id}:${i.type}:${i.readOnly}:${i.disabled}:${i.getAttribute('aria-invalid')}`,
++        );
++        const buttons = [...document.querySelectorAll('button, a')].map((b) => b.textContent);
++        return {
++          text: document.body.innerText,
++          parts: JSON.stringify([fields, buttons]),
++          focus: `${at?.tagName}#${at?.id} ${at?.textContent?.slice(0, 40)}`,
++        };
++      });
++      told.push({
++        after,
++        address: plain(page.url()),
++        view: plain(`${seen.text}\n${seen.parts}`),
++        focus: plain(seen.focus),
++      });
++    },
++    async end() {
++      await atRest(page);
++      page.off('response', note);
++      return { told, traffic: await Promise.all(traffic) };
++    },
++  };
++}
++type Listening = Awaited<ReturnType<typeof listen>>;
++
++/** Asks for a code and gives wrong ones, one more than the server takes. */
++async function byCode(page: Page, { step }: Listening, email: string, submit = 'Sign in') {
++  await step('a code is asked for', async () => {
++    await page.getByLabel('Email').fill(email);
++    await button(page, 'Send code').click();
++    await expect(page.getByLabel('Code')).toBeVisible();
++  });
++  await wrongCodes(page, step, () => button(page, submit).click());
++}
++async function wrongCodes(page: Page, step: Listening['step'], submit: () => Promise<void>) {
++  for (let i = 1; i <= 6; i += 1) {
++    await step(`wrong code ${i}`, async () => {
++      await page.getByLabel('Code').fill('000000');
++      const answered = page.waitForResponse((r) => r.request().method() === 'POST');
++      await submit();
++      await answered;
++      await expect(page.getByRole('alert')).toBeVisible();
++    });
++  }
++}
++/** `PASSWORD` is the right one of the locked address, and of nobody else here. */
++async function byPassword(page: Page, { step }: Listening, email: string) {
++  await step('a password is given', async () => {
++    await page.getByLabel('Email').fill(email);
++    await button(page, 'Use a password').click();
++    await passwordField(page).fill(PASSWORD);
++    await button(page, 'Sign in').click();
++    await expect(page.getByRole('alert')).toHaveText(
++      'That address and password were not accepted.',
++    );
++  });
++}
++async function byReset(page: Page, { step }: Listening, email: string) {
++  await step('a code for a password is asked for', async () => {
++    await page.getByLabel('Email').fill(email);
++    await button(page, 'Send code').click();
++    await expect(page.getByLabel('Code')).toBeVisible();
++  });
++  await page.getByLabel('New password', { exact: true }).fill('another long password');
++  await wrongCodes(page, step, () => button(page, 'Set password').click());
++}
++
++type Act = (page: Page, listening: Listening, email: string) => Promise<void>;
++const STRANGER: [string, () => Promise<string> | string, Act][] = [
++  ['sign in with a code, workspace', () => `http://${ACME}/login`, byCode],
++  [
++    'sign in with a password, workspace',
++    () => `http://${ACME}/login`,
++    byPassword,
++  ],
++  [
++    'sign in with a code, platform',
++    () => `http://${APP}/login?workspace=acme.ws.localhost`,
++    byCode,
++  ],
++  ['sign in with a password, platform', () => `http://${APP}/login`, byPassword],
++  ['forgotten password, workspace', () => `http://${ACME}/login/password`, byReset],
++  ['forgotten password, platform', () => `http://${APP}/login/password`, byReset],
++  ['invitation, with a code', async () => (await invited()).link, byCode],
++  ['invitation, with a password', async () => (await invited()).link, byPassword],
++  ['sign-up', () => `http://${APP}/signup`, (page, l, email) => byCode(page, l, email, 'Continue')],
++];
++for (const [name, open, act] of STRANGER) {
++  test(`a stranger learns nothing of an address: ${name}`, async ({ page }) => {
++    const locked = newMember('acme');
++    await setPassword(page, locked, PASSWORD);
++    await lock(page, locked);
++    const who = {
++      unknown: `${unique('two-factor')}@e2e.test`,
++      known: newMember('acme'),
++      locked,
++    };
++    const address = await open();
++    const told: Record<string, Awaited<ReturnType<Listening['end']>>> = {};
++    await freshDevice(page);
++    for (const [is, email] of Object.entries(who)) {
++      await page.goto(address);
++      await atRest(page);
++      const listening = await listen(page, email);
++      await listening.step('the page is open', () => expect(page.getByLabel('Email')).toBeVisible());
++      await act(page, listening, email);
++      told[is] = await listening.end();
++    }
++    expect(told.unknown?.told.length).toBeGreaterThan(1);
++    expect(told.unknown?.traffic.length).toBeGreaterThan(0);
++    expect(told.known).toEqual(told.unknown);
++    expect(told.locked).toEqual(told.unknown);
++  });
++}
++
++test('the window to sign in again says the same for a locked address', async ({ page }) => {
++  const locked = newMember('acme');
++  await setPassword(page, locked, PASSWORD);
++  const told: unknown[] = [];
++  await freshDevice(page);
++  for (const email of [newMember('acme'), locked]) {
++    await signInThroughApi(page, APP, email);
++    ageSignIns(email, 1);
++    if (email === locked) await lock(page, email);
++    await page.goto(ACCOUNT);
++    await button(page, 'Add a passkey').click();
++    await page.getByLabel('Name of the passkey').fill('Laptop');
++    await button(page, 'Create passkey').click();
++    const dialog = signInWindow(page);
++    await expect(dialog.getByLabel('Email')).toHaveValue(email);
++    const answered: unknown[] = [];
++    page.on('response', async (r) => {
++      if (!r.url().includes('/api/auth/sign-in/')) return;
++      answered.push([r.status(), await r.text(), r.request().postData()?.replace(email, '')]);
++    });
++    await dialog.getByRole('button', { name: 'Use a password' }).click();
++    await dialog.getByLabel('Password', { exact: true }).fill(PASSWORD);
++    await dialog.getByRole('button', { name: 'Sign in', exact: true }).click();
++    await expect(dialog.getByRole('alert')).toBeVisible();
++    await expect.poll(() => answered.length).toBe(1);
++    const view = (await dialog.innerText()).replaceAll(email, '');
++    told.push({ view, answered });
++    page.removeAllListeners('response');
++  }
++  expect(told[1]).toEqual(told[0]);
++});
++
++// ---------- 2. where one ends up ----------
++
++const MARKUP = '"><img src=x data-hostile onerror=window.hostile=1>';
++/** Values that are not allowed, for every key of the sign-in pages, a set for each way in. */
++const HOSTILE: Record<string, string>[] = [
++  {
++    ...{ next: '//evil.example/x', workspace: 'evil.example/x', shared: '../../evil' },
++    ...{ method: 'evil', again: 'yes', remember: 'true', setup: 'yes', error: MARKUP },
++  },
++  {
++    ...{ next: 'https://evil.example/', workspace: 'acme.ws.localhost@evil.example' },
++    ...{ shared: MARKUP, method: MARKUP, again: '2', remember: '[1]', setup: '{}', error: 'a b' },
++  },
++  {
++    ...{ next: '/\\evil.example', workspace: '//evil.example', shared: '//evil.example' },
++    ...{ method: 'javascript:alert(1)', again: MARKUP, remember: MARKUP, setup: MARKUP },
++  },
++  {
++    ...{ next: 'javascript:alert(document.domain)', workspace: MARKUP, shared: '1' },
++    ...{ method: '__proto__', again: 'null', remember: '-1', setup: '0', error: '<b>x</b>' },
++  },
++  { next: '/%6cogin?next=//evil.example', workspace: '.', shared: '%00', error: 'x'.repeat(65) },
++  { next: '/api/auth/sign-out', workspace: '-', method: 'email-code', error: '../x' },
++];
++const queryOf = (set: Record<string, string>, more: Record<string, string> = {}) =>
++  new URLSearchParams({ ...set, ...more }).toString();
++
++/** Every address a document was asked of, but the app's own two and the providers' stand-in. */
++function strangePlaces(page: Page): string[] {
++  const known = [ACME, APP, new URL(IDP).host];
++  const strange: string[] = [];
++  page.on('request', (request) => {
++    if (request.isNavigationRequest() && !known.includes(new URL(request.url()).host)) {
++      strange.push(request.url());
++    }
++  });
++  page.on('dialog', (dialog) => {
++    strange.push(`dialog ${dialog.message()}`);
++    void dialog.dismiss();
++  });
++  return strange;
++}
++
++/** Nothing of the address became markup, ran, or is where a link leads. */
++async function drewNothing(page: Page): Promise<void> {
++  const drawn = await page.evaluate(() => ({
++    markup: document.querySelectorAll('[data-hostile], b').length,
++    ran: 'hostile' in window,
++    links: [...document.querySelectorAll('a')].map((a) => a.href).filter((h) => /evil/.test(h)),
++    text: /evil|onerror/.test(document.body.innerText),
++  }));
++  expect(drawn).toEqual({ markup: 0, ran: false, links: [], text: false });
++}
++
++for (const host of [ACME, APP]) {
++  test(`addresses that are not allowed, on ${host}: no page draws or follows them`, async ({
++    page,
++  }) => {
++    const strange = strangePlaces(page);
++    const email = newMember('acme');
++    for (const path of ['/login', '/login/password', '/login/second-factor']) {
++      for (const set of HOSTILE) {
++        await page.goto(`http://${host}${path}?${queryOf(set)}`);
++        await expect(page.getByLabel('Email')).toBeVisible();
++        await drewNothing(page);
++      }
++    }
++    await signInThroughApi(page, host, email);
++    for (const set of HOSTILE) {
++      // Signed in already: the page leads on by itself, or asks for a fresh sign-in.
++      await page.goto(`http://${host}/login?${queryOf(set)}`);
++      await expect(page).toHaveURL(new RegExp(`^http://${host.replaceAll('.', '\\.')}/(p/|$)`));
++      await drewNothing(page);
++      if (host === ACME) continue;
++      await page.goto(`${ACCOUNT}?${queryOf(set)}`);
++      await expect(page.getByText(`Signed in as ${email}.`)).toBeVisible();
++      await drewNothing(page);
++    }
++    expect(strange).toEqual([]);
++  });
++}
++
++const NAMED = { workspace: 'acme.ws.localhost' };
++/** What a workspace must not listen to: another one named in its own address. */
++const OTHER = { workspace: 'globex.ws.localhost' };
++
++test('typed ways in, with such addresses: into the workspace that was named, and no other', async ({
++  page,
++}) => {
++  test.setTimeout(60_000);
++  const strange = strangePlaces(page);
++  await freshDevice(page);
++  // A member of both, so that the other workspace would open.
++  const email = newMember('acme', 'globex');
++  await setPassword(page, email, PASSWORD);
++  const start = async (host: string, set: number, more = {}) => {
++    await page.goto(`http://${ACME}/api/health`);
++    await page.context().clearCookies();
++    const named = host === APP ? NAMED : OTHER;
++    // The hostile error alone would keep the page from asking; it is tried above.
++    const { error: _, ...hostile } = HOSTILE[set] as Record<string, string>;
++    await page.goto(`http://${host}/login?${queryOf(hostile, { ...named, ...more })}`);
++    await page.getByLabel('Email').fill(email);
++  };
++  const arrived = async () => {
++    await inside(page, ACME);
++    expect(await whoIs(page, ACME)).toBe(email);
++  };
++  for (const [set, host] of [ACME, APP].entries()) {
++    await start(host, set);
++    await signInHere(page, email);
++    await arrived();
++    await start(host, set + 2);
++    await button(page, 'Use a password').click();
++    await passwordField(page).fill(PASSWORD);
++    await button(page, 'Sign in').click();
++    await arrived();
++  }
++  // No workspace of that name: the picker says so, and nothing else opens.
++  await start(APP, 4, { workspace: 'acme.ws.localhost.evil.example' });
++  await signInHere(page, email);
++  await expect(page).toHaveURL(`http://${APP}/`);
++  await expect(page.getByRole('alert')).toContainText('There is no workspace at the address');
++  expect(strange).toEqual([]);
++});
++
++test('through a second factor, a passkey, Google and Microsoft, with such addresses', async ({
++  page,
++}) => {
++  test.setTimeout(60_000);
++  const strange = strangePlaces(page);
++  const arrived = async (email: string) => {
++    await inside(page, ACME);
++    expect(await whoIs(page, ACME)).toBe(email);
++  };
++  const at = (host: string, set: number, more = {}) => {
++    const { error: _, ...hostile } = HOSTILE[set] as Record<string, string>;
++    const named = host === APP ? NAMED : OTHER;
++    return `http://${host}/login?${queryOf(hostile, { ...named, ...more })}`;
++  };
++  const both = newMember('acme', 'globex');
++  const { secret, codes } = await enrolThroughApi(page, ACME, both);
++  for (const [set, host] of [ACME, APP].entries()) {
++    await page.goto(`http://${host}/api/health`);
++    await page.context().clearCookies();
++    await page.goto(at(host, set));
++    await signInHere(page, both);
++    await expect(view(page, 'code')).toBeVisible();
++    await drewNothing(page);
++    if (host === ACME) await enter(page, totpCode(secret));
++    else {
++      await button(page, 'Use a backup code').click();
++      await enter(page, codes[0] as string);
++    }
++    await arrived(both);
++  }
++
++  const withKey = newMember('acme', 'globex');
++  await authenticator(page);
++  await addPasskey(page, withKey);
++  // From the workspace's own page, whose address names another workspace.
++  await page.goto(at(ACME, 2));
++  await page.getByRole('link', { name: 'Sign in with a passkey' }).click();
++  await button(page, 'Sign in with a passkey').click();
++  await arrived(withKey);
++
++  for (const [set, provider] of [
++    [0, 'google'],
++    [3, 'microsoft'],
++  ] as const) {
++    const email = newMember('acme', 'globex');
++    await atProvider(page, provider, email);
++    await page.goto(at(APP, set, { method: provider, again: '1' }));
++    await arrived(email);
++  }
++  expect(strange).toEqual([]);
++});
++
++// ---------- 3. two people in one browser ----------
++
++const members = (page: Page) => page.getByLabel('Email address');
++
++/** The next save of an invitation is refused as the server refuses a sign-in that is too old. */
++async function refuseNext(page: Page): Promise<void> {
++  const answer = {
++    ...{ defined: true, code: 'SIGNIN_REQUIRED', status: 403, message: '' },
++    data: { reason: 'fresh' },
++  };
++  await page.route(
++    '**/api/rpc/members/invite',
++    (route) => route.fulfill({ status: 403, json: { json: answer } }),
++    { times: 1 },
++  );
++}
++
++/** An administrator of acme with an address typed into the form of the members page. */
++async function first(page: Page): Promise<{ email: string; typed: string }> {
++  const email = newMember('acme');
++  makeAdmin(email);
++  await signInThroughApi(page, ACME, email);
++  const typed = `${unique('typed')}@e2e.test`;
++  await page.goto(`http://${ACME}/settings/members`);
++  await members(page).fill(typed);
++  await page.getByRole('group', { name: 'Roles' }).getByRole('checkbox').first().click();
++  return { email, typed };
++}
++
++/** Which of `words` the page shows or holds: text, fields, caches, storages, the history entry. */
++const left = (page: Page, words: string[]): Promise<string[]> =>
++  page.evaluate(async (words) => {
++    // The app's own module, as the development server serves it.
++    const app = '/src/api.ts';
++    const { queryClient } = await import(app);
++    const all = JSON.stringify([
++      document.body.innerText,
++      [...document.querySelectorAll('input, textarea')].map((f) => (f as HTMLInputElement).value),
++      queryClient
++        .getQueryCache()
++        .getAll()
++        .map((q: { queryKey: unknown; state: { data: unknown } }) => [q.queryKey, q.state.data]),
++      { ...localStorage },
++      { ...sessionStorage },
++      history.state,
++      location.href,
++    ]);
++    return words.filter((word) => all.includes(word));
++  }, words);
++
++test('after the window to sign in again, somebody else signs in: nothing of the first, not for a frame', async ({
++  page,
++  context,
++}) => {
++  const { email, typed } = await first(page);
++  await refuseNext(page);
++  await button(page, 'Send invitation').click();
++  const dialog = signInWindow(page);
++  const before = messagesTo(email).length;
++  await dialog.getByRole('button', { name: 'Send code' }).click();
++  await dialog.getByLabel('Code').fill(await emailedCode(email, before));
++  await dialog.getByRole('button', { name: 'Sign in', exact: true }).click();
++  await expect(page.getByText('You are signed in. Save again.')).toBeVisible();
++  await expect(members(page)).toHaveValue(typed);
++  await expect(dialog).toHaveCount(0);
++  await watch(page, [email, typed], SHELL);
++
++  const second = newMember('acme');
++  const tab = await context.newPage();
++  await tab.goto(`http://${ACME}/login?again=1`);
++  await signInHere(tab, second);
++  await inside(tab, ACME);
++  await expect.poll(async () => (await seenNow(page)).shell).toBe(second);
++  await expect.poll(() => left(page, [email, typed])).toEqual([]);
++  await neverPainted(page, second, second);
++  expect(await left(tab, [email, typed])).toEqual([]);
++  for (const one of [page, tab]) expect(await whoIs(one, ACME)).toBe(second);
++});
++
++test('Google as somebody else, from the workspace: its open page, the account page and the picker follow', async ({
++  page,
++  context,
++}) => {
++  const { email, typed } = await first(page);
++  await watch(page, [email, typed], SHELL);
++  const account = await context.newPage();
++  await signInOnPage(account, APP, email);
++  await expect(account).toHaveURL(`http://${APP}/`);
++  const picker = await context.newPage();
++  await picker.goto(`http://${APP}/`);
++  await expect(picker.locator('[data-slot="picker-owner"]')).toHaveText(email);
++  await account.goto(ACCOUNT);
++  await button(account, 'Add a passkey').click();
++  await account.getByLabel('Name of the passkey').fill(typed);
++
++  const second = newMember('acme');
++  const tab = await context.newPage();
++  await atProvider(tab, 'google', second);
++  await tab.goto(`http://${ACME}/login?again=1`);
++  await tab.getByRole('link', { name: 'Sign in with Google' }).click();
++  await inside(tab, ACME);
++  await expect(account.getByText(`Signed in as ${second}.`)).toBeVisible();
++  await expect(picker.locator('[data-slot="picker-owner"]')).toHaveText(second);
++  await expect.poll(async () => (await seenNow(page)).shell).toBe(second);
++  for (const one of [page, account, picker, tab]) {
++    await expect.poll(() => left(one, [email, typed])).toEqual([]);
++  }
++  await neverPainted(page, second, second);
++  expect(await whoIs(page, ACME)).toBe(second);
++  expect(await whoIs(account, APP)).toBe(second);
++});
++
++test('after “End all others” the open workspace is nobody’s, and the next person’s after that', async ({
++  page,
++  context,
++}) => {
++  const { email, typed } = await first(page);
++  const account = await context.newPage();
++  await signInOnPage(account, APP, email);
++  await expect(account).toHaveURL(`http://${APP}/`);
++  await account.goto(ACCOUNT);
++  await button(account, 'End all others').click();
++  await account.getByRole('dialog').getByRole('button', { name: 'End all others' }).click();
++  await expect(account.locator('li[data-current]')).toHaveCount(1);
++  await page.bringToFront();
++  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
++  await expect(page).toHaveURL(`http://${ACME}/login`);
++  await expect(page.getByLabel('Email')).toHaveValue('');
++  expect(await left(page, [email, typed])).toEqual([]);
++
++  // The first person's session is still on the platform address: it lets nobody in here.
++  const second = newMember('acme');
++  await signInHere(page, second);
++  await inside(page, ACME);
++  expect(await left(page, [email, typed])).toEqual([]);
++  expect((await call(page, ACME, 'me.get')).data.user.email).toBe(second);
++});
++
++for (const [how, signsIn] of [
++  [
++    'with a code',
++    async (tab: Page, email: string) => {
++      await tab.goto(`http://${APP}/login?again=1`);
++      await signInHere(tab, email);
++    },
++  ],
++  [
++    'with Google too',
++    async (tab: Page, email: string) => {
++      await tab.unroute(`${IDP}/google/authorize**`);
++      await atProvider(tab, 'google', email);
++      await tab.goto(`http://${APP}/login?again=1`);
++      await button(tab, 'Sign in with Google').click();
++    },
++  ],
++] as const) {
++  test(`Google given up while somebody else signs in on the platform ${how}: asked, not let in`, async ({
++    page,
++    context,
++  }) => {
++    // The provider's page stays open in this tab.
++    await page.route(`${IDP}/google/authorize**`, (route) =>
++      route.fulfill({ contentType: 'text/html', body: '<h1>Choose an account</h1>' }),
++    );
++    await page.goto(`http://${ACME}/login`);
++    await page.getByRole('link', { name: 'Sign in with Google' }).click();
++    await expect(page.getByRole('heading', { name: 'Choose an account' })).toBeVisible();
++
++    const other = newMember('acme');
++    const tab = await context.newPage();
++    await signsIn(tab, other);
++    await expect(tab.locator('[data-slot="picker-owner"]')).toHaveText(other);
++
++    await page.bringToFront();
++    await page.goBack();
++    await expect(button(page, `Continue as ${other}`)).toBeVisible();
++    expect(await whoIs(page, ACME)).toBeUndefined();
++  });
++}
++
++// ---------- 4. secrets ----------
++
++/** One thing a page told somebody: `where` names the way. */
++interface Heard {
++  where: string;
++  text: string;
++}
++
++/**
++ * Hears every way out of a page but its fields: addresses, the history, the storages, the caches,
++ * IndexedDB, messages between tabs, the console, errors, beacons, and requests. A secret may be in
++ * the body of a request to the sign-in routes and nowhere else.
++ */
++async function hearAll(page: Page): Promise<Heard[]> {
++  const heard: Heard[] = [];
++  const context = page.context();
++  await context.exposeBinding('heardForTest', (_, where: string, text: string) => {
++    heard.push({ where, text });
++  });
++  await context.addInitScript(() => {
++    const tell = (where: string, args: unknown[]) => {
++      const text = args.map((arg) => {
++        try {
++          return typeof arg === 'string' ? arg : JSON.stringify(arg);
++        } catch {
++          return String(arg);
++        }
++      });
++      const { heardForTest } = window as unknown as {
++        heardForTest(where: string, text: string): void;
++      };
++      heardForTest(where, text.join(' '));
++    };
++    const spy = (where: string, on: object, names: string[]) => {
++      for (const name of names) {
++        const methods = on as Record<string, (...args: unknown[]) => unknown>;
++        const real = methods[name] as (...args: unknown[]) => unknown;
++        methods[name] = function (this: unknown, ...args: unknown[]) {
++          tell(`${where}.${name}`, args);
++          return real.apply(this, args);
++        };
++      }
++    };
++    spy('history', History.prototype, ['pushState', 'replaceState']);
++    spy('storage', Storage.prototype, ['setItem']);
++    spy('channel', BroadcastChannel.prototype, ['postMessage']);
++    spy('port', MessagePort.prototype, ['postMessage']);
++    spy('database', IDBObjectStore.prototype, ['put', 'add']);
++    spy('beacon', Navigator.prototype, ['sendBeacon']);
++    if ('caches' in window) spy('cache', Cache.prototype, ['put', 'add', 'addAll']);
++    for (const name of ['error', 'unhandledrejection']) {
++      window.addEventListener(name, (event) =>
++        tell(name, [
++          (event as ErrorEvent).message,
++          String((event as PromiseRejectionEvent).reason ?? ''),
++        ]),
++      );
++    }
++  });
++  page.on('console', (message) => heard.push({ where: 'console', text: message.text() }));
++  page.on('pageerror', (error) => heard.push({ where: 'error', text: String(error.stack) }));
++  page.on('framenavigated', (frame) => heard.push({ where: 'address', text: frame.url() }));
++  page.on('request', (request) => {
++    const url = new URL(request.url());
++    heard.push({ where: 'request', text: `${url} ${request.headers().referer ?? ''}` });
++    const body = request.postData();
++    if (body && !url.pathname.startsWith('/api/auth/')) {
++      heard.push({ where: `body of ${url.pathname}`, text: body });
++    }
++  });
++  return heard;
++}
++
++/** What the page keeps now: its address, history entry, storages, and both caches of the app. */
++async function kept(page: Page): Promise<Heard> {
++  const text = await page.evaluate(async () => {
++    const app = '/src/api.ts';
++    const { queryClient } = await import(app);
++    type Entry = { queryKey?: unknown; state: { data: unknown; variables?: unknown } };
++    const entries = (cache: { getAll(): Entry[] }) =>
++      cache.getAll().map((e) => [e.queryKey, e.state.data, e.state.variables]);
++    return JSON.stringify([
++      location.href,
++      history.state,
++      { ...localStorage },
++      { ...sessionStorage },
++      entries(queryClient.getQueryCache()),
++      entries(queryClient.getMutationCache()),
++      document.cookie,
++      document.title,
++    ]);
++  });
++  return { where: `kept at ${new URL(page.url()).pathname}`, text };
++}
++
++/** `secret` as it is, encoded, or without what groups it; digits only where they stand alone. */
++function holds(text: string, secret: string): boolean {
++  if (/^\d{6}$/.test(secret)) return new RegExp(`(?<![\\w-])${secret}(?![\\w-])`).test(text);
++  return [secret, encodeURIComponent(secret), secret.replaceAll('-', ''), btoa(secret)].some((s) =>
++    text.includes(s),
++  );
++}
++
++test('no password, code, key or backup code is anywhere but in its field and its request', async ({
++  page,
++}) => {
++  test.setTimeout(90_000);
++  const secrets: string[] = [];
++  const secret = (text: string): string => {
++    secrets.push(text);
++    return text;
++  };
++  const heard = await hearAll(page);
++  const look = async () => void heard.push(await kept(page));
++  const email = newMember('acme');
++  await authenticator(page);
++
++  // A password: refused, then set with the code from the email, then used, wrong first.
++  await page.goto(`http://${ACME}/login`);
++  await page.getByLabel('Email').fill(email);
++  await button(page, 'Use a password').click();
++  await button(page, 'Forgotten or no password yet?').click();
++  const mails = messagesTo(email).length;
++  await button(page, 'Send code').click();
++  await page.getByLabel('Code').fill(secret(await emailedPasswordCode(email, mails)));
++  const newPassword = page.getByLabel('New password', { exact: true });
++  await newPassword.fill(secret('Sh0rt-one'));
++  await button(page, 'Set password').click();
++  await expect(page.getByRole('alert')).toBeVisible();
++  await look();
++  await newPassword.fill(secret(`${PASSWORD} 1`));
++  await button(page, 'Show password').click();
++  await button(page, 'Set password').click();
++  await expect(page.getByRole('status')).toContainText('Your password is set');
++  await look();
++  await passwordField(page).fill(secret('a wrong password, typed'));
++  await button(page, 'Sign in').click();
++  await expect(page.getByRole('alert')).toBeVisible();
++  await look();
++  await passwordField(page).fill(`${PASSWORD} 1`);
++  await button(page, 'Sign in').click();
++  await inside(page, ACME);
++  await look();
++
++  // An authenticator of one's own free will, with the password asked for on the way.
++  await page.goto(`http://${ACME}${PATH}?setup=1`);
++  await button(page, 'Set up').click();
++  await enter(page, `${PASSWORD} 1`);
++  const key = secret(await keyOf(page));
++  await look();
++  await enter(page, secret(totpCode(key)));
++  await expect(view(page, 'codes')).toBeVisible();
++  for (const code of await codesOf(page)) secret(code);
++  await look();
++  await page.getByLabel('I have saved these codes').click();
++  await button(page, 'Continue').click();
++  await inside(page, ACME);
++
++  // In again on the platform with the emailed code and a backup code.
++  await page.goto(`http://${APP}/login`);
++  await button(page, 'Send code instead').or(button(page, 'Send code')).first().waitFor();
++  await page.getByLabel('Email').fill(email);
++  const before = messagesTo(email).length;
++  await button(page, 'Send code').click();
++  await page.getByLabel('Code').fill(secret(await emailedCode(email, before)));
++  await look();
++  await button(page, 'Sign in').click();
++  await expect(view(page, 'code')).toBeVisible();
++  await button(page, 'Use a backup code').click();
++  await enter(page, secrets.find((s) => /^\w{5}-\w{5}$/.test(s)) as string);
++  await expect(page).toHaveURL(`http://${APP}/`);
++  await look();
++
++  // The account page: new codes, and a sign-in that is too old.
++  await page.goto(ACCOUNT);
++  await button(page, 'New backup codes').click();
++  const question = page.getByRole('dialog');
++  await question.getByLabel('Password').fill(`${PASSWORD} 1`);
++  await question.getByRole('button', { name: 'New backup codes' }).click();
++  const list = page.getByRole('list', { name: 'Backup codes' }).locator('li');
++  await expect(list).toHaveCount(10);
++  for (const code of await list.allTextContents()) secret(code);
++  await look();
++  await page.getByLabel('I have saved these codes').click();
++  await question.getByRole('button', { name: 'Close' }).click();
++  ageSignIns(email, 1);
++  await button(page, 'Add a passkey').click();
++  await page.getByLabel('Name of the passkey').fill('Laptop');
++  await button(page, 'Create passkey').click();
++  const dialog = signInWindow(page);
++  await dialog.getByRole('button', { name: 'Use a password' }).click();
++  await dialog.getByLabel('Password', { exact: true }).fill(`${PASSWORD} 1`);
++  await dialog.getByRole('button', { name: 'Sign in', exact: true }).click();
++  await dialog.getByRole('button', { name: 'Use a backup code' }).click();
++  await dialog.getByLabel('Backup code').fill((await secrets.at(-1)) as string);
++  await look();
++  await dialog.getByRole('button', { name: 'Sign in', exact: true }).click();
++  await expect(page.getByText('You are signed in. Press again.')).toBeVisible();
++  await button(page, 'Create passkey').click();
++  await expect(page.getByText('on this device only')).toBeVisible();
++  await look();
++  await button(page, 'Remove').first().click();
++  await question.getByLabel('Password').fill(`${PASSWORD} 1`);
++  await question.getByRole('button', { name: 'Remove' }).click();
++  await expect(page.getByText('No authenticator app is set up.')).toBeVisible();
++  await look();
++
++  expect(secrets.length).toBeGreaterThan(25);
++  // The ear works: each way that the pages use was heard.
++  for (const where of ['history.replaceState', 'storage.setItem', 'channel.postMessage']) {
++    expect(heard.some((h) => h.where === where)).toBe(true);
++  }
++  const told = heard.flatMap((h) =>
++    secrets.filter((s) => holds(h.text, s)).map((s) => `${h.where}: ${s}`),
++  );
++  expect([...new Set(told)]).toEqual([]);
++});
++
++// ---------- 5. interrupted ----------
++
++/** Presses twice before the page can draw the button as busy. */
++const pressTwice = (page: Page, name: string) =>
++  page
++    .getByRole('button', { name, exact: true })
++    .last()
++    .evaluate((b) => {
++      (b as HTMLButtonElement).click();
++      (b as HTMLButtonElement).click();
++    });
++
++/** The requests to `path` from now on. */
++function countOf(page: Page, path: string): () => number {
++  let count = 0;
++  page.on('request', (r) => {
++    if (new URL(r.url()).pathname === path) count += 1;
++  });
++  return () => count;
++}
++
++type Interrupts = {
++  interrupts: { lose?: string; hold?: string; release(): void; released: Promise<void> };
++};
++/** Lets the test lose or hold back an answer (below) on every page opened from now on. */
++const interruptible = (page: Page) =>
++  page.addInitScript(() => {
++    let release = () => {};
++    const released = new Promise<void>((resolve) => {
++      release = resolve;
++    });
++    const interrupts: Interrupts['interrupts'] = { release, released };
++    Object.assign(window, { interrupts });
++    // Before the app: its API client keeps the `fetch` it finds.
++    const real = window.fetch;
++    window.fetch = async (input, init) => {
++      const url = input instanceof Request ? input.url : String(input);
++      const is = (path?: string) => path !== undefined && url.endsWith(path);
++      const response = await real(input, init);
++      if (is(interrupts.hold)) await interrupts.released;
++      if (!is(interrupts.lose)) return response;
++      delete interrupts.lose;
++      throw new TypeError('Failed to fetch');
++    };
++  });
++/** The next answer of `path` reaches the browser and its cookies, but not the page. */
++const loseAnswer = (page: Page, path: string) =>
++  page.evaluate((path) => {
++    (window as unknown as Interrupts).interrupts.lose = path;
++  }, path);
++/** The page does not hear an answer of `path` before `release`. */
++const holdBack = (page: Page, path: string) =>
++  page.evaluate((path) => {
++    (window as unknown as Interrupts).interrupts.hold = path;
++  }, path);
++const release = (page: Page) =>
++  page.evaluate(() => (window as unknown as Interrupts).interrupts.release());
++
++const SEND = '/api/auth/email-otp/send-verification-otp';
++
++test('signing in, interrupted at each step', async ({ page, context }) => {
++  await interruptible(page);
++  const email = newMember('acme');
++  await page.goto(`http://${ACME}/login`);
++  await page.getByLabel('Email').fill(email);
++  await page.waitForLoadState('networkidle');
++  await context.setOffline(true);
++  await button(page, 'Send code').click();
++  await expect(page.getByRole('alert')).toContainText('The code could not be sent.');
++  await expect(page.getByLabel('Email')).toHaveValue(email);
++  await context.setOffline(false);
++
++  const sent = countOf(page, SEND);
++  const mails = messagesTo(email).length;
++  await pressTwice(page, 'Send code');
++  const code = await emailedCode(email, mails);
++  expect(sent()).toBe(1);
++  await page.getByLabel('Code').fill(code);
++  await context.setOffline(true);
++  await button(page, 'Sign in').click();
++  await expect(page.getByRole('alert')).toContainText('The server did not answer.');
++  await expect(page.getByLabel('Code')).toHaveValue(code);
++  await context.setOffline(false);
++
++  // The answer is lost: the person is signed in, and the page finds it out when it is asked again.
++  await loseAnswer(page, '/sign-in/email-otp');
++  await button(page, 'Sign in').click();
++  await expect(page.getByRole('alert')).toContainText('The server did not answer.');
++  await page.reload();
++  await inside(page, ACME);
++
++  // Reload and "Back" at the code, and a second tab that asked for a newer code: that one counts.
++  await context.clearCookies();
++  await page.goto(`http://${ACME}/login`);
++  await page.getByLabel('Email').fill(email);
++  await button(page, 'Send code').click();
++  await expect(page.getByLabel('Code')).toBeVisible();
++  await page.reload();
++  await page.getByLabel('Email').fill(email);
++  await button(page, 'Send code').click();
++  await expect(page.getByLabel('Code')).toBeVisible();
++  const second = await context.newPage();
++  await second.goto(`http://${ACME}/login`);
++  const before = messagesTo(email).length;
++  await second.getByLabel('Email').fill(email);
++  await button(second, 'Send code').click();
++  await page.getByLabel('Code').fill(await emailedCode(email, before));
++  await button(page, 'Sign in').click();
++  await inside(page, ACME);
++});
++
++test("the authenticator's code, interrupted", async ({ page, context }) => {
++  await interruptible(page);
++  const email = newMember('acme');
++  const { secret } = await enrolThroughApi(page, ACME, email);
++  await signInOnPage(page, ACME, email);
++  await expect(view(page, 'code')).toBeVisible();
++  await context.setOffline(true);
++  await enter(page, totpCode(secret));
++  await expect(problem(page)).toContainText('The server did not answer.');
++  await expect(view(page, 'code')).toBeVisible();
++  await context.setOffline(false);
++  await page.reload();
++  await expect(view(page, 'code')).toBeVisible();
++  // "Back" leaves the page, and forward again leads to the code.
++  await page.goBack();
++  await expect(view(page, 'code')).toHaveCount(0);
++  await page.goForward();
++  await expect(view(page, 'code')).toBeVisible();
++  const asked = countOf(page, '/api/auth/two-factor/verify-totp');
++  await field(page).fill(totpCode(secret));
++  await loseAnswer(page, '/verify-totp');
++  await pressTwice(page, 'Sign in');
++  // Signed in although the answer was lost: the page asks the server and goes on.
++  await inside(page, ACME);
++  expect(asked()).toBe(1);
++});
++
++test('setting an authenticator up, interrupted: the codes are shown once and none is lost', async ({
++  page,
++  context,
++}) => {
++  await interruptible(page);
++  const email = newMember('globex');
++  await signInOnPage(page, GLOBEX, email);
++  await expect(view(page, 'intro')).toBeVisible();
++  await context.setOffline(true);
++  await button(page, 'Set up').click();
++  await expect(problem(page)).toContainText('The server did not answer.');
++  await context.setOffline(false);
++  const asked = countOf(page, '/api/auth/two-factor/enable');
++  await pressTwice(page, 'Set up');
++  await expect(view(page, 'scan')).toBeVisible();
++  expect(asked()).toBe(1);
++
++  // A second tab starts again: this one's key is dead, and it says so.
++  const second = await context.newPage();
++  await second.goto(`http://${GLOBEX}${PATH}`);
++  await button(second, 'Set up').click();
++  await expect(view(second, 'scan')).toBeVisible();
++  await expect(page.getByRole('alert')).toContainText('started again in another tab');
++  await second.close();
++  await button(page, 'Set up').click();
++  const secret = await keyOf(page);
++
++  // "Back" while the answer to the first code is on its way: it would take the codes along.
++  await holdBack(page, '/verify-totp');
++  await enter(page, totpCode(secret));
++  await page.evaluate(() => history.back());
++  await page.waitForTimeout(300);
++  await expect(view(page, 'scan')).toBeVisible();
++  await release(page);
++  await expect(view(page, 'codes')).toBeVisible();
++  const codes = await codesOf(page);
++  expect(codes).toHaveLength(10);
++
++  // A reload asks first; whoever goes on is signed in, and the codes are not shown again.
++  page.on('dialog', (dialog) => void dialog.accept());
++  await page.reload();
++  await inside(page, GLOBEX);
++  await context.clearCookies();
++  await signInOnPage(page, GLOBEX, email);
++  await button(page, 'Use a backup code').click();
++  await enter(page, codes[9] as string);
++  await inside(page, GLOBEX);
++});
++
++test('new backup codes, interrupted: a set that was not seen is said to be lost', async ({
++  page,
++  context,
++}) => {
++  await interruptible(page);
++  const email = newMember('acme');
++  const { codes } = await enrolThroughApi(page, ACME, email);
++  await signInThroughApi(page, APP, email, { backupCode: codes[0] });
++  await page.goto(`http://${APP}/`);
++  await page.getByRole('link', { name: 'Account security' }).click();
++  await button(page, 'New backup codes').click();
++  const question = page.getByRole('dialog');
++  const make = question.getByRole('button', { name: 'New backup codes' });
++  await context.setOffline(true);
++  await make.click();
++  await expect(question.getByRole('alert')).toContainText('may no longer work');
++  await context.setOffline(false);
++  await loseAnswer(page, '/generate-backup-codes');
++  await make.click();
++  await expect(make).toBeEnabled();
++  await expect(question.getByRole('alert')).toContainText('may no longer work');
++
++  // A slow answer, two presses, the question closed and "Back" pressed: the codes are shown.
++  const asked = countOf(page, '/api/auth/two-factor/generate-backup-codes');
++  await holdBack(page, '/generate-backup-codes');
++  await pressTwice(page, 'New backup codes');
++  await expect(make).toBeDisabled();
++  await page.keyboard.press('Escape');
++  await page.evaluate(() => history.back());
++  await page.waitForTimeout(300);
++  await expect(page).toHaveURL(ACCOUNT);
++  await release(page);
++  const list = page.getByRole('list', { name: 'Backup codes' }).locator('li');
++  await expect(list).toHaveCount(10);
++  expect(asked()).toBe(1);
++  const shown = await list.allTextContents();
++  await page.keyboard.press('Escape');
++  await expect(list).toHaveCount(10);
++
++  // After a reload they are not shown again, and they work.
++  page.on('dialog', (dialog) => void dialog.accept());
++  await page.reload();
++  await expect(page.getByText(`Signed in as ${email}.`)).toBeVisible();
++  await expect(list).toHaveCount(0);
++  await signInThroughApi(page, APP, email, { backupCode: shown[4] });
++  expect(await whoIs(page, APP)).toBe(email);
++});
++
++test('adding a passkey, interrupted: one passkey, and it works', async ({ page, context }) => {
++  await interruptible(page);
++  const email = newMember('acme');
++  await authenticator(page);
++  await signInThroughApi(page, APP, email);
++  await page.goto(ACCOUNT);
++  await button(page, 'Add a passkey').click();
++  const name = page.getByLabel('Name of the passkey');
++  await name.fill('Laptop');
++  await page.waitForLoadState('networkidle');
++  await context.setOffline(true);
++  await button(page, 'Create passkey').click();
++  await expect(page.getByRole('alert')).toBeVisible();
++  await expect(name).toHaveValue('Laptop');
++  await context.setOffline(false);
++  // The answer is lost: the list, read again, has the passkey, and the page says to look.
++  const asked = countOf(page, '/api/auth/passkey/verify-registration');
++  await loseAnswer(page, '/verify-registration');
++  await pressTwice(page, 'Create passkey');
++  await expect(page.getByRole('alert')).toContainText('It may have been done all the same');
++  await expect(page.getByText('on this device only')).toHaveCount(1);
++  expect(asked()).toBe(1);
++  await button(page, 'Create passkey').click();
++  await expect(page.getByRole('alert')).toContainText('This device already has a passkey');
++  await page.reload();
++  await expect(page.getByText('on this device only')).toHaveCount(1);
++
++  await context.clearCookies();
++  await page.goto(`http://${APP}/login`);
++  await button(page, 'Sign in with a passkey').click();
++  await expect(page).toHaveURL(`http://${APP}/`);
++  expect(await whoIs(page, APP)).toBe(email);
++});
++
++test('saving the sign-in rules, interrupted: written once, and nobody is locked out', async ({
++  page,
++  context,
++}) => {
++  test.setTimeout(60_000);
++  await interruptible(page);
++  const name = unique('hard').replace(/[^a-z0-9]/g, '');
++  const [made] = ownWorkspaces([{ name, features: ['signin.policy', 'signin.methods'] }]);
++  const host = `${made?.host}:3000`;
++  const admin = `admin@${name}.test`;
++  await signInThroughApi(page, host, admin);
++  await page.goto(`http://${host}/settings/sign-in`);
++  const google = page.getByRole('switch', { name: 'Google' });
++  await google.click();
++  const save = button(page, 'Save');
++  const question = page.getByRole('dialog', { name: 'Save these rules?' });
++  await page.waitForLoadState('networkidle');
++  await context.setOffline(true);
++  await save.click();
++  await expect(page.getByRole('alert')).toContainText('Nothing was saved');
++  await expect(google).not.toBeChecked();
++  await context.setOffline(false);
++  await save.click();
++  await expect(question).toBeVisible();
++
++  // The write is answered, and the page does not hear it.
++  const asked = countOf(page, '/api/rpc/signin/policySet');
++  await loseAnswer(page, '/signin/policySet');
++  await question.getByRole('button', { name: 'Save' }).evaluate((b) => {
++    (b as HTMLButtonElement).click();
++    (b as HTMLButtonElement).click();
++  });
++  await expect(page.getByRole('alert')).toContainText('It may have been saved all the same');
++  expect(asked()).toBe(1);
++  await save.click();
++  await expect(page.getByRole('main').getByRole('status')).toContainText(
++    'These rules hold already.',
++  );
++
++  // A second tab, "Back" and a reload: the rules are the stored ones, and one can sign in.
++  const second = await context.newPage();
++  await second.goto(`http://${host}/settings/sign-in`);
++  await expect(second.getByRole('switch', { name: 'Google' })).not.toBeChecked();
++  await page.reload();
++  await expect(google).not.toBeChecked();
++  await context.clearCookies();
++  await signInOnPage(page, host, admin);
++  await inside(page, host);
++});
+diff --git a/e2e/second-factor/pictures.shots.ts b/e2e/second-factor/pictures.shots.ts
+new file mode 100644
+index 0000000000..8feb8f324f
+--- /dev/null
++++ b/e2e/second-factor/pictures.shots.ts
+@@ -0,0 +1,433 @@
++// The pictures of signing in and of one's own account (TUI01, part B): every page, window and
++// question, in the default language and the right-to-left test language, at 1280 and 390 px, written
++// to `.tmp/pictures/tui01b/`, beside the mock-up. Each is scanned as well (R27), so every screen is
++// scanned at both widths in both languages; the suite's own scans take one width per colour mode.
++//   TUI01B_PICTURES=1 pnpm test:second-factor
++// It is no part of the suite. A state that no person of the suite can be in is made by answering
++// the call in the browser.
++import { rmSync } from 'node:fs';
++import { expect, type Page, test } from '@playwright/test';
++import { literal, psql } from '../../tools/db/lib.mjs';
++import { PORTS } from '../../tools/dev/lib.mjs';
++import { browserUse } from '../../tools/e2e/browser.mjs';
++import { atRest, findings } from '../a11y/scan';
++import { firstSignInStaff, totpCode } from '../admin/helpers';
++import { apiSignIn, call, unique } from '../helpers';
++import { drawMockups } from '../pictures/pictures';
++import { emailedCode, messagesTo, signInOnPage } from '../ui';
++import {
++  ACME,
++  APP,
++  ageSignIns,
++  atProvider,
++  authenticator,
++  emailedPasswordCode,
++  enrolThroughApi,
++  enter,
++  GLOBEX,
++  invited,
++  keyOf,
++  makeAdmin,
++  newMember,
++  PATH,
++  setPassword,
++  signInHere,
++  signInThroughApi,
++  view,
++  wrongCode,
++} from './people';
++import { darken, expectNoSideways } from './scans';
++
++const FOLDER = '.tmp/pictures/tui01b';
++const PASSWORD = 'correct horse battery staple';
++const ACCOUNT = `http://${APP}/account`;
++const CONSOLE = `admin.localhost:${PORTS.clientApp}`;
++const HEIGHT = 844;
++
++// The staff console under the address its passkeys are bound to (staff.spec.ts says why).
++test.use({
++  viewport: { width: 1280, height: HEIGHT },
++  launchOptions: {
++    ...browserUse().launchOptions,
++    args: [`--host-resolver-rules=MAP ${CONSOLE} 127.0.0.1:${PORTS.adminApp}`],
++  },
++});
++test.describe.configure({ timeout: 240_000 });
++
++const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
++const dialog = (page: Page) => page.getByRole('dialog');
++
++/** The screen as it is now in both languages at both widths: a picture and a scan of each. */
++async function shoot(page: Page, name: string, langs = ['en', 'ar-XB']): Promise<void> {
++  for (const lang of langs) {
++    // The header of a workspace has no room for the choice of the language at phone width.
++    await page.setViewportSize({ width: 1280, height: HEIGHT });
++    const choice = page.locator('select').filter({ hasText: 'ar-XB' }).last();
++    await choice.selectOption(lang);
++    await expect(page.locator('html')).toHaveAttribute('dir', lang === 'en' ? 'ltr' : 'rtl');
++    for (const width of [1280, 390]) {
++      await page.setViewportSize({ width, height: HEIGHT });
++      await page.mouse.move(0, 0);
++      await atRest(page, { leastMs: 150 });
++      const path = `${FOLDER}/${name}-${lang === 'en' ? 'en' : 'rtl'}-${width}.png`;
++      const open = (await dialog(page).count()) > 0;
++      await page.screenshot({ path, fullPage: !open });
++      expect.soft(await findings(page), `${name}, ${lang}, ${width}`).toEqual([]);
++      await expectNoSideways(page);
++    }
++  }
++  await page.setViewportSize({ width: 1280, height: HEIGHT });
++  if (langs.length > 1) {
++    await page.locator('select').filter({ hasText: 'ar-XB' }).last().selectOption('en');
++    await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
++  }
++}
++
++test('the mock-up', async ({ browser }) => {
++  rmSync(FOLDER, { recursive: true, force: true });
++  await drawMockups(browser, FOLDER, { SignIn: 'desktop' });
++});
++
++test('signing in', async ({ page }) => {
++  const email = newMember('acme');
++  await page.goto(`http://${ACME}/login`);
++  await expect(page.getByText('Sign-in is secured by')).toBeVisible();
++  await shoot(page, '01-login-workspace');
++  await page.getByLabel('Email').fill(email);
++  await button(page, 'Send code').click();
++  await page.getByLabel('Code').fill('000000');
++  await button(page, 'Sign in').click();
++  await expect(page.getByRole('alert')).toBeVisible();
++  await shoot(page, '02-login-code-refused');
++  await button(page, 'Use another email').click();
++  await button(page, 'Use a password').click();
++  await page.getByLabel('Password', { exact: true }).fill('not the right one');
++  await button(page, 'Sign in').click();
++  await expect(page.getByRole('alert')).toBeVisible();
++  await shoot(page, '03-login-password-refused');
++  await page.goto(`http://${GLOBEX}/login`);
++  await expect(page.getByLabel('Email')).toBeVisible();
++  await shoot(page, '04-login-code-only');
++  await page.goto(`http://${APP}/login`);
++  await expect(page.getByText('Sign-in is secured by')).toBeVisible();
++  await shoot(page, '05-login-platform');
++  await page.goto(`http://${APP}/login?workspace=acme.ws.localhost&method=passkey&again=1`);
++  await expect(button(page, 'Sign in with a passkey')).toBeVisible();
++  await shoot(page, '06-login-platform-passkey');
++  await atProvider(page, 'google', `${unique('nobody')}@e2e.test`, { emailVerified: false });
++  await button(page, 'Sign in with Google').click();
++  await expect(page.getByRole('alert')).toContainText('has not confirmed');
++  await shoot(page, '07-login-refused-by-google');
++  await page.route('**/api/auth/sign-in/social', () => {});
++  await button(page, 'Sign in with Microsoft').click();
++  await expect(page.getByRole('status')).toContainText('Taking you to Microsoft');
++  await shoot(page, '08-login-on-the-way', ['en']);
++});
++
++test('the installed app', async ({ page }) => {
++  await page.addInitScript(() => {
++    const real = window.matchMedia.bind(window);
++    window.matchMedia = (query) =>
++      query.includes('standalone')
++        ? ({ ...real(query), matches: true, addEventListener() {} } as MediaQueryList)
++        : real(query);
++  });
++  await page.goto(`http://${ACME}/login`);
++  await expect(page.getByText('leave the app')).toBeVisible();
++  await shoot(page, '09-login-installed-app');
++});
++
++test('the password', async ({ page }) => {
++  const email = newMember('globex');
++  await page.goto(`http://${GLOBEX}/login/password`);
++  await expect(page.getByRole('link', { name: /^Set your password on/ })).toBeVisible();
++  await shoot(page, '10-password-elsewhere');
++  await page.getByRole('link', { name: /^Set your password on/ }).click();
++  await expect(page.getByLabel('Email')).toBeVisible();
++  await shoot(page, '11-password-address');
++  const before = messagesTo(email).length;
++  await page.getByLabel('Email').fill(email);
++  await button(page, 'Send code').click();
++  await page.getByLabel('Code').fill(await emailedPasswordCode(email, before));
++  await page.getByLabel('New password', { exact: true }).fill('short');
++  await button(page, 'Set password').click();
++  await expect(page.getByRole('alert')).toBeVisible();
++  await shoot(page, '12-password-too-short');
++  await page.getByLabel('New password', { exact: true }).fill(PASSWORD);
++  await button(page, 'Set password').click();
++  await expect(button(page, 'Go to sign in')).toBeVisible();
++  await shoot(page, '13-password-set');
++});
++
++test('the second factor', async ({ page }) => {
++  const own = newMember('acme');
++  await signInThroughApi(page, ACME, own);
++  await page.goto(`http://${ACME}${PATH}?setup=1`);
++  await expect(view(page, 'intro')).toBeVisible();
++  await shoot(page, '14-factor-own-will');
++
++  const email = newMember('globex');
++  await setPassword(page, email, PASSWORD);
++  await page.context().clearCookies();
++  await signInOnPage(page, GLOBEX, email);
++  await expect(view(page, 'intro')).toBeVisible();
++  await button(page, 'Set up').click();
++  await expect(view(page, 'password')).toBeVisible();
++  await shoot(page, '15-factor-password');
++  await enter(page, PASSWORD);
++  const secret = await keyOf(page);
++  await shoot(page, '16-factor-scan');
++  await enter(page, totpCode(secret));
++  await expect(view(page, 'codes')).toBeVisible();
++  await shoot(page, '17-factor-codes');
++  await page.getByLabel('I have saved these codes').click();
++  await page.context().clearCookies();
++  await signInOnPage(page, GLOBEX, email);
++  await enter(page, wrongCode(secret));
++  await expect(page.getByRole('alert')).toBeVisible();
++  await shoot(page, '18-factor-code-refused');
++  await button(page, 'Use a backup code').click();
++  await expect(view(page, 'backup')).toBeVisible();
++  await shoot(page, '19-factor-backup');
++});
++
++test('the way into a workspace', async ({ page }) => {
++  const email = newMember('acme');
++  await page.goto(`http://${APP}/login?workspace=nobody.ws.localhost`);
++  await signInHere(page, email);
++  await expect(page.getByRole('alert')).toBeVisible();
++  await shoot(page, '20-picker-unknown-workspace');
++  await page.goto(`http://${APP}/login?workspace=acme.ws.localhost`);
++  await expect(button(page, `Continue as ${email}`)).toBeVisible();
++  await shoot(page, '21-continue-as');
++  await page.goto(`http://${APP}/`);
++  const methods = ['password', 'passkey', 'google', 'microsoft', 'sso'];
++  await page.route('**/api/rpc/tenants/handoff', (route) =>
++    route.fulfill({
++      status: 403,
++      json: {
++        json: {
++          ...{ defined: true, code: 'SIGNIN_REQUIRED', status: 403, message: '' },
++          data: { reason: 'policy', methods, secondFactor: false },
++        },
++      },
++    }),
++  );
++  await page.getByRole('button').filter({ hasText: 'acme.' }).click();
++  await expect(button(page, 'Sign in with a passkey')).toBeVisible();
++  await shoot(page, '22-picker-methods');
++  const { link } = await invited();
++  await page.goto(link);
++  await expect(page.getByLabel('Email')).toBeVisible();
++  await shoot(page, '23-invitation');
++  await page.route('**/api/rpc/signup/status', (route) =>
++    route.fulfill({
++      status: 422,
++      json: {
++        json: {
++          ...{ defined: true, code: 'VALIDATION', status: 422, message: '' },
++          data: { issues: [{ path: 'signup', code: 'self_signup_off' }] },
++        },
++      },
++    }),
++  );
++  await page.goto(`http://${APP}/signup`);
++  await expect(page.getByRole('alert')).toBeVisible();
++  await shoot(page, '24-signup-off');
++});
++
++test('the window to sign in again', async ({ page }) => {
++  const email = newMember('acme');
++  makeAdmin(email);
++  const { secret } = await enrolThroughApi(page, ACME, email);
++  await signInThroughApi(page, ACME, email, { secret });
++  await page.goto(`http://${ACME}/settings/members`);
++  await page.getByLabel('Email address').fill('colleague@e2e.test');
++  await page.getByRole('group', { name: 'Roles' }).getByRole('checkbox').first().click();
++  await page.route(
++    '**/api/rpc/members/invite',
++    (route) =>
++      route.fulfill({
++        status: 403,
++        json: {
++          json: {
++            ...{ defined: true, code: 'SIGNIN_REQUIRED', status: 403, message: '' },
++            data: { reason: 'fresh' },
++          },
++        },
++      }),
++    { times: 1 },
++  );
++  await button(page, 'Send invitation').click();
++  const again = page.getByRole('dialog', { name: 'Sign in again' });
++  await expect(again.getByRole('link', { name: 'Sign in with Google' })).toBeVisible();
++  await shoot(page, '25-again');
++  const before = messagesTo(email).length;
++  await again.getByRole('button', { name: 'Send code' }).click();
++  await again.getByLabel('Code').fill(await emailedCode(email, before));
++  await again.getByRole('button', { name: 'Sign in', exact: true }).click();
++  await expect(again.getByLabel('Code from the app')).toBeVisible();
++  await page.keyboard.press('Escape');
++  await expect(again.getByRole('button', { name: 'Leave this page' })).toBeVisible();
++  await shoot(page, '26-again-code-closing');
++  await again.getByLabel('Code from the app').fill(totpCode(secret));
++  await again.getByRole('button', { name: 'Sign in', exact: true }).click();
++  await expect(again).toHaveCount(0);
++  await page.goto(`http://${ACME}/signed-in`);
++  await expect(page.getByRole('status')).toContainText('Close this tab');
++  await shoot(page, '27-signed-in');
++});
++
++test('the account page', async ({ page }) => {
++  const email = newMember('acme');
++  await authenticator(page);
++  const { codes } = await enrolThroughApi(page, ACME, email);
++  await setPassword(page, email, PASSWORD);
++  await signInThroughApi(page, ACME, email, { backupCode: codes[0] });
++  await signInThroughApi(page, APP, email, { backupCode: codes[1] });
++  await page.goto(ACCOUNT);
++  await button(page, 'Add a passkey').click();
++  await page.getByLabel('Name of the passkey').fill('Laptop');
++  await shoot(page, '28-account-add-passkey');
++  await button(page, 'Create passkey').click();
++  await expect(page.getByText('on this device only')).toBeVisible();
++  await shoot(page, '29-account');
++  await button(page, 'Remove the passkey Laptop').click();
++  await shoot(page, '30-account-remove-passkey');
++  await page.keyboard.press('Escape');
++  await button(page, 'End all others').click();
++  await shoot(page, '31-account-end-others');
++  await page.keyboard.press('Escape');
++  await button(page, 'Remove').first().click();
++  await dialog(page).getByLabel('Password').fill('not the password at all');
++  await dialog(page).getByRole('button', { name: 'Remove' }).click();
++  await expect(dialog(page).getByRole('alert')).toBeVisible();
++  await shoot(page, '32-account-remove-authenticator');
++  await page.keyboard.press('Escape');
++  await button(page, 'New backup codes').click();
++  await dialog(page).getByLabel('Password').fill(PASSWORD);
++  await page.route('**/generate-backup-codes', (route) => route.abort(), { times: 1 });
++  await dialog(page).getByRole('button', { name: 'New backup codes' }).click();
++  await expect(dialog(page).getByRole('alert')).toContainText('may no longer work');
++  await shoot(page, '33-account-new-codes-lost');
++  await dialog(page).getByRole('button', { name: 'New backup codes' }).click();
++  await expect(page.getByRole('list', { name: 'Backup codes' })).toBeVisible();
++  await shoot(page, '34-account-new-codes');
++});
++
++test('the sign-in rules, and a member signed out', async ({ page }) => {
++  const email = newMember('acme');
++  makeAdmin(email);
++  await signInThroughApi(page, ACME, email);
++  const rules = `http://${ACME}/settings/sign-in`;
++  const answer = (procedure: string, status: number, json: unknown) =>
++    page.route(`**/api/rpc/signin/${procedure}`, (r) => r.fulfill({ status, json: { json } }));
++  await page.goto(rules);
++  await expect(page.getByRole('switch', { name: 'Password' })).toBeChecked();
++  await shoot(page, '35-rules');
++  for (const name of ['Google', 'Microsoft']) await page.getByRole('switch', { name }).click();
++  await page.getByRole('radio', { name: 'Required' }).click();
++  await answer('policySet', 200, { version: 1, applied: false, sessionsEnded: 12 });
++  await button(page, 'Save').click();
++  await expect(dialog(page)).toContainText('This ends 12 sign-ins.');
++  await shoot(page, '36-rules-question');
++  await page.keyboard.press('Escape');
++  const conflict = { defined: true, code: 'CONFLICT', status: 409, message: '' };
++  await answer('policySet', 409, { ...conflict, data: { reason: 'version' } });
++  await button(page, 'Save').click();
++  await expect(page.getByRole('alert')).toContainText('Somebody else changed the rules');
++  await shoot(page, '37-rules-conflict');
++  page.on('dialog', (asked) => void asked.accept());
++  await answer('policyGet', 200, {
++    ...{ isDefault: false, version: 4, editable: false },
++    policy: {
++      ...{ methods: ['password', 'passkey'], secondFactor: 'required', ssoRequired: true },
++      ...{ idleMinutes: 90, rememberIdleDays: null, absoluteHours: 721, breakGlassUserId: null },
++    },
++    available: { methods: ['email-code'], secondFactor: true, ssoRequired: true },
++  });
++  await page.goto(rules);
++  await expect(page.getByText('These rules were set earlier')).toBeVisible();
++  await shoot(page, '38-rules-kept');
++  await button(page, 'Loosen: Sign-in through the company').click();
++  await shoot(page, '39-rules-loosen');
++  const member = newMember('acme');
++  await page.goto(`http://${ACME}/settings/members`);
++  await button(page, `More for ${member}`).click();
++  await page.getByRole('menuitem', { name: 'Sign out of this workspace' }).click();
++  await shoot(page, '40-member-sign-out');
++});
++
++test('the notifications, and the user menu', async ({ page }) => {
++  const email = newMember('acme');
++  await signInThroughApi(page, ACME, email);
++  await page.goto(`http://${ACME}/inbox`);
++  await expect(page.locator('[data-slot="notifications-empty"]')).toBeVisible();
++  await shoot(page, '41-notifications-none');
++  const member = await apiSignIn(email, ACME);
++  expect((await member.call('notifications.test')).status).toBe(200);
++  await page.reload();
++  await expect(page.locator('li[data-notification]')).toHaveCount(1);
++  await shoot(page, '42-notifications');
++});
++
++test('the page of a record', async ({ page }) => {
++  const email = newMember('acme');
++  makeAdmin(email);
++  await signInThroughApi(page, ACME, email);
++  type Keyed = { id: string; key: string };
++  const { pages, recordTypes } = (await call(page, ACME, 'config.resolved')).data.config as {
++    pages: Keyed[];
++    recordTypes: Keyed[];
++  };
++  const typeId = recordTypes.find((t) => t.key === 'deal')?.id;
++  const { rows } = (await call(page, ACME, 'records.list', { typeId, limit: 1 })).data;
++  const detail = pages.find((p) => p.key === 'deal_detail')?.id;
++  await page.goto(`http://${ACME}/p/${detail}?item=${rows[0].id}`);
++  await expect(page.locator('[data-slot="page-badge"]')).toBeVisible();
++  await shoot(page, '43-record');
++});
++
++test('the staff console', async ({ page }) => {
++  await authenticator(page);
++  const email = `${unique('staff')}@staff.test`;
++  psql(
++    `insert into staff."user" (id, name, email, email_verified, two_factor_enabled, role_key)
++     values (gen_random_uuid(), 'Passkey staff', ${literal(email)}, true, false, 'owner')`,
++    { db: 'erp_e2e' },
++  );
++  await firstSignInStaff(page, email);
++  await page.goto(`http://${CONSOLE}/passkeys`);
++  await button(page, 'Add a passkey').click();
++  await dialog(page).getByLabel('Name').fill('laptop');
++  await dialog(page).getByRole('button', { name: 'Save' }).click();
++  await expect(page.locator('[data-passkey="laptop"]')).toBeVisible();
++  await shoot(page, '44-staff-passkeys');
++  await page.goto(`http://${CONSOLE}/login`);
++  const member = newMember('globex');
++  const tenantId = psql(
++    `select tenant_id from platform.tenant_domains where hostname = 'globex.ws.localhost'`,
++    { db: 'erp_e2e' },
++  ).trim();
++  await page.goto(`http://${CONSOLE}/tenants/${tenantId}?tab=members`);
++  await button(page, `Remove authenticator of ${member}`).click();
++  await shoot(page, '45-staff-remove-authenticator');
++});
++
++test('in the dark mode of a design', async ({ page }) => {
++  await darken(page);
++  await page.goto(`http://${ACME}/login`);
++  await expect(page.getByText('Sign-in is secured by')).toBeVisible();
++  await expect(page.locator('html')).toHaveClass(/(^| )dark( |$)/);
++  await shoot(page, '46-dark-login');
++  const email = newMember('acme');
++  makeAdmin(email);
++  await signInThroughApi(page, ACME, email);
++  ageSignIns(email, 1);
++  await page.goto(`http://${ACME}/settings/sign-in`);
++  await expect(page.getByRole('switch', { name: 'Password' })).toBeChecked();
++  await page.getByRole('switch', { name: 'Google' }).click();
++  await button(page, 'Save').click();
++  await expect(page.getByRole('dialog', { name: 'Sign in again' })).toBeVisible();
++  await shoot(page, '47-dark-again');
++});
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 7011cecda9..8a69e9a645 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -90,21 +90,21 @@
+     "secondFactor": {
+       "title": {
+         "checking": "⟦Çĥéçķíñĝ ýöüŕ šíĝñ-íñ⟧",
+-        "code": "⟦Éñţéŕ ýöüŕ áüţĥéñţíçáţöŕ çöðé⟧",
++        "code": "⟦Éñţéŕ ţĥé çöðé ƒŕöɱ ýöüŕ áüţĥéñţíçáţöŕ áþþ⟧",
+         "backup": "⟦Éñţéŕ á ƀáçķüþ çöðé⟧",
+         "intro": "⟦Šéţ üþ áñ áüţĥéñţíçáţöŕ áþþ⟧",
+         "password": "⟦Çöñƒíŕɱ ýöüŕ þáššŵöŕð⟧",
+         "scan": "⟦Šçáñ ţĥé ɊŔ çöðé⟧",
+         "codes": "⟦Šáṽé ýöüŕ ƀáçķüþ çöðéš⟧",
+         "ended": "⟦Šíĝñ íñ áĝáíñ⟧",
+-        "unavailable": "⟦Åñ áüţĥéñţíçáţöŕ çáññöţ ƀé šéţ üþ ĥéŕé⟧",
++        "unavailable": "⟦Åñ áüţĥéñţíçáţöŕ áþþ çáññöţ ƀé šéţ üþ ĥéŕé⟧",
+         "already": "⟦Ýöü áļŕéáðý ĥáṽé áñ áüţĥéñţíçáţöŕ áþþ⟧"
+       },
+       "hint": {
+         "checking": "⟦Öñé ɱöɱéñţ, þļéášé.⟧",
+         "code": "⟦Öþéñ ýöüŕ áüţĥéñţíçáţöŕ áþþ áñð éñţéŕ ţĥé çöðé íţ šĥöŵš ƒöŕ ţĥíš áççöüñţ.⟧",
+-        "backup": "⟦Éñţéŕ öñé öƒ ţĥé ƀáçķüþ çöðéš ýöü šáṽéð ŵĥéñ ýöü šéţ üþ ýöüŕ áüţĥéñţíçáţöŕ. Éáçĥ çöðé ŵöŕķš öñçé.⟧",
+-        "backupOnly": "⟦Ţĥé šéţ-üþ öƒ ýöüŕ áüţĥéñţíçáţöŕ ŵáš ñöţ ƒíñíšĥéð, šö íţš çöðéš ðö ñöţ ŵöŕķ ýéţ. Šíĝñ íñ ŵíţĥ öñé öƒ ţĥé ƀáçķüþ çöðéš ýöü šáṽéð.⟧",
++        "backup": "⟦Éñţéŕ öñé öƒ ţĥé ƀáçķüþ çöðéš ýöü šáṽéð ŵĥéñ ýöü šéţ üþ ýöüŕ áüţĥéñţíçáţöŕ áþþ. Éáçĥ çöðé ŵöŕķš öñçé.⟧",
++        "backupOnly": "⟦Ţĥé šéţ-üþ öƒ ýöüŕ áüţĥéñţíçáţöŕ áþþ ŵáš ñöţ ƒíñíšĥéð, šö íţš çöðéš ðö ñöţ ŵöŕķ ýéţ. Šíĝñ íñ ŵíţĥ öñé öƒ ţĥé ƀáçķüþ çöðéš ýöü šáṽéð.⟧",
+         "intro": "⟦Ţĥíš ŵöŕķšþáçé ášķš ƒöŕ á šéçöñð šţéþ áţ šíĝñ-íñ. Ýöü ñééð áñ áüţĥéñţíçáţöŕ áþþ öñ ýöüŕ þĥöñé, šüçĥ áš Ĝööĝļé Åüţĥéñţíçáţöŕ öŕ Ṁíçŕöšöƒţ Åüţĥéñţíçáţöŕ.⟧",
+         "password": "⟦Éñţéŕ ţĥé þáššŵöŕð öƒ ýöüŕ áççöüñţ.⟧",
+         "scan": "⟦Šçáñ ţĥíš çöðé ŵíţĥ ýöüŕ áüţĥéñţíçáţöŕ áþþ, ţĥéñ éñţéŕ ţĥé çöðé ţĥé áþþ šĥöŵš.⟧",
+@@ -151,9 +151,9 @@
+         "tooMany": "⟦Ţĥéŕé ŵéŕé ţöö ɱáñý ŵŕöñĝ çöðéš. Šíĝñ íñ áĝáíñ ţö ĝéţ á ñéŵ ţŕý.⟧",
+         "locked": "⟦Ţĥéŕé ŵéŕé ţöö ɱáñý ŵŕöñĝ çöðéš. Ŵáíţ 15 ɱíñüţéš, ţĥéñ šíĝñ íñ áĝáíñ.⟧",
+         "networkRefused": "⟦Ţĥíš ŵöŕķšþáçé ðöéš ñöţ áļļöŵ šíĝñ-íñ ƒŕöɱ ýöüŕ ñéţŵöŕķ. Šíĝñíñĝ íñ áĝáíñ ƒŕöɱ ĥéŕé ðöéš ñöţ ĥéļþ: üšé áñ áļļöŵéð ñéţŵöŕķ, öŕ ášķ ýöüŕ ŵöŕķšþáçé'š áðɱíñíšţŕáţöŕ.⟧",
+-        "elsewhere": "⟦Ýöüŕ áüţĥéñţíçáţöŕ ŵáš áļŕéáðý šéţ üþ éļšéŵĥéŕé. Šíĝñ íñ áĝáíñ áñð üšé íţš çöðé.⟧",
+-        "maybeSetUp": "⟦Ýöüŕ šíĝñ-íñ éñðéð ƀéƒöŕé ţĥé šéţ-üþ ŵáš çöñƒíŕɱéð. Ýöüŕ áüţĥéñţíçáţöŕ ɱáý áļŕéáðý ƀé šéţ üþ: ķééþ ţĥéšé çöðéš áñð šíĝñ íñ áĝáíñ.⟧",
+-        "tooOld": "⟦Ţö šéţ üþ áñ áüţĥéñţíçáţöŕ ýöü ɱüšţ ĥáṽé šíĝñéð íñ á ɱöɱéñţ áĝö. Šíĝñ íñ áĝáíñ, ţĥéñ šţáŕţ ţĥé šéţ-üþ öñçé ɱöŕé.⟧"
++        "elsewhere": "⟦Ýöüŕ áüţĥéñţíçáţöŕ áþþ ŵáš áļŕéáðý šéţ üþ éļšéŵĥéŕé. Šíĝñ íñ áĝáíñ áñð üšé íţš çöðé.⟧",
++        "maybeSetUp": "⟦Ýöüŕ šíĝñ-íñ éñðéð ƀéƒöŕé ţĥé šéţ-üþ ŵáš çöñƒíŕɱéð. Ýöüŕ áüţĥéñţíçáţöŕ áþþ ɱáý áļŕéáðý ƀé šéţ üþ: ķééþ ţĥéšé çöðéš áñð šíĝñ íñ áĝáíñ.⟧",
++        "tooOld": "⟦Ţö šéţ üþ áñ áüţĥéñţíçáţöŕ áþþ ýöü ɱüšţ ĥáṽé šíĝñéð íñ á ɱöɱéñţ áĝö. Šíĝñ íñ áĝáíñ, ţĥéñ šţáŕţ ţĥé šéţ-üþ öñçé ɱöŕé.⟧"
+       },
+       "back": "⟦Ĝö ƀáçķ⟧",
+       "notNow": "⟦Ñöţ ñöŵ⟧",
+@@ -229,7 +229,7 @@
+       "fresh": "⟦Ţĥíš ñééðš á ŕéçéñţ šíĝñ-íñ. Šíĝñ íñ áĝáíñ ĥéŕé: ŵĥáţ ýöü ţýþéð öñ ţĥé þáĝé šţáýš.⟧",
+       "accepts": "⟦Ţĥíš ŵöŕķšþáçé ðöéš ñöţ áççéþţ ţĥé ŵáý ýöü šíĝñéð íñ. Íţ áççéþţš: {{ways}}. Šíĝñ íñ áĝáíñ ĥéŕé: ŵĥáţ ýöü ţýþéð öñ ţĥé þáĝé šţáýš.⟧",
+       "acceptsOther": "⟦Ţĥíš ŵöŕķšþáçé ðöéš ñöţ áççéþţ ţĥé ŵáý ýöü šíĝñéð íñ. Šíĝñ íñ áĝáíñ ĥéŕé ŵíţĥ öñé íţ áççéþţš: ŵĥáţ ýöü ţýþéð öñ ţĥé þáĝé šţáýš.⟧",
+-      "code": "⟦Ýöüŕ áüţĥéñţíçáţöŕ íš ášķéð ƒöŕ áš ŵéļļ. Ûñţíļ ýöü éñţéŕ íţš çöðé ýöü áŕé šíĝñéð öüţ; ŵĥáţ ýöü ţýþéð öñ ţĥé þáĝé šţáýš.⟧",
++      "code": "⟦Ţĥé çöðé ƒŕöɱ ýöüŕ áüţĥéñţíçáţöŕ áþþ íš ášķéð ƒöŕ áš ŵéļļ. Ûñţíļ ýöü éñţéŕ íţ ýöü áŕé šíĝñéð öüţ; ŵĥáţ ýöü ţýþéð öñ ţĥé þáĝé šţáýš.⟧",
+       "leavesApp": "⟦Ţĥíš ŵöŕķšþáçé ţáķéš ñö ŵáý öƒ šíĝñíñĝ íñ ţĥáţ ŵöŕķš íñšíðé ţĥé áþþ. Íƒ ýöü šíĝñ íñ ƀéļöŵ, ţĥé áþþ ļéáṽéš ţĥíš þáĝé: ŵĥáţ ýöü ţýþéð áñð ðíð ñöţ šáṽé íš ļöšţ.⟧",
+       "newTab": "⟦Ţĥé ŵáýš ƀéļöŵ öþéñ á ñéŵ ţáƀ. Šíĝñ íñ ţĥéŕé, ţĥéñ çöɱé ƀáçķ ĥéŕé.⟧",
+       "signedOut": "⟦Ýöü áŕé šíĝñéð öüţ áţ ţĥé ɱöɱéñţ. Éñţéŕ ţĥé çöðé, öŕ ļéáṽé ţĥíš þáĝé. Ŵĥáţ ýöü ţýþéð ĥéŕé íš ţĥéñ ļöšţ.⟧",
+@@ -337,6 +337,7 @@
+         "support": "⟦Ţĥíš çáññöţ ƀé ðöñé ŵĥíļé šüþþöŕţ íš šíĝñéð íñ áš ţĥíš þéŕšöñ.⟧",
+         "wait": "⟦Ţöö ɱáñý ţŕíéš. Ŵáíţ á ɱöɱéñţ, ţĥéñ ţŕý áĝáíñ.⟧",
+         "lost": "⟦Ţĥé šéŕṽéŕ ðíð ñöţ áñšŵéŕ. Íţ ɱáý ĥáṽé ƀééñ ðöñé áļļ ţĥé šáɱé: çĥéçķ ţĥé þáĝé, ţĥéñ ţŕý áĝáíñ.⟧",
++        "codesLost": "⟦Ţĥé šéŕṽéŕ ðíð ñöţ áñšŵéŕ. Ýöüŕ öļð ƀáçķüþ çöðéš ɱáý ñö ļöñĝéŕ ŵöŕķ: ášķ ƒöŕ ñéŵ öñéš áĝáíñ.⟧",
+         "general": "⟦Ţĥáţ ðíð ñöţ ŵöŕķ. Ţŕý áĝáíñ.⟧",
+         "again": "⟦Ýöü áŕé šíĝñéð íñ. Þŕéšš áĝáíñ.⟧",
+         "exists": "⟦Ţĥíš ðéṽíçé áļŕéáðý ĥáš á þáššķéý ƒöŕ ýöüŕ áççöüñţ.⟧",
+@@ -10067,7 +10068,7 @@
+       "title": "⟦Šéçöñð šţéþ⟧",
+       "help": "⟦Åƒţéŕ ţĥé ƒíŕšţ šţéþ, á þéŕšöñ çöñƒíŕɱš ŵíţĥ á çöðé ƒŕöɱ áñ áüţĥéñţíçáţöŕ áþþ. Å þáššķéý çöüñţš áš ƀöţĥ šţéþš.⟧",
+       "optional": "⟦Öþţíöñáļ⟧",
+-      "optionalHelp": "⟦Éáçĥ þéŕšöñ ðéçíðéš öñ ţĥéíŕ áççöüñţ þáĝé.⟧",
++      "optionalHelp": "⟦Éáçĥ þéŕšöñ ðéçíðéš üñðéŕ “Åççöüñţ šéçüŕíţý”.⟧",
+       "required": "⟦Ŕéɋüíŕéð⟧",
+       "requiredHelp": "⟦Ŵĥöéṽéŕ ĥáš ñöñé šéţš öñé üþ áţ ţĥé ñéẋţ šíĝñ-íñ.⟧",
+       "unavailable": "⟦Åüţĥéñţíçáţöŕ áþþš áŕé ñöţ áṽáíļáƀļé ĥéŕé.⟧"
+@@ -10130,7 +10131,7 @@
+       "unsaved": "⟦Þáĝéš ţĥáţ áŕé öþéñ íñ ţĥöšé šíĝñ-íñš ļöšé ŵĥáţ ŵáš ţýþéð áñð ñöţ šáṽéð.⟧",
+       "required": "⟦Éṽéŕýƀöðý ŵíţĥöüţ á šéçöñð šţéþ íš šíĝñéð öüţ áñð šéţš öñé üþ áţ ţĥé ñéẋţ šíĝñ-íñ.⟧",
+       "requiredLater": "⟦Ŵĥöéṽéŕ ĥáš ñö šéçöñð šţéþ ýéţ šéţš öñé üþ áţ ţĥé ñéẋţ šíĝñ-íñ.⟧",
+-      "passkeys": "⟦Þáššķéýš áŕé ţĥéñ ţĥé öñļý ŵáý íñ: ɱéɱƀéŕš ŵíţĥöüţ öñé áðð íţ öñ ţĥéíŕ áççöüñţ þáĝé ƒíŕšţ.⟧"
++      "passkeys": "⟦Þáššķéýš áŕé ţĥéñ ţĥé öñļý ŵáý íñ: ɱéɱƀéŕš ŵíţĥöüţ öñé áðð íţ üñðéŕ “Åççöüñţ šéçüŕíţý” ƒíŕšţ.⟧"
+     },
+     "saved": {
+       "ended_one": "⟦Šáṽéð. {{count}} šíĝñ-íñ ŵáš éñðéð.⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 286a64b8be..a8283b917a 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -90,21 +90,21 @@
+     "secondFactor": {
+       "title": {
+         "checking": "Checking your sign-in",
+-        "code": "Enter your authenticator code",
++        "code": "Enter the code from your authenticator app",
+         "backup": "Enter a backup code",
+         "intro": "Set up an authenticator app",
+         "password": "Confirm your password",
+         "scan": "Scan the QR code",
+         "codes": "Save your backup codes",
+         "ended": "Sign in again",
+-        "unavailable": "An authenticator cannot be set up here",
++        "unavailable": "An authenticator app cannot be set up here",
+         "already": "You already have an authenticator app"
+       },
+       "hint": {
+         "checking": "One moment, please.",
+         "code": "Open your authenticator app and enter the code it shows for this account.",
+-        "backup": "Enter one of the backup codes you saved when you set up your authenticator. Each code works once.",
+-        "backupOnly": "The set-up of your authenticator was not finished, so its codes do not work yet. Sign in with one of the backup codes you saved.",
++        "backup": "Enter one of the backup codes you saved when you set up your authenticator app. Each code works once.",
++        "backupOnly": "The set-up of your authenticator app was not finished, so its codes do not work yet. Sign in with one of the backup codes you saved.",
+         "intro": "This workspace asks for a second step at sign-in. You need an authenticator app on your phone, such as Google Authenticator or Microsoft Authenticator.",
+         "password": "Enter the password of your account.",
+         "scan": "Scan this code with your authenticator app, then enter the code the app shows.",
+@@ -151,9 +151,9 @@
+         "tooMany": "There were too many wrong codes. Sign in again to get a new try.",
+         "locked": "There were too many wrong codes. Wait 15 minutes, then sign in again.",
+         "networkRefused": "This workspace does not allow sign-in from your network. Signing in again from here does not help: use an allowed network, or ask your workspace's administrator.",
+-        "elsewhere": "Your authenticator was already set up elsewhere. Sign in again and use its code.",
+-        "maybeSetUp": "Your sign-in ended before the set-up was confirmed. Your authenticator may already be set up: keep these codes and sign in again.",
+-        "tooOld": "To set up an authenticator you must have signed in a moment ago. Sign in again, then start the set-up once more."
++        "elsewhere": "Your authenticator app was already set up elsewhere. Sign in again and use its code.",
++        "maybeSetUp": "Your sign-in ended before the set-up was confirmed. Your authenticator app may already be set up: keep these codes and sign in again.",
++        "tooOld": "To set up an authenticator app you must have signed in a moment ago. Sign in again, then start the set-up once more."
+       },
+       "back": "Go back",
+       "notNow": "Not now",
+@@ -229,7 +229,7 @@
+       "fresh": "This needs a recent sign-in. Sign in again here: what you typed on the page stays.",
+       "accepts": "This workspace does not accept the way you signed in. It accepts: {{ways}}. Sign in again here: what you typed on the page stays.",
+       "acceptsOther": "This workspace does not accept the way you signed in. Sign in again here with one it accepts: what you typed on the page stays.",
+-      "code": "Your authenticator is asked for as well. Until you enter its code you are signed out; what you typed on the page stays.",
++      "code": "The code from your authenticator app is asked for as well. Until you enter it you are signed out; what you typed on the page stays.",
+       "leavesApp": "This workspace takes no way of signing in that works inside the app. If you sign in below, the app leaves this page: what you typed and did not save is lost.",
+       "newTab": "The ways below open a new tab. Sign in there, then come back here.",
+       "signedOut": "You are signed out at the moment. Enter the code, or leave this page. What you typed here is then lost.",
+@@ -337,6 +337,7 @@
+         "support": "This cannot be done while support is signed in as this person.",
+         "wait": "Too many tries. Wait a moment, then try again.",
+         "lost": "The server did not answer. It may have been done all the same: check the page, then try again.",
++        "codesLost": "The server did not answer. Your old backup codes may no longer work: ask for new ones again.",
+         "general": "That did not work. Try again.",
+         "again": "You are signed in. Press again.",
+         "exists": "This device already has a passkey for your account.",
+@@ -10067,7 +10068,7 @@
+       "title": "Second step",
+       "help": "After the first step, a person confirms with a code from an authenticator app. A passkey counts as both steps.",
+       "optional": "Optional",
+-      "optionalHelp": "Each person decides on their account page.",
++      "optionalHelp": "Each person decides under “Account security”.",
+       "required": "Required",
+       "requiredHelp": "Whoever has none sets one up at the next sign-in.",
+       "unavailable": "Authenticator apps are not available here."
+@@ -10130,7 +10131,7 @@
+       "unsaved": "Pages that are open in those sign-ins lose what was typed and not saved.",
+       "required": "Everybody without a second step is signed out and sets one up at the next sign-in.",
+       "requiredLater": "Whoever has no second step yet sets one up at the next sign-in.",
+-      "passkeys": "Passkeys are then the only way in: members without one add it on their account page first."
++      "passkeys": "Passkeys are then the only way in: members without one add it under “Account security” first."
+     },
+     "saved": {
+       "ended_one": "Saved. {{count}} sign-in was ended.",
+diff --git a/playwright.second-factor.config.ts b/playwright.second-factor.config.ts
+index c3d3f37e7f..a8a0d62376 100644
+--- a/playwright.second-factor.config.ts
++++ b/playwright.second-factor.config.ts
+@@ -53,7 +53,8 @@ Object.assign(process.env, e2eEnv);
+ 
+ export default defineConfig({
+   testDir: 'e2e/second-factor',
+-  testMatch: '**/*.spec.ts',
++  // With TUI01B_PICTURES=1 the pictures of these pages (pictures.shots.ts), which are no test.
++  testMatch: process.env.TUI01B_PICTURES === '1' ? '**/pictures.shots.ts' : '**/*.spec.ts',
+   globalSetup: './tools/e2e/reset.mjs',
+   outputDir: '.tmp/test-results',
+   // The files run side by side, the tests of a file one after the other. Three keep the four CPUs

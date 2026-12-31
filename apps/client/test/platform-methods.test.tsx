@@ -250,9 +250,6 @@ const handoffs = () => calls('/api/rpc/tenants/handoff').map((c) => c.body);
 const HANDOFF = { json: { tenantId: 't1', host: HOST, next: '/p/1' } };
 /** The address a provider leads back to, and the one a workspace links to. */
 const BACK = `/login?next=%2Fp%2F1&workspace=${HOST}`;
-/** The number of a start, and the address with it, which only the provider's way back has. */
-const NUMBER = '0190f200-0000-7000-8000-00000000beef';
-const NUMBERED = `${BACK}&back=${NUMBER}`;
 const linkTo = (method: string) => `${BACK}&method=${method}&again=1`;
 
 /** Leaves something behind as `leaveFor` does. */
@@ -261,7 +258,7 @@ const leave = (more: Record<string, unknown> = {}) =>
     KEY,
     JSON.stringify({
       ...{ method: 'google', workspace: HOST, next: '/p/1' },
-      ...{ session: 'none', back: NUMBER, at: Date.now() },
+      ...{ session: 'none', at: Date.now() },
       ...more,
     }),
   );
@@ -271,11 +268,8 @@ describe('leaving for Google or Microsoft', () => {
   it('starts by itself, once, and leads back to the workspace and the page', async () => {
     server.session = { id: 's-leo', user: LEO };
     const app = await open(linkTo('google'));
-    const { back } = kept();
-    expect(back).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
-    const callbackURL = `${BACK}&back=${back}`;
     expect(calls(SOCIAL)).toEqual([
-      { path: SOCIAL, body: { provider: 'google', callbackURL }, remember: null },
+      { path: SOCIAL, body: { provider: 'google', callbackURL: BACK }, remember: null },
     ]);
     expect(wentTo()).toEqual([IDP]);
     expect(app.status()).toBe(google(SAYS.leaving));
@@ -284,7 +278,7 @@ describe('leaving for Google or Microsoft', () => {
     expect(app.button(WITH.google)?.disabled).toBe(true);
     // Which session was here, by its id; nothing secret.
     expect(kept()).toEqual({
-      ...{ method: 'google', workspace: HOST, next: '/p/1', session: 's-leo', back },
+      ...{ method: 'google', workspace: HOST, next: '/p/1', session: 's-leo' },
       at: expect.any(Number),
     });
     expect(JSON.stringify({ ...sessionStorage, ...localStorage })).not.toContain('raw-token');
@@ -352,11 +346,10 @@ describe('leaving for Google or Microsoft', () => {
     const long = `/p/${'a/'.repeat(150)}x`;
     const app = await open(`/login?workspace=${HOST}&next=${encodeURIComponent(long)}&again=1`);
     await app.press(WITH.google);
-    const callbackURL = `/login?workspace=${HOST}&back=${kept().back}`;
-    expect(calls(SOCIAL)).toMatchObject([{ body: { callbackURL } }]);
+    expect(calls(SOCIAL)).toMatchObject([{ body: { callbackURL: `/login?workspace=${HOST}` } }]);
     expect(kept().next).toBe(long);
     server.session = { id: 's-new', user: MIA };
-    await open(callbackURL);
+    await open(`/login?workspace=${HOST}`);
     expect(handoffs()).toEqual([{ json: { tenantId: 't1', host: HOST, next: long } }]);
   });
 
@@ -385,7 +378,7 @@ describe('leaving for Google or Microsoft', () => {
 
 describe('coming back', () => {
   /** Arrives with the session `now`; the person is taken in, asked, or signs in. */
-  async function arrive(now: Session | null, path = NUMBERED) {
+  async function arrive(now: Session | null, path = BACK) {
     server.session = now;
     const app = await open(path);
     // Used or not, nothing of it stays.
@@ -428,27 +421,6 @@ describe('coming back', () => {
     expect(calls(SOCIAL)).toEqual([]);
   });
 
-  it.each([
-    ['no number', BACK],
-    ['the number of another start', NUMBERED.replace('beef', 'cafe')],
-    ['no number that could be one', `${BACK}&back=1`],
-  ])(
-    'given up, and somebody else signed in in another tab: with %s nobody is taken in',
-    async (_, path) => {
-      leave();
-      const app = await arrive(OF_MIA, path);
-      expect(app.is).toBe('asked');
-      expect(handoffs()).toEqual([]);
-      // What was used up does not stay in the address.
-      expect(app.at()).not.toContain('back=0190');
-    },
-  );
-
-  it('left behind by a version before the numbers: asked', async () => {
-    leave({ back: undefined });
-    expect((await arrive(OF_MIA)).is).toBe('asked');
-  });
-
   it('back without having signed in is asked, though the address wants a fresh sign-in', async () => {
     leave({ session: 's-leo' });
     const app = await arrive({ id: 's-leo', user: LEO }, `${BACK}&again=1`);
@@ -476,23 +448,6 @@ describe('coming back', () => {
     expect(app.button(continueAs(LEO))).toBeDefined();
     expect(calls(SOCIAL)).toHaveLength(1);
     expect(handoffs()).toEqual([]);
-  });
-
-  it('a page kept in memory after it led on shows nothing of whoever went on', async () => {
-    server.session = null;
-    const app = await open(`${BACK}&again=1`);
-    await app.press(WITH.passkey);
-    expect(handoffs()).toEqual([HANDOFF]);
-    const field = () => app.host.querySelector<HTMLInputElement>('#email');
-    const before = field();
-    expect(before).not.toBeNull();
-    server.session = OF_MIA;
-    const shown = Object.assign(new Event('pageshow'), { persisted: true });
-    await act(async () => void window.dispatchEvent(shown));
-    await settle();
-    expect(field()).toBeNull();
-    expect(app.button(continueAs(MIA))).toBeDefined();
-    expect(handoffs()).toHaveLength(1);
   });
 
   it('every sign-in page forgets it, also one that leads on at once', async () => {

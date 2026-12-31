@@ -564,11 +564,6 @@ describe('between the two factors', () => {
     await app.enter('second-factor', '000000');
     expect(app.says()).toContain(SECOND.problem.wrongCode);
     expect(app.field('second-factor')?.value).toBe('');
-    // Typed and not sent, it goes when the browser leaves the page.
-    const field = app.field('second-factor') as HTMLInputElement;
-    field.value = '123456';
-    window.dispatchEvent(new Event('pagehide'));
-    expect(field.value).toBe('');
     server.code = null;
     asked = [];
     await app.enter('second-factor', '123456');

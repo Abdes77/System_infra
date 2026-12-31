@@ -28,7 +28,6 @@ import {
 import { signInWithPassword } from '../password-calls';
 import { keepChoice, keptChoice, type SigninOptions, type SigninView } from '../signin-options';
 import { leaveFor, type SocialMethod, type SocialRefusal } from '../social-calls';
-import { useEmptied } from '../use-emptied';
 import { appCode } from './login-second-factor-calls';
 
 type Problem =
@@ -165,13 +164,6 @@ export function SignInForm(props: SignInFormProps) {
     shownStep.current = step;
     field.current?.focus();
   }, [step]);
-
-  // A page the browser keeps in memory comes back without the code.
-  useEffect(() => {
-    const leave = () => setCode('');
-    window.addEventListener('pagehide', leave);
-    return () => window.removeEventListener('pagehide', leave);
-  }, []);
 
   function toEmail(why: Problem | null): void {
     setStep('email');
@@ -586,7 +578,13 @@ export function PasswordField(props: PasswordFieldProps) {
   const { id, label, autoComplete, inputRef, describedBy, invalid } = props;
   const { t } = useTranslation('auth');
   const [shown, setShown] = useState(false);
-  useEmptied(inputRef);
+  useEffect(() => {
+    const leave = () => {
+      if (inputRef.current) inputRef.current.value = '';
+    };
+    window.addEventListener('pagehide', leave);
+    return () => window.removeEventListener('pagehide', leave);
+  }, [inputRef]);
   return (
     <div className="flex flex-col gap-2">
       <Label htmlFor={id} className="font-semibold">

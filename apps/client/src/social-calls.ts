@@ -1,10 +1,8 @@
 // Google and Microsoft, which work on the platform address only: leaving for them, and what the
 // page knows when the browser is back. What is kept meanwhile is in this tab's `sessionStorage`:
-// where the person wanted to go, which session was here when they left, by its id and never its
-// token, and the number of this start. It proves that somebody left, not that they signed in:
-// `isBack` asks for more than that.
+// where the person wanted to go, and which session was here when they left, by its id and never its
+// token. It proves that somebody left, not that they signed in: `isBack` asks for more than that.
 // Part of the sign-in pages' chunks.
-import { newId } from '@erp/db/id';
 import { callbackPath } from './after-sign-in';
 import { ask, type SigninRefusal, signinRefusal } from './api';
 import { LEFT_KEY, type PlatformMethod, type SigninSearch, signinSearch } from './next-path';
@@ -18,8 +16,6 @@ export interface Left extends Pick<SigninSearch, 'workspace' | 'next' | 'remembe
   method: SocialMethod;
   /** The id of the session that was here, or `none`; undefined when the server did not say. */
   session?: string | undefined;
-  /** The number of this start, which only the provider's way back has in its address. */
-  back?: string | undefined;
   /** When, in milliseconds since 1970. */
   at: number;
 }
@@ -37,35 +33,30 @@ export function readLeft(): Left | null {
   }
   const { method, session, at } = kept ?? {};
   if ((method !== 'google' && method !== 'microsoft') || typeof at !== 'number') return null;
-  const { workspace, next, remember, back } = signinSearch({
-    back: kept?.back,
+  const { workspace, next, remember } = signinSearch({
     workspace: kept?.workspace,
     next: kept?.next,
     remember: kept?.remember,
   });
   return {
-    ...{ method, workspace, next, remember, back, at },
+    ...{ method, workspace, next, remember, at },
     session: typeof session === 'string' ? session : undefined,
   };
 }
 
 /**
- * Whether `now` is the session of the sign-in that `left` began, for the workspace and with the
- * number of the address: not the one that was here before, and soon enough. Without the number the
- * person came back another way ("Back"), and the new session is of somebody who signed in in
- * another tab meanwhile. Anybody else is asked who they are.
+ * Whether `now` is the session of the sign-in that `left` began, for the same workspace: not the
+ * one that was here before, and soon enough. Anybody else is asked who they are.
  */
 export function isBack(
   left: Left,
   now: PlatformSession | null | undefined,
-  { workspace, back }: SigninSearch,
+  workspace: string | undefined,
 ): boolean {
   const age = Date.now() - left.at;
   return (
     workspace !== undefined &&
     left.workspace === workspace &&
-    back !== undefined &&
-    left.back === back &&
     left.session !== undefined &&
     now?.id !== undefined &&
     now.id !== left.session &&
@@ -81,11 +72,9 @@ export async function leaveFor(
   remember: boolean,
 ): Promise<'leaving' | SigninRefusal> {
   const before = await platformSession();
-  // Without a workspace the route leads on, whoever is signed in: nothing to prove.
-  const back = search.workspace ? newId() : undefined;
   const res = await ask(
     '/api/auth/sign-in/social',
-    { provider: method, callbackURL: callbackPath({ ...search, back }) },
+    { provider: method, callbackURL: callbackPath(search) },
     remember ? { 'x-erp-remember': '1' } : undefined,
   );
   if (!res) return 'lost';
@@ -98,7 +87,6 @@ export async function leaveFor(
     next: search.next,
     remember: remember ? 1 : undefined,
     session: before === null ? 'none' : before?.id,
-    back,
     at: Date.now(),
   };
   try {

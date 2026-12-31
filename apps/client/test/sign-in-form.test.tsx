@@ -330,10 +330,6 @@ describe('sending a code', () => {
     expect(document.activeElement).toBe(page.field('email'));
     await page.submit();
     expect(page.field('code')?.value).toBe('');
-    // A page the browser keeps in memory comes back at the same step, without the code.
-    await page.type('code', '482915');
-    await act(async () => window.dispatchEvent(new Event('pagehide')));
-    expect(page.field('code')?.value).toBe('');
   });
 });
 

@@ -44,7 +44,6 @@ import {
   onAgainWindow,
 } from '../sign-in-again';
 import { readOptions, type SigninOptions } from '../signin-options';
-import { useEmptied } from '../use-emptied';
 import {
   appCode,
   backupCode,
@@ -385,7 +384,6 @@ function CodeStep({ onSignedIn, onEnded }: CodeStepProps) {
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   const field = useRef<HTMLInputElement>(null);
-  useEmptied(field);
   useEffect(() => {
     field.current?.focus();
   }, [backup]);

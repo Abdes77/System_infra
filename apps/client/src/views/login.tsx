@@ -87,9 +87,7 @@ function SignIn() {
       if (!live) return;
       const start = back.current;
       back.current = null;
-      if (start && isBack(start, now, search)) return goOn();
-      // Used up: the address need not keep it.
-      if (search.back) readdress(search);
+      if (start && isBack(start, now, workspace)) return goOn();
       setOwner(now?.owner ?? null);
     });
     return () => {
@@ -97,15 +95,11 @@ function SignIn() {
     };
   }, [asks, workspace, round]);
 
-  /** This page led on, out of this document: whoever sees it again need not be the same person. */
-  const ledOn = useRef(false);
   useEffect(() => {
     forgetLeft();
-    // The page as it was, shown again by "Back": the provider's sign-in was given up, or the page
-    // still holds the address of whoever went on from here.
+    // The page as it was, shown again by "Back": the provider's sign-in was given up.
     const shown = (event: PageTransitionEvent) => {
-      if (!event.persisted || !(readLeft() || ledOn.current)) return;
-      ledOn.current = false;
+      if (!event.persisted || !readLeft()) return;
       forgetLeft();
       setRefused(undefined);
       setReturned(true);
@@ -148,10 +142,7 @@ function SignIn() {
   async function goOn(): Promise<void> {
     tellFactor(false);
     forgetLeft();
-    if (await goOnAfterSignIn(router, wanted())) {
-      ledOn.current = true;
-      return;
-    }
+    if (await goOnAfterSignIn(router, wanted())) return;
     setRefused(undefined);
     setRound((n) => n + 1);
   }

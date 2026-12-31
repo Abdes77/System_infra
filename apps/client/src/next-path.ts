@@ -82,8 +82,6 @@ export interface SigninSearch {
   setup?: 1 | undefined;
   /** Why a Google or Microsoft sign-in was refused. */
   error?: string | undefined;
-  /** Platform only: the number of the start a provider leads back from (`social-calls.ts`). */
-  back?: string | undefined;
 }
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -117,7 +115,6 @@ export function signinSearch(
     setup: flag(setUp && search.setup),
     // A code of digits alone is a number to the router.
     error: text(typeof error === 'number' ? `${error}` : error, /^\w{1,64}$/),
-    back: text(platform && search.back, UUID),
   };
 }
 

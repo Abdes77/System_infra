@@ -949,21 +949,6 @@ describe('leaving the codes', () => {
     expect(unload()).toBe(true);
   });
 
-  it('Back and a reload are held while the answer to the first code is on its way', async () => {
-    const app = await scanning();
-    let answer: (res: Response) => void = () => {};
-    script[TOTP] = [new Promise((resolve) => (answer = resolve))];
-    expect(unload()).toBe(false);
-    await app.fill(APP_CODE);
-    await app.submit();
-    expect(unload()).toBe(true);
-    await back();
-    expect([app.view(), window.location.pathname]).toEqual(['scan', PAGE]);
-    await act(async () => answer(good()));
-    await settle();
-    expect(app.view()).toBe('codes');
-  });
-
   it('no other state holds anybody back', async () => {
     const app = await scanning();
     expect(unload()).toBe(false);
