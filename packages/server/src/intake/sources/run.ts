@@ -719,13 +719,13 @@ export async function askSource<K extends keyof SourceQuestions>(
     return { ok: false, code: 'unavailable' };
   }
   const used = 'cursor' in q ? q.cursor : null;
-  const asked = await question(
+  const { outcome, askedMs } = await question(
     bound,
     new Date(),
     (ctx) => member.call(source, ctx, { ...q }),
     (value): SourceQuestions[K]['answer'] => JUDGES[what](value, used),
   );
-  return asked.outcome;
+  return outcome.ok || askedMs <= 0 ? outcome : { ...outcome, waitMs: askedMs };
 }
 
 const askPage = (bound: Bound, q: ReadQuery, now: Date): Promise<Asked<ReadPage>> =>

@@ -19,7 +19,6 @@ import {
   isoAfter,
   isSameConnection,
   markStale,
-  objectUnderWay,
   pause,
   rest,
   save,
@@ -27,7 +26,7 @@ import {
   waitingObject,
   waits,
 } from './save.ts';
-import type { ReadStateOfRun } from './state.ts';
+import type { ListPlace, ObjectPlace, ReadStateOfRun } from './state.ts';
 
 /** How old the answer to the question for the account may be at the first page of a slice. */
 const ACCOUNT_MS = 60_000;
@@ -44,28 +43,38 @@ const worstMs = ({ source: { pace } }: ConnectedSlice): number => pace.maxCalls 
 export const paceMs = ({ source: { pace } }: ConnectedSlice): number =>
   pace.maxCalls * pace.minIntervalMs;
 
-/** Waits until the vendor may be asked; the answer when the slice has no time left for that. */
-export async function turn(slice: ConnectedSlice): Promise<CollectAnswer | null> {
+/** Waits until the vendor may be asked; false when the slice has no time left for that. */
+export async function fits(slice: ConnectedSlice): Promise<boolean> {
   for (;;) {
     const { notBefore } = slice.state.place;
     const leftMs = notBefore === null ? 0 : Date.parse(notBefore) - slice.clock.now().getTime();
     const waitMs = Math.max(0, leftMs);
-    const fits = usedMs(slice) + waitMs + worstMs(slice) < slice.budgetMs;
-    if (waitMs > WAIT_IN_SLICE_MS || !fits) return rest(slice);
-    if (waitMs === 0) return null;
+    const hasTime = usedMs(slice) + waitMs + worstMs(slice) < slice.budgetMs;
+    if (waitMs > WAIT_IN_SLICE_MS || !hasTime) return false;
+    if (waitMs === 0) return true;
     await slice.clock.sleep(waitMs);
   }
 }
 
-/** Reads the object under way again from its fields on; nothing it got so far counts. */
-export function startAnew(draft: ReadStateOfRun, now: Date): void {
+/** As `fits`, with the answer that ends the slice; null: the vendor may be asked. */
+export const turn = async (slice: ConnectedSlice): Promise<CollectAnswer | null> =>
+  (await fits(slice)) ? null : rest(slice);
+
+/**
+ * Reads the object under way again from its fields on; nothing it got so far counts, but for the
+ * `size` of its pages: what was too large once is so again.
+ */
+export function startAnew(draft: ReadStateOfRun, now: Date, size?: number): void {
   const under = draft.place.now;
   if (under === null || !('object' in under)) return;
   const told = draft.progress.objects[under.object];
   if (told === undefined) return;
   const { restarts } = told;
   draft.progress.objects[under.object] = { ...waitingObject(), state: 'reading', restarts };
-  draft.place.now = firstPlaceOf(under.object, now);
+  draft.place.now = {
+    ...firstPlaceOf(under.object, now),
+    size: size ?? under.read?.size ?? under.size,
+  };
 }
 
 /**
@@ -95,19 +104,18 @@ async function forgetAll(
 /** The vendor did not say whose account it is: asked again later, or a pause. */
 async function accountRefused(
   slice: ConnectedSlice,
-  code: SourceErrorCode,
+  at: ObjectPlace | ListPlace,
+  { code, waitMs: askedMs = 0 }: { code: SourceErrorCode; waitMs?: number },
 ): Promise<CollectAnswer> {
   const now = slice.clock.now();
-  const under = objectUnderWay(slice.state, now);
-  const { tries = 0, firstRefusedAt = null } = under?.asking ?? {};
+  const { tries, firstRefusedAt } = at.asking;
   const first = firstRefusedAt ?? now.toISOString();
   const next = nextWait(code, tries + 1, first, now);
-  if (!next.again || under === null) return pause(slice, next.code);
-  const waitMs = Math.max(next.afterSeconds * 1_000, paceMs(slice));
+  if (!next.again) return pause(slice, next.code);
+  const waitMs = Math.max(next.afterSeconds * 1_000, paceMs(slice), askedMs);
   return waits(slice, isoAfter(now, waitMs), ({ place }) => {
     // Counted where the refusals of a list are; one that comes ends the count.
-    const asking = { ...under.asking, tries: tries + 1, firstRefusedAt: first };
-    place.now = { ...under, asking };
+    place.now = { ...at, asking: { ...at.asking, tries: tries + 1, firstRefusedAt: first } };
   });
 }
 
@@ -120,9 +128,13 @@ const saveAccount = (tx: TenantWriteTx, projectId: string, config: SourceConfig)
 
 /**
  * Whether the connection is the one this run reads. Null: it is, and its account was asked for
- * lately enough; otherwise the answer that ends the slice.
+ * lately enough; otherwise the answer that ends the slice. `at` is what is read next: a refusal is
+ * counted there.
  */
-export async function holdConnection(slice: ConnectedSlice): Promise<CollectAnswer | null> {
+export async function holdConnection(
+  slice: ConnectedSlice,
+  at: ObjectPlace | ListPlace,
+): Promise<CollectAnswer | null> {
   const { ctx, run, clock, source, open } = slice;
   const isLate = (): boolean => {
     const { checkedAt } = slice.state.place;
@@ -153,7 +165,7 @@ export async function holdConnection(slice: ConnectedSlice): Promise<CollectAnsw
   if (over) return over;
   const askedAt = clock.now().toISOString();
   const asked = await askAccount(open, source);
-  if (!asked.ok) return accountRefused(slice, asked.code);
+  if (!asked.ok) return accountRefused(slice, at, asked);
   const { id, label } = asked.value;
   const config = slice.project.sourceConfig;
   const chosen = config.account;

@@ -1158,8 +1158,8 @@ describe('H5 without end', () => {
     expect(listed.cursors).toHaveLength(5);
   });
 
-  // `cursor_expired` tells the caller to read the object anew. Only a person starts it again.
-  it('read: an offset that always dies ends in a pause, however often a person goes on', async () => {
+  // `cursor_expired` tells the caller to read the object anew: three times by itself, then a person.
+  it('read: an offset that always dies is started four times and pauses, however often a person goes on', async () => {
     await start({ offsetDies: 0.4, clock: clockOfWaits(() => s) });
     const kit = await connectedProject(s, { objects: [BOATS_KEY] });
     const runId = await kit.start();
@@ -1167,7 +1167,8 @@ describe('H5 without end', () => {
       const from = s.requests.length;
       expect(await kit.run(runId)).toMatchObject({ state: 'paused', code: 'cursor_expired' });
       const pages = s.requests.slice(from).filter((req) => req.path === BOATS_PATH);
-      expect(pages.map((req) => req.query.offset !== undefined)).toEqual([false, true]);
+      const starts = Array.from({ length: 4 }, () => [false, true]).flat();
+      expect(pages.map((req) => req.query.offset !== undefined)).toEqual(starts);
       expect(await kit.start()).toBe(runId);
     }
     expect(callersOf('readSlice')).toEqual(['intake/connected/object.ts']);

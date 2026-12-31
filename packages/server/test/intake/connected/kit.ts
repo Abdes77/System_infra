@@ -19,9 +19,11 @@ import {
   COLLECT_JOB,
   createProject,
   type RunState,
+  SWEEP_JOB,
   startCollect,
 } from '../../../src/intake/store.ts';
 import { runIntakeCollect } from '../../../src/jobs/intake-collect.ts';
+import { runIntakeSweep } from '../../../src/jobs/intake-sweep.ts';
 import type { StartedSource } from '../sources/kit.ts';
 import { sql } from '../support.ts';
 
@@ -258,6 +260,21 @@ export async function connectedProject(
           where tenant_id = $1::uuid and id = $2::uuid`,
         [runId, hours],
       ),
+    /** Whether the run moved within the last minute, and whether the sweep sent its event since. */
+    async moves(runId: string): Promise<{ moved: boolean; asked: boolean }> {
+      const [row] = await sql<{ moved: boolean; asked: boolean }>(
+        { tenantId },
+        `select greatest(created_at, started_at, progress_at) > now() - interval '1 minute' as moved,
+                asked_at is not null as asked
+           from tenant.intake_runs where tenant_id = $1::uuid and id = $2::uuid`,
+        [runId],
+      );
+      if (!row) throw new Error('kit: no such run');
+      return row;
+    },
+    /** The daily sweep of the workspace, as if it came `ms` from now. */
+    sweep: (runId: string, ms = 0): Promise<JobResult> =>
+      runIntakeSweep(contextOf(runId, { job: SWEEP_JOB }), { clock: () => Date.now() + ms }),
   };
 }
 export type ConnectedKit = Awaited<ReturnType<typeof connectedProject>>;
@@ -272,3 +289,24 @@ export const setKey = ({ db }: Vendor, key: string, on: boolean): Promise<unknow
       [db.tenantId, key, on],
     ),
   );
+
+/** Runs `work` while the workspace has these limits, and takes them away again. */
+export async function withLimits<T>(
+  { db }: Vendor,
+  limits: Record<string, number>,
+  work: () => Promise<T>,
+): Promise<T> {
+  const change = (set: string, value: unknown) =>
+    withConn('migrator', 'platform', (c) =>
+      c.query(`update platform.tenant_overrides set limits = ${set} where tenant_id = $1::uuid`, [
+        db.tenantId,
+        value,
+      ]),
+    );
+  await change('limits || $2::jsonb', JSON.stringify(limits));
+  try {
+    return await work();
+  } finally {
+    await change('limits - $2::text[]', Object.keys(limits));
+  }
+}

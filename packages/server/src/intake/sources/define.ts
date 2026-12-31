@@ -52,8 +52,13 @@ export type SourceErrorCode =
   | 'connection_off'
   | 'refused';
 
-/** A vendor's text never appears in a code, an error or a log. */
-export type Outcome<T> = { ok: true; value: T } | { ok: false; code: SourceErrorCode };
+/**
+ * A vendor's text never appears in a code, an error or a log. `waitMs`, from `askSource` alone: how
+ * long the vendor asked to wait with its refusal, more than 0 and at most `SOURCE_LIMITS.waitMs`.
+ */
+export type Outcome<T> =
+  | { ok: true; value: T }
+  | { ok: false; code: SourceErrorCode; waitMs?: number };
 
 /**
  * The answer of `ctx.call` (V1): a failure keeps the vendor's HTTP status when there was one, so a

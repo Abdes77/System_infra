@@ -1,7 +1,8 @@
 // Asking a source for a list, page by page (autobuild/SPEC.md Q40.337, Q40.338): the one caller of
 // `askSource`, which itself neither waits nor counts. The caller of `askPage` saves the place between
 // two pages, so a list goes on after a stop, at the pace of the source, and always comes to an end:
-// - refused, it is asked again by `nextWait`, which stops after 24 hours; a page ends the count;
+// - refused, it is asked again by `nextWait`, which stops after 24 hours, and no sooner than the
+//   vendor said; a page ends the count;
 // - a list has at most `READ_MAX.listPages` pages;
 // - a cursor that comes again is `bad_answer`. The runner sees only the one just used; here each is
 //   also held against `kept`, which is replaced after 1, 2, 4, 8 … pages. So a circle of any length
@@ -90,7 +91,8 @@ export async function askPage<K extends Listed>(
     const firstRefusedAt = at.firstRefusedAt ?? now.toISOString();
     const wait = nextWait(asked.code, tries, firstRefusedAt, now);
     if (!wait.again) return { state: 'stopped', code: wait.code };
-    const afterSeconds = Math.max(wait.afterSeconds, Math.ceil(paceMs / 1_000));
+    const leastMs = Math.max(paceMs, asked.waitMs ?? 0);
+    const afterSeconds = Math.max(wait.afterSeconds, Math.ceil(leastMs / 1_000));
     const notBefore = after(now, afterSeconds * 1_000);
     const next = { ...at, tries, firstRefusedAt, notBefore };
     return { state: 'wait', next, afterSeconds, code: wait.code };

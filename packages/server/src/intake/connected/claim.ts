@@ -11,6 +11,7 @@ import type { TenantReadTx, TenantWriteTx } from '@erp/db';
 import type { CollectAnswer } from '../collect.ts';
 import { type Reader, readerOf } from './reader.ts';
 import { againWhen, markStale, type SliceAtWork, save, waitingObject } from './save.ts';
+import type { ReadPlace, ReadProgress } from './state.ts';
 
 /** The first wait for the connection; each one after it is twice as long, up to the longest. */
 const FIRST_WAIT_SECONDS = 60;
@@ -54,6 +55,22 @@ function secondsToWait(waits: number, reader: Reader, now: Date): number {
 }
 
 /**
+ * A person goes on with a paused run: what was counted against it begins at 0, and the rest stays.
+ * Without refusals the vendor is asked once before its 24 hours begin anew (`nextWait`).
+ */
+function countAnew(progress: ReadProgress, place: ReadPlace): void {
+  place.paused = false;
+  place.idle = 0;
+  for (const one of Object.values(progress.objects)) one.restarts = 0;
+  const { now } = place;
+  if (now === null) return;
+  now.failures = 0;
+  now.asking = { ...now.asking, tries: 0, firstRefusedAt: null, notBefore: null };
+  if ('list' in now) now.restarts = 0;
+  else if (now.read !== null) now.read = { ...now.read, refusals: null };
+}
+
+/**
  * Takes the place on the connection, or answers `again` when another run has it. The first commit of
  * a run also writes down what it reads, and puts every table that is not chosen out of date; the
  * first one after a pause lets it count from the beginning.
@@ -73,11 +90,7 @@ export async function claim(slice: SliceAtWork): Promise<CollectAnswer | null> {
         for (const object of progress.order) progress.objects[object] = waitingObject();
         await markStale(tx, run.projectId, progress.order);
       }
-      if (place.paused) {
-        place.paused = false;
-        place.idle = 0;
-        for (const one of Object.values(progress.objects)) one.restarts = 0;
-      }
+      if (place.paused) countAnew(progress, place);
 
       const own = (await moves(tx, run.id)) ? place.claimedAt : null;
       const other = await readerOf(tx, connectionId, run.id);

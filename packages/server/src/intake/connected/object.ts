@@ -1,26 +1,31 @@
 // One object of a connected project, from its fields to its end (autobuild/SPEC.md Q40.337): the
 // fields page by page, the table emptied, the rows page by page, the table `ready`. Each call here
 // does one of these parts and says whether the slice is over; the place in the run says which part
-// is next. The one caller of the runner's slice of pages.
+// is next. The one caller of the runner's slice of pages. What stops an object is judged by the table
+// of outcome.ts.
 import { isDeepStrictEqual } from 'node:util';
 import { intakeLimitsOf } from '@erp/config';
 import type { TenantReadTx, TenantWriteTx } from '@erp/db';
 import type { CollectAnswer } from '../collect.ts';
 import {
   joinFields,
+  type ReadState,
   readSlice,
+  type SliceCode,
   SOURCE_LIMITS,
   type SourceField,
   type SourceNotice,
 } from '../sources/index.ts';
 import { addSourceInfo, beginObject, cleanText } from '../stage.ts';
-import { IntakeConflictError } from '../store.ts';
-import { askPage, firstAsking } from './ask.ts';
 import { paceMs, startAnew, turn } from './guard.ts';
+import { type ListPage, readList } from './lists.ts';
+import { verdictOf } from './outcome.ts';
 import {
   type ConnectedSlice,
-  ConnectionChanged,
+  isEmptied,
   isoAfter,
+  kept,
+  markStale,
   PageRefused,
   pause,
   placeOfObject,
@@ -33,7 +38,7 @@ import {
   usedMs,
   waits,
 } from './save.ts';
-import { noticed, type ObjectPlace, READ_MAX } from './state.ts';
+import type { ObjectPlace } from './state.ts';
 
 /** Null: go on with what is next; else the answer that ends the slice. */
 type Step = Promise<CollectAnswer | null>;
@@ -87,12 +92,11 @@ const fieldsOf = async (slice: ConnectedSlice, object: string): Promise<SourceFi
 async function saveFields(
   tx: TenantWriteTx,
   slice: ConnectedSlice,
-  { object, seq }: ObjectPlace,
-  items: SourceField[],
-  isLast: boolean,
+  object: string,
+  { number: seq, items, last }: ListPage<SourceField>,
 ): Promise<SourceNotice[]> {
   const { projectId, id: runId } = slice.run;
-  const write = (page: number, fields: SourceField[]): Promise<void> =>
+  const write = (page: number, fields: readonly SourceField[]): Promise<void> =>
     addSourceInfo(tx, {
       projectId,
       runId,
@@ -102,7 +106,7 @@ async function saveFields(
       // A field is JSON; its type names no index signature.
       items: fields.map((field) => ({ ...field })),
     });
-  if (!isLast) {
+  if (!last) {
     await write(seq, items);
     return [];
   }
@@ -124,43 +128,14 @@ async function saveFields(
 }
 
 async function readFields(slice: ConnectedSlice, at: ObjectPlace): Step {
-  const { open, source, params, clock } = slice;
   const { object } = at;
-  const over = await turn(slice);
-  if (over) return over;
-  const asked = await askPage(open, source, 'fields', { object, params }, at.asking, clock.now());
-  if (asked.state === 'stopped') {
-    const { code } = asked;
-    return pause(slice, code, (draft) => startAnew(draft, clock.now()));
-  }
-  if (asked.state === 'wait') {
-    return waits(slice, asked.next.notBefore, ({ progress, place }) => {
-      place.now = { ...at, asking: asked.next };
-      progressOfObject(progress, object).state = 'reading';
-    });
-  }
-  const { items, notices, next } = asked;
-  const now = clock.now();
-  await save(slice, {
-    action: 'run.fields',
-    fromVendor: true,
-    apply: async (tx, { progress, place }) => {
-      const more = await saveFields(tx, slice, at, items, next === null);
-      place.now = {
-        ...at,
-        asking: next ?? firstAsking,
-        ...(next === null ? { part: 'begin', seq: 0 } : { seq: at.seq + 1 }),
-      };
-      place.idle = 0;
-      place.notBefore = next === null ? isoAfter(now, paceMs(slice)) : next.notBefore;
-      const told = progressOfObject(progress, object);
-      told.state = 'reading';
-      told.notices = noticed(told.notices, [...notices, ...more]);
-    },
+  const query = { object, params: slice.params };
+  const read = await readList(slice, 'fields', query, at, async (tx, page) => {
+    slice.told.push(...(await saveFields(tx, slice, object, page)));
+    return page.items.length;
   });
-  slice.got = true;
-  slice.trusted = true;
-  return null;
+  if (read.state === 'done') return null;
+  return read.state === 'again' ? rest(slice) : judge(slice, at, read.code);
 }
 
 // ---------- its rows ----------
@@ -190,9 +165,25 @@ async function begin(slice: ConnectedSlice, { object }: ObjectPlace): Step {
   return null;
 }
 
+/** The state before the first page, for a read started again with the size the one before it had. */
+const firstReadOf = (size: number): ReadState => ({
+  cursor: null,
+  done: false,
+  mark: null,
+  notBefore: null,
+  size,
+  rows: 0,
+  bytes: 0,
+  cutCells: 0,
+  emptyPages: 0,
+  refusals: null,
+});
+
 async function readRows(slice: ConnectedSlice, at: ObjectPlace): Step {
   const { open, source, params, clock } = slice;
-  const { object, read } = at;
+  const { object } = at;
+  // `read` null: from the first page on.
+  const read = at.read ?? (at.size === null ? null : firstReadOf(at.size));
   const fields = await fieldsOf(slice, object);
   const over = await turn(slice);
   if (over) return over;
@@ -211,7 +202,8 @@ async function readRows(slice: ConnectedSlice, at: ObjectPlace): Step {
       },
       async onPage(page, state) {
         try {
-          await savePage(slice, page, state);
+          const at = placeOfObject(slice.state);
+          await kept(slice, at, state.notBefore, () => savePage(slice, page, state));
           slice.got = true;
           slice.trusted = true;
         } catch (error) {
@@ -222,18 +214,11 @@ async function readRows(slice: ConnectedSlice, at: ObjectPlace): Step {
     },
   );
   // Set in the hook, which the compiler does not follow.
-  const kept = failed as { error: unknown } | null;
-  if (kept !== null) throw kept.error;
+  const thrown = failed as { error: unknown } | null;
+  if (thrown !== null) throw thrown.error;
   if (result.state === 'done') return null;
-  const now = clock.now();
-  if (result.state === 'stopped') {
-    return pause(slice, result.code, (draft) => {
-      // Its place is lost: whoever goes on reads the object from its beginning.
-      if (result.code === 'cursor_expired') startAnew(draft, now);
-      else placeOfObject(draft).read = result.read;
-    });
-  }
-  const saved = placeOfObject(slice.state).read;
+  if (result.state === 'stopped') return judge(slice, at, result.code, result.read);
+  const saved = placeOfObject(slice.state).read ?? read;
   // Every page is saved with the state after it, so only a refusal leaves another one.
   const isRefused =
     result.code !== undefined || result.read.size !== (saved?.size ?? source.pace.pageSize);
@@ -243,27 +228,86 @@ async function readRows(slice: ConnectedSlice, at: ObjectPlace): Step {
   });
 }
 
-// ---------- the parts in their order ----------
+// ---------- what stopped it ----------
 
-/** The table is not as our last commit left it: the object is read again, a few times at most. */
-async function readAgain(slice: ConnectedSlice): Step {
+/**
+ * Does what `verdictOf` says when the object `at` could not be read on. `read`: where its rows stand,
+ * when it was they that stopped. All but a pause is saved only while the connection is the one that
+ * was asked: another one may give what this one refused.
+ */
+async function judge(
+  slice: ConnectedSlice,
+  at: ObjectPlace,
+  code: SliceCode | 'too_many_items',
+  read: ReadState | null = null,
+): Step {
+  const { object } = at;
   const now = slice.clock.now();
-  const { object } = placeOfObject(slice.state);
-  if (progressOfObject(slice.state.progress, object).restarts >= READ_MAX.restarts) {
-    return pause(slice, 'cursor_expired', (draft) => startAnew(draft, now));
+  /** The next question, whatever it is about, waits for the calls of this one. */
+  const paced = isoAfter(now, paceMs(slice));
+  const { restarts } = progressOfObject(slice.state.progress, object);
+  // A state saved when the source asked for more; the frozen place holds no larger size.
+  const size = read === null ? undefined : Math.min(read.size, SOURCE_LIMITS.pageRows);
+  const verdict = code === 'too_many_items' ? 'leave_out' : verdictOf(code, restarts);
+  switch (verdict) {
+    case 'read_again':
+      await save(slice, {
+        action: 'run.again',
+        fromVendor: true,
+        apply: (_tx, draft) => {
+          startAnew(draft, now, size);
+          progressOfObject(draft.progress, object).restarts += 1;
+          draft.place.notBefore = paced;
+        },
+      });
+      return null;
+    case 'leave_out':
+      await save(slice, {
+        action: 'run.leave_out',
+        fromVendor: true,
+        apply: async (tx, { progress, place }) => {
+          const told = progressOfObject(progress, object);
+          Object.assign(told, { state: 'left_out', rows: 0, code });
+          await tx.query(
+            `update tenant.intake_objects set state = 'stale'
+              where tenant_id = $1::uuid and project_id = $2::uuid and object_key = $3
+                and state <> 'stale'`,
+            [tx.tenantId, slice.run.projectId, object],
+          );
+          place.now = null;
+          place.idle = 0;
+          place.notBefore = paced;
+        },
+      });
+      slice.got = true;
+      return null;
+    case 'pause':
+      return pause(slice, code, (draft) => {
+        // Its place is lost: whoever goes on reads the object from its beginning.
+        if (code === 'cursor_expired') startAnew(draft, now, size);
+        else if (read !== null) {
+          placeOfObject(draft).read = read;
+          // A wait the vendor asked for with its last page is not over because a person goes on.
+          draft.place.notBefore = read.notBefore;
+        }
+      });
+    case 'end':
+      await save(slice, {
+        action: 'run.leave',
+        fromVendor: true,
+        apply: async (tx, { place }) => {
+          // Of a read that cannot be finished nothing goes into a plan, objects that were done neither.
+          await markStale(tx, slice.run.projectId, []);
+          place.claimedAt = null;
+        },
+      });
+      return { state: 'stopped', code };
+    case 'ours':
+      throw new Error(`intake: a read stopped with ${code}`);
   }
-  await save(slice, {
-    action: 'run.again',
-    apply: (_tx, draft) => {
-      startAnew(draft, now);
-      progressOfObject(draft.progress, object).restarts += 1;
-    },
-  });
-  return null;
 }
 
-const isEmptied = (error: unknown): boolean =>
-  error instanceof IntakeConflictError && error.reason.startsWith('object_');
+// ---------- the parts in their order ----------
 
 /** Does the next part of the object at `at`. */
 export async function readObject(slice: ConnectedSlice, at: ObjectPlace): Step {
@@ -276,24 +320,14 @@ export async function readObject(slice: ConnectedSlice, at: ObjectPlace): Step {
       case 'rows':
         return await readRows(slice, at);
       case 'end':
-        await saveEnd(slice);
+        await kept(slice, at, slice.state.place.notBefore, () => saveEnd(slice));
         return null;
     }
   } catch (error) {
-    if (error instanceof ConnectionChanged) {
-      // Nothing of the page was written. The next one comes after the account was asked anew.
-      slice.held = false;
-      slice.trusted = false;
-      await save(slice, {
-        action: 'run.doubt',
-        apply: (_tx, { place }) => {
-          place.checkedAt = null;
-        },
-      });
-      return null;
-    }
-    if (error instanceof PageRefused) return pause(slice, error.code);
-    if (isEmptied(error)) return readAgain(slice);
+    const here = () => placeOfObject(slice.state);
+    if (error instanceof PageRefused) return judge(slice, here(), error.code);
+    // Somebody emptied the table: its rows are lost as with a place the vendor no longer takes.
+    if (isEmptied(error)) return judge(slice, here(), 'cursor_expired');
     throw error;
   }
 }

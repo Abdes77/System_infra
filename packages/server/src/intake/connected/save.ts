@@ -4,13 +4,23 @@
 // saves. A commit that keeps something the vendor said also asks whether the connection is still the
 // one whose account was asked for. Lock order: the project, then the connection.
 //
+// A commit that fails for no reason we know is counted by `kept`, in a commit of its own: the third in
+// a row ends the run, and one that was made, of which only the answer was lost, is none.
+//
 // Audit entries and events hold ids, numbers and codes; the key of an object is the vendor's word and
 // is told by its place in `order`.
-import type { TenantReadTx, TenantWriteTx } from '@erp/db';
+import { isDeepStrictEqual } from 'node:util';
+import { type JsonObject, TenantBusyError, type TenantReadTx, type TenantWriteTx } from '@erp/db';
 import type { JobContext } from '@erp/jobs';
 import { type ConnectionRow, connectionPin, lockConnection } from '../../connectors/store.ts';
 import { type CollectAnswer, commitInSlice } from '../collect.ts';
-import type { IntakeSource, OpenSource, SliceClock, SourcePage } from '../sources/index.ts';
+import type {
+  IntakeSource,
+  OpenSource,
+  SliceClock,
+  SourceNotice,
+  SourcePage,
+} from '../sources/index.ts';
 import { endObject, stagePage } from '../stage.ts';
 import {
   change,
@@ -24,9 +34,11 @@ import {
   touchStaging,
 } from '../store.ts';
 import { firstAsking } from './ask.ts';
+import type { nextList, onListPage } from './lists.ts';
 import {
   type Binding,
   jsonOf,
+  type ListPlace,
   noticed,
   type ObjectPlace,
   type ObjectProgress,
@@ -46,14 +58,23 @@ export type OnRows = (
   page: { object: string; page: SourcePage },
 ) => Promise<void>;
 
+/** Which lists a read asks for beside its objects, and what becomes of their pages (lists.ts). */
+export interface Lists {
+  next: typeof nextList;
+  onPage: typeof onListPage;
+  maxItems: number;
+}
+
 /** What every slice has, before the connection is opened. */
 export interface SliceAtWork {
   readonly ctx: JobContext;
   readonly run: IntakeRun;
   project: ConnectedProject;
   readonly clock: SliceClock;
-  /** As last read or saved by this slice; only `save` puts another one here. */
+  /** As last read or saved by this slice; only `save` and `kept` put another one here. */
   state: ReadStateOfRun;
+  /** What the last commit of `save` tried to write; null when it never came to that. */
+  tried: ReadStateOfRun | null;
 }
 
 export interface ConnectedSlice extends SliceAtWork {
@@ -65,12 +86,15 @@ export interface ConnectedSlice extends SliceAtWork {
   /** When the slice began, in milliseconds of `clock`. */
   readonly startedAt: number;
   readonly onRows: OnRows;
+  readonly lists: Lists;
   /** A page was saved or the vendor refused: the slice does not count as an idle one. */
   got: boolean;
   /** The connection was compared with `binding` in this slice. */
   held: boolean;
   /** A page was saved since then, so the account need not be asked again for its age. */
   trusted: boolean;
+  /** What the hook of a list has to say beside its page, told in the same commit (lists.ts). */
+  told: SourceNotice[];
 }
 
 export const usedMs = (slice: ConnectedSlice): number =>
@@ -104,6 +128,26 @@ export class PageRefused extends Error {
     this.name = 'PageRefused';
   }
 }
+
+/** A page could not be saved `READ_MAX.saveFailures` times in a row; the run ends as `internal`. */
+export class SaveGivenUp extends Error {
+  constructor(cause: unknown) {
+    super('a page could not be saved, time after time', { cause });
+    this.name = 'SaveGivenUp';
+  }
+}
+
+/** The table is not as our last commit left it, `stale` or with another number of rows. */
+export const isEmptied = (error: unknown): boolean =>
+  error instanceof IntakeConflictError && error.reason.startsWith('object_');
+
+/** Reasons for which nothing was written, and which say nothing about the page itself. */
+const isKnown = (error: unknown): boolean =>
+  (error instanceof IntakeConflictError && error.reason === 'run_ended') ||
+  error instanceof ConnectionChanged ||
+  error instanceof TenantBusyError ||
+  error instanceof PageRefused ||
+  isEmptied(error);
 
 // ---------- the questions of a commit ----------
 
@@ -174,39 +218,120 @@ export interface Write<T> {
   apply: (tx: TenantWriteTx, draft: ReadStateOfRun) => Promise<T> | T;
 }
 
-/** Commits a change of the state with what belongs to it, both or neither. */
-export async function save<T>(slice: SliceAtWork, write: Write<T>): Promise<T> {
+/**
+ * One commit on the state of the run, with the project locked and the run still active. `make`
+ * answers the state as it stands after it; what the commit saved is known to the slice from then on.
+ */
+async function commitState<T>(
+  slice: SliceAtWork,
+  action: string,
+  make: (tx: TenantWriteTx) => Promise<{ result: T; state: ReadStateOfRun }>,
+): Promise<T> {
   const { ctx, run } = slice;
   const at = { projectId: run.projectId, runId: run.id };
   const { result, state } = await commitInSlice(ctx, {
-    ...change(ctx.actor, write.action, 'run', run.id),
+    ...change(ctx.actor, action, 'run', run.id),
     authorize: async () => {},
     apply: async (tx) => {
       await touchStaging(tx, at.projectId, at.runId);
-      await refuseOvertaken(tx, slice);
-      if (write.fromVendor) await refuseOtherConnection(tx, slice);
-      const last = jsonOf(slice.state);
-      const draft = stateOf(last.progress, last.cursor);
-      const result = await write.apply(tx, draft);
-      draft.place.rev += 1;
-      const { progress, cursor } = jsonOf(draft);
-      await saveProgress(tx, { ...at, progress });
-      await saveCursor(tx, { ...at, cursor });
-      return { result, state: draft };
+      return make(tx);
     },
     audit: ({ state: { place, progress } }) => ({
       ...at,
       rev: place.rev,
-      ...(place.now !== null &&
-        'object' in place.now && {
-          object: progress.order.indexOf(place.now.object) + 1,
-          page: place.now.seq,
-        }),
+      ...(place.now !== null && {
+        ...('object' in place.now
+          ? { object: progress.order.indexOf(place.now.object) + 1 }
+          : { list: place.now.list }),
+        page: place.now.seq,
+        ...(place.now.failures > 0 && { failures: place.now.failures }),
+      }),
     }),
     events: () => [runChanged(at.projectId, at.runId, 'running')],
   });
   slice.state = state;
   return result;
+}
+
+/** A state as it reads back from the database, to change it or to compare it. */
+function copyOf(state: ReadStateOfRun): ReadStateOfRun {
+  const { progress, cursor } = jsonOf(state);
+  return stateOf(progress, cursor);
+}
+
+/** Writes the draft, as the next one after the place that was read. */
+async function writeState(
+  tx: TenantWriteTx,
+  { run }: SliceAtWork,
+  draft: ReadStateOfRun,
+): Promise<void> {
+  const at = { projectId: run.projectId, runId: run.id };
+  const { progress, cursor } = jsonOf(draft);
+  await saveProgress(tx, { ...at, progress });
+  await saveCursor(tx, { ...at, cursor });
+}
+
+/** Commits a change of the state with what belongs to it, both or neither. */
+export function save<T>(slice: SliceAtWork, write: Write<T>): Promise<T> {
+  slice.tried = null;
+  return commitState(slice, write.action, async (tx) => {
+    await refuseOvertaken(tx, slice);
+    if (write.fromVendor) await refuseOtherConnection(tx, slice);
+    const draft = copyOf(slice.state);
+    const result = await write.apply(tx, draft);
+    draft.place.rev += 1;
+    slice.tried = draft;
+    await writeState(tx, slice, draft);
+    return { result, state: draft };
+  });
+}
+
+/**
+ * Does `work`, the commit of one page or of the end of an object; `at` is the place of a list whose
+ * first page it is, which is not saved yet. When it fails for no reason we know, the place is read again with the project locked:
+ * - it is the one the commit tried to save: only its answer was lost, and the read goes on;
+ * - it is the one from before: the failure is counted there, with nothing of the page but how long
+ *   the vendor is to be left alone (`notBefore`), and the error is thrown on, so that the runner
+ *   leaves a while before the next try; the third in a row is `SaveGivenUp`;
+ * - it is any other: another job of the run saved meanwhile (`Overtaken`).
+ */
+export async function kept(
+  slice: SliceAtWork,
+  at: ObjectPlace | ListPlace,
+  notBefore: string | null,
+  work: () => Promise<void>,
+): Promise<void> {
+  try {
+    return await work();
+  } catch (error) {
+    // Cut off, or a reason of its own: nothing is counted.
+    if (slice.ctx.signal.aborted || isKnown(error)) throw error;
+    const { tried } = slice;
+    const failures = await commitState(slice, 'run.not_saved', async (tx) => {
+      const [run] = await tx.query<{ progress: JsonObject; cursor: JsonObject }>(
+        `select progress, cursor from tenant.intake_runs
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, slice.run.id],
+      );
+      const now = run && stateOf(run.progress, run.cursor);
+      if (tried !== null && isDeepStrictEqual(now, copyOf(tried))) {
+        return { result: 0, state: tried };
+      }
+      const draft = copyOf(slice.state);
+      if (!isDeepStrictEqual(now, draft)) throw new Overtaken();
+      const { place } = draft;
+      const under = place.now ?? at;
+      const n = under.failures + 1;
+      place.now = { ...under, failures: n };
+      place.notBefore = notBefore;
+      if (n >= READ_MAX.saveFailures) place.claimedAt = null;
+      place.rev += 1;
+      await writeState(tx, slice, draft);
+      return { result: n, state: draft };
+    });
+    if (failures === 0) return;
+    throw failures >= READ_MAX.saveFailures ? new SaveGivenUp(error) : error;
+  }
 }
 
 // ---------- the parts of the state ----------
@@ -256,18 +381,35 @@ export function placeOfObject({ place }: ReadStateOfRun): ObjectPlace {
 
 // ---------- staged tables ----------
 
-/** Every table of the project but those of `kept` is out of date: in no plan, and swept away. */
+/** Every table of the project but those of `but` is out of date: in no plan, and swept away. */
 export async function markStale(
   tx: TenantWriteTx,
   projectId: string,
-  kept: readonly string[],
+  but: readonly string[],
 ): Promise<void> {
   await tx.query(
     `update tenant.intake_objects set state = 'stale'
       where tenant_id = $1::uuid and project_id = $2::uuid and state <> 'stale'
         and not (object_key = any($3::text[]))`,
-    [tx.tenantId, projectId, kept],
+    [tx.tenantId, projectId, but],
   );
+}
+
+/** The objects that are done and have no `ready` table any more, in their order. */
+export async function notReady(
+  tx: TenantReadTx | TenantWriteTx,
+  projectId: string,
+  { order, objects }: ReadProgress,
+): Promise<string[]> {
+  const done = order.filter((key) => objects[key]?.state === 'done');
+  const ready = await tx.query<{ key: string }>(
+    `select object_key as key from tenant.intake_objects
+      where tenant_id = $1::uuid and project_id = $2::uuid and state = 'ready'
+        and object_key = any($3::text[])`,
+    [tx.tenantId, projectId, done],
+  );
+  const there = new Set(ready.map(({ key }) => key));
+  return done.filter((key) => !there.has(key));
 }
 
 /**
@@ -321,6 +463,7 @@ export function savePage(
       at.read = read;
       at.part = read.done ? 'end' : 'rows';
       at.seq += 1;
+      at.failures = 0;
       const told = progressOfObject(draft.progress, object);
       told.rows = at.staged;
       told.notices = noticed(told.notices, page.notices);
@@ -355,8 +498,10 @@ export function saveEnd(slice: ConnectedSlice): Promise<void> {
 
 // ---------- how a slice ends ----------
 
+type Again = Extract<CollectAnswer, { state: 'again' }>;
+
 /** The answer `again` when the vendor may be asked, in parts of at most `READ_MAX.waitSeconds`. */
-export function againWhen({ state, clock }: SliceAtWork): CollectAnswer {
+export function againWhen({ state, clock }: SliceAtWork): Again {
   const { notBefore } = state.place;
   const leftMs = notBefore === null ? 0 : Date.parse(notBefore) - clock.now().getTime();
   const seconds = Math.max(0, Math.ceil(leftMs / 1_000));
@@ -364,8 +509,8 @@ export function againWhen({ state, clock }: SliceAtWork): CollectAnswer {
 }
 
 /**
- * Pauses the run with a code; `edit` is saved with it. It gives its place on the connection back, and
- * whoever goes on later waits from the beginning.
+ * Pauses the run with a code; `edit` is saved with it. It gives its place on the connection back. What
+ * was counted goes when somebody goes on (`claim`).
  */
 export async function pause(
   slice: SliceAtWork,
@@ -377,17 +522,20 @@ export async function pause(
     apply: (_tx, draft) => {
       const { place } = draft;
       Object.assign(place, { claimedAt: null, waits: 0, paused: true, notBefore: null });
-      if (place.now !== null) {
-        Object.assign(place.now.asking, { tries: 0, firstRefusedAt: null, notBefore: null });
-      }
       edit?.(draft);
     },
   });
   return { state: 'paused', code };
 }
 
+/** Ends the run with a code, for what no later slice makes good. */
+export async function stop(slice: SliceAtWork, code: string): Promise<CollectAnswer> {
+  await leave(slice);
+  return { state: 'stopped', code };
+}
+
 /** Gives the place on the connection back before the run ends. */
-export async function leave(slice: SliceAtWork): Promise<void> {
+async function leave(slice: SliceAtWork): Promise<void> {
   if (slice.state.place.claimedAt === null) return;
   await save(slice, {
     action: 'run.leave',

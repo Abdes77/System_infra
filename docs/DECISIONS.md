@@ -19255,6 +19255,15 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TIMPVWS05c: the profile of Pipedrive names `owner_id` and `priority` of activities, which a real account's list of fields has and the fake's has not; `title` and `message` of a Jobber quote are both `quote.notes`, one line after the other.
 - TIMPVWS05c: a README section of a connected profile says `none: no place` or `none: open` where none of the four words for exports fits, and its limits and rows are held by `tools/seed/crm-connected.test.ts`.
 - TIMPVWS05c (review): a whole list that goes into a text field is taken up to 500 characters, the most the record store takes; a longer one is left out as `too_long` and named in the row, since a value the store refuses would cost the whole contact.
+- TIMPVWS04: a page that could not be saved is counted in a commit of its own and its error is then thrown on, so the runner leaves a while before the next try (a passing fault of the database does not use up all three tries in one second); the third in a row ends the run as `internal`. The next question waits as long as the vendor asked for with the page that was lost.
+- TIMPVWS04: `rate_limited` is `ours` in `verdictOf`: no read stops with it, since it is waited for and is called `quota_spent` after an hour. Should one stop with it all the same, the job fails and its last attempt ends the run.
+- TIMPVWS04: a run that ends with `too_many_rows` or `too_many_bytes` puts every table of the project out of date, those of objects that were done too: part of an old system is no import, and the rows count against the same limit.
+- TIMPVWS04: an object that is left out has 0 rows in `progress`, whatever had been read of it, since none of them is used.
+- TIMPVWS04: leaving something out, a new start and the end for a limit are saved only while the connection is the one that was asked; else the account is asked first. A refusal to somebody who signed in meanwhile says nothing about the object.
+- TIMPVWS04: the restarts of the fields and of the rows of an object are one count, that of the object; another list has its own. A fourth `cursor_expired` of another list leaves that list out, and `signed_out`, `connection_off`, `quota_spent` and `unavailable` pause the run there too.
+- TIMPVWS04: a finished object whose table went out of date more than three times pauses the run as `cursor_expired`, as one that is being read does.
+- TIMPVWS04: a pause after a page with which the vendor asked for a wait keeps that wait: who goes on at once still waits for it.
+- TIMPVWS04: `maxItems` of `readList` does not hold for `fields`, of which no count is saved; its bounds are the 2,000 pages and the 500 columns of a table. More pages than that leave the object out as `too_many_items`.
 
 ## The public links end with a restore (T20D-F5, 30 December 2026)
 
