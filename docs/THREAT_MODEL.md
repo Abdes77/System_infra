@@ -2341,6 +2341,11 @@ to `part 15 K2 case 6` (`pnpm kpi:k2`). In the last column, `hardening`, `post`,
 
 What is **not** protected or not tested yet:
 
+- **Invoices in the customer portal.** No role of the template opens them there, and the portal has no invoicing
+  procedure. A workspace that writes a portal role of its own for invoices must ask for the status, or the role shows
+  drafts too, and must hide the totals, the paid and the open amount as well when the lines are hidden: those are
+  columns of the system, which hiding the lines does not hide. The track that brings invoices to the portal decides the
+  role and tests it.
 - **Erasure of a person beside a posting.** The erasure (T12I) is not part of this state; its run beside a posting is to
   be attacked when it is, and the three invoice types must then be kept (`retainOnErasure`). What a deletion of the
   workspace beside a posting does with the posted documents is tested with the deletion

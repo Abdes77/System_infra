@@ -737,8 +737,8 @@ export type InvoicingRecordedPayment = InvoicingPayment & {
   /**
    * There when an earlier ask with the same input ended without an answer: this may be the payment
    * that one made, so ONE payment stands and not two (`voidedAt` is set when it was voided since).
-   * A screen says so (`invoicing:payment.maybeEarlier`) and never only "recorded"; who means a second
-   * payment asks once more.
+   * A screen says so (the text `payment.maybeEarlier` of `invoicing`) and never only "recorded"; who
+   * means a second payment asks once more.
    */
   maybeEarlier?: true;
 };
