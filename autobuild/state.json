@@ -6,12 +6,13 @@
   "lean": true,
   "current": {
     "id": "TUI04S16",
-    "phase": "build",
+    "phase": "review",
     "attempt": 3,
     "base": "f0e24659e9bcbf35a59147f5bf04e00b64394278",
     "issued": false,
-    "issued_at": "2026-12-31T18:00:52Z",
-    "idle": 0
+    "issued_at": "2026-12-31T19:13:44Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TUI04S01": {
@@ -256,7 +257,7 @@
     "TUI04S18",
     "TUI04S19"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01EB8SYBPbwQxhC7ArGndxHU",
   "runner_started_at": "2026-12-23T21:42:22Z",
   "taken_over_at": "2026-12-31T19:13:42Z",
   "last_failure": {
