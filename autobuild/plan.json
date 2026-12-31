@@ -1,7 +1,7 @@
 {
  "version": 1,
  "project": "erp-final-TAB4",
- "branch": "claude/final-build-tab4-a",
+ "branch": "claude/final-build-tab4-f",
  "verify": "pnpm verify",
  "verify_timeout_s": 1000,
  "max_attempts": 4,
@@ -10,7 +10,7 @@
   "sonnet",
   "opus"
  ],
- "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmFMCcnsgrqUf5fiMG",
+ "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYhZxuwMNnxJXuVqv7h",
  "notes": {
   "groups": {
    "a_needs_main_only": [

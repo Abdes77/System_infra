@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-25T00:06:37Z",
-  "runner": "016VpDmmFMCcnsgrqUf5fiMG",
-  "lean": true,
+  "runner": "016RdqYhZxuwMNnxJXuVqv7h",
+  "lean": false,
   "current": null,
   "steps": {
     "TAB4S01": {
@@ -187,8 +187,8 @@
     "TAB4S09a",
     "TAB4S09b"
   ],
-  "watchdog": "trig_015YFeWLcoCLxPMzCBi2gGwL",
+  "watchdog": null,
   "runner_started_at": "2026-12-25T00:06:40Z",
-  "taken_over_at": "2026-12-29T17:58:47Z",
+  "taken_over_at": "2026-12-31T22:28:40Z",
   "reason": "waits for TAB3: TAB3 at 20ec365e193407ed84289112b8897b858743b524 may not be merged yet: TAB3S14a is todo"
 }
