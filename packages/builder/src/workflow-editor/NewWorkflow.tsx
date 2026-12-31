@@ -117,7 +117,7 @@ export function NewWorkflow({ lookups, onClose, onCreated, onCloseAutoFocus }: N
         </DialogHeader>
         <FormLookupsProvider lookups={lookups}>
           <form data-slot="workflow-form" noValidate onSubmit={(e) => void submit(e)}>
-            <div className="flex min-w-0 flex-col gap-4">
+            <div className="flex min-w-0 flex-col gap-4 [&_[data-slot=label]]:font-semibold [&_legend]:font-semibold">
               <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
                 <legend className="p-0 text-sm font-semibold">{t('new.kindLabel')}</legend>
                 {kinds.map((k) => (

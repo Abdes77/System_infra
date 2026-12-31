@@ -179,7 +179,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   return (
     <div className="flex flex-col">
       <dt className="text-[13px] text-muted-foreground">{label}</dt>
-      <dd className="m-0 min-w-0 text-sm wrap-anywhere">{children}</dd>
+      <dd className="m-0 min-w-0 text-sm font-semibold wrap-anywhere">{children}</dd>
     </div>
   );
 }
@@ -467,7 +467,7 @@ export function RunDrawer({
         {/* The sheet keeps its own slot, by which others know a drawer. */}
         <div data-slot="run-drawer" className="flex min-h-0 min-w-0 flex-1 flex-col">
           <SheetHeader className="border-b p-6 pe-12">
-            <SheetTitle className="wrap-anywhere">
+            <SheetTitle className="text-lg font-bold wrap-anywhere">
               {name ? t('runs.one', { name }) : t('runs.oneUnnamed')}
             </SheetTitle>
             <SheetDescription>{t('runs.oneHelp')}</SheetDescription>

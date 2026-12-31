@@ -37,6 +37,19 @@ const DRAWER = { width: 'min(480px, 100%)', maxWidth: 'none', gap: 0 } as const;
 const CLEAR_OF_CLOSE = { paddingInlineEnd: 48 } as const;
 const AT_THE_END = { justifyContent: 'flex-end' } as const;
 
+/**
+ * The chosen radio where the first control of a drawer is another one of its group: the sheet
+ * would give that one the focus, and a press of Space there would change the choice.
+ */
+function chosenOfFirst(drawer: ParentNode): HTMLInputElement | undefined {
+  const body = drawer.querySelector('[data-slot="drawer-body"]');
+  const first = body?.querySelector('a[href], button, input, select, textarea');
+  if (!(first instanceof HTMLInputElement) || first.type !== 'radio' || first.checked) return;
+  return [...(body as Element).querySelectorAll<HTMLInputElement>('input[type="radio"]')].find(
+    (radio) => radio.name === first.name && radio.checked,
+  );
+}
+
 export function EditorDrawer(props: EditorDrawerProps) {
   const { open, title, description, dirty, canSave, cannotSaveReason } = props;
   const { t } = useTranslation('workflowEditor');
@@ -78,6 +91,8 @@ export function EditorDrawer(props: EditorDrawerProps) {
       <Sheet open={open} onOpenChange={(next) => !next && close()}>
         <SheetContent
           closeLabel={t('editor.close')}
+          // This ground, the 18 px title and the foot's 24 px at the sides are the app's form drawer's.
+          className="bg-card text-card-foreground"
           style={DRAWER}
           {...(description ? {} : { 'aria-describedby': undefined })}
           onEscapeKeyDown={(e) => {
@@ -85,9 +100,13 @@ export function EditorDrawer(props: EditorDrawerProps) {
             const at = e.target instanceof Element ? e.target : null;
             if (at?.getAttribute('aria-expanded') === 'true') e.preventDefault();
           }}
-          onOpenAutoFocus={() => {
+          onOpenAutoFocus={(e) => {
             discarding.current = false;
             opener.current = document.activeElement as HTMLElement | null;
+            const chosen = chosenOfFirst(e.currentTarget as Element);
+            if (!chosen) return;
+            e.preventDefault();
+            chosen.focus();
           }}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
@@ -97,17 +116,17 @@ export function EditorDrawer(props: EditorDrawerProps) {
           {/* The sheet keeps its own slot, by which others know a drawer. */}
           <div data-slot="editor-drawer" className="flex min-h-0 min-w-0 flex-1 flex-col">
             <div className="min-w-0 border-b p-6" style={CLEAR_OF_CLOSE}>
-              <SheetTitle className="text-base font-bold break-words">{title}</SheetTitle>
+              <SheetTitle className="text-lg font-bold break-words">{title}</SheetTitle>
               {description ? <SheetDescription>{description}</SheetDescription> : null}
             </div>
             <div
               data-slot="drawer-body"
-              className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-6"
+              className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-6 [&_[data-slot=label]]:font-semibold [&_legend]:font-semibold"
             >
               {refused ? <RefusedNote /> : null}
               {props.children}
             </div>
-            <div className="flex flex-col gap-2 border-t p-4">
+            <div className="flex flex-col gap-2 border-t px-6 py-4">
               {reason ? (
                 <p id={reasonId} className="m-0 text-end text-[13px] text-destructive">
                   {reason}

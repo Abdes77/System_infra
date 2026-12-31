@@ -55,8 +55,8 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <dt className="text-sm font-semibold">{label}</dt>
-      <dd className="text-sm">{children}</dd>
+      <dt className="text-[13px] text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-sm font-semibold wrap-anywhere">{children}</dd>
     </div>
   );
 }

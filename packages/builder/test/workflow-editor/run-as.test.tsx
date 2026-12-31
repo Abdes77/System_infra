@@ -97,6 +97,30 @@ describe('whose rights', () => {
     },
   );
 
+  it.each<[WorkflowBody['runAs']]>([[{ kind: 'trigger' }], [{ kind: 'role', roleId: SALES }]])(
+    'opens %o with the focus on what is chosen',
+    async (runAs) => {
+      await open(runAs);
+      expect(focused()).toBe(radio(runAs.kind));
+      expect(radio(runAs.kind)?.checked).toBe(true);
+    },
+  );
+
+  it('is drawn as the other form drawers: white, an 18 px title, semibold labels, foot and body in line', async () => {
+    await open({ kind: 'role', roleId: SALES });
+    const sheet = drawer().closest('[role="dialog"]') as HTMLElement;
+    const title = sheet.querySelector('[data-slot="sheet-title"]') as HTMLElement;
+    const body = slot('drawer-body', sheet) as HTMLElement;
+    const foot = body.nextElementSibling as HTMLElement;
+    expect(foot.contains(slot('drawer-save', sheet))).toBe(true);
+    expect([...sheet.classList]).toContain('bg-card');
+    expect([...title.classList]).toEqual(expect.arrayContaining(['text-lg', 'font-bold']));
+    expect([...body.classList]).toEqual(
+      expect.arrayContaining(['p-6', '[&_[data-slot=label]]:font-semibold']),
+    );
+    expect([...foot.classList]).toContain('px-6');
+  });
+
   it.each<[string, WorkflowBody['trigger']]>([
     ['a schedule', { kind: 'schedule', every: 'hour', minute: 0, timeZone: 'UTC' }],
     ['an incoming call', { kind: 'webhook', inputs: [] }],

@@ -7637,7 +7637,7 @@
       "invalid_address": "An address this step would email is not a valid email address.",
       "limit_emails": "The workspace sent as many workflow emails today as its plan allows.",
       "no_approvers": "None of the people this approval step asks is a member of the workspace.",
-      "limit_calls": "The workspace's workflows made as many connector calls this month as its plan allows.",
+      "limit_calls": "The workspace's workflows called connected systems as often this month as its plan allows.",
       "limit_records": "The workspace holds as many records as its plan allows, so this step could not add one.",
       "connector_refused": "The connected system or its connection refused the call this step made.",
       "ai_declined": "The AI declined to answer this step's instruction.",
