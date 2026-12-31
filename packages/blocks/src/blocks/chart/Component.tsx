@@ -3,21 +3,6 @@
 
 import { text as pickText, useTranslation } from '@erp/i18n';
 import { FIELD_TYPES } from '@erp/records/model';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Legend,
-  Line,
-  LineChart,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import type { BlockProps, TotalsQuery } from '../../contract.ts';
 import { ConvertedNote } from '../../fields/ConvertedNote.tsx';
 import { ConvertGate } from '../../fields/ConvertGate.tsx';
@@ -29,17 +14,17 @@ import { usePageScope } from '../../hooks.ts';
 import { useWithView, ViewNotice } from '../figure/ViewGate.tsx';
 import { fieldOf, type ListField } from '../list/query.ts';
 import { chartWithView } from '../view.ts';
+import { ChartDrawing } from './Drawing.tsx';
 import { useGroupNames } from './names.ts';
-import { chartData, chartQuery, type GroupedSettings, isGrouped, type Series } from './query.ts';
+import {
+  chartData,
+  chartQuery,
+  drawnRows,
+  type GroupedSettings,
+  isGrouped,
+  type Series,
+} from './query.ts';
 import type { ChartSettings } from './settings.ts';
-
-const COLORS = [
-  'var(--chart-1)',
-  'var(--chart-2)',
-  'var(--chart-3)',
-  'var(--chart-4)',
-  'var(--chart-5)',
-];
 
 /** The chart with its saved view, when it names one: the view's filter, grouping and first measure. */
 export default function ChartBlock(props: BlockProps<ChartSettings>) {
@@ -157,65 +142,12 @@ function ChartBody({
         </p>
       ) : (
         <>
-          <div aria-hidden="true" data-slot="chart-drawing" style={{ width: '100%', height: 280 }}>
-            <ResponsiveContainer
-              width="100%"
-              height="100%"
-              initialDimension={{ width: 480, height: 280 }}
-            >
-              {settings.kind === 'pie' ? (
-                <PieChart accessibilityLayer={false}>
-                  <Pie
-                    data={rows}
-                    dataKey={series[0]?.key ?? 'value'}
-                    nameKey="name"
-                    isAnimationActive={false}
-                  >
-                    {rows.map((_, i) => (
-                      // By position: two groups may have the same name.
-                      <Cell key={i} fill={COLORS[i % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                  <Legend />
-                </PieChart>
-              ) : settings.kind === 'line' ? (
-                <LineChart data={rows} accessibilityLayer={false}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="name" />
-                  <YAxis />
-                  <Tooltip />
-                  <Legend />
-                  {series.map((s, i) => (
-                    <Line
-                      key={s.key}
-                      dataKey={s.key}
-                      name={seriesName(s)}
-                      stroke={COLORS[i % COLORS.length]}
-                      isAnimationActive={false}
-                    />
-                  ))}
-                </LineChart>
-              ) : (
-                <BarChart data={rows} accessibilityLayer={false}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="name" />
-                  <YAxis />
-                  <Tooltip />
-                  <Legend />
-                  {series.map((s, i) => (
-                    <Bar
-                      key={s.key}
-                      dataKey={s.key}
-                      name={seriesName(s)}
-                      fill={COLORS[i % COLORS.length]}
-                      isAnimationActive={false}
-                    />
-                  ))}
-                </BarChart>
-              )}
-            </ResponsiveContainer>
-          </div>
+          <ChartDrawing
+            kind={settings.kind}
+            series={series}
+            rows={drawnRows({ series, rows })}
+            seriesName={seriesName}
+          />
           <table data-slot="chart-table" className="sr-only">
             <caption>{caption}</caption>
             <thead>

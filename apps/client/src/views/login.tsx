@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useRouter, useSearch } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
 import { brandingQuery, sendCode, signInWithCode } from '../api';
+import { SignInNote } from '../app-kind';
 import { isAppHost } from '../host';
 import { safeNext, toChallenge } from '../next-path';
 import { forgetBefore } from './root';
@@ -52,66 +53,69 @@ export function LoginPage() {
   }
 
   return (
-    <AuthLayout
-      logo={
-        logoUrl ? (
-          <img src={logoUrl} alt={name ?? ''} className="h-12 w-auto" />
-        ) : (
-          <BrandMark className="h-12 w-auto" />
-        )
-      }
-      title={name ?? t('signIn')}
-    >
-      <form onSubmit={submit} className="flex flex-col gap-4">
-        {step === 'email' ? (
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="email">{t('email')}</Label>
-            <Input
-              id="email"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            <p className="text-sm text-muted-foreground">{t('codeSentTo', { email })}</p>
-            <Label htmlFor="code">{t('code')}</Label>
-            <Input
-              id="code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              required
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-            />
-          </div>
-        )}
-        {problem ? (
-          <p role="alert" className="text-sm text-destructive">
-            {t(problem)}
-          </p>
-        ) : null}
-        <Button type="submit" disabled={busy}>
-          {step === 'email' ? t('sendCode') : t('signIn')}
-        </Button>
-        {step === 'code' ? (
-          <Button
-            type="button"
-            variant="link"
-            onClick={() => {
-              setStep('email');
-              setCode('');
-              setProblem(null);
-            }}
-          >
-            {t('useAnotherEmail')}
+    <main className="max-md:[&_:is(button,input,select)]:min-h-11">
+      <AuthLayout
+        logo={
+          logoUrl ? (
+            <img src={logoUrl} alt={name ?? ''} className="h-12 w-auto" />
+          ) : (
+            <BrandMark className="h-12 w-auto" />
+          )
+        }
+        title={name ?? t('signIn')}
+      >
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          {step === 'email' ? (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="email">{t('email')}</Label>
+              <Input
+                id="email"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <p className="text-sm text-muted-foreground">{t('codeSentTo', { email })}</p>
+              <Label htmlFor="code">{t('code')}</Label>
+              <Input
+                id="code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                required
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </div>
+          )}
+          {problem ? (
+            <p role="alert" className="text-sm text-destructive">
+              {t(problem)}
+            </p>
+          ) : null}
+          <Button type="submit" disabled={busy}>
+            {step === 'email' ? t('sendCode') : t('signIn')}
           </Button>
-        ) : null}
-        <LanguageSwitch appEnv={showSwitch} />
-      </form>
-    </AuthLayout>
+          {step === 'code' ? (
+            <Button
+              type="button"
+              variant="link"
+              onClick={() => {
+                setStep('email');
+                setCode('');
+                setProblem(null);
+              }}
+            >
+              {t('useAnotherEmail')}
+            </Button>
+          ) : null}
+          <LanguageSwitch appEnv={showSwitch} />
+        </form>
+        <SignInNote />
+      </AuthLayout>
+    </main>
   );
 }
