@@ -15,7 +15,6 @@ import {
 } from 'react';
 import { useBuilder } from '../context.tsx';
 import { type FormLookups, FormLookupsProvider, LocalizedTextEditor } from '../forms/index.ts';
-import { rolesOf } from '../roles-editor/model.ts';
 import { EditorDrawer } from './EditorDrawer.tsx';
 import { FeatureOff } from './FeatureOff.tsx';
 import { HiddenNotice } from './HiddenNotice.tsx';
@@ -26,6 +25,7 @@ import { workflowNameOk } from './NewWorkflow.tsx';
 import { workflowUpdateOps } from './ops.ts';
 import { RefusedNote } from './RefusedNote.tsx';
 import { RightsDrawer } from './RunAsPicker.tsx';
+import { memberRolesOf } from './role-choices.ts';
 import { StepTree } from './StepTree.tsx';
 import { TriggerDrawer } from './TriggerForm.tsx';
 import { triggerWords } from './trigger-words.ts';
@@ -300,7 +300,9 @@ function RightsCard({ body, ...edit }: CardEdit & { body: WorkflowBody }) {
   const { store, api } = useBuilder();
   const runAs = body.runAs;
   const role =
-    runAs.kind === 'role' ? rolesOf(store.objects).find((r) => r.id === runAs.roleId) : undefined;
+    runAs.kind === 'role'
+      ? memberRolesOf(store.objects).find((r) => r.id === runAs.roleId)
+      : undefined;
   const who =
     runAs.kind === 'role'
       ? (role && text(role.body.name, i18n.language)) || t('editor.rights.unknownRole')

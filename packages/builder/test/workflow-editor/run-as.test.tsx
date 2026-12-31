@@ -92,6 +92,8 @@ describe('whose rights', () => {
     document.body.innerHTML = '';
     await open({ kind: 'role', roleId: CUSTOMERS });
     expect(role()?.selectedOptions[0]?.textContent).toBe('A removed role');
+    // The card behind the form says the same.
+    expect(slot('workflow-rights')?.textContent).toContain('A removed role');
   });
 
   it.each<[WorkflowBody['runAs']]>([[{ kind: 'trigger' }], [{ kind: 'role', roleId: SALES }]])(
