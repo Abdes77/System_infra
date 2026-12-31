@@ -66,7 +66,7 @@ Joined without a conflict and set back to main's: `accept.test.ts`, `line.test.t
 ## Migration 3120 and its surroundings
 - The number is free (main has 3100, 3110 to 3114, 3300, 3310). The file is unchanged.
 - It has no `create or replace` and drops nothing; no function or trigger of its names is in any of main's migrations. So neither order can bring an old body back.
-- Main's 37 other platform files since f91b68c12 redefine none of `resolve_host`, `tenant_runtime`, `billing_state`, `auth_subscription_seats`, `serving_region`, and drop, disable or replace no trigger. `triggers.test.ts` reads those four functions from the merged catalog and finds every table and column they read marked.
+- Main's 35 platform files since f91b68c12 that this branch lacked redefine none of `resolve_host`, `tenant_runtime`, `billing_state`, `auth_subscription_seats`, `serving_region`, and drop, disable or replace no trigger. `triggers.test.ts` reads those four functions from the merged catalog and finds every table and column they read marked.
 - New triggers of main beside ours: `meter_note_*` (0670) on `tenants`, `plans`, `tenant_overrides`, `tenant_billing`; `tenant_billing_clock_written` (5981). Ours run after the row is written and compare named columns; none of main's new columns (`clock_event_at`, the checkout ones) is sent to a region today.
 - Applied both ways: to databases that had 3120 before main's files, and to new ones in the order of the numbers (`regionScratch`, `twoRegions`).
 - `eu-statements.test.ts`: the same numbers as before (10/13, 10/13, 10/21, 10/22, 10/8).
