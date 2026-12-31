@@ -48,9 +48,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-31T16:50:35.671Z",
+   "beat": "2026-12-31T16:50:51.814Z",
    "slots": 27,
-   "read": 1268
+   "read": 1269
   }
  },
  "homes": {
@@ -10684,6 +10684,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F, on 1264 and 259: tenant migrations 3811 to 3814 (what a restore may write; the websites' switch waits for them) go to main AHEAD of TS10B, on branch claude/chain-f-restore-rule. TWS1: 14 of 21 closed. TWS8, TWS12 and TWS3 can be PLANNED now from claude/final-build-tws1-f and BUILT from the head where its S10 is closed; the head comes here."
+  },
+  {
+   "n": 1269,
+   "at": "2026-12-31T16:50:51.814Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "QUESTION FOR THE OWNER (from TUI26, nothing waits for it): a customer still owes you an old invoice, cancels, and later wants to buy again. A (suggested, and what is built): he can buy again at once; the old invoice stays open in Stripe and you can still ask for it. B: he must pay the old invoice first, then he can buy again. Until you answer: A."
   }
  ],
  "parts": {
