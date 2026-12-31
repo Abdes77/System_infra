@@ -218,15 +218,16 @@ export function secondTenantDatabase(name: string): () => Promise<SecondTenantDa
 }
 
 /**
- * A tenant in `main` with a move to `b`, and a worker that `b` saw just now (a move to a database
- * nobody serves is refused). Called inside a running test, which removes all of it when it ends.
+ * A tenant in `main` with a move to `b`, or the other way with `back`, and a worker that the target saw
+ * just now (a move to a database nobody serves is refused). Called inside a running test, which removes all of it when it ends.
  */
 export async function plantMove(
   env: Env,
   state: MoveState = 'scheduled',
+  back = false,
 ): Promise<{ moveId: string; tenantId: string }> {
-  const { tenantId } = await createMultiTenant(env, 'main');
-  return { moveId: await addMove(env, tenantId, state), tenantId };
+  const { tenantId } = await createMultiTenant(env, back ? 'b' : 'main');
+  return { moveId: await addMove(env, tenantId, state, back), tenantId };
 }
 
 /** Another move of a tenant, from `main` to `b` or `back`, and a worker in its target. */
@@ -365,10 +366,14 @@ export async function setHosted(
 export async function plantReady(
   env: Env,
   state: MoveState = 'ready',
+  back = false,
 ): Promise<{ moveId: string; tenantId: string }> {
-  const planted = await plantMove(env, state);
-  await setHosted(env, planted.tenantId, undefined, 'incoming');
-  const from = String(await withConn('migrator', 'tenant', readHorizon, env));
+  const planted = await plantMove(env, state, back);
+  if (back) await setHosted(env, planted.tenantId, 'incoming');
+  else await setHosted(env, planted.tenantId, undefined, 'incoming');
+  const from = String(
+    await withConn('migrator', back ? 'tenant:b' : 'tenant', readHorizon, env),
+  );
   const copy = { from, fromAt: Date.now(), epoch: 1, copied: true, caughtUp: true };
   await setMove(
     env,

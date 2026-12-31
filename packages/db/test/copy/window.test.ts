@@ -3,6 +3,9 @@
 // `erp:online:meta`, which a test of `pnpm db:online` on a shared database would keep from them.
 // `limits.at` is called before each part, so a case acts at an exact place and never waits a time
 // and hopes.
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { bumpFeedEpoch } from '../../src/change-feed.ts';
 import { TenantMovingError } from '../../src/contract.ts';
@@ -17,6 +20,8 @@ import {
   WindowError,
 } from '../../src/copy/window.ts';
 import type { Env } from '../../src/env.ts';
+import { newId } from '../../src/id.ts';
+import { migrate } from '../../src/migrate.ts';
 import { platformRunner, WINDOW_STATES, withToolLocks } from '../../src/move-guard.ts';
 import { rescheduleTenantMove } from '../../src/move-schedule.ts';
 import { endReportingPools, endTenantPools, tenantDbFor } from '../../src/tenant-db.ts';
@@ -323,6 +328,82 @@ describe('an owner tool in the window', () => {
       );
     expect(rowsIn('audit_log', `action = 'test.revoke'`)).toEqual(['1', '0']);
     expect(rowsIn('outbox', `topic = 'test.revoke'`)).toEqual(['1', '0']);
+  });
+});
+
+describe('pnpm db:migrate and the window', () => {
+  const LOCK = `(hashtextextended('erp:migrate:meta', 0))`;
+
+  it('a migration that changes rows and reaches the target first waits, and is not undone there', async () => {
+    // Back to `main`, which is migrated before `b`: there the target comes first.
+    const { moveId, tenantId } = await plantReady(multi.env, 'ready', true);
+    await write(tenantId);
+    const changed = newId();
+    const dir = mkdtempSync(join(tmpdir(), 'erp-window-'));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const path = join(dir, `9999_${moveId.slice(-12)}.sql`);
+    writeFileSync(
+      path,
+      `alter table tenant.user_roles no force row level security;
+       update tenant.user_roles set user_id = '${changed}' where tenant_id = '${tenantId}';
+       alter table tenant.user_roles force row level security;`,
+    );
+    // The run of the migrations stops before the source, whose rows stay as they are for the window.
+    const gate = platformRunner(multi.b.connect());
+    const said: string[] = [];
+    let migrating: Promise<unknown> | undefined;
+    const run = await turn(
+      moveId,
+      {},
+      once('source read_only', async () => {
+        await gate.query(`select pg_advisory_lock_shared${LOCK}`);
+        migrating = migrate({
+          env: multi.env,
+          extraFiles: [{ kind: 'tenant', path }],
+          log: (line) => said.push(line),
+        });
+        migrating.catch(() => {});
+        await pollUntil(async () => said.some((line) => /waiting for it|applied/.test(line)));
+      }),
+    );
+    await gate.query(`select pg_advisory_unlock_shared${LOCK}`);
+    await migrating;
+    expect(run).toMatchObject(switched);
+    expect(said[0]).toMatch(/another run holds the migration lock; waiting for it/);
+    const users = (db: 'main' | 'b') =>
+      multi[db].psql(`select user_id from tenant.user_roles where tenant_id = '${tenantId}'`);
+    expect([users('main'), users('b')]).toEqual([changed, changed]);
+  });
+
+  it.each(['main', 'b'] as const)('no window opens while one is at work in %s', async (db) => {
+    const { moveId, tenantId } = await plantReady(multi.env);
+    const other = platformRunner(multi[db].connect());
+    await other.query(`select pg_advisory_lock${LOCK}`);
+    expect(await turn(moveId)).toMatchObject({ next: 'window', error: 'migration_running' });
+    expect(eventsOf('db.move_read_only')).toEqual([]);
+    expect(await hosted(tenantId)).toEqual(['active', 'incoming']);
+    // A window that another run left is given up: nobody knows how long the migration takes.
+    const left = await plantReady(multi.env, 'read_only');
+    await setHosted(multi.env, left.tenantId, 'read_only');
+    await setMove(multi.env, left.moveId, 'read_only_started_at = now()');
+    expect(await turn(left.moveId)).toMatchObject({ state: 'ready', error: 'migration_running' });
+    expect(await hosted(left.tenantId)).toEqual(['active', 'incoming']);
+    // Neither has kept a lock in the other database, nor here.
+    await other.query(`select pg_advisory_unlock${LOCK}`);
+    for (const side of [multi.main, multi.b]) {
+      const free = `select pg_try_advisory_xact_lock${LOCK}`;
+      expect(side.psql(free)).toBe('t');
+    }
+    for (const id of [moveId, left.moveId]) expect(await turn(id)).toMatchObject(switched);
+  });
+
+  it('two windows on one pair of databases do not keep each other out', async () => {
+    const first = await plantReady(multi.env);
+    const second = await plantReady(multi.env);
+    const inside = once('verification', async () => {
+      expect(await turn(second.moveId)).toMatchObject(switched);
+    });
+    expect(await turn(first.moveId, {}, inside)).toMatchObject(switched);
   });
 });
 

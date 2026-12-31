@@ -236,6 +236,9 @@ pnpm exec tsx tools/config/storage.ts --to-rows --tenant <id>
 pnpm exec tsx tools/config/storage.ts --to-patches --tenant <id>
 ```
 
+Neither writes in a tenant that is being moved to another database (from `copying` to `switching`): it is named with
+`refused` and the exit code is 1. Run it again when `pnpm db:move list` shows that the move has ended.
+
 To confirm every tenant is done (both change nothing and exit 1 naming the tenants that are not):
 `pnpm exec tsx tools/config/storage.ts --check rows` and `--check patches`. The way back for one
 tenant is `rollback` to the version before the conversion, or `--to-documents [--tenant <id>]`.
@@ -3566,7 +3569,7 @@ Track T14E added the tables `tenant.legal_entities`, `tenant.currencies` and `te
 
 1. After a release that carries T14E, run `pnpm db:online`. It runs `1415_money_default_entity` tenant by tenant.
 2. See that it finished: `select id, status from meta.online_steps where id = '1415_money_default_entity';` shows it done, and the output of `pnpm db:online` ends without a "failed" list. A run that was stopped resumes after the last finished tenant when you run `pnpm db:online` again; a second full run writes nothing. A tenant that failed is listed with the repair command and is retried at the next run.
-3. A tenant with no default entity (the step has not reached it, it failed, or it was closed and reopened): run the step again, or repair that one tenant with `tsx tools/money/default-entities.ts --tenant <id> [--target ...]`; it prints whether it created the entity, made `MAIN` default, or found one. Meanwhile `money.context` answers `defaultEntityId: null` with base currency `USD` and money inputs use the default currency, so nothing stops. Closed tenants have no default entity; the step skips them.
+3. A tenant with no default entity (the step has not reached it, it failed, or it was closed and reopened): run the step again, or repair that one tenant with `tsx tools/money/default-entities.ts --tenant <id> [--target ...]`; it prints whether it created the entity, made `MAIN` default, or found one. In the read-only window of a move to another database it refuses and exits 1; run it again after the move. Meanwhile `money.context` answers `defaultEntityId: null` with base currency `USD` and money inputs use the default currency, so nothing stops. Closed tenants have no default entity; the step skips them.
 4. Switch the features on per workspace: in the staff application open the tenant, then Overrides, and set `money.entities` (several legal entities) and `money.currencies` (currencies, manual rates, converted totals) to on (see "Turn a feature on or off for one customer"). Both are off for every plan until the owner decides (`docs/HUMAN_TODO.md`). To raise the number of entities a workspace may have (50 by default), add a limit override with the key `money.entities`; the key is typed by hand because the plan tab does not list it.
 5. There are no screens yet (`autobuild/UI_DEFERRED.md`): call `money.entities.*`, `money.currencies.*` and `money.rates.*` through the API.
 
