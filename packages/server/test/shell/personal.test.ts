@@ -230,7 +230,7 @@ describe('the entry under the stop of the personal layer', () => {
       { key: 'counted', count: 3, textKey: 'test:counted.waiting' },
     ]);
     expect(whole.shell.ask).toBe(true);
-    expect(keysOf(whole.shell.user)).toBe('builder');
+    expect(keysOf(whole.shell.user)).toBe('chat builder');
 
     usePersonalSwitch(ALL_OFF);
     const left = (list: { key: string }[]) =>
