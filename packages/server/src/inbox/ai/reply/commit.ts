@@ -74,6 +74,12 @@ export const INBOX_AI_MEETING = 'inbox.ai.meeting';
 /** The event of a turn the sweeper found without its message: `{ conversationId, turnId }`. */
 export const INBOX_AI_TURN_REPAIRED = 'inbox.ai.turn.repaired';
 
+/**
+ * Among a turn's `guard_codes`: it marked the conversation as not a fit, whatever its outcome (it may
+ * have handed over as well). An assessment asks which conversation a mark was made in (`leads/job.ts`).
+ */
+export const MARKED_NOT_A_FIT = 'marked_not_a_fit';
+
 /** Who wrote the change of a turn's commit (the job's actor). */
 type Actor = JobContext['actor'];
 
@@ -324,6 +330,7 @@ export async function commitTurn(
           ...decision.codes,
           ...(decision.safetyNotice ? [SAFETY_NOTICE] : []),
           ...(decision.namedMeetings?.length ? [MEETING_NAMED] : []),
+          ...(decision.notAFit !== null ? [MARKED_NOT_A_FIT] : []),
         ],
         messageId,
       ],

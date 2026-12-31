@@ -32,7 +32,8 @@
 // `inbox.leads.suggestions.*` and `inbox.leads.merge` (feature `inbox.core`), without a grant: the
 // caller must read each lead concerned through their store (`NOT_FOUND`) and, to change something,
 // hold the update right on it (`FORBIDDEN`). A merge also needs the rights to the lead's status and its
-// reference to the kept lead, and to every conversation that moves (`FORBIDDEN`, for each reason alike).
+// reference to the kept lead, to every conversation that moves, to read every conversation of the kept
+// lead and to the text of messages (`FORBIDDEN`, for each reason alike).
 //
 // TUI17S01 (QU17.1) adds the member read `inbox.conversations.replyOptions`, feature `inbox.core`:
 // what the caller can answer with in one conversation.
@@ -768,7 +769,8 @@ export const inbox = {
        * a job, and nothing of either lead is lost. The caller says that the two are one person, so the
        * AI may use what both wrote. A dismissed suggestion can still be accepted. `NOT_FOUND` (no such
        * suggestion, or a lead of it is not readable), `FORBIDDEN` (no update right on one of them,
-       * on a conversation of the one that is merged, or on a field the merge has to write),
+       * on a conversation of the one that is merged, or on a field the merge has to write; a
+       * conversation of the kept one, or the text of messages, they may not read),
        * `VALIDATION` codes `inbox_leads_keep` (path `keepId`), `inbox_leads_strangers` (path
        * `strangersConfirmed`: `betweenStrangers`, and not confirmed), `inbox_leads_changed` (path
        * `peopleKey`: the key is not that of the people on the two leads now, or a pair between

@@ -1841,6 +1841,64 @@ describe.concurrent('the contact of the kept lead', () => {
   });
 });
 
+describe.concurrent('a field the member who decided may not write (F-TINB4-14)', () => {
+  const budget = { amount: 120_000, currency: 'EUR' };
+  /** Two leads whose merge began: the one that goes has a budget and a service. */
+  const begun = async (fillable?: string[]) => {
+    const x = await seeded(a, { email: address(), name: 'X' });
+    const y = await seeded(a, { email: address(), name: 'Y' });
+    const f = a.lead.fields as Record<string, string>;
+    await setLead(a, y.leadId, { [f.budget as string]: budget, [f.service as string]: 'roof' });
+    const { suggestionId } = await start(a, {
+      keepId: x.leadId,
+      mergeId: y.leadId,
+      decidedBy: newId(),
+      strangersConfirmed: true,
+      ...(fillable ? { fillable } : {}),
+    });
+    const kept = async () => {
+      const { values } = await leadRecord(a, x.leadId);
+      return { budget: values[f.budget as string], service: values[f.service as string] };
+    };
+    return { x, y, suggestionId, kept };
+  };
+
+  it.each(['after step 4', "after the write of the kept lead's record"])(
+    'is not filled by a run that goes on %s either, and is named',
+    async (where) => {
+      const { budget: locked, service } = a.lead.fields;
+      const { x, suggestionId, kept } = await begun([service as string]);
+      let cut = false;
+      const crash = () => {
+        if (cut) return;
+        cut = true;
+        throw new Crash();
+      };
+      if (where === 'after step 4') onStep.set(suggestionId, (at) => at === 4 && crash());
+      else onWrite.set(x.leadId, (at) => at === 6 && crash());
+      await expect(runJob(a, suggestionId)).rejects.toThrow(Crash);
+      await runJob(a, suggestionId);
+      expect(cut).toBe(true);
+      expect(await kept()).toEqual({ budget: undefined, service: 'roof' });
+      const steps = await rows<{ detail: { step?: number; notCarried?: string[] } }>(
+        a,
+        `select detail from tenant.audit_log
+          where tenant_id = $1::uuid and action = 'inbox.leads.merge' and object_id = $2`,
+        [suggestionId],
+      );
+      const step6 = steps.filter((row) => row.detail.step === 6);
+      expect(step6.map((row) => row.detail.notCarried)).toEqual([[locked]]);
+    },
+  );
+
+  it('is none when the cursor names no fields, as for server code: all are filled', async () => {
+    const { x, y, suggestionId, kept } = await begun();
+    expect((await suggestionOf(a, x.leadId, y.leadId)).merge_cursor).toEqual({});
+    await runJob(a, suggestionId);
+    expect(await kept()).toEqual({ budget, service: 'roof' });
+  });
+});
+
 // ---------- the members ----------
 
 describe.concurrent('a merged lead', () => {

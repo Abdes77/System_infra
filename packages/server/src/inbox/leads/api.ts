@@ -38,7 +38,7 @@ import {
   pairPeople,
   startMemberMerge,
 } from './merge.ts';
-import { assertMayMerge, withheldFields } from './merge-rights.ts';
+import { assertMayMerge, fillableFields } from './merge-rights.ts';
 import { type FactFields, factFields, unconfirmedFields } from './unconfirmed.ts';
 
 /** How often members may ask for an assessment of one lead per UTC day. */
@@ -391,7 +391,7 @@ async function decideMerge(
   const { paths, ...options } = decision;
   const binding = await requireLeadBinding(db);
   // First of all: what is refused below tells of the leads and of who is on them.
-  await assertMayMerge(caller, b, binding, merge);
+  await assertMayMerge(caller, b, binding, keep, merge);
   // `startMemberMerge` knows a merged lead by its suggestion; a restore can leave only the record.
   for (const [path, lead] of [
     ['keepId', keep],
@@ -406,7 +406,7 @@ async function decideMerge(
     keepId: keep.id,
     mergeId: merge.id,
     decidedBy: memberOf(actor),
-    withheld: withheldFields(caller.policy, b, binding),
+    fillable: fillableFields(caller.policy, b, binding),
   };
   const { suggestionId } = await explained(paths, () =>
     commitChange(db, {

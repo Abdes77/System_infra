@@ -7391,7 +7391,7 @@ Added by TINB4S08c. Anybody can write any address into From and Reply-To, so an 
 - One definition of the proof: `senderProven` of `inbox/email/sender-proof.ts`, judged when the poll reads the mail and kept in `tenant.inbox_messages.sender_proven` (3618, with `automated` and `seq`; the file, the migration and their hunks are bundle 4's, taken as they are). One From, no other Reply-To, `dmarc=pass` for that From in the topmost header of a Google mailbox, and the sender is the person of the thread (step 5 of the ingest). `provenMailSql` of `inbox/leads-resolve.ts` is the one reading of the column for merges and assessments.
 - `verifiedIdentitySql` (same file): an identity of a proving channel, and an email address only once one of its emails is proven. `provenIdentitySql` stays what says which lead a message joins.
 - **Merges.** `shared_channel_key` needs a key verified on both sides; else the pair is `unverified_channel_key` and waits for a member. An open `shared_channel_key` suggestion is judged again when its job runs and once more in the change that starts the merge (`verifiedKeySql`, `toUnverified` of `inbox/leads/match.ts`): the two must share a key verified on both sides at that moment, so one written before 3618, or whose key is gone, is not merged on its word. `betweenStrangers` judges the people on the two leads by the same condition (`verifiedPairSql`), whatever the suggestions say. A genuine email later writes a new `shared_channel_key` suggestion, which merges.
-- **Assessments** (`leadProof`, `heardThreadSql`, `unheardMail` of `inbox/lead-scope.ts`; `wordsThatCount` of `inbox/leads/job.ts`; `leadHistory`). On a lead with a verified identity an unproven email starts no run, is not sent to the model and gives no fact, key, score, status or mark. The AI's `mark_not_a_fit` counts there only while no unproven email is on the lead, since the turn may have read one; on a lead with nothing but unproven emails it counts for the messages that were there when it was made, and a later one is judged anew. A message marked `automated` (its receiving server calls the sender forged) is heard on no lead, verified or not: it starts no run and is not in the history, as no reply turn is told of it. A lead without a verified identity is its writer's own: every other email counts, and `inbox_lead_assessments.from_unproven` (3634) notes it. When somebody on it is verified later, the next run takes back what those emails gave: the mark, the status and score, the keys found in them and the open suggestions those keys made. The facts stay, marked ("Facts nobody confirmed" below).
+- **Assessments** (`leadProof`, `heardThreadSql`, `unheardMail` of `inbox/lead-scope.ts`; `wordsThatCount` of `inbox/leads/job.ts`; `leadHistory`). On a lead with a verified identity an unproven email starts no run, is not sent to the model and gives no fact, key, score, status or mark. The AI's `mark_not_a_fit` counts there only while no unproven email is on the lead, since the turn may have read one; on a lead with nothing but unproven emails it counts for the conversation it was made in, and ends with a message in another one ("The mark of not being a fit"). A message marked `automated` (its receiving server calls the sender forged) is heard on no lead, verified or not: it starts no run and is not in the history, as no reply turn is told of it. A lead without a verified identity is its writer's own: every other email counts, and `inbox_lead_assessments.from_unproven` (3634) notes it. When somebody on it is verified later, the next run takes back what those emails gave: the mark, the status and score, the keys found in them and the open suggestions those keys made. The facts stay, marked ("Facts nobody confirmed" below).
 - **Merged records.** What was said in unproven emails is carried to no lead with a verified person (`originsOf` of `inbox/leads/merge.ts`), and the keys found in them go when the merge ends. The address and the name of an identity a member confirmed are taken, as for a website visitor.
 - **The name.** The ingest gives a lead without a name the name a sender gave, but not that of an unproven email when somebody on the lead is verified (`updateLead` of `inbox/ingest.ts`). A name from an unproven email is marked as not confirmed; a proven sender's name takes its place. An unproven email names an identity (`inbox_identities.display_name`) only when it makes it, and never replaces the name of one. An identity of an unknown channel kind (its channel was removed before 3616) counts as an email address, so it verifies nothing by itself (`emailIdentitySql`).
 - **The price.** Only Google mailboxes prove anybody today, and every message older than 3618 proves nobody. Elsewhere two leads with one email address are only suggested to a member, never merged alone; and emails on a lead with another proven channel are not assessed. In a Google mailbox the same holds for a customer whose domain has no DMARC. What a contact form said (the visitor only in Reply-To) no longer counts for the status and the score once that visitor writes a proven email; its facts stay, marked. A lead with nothing but unproven emails loses nothing.
@@ -17217,12 +17217,16 @@ the merged lead stays with the status "merged" and a reference to the kept one.
   merge of strangers needs `strangersConfirmed` with the `peopleKey` of who is there.
 - **What a member needs for a merge** (`leads/merge-rights.ts`, F-TINB4-14), because the merge writes with the
   inbox's system store: the update right on both leads; neither the lead's status field nor the field of
-  `mergedInto` hidden or locked; the update right on conversations with their `lead` field open; and each
-  conversation of the merged lead readable and theirs to update. A conversation nobody owns counts there as its
-  lead's owner's, so the role `sales`, which updates what it owns, still merges its leads. Each refusal is the same
-  `FORBIDDEN`. A bound field of a lead the member may not write is not filled on the kept lead: its id is in
-  `merge_cursor.withheld` from the start and in `notCarried` of step 6's audit row, and the value stays on the
-  merged lead. An automatic merge asks none of this.
+  `mergedInto` hidden or locked; the read and update right on conversations with their `lead` field open; messages
+  they may read, with the text not hidden (`hidesText`); each conversation of the merged lead readable and theirs to
+  update; and each of the kept lead readable, because the AI answers in the conversations of one from what was
+  written in the other's once a member said they are one person. A conversation nobody owns counts as its lead's
+  owner's, so the role `sales`, which updates what it owns, still merges its leads. Each refusal is the same
+  `FORBIDDEN`. The conversations are asked in one statement a question, however many there are (`mayAllLinked` of
+  `@erp/records`, by their link rows). A field of a lead the member may not write is not filled on the kept lead:
+  when some are locked for them, `merge_cursor.fillable` names from the start the only fields the merge fills
+  besides those the inbox keeps of its messages, so one bound after the decision is not filled either. What was
+  left is in `notCarried` of step 6's audit row and stays on the merged lead. An automatic merge asks none of this.
 - A merge takes the bookings of the merged lead along, under the booking lock, so a kept lead may hold two; it
   books no third while one of them is ahead, and the AI cancels neither ("Who a lead joins").
 - When a rule of the workspace refuses values the merged lead gives, the kept record stays as it is, the merge
@@ -17253,11 +17257,15 @@ meanwhile is a conflict. A run that asked the model, that found no words to ask 
 (`assessed`, `limit` or `failed`); no text is stored.
 
 **The mark of not being a fit** (`not_a_fit_code`, F-TINB4-15). The reply turn's `mark_not_a_fit` is a judgement of the
-whole lead that lasts, so the assessment takes it under the condition of the contact facts (`contactFacts` of
-`wordsThatCount`): from a proven person, or a website visitor alone on the lead. Once several visitors are on a lead
-nobody proved, a mark that is stored ends, whoever it was made of, and one that comes is not taken. On a lead with
-unproven emails only, a mark ends with the next stored message. A mark that ends is `lifted` in the row until a run
-has set a status "not a fit" the inbox wrote back to that of a new lead; a member's status stays.
+whole lead that lasts, so the assessment takes it only while the lead is one person's (`onePerson` of
+`wordsThatCount`): a proven one, a website visitor alone on it, or visitors a member's merge confirmed as one. Once
+visitors nobody confirmed are together on a lead nobody proved, a mark that is stored ends, whoever it was made of,
+and one that comes is not taken. On a lead with unproven emails only, a mark speaks for the conversation it was made
+in: it stays while that goes on, since the AI is paused for that address and marks nothing again, and ends with a
+message in a conversation no turn marked. A turn that marks has the code `marked_not_a_fit` in its `guard_codes`,
+also when its outcome is another (`handoff`). A mark that ends is `lifted` in the row until a run has set a status
+"not a fit" the inbox wrote back to that of a new lead; a member's status stays. When somebody joins the lead while a
+run works, its request stays open, so that their own message is assessed.
 
 **Tables.** `3630` (lead binding and settings, `inbox_lead_assessments`, `inbox_merge_suggestions`, the outcome
 `assessed`), `3631` (`source` of identity keys), `3632` (identity confirmations), `3633` (time of the last

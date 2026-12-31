@@ -1,3 +1,4 @@
+// `mayAllLinked` (TINB4) is the same answer for every record that points at one.
 // `mayWrite` (TINB3S08, `src/store/rights.ts`): whether the store would let its caller update or
 // delete a stored record now, without writing it. It must decide as `update` and `remove` decide
 // before they write (docs/contracts/permissions.md §4.2 to §4.4): the read rule first (a record
@@ -12,6 +13,7 @@ import {
   type AccessRule,
   createRecordStore,
   type ExprNode,
+  mayAllLinked,
   mayWrite,
   NotFoundError,
   type RecordTypeDef,
@@ -148,6 +150,61 @@ describe.each(STORAGES)('mayWrite on %s storage', (storage) => {
     expect(await mayWrite(deps(typed()), type.id, newId(), 'update')).toBe(false);
     expect(await mayWrite(deps(typed()), type.id, 'not-a-uuid', 'update')).toBe(false);
     expect(await mayWrite(deps(typed()), newId(), newId(), 'update')).toBe(false);
+  });
+
+  it('mayAllLinked is mayWrite of every live record that points at one, and of no other', async () => {
+    const system = createRecordStore(deps(systemPolicy()));
+    // Who makes a record owns it.
+    const point = async (to: string, userId: string) => {
+      const as = { ...deps(systemPolicy()), actor: { ...deps(systemPolicy()).actor, userId } };
+      const values = byId({ text: 'Row', reference: to });
+      const row = await createRecordStore(as).create(type.id, { values });
+      expect(row.ownerId).toBe(userId);
+      return row.id;
+    };
+    const [own, mixed, empty] = [newId(), newId(), newId()];
+    const mine = [await point(own, USER), await point(own, USER)];
+    await point(mixed, USER);
+    const theirs = await point(mixed, OTHER);
+    const link = (to: string, key = 'reference') => ({ fieldId: f(key), to });
+    const updateOwn = deps(typed({ update: OWN }));
+    const readOwn = deps(typed({ read: OWN }));
+    for (const [to, answer] of [
+      [own, true],
+      [mixed, false],
+      [empty, true],
+    ] as const) {
+      expect(await mayAllLinked(updateOwn, type.id, link(to), 'update'), to).toBe(answer);
+      expect(await mayAllLinked(readOwn, type.id, link(to), 'read'), to).toBe(answer);
+      // What they may not read they may not update either.
+      expect(await mayAllLinked(readOwn, type.id, link(to), 'update'), to).toBe(answer);
+      expect(await mayAllLinked(updateOwn, type.id, link(to), 'read'), to).toBe(true);
+      expect(await mayAllLinked(updateOwn, type.id, link(to), 'delete'), to).toBe(true);
+      expect(await mayAllLinked(deps(typed()), type.id, link(to), 'update'), to).toBe(true);
+    }
+    for (const id of mine) expect(await mayWrite(updateOwn, type.id, id, 'update')).toBe(true);
+    expect(await mayWrite(updateOwn, type.id, theirs, 'update')).toBe(false);
+
+    // A condition that is null on the row, as on an empty field, does not allow it.
+    const over = when({ op: 'gt', left: { field: f('number') }, right: { value: 1 } });
+    expect(await mayAllLinked(deps(typed({ update: over })), type.id, link(own), 'update')).toBe(
+      false,
+    );
+    // A rule that never allows is no, with and without a record.
+    const none = deps(typed({ update: { allow: false } }));
+    const unread = deps(typed({ read: { allow: false } }));
+    for (const to of [own, empty]) {
+      expect(await mayAllLinked(none, type.id, link(to), 'update')).toBe(false);
+      expect(await mayAllLinked(unread, type.id, link(to), 'read')).toBe(false);
+      expect(await mayAllLinked(unread, type.id, link(to), 'update')).toBe(false);
+    }
+    expect(await mayAllLinked(deps(typed()), newId(), link(own), 'read')).toBe(false);
+
+    // A deleted record is none, and one that points through another field is not asked.
+    await system.remove(type.id, theirs, {
+      expectedVersion: (await stored(theirs))?.version as number,
+    });
+    expect(await mayAllLinked(updateOwn, type.id, link(mixed), 'update')).toBe(true);
   });
 
   it("does not see another tenant's record", async () => {

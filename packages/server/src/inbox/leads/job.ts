@@ -36,14 +36,16 @@
 // not confirmed (TINB4S08d, `unconfirmed.ts`); score, status and `missing` hear V's words only.
 //
 // The mark of not being a fit, which the reply engine makes in one conversation, is a judgement of the
-// whole lead and lasts. So it is taken only where the contact facts are (`Words.contactFacts`): from a
-// proven person, or a website visitor who is alone on the lead. When a second visitor joins, nobody knows
-// whose mark it was, or who types a stranger's address to give them one: it ends, with the status it
-// gave. (A proven person never joins a visitor's lead by themselves, `../leads-resolve.ts`; whom a member
-// merges with a visitor they confirmed as that visitor.) And the emails: on a verified lead a mark counts only while no unproven one
-// is there, because the turn that made it may have read one; on a lead with nothing better it counts for
-// the messages that were there when it was made, and a later one is judged anew, because one address is
-// no proof that the same person wrote both. A status a member set stays in every case.
+// whole lead and lasts. So it is taken only where one person is on the lead (`Words.onePerson`): a proven
+// one, a website visitor alone, or visitors a member's merge confirmed as one. When a second visitor
+// joins, nobody knows whose mark it was, or who types a stranger's address to give them one: it ends,
+// with the status it gave. (A proven person never joins a visitor's lead by themselves,
+// `../leads-resolve.ts`; whom a member merges with a visitor they confirmed as that visitor.)
+// And the emails: on a verified lead a mark counts only while no unproven one is there, because the turn
+// that made it may have read one. On a lead with nothing better, one address is no proof that the same
+// person wrote two emails, so the mark speaks for the conversation it was made in (`markedSql`): it stays
+// while that goes on, because the AI is paused for that address and marks nothing again, and ends when a
+// message comes in a conversation no turn marked. A status a member set stays in every case.
 //
 // The fold. `last_run_at` is set before the history is read, so a run answers every request made
 // before it: what an event tells of is stored before the event is. `requested_at` is the newest request
@@ -70,6 +72,7 @@ import {
   type TurnHistoryItem,
 } from '../ai/contract.ts';
 import { InboxAiLimitError } from '../ai/model.ts';
+import { MARKED_NOT_A_FIT } from '../ai/reply/commit.ts';
 import { turnCost } from '../ai/reply/generate.ts';
 import { activeRuntime, REPLY_MODEL_BUDGET_MS } from '../ai/reply/job.ts';
 import type { ChannelKind } from '../channels/contract.ts';
@@ -157,8 +160,12 @@ export async function assessAsked(ctx: JobContext): Promise<JobResult> {
   const notAFit = (await markCounts(ctx.db, words, request, askedAt)) ? request.notAFit : null;
   const claim = await claimRun(ctx, words, binding.typeId, {
     notAFit,
-    ends: !words.contactFacts,
-    lapses: request.messageId !== null && !words.verified && words.unprovenMail,
+    ends: !words.onePerson,
+    lapses:
+      request.messageId !== null &&
+      !words.verified &&
+      words.unprovenMail &&
+      !(await isMarked(ctx.db, words.conversationId)),
   });
   if (claim === 'answered') return;
   if ('again' in claim) return claim;
@@ -253,6 +260,8 @@ interface Words {
   seq: number;
   /** Whether a name, email and phone from it may go to the lead's record. */
   contactFacts: boolean;
+  /** The lead is one person's, as far as anybody knows: a mark of not being a fit is about them. */
+  onePerson: boolean;
   /** Somebody on the lead is verified: its unproven emails count for nothing (`leadProof`). */
   verified: boolean;
   /** An email that proved no sender is on the lead. */
@@ -306,8 +315,26 @@ async function wordsThatCount(
     seq: Number(row.seq),
     // Else several website visitors typed one address: nobody knows whose the lead is.
     contactFacts: people.proven || people.identities === 1,
+    // Those a member confirmed as one are in one scope.
+    onePerson: people.proven || scope.whole,
     ...proof,
   };
+}
+
+/** SQL: whether a turn of the AI marked the conversation `conversation` (an SQL expression) as not a fit. */
+const markedSql = (conversation: string): string =>
+  `exists (select 1 from tenant.inbox_ai_turns marked
+            where marked.tenant_id = $1::uuid and marked.conversation_id = ${conversation}
+              and (marked.outcome = 'not_a_fit' or '${MARKED_NOT_A_FIT}' = any(marked.guard_codes)))`;
+
+async function isMarked(db: TenantDb, conversationId: string): Promise<boolean> {
+  const [row] = await db.read((tx) =>
+    tx.query<{ marked: boolean }>(`select ${markedSql('$2::uuid')} as marked`, [
+      tx.tenantId,
+      conversationId,
+    ]),
+  );
+  return row?.marked === true;
 }
 
 /**
@@ -316,11 +343,11 @@ async function wordsThatCount(
  */
 async function markCounts(
   db: TenantDb,
-  { leadId, contactFacts, verified, unprovenMail }: Words,
+  { leadId, conversationId, onePerson, verified, unprovenMail }: Words,
   request: AssessRequest,
   askedAt: Date,
 ): Promise<boolean> {
-  if (request.notAFit === null || !contactFacts) return false;
+  if (request.notAFit === null || !onePerson) return false;
   if (!unprovenMail) return true;
   if (verified) return false;
   const later = await db.read((tx) =>
@@ -331,8 +358,9 @@ async function markCounts(
            on m.tenant_id = t.tenant_id and m.conversation_id = t.conversation_id
         where i.tenant_id = $1::uuid and i.lead_id = $2::uuid and m.direction = 'in'
           and m.state in ('staged', 'stored') and m.created_at > $3::timestamptz
+          and t.conversation_id <> $4::uuid and not ${markedSql('t.conversation_id')}
         limit 1`,
-      [tx.tenantId, leadId, askedAt.toISOString()],
+      [tx.tenantId, leadId, askedAt.toISOString(), conversationId],
     ),
   );
   return later.length === 0;
@@ -352,7 +380,7 @@ interface MarkOfEvent {
   notAFit: NotAFitCategory | null;
   /** The one the lead has says nothing any more: nobody knows whose it is. */
   ends: boolean;
-  /** So does one given before this event: it was for the messages before this one. */
+  /** So does one given before this event: it was made in another conversation than this message's. */
   lapses: boolean;
 }
 
@@ -546,8 +574,7 @@ async function assess(ctx: JobContext, run: Run): Promise<void> {
   if (found.keys.length > 0 || claim.takesBack) {
     await storeKeys(ctx, now, found.keys, claim.takesBack);
   }
-  // Who joined the lead meanwhile asks again, and that run ends the mark.
-  const notAFit = now.contactFacts ? claim.notAFit : null;
+  const notAFit = now.onePerson ? claim.notAFit : null;
   const assessment = assessLead({ facts: found.facts, settings, notAFit });
   const { state } = await writeAssessment(ctx.db, records, binding, leadId, assessment, {
     contactFacts: now.contactFacts,
@@ -558,13 +585,17 @@ async function assess(ctx: JobContext, run: Run): Promise<void> {
   });
   const errorCode = state === 'conflict' || state === 'refused' ? state : null;
   const written = state === 'written';
-  await endRun(ctx, words, claim, {
+  // Who joined the lead meanwhile asks again, and that run ends the mark. They may have come before this
+  // one claimed the lead, so the request stays open for them.
+  const same = now.onePerson === words.onePerson && now.contactFacts === words.contactFacts;
+  const turn: Turn = {
     ...cost,
     outcome: 'assessed',
     errorCode,
     tookBack: claim.takesBack && written,
     ended: claim.lifted && written,
-  });
+  };
+  await endRun(ctx, words, claim, turn, same);
 }
 
 /**

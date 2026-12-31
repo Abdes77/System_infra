@@ -9,16 +9,25 @@
 // and works in conversations the ingest made, which nobody owns.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ForbiddenError } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
+import {
+  type AccessPolicy,
+  type AccessRule,
+  createRecordStore,
+  type RecordRow,
+} from '@erp/records';
 import { recordTablesOf } from '@erp/records/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { templatesDir } from '../../../../tools/seed/templates.mjs';
 import { type InboxBindings, publishedSchema, readBinding } from '../../src/inbox/binding.ts';
 import type { NormalizedInbound } from '../../src/inbox/channels/contract.ts';
 import { ingestStaged } from '../../src/inbox/ingest.ts';
+import { type LeadBinding, readLeadBinding } from '../../src/inbox/leads/binding.ts';
 import { suggestMerge } from '../../src/inbox/leads/match.ts';
 import { mergeLeads } from '../../src/inbox/leads/merge.ts';
+import { assertMayMerge } from '../../src/inbox/leads/merge-rights.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
 import { type StageChannel, stageInbound } from '../../src/inbox/stage.ts';
 import { testApp } from '../../src/testing.ts';
@@ -38,6 +47,7 @@ import { answer, crmWorkspace, type Member, objectOf, type Workspace } from './s
 
 const LEAD = objectOf('record_type', 'lead').id;
 const CONVERSATION = objectOf('record_type', 'inbox_conversation').id;
+const MESSAGE = objectOf('record_type', 'inbox_message').id;
 const leadField = (key: string) => objectOf('field', key, LEAD).id;
 const conversationField = (key: string) => objectOf('field', key, CONVERSATION).id;
 const yes = { allow: true };
@@ -47,8 +57,12 @@ const onlyWhen = (left: string, right: object) => ({
 });
 const lead = (fields: object) => ({ lead: { fields } });
 const conversation = (rule: object) => ({ conversation: rule });
+const message = (rule: object) => ({ message: rule });
 
-/** What each role adds to, or takes from, the read and update rights on leads and conversations. */
+/**
+ * What each role adds to, or takes from, the read and update rights on leads and conversations and the
+ * read right on messages.
+ */
 const RIGHTS = {
   all: {},
   statusReadonly: lead({ [leadField('status')]: 'readonly' }),
@@ -56,6 +70,9 @@ const RIGHTS = {
   mergedIntoReadonly: lead({ [leadField('merged_into')]: 'readonly' }),
   mergedIntoHidden: lead({ [leadField('merged_into')]: 'hidden' }),
   noConversations: conversation({ read: { allow: false }, update: { allow: false } }),
+  updatesUnread: conversation({ read: { allow: false }, update: { allow: true } }),
+  noMessages: message({ read: { allow: false } }),
+  textHidden: message({ fields: { [objectOf('field', 'body', MESSAGE).id]: 'hidden' } }),
   readsConversations: conversation({ update: { allow: false } }),
   conversationLeadReadonly: conversation({ fields: { [conversationField('lead')]: 'readonly' } }),
   conversationLeadHidden: conversation({ fields: { [conversationField('lead')]: 'hidden' } }),
@@ -63,6 +80,7 @@ const RIGHTS = {
     update: onlyWhen(conversationField('channel'), { value: 'test' }),
   }),
   seesTestOnly: conversation({ read: onlyWhen(conversationField('channel'), { value: 'test' }) }),
+  updatesOwn: conversation({ update: onlyWhen('ownerId', { var: 'user.id' }) }),
   // Sets no budget and no phone, and does not see the address.
   fewFields: lead({
     [leadField('budget')]: 'readonly',
@@ -70,13 +88,14 @@ const RIGHTS = {
     [leadField('address')]: 'hidden',
     [leadField('last_message_preview')]: 'readonly',
   }),
-} satisfies Record<string, { lead?: object; conversation?: object }>;
+  serviceReadonly: lead({ [leadField('service')]: 'readonly' }),
+} satisfies Record<string, { lead?: object; conversation?: object; message?: object }>;
 type Role = keyof typeof RIGHTS;
 const ROLES = Object.keys(RIGHTS) as Role[];
 const roleId = (role: Role) =>
   `0190f300-0000-7000-8000-0000000376${String(ROLES.indexOf(role)).padStart(2, '0')}`;
 const roleObjects = ROLES.map((role) => {
-  const rights: { lead?: object; conversation?: object } = RIGHTS[role];
+  const rights: { lead?: object; conversation?: object; message?: object } = RIGHTS[role];
   return {
     id: roleId(role),
     kind: 'role',
@@ -88,11 +107,15 @@ const roleObjects = ROLES.map((role) => {
       rules: {
         [LEAD]: { read: yes, update: yes, ...rights.lead },
         [CONVERSATION]: { read: yes, update: yes, ...rights.conversation },
+        [MESSAGE]: { read: yes, ...rights.message },
       },
     },
   } as never;
 });
 
+const leadMap = JSON.parse(
+  readFileSync(join(templatesDir, 'crm', 'inbox', 'lead-map.json'), 'utf8'),
+) as { fields: Record<string, string> };
 const app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
 const actor = { userId: null, staffId: null, requestId: 'inbox-merge-rights' };
 let ws: Workspace;
@@ -126,6 +149,29 @@ const byEmail = () =>
     email,
     emailMessage({ from: `${unique('mail')}@rights.test`, name: 'Mail', thread: null }),
   );
+
+/** Another conversation of the lead, without a thread; its id. */
+async function converse(leadId: string, channel: string, ownerId: string | null = null) {
+  const { store } = await inboxRecords(t.tenantId);
+  const { id } = await store.create(CONVERSATION, {
+    values: {
+      [conversationField('subject')]: 'More',
+      [conversationField('channel')]: channel,
+      [conversationField('status')]: 'open',
+      [conversationField('lead')]: leadId,
+    },
+  });
+  if (ownerId) await setOwner(ownerId, id);
+  return id;
+}
+/** A lead a member made, which nobody wrote on. */
+async function noConversation(): Promise<Person> {
+  const { store } = await inboxRecords(t.tenantId);
+  const { id } = await store.create(LEAD, {
+    values: { [leadField('name')]: unique('Alone '), [leadField('status')]: 'new' } as never,
+  });
+  return { leadId: id, conversationId: '' };
+}
 
 const call = <T = Record<string, unknown>>(path: string, input: unknown, as: Member) =>
   answer<T>(app.as(as.session, ws.host).call(path, input));
@@ -167,8 +213,12 @@ async function mergesOf(keepId: string, mergeId: string, id: string) {
 }
 /** Both calls are refused, in the same words whatever the reason, and write nothing. */
 async function forbidden(keep: Person, merge: Person, as: Member, why: string) {
-  const id = await suggest(keep.leadId, merge.leadId);
-  for (const [path, input] of await mergesOf(keep.leadId, merge.leadId, id)) {
+  const pair = { keepId: keep.leadId, mergeId: merge.leadId };
+  // Nobody wrote on a lead without a conversation, so no suggestion names it.
+  const calls = merge.conversationId
+    ? await mergesOf(keep.leadId, merge.leadId, await suggest(keep.leadId, merge.leadId))
+    : ([['inbox.leads.merge', pair]] as const);
+  for (const [path, input] of calls) {
     const before = await footprint();
     const res = await call(path, input, as);
     expect(res.status, `${why}, ${path}: ${JSON.stringify(res.data)}`).toBe(403);
@@ -179,12 +229,19 @@ async function forbidden(keep: Person, merge: Person, as: Member, why: string) {
 /** What a refusal of rights always says, taken from the viewer's in `beforeAll`. */
 let plain: Record<string, unknown>;
 
-/** The member's merge, to its end; the merge's audit rows. */
-async function merged(keep: Person, merge: Person, as: Member, why: string) {
+/** The member's merge, to its end (`decided` runs before its job); the merge's audit rows. */
+async function merged(
+  keep: Person,
+  merge: Person,
+  as: Member,
+  why: string,
+  decided?: () => Promise<unknown>,
+) {
   const id = await suggest(keep.leadId, merge.leadId);
   const [first] = await mergesOf(keep.leadId, merge.leadId, id);
   const res = await call(first[0], first[1], as);
   expect(res.status, `${why}: ${JSON.stringify(res.data)}`).toBe(200);
+  await decided?.();
   expect(await mergeLeads(t.db, actor, keep.leadId, merge.leadId)).toEqual({ state: 'merged' });
   const { store } = await inboxRecords(t.tenantId);
   expect((await store.get(CONVERSATION, merge.conversationId))?.values).toMatchObject({
@@ -227,10 +284,9 @@ beforeAll(async () => {
   ws = await crmWorkspace('standard', roleObjects);
   const { admin, viewer } = ws.members;
   await grantFeatures(ws.tenantId, ['inbox.core', 'inbox.test', 'inbox.email', 'inbox.ai.leads']);
-  const map = JSON.parse(readFileSync(join(templatesDir, 'crm', 'inbox', 'lead-map.json'), 'utf8'));
   for (const [path, input] of [
     ['inbox.settings.bind', undefined],
-    ['inbox.settings.bindLeads', { map }],
+    ['inbox.settings.bindLeads', { map: leadMap }],
   ] as const) {
     const res = await call(path, input, admin);
     expect(res.status, JSON.stringify(res.data)).toBe(200);
@@ -253,6 +309,9 @@ describe('a merge by who may update both leads (F-TINB4-14)', () => {
     'mergedIntoReadonly',
     'mergedIntoHidden',
     'noConversations',
+    'updatesUnread',
+    'noMessages',
+    'textHidden',
     'readsConversations',
     'conversationLeadReadonly',
     'conversationLeadHidden',
@@ -260,6 +319,9 @@ describe('a merge by who may update both leads (F-TINB4-14)', () => {
     const [x, y] = [await onTest(), await onTest()];
     await hold(role);
     await forbidden(x, y, ws.mover, role);
+    // Also when neither lead has a conversation: the answer does not tell which it is.
+    const [z, w] = [await noConversation(), await noConversation()];
+    await forbidden(z, w, ws.mover, `${role}, no conversation`);
   });
 
   it('is refused while one conversation that would move is not theirs to update, or to see', async () => {
@@ -267,29 +329,100 @@ describe('a merge by who may update both leads (F-TINB4-14)', () => {
       const [own, mail] = [await onTest(), await byEmail()];
       await hold(role);
       await forbidden(own, mail, ws.mover, role);
-      // The other way round only their own moves.
+      // The other way round only their own moves: they need not update the kept lead's, but they must
+      // see it, because the AI answers in the one that moves from what was written in the other.
       const [mail2, own2] = [await byEmail(), await onTest()];
-      await merged(mail2, own2, ws.mover, role);
+      if (role === 'updatesTestOnly') await merged(mail2, own2, ws.mover, role);
+      else await forbidden(mail2, own2, ws.mover, `${role}, the kept lead's`);
     }
   });
 
+  it('asks a fixed number of statements, however many conversations the leads have', async () => {
+    const userId = ws.mover.userId;
+    const own = onlyWhen('ownerId', { var: 'user.id' }) as AccessRule;
+    const rule = { read: yes, create: yes, update: own, delete: yes, hidden: [], readonly: [] };
+    const policy: AccessPolicy = {
+      types: {
+        [LEAD]: { ...rule, update: yes },
+        [CONVERSATION]: { ...rule, read: onlyWhen('ownerId', { var: 'user.id' }) as AccessRule },
+        [MESSAGE]: rule,
+      },
+    };
+    let asked = 0;
+    const db = {
+      tenantId: t.tenantId,
+      read: (run: Parameters<typeof t.db.read>[0]) =>
+        t.db.read((tx) =>
+          run({
+            ...tx,
+            tenantId: tx.tenantId,
+            query: (...args: Parameters<typeof tx.query>) => {
+              asked += 1;
+              return tx.query(...args);
+            },
+          } as typeof tx),
+        ),
+    } as typeof t.db;
+    const caller = { db, schema: t.schema, policy, actor: { ...actor, userId } };
+    const binding = (await readLeadBinding(t.db)).binding as LeadBinding;
+    const { store } = await inboxRecords(t.tenantId);
+    const ask = async (keep: Person, merge: Person) => {
+      const [k, m] = [await store.get(LEAD, keep.leadId), await store.get(LEAD, merge.leadId)];
+      const full = { ...caller, store: createRecordStore(caller) };
+      asked = 0;
+      await assertMayMerge(full, t.bindings, binding, k as RecordRow, m as RecordRow);
+      return asked;
+    };
+    const pairs: [Person, Person][] = [];
+    const statements: number[] = [];
+    for (const many of [1, 30]) {
+      const pair: [Person, Person] = [await noConversation(), await noConversation()];
+      for (const { leadId } of pair) {
+        for (let n = 0; n < many; n += 1) await converse(leadId, 'test', userId);
+      }
+      pairs.push(pair);
+      statements.push(await ask(...pair));
+    }
+    expect(statements[0]).toBeGreaterThan(0);
+    expect(statements[1]).toBe(statements[0]);
+    // It did look: one that is somebody else's refuses, on either lead.
+    for (const [x, y] of pairs) {
+      for (const { leadId } of [x, y]) {
+        const other = await converse(leadId, 'test', ws.members.admin.userId);
+        await expect(ask(x, y)).rejects.toThrow(ForbiddenError);
+        await setOwner(userId, other);
+      }
+      await ask(x, y);
+    }
+  }, 60_000);
+
   it('looks at every conversation of the merged lead, however many there are', async () => {
     const [x, y] = [await onTest(), await onTest()];
-    const { store } = await inboxRecords(t.tenantId);
-    const make = (channel: string) =>
-      store.create(CONVERSATION, {
-        values: {
-          [conversationField('subject')]: 'More',
-          [conversationField('channel')]: channel,
-          [conversationField('status')]: 'open',
-          [conversationField('lead')]: y.leadId,
-        },
-      });
-    await make('email');
-    for (let n = 0; n < 201; n += 1) await make('test');
+    await converse(y.leadId, 'email');
+    for (let n = 0; n < 201; n += 1) await converse(y.leadId, 'test');
     await hold('updatesTestOnly');
     await forbidden(x, y, ws.mover, 'one of 203');
   }, 60_000);
+
+  it('takes a conversation nobody owns for one of the owner of its lead, and of nobody else', async () => {
+    const { userId } = ws.mover;
+    await hold('updatesOwn');
+    for (const owner of [null, ws.members.admin.userId]) {
+      const [x, y] = [await onTest(), await onTest()];
+      await setOwner(owner, y.leadId);
+      await setOwner(userId, x.leadId);
+      await forbidden(x, y, ws.mover, `the lead of ${owner}`);
+    }
+    const [z, w] = [await onTest(), await onTest()];
+    await setOwner(userId, w.leadId);
+    await converse(w.leadId, 'email', userId);
+    await merged(z, w, ws.mover, 'their own lead');
+    // One of its conversations that somebody else owns is not theirs for that.
+    const [u, v] = [await onTest(), await onTest()];
+    await setOwner(userId, v.leadId);
+    await converse(v.leadId, 'email', ws.members.admin.userId);
+    await forbidden(u, v, ws.mover, "one is a colleague's");
+  });
 
   it('is let through with the rights, and moves everything', async () => {
     const [x, y] = [await onTest(), await onTest()];
@@ -331,6 +464,26 @@ describe('a merge by who may update both leads (F-TINB4-14)', () => {
     expect(JSON.stringify(audit)).not.toContain('Hidden Rd');
   });
 
+  it('does so for a field an administrator binds after the decision', async () => {
+    const [x, y] = [await onTest(), await onTest()];
+    await setLead(y.leadId, { [leadField('service')]: 'roof repair', [leadField('address')]: 'A' });
+    const { service: _unbound, ...fields } = leadMap.fields;
+    const bind = async (map: object) =>
+      expect((await call('inbox.settings.bindLeads', { map }, ws.members.admin)).status).toBe(200);
+    await hold('serviceReadonly');
+    await bind({ ...leadMap, fields });
+    try {
+      const audit = await merged(x, y, ws.mover, 'serviceReadonly', () => bind(leadMap));
+      const kept = await valuesOf(x.leadId);
+      expect(kept).not.toHaveProperty(leadField('service'));
+      expect(kept).toMatchObject({ [leadField('address')]: 'A' });
+      const [step6] = audit.filter((row) => row.detail.step === 6);
+      expect(step6?.detail.notCarried).toEqual([leadField('service')]);
+    } finally {
+      await bind(leadMap);
+    }
+  });
+
   it("carries a kept lead's empty fields as before for who may write them", async () => {
     const [x, y] = [await onTest(), await onTest()];
     await setLead(y.leadId, { [leadField('address')]: '7 Open Rd' });
@@ -355,7 +508,7 @@ describe('the role `sales` of the CRM template', () => {
     await setOwner(sales.userId, x.leadId, y.leadId);
     await setOwner(admin.userId, y.conversationId);
     await forbidden(x, y, sales, "a colleague's");
-    // The kept lead's stay where they are.
+    // The kept lead's stay where they are: a colleague's that `sales` may read is no reason.
     const [z, w] = [await onTest(), await onTest()];
     await setOwner(sales.userId, z.leadId, w.leadId, w.conversationId);
     await setOwner(admin.userId, z.conversationId);

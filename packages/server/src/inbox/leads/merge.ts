@@ -87,6 +87,7 @@ import {
   verifiedKeySql,
   verifiedPairSql,
 } from './match.ts';
+import { OF_MESSAGES } from './merge-rights.ts';
 import { isEmpty, same } from './same.ts';
 import {
   clearUnconfirmed,
@@ -204,10 +205,11 @@ export interface StartMerge {
   /** The member says that the two proven people of the pair are one (`betweenStrangers`). */
   strangersConfirmed?: boolean;
   /**
-   * The fields of a lead the member who decided may not write: the merge fills none of them on the kept
-   * lead (`merge-rights.ts`). None for server code, and never of an automatic merge.
+   * The fields of a lead the member who decided may write, when some are locked for them: the merge fills
+   * no others on the kept lead (`merge-rights.ts`). Null, or left out by server code: all of them. Not
+   * read for an automatic merge.
    */
-  withheld?: readonly string[];
+  fillable?: readonly string[] | null;
   /** Not taken here: `startMerge` would compare it with nothing (`startMemberMerge`). */
   peopleKey?: never;
 }
@@ -332,8 +334,8 @@ async function decide(
   }
 
   const suggestionId = row?.id ?? newId();
-  const withheld = decidedBy === null ? [] : [...new Set(input.withheld)];
-  const cursor = JSON.stringify(withheld.length > 0 ? { withheld } : {});
+  const fillable = decidedBy === null ? null : input.fillable;
+  const cursor = JSON.stringify(fillable ? { fillable: [...new Set(fillable)] } : {});
   if (row) {
     await tx.query(
       `update tenant.inbox_merge_suggestions
@@ -470,8 +472,8 @@ type Side = 'keep' | 'merge';
 
 /** `inbox_merge_suggestions.merge_cursor`; one without a step is a merge that has not begun. */
 interface MergeCursor {
-  /** From the start: the fields the member who decided may not write (`StartMerge.withheld`). */
-  withheld?: string[];
+  /** From the start: the only fields the merge may fill (`StartMerge.fillable`); all when absent. */
+  fillable?: string[];
   /** The next step. */
   step?: MergeStep;
   /** The run that works on it. */
@@ -972,8 +974,7 @@ async function dropAssessment(
     const marks = merge ? await marksOf(run, records, merge) : new Set<string>();
     const unconfirmed = nameFields(records).filter((fieldId) => marks.has(fieldId));
     const fills = unconfirmed.filter(
-      (fieldId) =>
-        keep && isNameless(keep.values[fieldId]) && !run.cursor.withheld?.includes(fieldId),
+      (fieldId) => keep && isNameless(keep.values[fieldId]) && mayFill(run, records, fieldId),
     );
     const found = await dropAssessmentOf(run, merge, attempt < 2, {
       unconfirmed,
@@ -1036,6 +1037,12 @@ async function dropAssessmentOf(
   });
   return found;
 }
+
+/** Whether the merge may fill the field: the member who decided may write it, or the inbox keeps it. */
+const mayFill = ({ cursor }: MergeRun, { bindings }: MergeRecords, fieldId: string): boolean =>
+  cursor.fillable === undefined ||
+  cursor.fillable.includes(fieldId) ||
+  OF_MESSAGES.some((key) => bindings.lead.fields[key] === fieldId);
 
 /** The bound name fields of a lead, of the inbox's binding and the lead binding. */
 const nameFields = ({ bindings, lead }: MergeRecords): string[] => [
@@ -1110,7 +1117,7 @@ async function moveUnread(run: MergeRun): Promise<undefined> {
  * on the merged lead only, or the merge would stop here for good with everything moved already. A rule
  * that names none of the values, as one over several fields, or one the kept lead broke before, leaves
  * the kept lead as it is. So does a value for a field the member who decided may not write
- * (`MergeCursor.withheld`): the kept lead's own stays as it is, and the merged lead, which points to the
+ * (`mayFill`): the kept lead's own stays as it is, and the merged lead, which points to the
  * kept one, still has the other. The audit row of the step names the fields of both (`notCarried`).
  */
 async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeResult | undefined> {
@@ -1134,7 +1141,8 @@ async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeRe
         const merge = await store.get(typeId, run.mergeId);
         confirmed.clear();
         const patch = merge ? await fillPatch(run, records, keep, merge, refused, confirmed) : {};
-        for (const fieldId of run.cursor.withheld ?? []) {
+        for (const fieldId of [...Object.keys(patch), ...confirmed]) {
+          if (mayFill(run, records, fieldId)) continue;
           confirmed.delete(fieldId);
           if (!isEmpty(patch[fieldId])) kept.add(fieldId);
           delete patch[fieldId];

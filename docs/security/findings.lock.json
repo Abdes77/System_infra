@@ -789,12 +789,12 @@
     "id": "F-TINB4-14",
     "step": "TINB4S11r",
     "severity": "medium",
-    "fix": "A member's merge asked only for the update right on both leads, and then wrote with the inbox's own store: the lead's status and its reference to the kept lead, also where the role locks or hides them, the lead of every conversation that moved, also of ones the member may not update or see, and values into fields of the kept lead the member may not write. Closed by the review before the merge of TINB4: the merge is refused without those rights, alike for every reason, and a value for a field the member may not write stays on the merged lead."
+    "fix": "A member's merge asked only for the update right on both leads, and then wrote with the inbox's own store: the lead's status and its reference to the kept lead, also where the role locks or hides them, the lead of every conversation that moved, also of ones the member may not update or see, and values into fields of the kept lead the member may not write. It also joined the member's own lead with one whose conversations or message texts they may not read, from which the AI then answered. Closed by the review before the merge of TINB4: the merge is refused without those rights and without the right to read the conversations of both leads and the text of messages, alike for every reason, and a value for a field the member may not write stays on the merged lead."
   },
   {
     "id": "F-TINB4-15",
     "step": "TINB4S11r",
     "severity": "medium",
-    "fix": "The AI's mark of not being a fit lasts for the whole lead, and the assessment took it from any conversation of a lead nobody proved. A second website visitor who typed the first one's address and sent spam gave the first one's lead the mark and the status, and one who came first gave it to the owner of the address. Closed by the review before the merge of TINB4: the mark is taken only from a proven person or a visitor alone on the lead, ends with its status when a second visitor joins, and on a lead with unproven emails only when the next message comes."
+    "fix": "The AI's mark of not being a fit lasts for the whole lead, and the assessment took it from any conversation of a lead nobody proved. A second website visitor who typed the first one's address and sent spam gave the first one's lead the mark and the status, and one who came first gave it to the owner of the address. Closed by the review before the merge of TINB4: the mark is taken only while the lead is one person's, ends with its status when a second visitor joins, and on a lead with unproven emails only when a message comes in another conversation than the marked one."
   }
 ]
