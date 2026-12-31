@@ -1,0 +1,1 @@
+table invoicing_settings is a table for settings.

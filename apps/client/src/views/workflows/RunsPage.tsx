@@ -19,6 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
+import { SELECT_CLASS, usePhone } from '@erp/ui/page-parts';
 import { type QueryClient, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useRouter, useSearch } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -29,7 +30,6 @@ import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
 import { formatWhen } from '../settings/connections';
 import { pageAllowed, workflowsPage } from '../settings/data-in-access';
-import { SELECT_CLASS, usePhone } from '../settings/parts/controls';
 import { PageFrame, type PageState, PageStateView } from '../settings/parts/PageFrame';
 import { AppLink, Duration, RecordLink, StatusBadge, When } from './parts';
 import { type RecordOfRun, RUNS_KEY, RunDrawer, useRun } from './RunDrawer';

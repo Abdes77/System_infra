@@ -26,6 +26,8 @@ import {
   SheetTitle,
   toast,
 } from '@erp/ui';
+import { useReturnFocus } from '@erp/ui/page-parts';
+import { issuesOf } from '@erp/ui/problem';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRouter, useRouterState } from '@tanstack/react-router';
 import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from 'react';
@@ -35,8 +37,6 @@ import { type OwnWork, sameUser } from '../../own-api';
 import { SECRET_MUTATION } from '../settings/connections';
 import { CopyButton } from '../settings/email/common';
 import { type PageState, PageStateView } from '../settings/parts/PageFrame';
-import { issuesOf } from '../settings/parts/problem';
-import { useReturnFocus } from '../settings/parts/return-focus';
 import { type WorkflowProblem, workflowProblem } from './errors';
 import { When } from './parts';
 import { SecretDialog } from './SecretDialog';

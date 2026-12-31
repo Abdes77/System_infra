@@ -18,10 +18,10 @@ import {
   TabsList,
   TabsTrigger,
 } from '@erp/ui';
+import { usePhone } from '@erp/ui/page-parts';
 import { useRouter, useRouterState } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
 import { NotFound } from '../not-found';
-import { usePhone } from '../settings/parts/controls';
 import { PageFrame, PageStateView } from '../settings/parts/PageFrame';
 import {
   type ApprovalFilter,

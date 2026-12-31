@@ -1,9 +1,9 @@
 // AI use billed beyond the month's allowance, through the assistant's door (`middleware/gate.ts`,
 // `billing/beyond.ts`; T06D plan 10): the gate both doors share hands the quota the same question,
 // so a tenant whose use is billed passes at its allowance and any other is refused, in the
-// assistant as over HTTP. No action the assistant offers grows `ai.tokens_month` today, so the
-// door is asked with the procedures that do (`callAsUser`), behind handlers that only say that
-// they were reached. The state and the subscription are real rows.
+// assistant as over HTTP. Of the procedures that grow `ai.tokens_month` the assistant offers
+// `inbox.leads.assessNow` only, so the door is asked with each of them (`callAsUser`), behind
+// handlers that only say that they were reached. The state and the subscription are real rows.
 import { QUOTA_SITES } from '@erp/api-contract';
 import type { UsageNow } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -25,6 +25,7 @@ const PATHS = QUOTA_SITES[KEY];
 const INPUTS: Record<(typeof PATHS)[number], unknown> = {
   'ai.ask': { messages: [{ role: 'user', content: 'Hello' }] },
   'ai.converse': { conversationId: null, messageId: newId(), text: 'Hello' },
+  'inbox.leads.assessNow': { leadId: newId() },
   'aiBuilder.propose': { description: 'Add a field', focus: 'any', draftRev: 0 },
 };
 const REFUSED = { code: 'QUOTA_EXCEEDED', data: { key: KEY, used: ALLOWANCE, limit: ALLOWANCE } };
@@ -68,7 +69,13 @@ async function door(ctx: TenantContext, path: (typeof PATHS)[number]) {
 beforeAll(async () => {
   [paying, unpaid] = await Promise.all([crmWorkspace(), crmWorkspace()]);
   for (const ws of [paying, unpaid]) {
-    await grant(ws.tenantId, { 'ai.chat': true, 'ai.history': true, 'ai.builder': true });
+    await grant(ws.tenantId, {
+      'ai.chat': true,
+      'ai.history': true,
+      'ai.builder': true,
+      'inbox.core': true,
+      'inbox.ai.leads': true,
+    });
     await setLimits(ws, limits());
   }
   await subscribe(paying.tenantId);

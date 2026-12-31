@@ -16,6 +16,7 @@ import {
   Textarea,
   toast,
 } from '@erp/ui';
+import { useReturnFocus } from '@erp/ui/page-parts';
 import { useQuery } from '@tanstack/react-query';
 import { useParams, useRouter } from '@tanstack/react-router';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
@@ -23,7 +24,6 @@ import { meQuery, queryClient } from '../../api';
 import { ownWork } from '../../own-api';
 import { NotFound } from '../not-found';
 import { PageFrame } from '../settings/parts/PageFrame';
-import { useReturnFocus } from '../settings/parts/return-focus';
 import { approvalHref, DECIDED_STATE, Due } from './ApprovalList';
 import {
   type Approval,

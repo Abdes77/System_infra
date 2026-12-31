@@ -22,12 +22,12 @@ import {
   SheetTitle,
   toast,
 } from '@erp/ui';
+import { useReturnFocus } from '@erp/ui/page-parts';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, errorCode, meQuery, queryClient } from '../../api';
 import { type OwnWork, sameUser } from '../../own-api';
 import { type PageState, PageStateView } from '../settings/parts/PageFrame';
-import { useReturnFocus } from '../settings/parts/return-focus';
 import { type WorkflowProblem, workflowProblem } from './errors';
 import { Duration, RecordLink, StatusBadge, When } from './parts';
 import {

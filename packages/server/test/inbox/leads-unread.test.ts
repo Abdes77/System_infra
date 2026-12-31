@@ -67,6 +67,8 @@ function world(all: State[]) {
   } as unknown as TenantDb;
   const byId = new Map(all.map((s) => [s.id, s]));
   const store = {
+    // Asked only whether the caller may sort by the time of the last message: nothing is hidden here.
+    list: async () => ({ rows: [], nextCursor: null }),
     getMany: async (typeId: string, ids: string[]) =>
       ids
         .map((id) => byId.get(id))

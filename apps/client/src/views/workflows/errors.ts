@@ -1,7 +1,8 @@
 // The text of a refused call of the workflows and their approvals: a key of
 // `workflows:callErrors.*`, chosen by the code (and reason). The server's own words are never shown.
+
+import { conflictReason, issuesOf } from '@erp/ui/problem';
 import { errorCode } from '../../api';
-import { conflictReason, issuesOf } from '../settings/parts/problem';
 
 const BY_REASON = [
   'limit_runs',

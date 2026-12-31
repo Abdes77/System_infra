@@ -662,9 +662,15 @@ const tenantConfig = {
     )
     .output(opaque),
   versions: adminProcedure('config.edit').input(tenantId).output(opaque),
+  /** `expectedVersion`: the published version the caller saw, as in the tenant's `builder.rollback`. */
   rollback: adminProcedure('config.edit')
     .input(
-      z.object({ tenantId: z.string(), toVersion: z.number().int(), note: z.string().optional() }),
+      z.object({
+        tenantId: z.string(),
+        toVersion: z.number().int(),
+        expectedVersion: z.number().int().optional(),
+        note: z.string().optional(),
+      }),
     )
     .output(opaque),
 };

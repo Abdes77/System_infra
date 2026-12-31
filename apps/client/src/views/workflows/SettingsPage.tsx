@@ -27,6 +27,7 @@ import {
   TableRow,
   toast,
 } from '@erp/ui';
+import { usePhone } from '@erp/ui/page-parts';
 import { type QueryClient, useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -37,7 +38,6 @@ import { loadFresh } from '../../page-data';
 import { canOpenBuilder } from '../builder-access';
 import { NotFound } from '../not-found';
 import { pageAllowed, workflowsPage } from '../settings/data-in-access';
-import { usePhone } from '../settings/parts/controls';
 import { PageFrame, PageStateView } from '../settings/parts/PageFrame';
 import { Addresses, addressesHref } from './Addresses';
 import { type WorkflowProblem, workflowProblem } from './errors';

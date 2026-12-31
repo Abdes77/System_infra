@@ -13,9 +13,9 @@ import {
   Label,
   Textarea,
 } from '@erp/ui';
+import { useReturnFocus } from '@erp/ui/page-parts';
 import { useId } from 'react';
 import { CopyButton } from '../settings/email/common';
-import { useReturnFocus } from '../settings/parts/return-focus';
 import { SignatureRecipe } from './SignatureRecipe';
 
 /** A value to take along: read-only, selected by a keyboard that reaches it, with a button. */
