@@ -363,6 +363,9 @@ export function kitClock(start = Date.now()): KitClock {
   };
 }
 
+/** The gate's limit for an answer when the operation names none (packages/egress/src/request.ts). */
+const GATE_BYTES = 1_048_576;
+
 /** What one request takes on the kit's clock, so that a slice ends by its budget as a real one. */
 const REQUEST_MS = 200;
 
@@ -737,8 +740,8 @@ export class StartedSource {
   /**
    * The gate without its network (`near`): the real check of the address, the secrets filled in,
    * and the vendor asked in this process. For reads of hundreds of pages, where a TLS connection
-   * for each is a third of the time and proves nothing that the other cases do not. A new token is
-   * still asked for over the gate.
+   * for each is a third of the time and proves nothing that the other cases do not. A new
+   * token and a vendor that never answers need the real gate: here they are an error of the kit.
    */
   private near(
     gate: Egress,
@@ -747,13 +750,17 @@ export class StartedSource {
   ): Egress {
     const signIn = def.oauth && parseUrl(def.oauth.tokenUrl)?.href;
     const ask = async (req: EgressRequest, policy: EgressPolicy): Promise<EgressResponse> => {
-      if (parseUrl(req.url)?.href === signIn) return gate.request(req, policy);
+      if (parseUrl(req.url)?.href === signIn) throw new Error('kit: a near token is not renewed');
       const checked = gate.check(req.url, policy);
       if (!checked.ok) throw new EgressError(checked.code);
       const { body = '' } = req;
       if (typeof body !== 'string') throw new Error('kit: a near request has a text body');
       const filled = (text: string) =>
-        text.replace(/\{\{secret:([^{}]*)\}\}/g, (_all, name: string) => req.secrets?.[name] ?? '');
+        text.replace(/\{\{secret:([^{}]*)\}\}/g, (_all, name: string) => {
+          const value = req.secrets?.[name];
+          if (value === undefined) throw new EgressError('secret_unknown');
+          return value;
+        });
       const url = new URL(filled(req.url));
       const headers = Object.fromEntries(
         Object.entries(req.headers ?? {}).map(([name, value]) => [
@@ -772,13 +779,17 @@ export class StartedSource {
       this.requests.push(received);
       const reply = await vendor(received);
       if ('hang' in reply) throw new Error('kit: a near vendor always answers');
+      const answer =
+        typeof reply.body === 'string'
+          ? new TextEncoder().encode(reply.body)
+          : new Uint8Array(reply.body ?? []);
+      if (answer.byteLength > (policy.maxResponseBytes ?? GATE_BYTES)) {
+        throw new EgressError('response_too_large');
+      }
       return {
         status: reply.status,
         headers: reply.headers ?? {},
-        body:
-          typeof reply.body === 'string'
-            ? new TextEncoder().encode(reply.body)
-            : new Uint8Array(reply.body ?? []),
+        body: answer,
         address: '127.0.0.1',
         ms: 0,
         call: { method: req.method, host: checked.host, path: url.pathname },
