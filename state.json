@@ -48,7 +48,7 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-31T20:56:13.315Z",
+   "beat": "2026-12-31T20:57:30.474Z",
    "slots": 27,
    "read": 1288
   }
@@ -420,6 +420,11 @@
    "chain": "f",
    "at": "2026-12-31T19:10:01.165Z",
    "branch": "claude/final-build-tof2-f"
+  },
+  "TWS8": {
+   "chain": "f",
+   "at": "2026-12-31T20:57:30.474Z",
+   "branch": "claude/final-build-tws8-f"
   }
  },
  "holds": {
