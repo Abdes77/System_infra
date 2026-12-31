@@ -131,16 +131,27 @@ const hasCondition = (rule: unknown): boolean =>
 
 /** The actions of a linked type whose rules a link rule asks (design 2.9; `BRANCH_ACTIONS`). */
 const LINKED_ACTIONS = ['read', 'update'] as const;
+/** Record types by the action whose rule there changes what a link to them gives. */
+type LinkedTypes = Record<(typeof LINKED_ACTIONS)[number], Set<string>>;
+
+/** The link fields that some rule follows with `action: 'update'`; any other asks `read` only. */
+const asksUpdate = (rules: readonly unknown[]): Set<string> =>
+  new Set(
+    rules.flatMap((rule) => {
+      const { via } = (rule ?? {}) as { via?: readonly { field: string; action?: string }[] };
+      return (via ?? []).flatMap((b) => (b.action === 'update' ? [b.field] : []));
+    }),
+  );
 
 /**
  * The records a rule of a linked type gives a link to it, as text: every one, those of its own
- * condition (its own links are not followed, one step far), or `null` for none.
+ * condition, or `null` for none. A rule with links of its own gives none: its condition holds
+ * inside its branches only (`buildAccessPolicy`), and those are not followed, one step far.
  */
 function givesLinks(rule: TypeRule[keyof TypeRule] | undefined): string | null {
   const { allow, when, via } = (rule ?? {}) as { allow?: unknown; when?: unknown; via?: unknown };
-  if (allow !== true) return null;
-  if (when === undefined) return via === undefined ? 'every' : null;
-  return canonicalJson(when);
+  if (allow !== true || via !== undefined) return null;
+  return when === undefined ? 'every' : canonicalJson(when);
 }
 
 /**
@@ -154,14 +165,14 @@ function loosenedTypes(
   after: EffectiveConfig,
   unheld: ReadonlySet<string>,
   leftOut: ReadonlySet<string>,
-): Set<string> {
+): LinkedTypes {
   const arriving = new Set(arrivingRoleIds(before, after));
   const rulesBefore = new Map(
     before.objects.flatMap((o) =>
       o.kind === 'role' && !arriving.has(o.id) ? [[o.id, o.body.rules] as const] : [],
     ),
   );
-  const types = new Set<string>();
+  const types: LinkedTypes = { read: new Set(), update: new Set() };
   for (const o of after.objects) {
     if (o.kind !== 'role' || leftOut.has(o.id)) continue;
     if (arriving.has(o.id) && unheld.has(o.id)) continue;
@@ -170,7 +181,7 @@ function loosenedTypes(
       const old = Object.hasOwn(had, typeId) ? had[typeId] : undefined;
       for (const action of LINKED_ACTIONS) {
         const [was, now] = [givesLinks(old?.[action]), givesLinks(rule[action])];
-        if (now !== null && was !== 'every' && was !== now) types.add(typeId);
+        if (now !== null && was !== 'every' && was !== now) types[action].add(typeId);
       }
     }
   }
@@ -195,22 +206,29 @@ function changedConditions(
   const rules = after.objects.flatMap((o) =>
     o.kind === 'role' ? Object.entries(o.body.rules) : [],
   );
-  const conditioned = rules.some(([, rule]) =>
-    [...Object.values(rule), ...Object.values(rule.actions ?? {})].some(hasCondition),
-  );
+  const actions = rules.flatMap(([, rule]) => [
+    ...Object.values(rule),
+    ...Object.values(rule.actions ?? {}),
+  ]);
+  const conditioned = actions.some(hasCondition);
   // Most writes: no role has a condition, and neither schema is built for this.
   if (!conditioned) return null;
   const fields = changedFieldValues(schemas.before(), schemas.after());
   const types = loosenedTypes(before, after, unheld, leftOut);
   for (const [typeId, rule] of rules) {
-    if (LINKED_ACTIONS.some((action) => conditionNames(rule[action], fields))) types.add(typeId);
+    for (const action of LINKED_ACTIONS) {
+      if (conditionNames(rule[action], fields)) types[action].add(typeId);
+    }
   }
-  if (fields.size === 0 && types.size === 0) return null;
+  if (fields.size === 0 && types.read.size === 0 && types.update.size === 0) return null;
+  const updating = asksUpdate(actions);
   const links = new Set<string>();
   for (const type of schemas.after().types) {
     for (const f of type.fields) {
       if (f.targetTypeId === undefined) continue;
-      if (types.has(f.targetTypeId) || fields.has(f.id)) links.add(f.id);
+      const given =
+        types.read.has(f.targetTypeId) || (types.update.has(f.targetTypeId) && updating.has(f.id));
+      if (given || fields.has(f.id)) links.add(f.id);
     }
   }
   return { fields, links };

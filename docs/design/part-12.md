@@ -237,7 +237,7 @@ it. Checked, on the server, whatever the browser sends:
 - A role published under an id that somebody still has reaches them at once, so it needs
   `manageMembers` as handing it out does; the refusal says so in words.
 - A link that comes to delete its record along with the one it points at needs an unconditional right
-  to delete records of the linking type.
+  to read and to delete records of the linking type.
 - Everywhere above, a condition over a field hidden from the member is not covered by an
   unconditional right: only the same condition in one of their own roles covers it (review of
   24 December 2026, F1). Which records the role shows would tell them the value.

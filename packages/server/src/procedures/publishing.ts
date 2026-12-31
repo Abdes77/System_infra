@@ -83,7 +83,7 @@ const memberRolesOf = (side: EffectiveConfig): string[] =>
  * user, an API key, a webhook endpoint, the default roles of a sign-on connection and the map of
  * the directory's groups; who hands a role to any of these needs `manageMembers`.
  */
-async function rolesStillHeld(
+export async function rolesStillHeld(
   tx: PublishCheckTx,
   roleIds: readonly string[],
 ): Promise<Set<string>> {

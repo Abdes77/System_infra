@@ -545,6 +545,8 @@ describe('a role whose condition names a field with another formula', () => {
   const INPUT = id(33);
   const LINK = id(34);
   const REGION_2 = id(35);
+  /** A link of T1 to itself. */
+  const SELF = id(36);
   const north = (fieldId: string) => ({
     v: 1,
     root: { op: 'eq', left: { field: fieldId }, right: { value: 'north' } },
@@ -558,6 +560,7 @@ describe('a role whose condition names a field with another formula', () => {
       field(REGION, T1, 'x_region', 1),
       field(INPUT, T1, 'x_input', 2),
       field(AREA, T1, 'x_area', 3, { computed: { formula: 'x_input' } }),
+      field(SELF, T1, 'x_self', 4, { type: 'reference', targetTypeId: T1 }),
       field(T2_NAME, T2, 'x_two_name', 1),
       field(LINK, T2, 'x_link', 2, { type: 'reference', targetTypeId: T1 }),
       role(P, 'x_publisher', { grants: { 'config.edit.data': true }, ...body }),
@@ -713,6 +716,36 @@ describe('a role whose condition names a field with another formula', () => {
       expect(change({ [T1]: { read: when(REGION) } }, { [T1]: READ }, both)).toEqual([]);
     });
 
+    it('a rule with links of its own gives a link nothing, until they go', () => {
+      const back = { [T1]: { read: { ...when(REGION), via: [{ field: SELF }] } } };
+      const plain = { [T1]: { read: when(REGION) } };
+      const bare = { [T1]: { read: { allow: true, via: [{ field: SELF }] } } };
+      const none = { [T1]: { read: { allow: false } } };
+      expect(change(back, plain)).toEqual(refused(S));
+      expect(change(bare, { [T1]: READ })).toEqual(refused(S));
+      expect(change(plain, back)).toEqual([]);
+      expect(change(none, back)).toEqual([]);
+      expect(change(none, bare)).toEqual([]);
+    });
+
+    it('the update rule counts for a link that asks it only', () => {
+      const updates = { [T1]: { ...READ, update: { allow: true } } };
+      expect(change({ [T1]: READ }, updates)).toEqual([]);
+      expect(change({ [T1]: READ }, updates, own, via('update'))).toEqual(refused(S));
+    });
+
+    it('a role that arrives for other people counts whole', () => {
+      const at2 = (audience: string | undefined) =>
+        world(own, {
+          [T2]: [
+            type(T2, 'x_two'),
+            role(S, 'x_s', { rules: via() }),
+            role(R, 'x_r', { rules: { [T1]: READ }, ...(audience ? { audience } : {}) }),
+          ],
+        });
+      expect(issuesOf(at2(undefined), at2('portal'))).toEqual(refused(S));
+    });
+
     it('the role that opens it is named alone when it is refused itself', () => {
       const none = { rules: { [T1]: { update: { allow: true } } } };
       expect(change({}, { [T1]: READ }, none)).toEqual(refused(R));
@@ -751,6 +784,14 @@ describe('a role whose condition names a field with another formula', () => {
       [REGION]: [field(REGION, T1, 'x_region', 1, { type: 'orgUnit', ...extra })],
     });
     const filled = { v: 1, root: { op: 'not', arg: { op: 'empty', arg: { field: REGION } } } };
+    // A required legal entity takes the default one.
+    const entity = (extra: object) => ({
+      [REGION]: [field(REGION, T1, 'x_region', 1, { type: 'legalEntity', ...extra })],
+    });
+    const byEntity = { rules: { [T1]: { read: { allow: true, when: filled } } } };
+    expect(
+      issuesOf(world(byEntity, entity({ required: true })), world(byEntity, entity({}))),
+    ).toEqual(refused(P));
     const byUnit = { rules: { [T1]: { read: { allow: true, when: filled } } } };
     expect(
       issuesOf(world(byUnit, unit({ orgUnitDefault: 'creator' })), world(byUnit, unit({}))),
