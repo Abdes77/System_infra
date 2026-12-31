@@ -12,9 +12,10 @@
 //
 // Two key shapes exist for files, checked by a pattern before any input or output:
 // `retained/<tenant>/<kind>/<name>.jsonl.gz` (of the kind `documentfiles` alone, tar bundles,
-// `<name>.tar.gz`) and `exports/<tenant>/<operation>.tar.gz` (lower-case
-// UUIDs), plus the writer's own `<one of those>.pending`. Any other key is a TypeError. No method
-// takes a free prefix: `removeExports(tenantId)` builds `exports/<tenant>/` itself.
+// `<name>.tar.gz`) and `exports/<tenant>/<operation>.r<rule>.tar.gz` (lower-case UUIDs; without
+// `.r<rule>` the name an export had before the rule was in it), plus the writer's own
+// `<one of those>.pending`. Any other key is a TypeError. No method takes a free prefix:
+// `removeExports(tenantId)` builds `exports/<tenant>/` itself, `removeExport` that of one operation.
 //
 // A third shape is the list of finished deletions (`deleted.ts`): one small object
 // `deletions/<tenant>/<operation>.json.gz` each. It is written, read and listed (`listDeletions`)
@@ -77,7 +78,7 @@ export const BUNDLE_KIND = 'documentfiles';
 const RETAINED_KEY = new RegExp(
   `^retained/${UUID}/(?:${BUNDLE_KIND}/[A-Za-z0-9._-]{1,120}\\.tar|(?!${BUNDLE_KIND}/)[a-z]+/[A-Za-z0-9._-]{1,120}\\.jsonl)\\.gz$`,
 );
-const EXPORT_KEY = new RegExp(`^exports/${UUID}/${UUID}\\.tar\\.gz$`);
+const EXPORT_KEY = new RegExp(`^exports/${UUID}/${UUID}(?:\\.r[1-9][0-9]{0,8})?\\.tar\\.gz$`);
 const DELETIONS_PREFIX = 'deletions/';
 const DELETION_KEY = new RegExp(`^${DELETIONS_PREFIX}(${UUID})/(${UUID})\\.json\\.gz$`);
 const FILE_NAME = /^[^\p{Cc}/\\]{1,200}$/u;
@@ -113,9 +114,14 @@ export function retainedKey(tenantId: string, kind: string, name: string): strin
   return checkOpsKey(`retained/${tenantId}/${kind}/${name}.${form}.gz`);
 }
 
-/** The key of an export `exports/<tenant>/<operation>.tar.gz`. */
-export function exportKey(tenantId: string, operationId: string): string {
-  return checkOpsKey(`exports/${tenantId}/${operationId}.tar.gz`);
+/**
+ * The key of an export's file written by `rule` (`EXPORT_RULE`),
+ * `exports/<tenant>/<operation>.r<rule>.tar.gz`: a worker of a release with another rule has another
+ * file. Without a rule the name of before it was in it, which such a release may still use.
+ */
+export function exportKey(tenantId: string, operationId: string, rule?: number): string {
+  const ofRule = rule === undefined ? '' : `.r${rule}`;
+  return checkOpsKey(`exports/${tenantId}/${operationId}${ofRule}.tar.gz`);
 }
 
 /** A finished deletion as the list names it. */
@@ -141,6 +147,14 @@ function exportsPrefix(tenantId: unknown): string {
     throw new TypeError('ops-store: tenantId must be a lower-case uuid');
   }
   return `exports/${tenantId}/`;
+}
+
+/** What the name of every file of one export begins with, whatever rule wrote it. */
+function exportPrefix(tenantId: unknown, operationId: unknown): string {
+  if (typeof operationId !== 'string' || !UUID_ONLY.test(operationId)) {
+    throw new TypeError('ops-store: operationId must be a lower-case uuid');
+  }
+  return `${exportsPrefix(tenantId)}${operationId}.`;
 }
 
 function checkFileName(fileName: unknown): string {
@@ -197,6 +211,11 @@ interface OpsStoreBase {
   signGet(key: string, fileName: string): Promise<OpsSignedGet>;
   /** Removes every export of a tenant (`exports/<tenant>/`), and their unfinished uploads. */
   removeExports(tenantId: string): Promise<void>;
+  /**
+   * Removes every file of one export, finished or not and whatever rule wrote it, and their
+   * unfinished uploads; but not the finished file `keep`.
+   */
+  removeExport(tenantId: string, operationId: string, keep: string | null): Promise<void>;
 }
 
 export interface S3OpsStore extends OpsStoreBase {
@@ -393,6 +412,39 @@ export function createS3OpsStore(options: S3OpsStoreOptions): S3OpsStore {
     );
   };
 
+  /** Removes the objects under `prefix` that are keys of the store, but `keep`, and their uploads. */
+  const removeUnder = async (prefix: string, keep: string | null): Promise<void> => {
+    const ours = (k: unknown): k is string =>
+      typeof k === 'string' && k.startsWith(prefix) && k !== keep && checkedQuietly(k);
+    // Unfinished uploads first, so no part outlives the deletion.
+    await abortUploads(prefix, () => true);
+    let token: string | undefined;
+    do {
+      const page = await send<{
+        Contents?: { Key?: string }[];
+        IsTruncated?: boolean;
+        NextContinuationToken?: string;
+      }>(
+        'list',
+        new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }),
+      );
+      const keys = (page.Contents ?? []).map((o) => o.Key).filter(ours);
+      if (keys.length > 0) {
+        const out = await send<{ Errors?: unknown[] }>(
+          'remove',
+          new DeleteObjectsCommand({
+            Bucket: bucket,
+            Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
+          }),
+        );
+        if (out.Errors && out.Errors.length > 0) {
+          throw new OpsStoreError('store_failed', `remove failed for ${out.Errors.length} keys`);
+        }
+      }
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+  };
+
   return {
     kind: 's3',
     putDeletion: async (entry, bytes) =>
@@ -533,36 +585,10 @@ export function createS3OpsStore(options: S3OpsStoreOptions): S3OpsStore {
       return { url, expiresAt: iso(secondsOf(signingDate) + OPS_LINK_SECONDS) };
     },
     async removeExports(tenantId) {
-      const prefix = exportsPrefix(tenantId);
-      const ours = (k: unknown): k is string =>
-        typeof k === 'string' && k.startsWith(prefix) && checkedQuietly(k);
-      // Unfinished uploads first, so no part outlives the deletion.
-      await abortUploads(prefix, () => true);
-      let token: string | undefined;
-      do {
-        const page = await send<{
-          Contents?: { Key?: string }[];
-          IsTruncated?: boolean;
-          NextContinuationToken?: string;
-        }>(
-          'list',
-          new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }),
-        );
-        const keys = (page.Contents ?? []).map((o) => o.Key).filter(ours);
-        if (keys.length > 0) {
-          const out = await send<{ Errors?: unknown[] }>(
-            'remove',
-            new DeleteObjectsCommand({
-              Bucket: bucket,
-              Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
-            }),
-          );
-          if (out.Errors && out.Errors.length > 0) {
-            throw new OpsStoreError('store_failed', `remove failed for ${out.Errors.length} keys`);
-          }
-        }
-        token = page.IsTruncated ? page.NextContinuationToken : undefined;
-      } while (token);
+      await removeUnder(exportsPrefix(tenantId), null);
+    },
+    async removeExport(tenantId, operationId, keep) {
+      await removeUnder(exportPrefix(tenantId, operationId), keep);
     },
   };
 }
@@ -601,6 +627,16 @@ export interface LocalOpsStoreOptions {
 const opsSigningKey = (): string => process.env.OPS_SIGNING_SECRET || DEV_OPS_SIGNING_SECRET;
 const isAbsent = (e: unknown): boolean => (e as NodeJS.ErrnoException).code === 'ENOENT';
 
+/** The names in a folder in their order; none when it does not exist. */
+const namesIn = async (path: string): Promise<string[]> => {
+  try {
+    return (await readdir(path)).sort();
+  } catch (e) {
+    if (isAbsent(e)) return [];
+    throw e;
+  }
+};
+
 /** The stand-in on folder `dir`: the object of key `k` is the file `<dir>/<k>`. */
 export function createLocalOpsStore(options: LocalOpsStoreOptions): LocalOpsStore {
   const { dir } = options;
@@ -631,17 +667,9 @@ export function createLocalOpsStore(options: LocalOpsStoreOptions): LocalOpsStor
       }
     },
     async listDeletions() {
-      const names = async (path: string): Promise<string[]> => {
-        try {
-          return (await readdir(path)).sort();
-        } catch (e) {
-          if (isAbsent(e)) return [];
-          throw e;
-        }
-      };
       const out: ListedDeletion[] = [];
-      for (const tenant of await names(join(dir, DELETIONS_PREFIX))) {
-        for (const file of await names(join(dir, DELETIONS_PREFIX, tenant))) {
+      for (const tenant of await namesIn(join(dir, DELETIONS_PREFIX))) {
+        for (const file of await namesIn(join(dir, DELETIONS_PREFIX, tenant))) {
           const entry = deletionOf(`${DELETIONS_PREFIX}${tenant}/${file}`);
           if (entry) out.push(entry);
         }
@@ -696,6 +724,16 @@ export function createLocalOpsStore(options: LocalOpsStoreOptions): LocalOpsStor
     },
     async removeExports(tenantId) {
       await rm(join(dir, exportsPrefix(tenantId)), { recursive: true, force: true });
+    },
+    async removeExport(tenantId, operationId, keep) {
+      const prefix = exportPrefix(tenantId, operationId);
+      const folder = exportsPrefix(tenantId);
+      for (const name of await namesIn(join(dir, folder))) {
+        const key = `${folder}${name}`;
+        if (key.startsWith(prefix) && key !== keep && checkedQuietly(key)) {
+          await rm(pathOf(key), { force: true });
+        }
+      }
     },
     async resetPending(key, length) {
       const path = pendingOf(key);

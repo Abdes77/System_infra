@@ -1,8 +1,8 @@
 // The export of one tenant (track T11F, docs/design/part-11.md 2.13 to 2.15 and 4.6): the runner
 // of kind `export` of the lifecycle tick. It writes everything the tenant has as one `.tar.gz` of
-// the ops store, `exports/<tenant>/<operation>.tar.gz`, across as many slices as it takes, with
-// the resumable writer of `writer.ts` (each checkpoint closes a gzip member), and never holds one
-// long read transaction: T02A's limits would end it on a large tenant.
+// the ops store, `exports/<tenant>/<operation>.r<rule>.tar.gz` (`exportKeyOf`), across as many
+// slices as it takes, with the resumable writer of `writer.ts` (each checkpoint closes a gzip
+// member), and never holds one long read transaction: T02A's limits would end it on a large tenant.
 //
 // Phases, kept in `cursor.phase`, each resumable from its cursor after any stop:
 //   source    where the tenant rows are read (`exportSource` of `branch.ts`, T11FS08): a Neon
@@ -46,7 +46,8 @@
 //             when there is none;
 //             `leftOut`: the columns the database has and the archive has not, `column` null for a
 //             whole table; `replaced`: the columns whose values are not all as stored).
-//   finish    `writer.finish`; the result `{ key, bytes, sha256, fileName, rule }`.
+//   finish    `writer.finish`; the result `{ key, bytes, sha256, fileName, rule }`. Then every other file
+//             of the operation goes, such as one a release with another rule left.
 // The archive is not complete in one point, on purpose (TAS3S05): kept voice recordings are for the
 // person who spoke alone, so neither staff nor whoever gets the archive hears or reads of them. Left
 // out are the table `voice_recordings`, the sound of every file of kind `voice_recording` and the
@@ -59,6 +60,10 @@
 // A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
 // tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
 // (an export that failed or was cancelled) aborts the writer's upload and removes the partial file.
+//
+// A worker that stood still while another one took the operation over touches no file (TS10BS28d): every
+// write, cut and removal of the runner goes through `holding`, which first renews the lease, and so
+// proves it, once half of it or more is over. That checkpoint keeps the position of the last whole unit.
 //
 // Whether a unit is written is decided by the data only, never by the time left (that is only
 // looked at between units), so an export cut off and resumed writes the same bytes as one that
@@ -93,7 +98,7 @@ import {
   type SliceContext,
   servedElsewhere,
 } from './operations.ts';
-import { exportKey, type OpsStore, opsStore, PENDING_SUFFIX } from './ops-store.ts';
+import { exportKey, type OpsStore, opsStore } from './ops-store.ts';
 import { tarEnd, tarEntry, tarEntryPieces } from './tar.ts';
 import { hashBack, type OpsWriter, openWriter, type WriterCursor } from './writer.ts';
 
@@ -111,6 +116,8 @@ export const EXPORT_UNIT_BYTES = 16 * 1024 * 1024;
 export const EXPORT_SLICE_RESERVE_MS = 2_500;
 /** How long an export waits before it looks again whether the tenant's restore has ended. */
 export const EXPORT_RESTORE_WAIT_MS = 60_000;
+/** The lease of the tick (`LIFECYCLE_LEASE_MS` of `tick.ts`, which imports this file). */
+export const EXPORT_LEASE_MS = 60_000;
 /** Days an export's file is kept after it finished (design 2.15). */
 export const EXPORT_KEEP_DAYS = 7;
 export const EXPORT_KEEP_MS = EXPORT_KEEP_DAYS * 86_400_000;
@@ -613,9 +620,51 @@ async function tenantOf(tenantId: string): Promise<{ subdomain: string; region: 
   return row ?? null;
 }
 
-/** The ops store key of an export operation. */
-export const exportKeyOf = (operation: Pick<Operation, 'id' | 'tenantId'>): string =>
-  exportKey(operation.tenantId.toLowerCase(), operation.id.toLowerCase());
+type OperationIds = Pick<Operation, 'id' | 'tenantId'>;
+
+/**
+ * The ops store key of an export operation: with the rule in its name, so that a worker of a release
+ * with another one never has this file in hand.
+ */
+export const exportKeyOf = (operation: OperationIds): string =>
+  exportKey(operation.tenantId.toLowerCase(), operation.id.toLowerCase(), EXPORT_RULE);
+
+/** Whether `key` is that of an export operation of this rule, or its name of before the rule was in it. */
+export const isExportKeyOf = (key: unknown, operation: OperationIds): key is string =>
+  key === exportKeyOf(operation) ||
+  key === exportKey(operation.tenantId.toLowerCase(), operation.id.toLowerCase());
+
+/** `store`, whose every write, cut and removal waits for `hold` first; reading does not. */
+function holding(store: OpsStore, hold: () => Promise<void>): OpsStore {
+  const held =
+    <A extends unknown[], R>(change: (...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
+      await hold();
+      return change(...args);
+    };
+  const both = {
+    put: held(store.put),
+    remove: held(store.remove),
+    removeExport: held(store.removeExport),
+  };
+  return store.kind === 's3'
+    ? {
+        ...store,
+        ...both,
+        createMultipart: held(store.createMultipart),
+        uploadPart: held(store.uploadPart),
+        completeMultipart: held(store.completeMultipart),
+        abortMultipart: held(store.abortMultipart),
+        abortOtherUploads: held(store.abortOtherUploads),
+      }
+    : {
+        ...store,
+        ...both,
+        resetPending: held(store.resetPending),
+        writePending: held(store.writePending),
+        promotePending: held(store.promotePending),
+      };
+}
 
 /** Test seams of the runner; every one defaults to the real thing. */
 export interface ExportRunnerOptions {
@@ -718,28 +767,61 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
     // export does not read a tenant while it is being deleted.
     if (await deletionRunning(tenantId)) return { failed: 'deletion_running' };
 
+    // The tick's time moves with its budget.
+    const startLeft = ctx.left();
+    const at = () => ctx.now.getTime() + Math.max(0, startLeft - ctx.left());
+    let leaseUntil = Date.parse(operation.leaseUntil);
+    /** What the operation's row holds: the position after the last whole unit. */
+    let kept = { cursor: operation.cursor, progress: operation.progress };
+    /** Writes `kept`, only while this worker still holds the operation, with a renewed lease. */
+    const renew = async (): Promise<void> => {
+      const until = at() + EXPORT_LEASE_MS;
+      await ctx.checkpoint(kept.cursor, kept.progress);
+      leaseUntil = until;
+    };
+    /**
+     * Before anything of the file is touched, as `hold` of `archive.ts`: a worker that was stopped (half
+     * its lease or more is over, or it knows of none) renews first, so one whose operation went to
+     * another ends `lease_lost` here. Never the position of a unit that is only partly in the file.
+     */
+    const hold = async (): Promise<void> => {
+      if (!(leaseUntil - at() > EXPORT_LEASE_MS / 2)) await renew();
+    };
+    const files = holding(store, hold);
+
     let c = cursorOf(operation.cursor);
     if (c.phase !== 'source' && c.rule !== EXPORT_RULE) {
-      // Begun by a release of another rule: its file, finished or not, is not gone on with. An
-      // unfinished one is begun anew by the writer. A finished one must go, or `finish` would take it
-      // for this export's; but it may be another worker's that took the operation over and ended it,
-      // so first a checkpoint proves that this one still holds it. That keeps the position as it is:
-      // a stop before or after the removal finds the other rule again, and comes back here.
+      // Begun by a release of another rule: its file, finished or not, is not gone on with. It has
+      // another name and stays until this export's own is finished. Under the name of this rule there
+      // is a finished file only when a release of it had the operation before that one did, or when
+      // another worker took it over and ended it. `finish` must not take the first for this export's,
+      // so it goes; the second may not, so first a checkpoint proves that this one still holds the
+      // operation. That keeps the position as it is: a stop before or after the removal finds the
+      // other rule again, and comes back here.
       const key = exportKeyOf(operation);
       if (await store.stat(key)) {
-        await ctx.checkpoint(operation.cursor, operation.progress);
-        await store.remove(key);
+        await renew();
+        await files.remove(key);
       }
       c = cursorOf({ source: c.source });
     }
     const room = () => ctx.left() >= EXPORT_SLICE_RESERVE_MS;
-    const save = () => ctx.checkpoint(c as unknown as Record<string, unknown>, progressOf(c));
+    const save = (): Promise<void> => {
+      // A copy: `c` moves on inside the next unit, before its bytes are kept.
+      const cursor = structuredClone(c) as unknown as Record<string, unknown>;
+      kept = { cursor, progress: progressOf(c) };
+      return renew();
+    };
     let writer: OpsWriter | null = null;
     const units: Partial<Record<ExportPhase, number>> = {};
-    const append = async (bytes: Uint8Array): Promise<void> => {
-      writer ??= await openWriter(store, c.key as string, c.writer ?? undefined);
-      await writer.append(bytes);
+    const opened = async (): Promise<OpsWriter> => {
+      if (writer) return writer;
+      // Also where the open only reads: a late worker would find the unfinished file of another.
+      await hold();
+      writer = await openWriter(files, c.key as string, c.writer ?? undefined);
+      return writer;
     };
+    const append = async (bytes: Uint8Array): Promise<void> => (await opened()).append(bytes);
     /** Ends a unit: the bytes appended are checkpointed and kept with the position. */
     const commit = async (phase: ExportPhase): Promise<void> => {
       units[phase] = (units[phase] ?? 0) + 1;
@@ -991,8 +1073,11 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           const finished =
             there && there.size === c.writer?.bytes
               ? await hashBack(store, key)
-              : await (writer ?? (await openWriter(store, key, c.writer ?? undefined))).finish();
+              : await (await opened()).finish();
           writer = null;
+          // Now what another rule left can go, and what a worker that died did; what comes later
+          // goes with the expiry.
+          await files.removeExport(tenantId.toLowerCase(), operation.id.toLowerCase(), key);
           await source.close(tenantId, c.source, operation.id);
           return {
             done: {
@@ -1023,12 +1108,13 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
     try {
       const store = storeOf();
       if (store && UUID.test(operation.tenantId)) {
-        const key = exportKeyOf(operation);
-        // Every unfinished upload of the key (the cursor's and any a holder that died started),
-        // the pending object and a file whose finish completed before the end was written.
-        if (store.kind === 's3') await store.abortOtherUploads(key, null);
-        await store.remove(`${key}${PENDING_SUFFIX}`);
-        await store.remove(key);
+        // Every unfinished upload (the cursor's and any a holder that died started), the pending
+        // object and a file whose finish completed before the end was written, of every rule.
+        await store.removeExport(
+          operation.tenantId.toLowerCase(),
+          operation.id.toLowerCase(),
+          null,
+        );
       }
     } finally {
       // Also when the store fails: a cleanup is not tried again, and the branch is a copy of the
@@ -1067,8 +1153,8 @@ export function createExportExpiry(
     const only = ctx.tenantIds ? [...ctx.tenantIds] : null;
     let removed = 0;
     for (;;) {
-      const due = await db.query<{ id: string; tenant_id: string; key: string | null }>(
-        `select id::text as id, tenant_id::text as tenant_id, result->>'key' as key
+      const due = await db.query<{ id: string; tenant_id: string }>(
+        `select id::text as id, tenant_id::text as tenant_id
            from platform.tenant_operations
           where kind = 'export' and state = 'done' and finished_at < $1::timestamptz
             and result is not null and not (result ? 'removedAt')
@@ -1080,11 +1166,9 @@ export function createExportExpiry(
         if (ctx.left() < EXPIRY_RESERVE_MS) {
           return { ran: true, units: removed, detail: { stopped: 'budget' } };
         }
-        // Only the operation's own file: a noted key of anything else removes nothing.
-        if (op.key === exportKeyOf({ id: op.id, tenantId: op.tenant_id })) {
-          await store.remove(op.key);
-          await store.remove(`${op.key}${PENDING_SUFFIX}`);
-        }
+        // Only the operation's own files, by its ids and never by the noted key; also one that a
+        // late worker of another rule wrote after the end.
+        await store.removeExport(op.tenant_id, op.id, null);
         await db.query(
           `update platform.tenant_operations
               set result = result || jsonb_build_object('removedAt', $2::text)

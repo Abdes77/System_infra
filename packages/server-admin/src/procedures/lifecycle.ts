@@ -39,7 +39,7 @@ import type {
 import { authDb, type SqlRunner } from '@erp/db';
 import { DEFAULT_CLOSED_KEEP_DAYS, DELETE_AT_SQL, EXTENDED } from '../lifecycle/auto.ts';
 import { AUTOMATIC_REASON, DEFAULT_AUDIT_KEEP_YEARS, NOTICE_LEAD_MS } from '../lifecycle/delete.ts';
-import { exportKeyOf } from '../lifecycle/export.ts';
+import { isExportKeyOf } from '../lifecycle/export.ts';
 import { EXPORT_RULE } from '../lifecycle/export-columns.ts';
 import {
   cancelOperation,
@@ -281,7 +281,7 @@ export const lifecycleExportLink = impl.lifecycle.exportLink.handler(
     if (
       result.rule !== EXPORT_RULE ||
       result.removedAt !== undefined ||
-      key !== exportKeyOf(operation) ||
+      !isExportKeyOf(key, operation) ||
       typeof fileName !== 'string'
     ) {
       throw expired();

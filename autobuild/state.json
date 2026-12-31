@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016RdqYkwkw53gF2W8oRymQQ",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS10BS28d",
+    "phase": "review",
+    "attempt": 1,
+    "base": "f7bc6d23e0cb9d1f1c58ed021d2739276a29ecc2",
+    "issued": false,
+    "issued_at": "2026-12-31T18:35:39Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS10BS01": {
       "status": "done",
@@ -342,6 +351,10 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TS10BS28d": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
@@ -394,6 +407,5 @@
   ],
   "watchdog": "trig_01CyTyPbn53QEmLYF3GHHDVP",
   "runner_started_at": "2026-12-23T00:09:32Z",
-  "taken_over_at": "2026-12-31T13:18:38Z",
-  "reason": "TS10BS28d and the two branches for main between TS10BS28c and TS10BS28d"
+  "taken_over_at": "2026-12-31T13:18:38Z"
 }
