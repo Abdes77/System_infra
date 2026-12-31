@@ -19,6 +19,7 @@ import {
   getTenantDb,
   type TenantDb,
   type TenantReadTx,
+  type TenantWriteTx,
   ValidationError,
   type ValidationIssue,
 } from '@erp/db';
@@ -501,7 +502,8 @@ export function listDirectoryGroups(
   );
 }
 
-const readMap = (tx: TenantReadTx): Promise<MapEntry[]> =>
+/** The tenant's map as the transaction sees it. */
+export const readMap = (tx: TenantReadTx): Promise<MapEntry[]> =>
   tx.query<MapEntry & Record<string, unknown>>(
     `select group_id::text as "groupId", target_kind as "targetKind", target_id::text as "targetId"
        from tenant.directory_group_map
@@ -580,8 +582,12 @@ export interface RoleMapChange {
   taken: string[];
 }
 
-/** Every role somebody of the tenant holds now, managed by the directory or not. */
-async function rolesHeld(tx: TenantReadTx): Promise<string[]> {
+/**
+ * Every role somebody of the tenant holds now, managed by the directory or not. Whoever holds a token
+ * of the directory feed can take each of them: by deactivating its holder, or by naming them as a
+ * user of the directory while the map decides roles (`signin.scimTokenCreate`).
+ */
+export async function rolesHeld(tx: TenantReadTx): Promise<string[]> {
   const rows = await tx.query<{ id: string }>(
     `select distinct role_id::text as id from tenant.user_roles
       where tenant_id = $1::uuid order by 1`,
@@ -591,16 +597,10 @@ async function rolesHeld(tx: TenantReadTx): Promise<string[]> {
 }
 
 /**
- * Every role somebody of the tenant holds now, managed by the directory or not. Whoever holds a token
- * of the directory feed can take each of them: by deactivating its holder, or by naming them as a
- * user of the directory while the map decides roles (`signin.scimTokenCreate`).
- */
-export const heldRoles = (db: TenantDb): Promise<string[]> => db.read(rolesHeld);
-
-/**
  * Replaces the whole map and answers it as stored; one that is stored already writes nothing.
  * `checkRoleTargets` throws for a role that may not be given, `checkChange` for a change of roles the
- * caller may not make; it is asked under the lock of the map, of what is stored then. Throws `ValidationError`: `too_many`
+ * caller may not make; it is asked in the transaction, under the lock of the map, of what is stored
+ * then. Throws `ValidationError`: `too_many`
  * (path `entries`), `unknown_group` (`entries.<i>.groupId`), `unknown_target`
  * (`entries.<i>.targetId`). The caller recomputes the members (`recomputeMembers`).
  */
@@ -609,7 +609,7 @@ export async function saveDirectoryMap(
   actor: Actor,
   input: readonly MapEntry[],
   checkRoleTargets: (entries: readonly MapEntry[]) => void,
-  checkChange: (change: RoleMapChange) => void,
+  checkChange: (change: RoleMapChange, tx: TenantWriteTx) => void | Promise<void>,
 ): Promise<MapEntry[]> {
   if (input.length > MAX_MAP_ENTRIES) {
     throw new ValidationError([{ path: 'entries', code: 'too_many' }]);
@@ -649,7 +649,7 @@ export async function saveDirectoryMap(
         const first = given.length > 0 && rolesOf(stored).length === 0;
         // Not only what the managed members hold now: the directory names others later (its next
         // run, a domain verified since), and they then lose what the map does not give them.
-        checkChange({ given, taken: first ? await rolesHeld(tx) : rolesOf(removed) });
+        await checkChange({ given, taken: first ? await rolesHeld(tx) : rolesOf(removed) }, tx);
         await tx.query('delete from tenant.directory_group_map where tenant_id = $1::uuid', [
           tx.tenantId,
         ]);
