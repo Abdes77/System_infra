@@ -181,7 +181,8 @@ function copyOf(input: unknown): Copy {
         if (into) into[name] = copy ?? OTHER;
         for (let i = 0; i < keys.length; i += 1) {
           const key = keys[i] as string | symbol;
-          if (i >= MAX_READ && !MEMBER_NAMES.has(key as string)) continue;
+          // A symbol is no name of a document; not asking for it saves a look at each of thousands.
+          if (i >= MAX_READ && (typeof key !== 'string' || !MEMBER_NAMES.has(key))) continue;
           const text = String(key);
           units += text.length;
           // `__proto__` is refused here: a schema would drop it without a word.

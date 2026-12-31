@@ -16,6 +16,7 @@ import {
   dialogs,
   field,
   i18n,
+  loadStaff,
   mount,
   refusal,
   refusalAt,
@@ -52,6 +53,7 @@ const T1 = '11111111-1111-4111-8111-111111111111';
 const TYPE = '22222222-2222-4222-8222-222222222222';
 const OWNER = ['tenants.read', 'tenants.restore', 'plans.write', 'audit.read', 'config.edit'];
 const ADDRESS = `/tenants/${T1}?tab=restore`;
+await loadStaff(ADDRESS);
 
 const TENANT = {
   id: T1,
