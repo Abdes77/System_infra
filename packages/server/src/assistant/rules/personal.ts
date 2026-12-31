@@ -18,6 +18,13 @@ defineRules('personal', {
     words: ['my pages', 'menu', 'dashboard', 'screens'],
     grounds: 'overflow',
   },
+  // Its texts are the user's own words too; what its blocks show is read by other procedures.
+  'pages.get': {
+    class: 'read',
+    about: "Opens one of the user's own pages: its title and the blocks the user may see now.",
+    words: ['open', 'my page', 'dashboard', 'screen'],
+    grounds: 'overflow',
+  },
   'pages.create': {
     class: 'always',
     about: "Keeps a screen made of blocks as a page in the user's own menu; nobody else sees it.",

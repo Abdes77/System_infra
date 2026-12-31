@@ -13,7 +13,7 @@
 // strict objects, as in `screens.check`: a strict one would send an unknown name back.
 import { z } from 'zod';
 import { procedure } from '../../meta.ts';
-import { type ScreenDraftNode, screenDraftSchema } from '../../schemas/screen.ts';
+import { type ScreenDraftNode, screenDraftSchema, screenSchema } from '../../schemas/screen.ts';
 
 const own = { feature: 'personal.pages', scope: 'tenant' } as const;
 
@@ -62,6 +62,23 @@ export const pages = {
   remove: procedure({ ...own, effect: 'change' })
     .input(z.object({ id }))
     .output(z.object({ ok: z.literal(true) })),
+  /**
+   * The page as the member may see it now: a block, a column, a sort key or a filter goes with the
+   * right, field, type or record it names, and comes back with it, for what is kept does not change.
+   * `removed` counts what went and nothing says what it was; `screen` is null when nothing is left,
+   * also of a page that can no longer be read. The title is the member's own text and always comes.
+   * Every answer has new block ids.
+   */
+  get: procedure({ ...own, effect: 'read' })
+    .input(z.object({ id }))
+    .output(
+      z.object({
+        title: z.string(),
+        screen: screenSchema.nullable(),
+        removed: z.number().int().min(0),
+        version: z.number().int(),
+      }),
+    ),
   /** The member's pages in the order of their menu, without what is on them. */
   list: procedure({ ...own, effect: 'read' }).output(
     z.object({

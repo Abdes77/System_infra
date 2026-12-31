@@ -5,6 +5,8 @@
 // - `personal.pages.update` renames `personalPageId` at the version `prepare` read, and
 //   `personal.pages.remove` deletes `sparePersonalPageId`; B's page in their place, which B's owner
 //   could change in B, is `NOT_FOUND` and stays as it is.
+// - `personal.pages.get` opens `personalPageId`, whose stored value is no screen: A is answered the
+//   title and nothing else. B's page in its place is `NOT_FOUND`.
 // - `personal.pages.list` takes no id: the answer to A holds A's pages and nothing of B.
 // That a colleague gets nothing either is the matrix of test/personal.
 import { newId } from '@erp/db/id';
@@ -25,6 +27,10 @@ export const procedures: ProcedureInputs = {
       commandId: newId(),
     }),
     swap: { typeId: 'typeId', fieldId: 'fieldId' },
+  },
+  'personal.pages.get': {
+    input: (t) => ({ id: t.personalPageId }),
+    swap: { personalPageId: 'personalPageId' },
   },
   'personal.pages.list': { input: () => ({}), swap: {} },
   'personal.pages.update': {

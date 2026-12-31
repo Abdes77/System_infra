@@ -4,6 +4,8 @@
 // never the input: so nothing they may not see gets into a row. The check reads no database, so it
 // runs before the transaction; what it found wrong is handed to the change, which reports it only
 // once it knows that the command is no repeat, or that the page is the member's and unchanged.
+//
+// `get` alone answers what is on a page, and only as `openOwnPage` cuts it for this request.
 import { SCREEN_LIMITS, type ScreenDoc } from '@erp/api-contract/screen';
 import { PERSONAL_LIMITS } from '@erp/config';
 import type { ValidationIssue } from '@erp/db';
@@ -13,6 +15,7 @@ import { personalCaller } from '../../personal/makers.ts';
 import {
   createOwnPage,
   listOwnPages,
+  openOwnPage,
   removeOwnPage,
   StalePageError,
   updateOwnPage,
@@ -94,5 +97,10 @@ export const pages = {
   list: impl.personal.pages.list.handler(async ({ context }) => {
     const who = await personalCaller(context, 'read', 'pages');
     return { pages: await tenantContext(context).db.read((tx) => listOwnPages(tx, who)) };
+  }),
+
+  get: impl.personal.pages.get.handler(async ({ input, context, errors }) => {
+    const who = await personalCaller(context, 'read', 'pages');
+    return mapped(errors, () => openOwnPage(tenantContext(context), who, input.id));
   }),
 };

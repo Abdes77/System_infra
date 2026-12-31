@@ -543,6 +543,7 @@ describe('the handlers', () => {
       // `personalCaller` comes first in each and refuses who is no member as `FORBIDDEN`, with the
       // contract's plain message: a key has a role and no person, so no pages of its own.
       'personal.pages.create': 'Not allowed',
+      'personal.pages.get': 'Not allowed',
       'personal.pages.list': 'Not allowed',
       'personal.pages.remove': 'Not allowed',
       'personal.pages.update': 'Not allowed',

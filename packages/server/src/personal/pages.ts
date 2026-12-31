@@ -1,6 +1,6 @@
 // A user's own pages, `tenant.personal_pages` (autobuild/SPEC.md Q47.301, Q47.305; docs/design/part-47.md
-// section 4). Every function takes a `PersonalUser` and never a request's context: whoever holds one
-// made it with a maker of makers.ts. A page of somebody else answers like one that does not exist.
+// section 4). Every statement goes by a `PersonalUser` and never by a request's context: whoever holds
+// one made it with a maker of makers.ts. A page of somebody else answers like one that does not exist.
 //
 // Two rules keep the changes of this part from waiting on each other and on `forgetPersonal`:
 // - `markPersonal(tx, who, 'pages', …)` is the FIRST write of every change, also when the mark
@@ -15,7 +15,7 @@
 //
 // What a change leaves behind names the user and nothing of the page (design D11), and neither does
 // an error.
-import type { ScreenDoc } from '@erp/api-contract/screen';
+import { type ScreenDoc, screenSchema } from '@erp/api-contract/screen';
 import { PERSONAL_LIMITS } from '@erp/config';
 import {
   type Actor,
@@ -34,6 +34,8 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { NotFoundError } from '@erp/records';
+import { type ScreenContext, trimScreen } from '../assistant/screens.ts';
+import type { TenantContext } from '../middleware/context.ts';
 
 /** An own page as the start of the app names it; what is on it is read when it is opened. */
 export interface OwnPage {
@@ -110,6 +112,70 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function pageIdOf(id: string): string {
   if (!UUID.test(id)) throw new NotFoundError();
   return id.toLowerCase();
+}
+
+/** A page as it is kept: its screen is what the owner might see when it was saved, not now. */
+interface StoredPage {
+  title: string;
+  screen: unknown;
+  version: number;
+}
+
+/**
+ * The page `id` of `who` as it is kept; `NotFoundError` when they have no such page. No request may
+ * be answered with it: `openOwnPage` is what makes an answer of it.
+ */
+async function readOwnPage(tx: TenantReadTx, who: PersonalUser, id: string): Promise<StoredPage> {
+  const own = ownRows('personal_pages', who);
+  const [page] = await tx.query<{ title: string; screen: unknown; version: number }>(
+    `select title, screen, version from tenant.personal_pages
+      where ${own.text} and id = $3::uuid`,
+    [...own.params, pageIdOf(id)],
+  );
+  if (page === undefined) throw new NotFoundError();
+  return { title: page.title, screen: page.screen, version: page.version };
+}
+
+/**
+ * A stored screen cut to what the person of `ctx` may see at this moment, and the number of what
+ * went; `screen: null` when nothing of it is left. The texts stay: they are the person's own. What
+ * is no screen any more (damaged, an older form) is null with one part gone, and `damaged` is told
+ * why; that error may hold what is stored. An error of the record store is thrown on: an empty page
+ * would say that a right is gone. Nothing of an answer is kept for the next call.
+ */
+export async function cutOwnPage(
+  ctx: ScreenContext,
+  screen: unknown,
+  damaged: (error: Error) => void = () => {},
+): Promise<{ screen: ScreenDoc | null; removed: number }> {
+  const stored = screenSchema.safeParse(screen);
+  if (!stored.success) {
+    damaged(stored.error);
+    return { screen: null, removed: 1 };
+  }
+  return trimScreen(ctx, stored.data);
+}
+
+/** An own page as its owner may see it now. */
+export interface OpenedPage extends StoredPage {
+  screen: ScreenDoc | null;
+  removed: number;
+}
+
+/**
+ * The page `id` of `who`, cut to the rights of the person of `ctx`, who is `who`: the only way a
+ * stored screen leaves the server. The row is not changed, so what went comes back with the right.
+ */
+export async function openOwnPage(
+  ctx: TenantContext,
+  who: PersonalUser,
+  id: string,
+): Promise<OpenedPage> {
+  const { title, screen, version } = await ctx.db.read((tx) => readOwnPage(tx, who, id));
+  const cut = await cutOwnPage(ctx, screen, (error) => {
+    console.error('personal.page_damaged', { tenantId: who.tenantId, error: error.name });
+  });
+  return { title, ...cut, version };
 }
 
 /** One change of the pages of `who`: the mark, and with it the lock of their row, comes first. */

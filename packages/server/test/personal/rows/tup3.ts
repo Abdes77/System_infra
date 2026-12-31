@@ -4,7 +4,7 @@ import type { ScreenDoc } from '@erp/api-contract/screen';
 import { type Actor, personalUser } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { forgetPersonal } from '../../../src/personal/forget.ts';
-import { createOwnPage } from '../../../src/personal/pages.ts';
+import { createOwnPage, updateOwnPage } from '../../../src/personal/pages.ts';
 import { rowsOf } from '../../notifications/support.ts';
 import type { PersonalWorld, WireAnswer } from '../support.ts';
 import type { PersonalIds, PersonalRow, PersonalRows } from './types.ts';
@@ -27,6 +27,27 @@ async function seed({ a, owner }: PersonalWorld): Promise<PersonalIds> {
   const page = { title: SECRET, screen: screen() };
   const pageId = await createOwnPage(a.db, actor, who, newId(), page);
   return { pageId, commandId: newId() };
+}
+
+/**
+ * The same page with a block of a record type that does not exist, so that nothing of it is left:
+ * every answer with a screen has new block ids, and the matrix compares two of them.
+ */
+async function seedNothingLeft(world: PersonalWorld): Promise<PersonalIds> {
+  const ids = await seed(world);
+  const { a, owner } = world;
+  const settings = { typeId: newId(), measure: { fn: 'count' } };
+  const root = { id: newId(), type: 'figure', v: 1, settings };
+  const actor: Actor = { userId: owner.userId, staffId: null, requestId: 'pages-rows' };
+  await updateOwnPage(
+    a.db,
+    actor,
+    personalUser(owner.tenantId, owner.userId),
+    ids.pageId as string,
+    { title: null, screen: { format: 1, title: '', root } },
+    { expectedVersion: 1 },
+  );
+  return ids;
 }
 
 const state = ({ owner }: PersonalWorld) =>
@@ -82,6 +103,17 @@ export const rows: PersonalRows = {
     wrongId: () => ({ id: newId() }),
     control: ({ status, data }) => status === 200 && (data as { ok?: unknown }).ok === true,
   }),
+  'personal.pages.get': {
+    ...row('read', {
+      input: ({ pageId }) => ({ id: pageId }),
+      wrongId: () => ({ id: newId() }),
+      control: ({ status, data }) => {
+        const { title, screen, removed } = data as Record<string, unknown>;
+        return status === 200 && title === SECRET && screen === null && removed === 1;
+      },
+    }),
+    seed: seedNothingLeft,
+  },
   'personal.pages.list': row('read', {
     input: () => ({}),
     wrongId: () => ({}),
