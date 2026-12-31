@@ -795,7 +795,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "It will act with real money later; what it refuses has to be right before it can send: opus at high, and an unseen opus tries to make it spend.",
+      "why": "It will act with real money later; what it refuses has to be right before it can send: opus at high. Its refusals limit spending, so an unseen fable at high tries to make it spend (COORDINATION.md, section 13).",
       "depends_on": [
         "TADRS01e",
         "TADRS02a",
@@ -816,7 +816,7 @@
         }
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       },
       "protect": [

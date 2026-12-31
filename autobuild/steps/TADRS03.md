@@ -56,4 +56,4 @@ export async function runLive(binding, given)
 
 ## Review
 
-By an agent that did not see the work: try to make it spend. A binding whose `nextStep` lies about a step, a wire that sends another amount, a speaker that throws, a flag with a negative or a huge amount, a marker that somebody else used.
+On Fable at high effort (it limits spending; `autobuild/COORDINATION.md`, section 13), by an agent that did not see the work: try to make it spend. A binding whose `nextStep` lies about a step, a wire that sends another amount, a speaker that throws, a flag with a negative or a huge amount, a marker that somebody else used.

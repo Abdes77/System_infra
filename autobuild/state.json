@@ -252,7 +252,7 @@
     "TADRS18",
     "TADRS19"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01M8dscGRRD7n4Kf3tjeMgsw",
   "runner_started_at": "2026-12-25T02:14:59Z",
   "taken_over_at": "2026-12-31T21:42:54Z",
   "reason": "rest until the chain session wakes the track (week's usage), after the review of TADRS02e"
