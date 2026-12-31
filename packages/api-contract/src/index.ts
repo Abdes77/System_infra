@@ -79,6 +79,8 @@ export {
   type ProcedureScope,
   procedure,
   SCOPES,
+  type ViewMeta,
+  viewProcedure,
 } from './meta.ts';
 export {
   PORTAL_NAME_MAX,
@@ -110,6 +112,17 @@ export {
   type ScreenShapeCode,
   screenSchema,
 } from './schemas/screen.ts';
+export {
+  type ModuleViewRow,
+  VIEW_LIMIT_DEFAULT,
+  VIEW_LIMIT_MAX,
+  VIEW_PARAMS_MAX_BYTES,
+  type ViewCall,
+  type ViewInput,
+  type ViewOutput,
+  type ViewParamsInput,
+  viewSchemas,
+} from './schemas/views.ts';
 export {
   SIGNIN_FIRST_FACTORS,
   SIGNIN_SECOND_FACTORS,

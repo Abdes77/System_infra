@@ -10,6 +10,7 @@ import { FEATURE_KEYS } from '@erp/config';
 import { BILLING_STAGES, type BillingStageName, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
+import { MODULE_PARTS } from '@erp/module-registry';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   authRouter,
@@ -176,6 +177,10 @@ describe('the classification of the contract', () => {
       voice.recordingList
       payments.account.get
       screens.sharedGet screens.sharedList`.split(/\s+/);
+    // Every declared view, a retired one too: by its name, never by the meta judged here.
+    for (const { views } of MODULE_PARTS) {
+      for (const view of views) reads.push(`views.${view.fullName}`);
+    }
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
     // 4.3), a crawl of a website (it reads pages and asks the model), and speech.
     const spends = [

@@ -93,6 +93,7 @@
     "libphonenumber-js": "catalog:",
     "music-metadata": "catalog:",
     "@erp/settings-registry": "workspace:*",
+    "@erp/module-registry": "workspace:*",
     "openid-client": "catalog:",
     "@node-saml/node-saml": "catalog:"
   },

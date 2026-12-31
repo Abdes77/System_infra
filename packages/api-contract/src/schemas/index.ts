@@ -9,3 +9,4 @@ export * from './money.ts';
 export * from './records.ts';
 export * from './schedule.ts';
 export * from './screen.ts';
+export * from './views.ts';
