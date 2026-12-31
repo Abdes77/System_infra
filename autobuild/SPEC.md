@@ -296,6 +296,11 @@ but no new period is given either, and it is logged so that staff see it.
 **D17. Stripe refuses to end the subscription that holds the debt later** (ruled on 30 December, 20:07 UTC). After a cancellation an `unpaid` subscription beside it is set to end after the last paid day (S03). When Stripe refuses that, the old debt and its end do not stay as they were unnoticed:
 staff see a line in their list of alerts, and the daily job tries again, idempotent, until it is done, taken back or over. The debt stays owed and access is what D3 says. What the real Stripe does is on the release list: build sessions make no calls to it.
 
+**D18. An end that we set on the older subscription fits what comes after it** (ruled on 31 December, after the ten steps were read together). U is the older `unpaid` subscription with the debt.
+(a) An end that we set on U stands only while everything that runs is cancelled to a day before it. When the workspace goes on (another plan bought, the end of the running one taken back at Stripe, a later last day), U's end is taken back, or set anew after the new last day. The debt stays owed until it is paid (D11, D17), and "Chain F repairs 24" holds: with one still `unpaid`, both must be settled. An end that staff set is never touched.
+(b) Who pays the debt after the last paid day and before U's end has the 14 days of D2 and D6, or the paid period if that is longer, in every order of the events.
+(c) Left as it is: who buys again after U has ended is open, as repairs 24 decided for every ended subscription. The page tells the customer before buying that an older invoice has to be paid too (S05).
+
 ## What the spec had wrong
 
 1. "The last rule of `billing_state` (migrations 0641, 0645)": the body is 0641 alone; 0645 only marks it STABLE (`0645_billing_races.sql:27`).
@@ -350,10 +355,10 @@ staff see a line in their list of alerts, and the daily job tries again, idempot
 
 ## Size
 
-Seventeen steps. Added on 30 December: S02c (D13 and D15 in the database), S02d and S02e (the rulings on them), S02f (D16), S03a (D17), S04c (D14, advertising money). S01a the rule in the database, S01b the sweep and the notices in the database, S02a what Stripe says (events, asking), S02b what
+Eighteen steps. Added on 30 December: S02c (D13 and D15 in the database), S02d and S02e (the rulings on them), S02f (D16), S03a (D17), S03b (D18), S04c (D14, advertising money). S01a the rule in the database, S01b the sweep and the notices in the database, S02a what Stripe says (events, asking), S02b what
 the customer is told, S03 what the customer presses. S04a the ninety days and staff's procedures, S05 the customer's pages, S06 staff's page,
 S04b the deletion's line (after the pages, so that nothing waits for it), S07 the two walks with the repairs they ask for, S08 KPIs, documents
-and the release list. Each has a review of its own. Four whole runs, all on GitHub: S01a, S01b | S02a, S02c, S02b, S02d, S02e, S03, S02f, S03a | S04a, S05, S06, S04c, S04b |
+and the release list. Each has a review of its own. Four whole runs, all on GitHub: S01a, S01b | S02a, S02c, S02b, S02d, S02e, S03, S02f, S03a | S03b, S04a, S05, S06, S04c, S04b |
 S07, S08, the last one after the closing merge of main (`autobuild/handoff/TUI26/WHOLE_RUNS.md`).
 
 ## For the owner

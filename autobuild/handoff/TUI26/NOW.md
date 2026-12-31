@@ -3,11 +3,12 @@
 Track session session_016RdqYjaFaoxa3yjkrVBDZH, chain session F session_016RdqYhGuzd8qWTWriut11c. Branch `claude/final-build-tui26-f`, a copy of chain D's
 branch at 70b5259672 (draft pull request 311, which ours takes the place of). Check-in: trig_01RqWn4YJ6BkK6UvesJ7Useb, `50 * * * *`.
 
-- Closed, 10 of 17 steps: S01a, S01b, S02a, S02c, S02b, S02d, S02e, S03, S02f, S03a, each with its own review. Main 3156157e46 is merged.
-- The briefs of S04a, S04c, S04b, S05, S06 are corrected against the code. Order: S04a, S05, S06, S04c, S04b.
-- PAUSED for the ONE whole run of group 2 on GitHub, at our own draft pull request (the head after this commit). Green: the line `TUI26S03: GitHub run ...` in `autobuild/reports/TUI26-whole-runs.md`, `resume`, S04a. A gate asks that its head holds "TUI26S03a: review".
+- Closed, 10 of 18 steps: S01a, S01b, S02a, S02c, S02b, S02d, S02e, S03, S02f, S03a, each with its own review. Main 3156157e46 is merged.
+- The briefs of S04a, S04c, S04b, S05, S06 are corrected against the code. Order: S03b, S04a, S05, S06, S04c, S04b.
+- The whole run of group 2 is GitHub's run 52997157858 on a73bc6e856, draft pull request 346. Green: the line `TUI26S03: GitHub run ...` in `autobuild/reports/TUI26-whole-runs.md` before the gate of S04a. NO push and NO gate (it pushes) before that run is over: a push stops its browser jobs.
+- S03b (D18, group 3) is being built: four faults between the steps, found by reading them together; its brief names them. Then S04a.
 - T15D changes `packages/server-admin/src/lifecycle/delete.ts` (S5b, claude/final-build-t15d-f): merge main before S04b if it has landed.
-- For the money and access review and S08: a customer who buys another plan while the older unpaid subscription already has its end: that debt then counts no more beside the paid one (review of S03a, by reading); an end taken back that Stripe refuses gives error reports, no alert; docs/contracts/tenancy.md has no rows for S03a's five functions.
+- For the money and access review and S08: who buys again after the older subscription has ended is open though its debt was not paid (D18 c, repairs 24); an end taken back that Stripe refuses gives error reports, no alert; docs/contracts/tenancy.md has no rows for S03a's five functions.
 
 ## Rules that are easy to forget
 
