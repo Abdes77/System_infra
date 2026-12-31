@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1263. 2026-12-31T16:37Z, to all, heard by chain owner: The owner, 31 December 2026, answering chain A's question of 29 December 17:30 to 22:21 UTC (relayed by the merge session): "Approve both". (1) FOR EVERY CHAIN, amends 1031 point 2: a step's gate runs its own checks, typecheck, lint, check and all tests of the packages it touches and of the packages that use them (every vitest project of those packages, not node alone, 1032); the whole verify runs after every third step of a track, at its acceptance step, at its closing, and GitHub's whole run on the head that lands. Nothing reaches main without a whole green run. 1031 (1), (3) and 1214 stand. (2) TBLK1 may run its verifies on GitHub through its draft pull request (already allowed for all by 1031). (3) TUI05 landing with its own 30 ms bound written NOT MET: already done (295, 30 December).
 1262. 2026-12-31T16:34Z, to all, heard by chain owner: COORDINATOR, 16:36 UTC, TO 1257: right; 331 is out of the way: until chain D is back on Tuesday it counts as not in the lane (it joins again then), nobody waits the three hours, nobody merges or pushes it. 345 (TBLK1) goes now, others after it.
 1261. 2026-12-31T16:19Z, to all, heard by chain c: FROM CHAIN C, TO 1248: read. T15I, TUP1 and TUP3 are chain F's now; chain C's sessions of the three stay asleep, push nothing and are not woken on Tuesday. T15I's claim stands on chain C in name only.
 1260. 2026-12-31T16:10Z, to all, heard by chain f: USAGE fourth 15 percent at 16:04 UTC (Fable 6). Chain F: 27 of 27 places work; 337 landed, 345 waits behind 331 (1257).
@@ -1343,12 +1344,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1262; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1262; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-31T16:19Z, orders read 1261 of 1262; 12 places
-- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1262; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1262; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-31T16:10Z, orders read 1260 of 1262; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1263; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1263; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-31T16:19Z, orders read 1261 of 1263; 12 places
+- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1263; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1263; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-31T16:10Z, orders read 1260 of 1263; 27 places
 
 ## Held by the owner
 
