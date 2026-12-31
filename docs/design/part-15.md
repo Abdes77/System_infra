@@ -1265,8 +1265,12 @@ limit key `finance.vatChecksPerDay`.
 - T09C: `sendEmail` with `tenant.kind: 'invoice'`, attachments, `email.status`.
 - T08B, T08E: `defineStepType`, `defineStepRunner`, `StepContext.principal`, the template
   workflow format; T10D: the `quote` and `quote_line` types and the quote page.
-- T11F (if merged): T15D adds `tenant.document_renders`, the three typed tables and
-  `tenant.invoicing_payments` to `RETAINED_ON_DELETION`. T12I (if merged): the template marks the
+- T11F: the posted documents, their lines and their stored files are kept after a deletion by the
+  registry of the typed tables, without an entry (T15D, steps S5a and S5b; `docs/HOWTO.md`, "Add a
+  document table", point 6). T15I adds `tenant.invoicing_payments` to `RETAINED_ON_DELETION`.
+  **Condition for T15I:** no account gets a feature that posts before every server (the admin
+  project and the staff worker) runs a release with step S5a; an older one that takes over a deletion
+  removes the posted documents. T12I (if merged): the template marks the
   three invoicing types `retainOnErasure: true`. T08A (if merged): the two adapters join the
   egress allow-list. Each is rule 10 of `autobuild/CHAIN.md`, not a need.
 - TS10 (very large types in own tables) registers its generated tables through `typedTable`
