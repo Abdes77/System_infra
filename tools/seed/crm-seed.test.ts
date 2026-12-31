@@ -161,15 +161,21 @@ describe('the workspace flows', () => {
   it('gets no key of the workflows from a seed: the one a seed names is of `fjord`', () => {
     const seeds = readdirSync(import.meta.dirname).filter((f) => f.endsWith('.mjs'));
     expect(seeds).toContain('index.mjs');
-    // The workspace of the AI chat (TUI16S02) has `workflows.core` for its button workflow.
-    const ofFjord = "export const FJORD_FEATURES = ['ai.history', 'ai.actions', 'workflows.core'];";
-    expect(read('index.mjs').split(ofFjord)).toHaveLength(2);
+    // The workspace of the AI chat (TUI16S02) has the key of its button workflow, and only there.
+    const index = read('index.mjs');
+    const core = KEYS[0];
+    const ofFjord = `export const FJORD_FEATURES = ['ai.history', 'ai.actions', '${core}'];`;
+    expect(index.split(ofFjord)).toHaveLength(2);
     for (const file of seeds) {
-      expect(read(file).replace(ofFjord, ''), file).not.toMatch(/['"`]workflows\.\w/);
+      expect(read(file).replace(ofFjord, ''), file).not.toMatch(/['"`]workflows\.[\w$]/);
     }
-    const calls = read('index.mjs').split('await switchOnFjordFeatures(');
-    expect(calls).toHaveLength(2);
-    expect([...calls[0].matchAll(/seedCrmTenant\('(\w+)'/g)].at(-1)?.[1]).toBe('fjord');
+    // The list and its function are used for `fjord` alone, with the id its own seed answered.
+    const code = index.replace(/^\s*(\/\/|\/?\*).*$/gm, '');
+    expect(code.match(/FJORD_FEATURES/g)).toHaveLength(3); // the list, the function, the log line
+    expect(code.match(/switchOnFjordFeatures/g)).toHaveLength(2); // the function and its one call
+    expect(code).toMatch(
+      /const \{ tenantId, ownerId \} = await seedCrmTenant\('fjord', \[\]\);\n.*\n\s*try \{\n\s*if \(await switchOnFjordFeatures\(sql, tenantId\)\)/,
+    );
   });
 
   it('gets its keys from the start of the browser suite, after the seed', () => {

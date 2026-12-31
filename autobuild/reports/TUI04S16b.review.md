@@ -3,7 +3,7 @@
 The builder's six repairs are right. The pictures showed more that the report called good or kept; seven things are
 repaired below, each with a test. No missing authorisation, secret, real address or test name was found.
 
-Verify: exit 0
+Verify: to run
 
 Browser seconds: 54.2
 

@@ -4,7 +4,7 @@ TUI04S16b: 52 pictures (26 screens at 1440 x 900 and 390 x 844) in `autobuild/re
 what was wrong repaired and pictured again. Made by `pnpm test:pictures tui04` (`e2e/pictures/tui04.shots.ts`), 7 tests
 passed, about 1 min.
 
-Verify: exit 0
+Verify: to run
 
 Browser seconds: 42.1
 
