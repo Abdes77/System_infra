@@ -234,12 +234,12 @@ describe('refused, with nothing dropped', { timeout: CASE_MS }, () => {
 
   it('a row in schema tenant of a tenant without a row in hosting.tenants', async () => {
     const database = localName(kept);
-    const row = (tenantId: string) =>
-      `insert into tenant.workflow_usage (tenant_id, day) values ('${tenantId}', '2026-01-05')`;
+    const row = (tenantId: string, day: string) =>
+      `insert into tenant.workflow_usage (tenant_id, day) values ('${tenantId}', '${day}')`;
     // What stands beside a tenant that moved away goes with the database.
     const moved = await hosted(database, 'moved');
     for (const tenantId of [moved, randomUUID(), randomUUID()]) {
-      await inside(database, `${row(tenantId)}; ${row(tenantId).replace('-05', '-06')}`);
+      await inside(database, `${row(tenantId, '2026-01-05')}; ${row(tenantId, '2026-01-06')}`);
     }
     try {
       await expectKept(kept, database, holds('2 without a row in hosting.tenants'));

@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { main as logsCommand } from '../../../../tools/db/logs.mjs';
 import { main as partsCommand } from '../../../../tools/db/parts.mjs';
 import { main as storageCommand } from '../../../../tools/db/storage.mjs';
-import { finishArchiveRuns } from '../../src/archive-drop.ts';
+import { finishArchiveRuns, type LookAtArchive } from '../../src/archive-drop.ts';
 import type { Json, OnlineStep } from '../../src/contract.ts';
 import { maintainDatedPartsOn } from '../../src/dated-parts.ts';
 import type { Env } from '../../src/env.ts';
@@ -140,9 +140,16 @@ const stepRow = (schema: string, id: string): { status: string; state: unknown }
     ),
   );
 
+/** A look that finds every file of a month: the runs of this file have none in a store. */
+const ALL_FOUND: LookAtArchive = async () => null;
+
 type Command = (
   argv: string[],
-  io?: { out?: (line: string) => void; err?: (line: string) => void },
+  io?: {
+    out?: (line: string) => void;
+    err?: (line: string) => void;
+    look?: LookAtArchive | null;
+  },
   env?: Env,
 ) => Promise<number>;
 /** An owner command in this process; no line of it holds a secret. */
@@ -150,10 +157,11 @@ async function command(
   main: unknown,
   argv: string[] = [],
   vars: Env = env(),
+  look: LookAtArchive | null = ALL_FOUND,
 ): Promise<{ code: number; out: string[]; err: string[] }> {
   const out: string[] = [];
   const err: string[] = [];
-  const io = { out: (l: string) => out.push(l), err: (l: string) => err.push(l) };
+  const io = { out: (l: string) => out.push(l), err: (l: string) => err.push(l), look };
   const code = await (main as Command)(argv, io, vars);
   expectClean([RING.text, OTHER.text], out, err, logged);
   return { code, out, err };
@@ -564,11 +572,12 @@ describe('pnpm db:parts', () => {
       const b = await tenant('second');
       await oldMonth(second, -19, b, 4);
       await copied('second', -19, { [b]: 4 });
-      const run = () => finishArchiveRuns({ env: env() });
+      const run = () => finishArchiveRuns({ env: env(), look: ALL_FOUND });
       const about = { databaseId: 'second', part: partOf(-19) };
       const credential = (url: string) =>
         setCredential(on(first), { id: 'second', role: 'migrator' }, url, RING.keys);
-      // The mark `dropping` is written before the connection, so it stays when that fails.
+      // The database is asked for the part before the mark `dropping` is written, so a run that never
+      // reached it leaves none.
       const closed = new URL(migratorUrlOf(second));
       closed.hostname = '127.0.0.1';
       closed.port = '1';
@@ -576,8 +585,12 @@ describe('pnpm db:parts', () => {
       expect(await run()).toEqual([
         { ...about, outcome: 'error', message: 'the run could not be finished (ECONNREFUSED)' },
       ]);
+      expect(await stateOf('second', -19)).toEqual({ state: 'copied', free: true, cursor: {} });
+
+      // The mark as a run leaves it that ended between the drop and its note: with it a missing part
+      // means `done`.
+      await on(first).unsafe(`update platform.archive_runs set cursor = '{"dropping": true}'`);
       const marked = { state: 'copied', free: true, cursor: { dropping: true } };
-      expect(await stateOf('second', -19)).toEqual(marked);
 
       // A migrated database without the month: with the id of another one, then with none.
       expect(hasPart(spare, -19)).toBe(false);
@@ -606,6 +619,34 @@ describe('pnpm db:parts', () => {
       expect(await run()).toEqual([{ ...about, outcome: 'dropped', rows: 4 }]);
       expect(await stateOf('second', -19)).toMatchObject({ state: 'done' });
       expect(hasPart(second, -19)).toBe(false);
+    },
+    RUN_MS,
+  );
+
+  it(
+    'looks for the files of the registry database before its month goes, and keeps it when one is missing or nobody can look',
+    async () => {
+      const b = await tenant('second');
+      await oldMonth(second, -20, b, 2);
+      await copied('second', -20, { [b]: 2 });
+      const line = `db:parts: database second: archive ${partOf(-20)}:`;
+      const blind = await command(partsCommand, [], env(), null);
+      expect(blind.code).toBe(1);
+      expect(blind.err).toEqual([
+        `${line} not dropped: no ops store here to look for its files in (set OPS_S3_BUCKET)`,
+      ]);
+      expect(await stateOf('second', -20)).toEqual({ state: 'copied', free: true, cursor: {} });
+      const asked: unknown[] = [];
+      const lost = await command(partsCommand, [], env(), async (month) => {
+        asked.push(month.expected);
+        return { code: 'archive_file_missing', detail: 'the file x' };
+      });
+      expect(lost.code).toBe(1);
+      expect(lost.err).toEqual([`${line} refused archive_file_missing (the file x)`]);
+      expect(asked).toEqual([{ [b]: 2 }]);
+      expect(await stateOf('second', -20)).toMatchObject({ state: 'failed', free: true });
+      expect(hasPart(second, -20)).toBe(true);
+      expect(planted(second, 'audit_log_v2', b)).toBe(2);
     },
     RUN_MS,
   );

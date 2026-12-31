@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { I18nextProvider, initI18n } from '@erp/i18n';
 import { Button, Dialog, DialogContent, DialogTitle, Input } from '@erp/ui';
+import { conflictReason, issuesOf } from '@erp/ui/problem';
 import { act, type ReactNode, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +16,6 @@ vi.mock('../src/api', () => ({
 
 import { FormDrawer, type FormDrawerProps } from '../src/views/settings/parts/FormDrawer';
 import { PageFrame, type PageState } from '../src/views/settings/parts/PageFrame';
-import { conflictReason, issuesOf } from '../src/views/settings/parts/problem';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

@@ -178,7 +178,8 @@ export const ARCHIVE_REFUSED_RULE: AlertRule = defineAlertRule({
     const rows = await authDb('admin').query<{ database_id: string; month: string }>(
       `select distinct database_id, to_char(period_from at time zone 'UTC', 'YYYY-MM') as month
          from platform.archive_runs
-        where state = 'failed' and error_code = 'unexpected_rows'
+        where state = 'failed'
+          and error_code in ('unexpected_rows', 'archive_file_missing', 'archive_file_size')
           and ($1::text[] is null or database_id = any($1::text[]))
         order by database_id, month`,
       [only],

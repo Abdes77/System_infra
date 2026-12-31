@@ -5,8 +5,10 @@
 // a workspace's server makes them (`platform_api.intake_profile_offer` as `erp_client`), profiles
 // through `staff.intakeProfiles.publish`. The profiles this file makes are removed by id. The locks
 // of a deletion are in `locks.test.ts`.
+import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant } from '@erp/db/testing';
+import { recordTablesOf } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   advanceRun,
@@ -318,13 +320,15 @@ async function dryRun(tenant: RestoreTestTenant, at: Date): Promise<RestoreRun> 
 
 /**
  * A real restore of the tenant to the moment. A record written just before it shows that the
- * tenant was in fact put back: it is gone after the run.
+ * tenant was in fact put back: it is gone after the run. It is in the record table of the tenant's
+ * layout: a restore leaves the one the layout does not use alone.
  */
 async function restore(tenant: RestoreTestTenant, at: Date): Promise<void> {
   const recordId = newId();
+  const { records } = await recordTablesOf(getTenantDb(tenant.tenantId));
   await onTenant(tenant.tenantId, (q) =>
     q(
-      `insert into tenant.records (tenant_id, id, type_id, data)
+      `insert into ${records} (tenant_id, id, type_id, data)
        values ($1::uuid, $2::uuid, $3::uuid, '{}'::jsonb)`,
       [tenant.tenantId, recordId, newId()],
     ),
@@ -343,7 +347,7 @@ async function restore(tenant: RestoreTestTenant, at: Date): Promise<void> {
   expect([run.state, run.errorCode, run.dryRun]).toEqual(['done', null, false]);
   expect(run.swappedAt).not.toBeNull();
   const left = await onTenant(tenant.tenantId, (q) =>
-    q('select 1 from tenant.records where tenant_id = $1::uuid and id = $2::uuid', [
+    q(`select 1 from ${records} where tenant_id = $1::uuid and id = $2::uuid`, [
       tenant.tenantId,
       recordId,
     ]),
