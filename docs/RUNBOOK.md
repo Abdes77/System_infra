@@ -114,8 +114,8 @@ Only prepaid advertising money goes its own way: read "After reopening, look at 
    a new end the workspace would stay shut. After that day it can be read for the days of its billing policy
    (30), then it closes again.
 3. It reaches the members within 30 seconds. An overdue payment still counts: such a workspace opens read-only or
-   shut, as before (tab Billing). One whose subscription has ended opens in full, and nothing is charged until the
-   customer subscribes again: agree on that with him first.
+   shut, as before (tab Billing). One whose subscription has ended opens only for the days that are still paid for or
+   that staff gave it; after them it stays shut until the customer subscribes again: tell him so first.
 
 **What happens to its deletion.** A closed tenant is deleted by itself ("Automatic deletion of closed tenants, and how to
 hold it" below). One that nobody paid for has this long, with the standard settings:

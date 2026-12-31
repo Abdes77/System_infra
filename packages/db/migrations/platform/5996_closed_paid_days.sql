@@ -150,8 +150,12 @@ begin
                      then least(c.paid_until, s.period_end) end as day) p
        where s.reference_id = p_tenant_id
          and s.status not in ('incomplete', 'incomplete_expired');
+      -- And a date staff gave since a hold without a day keeps its 14 days, as in `subscription_end`.
       select case when v_paid is not null then
-               greatest(v_paid, nullif(b.end_hold_until, 'infinity'), o.grace_until, o.shut_until) end
+               greatest(v_paid, nullif(b.end_hold_until, 'infinity'), o.grace_until, o.shut_until,
+                        case when b.end_hold_until = 'infinity'
+                                  and greatest(o.grace_until, o.shut_until) > b.end_hold_at then
+                          b.end_hold_at + platform.billing_end_days() * '24 hours'::pg_catalog.interval end) end
         into v_until
         from (select p_tenant_id as id) t
         left join platform.tenant_billing b on b.tenant_id = t.id

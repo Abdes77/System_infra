@@ -4,16 +4,7 @@
   "started_at": "2026-12-30T02:27:50Z",
   "runner": "016RdqYjaFaoxa3yjkrVBDZH",
   "lean": true,
-  "current": {
-    "id": "TUI26S04a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "2cb7dcffe1b5b86374855a23c60ca1a28280d406",
-    "issued": false,
-    "issued_at": "2026-12-31T21:40:48Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI26S01a": {
       "status": "done",
@@ -61,8 +52,15 @@
       "review": "applied"
     },
     "TUI26S04a": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-31T22:35:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "tools/contract-frozen.json"
+      ]
     },
     "TUI26S05": {
       "status": "done",
@@ -173,13 +171,5 @@
   "watchdog": "trig_01RqWn4YJ6BkK6UvesJ7Useb",
   "runner_started_at": "2026-12-30T02:27:51Z",
   "taken_over_at": "2026-12-31T13:20:12Z",
-  "last_failure": {
-    "id": "TUI26S04a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: tools/contract-frozen.json (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit 8f37c98a06952268751a2aae0cbdaec354266e8e (git show 8f37c98a06952268751a2aae0cbdaec354266e8e:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-31T21:40:09Z"
-  },
   "reason": "whole run of S04a"
 }

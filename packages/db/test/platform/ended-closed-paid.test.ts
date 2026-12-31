@@ -204,6 +204,44 @@ describe('closed, and nothing was paid beyond it', () => {
     });
   });
 
+  it('the year is paid and a small invoice is not: the year counts, before and after it is ended', async () => {
+    await rolledBack(async (c) => {
+      const s = sub('unpaid', { periodEnd: days(200), paidUntil: days(200) });
+      const w = await put(c, [s], { since: days(-60), closedAt: days(-90) });
+      expect(await about(c, w)).toMatchObject({ goneAt: days(-90), ...until(290) });
+      await save(c, [[w, { ...s, status: 'canceled', ended: 0 }]]);
+      expect(await about(c, w)).toMatchObject({ goneAt: days(-90), ...until(290) });
+    });
+  });
+
+  it('paid after the closing, and it runs again: its period counts, also when staff end it at once', async () => {
+    await rolledBack(async (c) => {
+      const s = sub('unpaid', { periodEnd: days(200) });
+      const w = await put(c, [s], { since: days(-60), closedAt: days(-90) });
+      expect(await about(c, w)).toMatchObject(until(0));
+      await save(c, [[w, { ...s, status: 'active' }]]);
+      expect(await about(c, w)).toMatchObject(until(290));
+      await save(c, [[w, { ...s, status: 'canceled', ended: 0 }]]);
+      expect(await about(c, w)).toMatchObject({ goneAt: days(-90), ...until(290) });
+    });
+  });
+
+  it('beside one that ended and was held: a date staff gave keeps its 14 days when the unpaid one ends', async () => {
+    await rolledBack(async (c) => {
+      const s = sub('unpaid', { periodEnd: days(-15) });
+      const over = sub('canceled', { ended: days(-20), periodEnd: days(-20) });
+      const hold = { for: days(-20), at: days(-5), until: Infinity };
+      const w = await put(c, [s, over], { hold, shut: days(-2) });
+      // Open until 14 days after the hold was set, for staff's date was too near.
+      expect(await about(c, w)).toMatchObject({ openUntil: days(9), keepUntil: days(99) });
+      await close(c, w);
+      expect(await about(c, w)).toMatchObject({ goneAt: 0, ...until(99) });
+      await pass(c, [[w, days(1)]]);
+      await save(c, [[w, { ...s, periodEnd: days(-16), status: 'canceled', ended: 0 }]]);
+      expect(await about(c, w)).toMatchObject({ goneAt: days(-1), ...until(98) });
+    });
+  });
+
   it('it was given up before the closing: its end is before it, so the closing counts', async () => {
     const s = sub('canceled', { ended: days(-9), periodEnd: days(300), unpaid: true });
     expect(await answerOf([s], { closedAt: days(-4) })).toMatchObject(until(86));

@@ -439,8 +439,13 @@ function closedLater(w: World, v: Verdict): Time {
     }
   }
   if (paid === null) return null;
-  const hold = w.hold === null || w.hold.until === Infinity ? null : w.hold.until;
-  return latest(paid, hold, w.grace, w.shut);
+  const given = latest(w.grace, w.shut);
+  let hold: Time = w.hold === null ? null : w.hold.until;
+  if (w.hold !== null && hold === Infinity) {
+    // One without a day: a date staff gave since then takes its place, 14 days from then at the least.
+    hold = given !== null && given > w.hold.at ? w.hold.at + FORTNIGHT : null;
+  }
+  return latest(paid, hold, given);
 }
 
 /** Both dates of staff become these; the day that held before is kept as the floor. */
@@ -676,7 +681,7 @@ function table(): World[] {
   full(() => [row('active', -5 * DAY)], -5 * DAY, { closedAt: -2 * DAY });
   // Closed before the last paid day; and one nobody paid for that ends after the closing, or ended before it.
   for (const closedAt of [-DAY, -10 * DAY]) {
-    for (const shut of [null, -5 * DAY, 40 * DAY]) {
+    for (const shut of [null, -5 * DAY, -2 * DAY, 40 * DAY]) {
       for (const h of holds(-3 * DAY)) {
         for (const since of [null, -20 * DAY]) {
           const more = { closedAt, shut, since };
@@ -775,6 +780,9 @@ describe('the rule and its model', () => {
     const random = generator(20_261_230);
     const lives = Array.from({ length: LIVES }, () => world([], { clockAt: 0 }));
     const told = new Map<string, number>();
+    // The day each was kept until after its last step, by what was answered then.
+    const kept = new Map<string, number>();
+    let closings = 0;
     const seen: Record<string, number> = {};
     const states: Record<string, number> = {};
     const wrong = await rolledBack(async (c) => {
@@ -788,12 +796,28 @@ describe('the rule and its model', () => {
         await c.query(
           'analyze auth.subscription, platform.tenants, platform.tenant_billing, platform.billing_end_checks',
         );
-        await liveOn(c, lives, random, seen, { passOpen, out, told });
+        const did = await liveOn(c, lives, random, seen, { passOpen, out, told, kept });
         out.push(...(await compareStored(c, lives)), ...(await compare(c, lives)));
         for (const w of lives) {
           const now = expected(w);
           states[now.state] = (states[now.state] ?? 0) + 1;
           const before = told.get(w.id);
+          // Closing brings no day forward that was answered while it was open, nor does time, nor opening again
+          // one that nobody can use then (D19).
+          const was = kept.get(w.id);
+          const action = did.get(w.id) as Action;
+          if (
+            was !== undefined &&
+            now.goneAt !== null &&
+            ['close', 'wait', 'reopen'].includes(action)
+          ) {
+            if (action === 'close') closings += 1;
+            if (now.keepUntil === null || now.keepUntil < was) {
+              out.push(`EARLIER AFTER ${action} ${show(w)}: ${show(now.keepUntil)}, ${show(was)}`);
+            }
+          }
+          if (now.keepUntil === null) kept.delete(w.id);
+          else kept.set(w.id, now.keepUntil);
           if (now.deleteAt === null || now.goneAt === null) continue;
           // Of a closed one the days since it was gone: what is later by a paid day or a date of staff can be
           // taken back at Stripe, or by staff.
@@ -810,6 +834,7 @@ describe('the rule and its model', () => {
       return out;
     });
     expect(wrong.slice(0, 5).join('\n'), `${wrong.length} differences`).toBe('');
+    expect(closings).toBeGreaterThan(100);
     // The lives went through everything they are made of.
     for (const action of ACTIONS) expect(seen[action], action).toBeGreaterThan(100);
     for (const state of ['active', 'trialing', 'past_due', 'restricted', 'shut', 'closed']) {
@@ -863,8 +888,13 @@ async function liveOn(
   lives: World[],
   random: () => number,
   seen: Record<string, number>,
-  { passOpen, out, told }: { passOpen: boolean; out: string[]; told: Map<string, number> },
-): Promise<void> {
+  {
+    passOpen,
+    out,
+    told,
+    kept,
+  }: { passOpen: boolean; out: string[]; told: Map<string, number>; kept: Map<string, number> },
+): Promise<Map<string, Action>> {
   const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)] as T;
   const plan: [World, Action][] = lives.map((w) => {
     const current = w.subs.some((s) => CURRENT.includes(s.status));
@@ -916,8 +946,10 @@ async function liveOn(
       ] as const)
         s[key] = back(s[key]);
     }
-    const day = told.get(w.id);
-    if (day !== undefined) told.set(w.id, day - t);
+    for (const days of [told, kept]) {
+      const day = days.get(w.id);
+      if (day !== undefined) days.set(w.id, day - t);
+    }
   }
 
   // What Stripe says of a subscription, saved as the servers save it.
@@ -1115,6 +1147,7 @@ async function liveOn(
        from jsonb_to_recordset($1::text::jsonb) as x(id text, day text) where b.tenant_id = x.id::uuid`,
     [JSON.stringify(untold.map((w) => ({ id: w.id, day: String(w.hold?.for) })))],
   );
+  return new Map(plan.map(([w, action]) => [w.id, action]));
 }
 
 // ---------- the cases the decisions name ----------

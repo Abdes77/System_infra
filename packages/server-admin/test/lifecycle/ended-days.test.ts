@@ -450,9 +450,10 @@ describe('never earlier than told', () => {
   it("opened again, staff's date given and cleared, and closed again: the day only moves later", async () => {
     const { tenantId } = await newTenant('edf', 'active');
     tenants.push(tenantId);
-    await wasCustomer(tenantId, ago(60));
+    const end = ago(60);
+    await wasCustomer(tenantId, end);
     // Shut, never closed: from the day access ended.
-    expect(await dayFor(tenantId)).toBe(ago(60).getTime() + 90 * DAY);
+    expect(await dayFor(tenantId)).toBe(end.getTime() + 90 * DAY);
     const closing = ago(20);
     await closeAt(tenantId, closing);
     const told = await dayFor(tenantId);
