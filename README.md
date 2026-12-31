@@ -1332,7 +1332,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - T18R: chain c, since 2026-12-23T02:19Z
 - TAB3: chain f, since 2026-12-31T13:12Z
 - TAB6: chain f, since 2026-12-24T23:12Z
-- TADA: chain d, since 2026-12-23T18:19Z
+- TADA: chain e, since 2026-12-31T21:35Z
 - TADC: chain c, since 2026-12-23T15:51Z
 - TADI: chain e, since 2026-12-25T03:46Z
 - TADM: chain c, since 2026-12-29T21:20Z

@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-31T21:35:00.616Z",
+   "beat": "2026-12-31T21:35:03.443Z",
    "slots": 26,
    "read": 1292
   },
@@ -136,11 +136,10 @@
    "session": "session_01LiNex1Prgu7E9uYMrzHa3c"
   },
   "TADA": {
-   "chain": "d",
-   "at": "2026-12-23T18:19:44.794Z",
-   "session": "session_01Mqro95zoatiakKpgN4z3La",
-   "branch": "claude/final-build-tada-d",
-   "from": "e"
+   "chain": "e",
+   "at": "2026-12-31T21:35:03.443Z",
+   "branch": "claude/final-build-tada-d-e",
+   "from": "d"
   },
   "TADV": {
    "chain": "e",
