@@ -1,8 +1,8 @@
 {
- "taken": "2026-12-30T19:03:11.252Z",
- "commit": "cf9313811b",
+ "taken": "2026-12-31T13:45:45.214Z",
+ "commit": "c48c0b4679",
  "sources": [
-  "main's baseline (9a262aa7a4) and the reports of the test files of TWS1 and the folders they lie in"
+  "the baseline of TWS1 after merge 9 (cf9313811b) and the reports of the test files main ac70546eec and TWS1S08b changed and the folders they lie in"
  ],
  "rerun": null,
  "rerunFiles": [],
@@ -8516,6 +8516,40 @@
      0
     ],
     "canOpenBuilder > stays shut without one of them": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/client/test/chat.test.tsx": {
+   "tests": 7,
+   "skipped": 0,
+   "names": {
+    "the page /chat > shows the chat block under its heading, with its code loaded before the page": [
+     1,
+     0
+    ],
+    "the page /chat > keeps the chat as it stands when a record opens over it and closes again": [
+     1,
+     0
+    ],
+    "the page /chat > the plan has no AI chat: the heading and why, no input, and no code of the chat": [
+     1,
+     0
+    ],
+    "the page /chat > is not found on the app host": [
+     1,
+     0
+    ],
+    "the entry in the user menu > the entry only with the AI chat, first in the menu, and it opens the page": [
+     1,
+     0
+    ],
+    "the entry in the user menu > no other page asks the AI or loads the chat": [
+     1,
+     0
+    ],
+    "the panel of the \"Ask\" button when somebody else signs in > nothing of the chat is left for the next person": [
      1,
      0
     ]
@@ -18656,7 +18690,7 @@
    }
   },
   "apps/client/test/shell-entries.test.tsx": {
-   "tests": 22,
+   "tests": 34,
    "skipped": 0,
    "names": {
     "the user menu > holds what the server answers and signing out, whatever grants and features say": [
@@ -18680,6 +18714,54 @@
      0
     ],
     "the \"Ask\" button > leaves the focus in the input when the shell is drawn again": [
+     1,
+     0
+    ],
+    "the \"Ask\" button > keeps a conversation that takes no more questions, with the way on in focus": [
+     1,
+     0
+    ],
+    "the \"Ask\" button > keeps a conversation that is closed, with the way on in focus": [
+     1,
+     0
+    ],
+    "the \"Ask\" button > as the chat behaves on its page > Escape on the question closes the open list only, the next one the panel": [
+     1,
+     0
+    ],
+    "the \"Ask\" button > as the chat behaves on its page > Escape on an entry closes the open list only, the next one the panel": [
+     1,
+     0
+    ],
+    "the \"Ask\" button > as the chat behaves on its page > Escape on the close button closes the open list only, the next one the panel": [
+     1,
+     0
+    ],
+    "the \"Ask\" button > as the chat behaves on its page > Escape on the question before a delete closes that only, then the list, then the panel": [
+     1,
+     0
+    ],
+    "the \"Ask\" button > as the chat behaves on its page > a record opened over the panel closes alone, and the panel has the focus where it was": [
+     1,
+     0
+    ],
+    "the \"Ask\" button > as the chat behaves on its page > a conversation that is full while the panel has the focus gives it to the way on": [
+     1,
+     0
+    ],
+    "the \"Ask\" button > as the chat behaves on its page > a conversation that is closed while the panel has the focus gives it to the way on": [
+     1,
+     0
+    ],
+    "the \"Ask\" button > as the chat behaves on its page > a conversation that is gone while the panel has the focus gives it to the way on": [
+     1,
+     0
+    ],
+    "the \"Ask\" button > as the chat behaves on its page > says of a chat that is not kept only what is true here too": [
+     1,
+     0
+    ],
+    "the \"Ask\" button > as the chat behaves on its page > a list opened anew holds what was added elsewhere, by its button or with the panel": [
      1,
      0
     ],
@@ -128967,6 +129049,198 @@
     ]
    }
   },
+  "packages/blocks/test/chat/card.test.tsx": {
+   "tests": 22,
+   "skipped": 0,
+   "names": {
+    "the card of a proposal > shows every field with its old and new value": [
+     1,
+     0
+    ],
+    "the card of a proposal > draws no button while nothing can be decided": [
+     1,
+     0
+    ],
+    "the card of a proposal > a create has the proposed values only": [
+     1,
+     0
+    ],
+    "the card of a proposal > cannot be confirmed when a value has no field": [
+     1,
+     0
+    ],
+    "the card of a proposal > has no Confirm for the part of one of which the server left something out": [
+     1,
+     0
+    ],
+    "the card of a proposal > a long text is confirmed only once all of it was shown": [
+     1,
+     0
+    ],
+    "the card of a proposal > one that cannot be confirmed here does not wait for it": [
+     1,
+     0
+    ],
+    "the card of a proposal > cannot be confirmed before the record was read": [
+     1,
+     0
+    ],
+    "the card of a proposal > does not say that it cannot be shown while a name is still read": [
+     1,
+     0
+    ],
+    "the card of a proposal > a current value that cannot be said does not stop Confirm": [
+     1,
+     0
+    ],
+    "the card of a proposal > names the workflow": [
+     1,
+     0
+    ],
+    "the card of a proposal > every state in words": [
+     1,
+     0
+    ],
+    "the card of a proposal > a confirmed card shows only what was set": [
+     1,
+     0
+    ],
+    "the card of a proposal > makes hidden characters visible": [
+     1,
+     0
+    ],
+    "the card of a proposal > leaves the joiners that a script or a picture needs, and names every other": [
+     1,
+     0
+    ],
+    "the card of a proposal > names no mark that the language puts into a date or an amount": [
+     1,
+     0
+    ],
+    "the card of a proposal > reads a value that is no number, amount or time of the store as a text": [
+     1,
+     0
+    ],
+    "the card of a proposal > a number, an amount or a time that is none cannot be confirmed": [
+     1,
+     0
+    ],
+    "the card of a proposal > two times of one minute do not read alike": [
+     1,
+     0
+    ],
+    "the card of a proposal > a link stays text": [
+     1,
+     0
+    ],
+    "the card of a proposal > cannot be confirmed when a value cannot be said": [
+     1,
+     0
+    ],
+    "the card of a proposal > decides without React": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/blocks/test/chat/chart.test.tsx": {
+   "tests": 23,
+   "skipped": 0,
+   "names": {
+    "a chart in an answer > loads the chart library with the first chart only": [
+     1,
+     0
+    ],
+    "a chart in an answer > the figures stand as a visible table": [
+     1,
+     0
+    ],
+    "a chart in an answer > shows eight rows, then all": [
+     1,
+     0
+    ],
+    "a chart in an answer > every measure is in the figures": [
+     1,
+     0
+    ],
+    "a chart in an answer > money by currency": [
+     1,
+     0
+    ],
+    "a chart in an answer > draws a pie with positive values as it can be read": [
+     1,
+     0
+    ],
+    "a chart in an answer > draws a pie with a negative value as it can be read": [
+     1,
+     0
+    ],
+    "a chart in an answer > draws a pie with only zeros as it can be read": [
+     1,
+     0
+    ],
+    "a chart in an answer > draws a pie with two currencies as it can be read": [
+     1,
+     0
+    ],
+    "a chart in an answer > draws money in the units its figures have, not in minor units": [
+     1,
+     0
+    ],
+    "a chart in an answer > counts for the day the answer was made for": [
+     1,
+     0
+    ],
+    "a chart in an answer > without a grouping only figures": [
+     1,
+     0
+    ],
+    "a chart in an answer > names periods as dates and records by their label, never by an id": [
+     1,
+     0
+    ],
+    "a chart in an answer > asks nothing for a field the person does not have (the group field)": [
+     1,
+     0
+    ],
+    "a chart in an answer > asks nothing for a field the person does not have (the second group field)": [
+     1,
+     0
+    ],
+    "a chart in an answer > asks nothing for a field the person does not have (a measure)": [
+     1,
+     0
+    ],
+    "a chart in an answer > asks nothing for a field the person does not have (a filter)": [
+     1,
+     0
+    ],
+    "a chart in an answer > asks nothing for a field the person does not have (the type)": [
+     1,
+     0
+    ],
+    "a chart in an answer > says that a filter counts only some": [
+     1,
+     0
+    ],
+    "a chart in an answer > says loading, no data and a failure that can be tried again": [
+     1,
+     0
+    ],
+    "a chart in an answer > keeps the focus when a refresh fails under a reader": [
+     1,
+     0
+    ],
+    "a chart in an answer > is drawn left to right in a mirrored page too": [
+     1,
+     0
+    ],
+    "a chart in an answer > a group without a value is called as in the table of an answer": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/blocks/test/chat/chat.test.tsx": {
    "tests": 14,
    "skipped": 0,
@@ -128999,7 +129273,7 @@
      1,
      0
     ],
-    "chat block > asks and answers as before when the runner has every member and answers hold proposals": [
+    "chat block > asks with converse, and never with ask, when the runner has every member": [
      1,
      0
     ],
@@ -129024,6 +129298,502 @@
      0
     ],
     "chat conversation helpers > maps the refusals of a proposal to keys that are in the catalog": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/blocks/test/chat/conversation.test.tsx": {
+   "tests": 43,
+   "skipped": 0,
+   "names": {
+    "asking in a kept conversation > shows the question at once and the answer after it, in one conversation": [
+     1,
+     0
+    ],
+    "asking in a kept conversation > sends the same message id again": [
+     1,
+     0
+    ],
+    "asking in a kept conversation > a new text after a failed one gets a new id and takes its place": [
+     1,
+     0
+    ],
+    "asking in a kept conversation > says DAILY_LIMIT in words of the catalog, never of the server": [
+     1,
+     0
+    ],
+    "asking in a kept conversation > says FORBIDDEN in words of the catalog, never of the server": [
+     1,
+     0
+    ],
+    "asking in a kept conversation > says TENANT_LOCKED in words of the catalog, never of the server": [
+     1,
+     0
+    ],
+    "asking in a kept conversation > says TENANT_READ_ONLY in words of the catalog, never of the server": [
+     1,
+     0
+    ],
+    "asking in a kept conversation > says AI_DECLINED in words of the catalog, never of the server": [
+     1,
+     0
+    ],
+    "asking in a kept conversation > says AI_UNAVAILABLE in words of the catalog, never of the server": [
+     1,
+     0
+    ],
+    "asking in a kept conversation > says TENANT_MOVING in words of the catalog, never of the server": [
+     1,
+     0
+    ],
+    "asking in a kept conversation > says SOMETHING_ELSE in words of the catalog, never of the server": [
+     1,
+     0
+    ],
+    "asking in a kept conversation > says undefined in words of the catalog, never of the server": [
+     1,
+     0
+    ],
+    "asking in a kept conversation > asks one question at a time": [
+     1,
+     0
+    ],
+    "asking in a kept conversation > an answer for a conversation left behind": [
+     1,
+     0
+    ],
+    "asking in a kept conversation > a failure for a conversation left behind says nothing": [
+     1,
+     0
+    ],
+    "asking in a kept conversation > who comes back to the conversation gets the late answer by reading it again": [
+     1,
+     0
+    ],
+    "asking in a kept conversation > nothing is asked or drawn after the block is gone": [
+     1,
+     0
+    ],
+    "asking in a kept conversation > reads what another tab asked in between": [
+     1,
+     0
+    ],
+    "without keeping > falls back to ask when nothing is kept": [
+     1,
+     0
+    ],
+    "without keeping > the list says so while a question is on its way: it is asked once": [
+     1,
+     0
+    ],
+    "without keeping > opening says so: an empty conversation that can be asked in": [
+     1,
+     0
+    ],
+    "without keeping > a failed question stays and goes along with the next": [
+     1,
+     0
+    ],
+    "reading a conversation again > a reread that began before the answer does not remove it": [
+     1,
+     0
+    ],
+    "reading a conversation again > a reread that ends after the answer does not remove it": [
+     1,
+     0
+    ],
+    "reading a conversation again > a pending and a failed question survive a reread": [
+     1,
+     0
+    ],
+    "reading a conversation again > a question the reread already holds is drawn once": [
+     1,
+     0
+    ],
+    "reading a conversation again > the one started later wins, whichever settles first": [
+     1,
+     0
+    ],
+    "reading a conversation again > a withheld answer loses its parts, its place in the announcement too; its question stays": [
+     1,
+     0
+    ],
+    "reading a conversation again > a failed reread rejects and leaves everything as it is": [
+     1,
+     0
+    ],
+    "the states of a conversation > shows nothing of a closed conversation": [
+     1,
+     0
+    ],
+    "the states of a conversation > CONVERSATION_CLOSED of a question: closed, and a new one can be started": [
+     1,
+     0
+    ],
+    "the states of a conversation > NOT_FOUND of a question: gone, and a new one can be started": [
+     1,
+     0
+    ],
+    "the states of a conversation > gone when it is opened or read again": [
+     1,
+     0
+    ],
+    "the states of a conversation > full: read, but not asked in; by the code or by its number of messages": [
+     1,
+     0
+    ],
+    "the states of a conversation > loading, then not loaded: said, and tried again": [
+     1,
+     0
+    ],
+    "the states of a conversation > stored answers that were declined, ran out of steps or are withheld say so": [
+     1,
+     0
+    ],
+    "the states of a conversation > an answer without parts is explained": [
+     1,
+     0
+    ],
+    "what is drawn and said > announces an arrived answer once": [
+     1,
+     0
+    ],
+    "what is drawn and said > an opened conversation says its title only, and a failure says no old answer again": [
+     1,
+     0
+    ],
+    "what is drawn and said > draws the text of an answer as elements, and nothing that could be followed or pressed": [
+     1,
+     0
+    ],
+    "what is drawn and said > has its heading with the mark of the AI, and only one h2": [
+     1,
+     0
+    ],
+    "what is drawn and said > keeps the focus in the input and brings a new answer into view, still when asked for": [
+     1,
+     0
+    ],
+    "what is drawn and said > stands without an open page": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/blocks/test/chat/decide.test.tsx": {
+   "tests": 48,
+   "skipped": 0,
+   "names": {
+    "one press > two presses call confirm once": [
+     1,
+     0
+    ],
+    "one press > sends nothing but the id of the proposal": [
+     1,
+     0
+    ],
+    "one press > confirm and dismiss at once": [
+     1,
+     0
+    ],
+    "one press > a create names the record it made": [
+     1,
+     0
+    ],
+    "one press > attack 7: presses that meet": [
+     1,
+     0
+    ],
+    "what the server answers > every answer of the server": [
+     1,
+     0
+    ],
+    "what the server answers > a refusal that is not about the change says neither that it is not valid nor that the record changed": [
+     1,
+     0
+    ],
+    "what the server answers > a locked workspace or a session that ended did nothing, and the card says why": [
+     1,
+     0
+    ],
+    "what the server answers > a workspace that is being moved says so, and nothing it does not know": [
+     1,
+     0
+    ],
+    "what the server answers > stays open after a quota": [
+     1,
+     0
+    ],
+    "what the server answers > a read-only refusal of a begun one leaves only Confirm again": [
+     1,
+     0
+    ],
+    "what the server answers > a dismiss that met the Confirm of another tab says only that it is begun": [
+     1,
+     0
+    ],
+    "what the server answers > says that the outcome is not known": [
+     1,
+     0
+    ],
+    "what the server answers > after a lost answer the card shows what the reading brings": [
+     1,
+     0
+    ],
+    "what the server answers > a card that can no longer be confirmed says nothing it does not know": [
+     1,
+     0
+    ],
+    "what the server answers > a conversation opened again shows how it was read, not that the last reading failed": [
+     1,
+     0
+    ],
+    "what the server answers > a lost answer does not hide what a reading brought meanwhile": [
+     1,
+     0
+    ],
+    "what the server answers > a confirmed answer is not undone by an older read": [
+     1,
+     0
+    ],
+    "what the server answers > a refusal is not undone by an older read either": [
+     1,
+     0
+    ],
+    "a begun card says only what is true > does not say that nothing changes until it is confirmed": [
+     1,
+     0
+    ],
+    "a begun card says only what is true > one that cannot be shown in full is only read again": [
+     1,
+     0
+    ],
+    "the hour > the hour ends while the card is open": [
+     1,
+     0
+    ],
+    "the hour > is read once, also where the clock of the browser is wrong": [
+     1,
+     0
+    ],
+    "the hour > no timer is left when the block goes": [
+     1,
+     0
+    ],
+    "changed meanwhile > changed meanwhile offers to ask again": [
+     1,
+     0
+    ],
+    "changed meanwhile > a value that became the proposed one is no change": [
+     1,
+     0
+    ],
+    "changed meanwhile > a changed value that is the proposed one is no reason to ask again": [
+     1,
+     0
+    ],
+    "changed meanwhile > a value that was changed and put back is still refused by the server": [
+     1,
+     0
+    ],
+    "changed meanwhile > its own write is not somebody else’s": [
+     1,
+     0
+    ],
+    "changed meanwhile > a conflict shows the values now and which of them changed": [
+     1,
+     0
+    ],
+    "asking again > ask again sends the question of the answer": [
+     1,
+     0
+    ],
+    "asking again > is offered for one that is not complete, and never in a full conversation": [
+     1,
+     0
+    ],
+    "a card that goes > a card of a deleted conversation does nothing": [
+     1,
+     0
+    ],
+    "a card that goes > a withheld answer still says that it was confirmed": [
+     1,
+     0
+    ],
+    "a card that goes > a withheld answer that drew on many records says that its workflow was confirmed": [
+     1,
+     0
+    ],
+    "a card that goes > a withheld answer says what was dismissed, and what is not known": [
+     1,
+     0
+    ],
+    "a card that goes > says it without a name when the answer goes before the name is there": [
+     1,
+     0
+    ],
+    "a card that goes > a session that keeps nothing any more still says what was confirmed": [
+     1,
+     0
+    ],
+    "a card that goes > a session that keeps nothing any more says of each card only what is known": [
+     1,
+     0
+    ],
+    "a card that goes > an answer for a conversation that was left draws nothing": [
+     1,
+     0
+    ],
+    "a card that goes > a long text is not asked for again while its Confirm is on its way": [
+     1,
+     0
+    ],
+    "a card that goes > a conversation is not deleted while a press on one of its cards waits for its answer": [
+     1,
+     0
+    ],
+    "a card that goes > an answer after the block is gone throws nothing": [
+     1,
+     0
+    ],
+    "announcement and focus > says the result once, a second time for a second decision": [
+     1,
+     0
+    ],
+    "announcement and focus > says an old result no more when its conversation is opened again": [
+     1,
+     0
+    ],
+    "announcement and focus > moves the focus to the state when the buttons go, only from them": [
+     1,
+     0
+    ],
+    "announcement and focus > keeps the focus in the card when a reading takes the button away": [
+     1,
+     0
+    ],
+    "announcement and focus > keeps the focus of a browser that takes it from a disabled button": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/blocks/test/chat/hostile.test.tsx": {
+   "tests": 8,
+   "skipped": 0,
+   "names": {
+    "attacks on an answer > attack 1: HTML, an image and a link in the text of an answer are text": [
+     1,
+     0
+    ],
+    "attacks on an answer > attack 2: a card drawn in text stays inside the bubble": [
+     1,
+     0
+    ],
+    "attacks on an answer > attack 3: a record titled \"Confirm\" makes no card and no button": [
+     1,
+     0
+    ],
+    "attacks on an answer > attack 4: HTML, U+202E and 5,000 characters in a value and a workflow name": [
+     1,
+     0
+    ],
+    "attacks on an answer > attack 5: a url, an email and a phone value are text, not a link": [
+     1,
+     0
+    ],
+    "attacks on an answer > attack 6: a field, type, record or workflow the person does not have": [
+     1,
+     0
+    ],
+    "attacks on an answer > attack 9: a conflict that names a hidden field": [
+     1,
+     0
+    ],
+    "attacks on an answer > attack 8: a part of an unknown kind breaks nothing": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/blocks/test/chat/list.test.tsx": {
+   "tests": 19,
+   "skipped": 0,
+   "names": {
+    "the list of conversations > shows loading, then the entries with their day, and marks the open one": [
+     1,
+     0
+    ],
+    "the list of conversations > says that there are none": [
+     1,
+     0
+    ],
+    "the list of conversations > loads more without showing one twice": [
+     1,
+     0
+    ],
+    "the list of conversations > moves the focus to the first new entry when the last page takes the button away": [
+     1,
+     0
+    ],
+    "the list of conversations > leaves out a page that belongs to a list started again meanwhile": [
+     1,
+     0
+    ],
+    "the list of conversations > starts over from the first page when the server refuses the cursor": [
+     1,
+     0
+    ],
+    "the list of conversations > starts over when only an entry that moved up is on both pages": [
+     1,
+     0
+    ],
+    "the list of conversations > deletes after the question": [
+     1,
+     0
+    ],
+    "the list of conversations > counts one that is gone already as deleted": [
+     1,
+     0
+    ],
+    "the list of conversations > deleting the open conversation": [
+     1,
+     0
+    ],
+    "the list of conversations > the entry follows what opening it finds: closed, or gone": [
+     1,
+     0
+    ],
+    "the list of conversations > a failed list says so and tries again": [
+     1,
+     0
+    ],
+    "the list of conversations > opens above the messages by its button, and Escape closes it": [
+     1,
+     0
+    ],
+    "the list of conversations > Escape of the page around the list, or while a word is composed, leaves it open": [
+     1,
+     0
+    ],
+    "the list of conversations > reads its first page again when it is opened, and when somebody comes back to it": [
+     1,
+     0
+    ],
+    "the list of conversations > takes the focus back from a drawer around it that took it when \"Load more\" went": [
+     1,
+     0
+    ],
+    "where nothing is kept > shows no list when nothing is kept": [
+     1,
+     0
+    ],
+    "where nothing is kept > a preview shows no list and no error": [
+     1,
+     0
+    ],
+    "where nothing is kept > a delete that is told so takes the list away": [
      1,
      0
     ]
@@ -129214,6 +129984,102 @@
      0
     ],
     "the text block keeps its own mode > still builds links and code spans, and reads *emphasis*": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/blocks/test/chat/parts.test.tsx": {
+   "tests": 14,
+   "skipped": 0,
+   "names": {
+    "the parts of an answer > one read for a table of 20 rows": [
+     1,
+     0
+    ],
+    "the parts of an answer > keeps the order of the answer": [
+     1,
+     0
+    ],
+    "the parts of an answer > a record that does not come back": [
+     1,
+     0
+    ],
+    "the parts of an answer > says that the table loads, and that it failed with a way to try again": [
+     1,
+     0
+    ],
+    "the parts of an answer > keeps the focus when \"Show all\" and \"Try again\" take their button away": [
+     1,
+     0
+    ],
+    "the parts of an answer > keeps the focus when a refresh fails under a reader": [
+     1,
+     0
+    ],
+    "the parts of an answer > a table that arrives takes no focus from elsewhere": [
+     1,
+     0
+    ],
+    "the parts of an answer > names no field the person does not have": [
+     1,
+     0
+    ],
+    "the parts of an answer > opens the record beside the conversation": [
+     1,
+     0
+    ],
+    "the parts of an answer > has the button of a row only once its name is there": [
+     1,
+     0
+    ],
+    "the parts of an answer > an unknown part": [
+     1,
+     0
+    ],
+    "the parts of an answer > has a url, an email and a phone as text, never a link elsewhere": [
+     1,
+     0
+    ],
+    "a value in words > every field type in words and never an id": [
+     1,
+     0
+    ],
+    "a value in words > has no name of a company without the money context": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/blocks/test/chat/probe.test.tsx": {
+   "tests": 7,
+   "skipped": 0,
+   "names": {
+    "at its largest > six parts and three proposals in one answer: in their order, each decided for itself": [
+     1,
+     0
+    ],
+    "at its largest > 40 messages: all there, nothing more is asked, and an open card can still be confirmed": [
+     1,
+     0
+    ],
+    "late and quick > a conversation opened, deleted and opened again before its first reading came": [
+     1,
+     0
+    ],
+    "late and quick > the reading after a Confirm comes after the next question was answered": [
+     1,
+     0
+    ],
+    "what changes under an open card > its type leaves the configuration, and comes back": [
+     1,
+     0
+    ],
+    "what changes under an open card > the language": [
+     1,
+     0
+    ],
+    "a role that hides a field > is told by no table, chart, card, conflict, refusal or announcement": [
      1,
      0
     ]
@@ -133399,6 +134265,32 @@
     ]
    }
   },
+  "packages/blocks/test/money/chart-units.test.tsx": {
+   "tests": 5,
+   "skipped": 0,
+   "names": {
+    "the drawing of the chart block says the amounts of its table > two decimals": [
+     1,
+     0
+    ],
+    "the drawing of the chart block says the amounts of its table > no decimals": [
+     1,
+     0
+    ],
+    "the drawing of the chart block says the amounts of its table > three decimals": [
+     1,
+     0
+    ],
+    "the drawing of the chart block says the amounts of its table > a converted total": [
+     1,
+     0
+    ],
+    "the drawing of the chart block says the amounts of its table > a count stays as it is": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/blocks/test/money/converted.test.tsx": {
    "tests": 69,
    "skipped": 0,
@@ -133896,6 +134788,24 @@
      0
     ],
     "useRecordHistory > gives what the runtime gives, for the type and id asked": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/blocks/test/record-opener.test.tsx": {
+   "tests": 3,
+   "skipped": 0,
+   "names": {
+    "useRecordTypes and useRecordOpener > give no types and no opener when the runtime has none": [
+     1,
+     0
+    ],
+    "useRecordTypes and useRecordOpener > give the runtime's own, and never ask for the page scope": [
+     1,
+     0
+    ],
+    "useRecordTypes and useRecordOpener > say what is missing outside a runtime": [
      1,
      0
     ]
@@ -174796,7 +175706,7 @@
    }
   },
   "packages/db/test/env-urls.test.ts": {
-   "tests": 3,
+   "tests": 4,
    "skipped": 0,
    "names": {
     "database URLs read by name > give what loadDbEnv gives, for every role, id and environment": [
@@ -174808,6 +175718,10 @@
      0
     ],
     "database URLs read by name > see a change of an env object passed by the caller at the next call": [
+     1,
+     0
+    ],
+    "foreignDbUrls > names the addresses of stronger roles and of the import, and none of the client": [
      1,
      0
     ]
@@ -252429,327 +253343,2791 @@
     ]
    }
   },
-  "packages/market/test/hostile.test.ts": {
-   "tests": 148,
+  "packages/market/test/auction-model.test.ts": {
+   "tests": 31,
    "skipped": 0,
    "names": {
-    "any value at all > is answered by the parser of a listing, 1,000 from 0": [
+    "the model by hand > 1: nobody bids": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a listing, 1,000 from 1000": [
+    "the model by hand > 2: the start price is the first bid, the step counts from the highest": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a listing, 1,000 from 2000": [
+    "the model by hand > 3: at the reserve is sold, one under it is not": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a listing, 1,000 from 3000": [
+    "the model by hand > 4: without a reserve any bid sells": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a listing, 1,000 from 4000": [
+    "the model by hand > 5: the moment of the end is late, the one before is not": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a listing, 1,000 from 5000": [
+    "the model by hand > 6: exactly two minutes before the end nothing moves": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a listing, 1,000 from 6000": [
+    "the model by hand > 7: the 61st late bid counts and moves nothing": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a listing, 1,000 from 7000": [
+    "the model by hand > 8: the first reason in the order of the rules is told": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a listing, 1,000 from 8000": [
+    "the model by hand > 9: the step is that of the last row not above the highest bid": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a listing, 1,000 from 9000": [
+    "the model by hand > 10: a stop moves the end by its length and is no extension": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a listing, 1,000 from 10000": [
+    "the code and the model > run alike through the 500 auctions from 0": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a listing, 1,000 from 11000": [
+    "the code and the model > run alike through the 500 auctions from 500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a listing, 1,000 from 12000": [
+    "the code and the model > run alike through the 500 auctions from 1000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a listing, 1,000 from 13000": [
+    "the code and the model > run alike through the 500 auctions from 1500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a listing, 1,000 from 14000": [
+    "the code and the model > run alike through the 500 auctions from 2000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a listing, 1,000 from 15000": [
+    "the code and the model > run alike through the 500 auctions from 2500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a listing, 1,000 from 16000": [
+    "the code and the model > run alike through the 500 auctions from 3000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a listing, 1,000 from 17000": [
+    "the code and the model > run alike through the 500 auctions from 3500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a listing, 1,000 from 18000": [
+    "the code and the model > run alike through the 500 auctions from 4000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a listing, 1,000 from 19000": [
+    "the code and the model > run alike through the 500 auctions from 4500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a wanted, 1,000 from 0": [
+    "the code and the model > run alike through the 500 auctions from 5000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a wanted, 1,000 from 1000": [
+    "the code and the model > run alike through the 500 auctions from 5500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a wanted, 1,000 from 2000": [
+    "the code and the model > run alike through the 500 auctions from 6000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a wanted, 1,000 from 3000": [
+    "the code and the model > run alike through the 500 auctions from 6500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a wanted, 1,000 from 4000": [
+    "the code and the model > run alike through the 500 auctions from 7000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a wanted, 1,000 from 5000": [
+    "the code and the model > run alike through the 500 auctions from 7500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a wanted, 1,000 from 6000": [
+    "the code and the model > run alike through the 500 auctions from 8000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a wanted, 1,000 from 7000": [
+    "the code and the model > run alike through the 500 auctions from 8500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a wanted, 1,000 from 8000": [
+    "the code and the model > run alike through the 500 auctions from 9000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a wanted, 1,000 from 9000": [
+    "the code and the model > run alike through the 500 auctions from 9500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a wanted, 1,000 from 10000": [
+    "the code and the model > were compared through 10,000 auctions, with everything that has to be among them": [
      1,
      0
+    ]
+   }
+  },
+  "packages/market/test/auction.test.ts": {
+   "tests": 94,
+   "skipped": 0,
+   "names": {
+    "nextBid > after null is 100": [
+     1,
+     0
+    ],
+    "nextBid > after 100 is 110": [
+     1,
+     0
+    ],
+    "nextBid > after 999 is 1009": [
+     1,
+     0
+    ],
+    "nextBid > after 1000 is 1050": [
+     1,
+     0
+    ],
+    "nextBid > after 1001 is 1051": [
+     1,
+     0
+    ],
+    "nextBid > after 4999 is 5049": [
+     1,
+     0
+    ],
+    "nextBid > after 5000 is 5250": [
+     1,
+     0
+    ],
+    "nextBid > after 5001 is 5251": [
+     1,
+     0
+    ],
+    "nextBid > adds the one step of a fixed rule": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > 1 hour - 1": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > 1 hour": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > 1 hour + 1": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > 14 days - 1": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > 14 days": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > 14 days + 1": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > start time now - 1": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > start time now + 1": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > 60 days - 1": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > 60 days": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > 60 days + 1": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > start 0": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > start 1": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > start 2": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > start max - 1": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > start max": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > start max + 1": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > reserve start - 1": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > reserve at start": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > reserve start + 1": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > reserve max - 1": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > reserve max": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > reserve max + 1": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > step 0": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > step 1": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > step max": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > step max + 1": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > 0 rows": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > 1 row": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > 11 rows": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > 12 rows": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > 13 rows": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > refuses or takes first row not from 0": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > refuses or takes first row from -1": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > refuses or takes equal rows": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > refuses or takes falling rows": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > refuses or takes rising by 1": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > refuses or takes row step 0": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > refuses or takes row from max": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > refuses or takes row from max + 1": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > refuses or takes fraction": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > refuses or takes not a number": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > refuses or takes no reserve member": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > refuses or takes unknown member": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > refuses or takes unknown kind": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > refuses or takes rows of a fixed rule": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > refuses or takes unknown member of a row": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > refuses or takes rows not a list": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > passes no start time without a whole now": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > takes any input without throwing": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > does not take rows whose length is no count": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > F-TSHO18-2: refuses what hides a member in its prototype": [
+     1,
+     0
+    ],
+    "checkAuctionPlan > cuts a long name of an unknown member between two characters": [
+     1,
+     0
+    ],
+    "checkBid > is open from the start to just before the end": [
+     1,
+     0
+    ],
+    "checkBid > holds the amount between the next bid and the largest": [
+     1,
+     0
+    ],
+    "checkBid > gives the earlier code of two": [
+     1,
+     0
+    ],
+    "checkBid > says the end, the extensions and whether the reserve is reached": [
+     1,
+     0
+    ],
+    "an auction without a reserve > F-TSHO18-1: never answers a bid that a reserve is reached": [
+     1,
+     0
+    ],
+    "auctionEnd > a bid at 1800086279999": [
+     1,
+     0
+    ],
+    "auctionEnd > a bid at 1800086280000": [
+     1,
+     0
+    ],
+    "auctionEnd > a bid at 1800086280001": [
+     1,
+     0
+    ],
+    "auctionEnd > a bid at 1800086399999": [
+     1,
+     0
+    ],
+    "auctionEnd > a bid at 1800086400000": [
+     1,
+     0
+    ],
+    "auctionEnd > a bid at 1800086400001": [
+     1,
+     0
+    ],
+    "auctionEnd > after 58 extensions there are 59": [
+     1,
+     0
+    ],
+    "auctionEnd > after 59 extensions there are 60": [
+     1,
+     0
+    ],
+    "auctionEnd > after 60 extensions there are 60": [
+     1,
+     0
+    ],
+    "auctionResult > high null, reserve null, 0 bids": [
+     1,
+     0
+    ],
+    "auctionResult > high null, reserve 100, 0 bids": [
+     1,
+     0
+    ],
+    "auctionResult > high 1, reserve null, 1 bids": [
+     1,
+     0
+    ],
+    "auctionResult > high 99, reserve 100, 1 bids": [
+     1,
+     0
+    ],
+    "auctionResult > high 100, reserve 100, 1 bids": [
+     1,
+     0
+    ],
+    "auctionResult > high 101, reserve 100, 2 bids": [
+     1,
+     0
+    ],
+    "shownState > has four members and never the reserve": [
+     1,
+     0
+    ],
+    "shownState > reserve null, high 500": [
+     1,
+     0
+    ],
+    "shownState > reserve 100, high null": [
+     1,
+     0
+    ],
+    "shownState > reserve 100, high 99": [
+     1,
+     0
+    ],
+    "shownState > reserve 100, high 100": [
+     1,
+     0
+    ],
+    "shownState > reserve 100, high 101": [
+     1,
+     0
+    ],
+    "resumed > after a stop of -1": [
+     1,
+     0
+    ],
+    "resumed > after a stop of 0": [
+     1,
+     0
+    ],
+    "resumed > after a stop of 1": [
+     1,
+     0
+    ],
+    "resumed > after a stop of 1.5": [
+     1,
+     0
+    ],
+    "resumed > after a stop of NaN": [
+     1,
+     0
+    ],
+    "resumed > after a stop of Infinity": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/market/test/docs.test.ts": {
+   "tests": 213,
+   "skipped": 0,
+   "names": {
+    "starts from documents that hold": [
+     1,
+     0
+    ],
+    "the text listing words > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text listing words > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text classWord > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text classWord > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text maker > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text maker > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text model > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text model > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text variant > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text variant > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text colour > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text colour > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text usage unit > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text usage unit > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text fact label > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text fact label > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text fact value > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text fact value > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text equipment > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text equipment > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text condition > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text condition > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text region > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text region > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text wanted words > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text wanted words > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text wanted text > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text wanted text > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text wanted maker > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text wanted maker > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text wanted model > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text wanted model > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text wanted usage unit > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text wanted usage unit > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text profile name > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text profile name > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text profile legalName > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text profile legalName > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text profile registrationNumber > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text profile registrationNumber > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text profile taxNumber > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text profile taxNumber > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text profile address.lines.0 > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text profile address.lines.0 > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text profile address.postalCode > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text profile address.postalCode > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text profile address.city > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text profile address.city > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text profile region > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text profile region > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text profile phone > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text profile phone > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text terms words > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text terms words > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text seller name > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text seller name > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the text buyer city > holds from the least to the most code points": [
+     1,
+     0
+    ],
+    "the text buyer city > refuses what is no text and reads no far too long one": [
+     1,
+     0
+    ],
+    "the number year > holds whole numbers inside its edges": [
+     1,
+     0
+    ],
+    "the number price amount > holds whole numbers inside its edges": [
+     1,
+     0
+    ],
+    "the number pictures > holds whole numbers inside its edges": [
+     1,
+     0
+    ],
+    "the number priceMax amount > holds whole numbers inside its edges": [
+     1,
+     0
+    ],
+    "the number amount > holds whole numbers inside its edges": [
+     1,
+     0
+    ],
+    "the number fee amount > holds whole numbers inside its edges": [
+     1,
+     0
+    ],
+    "the number termsVersion > holds whole numbers inside its edges": [
+     1,
+     0
+    ],
+    "the number agreedAt > holds whole numbers inside its edges": [
+     1,
+     0
+    ],
+    "holds yearFrom and yearTo inside 1850 to 2100": [
+     1,
+     0
+    ],
+    "the list facts > holds from the least to the most entries, counted before they are read": [
+     1,
+     0
+    ],
+    "the list equipment > holds from the least to the most entries, counted before they are read": [
+     1,
+     0
+    ],
+    "the list classKeys > holds from the least to the most entries, counted before they are read": [
+     1,
+     0
+    ],
+    "the list models > holds from the least to the most entries, counted before they are read": [
+     1,
+     0
+    ],
+    "the list countries > holds from the least to the most entries, counted before they are read": [
+     1,
+     0
+    ],
+    "the list address lines > holds from the least to the most entries, counted before they are read": [
+     1,
+     0
+    ],
+    "a language map > holds 1 to 10 languages": [
+     1,
+     0
+    ],
+    "a language map > takes the language en": [
+     1,
+     0
+    ],
+    "a language map > takes the language ar": [
+     1,
+     0
+    ],
+    "a language map > takes the language ar-XB": [
+     1,
+     0
+    ],
+    "a language map > takes the language deu": [
+     1,
+     0
+    ],
+    "a language map > refuses the language EN": [
+     1,
+     0
+    ],
+    "a language map > refuses the language e": [
+     1,
+     0
+    ],
+    "a language map > refuses the language engl": [
+     1,
+     0
+    ],
+    "a language map > refuses the language en-gb": [
+     1,
+     0
+    ],
+    "a language map > refuses the language en_GB": [
+     1,
+     0
+    ],
+    "a language map > refuses the language en ": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"place\",\"country\"] \" SE\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"place\",\"country\"] \"se\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"place\",\"country\"] \"SWE\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"price\",\"currency\"] \"XXQ\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"price\",\"currency\"] \"sek\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"price\",\"tax\"] \"plus\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"usage\",\"measure\"] \"weight\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"usage\",\"amount\"] \"01\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"usage\",\"amount\"] \"1.234\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"usage\",\"amount\"] \"1234567890\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"usage\",\"amount\"] \" 1\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"place\",\"country\"] \"\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"price\",\"currency\"] \"\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"price\",\"tax\"] \"\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"usage\",\"amount\"] \"\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"availableFrom\"] \"\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"availableFrom\"] \"2027-1-01\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"availableFrom\"] \"2027-02-29\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"availableFrom\"] \"2100-02-29\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"availableFrom\"] \"2027-04-31\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"availableFrom\"] \"2027-13-01\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"availableFrom\"] \"2027-00-01\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > refuses [\"availableFrom\"] \"2027-01-00\"": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > takes the day 2027-01-31": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > takes the day 2028-02-29": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > takes the day 2000-02-29": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > takes the day 2027-12-31": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > takes the amount 0": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > takes the amount 1": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > takes the amount 123456789": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > takes the amount 123456789.99": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > takes the amount 0.5": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > holds the codes of the terms and of a profile": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > holds a class key of 1 to 60 code points, as written": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > holds an email of one address, 1 to 120 long": [
+     1,
+     0
+    ],
+    "codes, days and decimals are exact > knows one format": [
+     1,
+     0
+    ],
+    "members > are all needed in the listing, at every depth": [
+     1,
+     0
+    ],
+    "members > are all needed in the wanted, at every depth": [
+     1,
+     0
+    ],
+    "members > are all needed in the profile, at every depth": [
+     1,
+     0
+    ],
+    "members > are all needed in the terms, at every depth": [
+     1,
+     0
+    ],
+    "members > unknown ones are refused (0)": [
+     1,
+     0
+    ],
+    "members > unknown ones are refused (1)": [
+     1,
+     0
+    ],
+    "members > unknown ones are refused (2)": [
+     1,
+     0
+    ],
+    "members > unknown ones are refused (3)": [
+     1,
+     0
+    ],
+    "members > unknown ones are refused (4)": [
+     1,
+     0
+    ],
+    "members > unknown ones are refused (5)": [
+     1,
+     0
+    ],
+    "members > unknown ones are refused (6)": [
+     1,
+     0
+    ],
+    "members > unknown ones are refused (7)": [
+     1,
+     0
+    ],
+    "members > unknown ones are refused (8)": [
+     1,
+     0
+    ],
+    "members > unknown ones are refused (9)": [
+     1,
+     0
+    ],
+    "members > unknown ones are refused (10)": [
+     1,
+     0
+    ],
+    "members > unknown ones are refused (11)": [
+     1,
+     0
+    ],
+    "members > unknown ones are refused (12)": [
+     1,
+     0
+    ],
+    "members > unknown ones are refused (13)": [
+     1,
+     0
+    ],
+    "members > refuses __proto__ in a language map, a symbol, and a member of a list": [
+     1,
+     0
+    ],
+    "members > gives a path and a code, never the value, and cuts a name from outside": [
+     1,
+     0
+    ],
+    "members > gives at most 100 issues": [
+     1,
+     0
+    ],
+    "members > refuses what is no plain object": [
+     1,
+     0
+    ],
+    "members > never throws": [
+     1,
+     0
+    ],
+    "members > never throws for any value": [
+     1,
+     0
+    ],
+    "members > reads a getter once": [
+     1,
+     0
+    ],
+    "the rules of a wanted list > names a class, a maker or a model": [
+     1,
+     0
+    ],
+    "the rules of a wanted list > refuses a maker or model of which nothing is left to search for": [
+     1,
+     0
+    ],
+    "the rules of a wanted list > takes no countries for every country": [
+     1,
+     0
+    ],
+    "what a document hides > F-TSHO18-2: is refused also where a prototype holds it, in an object and in a list": [
+     1,
+     0
+    ],
+    "what a document hides > takes the plain objects and lists of another realm": [
+     1,
+     0
+    ],
+    "what a document hides > has no day in a year 0, which no calendar and no database knows": [
+     1,
+     0
+    ],
+    "the size of what is read > stops at 131,072 units of raw strings": [
+     1,
+     0
+    ],
+    "the size of what is read > stops at 5,000 members and entries": [
+     1,
+     0
+    ],
+    "the size of what is read > ends a cycle and reads something very deep": [
+     1,
+     0
+    ],
+    "the size of what is read > refuses a far too long text before the costly composing of its marks": [
+     1,
+     0
+    ],
+    "the size of what is read > takes 30 marks in a row and refuses more, which no language writes": [
+     1,
+     0
+    ],
+    "the size of what is read > takes the longest rows of marks that languages write": [
+     1,
+     0
+    ],
+    "the size of what is read > cuts a path after 20 names, which no document has": [
+     1,
+     0
+    ],
+    "the size of what is read > tells 100 issues at most, in the order of the document": [
+     1,
+     0
+    ],
+    "the size of what is read > finds the members of a document behind a crowd of unknown ones": [
+     1,
+     0
+    ],
+    "the size of what is read > says of a document that is far too large only that": [
+     1,
+     0
+    ],
+    "the size of what is read > counts a text by the bytes that are left of it, not by those it was given in": [
+     1,
+     0
+    ],
+    "the size of what is read > knows how many code points can become one": [
+     1,
+     0
+    ],
+    "the size of what is read > allows a document of 65,536 bytes and no more": [
+     1,
+     0
+    ],
+    "cleanText and normName > takes out what cannot be seen and keeps one form": [
+     1,
+     0
+    ],
+    "cleanText and normName > is twice what it is once (lines false)": [
+     1,
+     0
+    ],
+    "cleanText and normName > is twice what it is once (lines true)": [
+     1,
+     0
+    ],
+    "cleanText and normName > gives a name one form": [
+     1,
+     0
+    ],
+    "cleanText and normName > is what the parser gives back": [
+     1,
+     0
+    ],
+    "shows three members of a profile": [
+     1,
+     0
+    ],
+    "the one form of bytes > sorts members by code unit and writes no space and no undefined": [
+     1,
+     0
+    ],
+    "the one form of bytes > reads -0 as 0": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of listing from seed 0": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of listing from seed 100": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of listing from seed 200": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of listing from seed 300": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of listing from seed 400": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of listing from seed 500": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of listing from seed 600": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of listing from seed 700": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of listing from seed 800": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of listing from seed 900": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of wanted from seed 0": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of wanted from seed 100": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of wanted from seed 200": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of wanted from seed 300": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of wanted from seed 400": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of wanted from seed 500": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of wanted from seed 600": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of wanted from seed 700": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of wanted from seed 800": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of wanted from seed 900": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of profile from seed 0": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of profile from seed 100": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of profile from seed 200": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of profile from seed 300": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of profile from seed 400": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of profile from seed 500": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of profile from seed 600": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of profile from seed 700": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of profile from seed 800": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of profile from seed 900": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of terms from seed 0": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of terms from seed 100": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of terms from seed 200": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of terms from seed 300": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of terms from seed 400": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of terms from seed 500": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of terms from seed 600": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of terms from seed 700": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of terms from seed 800": [
+     1,
+     0
+    ],
+    "the one form of bytes > goes round for 100 of terms from seed 900": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/market/test/fee.test.ts": {
+   "tests": 32,
+   "skipped": 0,
+   "names": {
+    "feeOf > answers 0 for every amount of FEE_NONE": [
+     1,
+     0
+    ],
+    "feeOf > takes 1 through three parts as 100": [
+     1,
+     0
+    ],
+    "feeOf > takes 10 through three parts as 101": [
+     1,
+     0
+    ],
+    "feeOf > takes 10000 through three parts as 600": [
+     1,
+     0
+    ],
+    "feeOf > takes 10001 through three parts as 600": [
+     1,
+     0
+    ],
+    "feeOf > takes 10100 through three parts as 603": [
+     1,
+     0
+    ],
+    "feeOf > takes 100000 through three parts as 3300": [
+     1,
+     0
+    ],
+    "feeOf > takes 100001 through three parts as 3550": [
+     1,
+     0
+    ],
+    "feeOf > takes 200000 through three parts as 4550": [
+     1,
+     0
+    ],
+    "feeOf > rounds half up, once, at the end": [
+     1,
+     0
+    ],
+    "feeOf > holds the fee between the least and the most": [
+     1,
+     0
+    ],
+    "feeOf > loses nothing at 1,000,000,000,000": [
+     1,
+     0
+    ],
+    "feeOf > is null for the amount 0": [
+     1,
+     0
+    ],
+    "feeOf > is null for the amount -1": [
+     1,
+     0
+    ],
+    "feeOf > is null for the amount 1.5": [
+     1,
+     0
+    ],
+    "feeOf > is null for the amount 1000000000001": [
+     1,
+     0
+    ],
+    "feeOf > is null for the amount NaN": [
+     1,
+     0
+    ],
+    "feeOf > is null for the amount Infinity": [
+     1,
+     0
+    ],
+    "feeOf > is null for a first part above 0": [
+     1,
+     0
+    ],
+    "feeOf > is null for parts that do not rise": [
+     1,
+     0
+    ],
+    "feeOf > is null for parts that fall": [
+     1,
+     0
+    ],
+    "feeOf > is null for basis points above 10,000": [
+     1,
+     0
+    ],
+    "feeOf > is null for basis points below 0": [
+     1,
+     0
+    ],
+    "feeOf > is null for half a basis point": [
+     1,
+     0
+    ],
+    "feeOf > is null for a from that is not whole": [
+     1,
+     0
+    ],
+    "feeOf > is null for a fixed amount below 0": [
+     1,
+     0
+    ],
+    "feeOf > is null for a fixed amount that is not whole": [
+     1,
+     0
+    ],
+    "feeOf > is null for a least below 0": [
+     1,
+     0
+    ],
+    "feeOf > is null for a most that is not whole": [
+     1,
+     0
+    ],
+    "feeOf > is null for a least above the most": [
+     1,
+     0
+    ],
+    "feeOf > is null for another format": [
+     1,
+     0
+    ],
+    "feeOf > is null for a fee no number holds": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/market/test/hostile.test.ts": {
+   "tests": 455,
+   "skipped": 0,
+   "names": {
+    "any value at all > is answered by the parser of a listing, 250 from 0": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 1000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 1250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 1500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 1750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 2000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 2250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 2500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 2750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 3000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 3250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 3500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 3750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 4000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 4250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 4500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 4750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 5000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 5250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 5500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 5750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 6000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 6250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 6500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 6750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 7000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 7250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 7500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 7750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 8000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 8250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 8500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 8750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 9000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 9250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 9500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 9750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 10000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 10250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 10500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 10750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 11000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 11250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 11500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 11750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 12000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 12250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 12500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 12750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 13000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 13250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 13500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 13750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 14000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 14250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 14500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 14750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 15000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 15250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 15500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 15750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 16000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 16250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 16500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 16750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 17000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 17250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 17500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 17750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 18000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 18250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 18500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 18750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 19000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 19250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 19500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 250 from 19750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 0": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 1000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 1250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 1500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 1750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 2000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 2250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 2500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 2750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 3000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 3250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 3500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 3750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 4000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 4250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 4500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 4750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 5000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 5250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 5500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 5750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 6000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 6250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 6500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 6750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 7000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 7250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 7500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 7750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 8000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 8250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 8500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 8750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 9000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 9250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 9500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 9750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 10000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 10250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 10500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 10750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 11000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 11250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 11500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 11750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 12000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 12250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 12500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 12750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 13000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 13250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 13500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 13750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 14000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 14250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 14500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 14750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 15000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 15250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 15500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 15750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 16000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 16250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 16500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 16750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 17000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 17250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 17500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 17750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 18000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 18250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 18500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 18750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 19000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 19250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 19500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 250 from 19750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 0": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 1000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 1250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 1500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 1750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 2000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 2250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 2500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 2750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 3000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 3250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 3500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 3750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 4000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 4250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 4500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 4750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 5000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 5250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 5500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 5750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 6000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 6250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 6500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 6750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 7000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 7250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 7500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 7750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 8000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 8250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 8500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 8750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 9000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 9250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 9500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 9750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 10000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 10250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 10500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 10750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 11000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 11250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 11500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 11750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 12000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 12250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 12500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 12750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 13000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 13250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 13500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 13750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 14000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 14250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 14500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 14750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 15000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 15250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 15500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 15750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 16000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 16250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 16500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 16750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 17000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 17250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 17500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 17750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 18000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 18250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 18500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 18750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 19000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 19250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 19500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 250 from 19750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 0": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 1000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 1250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 1500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 1750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 2000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 2250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 2500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 2750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 3000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 3250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 3500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 3750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 4000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 4250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 4500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 4750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 5000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 5250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 5500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 5750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 6000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 6250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 6500": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 6750": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 7000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 7250": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 250 from 7500": [
+     1,
+     0
     ],
-    "any value at all > is answered by the parser of a wanted, 1,000 from 11000": [
+    "any value at all > is answered by the parser of a terms, 250 from 7750": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a wanted, 1,000 from 12000": [
+    "any value at all > is answered by the parser of a terms, 250 from 8000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a wanted, 1,000 from 13000": [
+    "any value at all > is answered by the parser of a terms, 250 from 8250": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a wanted, 1,000 from 14000": [
+    "any value at all > is answered by the parser of a terms, 250 from 8500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a wanted, 1,000 from 15000": [
+    "any value at all > is answered by the parser of a terms, 250 from 8750": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a wanted, 1,000 from 16000": [
+    "any value at all > is answered by the parser of a terms, 250 from 9000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a wanted, 1,000 from 17000": [
+    "any value at all > is answered by the parser of a terms, 250 from 9250": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a wanted, 1,000 from 18000": [
+    "any value at all > is answered by the parser of a terms, 250 from 9500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a wanted, 1,000 from 19000": [
+    "any value at all > is answered by the parser of a terms, 250 from 9750": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a profile, 1,000 from 0": [
+    "any value at all > is answered by the parser of a terms, 250 from 10000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a profile, 1,000 from 1000": [
+    "any value at all > is answered by the parser of a terms, 250 from 10250": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a profile, 1,000 from 2000": [
+    "any value at all > is answered by the parser of a terms, 250 from 10500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a profile, 1,000 from 3000": [
+    "any value at all > is answered by the parser of a terms, 250 from 10750": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a profile, 1,000 from 4000": [
+    "any value at all > is answered by the parser of a terms, 250 from 11000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a profile, 1,000 from 5000": [
+    "any value at all > is answered by the parser of a terms, 250 from 11250": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a profile, 1,000 from 6000": [
+    "any value at all > is answered by the parser of a terms, 250 from 11500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a profile, 1,000 from 7000": [
+    "any value at all > is answered by the parser of a terms, 250 from 11750": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a profile, 1,000 from 8000": [
+    "any value at all > is answered by the parser of a terms, 250 from 12000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a profile, 1,000 from 9000": [
+    "any value at all > is answered by the parser of a terms, 250 from 12250": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a profile, 1,000 from 10000": [
+    "any value at all > is answered by the parser of a terms, 250 from 12500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a profile, 1,000 from 11000": [
+    "any value at all > is answered by the parser of a terms, 250 from 12750": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a profile, 1,000 from 12000": [
+    "any value at all > is answered by the parser of a terms, 250 from 13000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a profile, 1,000 from 13000": [
+    "any value at all > is answered by the parser of a terms, 250 from 13250": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a profile, 1,000 from 14000": [
+    "any value at all > is answered by the parser of a terms, 250 from 13500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a profile, 1,000 from 15000": [
+    "any value at all > is answered by the parser of a terms, 250 from 13750": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a profile, 1,000 from 16000": [
+    "any value at all > is answered by the parser of a terms, 250 from 14000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a profile, 1,000 from 17000": [
+    "any value at all > is answered by the parser of a terms, 250 from 14250": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a profile, 1,000 from 18000": [
+    "any value at all > is answered by the parser of a terms, 250 from 14500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a profile, 1,000 from 19000": [
+    "any value at all > is answered by the parser of a terms, 250 from 14750": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a terms, 1,000 from 0": [
+    "any value at all > is answered by the parser of a terms, 250 from 15000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a terms, 1,000 from 1000": [
+    "any value at all > is answered by the parser of a terms, 250 from 15250": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a terms, 1,000 from 2000": [
+    "any value at all > is answered by the parser of a terms, 250 from 15500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a terms, 1,000 from 3000": [
+    "any value at all > is answered by the parser of a terms, 250 from 15750": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a terms, 1,000 from 4000": [
+    "any value at all > is answered by the parser of a terms, 250 from 16000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a terms, 1,000 from 5000": [
+    "any value at all > is answered by the parser of a terms, 250 from 16250": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a terms, 1,000 from 6000": [
+    "any value at all > is answered by the parser of a terms, 250 from 16500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a terms, 1,000 from 7000": [
+    "any value at all > is answered by the parser of a terms, 250 from 16750": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a terms, 1,000 from 8000": [
+    "any value at all > is answered by the parser of a terms, 250 from 17000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a terms, 1,000 from 9000": [
+    "any value at all > is answered by the parser of a terms, 250 from 17250": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a terms, 1,000 from 10000": [
+    "any value at all > is answered by the parser of a terms, 250 from 17500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a terms, 1,000 from 11000": [
+    "any value at all > is answered by the parser of a terms, 250 from 17750": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a terms, 1,000 from 12000": [
+    "any value at all > is answered by the parser of a terms, 250 from 18000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a terms, 1,000 from 13000": [
+    "any value at all > is answered by the parser of a terms, 250 from 18250": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a terms, 1,000 from 14000": [
+    "any value at all > is answered by the parser of a terms, 250 from 18500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a terms, 1,000 from 15000": [
+    "any value at all > is answered by the parser of a terms, 250 from 18750": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a terms, 1,000 from 16000": [
+    "any value at all > is answered by the parser of a terms, 250 from 19000": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a terms, 1,000 from 17000": [
+    "any value at all > is answered by the parser of a terms, 250 from 19250": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a terms, 1,000 from 18000": [
+    "any value at all > is answered by the parser of a terms, 250 from 19500": [
      1,
      0
     ],
-    "any value at all > is answered by the parser of a terms, 1,000 from 19000": [
+    "any value at all > is answered by the parser of a terms, 250 from 19750": [
      1,
      0
     ],
@@ -252757,271 +256135,2311 @@
      1,
      0
     ],
-    "ten times the size > of a list costs a listing at most 20 times": [
+    "ten times the size > of a list costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a huge list costs a listing at most 20 times": [
+    "ten times the size > of a huge list costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a huge sparse list costs a listing at most 20 times": [
+    "ten times the size > of a huge sparse list costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a list of objects costs a listing at most 20 times": [
+    "ten times the size > of a list of objects costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a text costs a listing at most 20 times": [
+    "ten times the size > of a text costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a huge text costs a listing at most 20 times": [
+    "ten times the size > of a huge text costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of members costs a listing at most 20 times": [
+    "ten times the size > of members costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of members of no name costs a listing at most 20 times": [
+    "ten times the size > of members of no name costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of more members costs a listing at most 20 times": [
+    "ten times the size > of more members costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a deep chain costs a listing at most 20 times": [
+    "ten times the size > of a deep chain costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a list costs a wanted at most 20 times": [
+    "ten times the size > of a list costs a wanted at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a huge list costs a wanted at most 20 times": [
+    "ten times the size > of a huge list costs a wanted at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a huge sparse list costs a wanted at most 20 times": [
+    "ten times the size > of a huge sparse list costs a wanted at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a list of objects costs a wanted at most 20 times": [
+    "ten times the size > of a list of objects costs a wanted at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a text costs a wanted at most 20 times": [
+    "ten times the size > of a text costs a wanted at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a huge text costs a wanted at most 20 times": [
+    "ten times the size > of a huge text costs a wanted at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of members costs a wanted at most 20 times": [
+    "ten times the size > of members costs a wanted at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of members of no name costs a wanted at most 20 times": [
+    "ten times the size > of members of no name costs a wanted at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of more members costs a wanted at most 20 times": [
+    "ten times the size > of more members costs a wanted at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a deep chain costs a wanted at most 20 times": [
+    "ten times the size > of a deep chain costs a wanted at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a list costs a profile at most 20 times": [
+    "ten times the size > of a list costs a profile at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a huge list costs a profile at most 20 times": [
+    "ten times the size > of a huge list costs a profile at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a huge sparse list costs a profile at most 20 times": [
+    "ten times the size > of a huge sparse list costs a profile at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a list of objects costs a profile at most 20 times": [
+    "ten times the size > of a list of objects costs a profile at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a text costs a profile at most 20 times": [
+    "ten times the size > of a text costs a profile at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a huge text costs a profile at most 20 times": [
+    "ten times the size > of a huge text costs a profile at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of members costs a profile at most 20 times": [
+    "ten times the size > of members costs a profile at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of members of no name costs a profile at most 20 times": [
+    "ten times the size > of members of no name costs a profile at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of more members costs a profile at most 20 times": [
+    "ten times the size > of more members costs a profile at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a deep chain costs a profile at most 20 times": [
+    "ten times the size > of a deep chain costs a profile at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a list costs a terms at most 20 times": [
+    "ten times the size > of a list costs a terms at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a huge list costs a terms at most 20 times": [
+    "ten times the size > of a huge list costs a terms at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a huge sparse list costs a terms at most 20 times": [
+    "ten times the size > of a huge sparse list costs a terms at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a list of objects costs a terms at most 20 times": [
+    "ten times the size > of a list of objects costs a terms at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a text costs a terms at most 20 times": [
+    "ten times the size > of a text costs a terms at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a huge text costs a terms at most 20 times": [
+    "ten times the size > of a huge text costs a terms at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of members costs a terms at most 20 times": [
+    "ten times the size > of members costs a terms at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of members of no name costs a terms at most 20 times": [
+    "ten times the size > of members of no name costs a terms at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of more members costs a terms at most 20 times": [
+    "ten times the size > of more members costs a terms at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a deep chain costs a terms at most 20 times": [
+    "ten times the size > of a deep chain costs a terms at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"a\" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"a\" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"é\" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"é\" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"中\" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"中\" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"é\" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"é\" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"̣́\" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"̣́\" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"ạ̣̣̣̣̣̣̣̣́́́́́́́́́ in … costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"ạ̣̣̣̣̣̣̣̣́́́́́́́́́ in … costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"̈́\" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"̈́\" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"​\" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"​\" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"a​\" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"a​\" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"\\u0000\" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"\\u0000\" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"\\t\\n\" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"\\t\\n\" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"​\\n\\u0000\" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"​\\n\\u0000\" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \" \" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \" \" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"\\ud800\" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"\\ud800\" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"\\udc00\\ud800\" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"\\udc00\\ud800\" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"😀\" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"😀\" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"𝅥\" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"𝅥\" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"b𝅥𝅥𝅥𝅥𝅥𝅥𝅥𝅥𝅥 in … costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"b𝅥𝅥𝅥𝅥𝅥𝅥𝅥𝅥𝅥 in … costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"ﷺ\" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"ﷺ\" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"각\" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"각\" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"‮\" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"‮\" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"0\" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"0\" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a condition of \"\\\"\\\\\" in it costs a listing at most 20 times": [
+    "ten times the size > of a condition of \"\\\"\\\\\" in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of a list of facts in it costs a listing at most 20 times": [
+    "ten times the size > of a list of facts in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of more members in it costs a listing at most 20 times": [
+    "ten times the size > of more members in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of languages in it costs a listing at most 20 times": [
+    "ten times the size > of languages in it costs a listing at most 20 times the CPU time": [
      1,
      0
     ],
-    "ten times the size > of equipment in it costs a listing at most 20 times": [
+    "ten times the size > of equipment in it costs a listing at most 20 times the CPU time": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a list costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a huge list costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a huge sparse list costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a list of objects costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a text costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a huge text costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of members costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of members of no name costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of more members costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a deep chain costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a list costs a wanted at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a huge list costs a wanted at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a huge sparse list costs a wanted at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a list of objects costs a wanted at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a text costs a wanted at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a huge text costs a wanted at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of members costs a wanted at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of members of no name costs a wanted at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of more members costs a wanted at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a deep chain costs a wanted at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a list costs a profile at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a huge list costs a profile at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a huge sparse list costs a profile at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a list of objects costs a profile at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a text costs a profile at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a huge text costs a profile at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of members costs a profile at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of members of no name costs a profile at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of more members costs a profile at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a deep chain costs a profile at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a list costs a terms at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a huge list costs a terms at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a huge sparse list costs a terms at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a list of objects costs a terms at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a text costs a terms at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a huge text costs a terms at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of members costs a terms at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of members of no name costs a terms at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of more members costs a terms at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a deep chain costs a terms at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"a\" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"é\" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"中\" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"é\" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"̣́\" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"ạ̣̣̣̣̣̣̣̣́́́́́́́́́ in … costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"̈́\" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"​\" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"a​\" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"\\u0000\" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"\\t\\n\" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"​\\n\\u0000\" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \" \" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"\\ud800\" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"\\udc00\\ud800\" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"😀\" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"𝅥\" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"b𝅥𝅥𝅥𝅥𝅥𝅥𝅥𝅥𝅥 in … costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"ﷺ\" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"각\" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"‮\" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"0\" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a condition of \"\\\"\\\\\" in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of a list of facts in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of more members in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of languages in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ],
+    "ten times the size > counted > of equipment in it costs a listing at most 20 times the work": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/market/test/imports.test.ts": {
+   "tests": 37,
+   "skipped": 0,
+   "names": {
+    "packages/market/src > has files and nothing impure": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses another package": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses a workspace package": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses a subpath of money": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses a node: module": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses a path that leaves src": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses an absolute path": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses a dynamic import": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses require": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses a reference directive": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses Date": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses new Date of a time": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses Math.random": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses Math by a computed name": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses an alias of Math": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses performance": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses crypto": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses process": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses globalThis": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses fetch": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses Intl": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses localeCompare": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses toLocaleString": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses toLocaleDateString": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses toLocaleTimeString": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses toLocaleLowerCase": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses toLocaleUpperCase": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses localeCompare as a text key": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses eval": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses Function": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses setTimeout": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses setInterval": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses setImmediate": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses queueMicrotask": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses requestAnimationFrame": [
+     1,
+     0
+    ],
+    "packages/market/src > refuses requestIdleCallback": [
+     1,
+     0
+    ],
+    "packages/market/src > allows the two packages in every file, its own files and names in texts": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/market/test/lists.test.ts": {
+   "tests": 3,
+   "skipped": 0,
+   "names": {
+    "has these kinds of news, in this order": [
+     1,
+     0
+    ],
+    "has these refusals, in this order": [
+     1,
+     0
+    ],
+    "has these reasons, in this order": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/market/test/match.test.ts": {
+   "tests": 97,
+   "skipped": 0,
+   "names": {
+    "findOf and findOfWanted > give the columns of a listing": [
+     1,
+     0
+    ],
+    "findOf and findOfWanted > give nulls for what is not said": [
+     1,
+     0
+    ],
+    "findOf and findOfWanted > give the columns of a wanted list, which its listing fits": [
+     1,
+     0
+    ],
+    "usageBase > distance in km of 100 is 100": [
+     1,
+     0
+    ],
+    "usageBase > distance in km of 2.5 is 3": [
+     1,
+     0
+    ],
+    "usageBase > distance in km of 2.49 is 2": [
+     1,
+     0
+    ],
+    "usageBase > distance in mi of 100 is 161": [
+     1,
+     0
+    ],
+    "usageBase > distance in mi of 3906.25 is 6287": [
+     1,
+     0
+    ],
+    "usageBase > distance in mi of 3906.24 is 6286": [
+     1,
+     0
+    ],
+    "usageBase > distance in nmi of 100 is 185": [
+     1,
+     0
+    ],
+    "usageBase > distance in nmi of 125 is 232": [
+     1,
+     0
+    ],
+    "usageBase > distance in nmi of 124.99 is 231": [
+     1,
+     0
+    ],
+    "usageBase > distance in mi of 999999999.99 is 1609344000": [
+     1,
+     0
+    ],
+    "usageBase > hours in h of 0.5 is 1": [
+     1,
+     0
+    ],
+    "usageBase > hours in h of 0.49 is 0": [
+     1,
+     0
+    ],
+    "usageBase > count in pcs of 7.5 is 8": [
+     1,
+     0
+    ],
+    "usageBase > count in km of 7.49 is 7": [
+     1,
+     0
+    ],
+    "usageBase > distance in yd of 1 has none": [
+     1,
+     0
+    ],
+    "usageBase > distance in h of 1 has none": [
+     1,
+     0
+    ],
+    "usageBase > hours in km of 1 has none": [
+     1,
+     0
+    ],
+    "usageBase > distance in constructor of 1 has none": [
+     1,
+     0
+    ],
+    "usageBase > hours in h of 1e3 has none": [
+     1,
+     0
+    ],
+    "words > are cut at 20,000 characters, never inside one": [
+     1,
+     0
+    ],
+    "matches > has at least 60 cases with names of their own": [
+     1,
+     0
+    ],
+    "matches > has cases that are data only": [
+     1,
+     0
+    ],
+    "matches > no class, maker or model matches nothing": [
+     1,
+     0
+    ],
+    "matches > a year alone names nothing": [
+     1,
+     0
+    ],
+    "matches > a country alone names nothing": [
+     1,
+     0
+    ],
+    "matches > a maker alone names something": [
+     1,
+     0
+    ],
+    "matches > a model alone names something": [
+     1,
+     0
+    ],
+    "matches > the one class": [
+     1,
+     0
+    ],
+    "matches > one of the classes": [
+     1,
+     0
+    ],
+    "matches > another class": [
+     1,
+     0
+    ],
+    "matches > a class that only begins alike": [
+     1,
+     0
+    ],
+    "matches > no class said": [
+     1,
+     0
+    ],
+    "matches > no class said and none asked": [
+     1,
+     0
+    ],
+    "matches > the maker": [
+     1,
+     0
+    ],
+    "matches > another maker": [
+     1,
+     0
+    ],
+    "matches > the maker as a beginning only": [
+     1,
+     0
+    ],
+    "matches > no maker said": [
+     1,
+     0
+    ],
+    "matches > no maker said and none asked": [
+     1,
+     0
+    ],
+    "matches > the model": [
+     1,
+     0
+    ],
+    "matches > the model as a beginning": [
+     1,
+     0
+    ],
+    "matches > one of the models": [
+     1,
+     0
+    ],
+    "matches > another model": [
+     1,
+     0
+    ],
+    "matches > a model longer than the listed one": [
+     1,
+     0
+    ],
+    "matches > the model in the middle only": [
+     1,
+     0
+    ],
+    "matches > no model said": [
+     1,
+     0
+    ],
+    "matches > no model said and none asked": [
+     1,
+     0
+    ],
+    "matches > year equal to the first": [
+     1,
+     0
+    ],
+    "matches > year before the first": [
+     1,
+     0
+    ],
+    "matches > year equal to the last": [
+     1,
+     0
+    ],
+    "matches > year after the last": [
+     1,
+     0
+    ],
+    "matches > year between both": [
+     1,
+     0
+    ],
+    "matches > year below both": [
+     1,
+     0
+    ],
+    "matches > year above both": [
+     1,
+     0
+    ],
+    "matches > no year said": [
+     1,
+     0
+    ],
+    "matches > usage below the most": [
+     1,
+     0
+    ],
+    "matches > usage equal to the most": [
+     1,
+     0
+    ],
+    "matches > usage above the most": [
+     1,
+     0
+    ],
+    "matches > no usage at most of zero": [
+     1,
+     0
+    ],
+    "matches > some usage where none is wanted": [
+     1,
+     0
+    ],
+    "matches > no usage said": [
+     1,
+     0
+    ],
+    "matches > usage in another measure": [
+     1,
+     0
+    ],
+    "matches > usage above the most in the same measure": [
+     1,
+     0
+    ],
+    "matches > usage without a base": [
+     1,
+     0
+    ],
+    "matches > a wanted most without a base asks nothi…": [
+     1,
+     0
+    ],
+    "matches > price below the most": [
+     1,
+     0
+    ],
+    "matches > price equal to the most": [
+     1,
+     0
+    ],
+    "matches > price above the most": [
+     1,
+     0
+    ],
+    "matches > same currency, euro not looked at": [
+     1,
+     0
+    ],
+    "matches > same currency above, euro not looked at": [
+     1,
+     0
+    ],
+    "matches > same currency without euro": [
+     1,
+     0
+    ],
+    "matches > other currency, euro equal": [
+     1,
+     0
+    ],
+    "matches > other currency, euro below": [
+     1,
+     0
+    ],
+    "matches > other currency, euro above": [
+     1,
+     0
+    ],
+    "matches > other currency, listing without euro": [
+     1,
+     0
+    ],
+    "matches > other currency, wanted without euro": [
+     1,
+     0
+    ],
+    "matches > other currency, neither in euro": [
+     1,
+     0
+    ],
+    "matches > no price said": [
+     1,
+     0
+    ],
+    "matches > the country": [
+     1,
+     0
+    ],
+    "matches > one of the countries": [
+     1,
+     0
+    ],
+    "matches > another country": [
+     1,
+     0
+    ],
+    "matches > no countries means every country": [
+     1,
+     0
+    ],
+    "matches > everything named fits": [
+     1,
+     0
+    ],
+    "matches > everything fits but the class": [
+     1,
+     0
+    ],
+    "matches > everything fits but the maker": [
+     1,
+     0
+    ],
+    "matches > everything fits but the model": [
+     1,
+     0
+    ],
+    "matches > everything fits but the year": [
+     1,
+     0
+    ],
+    "matches > everything fits but the usage": [
+     1,
+     0
+    ],
+    "matches > everything fits but the price": [
+     1,
+     0
+    ],
+    "matches > everything fits but the country": [
+     1,
+     0
+    ],
+    "matches > everything named, a silent listing": [
+     1,
+     0
+    ],
+    "matches > a silent listing in another country": [
+     1,
+     0
+    ],
+    "matches > says why, in order": [
+     1,
+     0
+    ],
+    "matches > gives reasons exactly where it matches, over 2,000 generated pairs": [
+     1,
+     0
+    ],
+    "matches > answers as a second writing of the rule, over 2,000 pairs close to each other": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/market/test/members.test.ts": {
+   "tests": 4,
+   "skipped": 0,
+   "names": {
+    "the member names > of the listing are these": [
+     1,
+     0
+    ],
+    "the member names > of the wanted are these": [
+     1,
+     0
+    ],
+    "the member names > of the profile are these": [
+     1,
+     0
+    ],
+    "the member names > of the terms are these": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/market/test/secrets.test.ts": {
+   "tests": 15,
+   "skipped": 0,
+   "names": {
+    "the ways > are 12, and each kind that cannot take one is named with the reason": [
+     1,
+     0
+    ],
+    "a secret as an extra member > is refused in the 100 documents from 0": [
+     1,
+     0
+    ],
+    "a secret as an extra member > is refused in the 100 documents from 100": [
+     1,
+     0
+    ],
+    "a secret as an extra member > is refused in the 100 documents from 200": [
+     1,
+     0
+    ],
+    "a secret as an extra member > is refused in the 100 documents from 300": [
+     1,
+     0
+    ],
+    "a secret as an extra member > is refused in the 100 documents from 400": [
+     1,
+     0
+    ],
+    "a secret as an extra member > was never accepted, in every way and at every place": [
+     1,
+     0
+    ],
+    "a secret as an extra member > has every object and list of the documents among its places": [
+     1,
+     0
+    ],
+    "a secret in a free text of a listing > has a case for every way and every place, and fewer cases than documents": [
+     1,
+     0
+    ],
+    "a secret in a free text of a listing > is named in the 100 listings from 0": [
+     1,
+     0
+    ],
+    "a secret in a free text of a listing > is named in the 100 listings from 100": [
+     1,
+     0
+    ],
+    "a secret in a free text of a listing > is named in the 100 listings from 200": [
+     1,
+     0
+    ],
+    "a secret in a free text of a listing > is named in the 100 listings from 300": [
+     1,
+     0
+    ],
+    "a secret in a free text of a listing > is named in the 100 listings from 400": [
+     1,
+     0
+    ],
+    "a secret in a free text of a listing > was never accepted, in every way, at every place and in every language": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/market/test/size.test.ts": {
+   "tests": 1,
+   "skipped": 0,
+   "names": {
+    "is at most 40000 bytes bundled and minified, zod aside": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/market/test/speed.test.ts": {
+   "tests": 80,
+   "skipped": 0,
+   "names": {
+    "matches > takes at most 200 ms for 100,000 pairs": [
+     1,
+     0
+    ],
+    "matches > costs at most 8 times the CPU time for 4 times the pairs": [
+     1,
+     0
+    ],
+    "matches > counted > costs at most 8 times the work for 4 times the pairs": [
+     1,
+     0
+    ],
+    "textIssues > is tried on texts that make it find something": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: honest texts": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: every identifier and name": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: every kind": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: one letter": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: one digit": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: digits and spaces": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: signs of a number": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: short groups": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: dates": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: at signs": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: at in words": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: dot in words": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: dots and endings": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: only dots": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: www": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: http": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: other digits": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: full width": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: letters of many parts": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: marks": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: without width": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: two units": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: halves of pairs": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: spaces and brackets": [
+     1,
+     0
+    ],
+    "textIssues > takes at most 5 ms: letters that differ": [
+     1,
+     0
+    ],
+    "textIssues > was read on every text": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: honest texts": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: every identifier and name": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: every kind": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: one letter": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: one digit": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: digits and spaces": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: signs of a number": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: short groups": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: dates": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: at signs": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: at in words": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: dot in words": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: dots and endings": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: only dots": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: www": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: http": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: other digits": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: full width": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: letters of many parts": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: marks": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: without width": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: two units": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: halves of pairs": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: spaces and brackets": [
+     1,
+     0
+    ],
+    "textIssues > costs at most 20 times the CPU time for 8 times: letters that differ": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: honest texts": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: every identifier and name": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: every kind": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: one letter": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: one digit": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: digits and spaces": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: signs of a number": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: short groups": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: dates": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: at signs": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: at in words": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: dot in words": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: dots and endings": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: only dots": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: www": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: http": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: other digits": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: full width": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: letters of many parts": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: marks": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: without width": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: two units": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: halves of pairs": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: spaces and brackets": [
+     1,
+     0
+    ],
+    "textIssues > counted > costs at most 20 times the work for 8 times: letters that differ": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/market/test/states.test.ts": {
+   "tests": 21,
+   "skipped": 0,
+   "names": {
+    "canMove > knows every pair of listing": [
+     1,
+     0
+    ],
+    "canMove > knows every pair of offer": [
+     1,
+     0
+    ],
+    "canMove > knows every pair of auction": [
+     1,
+     0
+    ],
+    "canMove > knows every pair of seller_says": [
+     1,
+     0
+    ],
+    "canMove > knows every pair of buyer_says": [
+     1,
+     0
+    ],
+    "canMove > has these kinds and refuses other names": [
+     1,
+     0
+    ],
+    "dealState > is disputed first of all": [
+     1,
+     0
+    ],
+    "dealState > is cancelled by two, or by one when the other is deleted": [
+     1,
+     0
+    ],
+    "dealState > a cancel of the seller without an answer > waits 14 days since the cancel": [
+     1,
+     0
+    ],
+    "dealState > a cancel of the seller without an answer > waits 30 days since the agreement while the other is active": [
+     1,
+     0
+    ],
+    "dealState > a cancel of the seller without an answer > waits 14 days since the other was quiet": [
+     1,
+     0
+    ],
+    "dealState > a cancel of the seller without an answer > does not apply to an active side that spoke, a hand-over or a receipt": [
+     1,
+     0
+    ],
+    "dealState > a cancel of the buyer without an answer > waits 14 days since the cancel": [
+     1,
+     0
+    ],
+    "dealState > a cancel of the buyer without an answer > waits 30 days since the agreement while the other is active": [
+     1,
+     0
+    ],
+    "dealState > a cancel of the buyer without an answer > waits 14 days since the other was quiet": [
+     1,
+     0
+    ],
+    "dealState > a cancel of the buyer without an answer > does not apply to an active side that spoke, a hand-over or a receipt": [
+     1,
+     0
+    ],
+    "dealState > keeps a receipt before a cancel that the buyer never answers": [
+     1,
+     0
+    ],
+    "dealState > is done 14 days after the hand-over and after the buyer was quiet": [
+     1,
+     0
+    ],
+    "dealState > follows the receipt, then the hand-over, whatever the seller says now": [
+     1,
+     0
+    ],
+    "any input > never leaves done or cancelled by time alone": [
+     1,
+     0
+    ],
+    "any input > makes no function throw": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/market/test/surface.test.ts": {
+   "tests": 3,
+   "skipped": 0,
+   "names": {
+    "the public surface of @erp/market > names exactly these values and types, in export clauses only": [
+     1,
+     0
+    ],
+    "the public surface of @erp/market > has exactly these values at run time": [
+     1,
+     0
+    ],
+    "the public surface of @erp/market > has one entry, no side effects and these two dependencies": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/market/test/terms.test.ts": {
+   "tests": 17,
+   "skipped": 0,
+   "names": {
+    "the terms > start with version 1, in English only, on 30 December 2026": [
+     1,
+     0
+    ],
+    "the terms > give every later version 30 days, a higher number and a later time": [
+     1,
+     0
+    ],
+    "the terms > give the bytes of a whole entry, and null for a version that is not there": [
+     1,
+     0
+    ],
+    "the terms > keep the text of version 1 as it was published": [
+     1,
+     0
+    ],
+    "the terms > say first that they are a draft a lawyer has to confirm": [
+     1,
+     0
+    ],
+    "the terms > have eight points": [
+     1,
+     0
+    ],
+    "the terms > say point 1": [
+     1,
+     0
+    ],
+    "the terms > say point 2": [
+     1,
+     0
+    ],
+    "the terms > say point 3": [
+     1,
+     0
+    ],
+    "the terms > say point 4": [
+     1,
+     0
+    ],
+    "the terms > say point 5": [
+     1,
+     0
+    ],
+    "the terms > say point 6": [
+     1,
+     0
+    ],
+    "the terms > say point 7": [
+     1,
+     0
+    ],
+    "the terms > say point 8": [
+     1,
+     0
+    ],
+    "the terms > say of an auction without a lowest price what others read and what the end is": [
+     1,
+     0
+    ],
+    "the terms > say that the 14 days start again after a quiet day": [
+     1,
+     0
+    ],
+    "the terms > say what the public marketplace shows": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/market/test/text.test.ts": {
+   "tests": 145,
+   "skipped": 0,
+   "names": {
+    "textIssues > identifier: \"Chassis «YV2RT40A» is stamped\"": [
+     1,
+     0
+    ],
+    "textIssues > identifier: \"chassis «yv2 rt-40.a» is stamped\"": [
+     1,
+     0
+    ],
+    "textIssues > identifier: \"over two words: «YV2RT 40A».\"": [
+     1,
+     0
+    ],
+    "textIssues > identifier: \"other signs hide nothing «Y*V_2,R:T|4#0 A»\"": [
+     1,
+     0
+    ],
+    "textIssues > identifier: \"joined to more x«YV2RT40A»99\"": [
+     1,
+     0
+    ],
+    "textIssues > identifier: \"almost: YV2RT40 or V2RT40A\"": [
+     1,
+     0
+    ],
+    "textIssues > identifier: \"in «AB 12» and «AB12» and «AB-12» here\"": [
+     1,
+     0
+    ],
+    "textIssues > identifier: \"not in CAB12 nor AB123\"": [
+     1,
+     0
+    ],
+    "textIssues > identifier: \"«ab/12»\"": [
+     1,
+     0
+    ],
+    "textIssues > identifier: \"mark «SEABC1234»!\"": [
+     1,
+     0
+    ],
+    "textIssues > identifier: \"composed «é4711X» here\"": [
+     1,
+     0
+    ],
+    "textIssues > identifier: \"decomposed «é-4711 x» here\"": [
+     1,
+     0
+    ],
+    "textIssues > identifier: \"after 𝔘😀 comes «É 4711 x»\"": [
+     1,
+     0
+    ],
+    "textIssues > identifier: \"the «café» and the «CAFÉ», not decafé\"": [
+     1,
+     0
+    ],
+    "textIssues > identifier: \"zero​width «Y​V2­RT40⁠A» signs\"": [
+     1,
+     0
+    ],
+    "textIssues > identifier: \"full width «ＹＶ２ＲＴ４０Ａ»\"": [
+     1,
+     0
+    ],
+    "textIssues > identifier: \"Arabic digits «YV٢RT٤٠A»\"": [
+     1,
+     0
+    ],
+    "textIssues > identifier: \"Devanagari digits «YV२RT४०A»\"": [
+     1,
+     0
+    ],
+    "textIssues > identifier: \"sold as «7-7», not 777 or a77\"": [
+     1,
+     0
+    ],
+    "textIssues > identifier: \"punctuation alone -./ is skipped\"": [
+     1,
+     0
+    ],
+    "textIssues > identifier: \"a mark after an unseen sign «cafe​́»\"": [
+     1,
+     0
+    ],
+    "textIssues > has at least 12 cases of identifier": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"Call «0701234567» today\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"«+46 70 123 45 67»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"at «+46 (0)70-123 45 67».\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"(«070) 123 45 67»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"«0046/70.123.45.67»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"«070 — 123 − 45» then\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"«070 1234» is seven\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"six is too few: 070 123\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"nine in a row «701 234 567»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"eight without a zero: 7012 3456\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"with four signs between 070 -- 123456 x\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"a price of 1 250 000 kr\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"from 1 250 000 - 1 400 000 kr\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"a price of «125 000 000» by the letter\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"built 2015-2019, seen 2015 2017 2019\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"tyres 120/80 16\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"on 01/02/2023 and 2023-01-02 and 31.12.2099\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"no such day «01/32/2023»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"«0701234567» «0737654321»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"1 250 000 «0701234567»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"01/02/2023 «0701234567»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"2023-01-02 «0701234567»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"«0701234567» 01/02/2023\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"one string of 12345678901234567890 only\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"part A123456789 and X5\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"X5 «0701234567»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"telefon«0701234567»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"TEL«0701234567» whatsapp«0701234567»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"artA0701234567\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"«+46701234567»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"full width «０７０１２３４５６７»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"Arabic «٠٧٠١٢٣٤٥٦٧» digits\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"😀 Devanagari «०७०-१२३४५६७» digits\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"hidden «070​123­4567» sign\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"«0701\\u00012345 67» and «0701234567»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"built 2015. «070 - 123 45 67»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"built 2015 «070 - 123 45 67»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"length 4,5. «08 - 123 456 78»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"from 1 050 000 - 1 250 000 kr\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"used 2015-05 - 2016-07\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"berth 9 «0701234» and berth 9 «0701 234», then berth 9 «0 7 0 1 2 3 4»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"from 1 050 - 1 250 kr and 9 050 000 kr\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"«070-12-12-1999» «0701234567»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"tel«0701234567» telefonnummer«0701234567» tlf«0701234567» tfn«0701234567» ph«0701234567»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"phone«0701234567» fon«0701234567» mob«0701234567» mobil«0701234567» mobile«0701234567»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"call«0701234567» ring«0701234567» nr«0701234567» x«+46701234567»\"": [
+     1,
+     0
+    ],
+    "textIssues > phone: \"é «070123456７» and é «0701234567»\"": [
+     1,
+     0
+    ],
+    "textIssues > has at least 12 cases of phone": [
+     1,
+     0
+    ],
+    "textIssues > email: \"write «info@example.com» now\"": [
+     1,
+     0
+    ],
+    "textIssues > email: \"«first.last+boat@mail.example.co.uk».\"": [
+     1,
+     0
+    ],
+    "textIssues > email: \"«info (at) example (dot) com»\"": [
+     1,
+     0
+    ],
+    "textIssues > email: \"«info[at]example[dot]com»\"": [
+     1,
+     0
+    ],
+    "textIssues > email: \"«info(AT)example.com»\"": [
+     1,
+     0
+    ],
+    "textIssues > email: \"post «jörgen@exämple.se»\"": [
+     1,
+     0
+    ],
+    "textIssues > email: \"письмо «иван@пример.example»\"": [
+     1,
+     0
+    ],
+    "textIssues > email: \"é «rené@example.com» and «rené@examéple.com»\"": [
+     1,
+     0
+    ],
+    "textIssues > email: \"𝔘😀 «a1@example.io»\"": [
+     1,
+     0
+    ],
+    "textIssues > email: \"«ｉｎｆｏ＠ｅｘａｍｐｌｅ．ｃｏｍ»\"": [
+     1,
+     0
+    ],
+    "textIssues > email: \"«box٤٢@example.com» «box४२@example.com»\"": [
+     1,
+     0
+    ],
+    "textIssues > email: \"seen (at) the yard. Also dry\"": [
+     1,
+     0
+    ],
+    "textIssues > email: \"2 pcs @ 5.50 each\"": [
+     1,
+     0
+    ],
+    "textIssues > email: \"the sign @ alone and a@b\"": [
+     1,
+     0
+    ],
+    "textIssues > email: \"@example.com has no name\"": [
+     1,
+     0
+    ],
+    "textIssues > email: \"«a@example.com», «b@example.org»\"": [
+     1,
+     0
+    ],
+    "textIssues > email: \"name at example dot com\"": [
+     1,
+     0
+    ],
+    "textIssues > email: \"quoted '«info@example.com»' “«a@example.io»” and «b@example.org»- too\"": [
+     1,
+     0
+    ],
+    "textIssues > email: \"glued 😀«a@example.io»😀 and «𠀋@𠀋.example»\"": [
+     1,
+     0
+    ],
+    "textIssues > has at least 12 cases of email": [
+     1,
+     0
+    ],
+    "textIssues > web: \"see «http://example.com/x?y=1» now\"": [
+     1,
+     0
+    ],
+    "textIssues > web: \"«https://example.invalid».\"": [
+     1,
+     0
+    ],
+    "textIssues > web: \"«www.example.invalid» here\"": [
+     1,
+     0
+    ],
+    "textIssues > web: \"go to «example.com».\"": [
+     1,
+     0
+    ],
+    "textIssues > web: \"«example.se»/boats\"": [
+     1,
+     0
+    ],
+    "textIssues > web: \"«shop.example.no», then\"": [
+     1,
+     0
+    ],
+    "textIssues > web: \"(«example.fi») «example.de»; «example.eu»:\"": [
+     1,
+     0
+    ],
+    "textIssues > web: \"«example.ie»!\\n«example.uk»?\"": [
+     1,
+     0
+    ],
+    "textIssues > web: \"\\\"«example.dk»\\\" «example.nl»\\n\"": [
+     1,
+     0
+    ],
+    "textIssues > web: \"«example (dot) com» and «example[dot]se»\"": [
+     1,
+     0
+    ],
+    "textIssues > web: \"é «café.example.com» «café.se»\"": [
+     1,
+     0
+    ],
+    "textIssues > web: \"😀 «ｗｗｗ．example．com»\"": [
+     1,
+     0
+    ],
+    "textIssues > web: \"«boat٤.com» «boat४.com»\"": [
+     1,
+     0
+    ],
+    "textIssues > web: \"„«example.de»“ “«example.com»” '«example.fi»' ‹«example.se»› [«example.dk»] “«www.example.no»”\"": [
+     1,
+     0
+    ],
+    "textIssues > web: \"see «example.com» (at) noon, «example.se»[at] the yard\"": [
+     1,
+     0
+    ],
+    "textIssues > web: \"nothing: example.xyz, 4.6 m, e.g. this\"": [
+     1,
+     0
+    ],
+    "textIssues > web: \"nothing: example.community and .com alone\"": [
+     1,
+     0
+    ],
+    "textIssues > web: \"nothing: info@example.com is an address\"": [
+     1,
+     0
+    ],
+    "textIssues > has at least 12 cases of web": [
+     1,
+     0
+    ],
+    "textIssues > name: \"sold by «Nordhamn Marin» AB\"": [
+     1,
+     0
+    ],
+    "textIssues > name: \"«NORDHAMN-MARIN»\"": [
+     1,
+     0
+    ],
+    "textIssues > name: \"at «nordhamnmarin» yard\"": [
+     1,
+     0
+    ],
+    "textIssues > name: \"Nordhamn alone is free\"": [
+     1,
+     0
+    ],
+    "textIssues > name: \"the «Ål» of it\"": [
+     1,
+     0
+    ],
+    "textIssues > name: \"Ålesund and skål are free\"": [
+     1,
+     0
+    ],
+    "textIssues > name: \"«al» composed, «ål» decomposed\"": [
+     1,
+     0
+    ],
+    "textIssues > name: \"ask «Café Norr AB»\"": [
+     1,
+     0
+    ],
+    "textIssues > name: \"ask «Café Norr AB» 😀\"": [
+     1,
+     0
+    ],
+    "textIssues > name: \"𝔘 «CAFÉNORRAB»\"": [
+     1,
+     0
+    ],
+    "textIssues > name: \"from «example-seller.example»\"": [
+     1,
+     0
+    ],
+    "textIssues > name: \"«Nord​hamn Ｍａｒｉｎ»\"": [
+     1,
+     0
+    ],
+    "textIssues > name: \"Nordhamn Mar٤n is another\"": [
+     1,
+     0
+    ],
+    "textIssues > has at least 12 cases of name": [
+     1,
+     0
+    ],
+    "textIssues > gives all kinds by place, then kind, and leaves a web hit within an address out": [
+     1,
+     0
+    ],
+    "what hid a number, an address or a name > F-TSHO18-3: marks without width that Unicode does not count as ignorable": [
+     1,
+     0
+    ],
+    "what hid a number, an address or a name > F-TSHO18-4: other dots and brackets within a number, and a date beside it": [
+     1,
+     0
+    ],
+    "what hid a number, an address or a name > F-TSHO18-5: other signs behind a web address, and spaces or braces at a spelled sign": [
+     1,
+     0
+    ],
+    "what hid a number, an address or a name > F-TSHO18-6: a name whose capitals are written with other letters": [
+     1,
+     0
+    ],
+    "40 more ways to write what is promised > of a hit of kind phone": [
+     1,
+     0
+    ],
+    "40 more ways to write what is promised > of a hit of kind identifier": [
+     1,
+     0
+    ],
+    "40 more ways to write what is promised > of a hit of kind email": [
+     1,
+     0
+    ],
+    "40 more ways to write what is promised > of a hit of kind web": [
+     1,
+     0
+    ],
+    "40 more ways to write what is promised > of a hit of kind name": [
+     1,
+     0
+    ],
+    "40 more ways to write what is promised > leaves the hours of a day alone": [
+     1,
+     0
+    ],
+    "40 more ways to write what is promised > leaves 39 of 40 more honest texts alone": [
+     1,
+     0
+    ],
+    "listingTextIssues > reads every string of a document and says where": [
+     1,
+     0
+    ],
+    "hiddenNames > is the two names and the domain of the address": [
+     1,
+     0
+    ],
+    "honest descriptions > leaves at least 98 % of 300 alone": [
+     1,
+     0
+    ],
+    "linear work > \"0 \" repeated": [
+     1,
+     0
+    ],
+    "linear work > \"+1-\" repeated": [
+     1,
+     0
+    ],
+    "linear work > \"a@\" repeated": [
+     1,
+     0
+    ],
+    "linear work > \"a.\" repeated": [
+     1,
+     0
+    ],
+    "linear work > \"(at)\" repeated": [
+     1,
+     0
+    ],
+    "linear work > \"www.\" repeated": [
+     1,
+     0
+    ],
+    "linear work > \"1/\" repeated": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/market/test/words.test.ts": {
+   "tests": 2,
+   "skipped": 0,
+   "names": {
+    "has no word of one industry in src": [
+     1,
+     0
+    ],
+    "would find one": [
      1,
      0
     ]
@@ -423717,6 +429135,16 @@
     ]
    }
   },
+  "packages/runtime/test/data/chat-owner.test.tsx": {
+   "tests": 1,
+   "skipped": 0,
+   "names": {
+    "nothing of the chat is left for the next person": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/runtime/test/data/clear.test.tsx": {
    "tests": 4,
    "skipped": 0,
@@ -433748,7 +439176,7 @@
    }
   },
   "packages/runtime/test/render/answer-screen.test.tsx": {
-   "tests": 36,
+   "tests": 37,
    "skipped": 0,
    "names": {
     "AnswerScreen > draws a figure with its title, without a placeholder, by read calls only": [
@@ -433855,6 +439283,10 @@
      1,
      0
     ],
+    "AnswerScreen > gives a block no opener of records and no record types, which a page gives it": [
+     1,
+     0
+    ],
     "AnswerScreen > shows hostile labels as the words they are": [
      1,
      0
@@ -433897,8 +439329,58 @@
     ]
    }
   },
+  "packages/runtime/test/render/drawer-focus.test.tsx": {
+   "tests": 11,
+   "skipped": 0,
+   "names": {
+    "the focus after the drawer > Escape gives it back to what opened the drawer": [
+     1,
+     0
+    ],
+    "the focus after the drawer > the close button gives it back to what opened the drawer": [
+     1,
+     0
+    ],
+    "the focus after the drawer > the page under the drawer was drawn anew: its new button has it": [
+     1,
+     0
+    ],
+    "the focus after the drawer > a window opened in the drawer gives it back into the drawer, then the drawer to the page": [
+     1,
+     0
+    ],
+    "the focus after the drawer > a drawer opened in the window gives it back into the window": [
+     1,
+     0
+    ],
+    "the focus after the drawer > Escape closes the window under the drawer first: the drawer gives it to the page": [
+     1,
+     0
+    ],
+    "the focus after the drawer > a press on an empty place in the window keeps what opened the window": [
+     1,
+     0
+    ],
+    "the focus after the drawer > a drawer closed over the window gives nothing to the page under the window": [
+     1,
+     0
+    ],
+    "the focus after the drawer > a second drawer over the same window still leaves the focus to what opened the window": [
+     1,
+     0
+    ],
+    "the focus after the drawer > what opened the drawer is gone: no error, and it is in no removed element": [
+     1,
+     0
+    ],
+    "the focus after the drawer > a page opened with the drawer in its address: it closes without an opener": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/runtime/test/render/drawer.test.tsx": {
-   "tests": 4,
+   "tests": 6,
    "skipped": 0,
    "names": {
     "the drawer > opens by the address with its own parameters and closes when the address drops it": [
@@ -433906,6 +439388,14 @@
      0
     ],
     "the drawer > closes through its close button by removing the drawer from the address": [
+     1,
+     0
+    ],
+    "the drawer > gives the focus back to the element that opened it": [
+     1,
+     0
+    ],
+    "the drawer > moves the focus nowhere when a press on what cannot take it opened it": [
      1,
      0
     ],
@@ -434240,6 +439730,36 @@
      0
     ],
     "prefetch of a page with a list whose stored sort names an unknown field > leaves a sort on fields the type has as it is": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/runtime/test/render/record-opener.test.tsx": {
+   "tests": 6,
+   "skipped": 0,
+   "names": {
+    "useRecordOpener in the app > no page shows the type: no address, and opening does nothing": [
+     1,
+     0
+    ],
+    "useRecordOpener in the app > a page the user cannot open is passed over for the next one that shows the type": [
+     1,
+     0
+    ],
+    "useRecordOpener in the app > opens in the drawer and keeps the page": [
+     1,
+     0
+    ],
+    "useRecordOpener in the app > opens in the drawer from a modal window, which stays": [
+     1,
+     0
+    ],
+    "useRecordOpener in the app > opens in a window from inside the drawer, whose page stays": [
+     1,
+     0
+    ],
+    "useRecordOpener in the app > works without an open page: the types, the address, and the drawer over what is there": [
      1,
      0
     ]
@@ -470343,7 +475863,7 @@
      1,
      0
     ],
-    "a stored proposal is shown as it is now > without the value of a field that is hidden, read-only or gone since": [
+    "a stored proposal is shown as it is now > an open one without any value, a decided one without that of a field that is hidden, read-only or gone since": [
      1,
      0
     ],
@@ -472814,6 +478334,60 @@
      0
     ],
     "a structured turn without a task on the eu route (merge of T13C and TEVLS01b) > is refused before any request when the eu route is not configured, never answered by the default route": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/ai/stand-in-file.test.ts": {
+   "tests": 12,
+   "skipped": 0,
+   "names": {
+    "the script file of the stand-in > answers with the tool calls and the text of the file, one step per tool round": [
+     1,
+     0
+    ],
+    "the script file of the stand-in > is read where APP_ENV is test too": [
+     1,
+     0
+    ],
+    "the script file of the stand-in > is read anew at each turn": [
+     1,
+     0
+    ],
+    "the script file of the stand-in > answers a run of steps without a task too": [
+     1,
+     0
+    ],
+    "the script file of the stand-in > missing: as without one, and nothing is said": [
+     1,
+     0
+    ],
+    "the script file of the stand-in > broken (not JSON): as without one, with a warning that names the path only": [
+     1,
+     0
+    ],
+    "the script file of the stand-in > broken (not an array): as without one, with a warning that names the path only": [
+     1,
+     0
+    ],
+    "the script file of the stand-in > broken (not fixtures): as without one, with a warning that names the path only": [
+     1,
+     0
+    ],
+    "the script file of the stand-in > ignored where APP_ENV is production": [
+     1,
+     0
+    ],
+    "the script file of the stand-in > ignored where APP_ENV is \"staging\"": [
+     1,
+     0
+    ],
+    "the script file of the stand-in > ignored where APP_ENV is \"\"": [
+     1,
+     0
+    ],
+    "the script file of the stand-in > setMockFixtures wins over the file, which answers what they do not match": [
      1,
      0
     ]
@@ -480160,7 +485734,7 @@
    }
   },
   "packages/server/test/assistant/setting-card.test.ts": {
-   "tests": 9,
+   "tests": 12,
    "skipped": 0,
    "names": {
     "the card of a module setting > says that a reset of \"off\" lets facts go to the AI again": [
@@ -480187,6 +485761,14 @@
      1,
      0
     ],
+    "the card of a module setting > names the members the personal layer is off for, and has no card for ids it cannot name": [
+     1,
+     0
+    ],
+    "the card of a module setting > is the same for a setting only staff know of as for one that is not there": [
+     1,
+     0
+    ],
     "the card of a module setting > is hidden for what the action refuses and for whoever may not read the settings": [
      1,
      0
@@ -480196,6 +485778,10 @@
      0
     ],
     "every setting a workspace may change > has a card with its label and no key": [
+     1,
+     0
+    ],
+    "every setting a workspace may change > has a card with the key nowhere beside a label that holds the word of it": [
      1,
      0
     ]
@@ -587395,6 +592981,104 @@
     ]
    }
   },
+  "packages/server/test/sites/health.test.ts": {
+   "tests": 23,
+   "skipped": 0,
+   "names": {
+    "what is answered before the websites > is 200 on every host, says how the door and the files are, and is kept by nobody": [
+     1,
+     0
+    ],
+    "what is answered before the websites > a closed door is told and is no reason for a 503": [
+     1,
+     0
+    ],
+    "what is answered before the websites > sites_domain_missing with {\"SITES_DOMAIN\":\"\"}: every address is a 503": [
+     1,
+     0
+    ],
+    "what is answered before the websites > sites_domain_missing with {\"SITES_DOMAIN\":\" \"}: every address is a 503": [
+     1,
+     0
+    ],
+    "what is answered before the websites > sites_domain_invalid with {\"SITES_DOMAIN\":\"https://sites.example.test\"}: every address is a 503": [
+     1,
+     0
+    ],
+    "what is answered before the websites > sites_domain_invalid with {\"APP_ENV\":\"production\",\"APP_DOMAIN\":\"example.test\",\"SITES_DOMAIN\":\"sites.example.test\"}: every address is a 503": [
+     1,
+     0
+    ],
+    "what is answered before the websites > app_region_invalid with {\"APP_REGION\":\"mars\"}: every address is a 503": [
+     1,
+     0
+    ],
+    "what is answered before the websites > app_region_invalid with {\"APP_REGION\":\"ca\"}: every address is a 503": [
+     1,
+     0
+    ],
+    "what is answered before the websites > another region needs a key to the addresses of its databases": [
+     1,
+     0
+    ],
+    "what is answered before the websites > a secret that does not belong here is named, without its value; pages are served": [
+     1,
+     0
+    ],
+    "what is answered before the websites > every secret of .env.example is in one of the two lists, and none in both": [
+     1,
+     0
+    ],
+    "what is answered before the websites > the database: away, back again, an unsafe role; many questions at once are one": [
+     1,
+     0
+    ],
+    "what is answered before the websites > an unsafe role is refused on every address; a database that is away is not": [
+     1,
+     0
+    ],
+    "what is answered before the websites > no page of a new process goes out before the role is known, however many ask at once": [
+     1,
+     0
+    ],
+    "what is answered before the websites > a check that does not end holds the pages of its first second only, and counts when it ends": [
+     1,
+     0
+    ],
+    "what is answered before the websites > what names two hosts or an address with dots in its path is not read": [
+     1,
+     0
+    ],
+    "a database of another region that is found late is the plain 404, and nobody is told": [
+     1,
+     0
+    ],
+    "the entry as it is started > is healthy, with the environment of a hosted project": [
+     1,
+     0
+    ],
+    "the entry as it is started > serves a page and its files at their addresses; 304, HEAD, an unknown host": [
+     1,
+     0
+    ],
+    "the entry as it is started > two hosts, no host, a host or an address that is none: 400, never a website": [
+     1,
+     0
+    ],
+    "the entry as it is started > pages answer while the door holds both connections of the platform for 1.5 s": [
+     1,
+     0
+    ],
+    "the start of the entry > goes on without a domain, with a foreign key and with no database": [
+     1,
+     0
+    ],
+    "the start of the entry > refuses a database role that could see across tenants, and nothing else": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/sites/host.test.ts": {
    "tests": 16,
    "skipped": 0,
@@ -666870,7 +672554,7 @@
    }
   },
   "tools/build/test/functions.test.ts": {
-   "tests": 19,
+   "tests": 26,
    "skipped": 0,
    "names": {
     "buildFunctions on a temporary app > writes static/, config.json, the function and its .vc-config.json": [
@@ -666901,7 +672585,23 @@
      1,
      0
     ],
+    "the files of the websites > are beside the bundle of an app that serves them: the script built, the fonts copied": [
+     1,
+     0
+    ],
+    "the files of the websites > are the ones the server asks for, and an app without websites gets none": [
+     1,
+     0
+    ],
     "the real hosting projects > are found on disk and include the client, the admin and the portal": [
+     1,
+     0
+    ],
+    "the real hosting projects > apps/site > sends every address as it is to the function, after the filesystem": [
+     1,
+     0
+    ],
+    "the real hosting projects > apps/site > has the region fra1 once, no header rule, and no cron in either mode": [
      1,
      0
     ],
@@ -666938,6 +672638,18 @@
      0
     ],
     "the real hosting projects > apps/portal > has no cron, none with CRON_MODE=external": [
+     1,
+     0
+    ],
+    "the real hosting projects > apps/workspace > applies every headers entry and the region fra1 exactly once": [
+     1,
+     0
+    ],
+    "the real hosting projects > apps/workspace > sends /api/* once to the function the build writes, after the filesystem": [
+     1,
+     0
+    ],
+    "the real hosting projects > apps/workspace > has no cron, none with CRON_MODE=external": [
      1,
      0
     ],
@@ -684579,6 +690291,32 @@
     ]
    }
   },
+  "tools/seed/fjord.test.ts": {
+   "tests": 5,
+   "skipped": 0,
+   "names": {
+    "seed fjord: the features > has exactly these keys by override, each known to the platform; a second call changes nothing": [
+     1,
+     0
+    ],
+    "seed fjord: the features > gets ai.chat from the plan standard, which has none of the three": [
+     1,
+     0
+    ],
+    "seed fjord: the workflow \"Close the task\" > is an enabled button on task for every role that sets done as the person who starts it": [
+     1,
+     0
+    ],
+    "seed fjord: the workflow \"Close the task\" > is not made again when the key exists": [
+     1,
+     0
+    ],
+    "seed fjord: the role viewer > may change nothing and does not see the amount of a deal": [
+     1,
+     0
+    ]
+   }
+  },
   "tools/seed/gallery.test.ts": {
    "tests": 7,
    "skipped": 0,
@@ -687533,7 +693271,7 @@
      1,
      0
     ],
-    "the command > refuses \"1/99 undefined\"": [
+    "the command > refuses \"1/102 undefined\"": [
      1,
      0
     ],
@@ -688390,6 +694128,6 @@
    }
   }
  },
- "tests": 170981,
+ "tests": 172366,
  "skipped": 89
 }
