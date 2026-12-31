@@ -8,6 +8,9 @@ Verify: to run
 
 Browser seconds: 42.1
 
+Pictures: 52, in `autobuild/reports/TUI04-screens/`; per screen under "Pictures" below.
+Repaired: six things, each with its test; listed under "Repaired" below.
+
 ## Done when
 
 - `node autobuild/steps/tui04-checks.mjs shots`: "52 pictures, 2089 kB", exit 0.
