@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-29T22:10:19Z",
-  "runner": "01Mqro96TAbErEy1Fmwaqvmn",
-  "lean": true,
+  "runner": "016RdqYiXUrxwgqEVFr9tUim",
+  "lean": false,
   "current": null,
   "steps": {
     "TIMPS2S01": {
@@ -65,7 +65,8 @@
     "TIMPS2S06",
     "TIMPS2S07"
   ],
-  "watchdog": "trig_01GMFfmBWTwWhUqjSZ4iufKo",
+  "watchdog": null,
   "runner_started_at": "2026-12-29T22:10:24Z",
-  "reason": "rest of chain D for the week's usage, from 30 December 2026, 14:45 UTC; resumes when the chain session wakes the track (Tuesday). First: merge main, compare the count baseline, one whole run; check-in trig_01GMFfmBWTwWhUqjSZ4iufKo on again"
+  "reason": "rest of chain D for the week's usage, from 30 December 2026, 14:45 UTC; resumes when the chain session wakes the track (Tuesday). First: merge main, compare the count baseline, one whole run; check-in trig_01GMFfmBWTwWhUqjSZ4iufKo on again",
+  "taken_over_at": "2026-12-31T13:22:12Z"
 }

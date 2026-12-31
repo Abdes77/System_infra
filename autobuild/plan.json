@@ -1,6 +1,6 @@
 {
   "project": "erp-final-TIMPS2",
-  "branch": "claude/final-build-timps2",
+  "branch": "claude/final-build-timps2-f",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -9,7 +9,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro96TAbErEy1Fmwaqvmn",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYiXUrxwgqEVFr9tUim",
   "requirements": {
     "Q40.160": "`isPointedAt(db, schema, type, id)`: does any live record other than itself point at the record, whatever the delete rule",
     "Q40.161": "The owner of a project starts the undo of its last load for 30 days, with a clear reason when it cannot start",
