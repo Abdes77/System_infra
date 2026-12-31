@@ -4,7 +4,16 @@
   "started_at": "2026-12-30T16:48:07Z",
   "runner": "016RdqYm3qYGMJYfM52ALCAM",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUP3S06",
+    "phase": "review",
+    "attempt": 2,
+    "base": "ebfcac9966ec7466b9a8ed62b014ce2b6970e902",
+    "issued": false,
+    "issued_at": "2026-12-31T18:34:36Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUP3S01": {
       "status": "done",
@@ -48,7 +57,7 @@
     },
     "TUP3S06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TUP3S07": {
       "status": "todo",
@@ -71,5 +80,13 @@
   ],
   "watchdog": "trig_012FL7xbY5rH9crTrCJ7VcFw",
   "runner_started_at": "2026-12-30T16:48:09Z",
-  "taken_over_at": "2026-12-31T13:20:54Z"
+  "taken_over_at": "2026-12-31T13:20:54Z",
+  "last_failure": {
+    "id": "TUP3S06",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"for w in 'Rule 14:' 'Browser time:' 'Red before:' 'KUP10 seconds:'; do grep -q \"^$w ....\" autobuild/reports/TUP3S06.md || { echo \"TUP3S06: the report has no line starting $w\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\nTUP3S06: the report has no line starting KUP10 seconds:",
+    "log": "autobuild/logs/TUP3S06.build.1.log",
+    "at": "2026-12-31T18:34:36Z"
+  }
 }

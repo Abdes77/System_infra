@@ -27,7 +27,7 @@ function run(command, args, env) {
 /**
  * Features a workspace has before the servers start, so no test waits the 30 s a changed feature
  * takes: `gallery` the page Voice with its switch (e2e/a11y/voice.spec.ts), `globex` screens and
- * sharing them (e2e/a11y/shared-screens.spec.ts). Merged into what the seed gave it; no seed, no
+ * sharing them (e2e/a11y/shared-screens.spec.ts) and own pages (e2e/a11y/own-page.spec.ts). Merged into what the seed gave it; no seed, no
  * plan and no other workspace has them from here.
  */
 function workspaceFeatures(workspace, features) {
@@ -59,7 +59,7 @@ export async function reset() {
   if (flag !== 'legacy') throw new Error(`the logs flag of ${DATABASE} says "${flag}", not legacy`);
   run('pnpm', ['seed', '--target', 'e2e'], env);
   workspaceFeatures('gallery', ['assistant.voice', 'settings.module']);
-  workspaceFeatures('globex', ['assistant.screens', 'assistant.share']);
+  workspaceFeatures('globex', ['assistant.screens', 'assistant.share', 'personal.pages']);
   const inbox = env.FAKE_INBOX_DIR ?? '.tmp/inbox-e2e';
   const dir = isAbsolute(inbox) ? inbox : join(root, inbox);
   rmSync(dir, { recursive: true, force: true });
