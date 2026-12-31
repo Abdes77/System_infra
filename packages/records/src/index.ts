@@ -22,6 +22,19 @@ export {
   patternNeedsEntity,
   patternPeriod,
 } from './model/pattern.ts';
+export {
+  changeOwnFields,
+  createPersonalValues,
+  NothingWritten,
+  OWN_FIELD_COLUMNS,
+  type OwnFieldRow,
+  ownFieldOf,
+  type PersonalValueLimits,
+  type PersonalValues,
+  type PersonalValuesDeps,
+  personalValuesSql,
+  writeOwnRow,
+} from './personal/values.ts';
 export { afterRemove, afterSave, type WriteChanges } from './store/after-write.ts';
 export {
   type AttachmentAccess,

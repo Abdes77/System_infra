@@ -14,6 +14,7 @@ describe('PERSONAL_LIMITS', () => {
       layoutBytes: 65_536,
       fieldsPerType: 30,
       fields: 100,
+      fieldsKept: 200,
       valueBytes: 16_384,
       valueRecords: 20_000,
       pages: 30,

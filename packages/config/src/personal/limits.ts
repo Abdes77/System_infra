@@ -14,6 +14,8 @@ export const PERSONAL_LIMITS = Object.freeze({
   fieldsPerType: 30,
   /** Own fields of one user in all. */
   fields: 100,
+  /** Rows of own fields of one user, those removed in the last `lostDays` days with them. */
+  fieldsKept: 200,
   /** Bytes of one user's own values on one record. */
   valueBytes: 16 * KB,
   /** Records on which one user has own values. */
