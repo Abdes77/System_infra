@@ -1,5 +1,5 @@
-// Migration 5990: a workspace whose subscription was cancelled ends on its last paid day, and nobody else
-// does (track TUI26, decisions D2, D3, D6, D7, D13 and D15 of autobuild/SPEC.md).
+// Migrations 5990 and 5993: a workspace whose subscription was cancelled ends on its last paid day, and nobody else
+// does (track TUI26, decisions D2, D3, D6, D7, D13, D15 and D16 of autobuild/SPEC.md).
 //
 // First a model of the rule in TypeScript, written from those decisions: it shares no code and no SQL with
 // the migration. It is compared with the database over a table of cases and over generated lives, whose
@@ -16,8 +16,10 @@ import {
   dates,
   type Hold,
   hold,
+  invoicePaid,
   told as mailed,
   ownDatabase,
+  paidFor,
   paidUnclocked,
   pass,
   read,
@@ -66,6 +68,13 @@ interface Verdict {
   own: Time;
 }
 
+/** The last day of what was paid of one that was given up: as its invoice says, within the period it is in. */
+function paidDay(s: Sub): Time {
+  const givenUp = LEFT_BEHIND.includes(s.status) || (s.status === 'canceled' && s.unpaid);
+  if (!givenUp || s.paidUntil === null) return null;
+  return s.periodEnd === null ? s.paidUntil : Math.min(s.paidUntil, s.periodEnd);
+}
+
 function judge(w: World): Verdict {
   const began = w.subs.filter((s) => !NEVER_BEGAN.includes(s.status));
   const running = began.filter((s) => CURRENT.includes(s.status));
@@ -80,8 +89,14 @@ function judge(w: World): Verdict {
     const end = s.ended === null ? s.cancelAt : s.ended;
     // Nobody paid the period in which it was given up; it counts only for want of any other day.
     const period = s.unpaid && end !== null ? null : s.periodEnd;
-    day = latest(day, end, period);
-    if (!s.unpaid) reach = latest(reach, end, period);
+    const paid = paidDay(s);
+    day = latest(day, end, period, paid);
+    if (!s.unpaid || (end !== null && paid !== null && paid > end))
+      reach = latest(reach, end, period, paid);
+  }
+  for (const s of behind) {
+    day = latest(day, paidDay(s));
+    reach = latest(reach, paidDay(s));
   }
   const ends = running.map((s) =>
     s.cancelAt !== null && !s.atPeriodEnd ? latest(s.cancelAt, s.periodEnd) : s.periodEnd,
@@ -200,7 +215,12 @@ const canGoOn = (w: World) => w.subs.filter((s) => [...CURRENT, ...LEFT_BEHIND].
 
 /** Whether something is noted about it, or was: the note stays when what it said is over. */
 const hasNote = (s: Sub): boolean =>
-  s.noted || s.unpaid || s.asked || s.known || s.stands || s.heard !== null || s.paid !== null;
+  s.noted ||
+  s.unpaid ||
+  s.asked ||
+  s.known ||
+  s.stands ||
+  [s.heard, s.paid, s.paidUntil].some((t) => t !== null);
 
 /** Its end was asked for: noted when it ended, or in the row still. */
 const askedFor = (s: Sub): boolean =>
@@ -232,19 +252,52 @@ function paidTurn(w: World, one: Sub | null): void {
   }
 }
 
+/** An invoice of `s` was paid, for a period to `until`: noted, and a hold that stood goes on standing. */
+function invoicePaidTurn(w: World, s: Sub, until: number): boolean {
+  const over = ['canceled', 'incomplete_expired'].includes(s.status);
+  if ((over && !hasNote(s)) || (s.paidUntil !== null && s.paidUntil >= until)) return false;
+  const { reach } = judge(w);
+  Object.assign(s, { paidUntil: until, noted: true });
+  holdMoves(w, reach);
+  return true;
+}
+
+/** A hold that stood for the day `was` stands for the one that is it now. */
+function holdMoves(w: World, was: Time): void {
+  if (w.hold && was !== null && was <= w.hold.for) {
+    w.hold.for = latest(w.hold.for, judge(w).reach) as number;
+  }
+}
+
+/**
+ * The debt of `one`, or with null every debt, is settled, told by a server that names what was paid: no period
+ * comes of it. Over, it is open for 14 days from now.
+ */
+function settledTurn(w: World, one: Sub | null, over: boolean): Time {
+  const until = w.hold?.until;
+  if (!over && w.subs.some((s) => s.heard !== null && s.heard + FORTNIGHT === until)) w.hold = null;
+  for (const s of one ? [one] : w.subs) {
+    if (s.heard === null && !s.known) continue;
+    const heard = over && LEFT_BEHIND.includes(s.status) ? 0 : null;
+    Object.assign(s, { heard, known: false, stands: false, noted: true });
+  }
+  return over ? holdWritten(w, judge(w), null, 0) : null;
+}
+
 /** A mail named `day`, until which it is open: no debt it is over by starts its days anew. */
 function toldTurn(w: World, day: number): void {
   if (w.hold?.until === Infinity) Object.assign(w.hold, { at: 0, until: Math.max(day, FORTNIGHT) });
   for (const s of w.subs) if (s.heard !== null) s.stands = true;
 }
 
-/** `invoice.paid` while no clock runs. */
-function paidUnclockedTurn(w: World): void {
+/** `invoice.paid` while no clock runs, of `one`; null: from a server that does not say of which. */
+function paidUnclockedTurn(w: World, one: Sub | null): void {
   const noted = (s: Sub) => s.known || s.paid !== null || (s.heard !== null && !askedFor(s));
   if (w.since === null && w.subs.some(noted)) {
     const owed = (s: Sub) => s.heard !== null && !askedFor(s) && !overByAnother(w, s.heard, false);
-    if (!judge(w).over) paidTurn(w, null);
-    else if (w.closedAt === null && w.subs.some(owed)) paidOverTurn(w);
+    if (!judge(w).over) one ? settledTurn(w, one, false) : paidTurn(w, null);
+    else if (w.closedAt === null && w.subs.some(owed))
+      one ? settledTurn(w, one, true) : paidOverTurn(w);
   }
   clockTurn(w, null);
 }
@@ -260,6 +313,7 @@ function savedTurn(w: World, s: Sub, was: Sub, before: Verdict, untold: boolean)
     s.noted = true;
     if (clear) s.heard ??= 0;
     else s.known = true;
+    if (before.over) holdMoves(w, before.reach);
     gaveUp = clear && ran && !others.some((one) => CURRENT.includes(one.status));
   } else if (CURRENT.includes(s.status) && s.status !== 'past_due') {
     const heard = s.heard !== null || s.known || s.paid !== null;
@@ -269,9 +323,7 @@ function savedTurn(w: World, s: Sub, was: Sub, before: Verdict, untold: boolean)
     s.noted = true;
     // It was over before, or its period is paid after all: the hold that stood is of this end too.
     const paid = LEFT_BEHIND.includes(was.status) && was.paid !== null;
-    if ((before.over || paid) && w.hold && before.reach !== null && before.reach <= w.hold.for) {
-      w.hold.for = latest(w.hold.for, judge(w).reach) as number;
-    }
+    if (before.over || paid) holdMoves(w, before.reach);
     const marked = was.atPeriodEnd || was.cancelAt !== null || s.atPeriodEnd || s.cancelAt !== null;
     if (!marked && (ran || LEFT_BEHIND.includes(was.status))) {
       if (!clear) s.known = true;
@@ -344,23 +396,23 @@ function holdTurn(w: World, end: Time, from = 0): Time {
   const before = judge(w);
   if (end === null) {
     if (w.closedAt !== null || !before.over || !before.debt) {
-      if (w.since !== null && !before.over) paidTurn(w, null);
+      if (w.since !== null && !before.over) settledTurn(w, null, false);
       // A debt that began with the end or later, of one that was given up: that is what is paid.
       const givenUp = (s: Sub) =>
         s.status === 'canceled' &&
         !askedFor(s) &&
-        (s.heard !== null || s.unpaid) &&
+        (s.heard !== null || (s.unpaid && s.known)) &&
         !overByAnother(w, s.heard ?? s.ended, false);
       if (w.since !== null && before.over && w.closedAt === null && w.subs.some(givenUp))
-        return paidOverTurn(w);
+        return settledTurn(w, null, true);
       return null;
     }
-    return paidOverTurn(w);
+    return settledTurn(w, null, true);
   }
   return holdWritten(w, before, end, from);
 }
 
-/** Somebody paid a workspace that is over: 14 days from now, or to the end of what is paid now. */
+/** The same, told by a server that names nothing: 14 days from now, or to the end of every period given up. */
 function paidOverTurn(w: World): Time {
   const before = judge(w);
   // Looked up before anything is written: what one note says does not depend on the order of the others.
@@ -507,6 +559,15 @@ function table(): World[] {
               world([sub('canceled', one), sub('canceled', { ended: -8 * DAY })], { since }),
             );
             out.push(world([sub('canceled', one), sub('unpaid', { periodEnd })], { since }));
+            // An invoice of it was paid: for a period that is over, for this one, or beyond the row's.
+            for (const paidUntil of [-6 * DAY, 9 * DAY, 30 * DAY]) {
+              const h = { for: -4 * DAY, at: -5 * DAY, until: 9 * DAY };
+              const paid = { ...one, paidUntil };
+              out.push(world([sub('canceled', paid)], { since }));
+              out.push(world([sub('canceled', paid)], { since, hold: { ...h } }));
+              const left = sub(unpaid ? 'unpaid' : 'paused', { periodEnd, paidUntil });
+              out.push(world([sub('canceled', one), left], { since, hold: { ...h } }));
+            }
           }
         }
         for (const atPeriodEnd of [false, true]) {
@@ -661,6 +722,7 @@ const ACTIONS = [
   'end learned late',
   'give up unpaid',
   'pay',
+  'pay an invoice',
   'pay on an old server',
   'pay unclocked',
   'void',
@@ -695,6 +757,7 @@ async function liveOn(
     if (left) fits.push('give up unpaid', 'give up unpaid');
     if (left || over) fits.push('pay unclocked');
     if (over) fits.push('fail', 'staff date', 'staff date', 'release', 'tell');
+    if (left || over || current) fits.push('pay an invoice', 'pay an invoice');
     if (w.since !== null) fits.push('pay', 'pay', 'pay on an old server', 'void');
     fits.push('staff date', 'staff clears', w.closedAt === null ? 'close' : 'reopen');
     return [w, pick(fits)];
@@ -718,7 +781,15 @@ async function liveOn(
     }
     if (w.hold) w.hold = { for: w.hold.for - t, at: w.hold.at - t, until: w.hold.until - t };
     for (const s of w.subs) {
-      for (const key of ['ended', 'cancelAt', 'periodEnd', 'canceledAt', 'heard', 'paid'] as const)
+      for (const key of [
+        'ended',
+        'cancelAt',
+        'periodEnd',
+        'canceledAt',
+        'heard',
+        'paid',
+        'paidUntil',
+      ] as const)
         s[key] = back(s[key]);
     }
     const day = told.get(w.id);
@@ -813,6 +884,24 @@ async function liveOn(
   }
   for (const [w, s, was, before] of turns) savedTurn(w, s, was, before, late.includes(w));
 
+  // An invoice of one of them was paid, for its period, one before it, one Stripe has cut short since, or one
+  // it was not in yet; told in a while of its own, before what the clock does.
+  const invoices = by('pay an invoice').map((w): [World, Sub, number] => {
+    const s = pick(w.subs);
+    return [w, s, (s.periodEnd ?? 0) + pick([0, 0, -30, -365, 20]) * DAY];
+  });
+  const news = await invoicePaid(c, invoices);
+  for (const [n, [w, s, until]] of invoices.entries()) {
+    const want = invoicePaidTurn(w, s, until);
+    if (news[n] !== want) out.push(`NEWS ${show(w)}: ${news[n]}, not ${want}`);
+  }
+  const named = invoices.filter(([w]) => w.since === null && random() < 0.7);
+  await paidFor(
+    c,
+    named.map(([w, s]) => [w, s]),
+  );
+  for (const [w, s] of named) paidUnclockedTurn(w, s);
+
   // The debt.
   const fails = by('fail').map((w): [World, number] => [w, -pick([0, 1, 9]) * DAY]);
   await clock(c, fails);
@@ -842,7 +931,7 @@ async function liveOn(
 
   const unclocked = by('pay unclocked').filter((w) => w.since === null);
   await paidUnclocked(c, ...unclocked);
-  for (const w of unclocked) paidUnclockedTurn(w);
+  for (const w of unclocked) paidUnclockedTurn(w, null);
 
   // A mail names the day an ended workspace is open until.
   const mails = by('tell').flatMap((w): [World, number][] => {
@@ -1138,9 +1227,11 @@ describe('a debt paid after the end (D6)', () => {
 
   it('a yearly period paid after its end counts in full; until then it gives no day', async () => {
     await rolledBack(async (c) => {
-      const w = await put(c, [ended({ ended: days(-3), periodEnd: days(300), unpaid: true })], {
-        since: days(-40),
-      });
+      const year = ended({ ended: days(-3), periodEnd: days(300), unpaid: true });
+      const w = await put(c, [year], { since: days(-40) });
+      expect(await about(c, w)).toMatchObject({ state: 'shut', endedAt: null, payOpensDays: 14 });
+      expect(await invoicePaid(c, [[w, year, days(300)]])).toEqual([true]);
+      // The debt decides as long as Stripe does not say that nothing is owed.
       expect(await about(c, w)).toMatchObject({ state: 'shut', endedAt: null, payOpensDays: 14 });
       expect(await pay(c, w)).toBe(days(300));
       expect(await about(c, w)).toMatchObject({

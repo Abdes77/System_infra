@@ -39,8 +39,10 @@
 //                                owed at Stripe now (`failureOwed`): every run asks, the first too, since an
 //                                event can do its work late. A running clock keeps its start; one about the
 //                                invoice paid or voided last never counts.
-//   invoice.paid                 what was paid is stored (`REVENUE_EVENTS`, ./revenue.ts), then the clock
-//                                stops, once Stripe says that nothing is owed any more (see "The debt").
+//   invoice.paid                 what was paid is stored (`REVENUE_EVENTS`, ./revenue.ts), then the last day of
+//                                the period it was for is noted (`notePaid`; only a later one takes its place),
+//                                then the clock stops, once Stripe says that nothing is owed any more (see "The
+//                                debt").
 //   invoice.voided               the same occasion: a debt may be gone without a payment. Before its
 //                                failure: that one starts no clock any more, as after a payment.
 //   invoice.marked_uncollectible the same occasion. One that staff forgave is no debt any more; one that
@@ -179,6 +181,7 @@ import { codeOf } from './advance-job.ts';
 import { endWhatIsOver } from './ask-end.ts';
 import { noteBillingChange } from './grace.ts';
 import { onPaid as defaultOnPaid } from './hooks.ts';
+import { paidPeriod } from './paid-period.ts';
 import {
   EVENT_STRIPE_MS,
   idOf,
@@ -1038,8 +1041,10 @@ async function changeClock(
       }
     }
     const since = owed ? at : null;
+    // Whose debt a payment settles that finds no clock; the period it paid is noted already (`notePaid`).
+    const paidOf = what === 'paid' && about ? about.subscriptionId : null;
     const saved = await unless(['TENANT_NOT_FOUND'], () =>
-      api.billing_clock_save(tenantId, since, seen, asOf),
+      api.billing_clock_save(tenantId, since, seen, asOf, paidOf),
     );
     if (saved === null) return;
     if (saved) {
@@ -1089,7 +1094,42 @@ async function firstRow(
 }
 
 /**
- * The four `invoice.*` events are only the occasion to look (`changeClock`). An invoice without a
+ * An invoice was paid: the period it was for counts from now on, and no other (autobuild/SPEC.md D16), in
+ * whatever order this and the end of the subscription come. An invoice that does not say it gives none, takes
+ * nothing away and is reported to staff, by its ids alone. The answer runs after the clock had its turn: it
+ * fails the event when Stripe gave no answer, so that it is delivered again and may be made good.
+ */
+async function notePaid(
+  { api, deps }: Pick<Applying, 'api' | 'deps'>,
+  tenantId: string,
+  invoice: Stripe.Invoice,
+  subscriptionId: string,
+): Promise<() => void> {
+  const period = await paidPeriod(() => deps.stripe ?? stripeClient(), invoice, subscriptionId);
+  if (period.until && (await api.billing_invoice_paid(tenantId, subscriptionId, period.until))) {
+    // It may have opened the workspace, also where the clock below finds nothing to write.
+    noteBillingChange();
+  }
+  if (!period.lacking) return () => {};
+  const error = period.lacking === 'answer' ? period.error : new Error('no period on the invoice');
+  const code = period.lacking === 'answer' ? codeOf(error) : 'NO_PERIOD';
+  const what = `billing: the period invoice ${invoice.id ?? 'without id'} paid is not known (${code})`;
+  console.error(what);
+  throttledReport(
+    deps.report ?? reportError,
+    `billing:paid-period:${code}`,
+    reportableError(error, what),
+    { requestId: 'billing:paid-period' },
+  );
+  afterAnswer('the report of a billing failure', () => settleReports());
+  return () => {
+    if (period.lacking === 'answer') throw error;
+  };
+}
+
+/**
+ * The four `invoice.*` events are only the occasion to look (`changeClock`); one that was paid also says
+ * which period (`notePaid`, before the clock: what stops it may open the workspace). An invoice without a
  * subscription, or of one that is not the workspace's, says nothing about its clock.
  */
 async function invoiceEvent(
@@ -1106,7 +1146,10 @@ async function invoiceEvent(
   const row = await findSubscription(subscriptionId, deps.db);
   const tenantId = row ? row.tenantId : await firstRow(api, deps, subscriptionId);
   if (!tenantId) return;
+  const settle =
+    what === 'paid' ? await notePaid(applying, tenantId, invoice, subscriptionId) : null;
   await changeClock(applying, tenantId, { id: invoice.id ?? null, subscriptionId }, what);
+  settle?.();
 }
 
 /** Whether the event names a signup whose workspace is not made yet: it is no tenant's until then. */

@@ -408,6 +408,7 @@ export const billingEndChecks = platformSchema.table('billing_end_checks', {
   debtKnown: boolean('debt_known').notNull().default(false),
   dayStands: boolean('day_stands').notNull().default(false),
   paidAt: at('paid_at'),
+  paidUntil: at('paid_until'),
   firstAskedAt: at('first_asked_at'),
   askedAt: at('asked_at'),
   answeredAt: at('answered_at'),

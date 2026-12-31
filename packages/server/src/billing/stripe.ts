@@ -223,7 +223,7 @@ const CLOCK_SLACK_SECONDS = 300;
 const PREVIEW_LINES_MAX = 1000;
 
 /** What a line comes to without tax: Stripe gives its discounts beside the amount. */
-const net = (line: Stripe.InvoiceLineItem): number =>
+export const net = (line: Stripe.InvoiceLineItem): number =>
   (line.discount_amounts ?? []).reduce((left, discount) => left - discount.amount, line.amount);
 
 const sum = (lines: Stripe.InvoiceLineItem[]): number =>
@@ -233,7 +233,7 @@ const startOf = (lines: Stripe.InvoiceLineItem[]): number =>
   Math.min(...lines.map((line) => line.period.start));
 
 /** A line for a whole period of the subscription, not a proration and not a separate item. */
-const isPeriodLine = (line: Stripe.InvoiceLineItem): boolean =>
+export const isPeriodLine = (line: Stripe.InvoiceLineItem): boolean =>
   line.parent?.subscription_item_details?.proration === false;
 
 /**

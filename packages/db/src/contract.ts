@@ -552,8 +552,9 @@ export interface PlatformApi {
   /**
    * Keeps the workspace open for 14 days from now, or to `end` when that is later (migration 5990).
    * `end`: one that Stripe names and our row does not hold. Null: before a clock stops because somebody
-   * paid; it does nothing unless `workspace_end` answers `payOpensDays`. The day that stands after the
-   * call; null when nothing was written or the workspace is `held`.
+   * paid; it does nothing unless `workspace_end` answers `payOpensDays`, and it gives no period: that is
+   * `billing_invoice_paid`'s (5993). The day that stands after the call; null when nothing was written or
+   * the workspace is `held`.
    */
   billing_end_hold(tenantId: string, end: Date | null): Promise<Date | null>;
   /** Sets the tenant's plan. `UNKNOWN_PLAN`, `TENANT_NOT_FOUND`. */
@@ -763,14 +764,23 @@ export interface PlatformApi {
   billing_clock_at(tenantId: string): Promise<Date | null>;
   /**
    * `billing_set_past_due` while the clock is still as of `seen`; it is then known as of `asOf`.
-   * False, and nothing written, when it is not. `TENANT_NOT_FOUND`.
+   * False, and nothing written, when it is not. `TENANT_NOT_FOUND`. `paid`: the subscription whose invoice
+   * was paid, told while no clock runs; its debt is settled then (5993). Left out by a server from before:
+   * the period of each subscription that was given up counts as paid.
    */
   billing_clock_save(
     tenantId: string,
     since: Date | null,
     seen: Date | null,
     asOf: Date,
+    paid?: string | null,
   ): Promise<boolean>;
+  /**
+   * An invoice of the subscription was paid whose period ends on `until`, as Stripe names it: that period
+   * counts from now on, in whatever order this and the end are told (migration 5993). Whether it is news;
+   * false too when the tenant has no such subscription.
+   */
+  billing_invoice_paid(tenantId: string, subscriptionId: string, until: Date): Promise<boolean>;
   /**
    * Tells staff (an alert, code `billing_unprovisioned`) of a paid signup whose workspace could not
    * be made; null: it is made, the alert is resolved. True when something was written.

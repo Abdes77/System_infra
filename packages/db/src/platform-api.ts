@@ -922,13 +922,20 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       const r = await first('select platform_api.billing_clock_at($1::uuid) as at', [tenantId]);
       return (r as Row).at as Date | null;
     },
-    async billing_clock_save(tenantId, since, seen, asOf) {
+    async billing_clock_save(tenantId, since, seen, asOf, paid = null) {
       const r = await first(
         `select platform_api.billing_clock_save(
-           $1::uuid, $2::timestamptz, $3::timestamptz, $4::timestamptz) as saved`,
-        [tenantId, since ? iso(since) : null, seen ? iso(seen) : null, iso(asOf)],
+           $1::uuid, $2::timestamptz, $3::timestamptz, $4::timestamptz, $5::text) as saved`,
+        [tenantId, since ? iso(since) : null, seen ? iso(seen) : null, iso(asOf), paid],
       );
       return (r as Row).saved as boolean;
+    },
+    async billing_invoice_paid(tenantId, subscriptionId, until) {
+      const r = await first(
+        'select platform_api.billing_invoice_paid($1::uuid, $2::text, $3::timestamptz) as noted',
+        [tenantId, subscriptionId, iso(until)],
+      );
+      return (r as Row).noted as boolean;
     },
     async billing_unprovisioned(signupId, failed) {
       const r = await first(

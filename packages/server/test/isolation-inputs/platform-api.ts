@@ -615,6 +615,31 @@ export const functions: PlatformInputs = {
       { type: 'timestamptz', value: () => null },
       { type: 'timestamptz', value: () => null },
       { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId'],
+      },
+    ],
+  },
+  // The last day an invoice paid (migration 5993): written only where the subscription is the tenant's, so
+  // neither B's tenant id with A's subscription nor A's with B's writes anything.
+  billing_invoice_paid: {
+    args: [
+      {
+        type: 'uuid',
+        value: (t) => t.tenantId,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId'],
+      },
+      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
     ],
   },
   // The alert about a paid signup without a workspace (migration 5981): an id of B that names no

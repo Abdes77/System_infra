@@ -1,6 +1,7 @@
 // Helpers of the tests of an ended workspace (`ended-sweep.test.ts`, `ended-paid-late.test.ts`): a
 // subscription as our row, the stand-in and the workspace's end say it, and days that pass.
 import { platformApi } from '@erp/db';
+import { subscriptionOfInvoice } from '../../src/billing/revenue.ts';
 import { platformSql } from './advance-support.ts';
 import type { BillingRig, StripeMock } from './support.ts';
 
@@ -65,9 +66,10 @@ export async function daysPass(
       where tenant_id = $1::uuid`,
     [tenantId, seconds],
   );
-  const asked = ['first_asked_at', 'asked_at', 'answered_at', 'reported_at'];
+  const noted = ['first_asked_at', 'asked_at', 'answered_at', 'reported_at'];
+  noted.push('debt_heard_at', 'paid_at', 'paid_until');
   await platformSql(
-    `update platform.billing_end_checks set ${minus([...asked, 'debt_heard_at', 'paid_at'])}
+    `update platform.billing_end_checks set ${minus(noted)}
       where stripe_subscription_id = any(array(select jsonb_array_elements_text($1::text::jsonb)))`,
     [JSON.stringify(ids), seconds],
   );
@@ -80,6 +82,13 @@ export async function daysPass(
     for (const item of atStripe(rig, id).items.data) {
       item.current_period_start -= seconds;
       item.current_period_end -= seconds;
+    }
+  }
+  for (const invoice of rig.mock.state.invoices.values()) {
+    if (!ids.includes(subscriptionOfInvoice(invoice as never) ?? '')) continue;
+    for (const { period } of invoice.lines.data) {
+      period.start -= seconds;
+      period.end -= seconds;
     }
   }
 }

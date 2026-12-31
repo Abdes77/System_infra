@@ -1,4 +1,4 @@
-// What the tests of migrations 5990 to 5992 share (ended-workspace, ended-before-release, ended-sweep,
+// What the tests of migrations 5990 to 5993 share (ended-workspace, ended-before-release, ended-sweep,
 // ended-cancelled, ended-cost): workspaces
 // written into the tables as data, the answers of the two functions about them, and time that passes. No
 // rule stands here. Times are whole seconds from the `now()` of the transaction; `null`: none; `Infinity`
@@ -58,6 +58,8 @@ export interface Sub {
   stands: boolean;
   /** `platform.billing_end_checks.paid_at`. */
   paid: Time;
+  /** `platform.billing_end_checks.paid_until` (migration 5993). */
+  paidUntil: Time;
   /** It has a row in `platform.billing_end_checks`, though it may say nothing. */
   noted: boolean;
 }
@@ -97,6 +99,7 @@ export const sub = (status: string, more: Partial<Sub> = {}): Sub => ({
   known: false,
   stands: false,
   paid: null,
+  paidUntil: null,
   noted: false,
   ...more,
 });
@@ -204,11 +207,12 @@ export async function seed(c: SqlRunner, worlds: World[]): Promise<void> {
   );
   await c.query(
     `insert into platform.billing_end_checks
-       (stripe_subscription_id, period_unpaid, end_asked, debt_heard_at, debt_known, day_stands, paid_at)
+       (stripe_subscription_id, period_unpaid, end_asked, debt_heard_at, debt_known, day_stands, paid_at,
+        paid_until)
      select x.id, x.unpaid::boolean, x.asked::boolean, ${secs('x.heard')}, x.known::boolean,
-            x.stands::boolean, ${secs('x.paid')} from ${y}
+            x.stands::boolean, ${secs('x.paid')}, ${secs('x.paid_until')} from ${y}
       where 'true' in (x.unpaid, x.asked, x.known, x.stands, x.noted)
-         or x.heard is not null or x.paid is not null`,
+         or x.heard is not null or x.paid is not null or x.paid_until is not null`,
     [JSON.stringify(subs)],
   );
 }
@@ -228,6 +232,7 @@ const columnsOf = (s: Sub) => ({
   known: String(s.known),
   stands: String(s.stands),
   paid: text(s.paid),
+  paid_until: text(s.paidUntil),
   noted: String(s.noted),
 });
 
@@ -408,10 +413,11 @@ export async function pass(c: SqlRunner, list: [World, number][]): Promise<void>
   );
   await c.query(
     `update platform.billing_end_checks n
-        set debt_heard_at = n.debt_heard_at - ${back}, paid_at = n.paid_at - ${back}
+        set debt_heard_at = n.debt_heard_at - ${back}, paid_at = n.paid_at - ${back},
+            paid_until = n.paid_until - ${back}
        from ${x} join auth.subscription s on s.reference_id = x.id::uuid
       where n.stripe_subscription_id = s.stripe_subscription_id
-        and (n.debt_heard_at is not null or n.paid_at is not null)`,
+        and (n.debt_heard_at is not null or n.paid_at is not null or n.paid_until is not null)`,
     given,
   );
 }
@@ -435,7 +441,35 @@ export async function hold(c: SqlRunner, list: [World, Time][]): Promise<Time[]>
   return rows.map((r) => timeOf(r.until));
 }
 
-/** `invoice.paid` while no clock runs: the clock is told to stop all the same (`changeClock`). */
+/**
+ * An invoice of the subscription was paid that names a period to that day (`notePaid` of events.ts); whether it
+ * was news, in the order given.
+ */
+export async function invoicePaid(c: SqlRunner, list: [World, Sub, Time][]): Promise<boolean[]> {
+  const rows = await c.query(
+    `select platform_api.billing_invoice_paid(x.id::uuid, x.sub, ${secs('x.until')}) as noted
+       from ${rowsOf(['n', 'id', 'sub', 'until'])} order by x.n::int`,
+    [
+      JSON.stringify(
+        list.map(([w, s, until], n) => ({ n: String(n), id: w.id, sub: s.id, until: text(until) })),
+      ),
+    ],
+  );
+  return rows.map((r) => r.noted as boolean);
+}
+
+/** `invoice.paid` of that subscription while no clock runs, from a server that names it (`changeClock`). */
+export const paidFor = (c: SqlRunner, list: [World, Sub][]) =>
+  c.query(
+    `select platform_api.billing_clock_save(x.id::uuid, null, platform_api.billing_clock_at(x.id::uuid), now(),
+                                            x.sub) from ${rowsOf(['id', 'sub'])}`,
+    [JSON.stringify(list.map(([w, s]) => ({ id: w.id, sub: s.id })))],
+  );
+
+/**
+ * The same from a server of before migration 5993, which calls with four arguments and names nothing: each
+ * period that was given up counts as paid.
+ */
 export const paidUnclocked = (c: SqlRunner, ...list: World[]) =>
   c.query(
     `select platform_api.billing_clock_save(t.id, null, platform_api.billing_clock_at(t.id), now())

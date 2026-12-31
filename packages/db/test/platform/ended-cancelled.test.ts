@@ -13,9 +13,11 @@ import {
   clock,
   DAY,
   hold,
+  invoicePaid,
   notices,
   onDatabase,
   ownDatabase,
+  paidFor,
   paidUnclocked,
   pass,
   read,
@@ -1316,13 +1318,24 @@ describe('paid behind Stripe’s own end: the whole period, in whatever order it
     ended: 0,
     ...more,
   });
-  /** With a debt clock, or without one, what the server calls when it hears that an invoice was paid. */
-  const heard = async (c: SqlRunner, w: World, clocked: boolean) => {
+  /**
+   * With a debt clock, or without one, what the server calls when it hears that an invoice was paid: `s` and the
+   * day its period ends. `named` false: a server of before migration 5993.
+   */
+  const heard = async (c: SqlRunner, w: World, s: Sub, clocked: boolean, named = true) => {
+    if (named) await invoicePaid(c, [[w, s, s.periodEnd]]);
     if (clocked) {
       await hold(c, [[w, null]]);
       await clock(c, [[w, null]]);
-    } else await paidUnclocked(c, w);
+    } else if (named) await paidFor(c, [[w, s]]);
+    else await paidUnclocked(c, w);
   };
+  /** A clock or none; the server of before never gave a period while a clock ran. */
+  const HOW = [
+    { clocked: false, named: true },
+    { clocked: true, named: true },
+    { clocked: false, named: false },
+  ];
   const ORDERS = ['end, paid', 'paid, end', 'paid, paid, end, end, paid', 'end, paid, end, paid'];
 
   it('a month and a year, alone and beside an older one, a clock or none: open to its last day', async () => {
@@ -1330,9 +1343,9 @@ describe('paid behind Stripe’s own end: the whole period, in whatever order it
       for (const status of ['unpaid', 'paused']) {
         for (const period of [25, 300]) {
           for (const beside of [false, true]) {
-            for (const clocked of [false, true]) {
+            for (const { clocked, named } of HOW) {
               for (const order of ORDERS) {
-                const label = [status, period, beside, clocked, order].join(' | ');
+                const label = [status, period, beside, clocked, named, order].join(' | ');
                 const s = sub('active', { periodEnd: days(period) });
                 const w = await put(c, [...(beside ? [old()] : []), s]);
                 if (clocked) await clock(c, [[w, days(-3)]]);
@@ -1340,7 +1353,7 @@ describe('paid behind Stripe’s own end: the whole period, in whatever order it
                 let paid = false;
                 for (const what of order.split(', ')) {
                   if (what === 'end') await save(c, [[w, ended(s)]]);
-                  else await heard(c, w, clocked && !paid);
+                  else await heard(c, w, s, clocked && !paid, named);
                   paid ||= what === 'paid';
                 }
                 const there = { stage: 'ok', openUntil: days(period), cancelled: false };
@@ -1402,7 +1415,7 @@ describe('paid behind Stripe’s own end: the whole period, in whatever order it
           await pass(c, [[w, days(2)]]);
           await clock(c, [[w, days(-1)]]);
         }
-        await heard(c, w, true);
+        await heard(c, w, { ...s, periodEnd: days(clocked ? 300 : 298) }, true);
         const openUntil = days(clocked ? 300 : 298);
         expect(await about(c, w), String(clocked)).toMatchObject({ stage: 'ok', openUntil });
       }
@@ -1410,7 +1423,7 @@ describe('paid behind Stripe’s own end: the whole period, in whatever order it
       const v = await put(c, [t]);
       await save(c, [[v, ended(t)]]);
       await clock(c, [[v, 0]]);
-      await heard(c, v, true);
+      await heard(c, v, t, true);
       expect(await about(c, v)).toMatchObject({ stage: 'shut', shut: 0, cancelled: true });
     });
   });

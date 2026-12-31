@@ -380,9 +380,11 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
 });
 
 describe('paid after Stripe ended it, told in every order (TUI26S02e)', () => {
-  /** `days` of the period that nobody had paid are left, in the row and at Stripe. */
+  /** `days` of the period that nobody had paid are left, in the row, at Stripe and on its invoice. */
   async function endedWith(days: number, clocked: boolean) {
     const t = await givenUp({ old: false });
+    const [line] = rig.mock.state.invoices.get(t.invoice)?.lines.data ?? [];
+    Object.assign(line?.period ?? {}, { start: nowS() - 60, end: nowS() + days * DAY_S });
     Object.assign(atStripe(rig, t.id).items.data[0] ?? {}, {
       current_period_start: nowS() - 60,
       current_period_end: nowS() + days * DAY_S,
