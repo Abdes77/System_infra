@@ -771,6 +771,13 @@ describe('what is added to a page', () => {
       [{ op: 'not', arg: open }, [2, 3, 4], /\(select \(s\./],
       [{ op: 'or', args: [open, eq('label', 'y').root] }, [1], /\(select \(s\./],
       [{ op: 'eq', left: state, right: state }, [1, 2], /\(select \(s\./],
+      // A constant that is in the list by itself: true for every row, whatever its state.
+      [
+        { op: 'in', left: { value: 'open' }, right: [state, { value: 'open' }] },
+        [1, 2, 3, 4],
+        /\(select \(s\./,
+      ],
+      [{ op: 'in', left: { value: 'open' }, right: [state] }, [1], /and exists \(/],
     ];
     for (const [root, expected, form] of cases) {
       const what = JSON.stringify(root);

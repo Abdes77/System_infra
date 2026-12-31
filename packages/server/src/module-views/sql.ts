@@ -310,12 +310,14 @@ function conditionSql(node: ExprNode, compiled: string): string {
 
 /**
  * The column of a condition that holds one column against constants. Every such condition is false
- * for a column without a value, so on a lookup it means the same inside an `exists`.
+ * for a column without a value, so on a lookup it means the same inside an `exists`. Not so a
+ * constant in a list that has the column beside another constant: that one may equal it by itself.
  */
 function columnAlone(node: ExprNode): string | null {
   if (!('left' in node) || !(node.op === 'in' || COMPARISONS.includes(node.op))) return null;
-  const operands = [node.left, node.right].flat();
-  const named = operands.flatMap((operand) => ('field' in operand ? [operand.field] : []));
+  const right = [node.right].flat();
+  if (!('field' in node.left) && right.length > 1) return null;
+  const named = [node.left, ...right].flatMap((each) => ('field' in each ? [each.field] : []));
   return named.length === 1 ? (named[0] as string) : null;
 }
 
