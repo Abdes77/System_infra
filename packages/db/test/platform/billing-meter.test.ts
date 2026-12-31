@@ -1,13 +1,28 @@
 // Migration platform/0670 (step T06DS01a): the meter of the AI use beyond the allowance, against
 // the state table of autobuild/archive/T06D/steps/T06D-contract.md section 3. `meter_open` and `meter_due` see
-// every tenant of the shared test database, so their cases run as the migrator in a transaction
-// that is rolled back and assert only on the tenants planted there. The cases with two connections
-// commit tenants of their own and delete them. The calendar cannot be moved: a month ends in these
+// every tenant of the database and wait for the one lock of the meter, which other test files hold
+// too: the file has a database of its own. Its cases run as the migrator in a transaction that is
+// rolled back and assert only on the tenants planted there. The cases with two connections commit
+// tenants of their own and delete them. The calendar cannot be moved: a month ends in these
 // tests by moving a tenant's rows and use one month back.
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { MeterDue, SqlRunner } from '../../src/contract.ts';
 import { PlatformApiError, platformApi } from '../../src/index.ts';
-import { newTenantId as uuid, withConn } from '../../src/testing.ts';
+import { closeConnections, newTenantId as uuid, withConn } from '../../src/testing.ts';
+import { SCRATCH_TIMEOUT_MS } from '../dated/scratch.ts';
+import { feedCopies } from '../feed-copy.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+const copies = feedCopies('erp_meter_');
+beforeAll(async () => {
+  (await copies.make()).stubOnly();
+}, SCRATCH_TIMEOUT_MS);
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const BIG = 1_000_000;
 const DAY = 86_400;
