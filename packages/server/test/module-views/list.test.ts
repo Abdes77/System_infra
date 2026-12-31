@@ -556,6 +556,35 @@ describe('a hidden column', () => {
     }) as ViewHandler<never>;
     await ask(view);
     expect(got).toEqual([{ name: 'x' }]);
+
+    const remove = defineOperation({
+      module: 'demo',
+      name: 'remove',
+      procedure: 'demo.remove',
+      labelKey: 'demo:operations.any',
+      doneKey: 'demo:operations.any',
+      args: { id: { field: f.text(), labelKey: 'demo:columns.any' } },
+      row: { idArg: 'id' },
+      refresh: [],
+    });
+    const asked: object[] = [];
+    const judged = listView(
+      keyed,
+      async () => [{ id: 'a', values: { name: 'x', place: 7 } }],
+      {
+        hidden: () => ['place'],
+        order: ({ id }) => [{ value: id, dir: 'asc' }],
+        can: {
+          'demo.remove': (_ctx, { values }) => {
+            asked.push(values);
+            return true;
+          },
+        },
+      },
+      [defineModuleParts('demo', { views: [keyed], operations: [remove] })],
+    ) as ViewHandler<never>;
+    await ask(judged);
+    expect(asked).toEqual([{ name: 'x' }]);
   });
 });
 
@@ -578,6 +607,13 @@ describe('whole', () => {
     expect(await refusalOf(ask(view, { filter: { v: 1, root } }))).toEqual(UNKNOWN_FILTER);
     const sort = [{ column: 'name', dir: 'asc' }];
     expect(await refusalOf(ask(view, { sort }))).toEqual(UNKNOWN_SORT);
+  });
+  it('a filter that names no column holds for all rows or for none', async () => {
+    const view = listView(plain, async () => rows, { whole: true }) as ViewHandler<never>;
+    const by = async (op: string) =>
+      (await ask(view, { filter: { v: 1, root: { op, args: [] } } })).rows;
+    expect(await by('and')).toEqual(rows);
+    expect(await by('or')).toEqual([]);
   });
   it('takes no cursor, also one that is made for the very question', async () => {
     const byName = listView(plain, async () => rows, {

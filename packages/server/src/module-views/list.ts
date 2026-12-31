@@ -184,7 +184,12 @@ export function listView<const S extends ModuleViewSpec, R extends ViewRow<S> = 
     const more = loaded.length > ROWS_MAX && { truncated: true as const };
     if (more) tellTruncated(spec.fullName, loaded.length);
     const looked = loaded.slice(0, ROWS_MAX);
-    if (whole) return { rows: looked, nextCursor: null, ...more };
+    const keeps = rowFilter(query.type, query.filter, scope);
+    if (whole) {
+      // No column can be named, but a filter may still say yes or no to every row (`or` of nothing).
+      const rows = looked.filter(({ values }) => keeps(values));
+      return { rows, nextCursor: null, ...more };
+    }
 
     const rows = looked.map((row) => ({ ...row, values: seenValues(spec, hidden, row.values) }));
     let keys: Key[];
@@ -222,7 +227,6 @@ export function listView<const S extends ModuleViewSpec, R extends ViewRow<S> = 
       after = after && { id: after.id, at: sorted.map((key, i) => key.at(at[i])) };
     }
 
-    const keeps = rowFilter(query.type, query.filter, scope);
     const found = places
       .filter((place) => after === null || comparePlaces(keys, place, after) > 0)
       .filter(({ row }) => keeps(row.values))
