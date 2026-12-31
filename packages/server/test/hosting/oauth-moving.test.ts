@@ -28,6 +28,7 @@ import {
   refreshConnection,
   storeTokens,
 } from '../../src/connectors/index.ts';
+import { storeSurely } from '../../src/connectors/oauth/store-surely.ts';
 import { refreshOAuthConnections } from '../../src/jobs/connections-oauth-refresh.ts';
 import { hostingRefusal } from '../../src/middleware/hosting.ts';
 import { testApp } from '../../src/testing.ts';
@@ -176,14 +177,29 @@ describe('a refresh whose vendor answers in the window', () => {
     expect(tokenCalls()).toBe(1);
   });
 
-  it('brings back a connection that a quicker caller marked: the lease ran out in the window', async () => {
+  it('comes before whoever takes over its lease, which ran out in the window', async () => {
     const { id, old } = await due();
     answered = close;
     expect(await refresh(id)).toEqual(BUSY);
     await onRow(id, `refresh_lease_until = now() - interval '1 second'`);
     await open();
-    // At once, before the store looks again: it spends the dead token.
-    expect(await refresh(id)).toMatchObject({ ok: false });
+    // At once, before the store looks again: the dead token is not sent.
+    expect(await refresh(id)).toEqual({ ok: true, refreshed: true });
+    expect(tokenCalls()).toBe(1);
+    await afterAnswerDone();
+    await expectAlive(id, old);
+  });
+
+  it('brings back a connection that was marked meanwhile because of the dead token', async () => {
+    const { id, old } = await due();
+    answered = close;
+    expect(await refresh(id)).toEqual(BUSY);
+    await onRow(
+      id,
+      `refresh_lease_until = null, refresh_lease_id = null, refresh_failed_at = now(),
+       refresh_failed_code = 'oauth_invalid_grant'`,
+    );
+    await open();
     await afterAnswerDone();
     await expectAlive(id, old);
   });
@@ -249,6 +265,32 @@ describe('a sign-in that is finished in the window', () => {
     await afterAnswerDone();
     await expectAlive(id, '');
   });
+});
+
+it.each([
+  ['a sign-in at a vendor that gives no refresh token', undefined],
+  ['a refresh at a vendor that leaves its refresh token as it is', 'rt-same'],
+])('%s, kept from the window, does not write over a newer one', async (_what, refreshToken) => {
+  const id = await connectionOf();
+  const given = (accessToken: string) => ({
+    connectionId: id,
+    flow: 'code' as const,
+    kind: 'connect' as const,
+    tokens: {
+      accessToken,
+      ...(refreshToken ? { refreshToken } : {}),
+      expiresAt: null,
+      scopes: [],
+    },
+  });
+  await storeTokens(db(), actor, given('at-first'));
+  const replaces = { accessToken: 'at-first', ...(refreshToken ? { refreshToken } : {}) };
+  await close();
+  expect(await storeSurely(db(), actor, { ...given('at-older'), replaces })).toBe('later');
+  await open();
+  await storeTokens(db(), actor, given('at-newer'));
+  await afterAnswerDone();
+  expect((await boxOf(id)).oauthAccessToken).toBe('at-newer');
 });
 
 describe('a whole move', () => {
