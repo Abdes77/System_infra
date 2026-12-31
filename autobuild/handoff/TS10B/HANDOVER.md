@@ -3,7 +3,12 @@
 **This section is the newest state; where the text below differs, it holds.** Session `session_016RdqYkwkw53gF2W8oRymQQ`, branch `claude/final-build-ts10b-f`,
 check-in `trig_01CyTyPbn53QEmLYF3GHHDVP`. `node autobuild/ab.mjs status` says which step is next.
 
-- **TS10BS24, 25 and 28 are closed**, 30 of 45. TS10BS28c is new (finding TS10B-F6, asked for by the chain session) and comes before TS10BS28b.
+- **Two branches for main go first** (chain session, 31 December), each in a worktree of its own, each with its own draft pull request after its review; TS10B merges main when they are in it:
+  `claude/chain-f-archive-keep` (/home/user/archive-keep; archived audit files are checked before a part is dropped; reader on Opus) and `claude/chain-f-restore-rule`
+  (/home/user/restore-rule; tenant migrations 3811 to 3815 with their code; the one Fable review). Until pushed they exist only in this container.
+- **The run is paused at 31 of 45.** Next is TS10BS28d (an export proves its lease before it writes to its unfinished file; the rule in the file's name), whose brief is not pushed yet.
+- `erp_test` was rebuilt at 17:44 UTC: before the next gate `pnpm db:migrate --target test` here.
+- **TS10BS24, 25, 28 and 28c are closed**. TS10BS28c is new (finding TS10B-F6, asked for by the chain session) and comes before TS10BS28b.
 - Briefs, the plan and `ab.mjs` are guarded once a step is issued: `ab.mjs pause <reason>` BEFORE the last gate of a step, edit, `replan`, `resume`.
 - A builder or reviewer that meets a refused command leaves it out and reports; the session decides or asks the chain session (in every open brief).
 - **`main` ac70546eec is merged** after it (`autobuild/reports/TS10B.merge8.md`); it holds the repaired `ab.mjs`.
