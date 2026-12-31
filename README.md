@@ -1350,7 +1350,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - TBLK4: chain e, since 2026-12-31T21:12Z
 - TEVL2: chain e, since 2026-12-31T21:13Z
 - TIMPC: chain f, since 2026-12-31T13:12Z
-- TIMPS: chain d, since 2026-12-29T21:31Z
+- TIMPS: chain e, since 2026-12-31T21:34Z
 - TIMPS2: chain f, since 2026-12-31T13:12Z
 - TIMPSC: chain d, since 2026-12-30T08:04Z
 - TIMPU: chain e, since 2026-12-31T21:34Z
