@@ -42,7 +42,8 @@ unchanged. Not measured: a database server on a machine of its own.
 | `pnpm db:migrate` (**kept out of a window, new**) | runs; the preflight compares the migrations of both sides | waits for the window; a window does not open while it runs (`migration_running`) | nothing is copied any more, so it may run | runs |
 | generated tables, hourly | ask for moves themselves, under the lock of the migrations | the same | the same | the same |
 | `pnpm db:parts` (daily) | waits for the move | waits | waits | waits, or goes on when the cleaning waits for its run |
-| restore and purge as `erp_admin` | an open move refuses a restore; a deletion asks the move to end and waits | the same | waits | a deletion has the old copy removed first |
+| restore as `erp_admin` | its swap is refused, `move_open` (by reading; `move-exclusion.test.ts`) | the same | the same | the same, until the old copy is gone and the switch has settled |
+| deletion with its purge as `erp_admin` | a new one is refused, `move_open`; one already asked for asks the move to end and waits | the same | the same, waits | has the old copy removed first, then empties the database the tenant lives in |
 | `setRecordStorage` | no command, only `tools/perf/writes.ts` on a local database | | | |
 | `pnpm standby:*` | writes on a standby only | | | |
 
