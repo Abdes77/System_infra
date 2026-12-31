@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-31T22:08:29Z",
+  "runner": "01LiNex2YrTRXXim2RY6dgzk",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TWS3S01",
+    "TWS3S02",
+    "TWS3S03",
+    "TWS3S04",
+    "TWS3S05",
+    "TWS3S06",
+    "TWS3S07",
+    "TWS3S08",
+    "TWS3S09",
+    "TWS3S10",
+    "TWS3S11",
+    "TWS3S12",
+    "TWS3S13",
+    "TWS3S14",
+    "TWS3S15",
+    "TWS3S16",
+    "TWS3S17",
+    "TWS3S18",
+    "TWS3S19",
+    "TWS3S20",
+    "TWS3S21"
+  ],
+  "watchdog": null
+}
