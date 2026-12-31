@@ -237,6 +237,30 @@ describe('draft store: a refusal stays said', () => {
     expect(store().refused).toEqual([]);
   });
 
+  it('when a page typed on while the server judged a publish is saved after the refusal', async () => {
+    const { source, store, hold, stored } = await opened();
+    source.publish = async () => {
+      throw new Error('not yours');
+    };
+    const publish = hold('publish');
+    await act(async () => {
+      const published = store().publish();
+      await publish.asked;
+      // Typed before the refusal; the wait of the typing ends after it.
+      store().editPage(PAGE_ID, titled('Mine'), later);
+      publish.answer();
+      expect(await published).toBe(false);
+      await store().flush();
+    });
+    expect(await stored(PAGE_ID)).toBe('Mine');
+    expect(store().error).toBe('not yours');
+    await act(async () => {
+      store().editPage(PAGE_ID, titled('Mine again'), later);
+      await store().flush();
+    });
+    expect(store().error).toBeNull();
+  });
+
   it('when it is the draft that could not be discarded', async () => {
     const { source, store } = await opened();
     source.discard = async () => {

@@ -307,6 +307,8 @@ export function useDraftStore(
   const refusedPublishes = useRef(0);
   /** Where the words of refusals stand: a success may clear them only while this is the same. */
   const words = useCallback(() => refusals.current + refusedPublishes.current, []);
+  /** Where they stood at the last page edit: its save goes later, and is asked for by the edit. */
+  const edited = useRef(0);
   /** The pages of the flush on its way: a load may hold them before the flush has its answer. */
   const sending = useRef<ReadonlyMap<string, PageBody>>(new Map());
   const { t } = useTranslation('builder');
@@ -412,8 +414,8 @@ export function useDraftStore(
   const flush = useCallback((): Promise<void> => {
     clearTimeout(timer.current);
     const run = chain.current.then(async () => {
-      const since = words();
       while (pendingRef.current.size > 0 && stateRef.current) {
+        const since = edited.current;
         // A held page stays pending; it goes with the flush after its edits are valid again.
         const holding = new Set(heldRef.current.values());
         const ready = [...pendingRef.current].filter((id) => !holding.has(id));
@@ -620,11 +622,12 @@ export function useDraftStore(
       setInvalid(cause, !valid, id);
       if (!valid) return;
       pendingRef.current.add(id);
+      edited.current = words();
       const delay = options.delayMs ?? 0;
       clearTimeout(timer.current);
       timer.current = setTimeout(() => void flush(), delay);
     },
-    [flush, setInvalid],
+    [flush, setInvalid, words],
   );
 
   const publish = useCallback(
