@@ -176,7 +176,7 @@ it, nobody computes it again. Its columns, by these names in every step:
 | `pay_opens_days` | 14 while the debt's rule decides and every subscription is over; else null |
 | `gone_at` | since when it is gone; null while anybody can use it |
 | `keep_days`, `keep_until` | the days that count, and the day data is kept until: from `gone_at`, or, while open, from the open-until day, `ends_at` or `would_end_at` (B1); null while `held` or unknown |
-| `delete_at` | `gone_at` + `keep_days`; null while not gone |
+| `delete_at` | `gone_at` + `keep_days`; null while not gone; of a closed one from its last paid day when that is later (D19) |
 
 `gone_at` of a closed workspace is `closed_at`; of a shut, ended one the greatest of the day access ended and the moment the debt clock was last
 known to be stopped (`tenant_billing.clock_event_at`, 5981; it can only be later, A1). Both are never earlier than the stored floor
@@ -300,6 +300,13 @@ staff see a line in their list of alerts, and the daily job tries again, idempot
 (a) An end that we set on U stands only while everything that runs is cancelled to a day before it. When the workspace goes on (another plan bought, the end of the running one taken back at Stripe, a later last day), U's end is taken back, or set anew after the new last day. The debt stays owed until it is paid (D11, D17), and "Chain F repairs 24" holds: with one still `unpaid`, both must be settled. An end that staff set is never touched.
 (b) Who pays the debt after the last paid day and before U's end has the 14 days of D2 and D6, or the paid period if that is longer, in every order of the events.
 (c) Left as it is: who buys again after U has ended is open, as repairs 24 decided for every ended subscription. The page tells the customer before buying that an older invoice has to be paid too (S05).
+
+**D19. A closed workspace is kept from its last paid day too** (ruled on 31 December, after the review of S04a). R5 says "from the last paid day or the
+closing, whichever is later"; the table of D7 counted a closed one from `closed_at` alone, so who had 200 paid days left when he was closed could be deleted
+before the day he had been told. R5 stands. For a workspace of status `closed`, `delete_at` and `keep_until` count `keep_days` from the greatest of
+`gone_at`, the last paid day (`last_day`) and the dated open-until day (`open_until` of `platform.subscription_end`; an infinite one gives none), both also when
+they are still to come. `gone_at` itself stays as D7 has it (`closed_at`, never before the floor): D14 pays advertising money back from it, and every
+comparison of the deletion (Z6) takes it. Nothing here opens or shuts anybody. An unpaid trial keeps its 30 days, from its closing. Built in S04a, migration 5996.
 
 ## What the spec had wrong
 

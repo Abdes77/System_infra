@@ -1,6 +1,6 @@
 # TUI26S04a · Ninety days, and staff's procedures
 
-Depends on: TUI26S03b. The spec is `autobuild/SPEC.md`; its decisions D1 to D18 are not reopened here. Protect the paying customer first: a wrong shut is worse than a day of free access.
+Depends on: TUI26S03b. The spec is `autobuild/SPEC.md`; its decisions D1 to D19 are not reopened here. Protect the paying customer first: a wrong shut is worse than a day of free access.
 
 ## Outcome
 
@@ -32,7 +32,7 @@ Every place that counts the days of a closed workspace takes them from `platform
 
 ## Do not change
 
-- The key `lifecycle.auto_delete`, and that a plan never counts for it; the 7 days of notice; the holds; the order of the phases; what `tenants.delete` demands. No migration.
+- The key `lifecycle.auto_delete`, and that a plan never counts for it; the 7 days of notice; the holds; the order of the phases; what `tenants.delete` demands. `gone_at` of `workspace_end`. No migration but 5996.
 
 ## Interfaces
 
@@ -45,7 +45,15 @@ Every place that counts the days of a closed workspace takes them from `platform
   - A debt beside it: one that decides (D3, rule 2) leaves `ended_at` null, so the answer is `ended: false` with `at: ends_at`, or with `at: null, cancelled: true` when every subscription is over and an end was asked for. A debt from after the end shuts nothing: `ended: true` with its day, beside `pastDueSince`.
   - **`keep`** (optional; every closed or ended workspace, trials too) `{ days, until, pending, autoDelete }`: **`days`** is the number of days that counts; `until` the day the data is kept until, null while unknown or held; `pending` the day of a deletion that waits, else null; `autoDelete` whether the key is on for it.
 
+## Added after the first review (31 December)
+
+- **D19:** migration `packages/db/migrations/platform/5996_closed_paid_days.sql` replaces the body of `platform_api.workspace_end` (`create or replace`, `rows 1` said again, rights as they are, its comment block carried over and corrected). Only `delete_at` and `keep_until` of a closed workspace change. `docs/contracts/tenancy.md`, row `workspace_end`, with its `CONTRACT` line in docs/DECISIONS.md.
+- **What staff read and do by hand:** no text may still tell anybody to delete a former customer after 30 days: `docs/RUNBOOK.md` ("When to delete", "Automatic deletion of closed tenants", the table of a trial stays 30), `docs/HUMAN_TODO.md` item 12.T11F-2, and the text `kept` of the tenant's closing in `packages/i18n/locales/en.json` ("30 days after the closing at the earliest"; `ar-XB.json` with it). They say where the day stands (`lifecycle.retention`, `deleteAt`) and that it is at least 90 days for a customer, 30 for a trial that never paid. Nothing promises more.
+- The contract comment of `payments.refunds` says what the code answers today; S04b widens it.
+
 ## Done when
+
+- D19, in `packages/db/test/platform/ended-closed-paid.test.ts` and once through `tenants.close` and `lifecycle.retention`: closed with 200 paid days left: `keep_until` is the day it was before the closing, `delete_at` the same, `gone_at` is `closed_at`; closed after the last paid day: from the closing; with a later date of staff; with a hold without a day; opened again and closed again; an unpaid trial: 30 days from its closing; one closed for a debt: from its closing; the runner deletes nothing before that day
 
 - every check of the step passes
 - `ended-days.test.ts`: a former customer closed today: queued on day 83, not on day 23, gone on day 90; a stored 30 counts as 90, 400 stays; a card-less trial goes after 30; a closing on day 40 after the end counts from the closing; an old waiting deletion with 30 days ends `extended`, nothing removed, announced anew; one past its line goes on
@@ -59,4 +67,4 @@ Every place that counts the days of a closed workspace takes them from `platform
 
 ## Out of scope
 
-- Deleting a shut workspace, its notice, the line and its open refunds (S04b); the pages (S06); the RUNBOOK (S08).
+- Deleting a shut workspace, its notice, the line and its open refunds (S04b); the pages (S06); the rest of the RUNBOOK (S08).

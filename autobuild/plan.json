@@ -1492,10 +1492,14 @@
     "R6"
    ],
    "checks": [
-    "for f in packages/server-admin/test/lifecycle/ended-days.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
+    "for f in packages/db/test/platform/ended-closed-paid.test.ts packages/db/migrations/platform/5996_closed_paid_days.sql packages/server-admin/test/lifecycle/ended-days.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done",
     {
      "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/lifecycle/ended-days.test.ts",
      "timeout_s": 600
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/platform packages/db/test/contract",
+     "timeout_s": 900
     },
     {
      "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/lifecycle/auto.test.ts packages/server-admin/test/lifecycle/auto-switch.test.ts packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/lifecycle/procedures.test.ts packages/server-admin/test/lifecycle/delete.test.ts packages/server-admin/test/lifecycle/line.test.ts",
@@ -1509,6 +1513,7 @@
      "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/lifecycle/advertising.test.ts packages/server-admin/test/lifecycle/refunds.test.ts packages/server-admin/test/revenue/deletion.test.ts",
      "timeout_s": 600
     },
+    "if [ -e autobuild/reports/TUI26S04a.review.md ]; then node tools/checks/frozen.mjs --reviewed; else node tools/checks/frozen.mjs; fi",
     {
      "cmd": "node tools/verify.mjs --only typecheck",
      "timeout_s": 600
@@ -1540,7 +1545,6 @@
     "autobuild/steps",
     "docs/OPEN_QUESTIONS.md",
     "docs/REQUIREMENTS.md",
-    "docs/contracts",
     "docs/design",
     "docs/plan",
     "e2e",
@@ -1549,7 +1553,6 @@
     "packages/blocks/test/contract",
     "packages/config/src/features.ts",
     "packages/config/test/contract",
-    "packages/db/migrations",
     "packages/db/migrations/platform/0641_billing_state.sql",
     "packages/db/migrations/platform/0642_billing_offers.sql",
     "packages/db/migrations/platform/0644_billing_notices.sql",
@@ -1584,7 +1587,13 @@
     "tools/kpi",
     "tools/verify-run.mjs",
     "tools/verify.mjs",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "packages/db/migrations/platform/5990_workspace_end.sql",
+    "packages/db/migrations/platform/5991_workspace_end_sweep.sql",
+    "packages/db/migrations/platform/5992_checkout_closed_workspace.sql",
+    "packages/db/migrations/platform/5993_paid_invoice.sql",
+    "packages/db/migrations/platform/5994_end_refused.sql",
+    "packages/db/migrations/platform/5995_end_follows.sql"
    ],
    "skip_verify": true
   },
