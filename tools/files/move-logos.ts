@@ -61,12 +61,12 @@ export function parseMoveArgs(argv: string[]): MoveArgs {
   return { target, tenantId };
 }
 
-interface FileRow {
+type FileRow = {
   id: string;
   kind: string;
   content_type: string;
   bytes: Uint8Array;
-}
+};
 
 /**
  * Copies the files of one tenant. `db` is the handle of that tenant, so no other tenant's row is

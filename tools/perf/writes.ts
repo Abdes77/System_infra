@@ -187,7 +187,7 @@ const isDatabaseUrl = (name: string): boolean => name.includes('DATABASE_URL');
  */
 export function writesEnv(
   env: Record<string, string | undefined>,
-  file: Record<string, string>,
+  file: Record<string, string | undefined>,
 ): Record<string, string | undefined> {
   const kept = Object.entries(env).filter(([name]) => !isDatabaseUrl(name));
   return { ...Object.fromEntries(kept), ...file };

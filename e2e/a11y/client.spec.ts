@@ -267,25 +267,25 @@ test("the builder's page editor, roles editor and version history", async ({ pag
   await scanBoth(page, 'version history');
 });
 
-// Switched off after the last test, which asks nothing of acme for longer than the server keeps a
-// tenant's features (30 s): the switch then shows at once. No test of acme comes after this one.
-let deviceCopyOn = false;
-test.afterAll(async () => {
-  if (!deviceCopyOn) return;
-  test.setTimeout(120_000);
-  await setDeviceCopy([DEVICE_HOST], false);
-});
+/** The workspace of the next test, once it owes a payment. */
+let owing: string | undefined;
 
-test('the settings page "Data on devices"', async ({ page }) => {
-  test.setTimeout(180_000);
-  deviceCopyOn = true;
-  await setDeviceCopy([DEVICE_HOST], true);
-  await signIn(page, 'admin@acme.test', ACME);
-  await page.goto(`http://${ACME}/settings/device`);
-  await expect(page.getByRole('heading', { name: 'Data on devices', level: 1 })).toBeVisible();
-  await expect(page.getByRole('radio', { name: 'Keep nothing on devices' })).toBeVisible();
-  await scanBoth(page, 'data on devices');
-});
+/**
+ * The payment of `owing` fails (again, as a provider tries it again: the clock keeps its first day).
+ * With a payment event the server forgets what it knows of every workspace, which it keeps for 30 s
+ * otherwise, so what was just written to the database shows with the next request.
+ */
+async function paymentFails(subdomain: string): Promise<void> {
+  const failed = await fetch(
+    `http://127.0.0.1:12111/mock/subscriptions/${await subscriptionIdOf(subdomain)}/invoice`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ outcome: 'failed' }),
+    },
+  );
+  expect(failed.status).toBe(200);
+}
 
 test('a read-only workspace with its banner, and the payment page of a shut one', async ({
   page,
@@ -306,15 +306,8 @@ test('a read-only workspace with its banner, and the payment page of a shut one'
   await page.getByRole('button', { name: 'Continue to payment' }).click();
   await page.getByRole('button', { name: 'Pay' }).click();
   await expectToday(page, host, company, 45_000);
-  const failed = await fetch(
-    `http://127.0.0.1:12111/mock/subscriptions/${await subscriptionIdOf(subdomain)}/invoice`,
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ outcome: 'failed' }),
-    },
-  );
-  expect(failed.status).toBe(200);
+  await paymentFails(subdomain);
+  owing = subdomain;
   const stageIs = (stage: string) =>
     expect
       .poll(async () => (await call(page, host, 'me.get')).data.stage, {
@@ -325,6 +318,7 @@ test('a read-only workspace with its banner, and the payment page of a shut one'
 
   // Past day 14: the banner on a list screen.
   await movePastDueBack(subdomain, 15);
+  await paymentFails(subdomain);
   await stageIs('restricted');
   const config = (await call(page, host, 'config.resolved')).data.config as Config;
   const list = config.pages.find((p) => p.key === 'company_list')?.id;
@@ -335,9 +329,36 @@ test('a read-only workspace with its banner, and the payment page of a shut one'
 
   // Past day 30: only the payment page.
   await movePastDueBack(subdomain, 16);
+  await paymentFails(subdomain);
   await stageIs('shut');
   await page.goto(`http://${host}/`);
   await expect(page).toHaveURL(`http://${host}/billing`);
   await expect(page.locator('[data-slot="billing-state"]')).toContainText('locked');
   await scanBoth(page, 'payment page of a shut workspace');
+});
+
+/** Switches the device copy of acme, and lets the server forget what it knew of acme (`paymentFails`). */
+async function switchDeviceCopy(on: boolean): Promise<void> {
+  // It writes the switch before anything else, then asks until the server shows it.
+  const shown = setDeviceCopy([DEVICE_HOST], on);
+  await Promise.all([shown, owing && paymentFails(owing)]);
+}
+
+// Run alone, without the test above, it waits the server's 30 s. The next file finds it switched off.
+let deviceCopyOn = false;
+test.afterAll(async () => {
+  if (!deviceCopyOn) return;
+  test.setTimeout(120_000);
+  await switchDeviceCopy(false);
+});
+
+test('the settings page "Data on devices"', async ({ page }) => {
+  test.setTimeout(180_000);
+  deviceCopyOn = true;
+  await switchDeviceCopy(true);
+  await signIn(page, 'admin@acme.test', ACME);
+  await page.goto(`http://${ACME}/settings/device`);
+  await expect(page.getByRole('heading', { name: 'Data on devices', level: 1 })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Keep nothing on devices' })).toBeVisible();
+  await scanBoth(page, 'data on devices');
 });

@@ -371,6 +371,9 @@ export const publishing = {
         t.actor,
         {
           toVersion: input.toVersion,
+          ...(input.expectedVersion !== undefined
+            ? { expectedVersion: input.expectedVersion }
+            : {}),
           ...(input.note !== undefined ? { note: input.note } : {}),
         },
         publishCheck(t.actor, t.limits, t.db, publishMembers(t), t.features),

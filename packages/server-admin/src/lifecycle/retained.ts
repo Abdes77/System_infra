@@ -474,6 +474,25 @@ export async function correctExpiry(tenantId: string, file: RetainedFile): Promi
 }
 
 /**
+ * Lets go of a file nobody writes on: one that was finished before the stop is registered, so that it
+ * expires like the others, any other is aborted.
+ */
+export async function leaveRetainedFile(
+  store: OpsStore,
+  tenantId: string,
+  file: RetainedFileCursor,
+): Promise<void> {
+  if (file.writer && (await store.stat(file.key))) {
+    await correctExpiry(
+      tenantId,
+      await registerRetainedFile(tenantId, file, null, undefined, store),
+    );
+  } else {
+    await abortRetainedFile(store, file);
+  }
+}
+
+/**
  * Removes what an unfinished retained file left in the store: its pending object and (S3) every
  * unfinished upload of its key. A finished file is not touched. Safe to repeat.
  */
