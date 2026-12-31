@@ -1062,3 +1062,9 @@ that touches the code named, which repairs the cause with a test and never loose
 - 2026-12-31 (chain E, review owed on Fable, publish-delegation): **PD-F5, PD-F6** (the same area; severity low; read; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/publish-delegation.md`.
 
 - 2026-12-31 (chain E, review owed on Fable, publish-delegation): **PD-T1** (a missing test in the same area; severity low; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/publish-delegation.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, billing): **BIL-1** (billing; severity medium; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/billing.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, billing): **BIL-2** (billing; severity low; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/billing.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, billing): **BIL-3, BIL-4** (missing tests of the payment events; severity low; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/billing.md`.
