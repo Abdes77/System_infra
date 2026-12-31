@@ -1054,3 +1054,11 @@ that touches the code named, which repairs the cause with a test and never loose
 - 2026-12-31 (chain E, review owed on Fable, signin): **SI-1** (sign-in, authenticator enrolment; severity low; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/signin.md`.
 
 - 2026-12-31 (chain E, review owed on Fable, signin): **SI-2** (staff sign-in; severity low if the design's choice is accepted; read; open: to be accepted in the threat model or changed; owner: chain E). Report: `autobuild/reports/fable-owed/signin.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, publish-delegation): **PD-F1** (publishing a configuration, rights inside one workspace; severity medium; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/publish-delegation.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, publish-delegation): **PD-F2, PD-F3, PD-F4** (the same area; severity low; reproduced at the check; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/publish-delegation.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, publish-delegation): **PD-F5, PD-F6** (the same area; severity low; read; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/publish-delegation.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, publish-delegation): **PD-T1** (a missing test in the same area; severity low; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/publish-delegation.md`.

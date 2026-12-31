@@ -9,6 +9,8 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 
 Sorted on 31 December 2026 for the lines of chains A, B and E: 272 rows are closed and taken off, each with its evidence in `autobuild/reports/fable-owed/SORT.md`; 248 are still owed and are worked off by chain E.
 
+Done on Fable on 2026-12-31 and taken off the list: no row of its own (asked for after the review of the access policy), who may publish a configuration that gives rights (`autobuild/reports/fable-owed/publish-delegation.md`). The check holds for what the contract names, on publish and rollback alike. One medium and six low findings (open). 11 planted faults, 10 red.
+
 Done on Fable on 2026-12-31 and taken off the list: 21 rows, the sign-in core (`autobuild/reports/fable-owed/signin.md`). Sound: no way found to a session, or a stronger one, than the rules allow. Two low findings, SI-1 and SI-2 (open). 38 planted faults, all red. One row (TUI01's last merges) stays on the list with its permission half.
 
 Done on Fable on 2026-12-31 and taken off the list: 18 rows, the access policy inside one company (`autobuild/reports/fable-owed/access-policy.md`). 17 sound, 1 with a finding: AP-F1 (medium, new, open). 40 planted faults, all red.
