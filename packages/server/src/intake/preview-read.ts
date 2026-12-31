@@ -49,11 +49,10 @@ import { targetsFor } from './targets.ts';
 import { unusedOf } from './unused.ts';
 
 /**
- * The rows a load writes in a second, from which `estimatedSeconds` is made. The target of KIMP5
- * (100,000 records within 60 minutes), so rather too slow than too fast; TIMPSS10 puts the measured
- * number here.
+ * The rows a load writes in a second, from which `estimatedSeconds` is made: what `pnpm kpi:intake`
+ * measured (TIMPSS10: 100,000 records in 991 seconds, the waiting in the queue included).
  */
-export const LOAD_ROWS_PER_SECOND = 28;
+export const LOAD_ROWS_PER_SECOND = 100;
 
 /** The most examples of one answer; the contract allows no more. */
 const EXAMPLES = 20;

@@ -1,16 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-29T22:06:38Z",
   "runner": "01LiNewzUhNXcmjPEqHrdddP",
   "lean": true,
   "current": {
     "id": "TIMPSS10",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "ae7e8d46f7ee96ffed276852f03b1bd3308ffb4e",
     "issued": false,
-    "issued_at": "2026-12-30T20:24:31Z"
+    "issued_at": "2026-12-31T21:56:42Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIMPSS01": {
@@ -169,6 +171,5 @@
   ],
   "watchdog": "trig_01DXKmxPHnZKPiTbr92Dh2Co",
   "runner_started_at": "2026-12-29T22:06:47Z",
-  "taken_over_at": "2026-12-31T21:39:51Z",
-  "reason": "The week's usage is at 94 percent (chain session, 30 December, 20:21 UTC): rest until Tuesday 5 January, 21:03 UTC. Next: S10. See autobuild/handoff/TIMPS/README.md."
+  "taken_over_at": "2026-12-31T21:39:51Z"
 }
