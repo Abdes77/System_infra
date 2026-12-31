@@ -49,6 +49,8 @@ The lifecycle that exists deletes an ended workspace on its day without ever hav
 ## Added on 31 December (D19)
 
 - **A closed workspace that is still charged.** Closing does not end the subscription at Stripe, and since D19 each new paid period puts the deletion off, so it would be charged and never deleted. The hourly part gives the running subscription of a workspace of status `closed` an end at the end of its paid period, once, through what S03 and S03a built for ending (`billing_end_wishes`; no second way to Stripe), whether or not `lifecycle.auto_delete` is on; a workspace opened again in between is left alone, and staff read of a refusal through `billing_end_refused`. Rolling release: one closed before the release is met by the same rule.
+- **The deletion must not put itself off** (money and access review of part 1, finding 1). A closed workspace with an `unpaid` subscription and no debt clock: the deletion's `check` ends that subscription, `auth_subscription_save` writes the hold of D15 (14 days from now), and 5996 takes a dated hold into the day, so the deletion ends `extended` and comes about 97 days later. A dated hold written after the closing gives a closed workspace no day (new migration 5997, `workspace_end` alone). Red before: the end of that subscription leaves `delete_at` as it was; no case may get an earlier day than without that hold.
+- **Cost** (finding 2, to be weighed, not promised): `platform_api.billing_advance` computes the state of every workspace that ever ended on each call: 0.94 s with 3,000 ended of 20,000. If the candidates can be narrowed without a missed one, do it here with a measured before and after; else one line in the report.
 
 ## Done when
 
