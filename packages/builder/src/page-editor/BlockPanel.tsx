@@ -33,6 +33,8 @@ export interface BlockPanelProps {
   roles: readonly RolePickerRole[];
   maxRoles: number;
   onRoles(roles: string[]): void;
+  /** What the portal does with this block ('' for nothing); undefined without portal roles. */
+  portalNote?: string | undefined;
 }
 
 export function BlockPanel({
@@ -45,6 +47,7 @@ export function BlockPanel({
   roles,
   maxRoles,
   onRoles,
+  portalNote,
 }: BlockPanelProps) {
   const { t } = useTranslation('builder');
   const { features } = useBuilder();
@@ -71,6 +74,7 @@ export function BlockPanel({
         roles={roles}
         max={maxRoles}
         onChange={onRoles}
+        portalNote={portalNote}
       />
       {(def.events ?? []).length > 0 ? (
         <section key={`events-${node.id}`} data-slot="block-events" className="flex flex-col gap-2">

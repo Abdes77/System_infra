@@ -8,7 +8,8 @@
 // and that feature the history of a record (`history.ts`); with `print.*` the printing of
 // `print.ts`; with `formulas.plans` and `records.computed` the plans and computed values of
 // `formulas.ts`; with `inbox` or `schedule` and their features the inbox and the meetings
-// (`inbox.ts`, `meetings.ts`). A read that names a view (`viewId`) is expanded by `views.ts` to the
+// (`inbox.ts`, `meetings.ts`); with `files` and `files.attachments` the files of a record
+// (`files.ts`). A read that names a view (`viewId`) is expanded by `views.ts` to the
 // view's ordinary query first (docs/design/part-09.md 2.35). Everything lives in memory; a `device`
 // boot (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
 // handed every new `me` answer (design 2.9: the feature gone, a support session, new versions).
@@ -137,6 +138,7 @@ import {
   totalsKey,
   typeKey,
 } from './keys.ts';
+import { later } from './live/later.ts';
 import { createMeetingsAccess } from './meetings.ts';
 import { watchMoneyChanges } from './money.ts';
 import {
@@ -274,7 +276,10 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
   schedule?: Pick<ScheduleClient, 'slots' | 'book' | 'cancel'> & {
     bookings: Pick<ScheduleClient['bookings'], 'upcoming'>;
   };
-  /** The files of a message (`files.*`, feature `files.attachments`), read by the inbox. */
+  /**
+   * The files a record holds (`files.*`); with the feature `files.attachments` the runtime offers
+   * `recordFiles`, and the inbox the files of a message. A client without it offers neither.
+   */
   files?: Pick<ContractRouterClient<TenantContract>['files'], 'info' | 'download'>;
   /**
    * Sharing a screen (`screens.share`); with the features `assistant.screens` and
@@ -289,6 +294,9 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
    */
   call?(procedure: string, input: unknown): Promise<unknown>;
 };
+
+/** The code behind `recordFiles`, loaded when the first field with a file is drawn. */
+const recordFilesLayer = later(() => import('./files.ts'));
 
 /** The feature key of the change feed. */
 const FEED_FEATURE = 'changes.feed';
@@ -1644,9 +1652,10 @@ function MeGate({
             useTenantId: useTenantIdImpl,
             language: () => printLang.current,
             withEmail: hasEmail,
+            mine: cache.mine,
           })
         : undefined,
-    [hasPrint, hasEmail, api],
+    [hasPrint, hasEmail, api, cache],
   );
   // The people lookup exists when the client can call `people.list` (feature `core`).
   const hasPeopleList = api.people?.list !== undefined;
@@ -1726,6 +1735,15 @@ function MeGate({
         : undefined,
     [api, client, tenantId, userId, features, mayCustomize],
   );
+  // The files of a record exist for a tenant with `files.attachments` whose client has `files`.
+  const recordFiles = useMemo<BlockRuntime['recordFiles'] | undefined>(() => {
+    if (!features?.includes('files.attachments') || !api.files) return;
+    const { hook, call } = recordFilesLayer(
+      (module) => module.createRecordFiles(api, tenantId, userId),
+      cache.mine,
+    );
+    return { useFiles: hook('useFiles'), open: call('open') };
+  }, [api, cache, tenantId, userId, features]);
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
@@ -1739,6 +1757,7 @@ function MeGate({
             ...(timeline ? { timeline } : {}),
             ...(hasRecordHistory ? { useRecordHistory: useRecordHistoryImpl } : {}),
             ...(printer ? { print: printer } : {}),
+            ...(recordFiles && { recordFiles }),
             ...(reporter ? { reports: reporter } : {}),
             ...(formulasAccess ? { formulas: formulasAccess } : {}),
             ...(hasMoney ? { useMoney: useMoneyImpl } : {}),
@@ -1795,6 +1814,7 @@ function MeGate({
       timeline,
       hasRecordHistory,
       printer,
+      recordFiles,
       formulasAccess,
       reporter,
       hasMoney,

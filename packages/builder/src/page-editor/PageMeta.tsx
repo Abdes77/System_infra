@@ -5,6 +5,7 @@ import { Button, Input, Label } from '@erp/ui';
 import { useId } from 'react';
 import { LocalizedTextEditor, RolePicker, type RolePickerRole } from '../forms/index.ts';
 import { Row, selectClass } from '../forms/parts.tsx';
+import { PortalNote, useNamedNote } from '../portal-notes.tsx';
 
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 const PARAMS_MAX = 20;
@@ -65,6 +66,7 @@ export function PageMeta({
     </option>
   ));
   const baseId = useId();
+  const note = useNamedNote(roles, body.roles ?? []);
 
   return (
     <section data-slot="page-meta" className="flex flex-col gap-4">
@@ -214,12 +216,15 @@ export function PageMeta({
           roles={roles}
           value={body.roles ?? []}
           max={maxRoles}
-          describedBy={`${baseId}-roles-hint`}
+          describedBy={
+            note ? `${baseId}-roles-portal ${baseId}-roles-hint` : `${baseId}-roles-hint`
+          }
           onChange={(next) => {
             const { roles: _, ...rest } = body;
             onChange(next.length > 0 ? { ...rest, roles: next } : rest);
           }}
         />
+        {note ? <PortalNote id={`${baseId}-roles-portal`}>{note}</PortalNote> : null}
         <p id={`${baseId}-roles-hint`} className="m-0 text-xs text-muted-foreground">
           {t('pages.page.rolesHint')}
         </p>

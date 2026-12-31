@@ -12,8 +12,8 @@ import { useAssist } from './assist/entry.tsx';
 import { BuilderProvider } from './context.tsx';
 import { IssueText } from './datasource-editor/IssueText.tsx';
 import { FormulaToolsProvider } from './formulas/tools.tsx';
+import { rolePickerRoles } from './portal-notes.tsx';
 import { Preview, type PreviewApi, type PreviewApiFor } from './preview/Preview.tsx';
-import { rolesOf } from './roles-editor/model.ts';
 import { type BuilderSection, defaultSections } from './sections.ts';
 import { type BuilderApi, type DraftSource, tenantSource } from './source.ts';
 import { objectName, publishIssueText, useDraftStore } from './store.ts';
@@ -108,10 +108,7 @@ export function Builder({
   );
   const section = shown.find((s) => s.key === sectionKey) ?? shown[0];
   // The draft's roles, for "View as" in the preview.
-  const draftRoles = useMemo(
-    () => rolesOf(store.objects).map((r) => ({ id: r.id, key: r.key, name: r.body.name })),
-    [store.objects],
-  );
+  const draftRoles = useMemo(() => rolePickerRoles(store.objects), [store.objects]);
   // The colours of the draft's theme, for the preview.
   const themeColors = useMemo(() => themeColorsOf(store.objects), [store.objects]);
   const publishes = state ? mayPublish(state.grants) : false;

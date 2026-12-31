@@ -123,8 +123,10 @@ export interface RefusalIssue {
 /** What an issue means, from the catalog; undefined for one without a text. */
 export type IssueText = (issue: RefusalIssue) => string | undefined;
 
+/** What is refused at the draft as at publishing, in the same words: who may hold a role. */
+export const ROLE_ISSUES: readonly string[] = ['portal_role_grant', 'audience_changed'];
 /** The codes, and the messages of `exceeds_own_rights`, that `builder.publishIssue` has a text for. */
-const PUBLISH_ISSUES = ['invalid_formula', 'exceeds_own_rights'];
+const PUBLISH_ISSUES = ['invalid_formula', 'exceeds_own_rights', ...ROLE_ISSUES];
 const FIELD_REFUSALS = ['field_shown', 'field_returning', 'field_hidden'];
 
 /**
@@ -416,7 +418,14 @@ export function useDraftStore(
     async (e: unknown, say?: (error: unknown) => void) => {
       refusals.current += 1;
       if (say) say(e);
-      else sayRefused(e);
+      else {
+        // The other texts speak of publishing: such a refusal is said as the server says it.
+        const said: IssueText = (issue) =>
+          ROLE_ISSUES.includes(String(issue.code))
+            ? issueTextRef.current?.(issue, liveObjects(stateRef.current))
+            : undefined;
+        sayRefused(e, said);
+      }
       try {
         const gone = takeIn(await sourceRef.current.load());
         refusals.current += 1;

@@ -1,6 +1,6 @@
 {
   "ceiling": {
-    "route": 69,
+    "route": 72,
     "block": 3,
     "panel": 0,
     "table": 17
@@ -499,6 +499,27 @@
       "name": "client /settings/personal",
       "reason": "What members may change for themselves: switches for the block `settings`, the menu entries nobody may hide and the members it is off for as lists.",
       "track": "TBLK12"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/portal",
+      "reason": "The people of the portal wait for a view of module data. Its values are a security setting in the table `portal_settings`, which the settings registry cannot hold; they wait for operations or a bound module.",
+      "track": "TBLK12",
+      "added": "TUI23"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/portal/domain",
+      "reason": "The portal's own addresses and their state are a list with operations, as those of the workspace; a standard page replaces it.",
+      "track": "TBLK12",
+      "added": "TUI23"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/portal/links",
+      "reason": "The public links wait for a view of module data and for an operation that answers a secret, the address that is shown once.",
+      "track": "TBLK12",
+      "added": "TUI23"
     },
     {
       "kind": "route",
