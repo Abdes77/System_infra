@@ -16,7 +16,7 @@ export interface StaffUserRow {
   roleKey: string | null;
   /** `banned` is true. */
   disabled: boolean;
-  /** `two_factor_enabled` is true: an authenticator is enrolled. */
+  /** An authenticator is enrolled: marked (`two_factor_enabled`) and confirmed. */
   twoFactor: boolean;
   /** ISO, UTC. */
   createdAt: string;
@@ -36,7 +36,10 @@ type Row = {
 };
 
 const SELECT = `select u.id::text as id, u.name, u.email, u.role_key, u.banned,
-          u.two_factor_enabled, u.created_at, u.enrol_until
+          (u.two_factor_enabled is true and exists (
+             select 1 from staff.two_factor f where f.user_id = u.id and f.verified is not false
+           )) as two_factor_enabled,
+          u.created_at, u.enrol_until
      from staff."user" u`;
 
 const rowOf = (r: Row): StaffUserRow => ({
@@ -151,6 +154,8 @@ export async function setStaffUserDisabled(
  * authenticator goes: with it the person would be asked for a code nobody has.
  */
 export async function openStaffEnrolment(tx: SqlRunner, staffId: string): Promise<string | null> {
+  // The row first: a confirmation that holds it is then decided before the authenticator is read.
+  await tx.query('select 1 from staff."user" where id = $1::uuid for update', [staffId]);
   const rows = await tx.query<{ enrol_until: Date | string }>(
     `update staff."user" u
         set enrol_until = now() + make_interval(days => $2::int),

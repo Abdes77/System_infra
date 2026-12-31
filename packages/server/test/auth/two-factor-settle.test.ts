@@ -125,6 +125,43 @@ describe('a first confirmation that fails', () => {
     expect(s.notices.map((n) => n.notice)).toEqual(['authenticator-added']);
   });
 
+  it('the answer stays the refusal when the settling fails too', async () => {
+    const { jar, verify, library } = await enrolling();
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(library.internalAdapter, 'createSession').mockRejectedValueOnce(
+      new APIError('FORBIDDEN', { code: 'policy_changed', message: 'refused' }),
+    );
+    vi.spyOn(library.adapter, 'transaction').mockRejectedValueOnce(new Error('away'));
+    const res = await verify(jar);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: 'policy_changed' });
+    expect(said.mock.calls.flat().join(' ')).toContain('was not settled');
+  });
+
+  it('an enrolment begun again over the one just confirmed locks nobody out', async () => {
+    const { s, email, jar, verify, userId, library } = await enrolling();
+    const find = library.adapter.findOne.bind(library.adapter);
+    let once = true;
+    vi.spyOn(library.adapter, 'findOne').mockImplementation(async (input) => {
+      const row = await find(input);
+      if (once && input.model === 'twoFactor') {
+        once = false;
+        expect((await verify(jar)).status).toBe(200);
+      }
+      return row as never;
+    });
+    const before = new Jar();
+    for (const [name, value] of jar.cookies) before.cookies.set(name, value);
+    await status(s.send(before, '/two-factor/enable', {}));
+    vi.restoreAllMocks();
+    expect(once).toBe(false);
+    expect(await stateOf(userId)).toEqual({ marked: false, confirmed: false });
+    const later = new Jar();
+    expect((await s.signInByCode(later, email)).status).toBe(200);
+    await s.enrol(later);
+    expect(await stateOf(userId)).toEqual({ marked: true, confirmed: true });
+  });
+
   it('a wrong code changes nothing', async () => {
     const { s, jar, userId } = await enrolling();
     expect((await s.send(jar, VERIFY, { code: '000' })).status).toBe(401);
@@ -247,6 +284,57 @@ describe('a confirmed authenticator keeps its mark', () => {
     expect(await stateOf(userId)).toEqual({ marked: true, confirmed: true });
   });
 
+  /** A confirmation is refused while another connection, holding the person's row, confirms. */
+  it('when it is confirmed while a failed one waits for the person', async () => {
+    const { jar, verify, userId, library } = await enrolling();
+    let confirmed: Promise<void> | undefined;
+    vi.spyOn(library.internalAdapter, 'createSession').mockImplementationOnce(async () => {
+      let locked = () => {};
+      const held = new Promise<void>((resolve) => {
+        locked = resolve;
+      });
+      confirmed = withConn('migrator', 'platform', async (c) => {
+        await c.query('begin');
+        await c.query('select 1 from auth."user" where id = $1::uuid for update', [userId]);
+        locked();
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        await c.query('update auth.two_factor set verified = true where user_id = $1::uuid', [
+          userId,
+        ]);
+        await c.query('commit');
+      });
+      await held;
+      throw new Error('lost');
+    });
+    expect(await status(verify(jar))).toBeGreaterThanOrEqual(400);
+    await confirmed;
+    expect(await stateOf(userId)).toEqual({ marked: true, confirmed: true });
+  });
+
+  it('and nobody else changes the person between the look and the write', async () => {
+    const { jar, verify, userId, library } = await enrolling();
+    const transaction = library.adapter.transaction.bind(library.adapter);
+    const outside: string[] = [];
+    vi.spyOn(library.adapter, 'transaction').mockImplementation(((work: (tx: object) => unknown) =>
+      transaction((async (tx: { findOne: (input: unknown) => Promise<unknown> }) =>
+        work({
+          ...tx,
+          findOne: async (input: unknown) => {
+            const row = await tx.findOne(input);
+            await sql('select 1 from auth."user" where id = $1::uuid for update nowait', [
+              userId,
+            ]).then(
+              () => outside.push('free'),
+              (error: { code?: string }) => outside.push(String(error.code)),
+            );
+            return row;
+          },
+        })) as never)) as never);
+    expect((await verify(jar)).status).toBe(200);
+    // 55P03: the lock is not available.
+    expect(outside).toEqual(['55P03']);
+  });
+
   it('when a wrong code is given in the session', async () => {
     const { s, jar, userId } = await enrolled();
     expect((await s.send(jar, VERIFY, { code: '000' })).status).toBe(401);
@@ -281,6 +369,21 @@ describe('a removal whose new session is refused', () => {
     const later = new Jar();
     expect((await s.signInByCode(later, email)).status).toBe(200);
     expect((await s.sessionOf(later))?.methods).toEqual(['email-code']);
+  });
+
+  it('tells the person although a new enrolment began meanwhile', async () => {
+    const { s, email, jar, userId, library } = await enrolled();
+    vi.spyOn(library.internalAdapter, 'createSession').mockImplementationOnce(async () => {
+      await sql(
+        `insert into auth.two_factor (id, secret, backup_codes, user_id, verified)
+         values (gen_random_uuid(), 'x', 'x', $1::uuid, false)`,
+        [userId],
+      );
+      throw new Error('lost');
+    });
+    expect(await status(s.send(jar, DISABLE, {}))).toBeGreaterThanOrEqual(400);
+    expect(await stateOf(userId)).toEqual({ marked: false, confirmed: false });
+    expect(s.notices).toEqual([{ email, notice: 'authenticator-removed', tenantId: null }]);
   });
 
   it('tells nobody who had no authenticator', async () => {

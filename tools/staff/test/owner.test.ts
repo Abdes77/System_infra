@@ -237,7 +237,7 @@ describe('staff:owner', () => {
     it('so does the statement of the runbook, run by the role that owns the tables', async () => {
       const email = await lockedOut('only-sql');
       const text = readFileSync(new URL('../../../docs/RUNBOOK.md', import.meta.url), 'utf8');
-      const statement = /update staff\."user" set enrol_until = [^;]+;/.exec(text)?.[0];
+      const statement = /update staff\."user" u set enrol_until = [^;]+;/.exec(text)?.[0];
       expect(statement).toContain("'you@yourcompany.com'");
       await withConn('migrator', 'platform', (c) =>
         c.query((statement as string).replace('you@yourcompany.com', email)),

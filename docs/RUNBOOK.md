@@ -1605,13 +1605,16 @@ nothing.
   ```
 
   It makes the account an owner, removes its authenticator, ends its sessions and gives it three days from now, with
-  a row `staff:owner` in the staff log. Sign in within the three days and set the authenticator up. There is no way
+  a row `staff:owner` in the staff log. Sign in within the three days and set the authenticator up. Its
+  passkeys stay: if somebody else got into the account, delete its rows of `staff.passkey` too. There is no way
   over the network, on purpose. This is also the way back from a lost phone of the only owner.
 - **The command cannot run:** connected to the platform database as the role that owns its tables
   (`erp_migrator`), open the setup of that one account, then sign in:
 
   ```sql
-  update staff."user" set enrol_until = now() + interval '3 days' where email = 'you@yourcompany.com';
+  update staff."user" u set enrol_until = now() + interval '3 days', two_factor_enabled = false
+   where u.email = 'you@yourcompany.com' and not exists (
+     select 1 from staff.two_factor f where f.user_id = u.id and f.verified is not false);
   ```
 
   This leaves no row in the staff log: write down who did it and why. It helps only an account that has no

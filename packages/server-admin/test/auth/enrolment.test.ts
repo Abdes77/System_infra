@@ -159,6 +159,22 @@ describe('the time to enrol', () => {
     expect((await verifyAuthenticatorCode(totpCode(secret), cookie)).res.status).toBe(200);
   });
 
+  it.each([
+    ['of somebody else', newId(), '1 hour'],
+    ['that has run out', null, '-1 second'],
+  ])('over: a mark %s proves nothing', async (_name, other, ends) => {
+    const user = await newcomer('owner');
+    const { cookie } = await signInWithEmailCode(user.email);
+    await sql(
+      `insert into staff.verification (id, identifier, value, expires_at)
+       select $1::uuid, 'staff-second-factor-' || s.id, $2, now() + $3::interval
+         from staff.session s where s.user_id = $4::uuid`,
+      [newId(), other ?? user.staffId, ends, user.staffId],
+    );
+    await endsIn(user.staffId, '-1 second');
+    await closed(await post('/two-factor/enable', { method: 'totp' }, cookie));
+  });
+
   it('over: nothing changes for somebody with an authenticator', async () => {
     const user = await createStaffUser('owner');
     await endsIn(user.staffId, '-30 days');
@@ -366,6 +382,13 @@ describe('the last manager who can sign in', () => {
     await db.admin.query('update staff."user" set two_factor_enabled = true where id = $1::uuid', [
       other,
     ]);
+    // A mark alone signs nobody in.
+    expect(await without()).toBe(true);
+    await db.admin.query(
+      `insert into staff.two_factor (id, secret, backup_codes, user_id, verified)
+       values ($1::uuid, 'x', 'x', $2::uuid, true)`,
+      [newId(), other],
+    );
     expect(await without()).toBe(false);
   });
 });

@@ -158,7 +158,9 @@ export async function lastManagerLeft(tx: SqlRunner, change: ManagerChange): Pro
          from staff."user" u
         where u.banned is not true
           and u.id is distinct from $3::uuid
-          and (u.two_factor_enabled is true
+          and ((u.two_factor_enabled is true and exists (
+                  select 1 from staff.two_factor f
+                   where f.user_id = u.id and f.verified is not false))
                or u.enrol_until > now()
                or exists (select 1 from staff.passkey p where p.user_id = u.id))
      )

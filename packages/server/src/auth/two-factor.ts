@@ -58,9 +58,9 @@ interface SettleContext {
 
 type Settled = (ctx: SettleContext) => Promise<unknown>;
 
-/** The plugin's two routes that change the mark and the row one after the other. */
+/** The plugin's routes that change the mark or the row. */
 interface WithTwoFactorRoutes {
-  endpoints: { verifyTOTP: unknown; disableTwoFactor: unknown };
+  endpoints: { enableTwoFactor: unknown; verifyTOTP: unknown; disableTwoFactor: unknown };
 }
 
 /**
@@ -68,7 +68,7 @@ interface WithTwoFactorRoutes {
  * library refuses only `verified === false` there), off while there is none or it was never
  * confirmed. The first write locks the person's row, so two of these run one after the other and
  * the later one reads what is committed by then: whoever changes the row settles afterwards, so the
- * last one is right. Returns whether there is an authenticator.
+ * last one is right. Returns whether there is an authenticator a sign-in could use.
  */
 async function settleMark(adapter: SettleAdapter, userId: string): Promise<boolean> {
   return adapter.transaction(async (tx) => {
@@ -86,7 +86,7 @@ async function settleMark(adapter: SettleAdapter, userId: string): Promise<boole
     if (user && (user.twoFactorEnabled === true) !== usable) {
       await tx.update({ model: 'user', where: person, update: { twoFactorEnabled: usable } });
     }
-    return row !== null;
+    return usable;
   });
 }
 
@@ -98,6 +98,9 @@ async function settleMark(adapter: SettleAdapter, userId: string): Promise<boole
  * would leave the two apart: a mark without a confirmed authenticator refuses every sign-in, and a
  * confirmed authenticator without the mark is never asked for. The error of the route stays what it
  * is; a settling that fails itself is logged.
+ *
+ * `/two-factor/enable` settles too: one that read the unconfirmed row just before it was confirmed
+ * writes a new, unconfirmed secret over it, and the person must then be able to begin again.
  *
  * `removedUnannounced(ctx)` runs when the removal failed after the authenticator was gone: the
  * person is told although the route did not answer with success.
@@ -139,6 +142,7 @@ export function settlingTwoFactor<P extends WithTwoFactorRoutes>(
     ...plugin,
     endpoints: {
       ...plugin.endpoints,
+      enableTwoFactor: settling(plugin.endpoints.enableTwoFactor, false),
       verifyTOTP: settling(plugin.endpoints.verifyTOTP, false),
       disableTwoFactor: settling(plugin.endpoints.disableTwoFactor, true),
     },
