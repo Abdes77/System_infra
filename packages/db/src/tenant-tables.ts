@@ -10,7 +10,8 @@
  * - `keep`: never rewound, the live rows stay as they are;
  * - `counter`: the snapshot's rows are loaded, then every column in `columns` is merged to the
  *   larger of live and snapshot;
- * - `guard`: as `restore`, but the run is refused when the live rows differ from the snapshot's;
+ * - `guard`: as `restore`, but the run is refused when the live rows differ from the snapshot's; left
+ *   as it is where `rule_of_restore` says so;
  * - `transient`: neither copied nor exported, and never emptied: the live rows stay where they are.
  *   The run's own working rows, rows derived from the records that are built again after the run,
  *   and working rows that can be read again from their source. A table of the last sort needs a

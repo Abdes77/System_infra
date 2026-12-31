@@ -1479,6 +1479,10 @@ it (design part 38, 2.4). Do all of this in the same change:
    - `guard`: legally fixed documents (posted documents, journal entries, issued numbers of the
      finance parts). Like `restore`, but a run is refused `changed_since:<table>` when the live
      rows differ from the snapshot's.
+     Since migration 3815 the rows of such a table that `erp_admin` may not both insert and delete
+     are compared and never written: name it at `compare` in `tenant_fn.rule_of_restore` (the whole
+     function again, from its newest migration, in a later one). Without that every restore fails;
+     `packages/db/test/restore/rule.test.ts` tells.
    - `counter`: a sequence of issued numbers. Add `columns: ['next_value']` (the columns merged to
      the larger value), so a number is never issued twice.
    - `transient`: the restore's own working rows. Only `restore_stage` has it.
