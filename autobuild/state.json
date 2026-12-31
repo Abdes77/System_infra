@@ -4,16 +4,7 @@
   "started_at": "2026-12-29T22:42:23Z",
   "runner": "016RdqYja3wKntmV6897EPSm",
   "lean": true,
-  "current": {
-    "id": "TIP8S09c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "c36a00bc7b54a22b4dfaa3c041fa5061bcb4431f",
-    "issued": false,
-    "issued_at": "2026-12-31T17:33:03Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIP8S01": {
       "status": "done",
@@ -76,9 +67,13 @@
       "review": "applied"
     },
     "TIP8S09c": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-31T19:31:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIP8S07": {
       "status": "todo",
@@ -172,13 +167,5 @@
   ],
   "watchdog": "trig_01Uugqn1KA1HvW6ncxhHZvbt",
   "runner_started_at": "2026-12-29T22:42:25Z",
-  "last_failure": {
-    "id": "TIP8S09c",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIP8S09c.md) says:\nThe step is built and all its named tests pass. It cannot be finished as written: 7 cases of TIP8S09 demand the old rules this brief replaces, and the brief forbids changing a line of them. `pnpm verify` was not run, since it would be red for that reason alone.\n\n## What blocks\n\nThe brief says of the tests of TIP8S09: \"each of its `held:` cases stays true\", \"with no line changed\". Six `held:` cases (each in both storages) and one isolation case contradict its own rules:\n\n| existing case | what it demands | what the brief demands |\n|---|---|---|\n| `held.test.ts`: \"a role people hold gets a rule on customers, by a member: refused\" | the owner is refused | the owner holds everything on customers, so `roleDelegationIssues` answers nothing and the install passes (\"refused only when it does\") |\n| `held.test.ts`: \"a role only an API key holds\" | same owner, refused | same |\n| `held.test.ts`: \"a role only a webhook holds, a paused one too\" | same owner, refused | same |\n| `held.test.ts`: \"a role given between the plan and the version is seen under the lock\" | same owner, refused | same |\n| `held.test.ts`: \"a role that comes back while a key still names it refuses everybody\" | staff are refu",
-    "log": null,
-    "at": "2026-12-31T17:31:57Z"
-  },
   "taken_over_at": "2026-12-31T17:00:04Z"
 }
