@@ -1310,6 +1310,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 ## Lane into main
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
+2. Pull request 356, TBLK1, chain f. Deploy: no migration; no db:parts until no process of the release before is alive (order 1283)
 
 ## Who builds what
 
