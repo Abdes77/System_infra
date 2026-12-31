@@ -47,3 +47,7 @@ All 13 checks of the step were run once after the last change to source and test
 No frozen contract file was changed by the step or by this review, and no path under `protect`. No file was copied from elsewhere.
 
 Tests corrected: none (three tests added, no existing line changed)
+
+## Second reading, 31 December 2026
+
+An agent that did not see the work (Opus, high) read the two repairs and the files listed under "Not looked at". Verdict: `withDoubt` and `repair` were both not sufficient; eleven findings, none high, seven of them medium or low to medium. They are repaired by TIMPU3S06B, whose brief lists them.
