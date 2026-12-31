@@ -535,9 +535,9 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TUI18 | TUI18S19 | independent review of the served script /widget/v1/chat.js done on Opus at high; second look on Fable done on 25 December 2026, verdict sufficient, nothing owed | commits: a061bd48c, 46e9ab952 (`git log --oneline --grep '^TUI18S19:'`) |
 | TUI18 | TUI18S20 | independent review of the isolation test of the chat script ran on Fable at high in the step itself, nothing owed | commits: ed0235dea, 875a7c82e (`git log --oneline --grep '^TUI18S20:'`) |
 | T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
-| T15I | T15IS14 | independent review of the roles that may post and pay | `git log --oneline --grep '^T15IS14'` |
+| T15I | T15IS14 | done 31 December 2026 (on Fable, `autobuild/reports/T15I-final.review.md`): independent review of the roles that may post and pay | `git log --oneline --grep '^T15IS14'` |
 | T15I | T15IS06 | independent review of posting an invoice: who may, what is written as the system, the gap-free number | **done as required on 25 December 2026: `autobuild/reports/T15IS06.review.md`**; `git log --oneline --grep '^T15IS06'` |
-| T15I | T15IS07 | independent review of the proof of gap-free numbers and balanced amounts | `git log --oneline --grep '^T15IS07'` |
+| T15I | T15IS07 | done 31 December 2026 (on Fable, `autobuild/reports/T15I-final.review.md`): independent review of the proof of gap-free numbers and balanced amounts | `git log --oneline --grep '^T15IS07'` |
 | T15I | T15IS09 | done 30 December 2026 (on Fable, `autobuild/reports/T15I-owed-09-10-12.review.md`): independent review of credit notes: rights, amounts, the change of the credited invoice | `git log --oneline --grep '^T15IS09'` |
 | T15I | T15IS17b | done 30 December 2026 (on Fable, `autobuild/reports/T15IS17b.review.md`): independent review of the payments a deletion keeps: which tenant's rows go into the files and which are removed | `git log --oneline --grep '^T15IS17b'` |
 | TUI08 | TUI08S01 | contracts: what the customer's and the staff's plan and trial procedures give away (independent review done on Opus at high) | `git log --oneline --grep '^TUI08S01'` |
