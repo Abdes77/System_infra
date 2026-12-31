@@ -1,5 +1,6 @@
 // The yes in code (TWS1S07, packages/server/src/sites/store.ts; autobuild/SPEC.md Q45.103,
-// Q45.104): who may say it, to which content, and only after the look at suspicious websites. Then
+// Q45.104): who may say it, to which content, and only after the look at suspicious websites; one that
+// changes nothing writes nothing, and a site takes 30 of each kind in an hour (TWS1S09). Then
 // two at once, 50 rounds for each pair: what is online is judged from the rows alone (`online`). What
 // the database refuses by itself is in packages/db/test/sites-yes.test.ts. A tenant of this file only.
 import { type Actor, getTenantDb } from '@erp/db';
@@ -8,6 +9,7 @@ import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   approveVersion,
+  DECISIONS_PER_HOUR,
   flagVersion,
   goBack,
   passEveryLook,
@@ -31,6 +33,7 @@ import {
   system,
   tracesOf,
 } from './store-support.ts';
+import { decisionStatement, tenantSql } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -247,11 +250,13 @@ describe('the look at the yes', () => {
     expect(
       await during((siteId) => stopSite(admin(), staff(), { siteId, code: 'fake_bank' })),
     ).toEqual({ got: 'site_stopped', live: false });
-    // The yes is the later word.
+    // A yes for a test, taken back: the yes to going online is the later word.
     expect(
-      await during((siteId, { versionId }) =>
-        withdrawApproval(db(), person(), { siteId, versionId }),
-      ),
+      await during(async (siteId, v) => {
+        await yesTo(siteId, v, { purpose: 'test', expectedRev: 2 });
+        await withdrawApproval(db(), person(), { siteId, versionId: v.versionId });
+        expect(await decisionsOf(siteId)).toHaveLength(3);
+      }),
     ).toEqual({ got: 'ok', live: true });
   });
 
@@ -311,6 +316,277 @@ describe('back', () => {
     await pauseSite(db(), person(), { siteId });
     expect(await back(rev + 1)).toMatchObject({ status: 'live' });
     expect(await online(t, siteId)).toEqual({ versionId: first.versionId, wrong: [] });
+  });
+});
+
+describe('a yes or a withdrawal that changes nothing writes nothing', () => {
+  /** Everything the site's decisions leave behind. */
+  const left = async (siteId: string) => ({
+    decisions: (await decisionsOf(siteId)).length,
+    ...(await tracesOf(t, siteId)),
+  });
+  const back = (siteId: string, v: Saved) =>
+    withdrawApproval(db(), person(), { siteId, versionId: v.versionId });
+
+  it('going online: the live version of a live site; not on a paused one, nor an older click', async () => {
+    const siteId = await emptySite(t);
+    const [one, two] = [await save(t, siteId, 1), await save(t, siteId, 2)];
+    await yesTo(siteId, one);
+    const live = await yesTo(siteId, two, { expectedRev: 2 });
+    const before = await left(siteId);
+    for (let again = 0; again < 40; again += 1) {
+      expect(await yesTo(siteId, two, { expectedRev: 3 })).toEqual(live);
+    }
+    // The refusals come first, the look among them.
+    await expect(yesTo(siteId, two, { expectedRev: 2 })).rejects.toEqual(code('site_changed'));
+    await expect(yesTo(siteId, two, { expectedRev: 3, sha256: one.sha256 })).rejects.toEqual(
+      code('site_other_content'),
+    );
+    setRiskCheck(null);
+    await expect(yesTo(siteId, two, { expectedRev: 3 })).rejects.toEqual(
+      code('site_check_missing'),
+    );
+    expect(await left(siteId)).toEqual(before);
+    let asked = 0;
+    setRiskCheck(() => {
+      asked += 1;
+      return [];
+    });
+    expect(await yesTo(siteId, two, { expectedRev: 3 })).toEqual(live);
+    expect(asked).toBe(1);
+    // Paused: the same yes puts it online again, and "back" still leads to the first.
+    await pauseSite(db(), person(), { siteId });
+    const again = await yesTo(siteId, two, { expectedRev: 4 });
+    expect(again).toMatchObject({
+      status: 'live',
+      rev: 5,
+      previousApprovalId: live.previousApprovalId,
+    });
+    expect(again.approvalId).not.toBe(live.approvalId);
+    expect((await left(siteId)).decisions).toBe(before.decisions + 1);
+  });
+
+  it('a yes for a test, until it is withdrawn; a yes to going online does not stand for it', async () => {
+    const siteId = await emptySite(t);
+    const v = await save(t, siteId, 1);
+    const { rev } = await yesTo(siteId, v);
+    const test = { purpose: 'test', expectedRev: rev } as const;
+    const first = await yesTo(siteId, v, test);
+    const before = await left(siteId);
+    expect(before.decisions).toBe(2);
+    expect(await yesTo(siteId, v, test)).toEqual(first);
+    await expect(yesTo(siteId, v, { ...test, expectedRev: rev + 1 })).rejects.toEqual(
+      code('site_changed'),
+    );
+    expect(await left(siteId)).toEqual(before);
+
+    const other = await save(t, siteId, 2);
+    await yesTo(siteId, other, test);
+    await back(siteId, other);
+    const renewed = await yesTo(siteId, other, test);
+    expect((await left(siteId)).decisions).toBe(5);
+    expect(renewed.approvalId).not.toBe(first.approvalId);
+  });
+
+  it('a withdrawal without a yes, and a second one; of the live version it is still refused', async () => {
+    const siteId = await emptySite(t);
+    const [never, once, live] = [
+      await save(t, siteId, 1),
+      await save(t, siteId, 2),
+      await save(t, siteId, 3),
+    ];
+    await yesTo(siteId, once);
+    const { rev } = await yesTo(siteId, live, { expectedRev: 2 });
+    const before = await left(siteId);
+    expect(await back(siteId, never)).toMatchObject({ rev, status: 'live' });
+    await expect(back(siteId, live)).rejects.toEqual(code('site_version_live'));
+    expect(await left(siteId)).toEqual(before);
+    expect(await back(siteId, once)).toMatchObject({ rev: rev + 1, previousApprovalId: null });
+    const after = await left(siteId);
+    expect(after.decisions).toBe(before.decisions + 1);
+    for (let again = 0; again < 40; again += 1) {
+      expect(await back(siteId, once)).toMatchObject({ rev: rev + 1 });
+    }
+    expect(await left(siteId)).toEqual(after);
+  });
+
+  it('a pause of a paused site, and a resume of a live one', async () => {
+    const siteId = await emptySite(t);
+    await yesTo(siteId, await save(t, siteId, 1));
+    for (const [act, status] of [
+      [pauseSite, 'paused'],
+      [resumeSite, 'live'],
+    ] as const) {
+      const before = await left(siteId);
+      const done = await act(db(), person(), { siteId });
+      expect(done).toMatchObject({ status });
+      for (let again = 0; again < 40; again += 1) {
+        expect(await act(db(), person(), { siteId })).toEqual(done);
+      }
+      const after = await left(siteId);
+      expect(after.audit).toHaveLength(before.audit.length + 1);
+      expect(after.events).toHaveLength(before.events.length + 1);
+    }
+  });
+
+  it('eight at once write one row, one audit row and one event', async () => {
+    const siteId = await emptySite(t);
+    const v = await save(t, siteId, 1);
+    const before = await left(siteId);
+    const eight = <T>(act: () => Promise<T>) => Promise.all(Array.from({ length: 8 }, act));
+    const yes = await eight(() => yesTo(siteId, v, { purpose: 'test' }));
+    expect(new Set(yes.map((one) => one.approvalId)).size).toBe(1);
+    const afterYes = await left(siteId);
+    expect(afterYes.decisions).toBe(1);
+    expect(afterYes.audit).toHaveLength(before.audit.length + 1);
+    expect(afterYes.events).toHaveLength(before.events.length + 1);
+    await eight(() => back(siteId, v));
+    const afterBack = await left(siteId);
+    expect(afterBack.decisions).toBe(2);
+    expect(afterBack.audit).toHaveLength(before.audit.length + 2);
+    expect(afterBack.events).toHaveLength(before.events.length + 2);
+    // Going online: the first moves `rev`, so the others come too late.
+    const live = await eight(() =>
+      yesTo(siteId, v).then(
+        () => 'ok',
+        (e: SiteStoreError) => e.code,
+      ),
+    );
+    expect(live.sort()).toEqual(['ok', ...Array(7).fill('site_changed')]);
+    expect((await left(siteId)).decisions).toBe(3);
+  });
+});
+
+describe('30 yeses and, apart from them, 30 withdrawals for a site and hour', () => {
+  const tooMany = expect.objectContaining({
+    code: 'VALIDATION',
+    issues: [{ path: 'siteId', code: 'rate_limited' }],
+  });
+  const back = (siteId: string, v: Saved) =>
+    withdrawApproval(db(), person(), { siteId, versionId: v.versionId });
+  const test = { purpose: 'test' } as const;
+
+  it('counts what is written and nothing else; an hour later there is room again', async () => {
+    expect(DECISIONS_PER_HOUR).toBe(30);
+    const siteId = await emptySite(t);
+    const versions: Saved[] = [];
+    for (let n = 1; n <= 31; n += 1) versions.push(await save(t, siteId, n));
+    const last = versions[30] as Saved;
+    const first = versions[0] as Saved;
+    for (const v of versions.slice(0, 30)) {
+      await yesTo(siteId, v, test);
+      // Repeated, and with nothing to take back: no place taken.
+      await yesTo(siteId, v, test);
+      await back(siteId, last);
+    }
+    const before = [await decisionsOf(siteId), await tracesOf(t, siteId)];
+    await expect(yesTo(siteId, last, test)).rejects.toEqual(tooMany);
+    await expect(yesTo(siteId, last)).rejects.toEqual(tooMany);
+    expect([await decisionsOf(siteId), await tracesOf(t, siteId)]).toEqual(before);
+    // What stands is still answered, and another site has its own hour.
+    await yesTo(siteId, first, test);
+    const elsewhere = await emptySite(t);
+    await yesTo(elsewhere, await save(t, elsewhere, 1), test);
+
+    // The yeses never use up the withdrawals.
+    for (const v of versions.slice(0, 30)) await back(siteId, v);
+    expect(await decisionsOf(siteId)).toHaveLength(60);
+
+    // An hour later by the clock of the database, the only one that counts.
+    await tenantSql(t, 'migrator', [
+      [
+        `update tenant.site_approvals set at = at - interval '61 minutes'
+          where tenant_id = $1::uuid and site_id = $2::uuid and decision = 'yes'`,
+        [t.tenantId, siteId],
+      ],
+    ]);
+    // The withdrawals are still counted: the database holds them.
+    await yesTo(siteId, last, test);
+    await expect(back(siteId, last)).rejects.toEqual(tooMany);
+    expect(await decisionsOf(siteId)).toHaveLength(61);
+  }, 60_000);
+
+  it('counts what other processes wrote', async () => {
+    const siteId = await emptySite(t);
+    const v = await save(t, siteId, 1);
+    await tenantSql(
+      t,
+      'migrator',
+      Array.from({ length: 30 }, () =>
+        decisionStatement(t.tenantId, siteId, v.versionId, newId(), 'yes', {
+          sha256: v.sha256,
+          ago: '10 minutes',
+        }),
+      ),
+    );
+    await expect(yesTo(siteId, v, test)).rejects.toEqual(tooMany);
+    await back(siteId, v);
+  });
+
+  it('a yes and a withdrawal whose change fails at its end take no place', async () => {
+    const siteId = await emptySite(t);
+    const v = await save(t, siteId, 1);
+    // The audit row, written last but for the events, cannot hold this id of a request.
+    const failing = (): Actor => ({ ...person(), requestId: 's-\u0000' });
+    const input = { siteId, versionId: v.versionId };
+    for (let n = 0; n < 30; n += 1) {
+      await expect(yesTo(siteId, v, test, failing())).rejects.toMatchObject({ code: '22021' });
+    }
+    expect(await decisionsOf(siteId)).toEqual([]);
+    await yesTo(siteId, v, test);
+    for (let n = 0; n < 30; n += 1) {
+      await expect(withdrawApproval(db(), failing(), input)).rejects.toMatchObject({
+        code: '22021',
+      });
+    }
+    await back(siteId, v);
+    expect(await decisionsOf(siteId)).toHaveLength(2);
+  });
+
+  it('two at once for the last place: one gets it', async () => {
+    const siteId = await emptySite(t);
+    const [one, two, old] = [
+      await save(t, siteId, 1),
+      await save(t, siteId, 2),
+      await save(t, siteId, 3),
+    ];
+    const fill = (decision: 'yes' | 'withdrawn') =>
+      tenantSql(
+        t,
+        'migrator',
+        Array.from({ length: 29 }, () =>
+          decisionStatement(t.tenantId, siteId, old.versionId, newId(), decision, {
+            sha256: old.sha256,
+            ago: '10 minutes',
+          }),
+        ),
+      );
+    const both = async (act: (v: Saved) => Promise<unknown>) =>
+      (await Promise.allSettled([one, two].map(act))).sort((x) =>
+        x.status === 'fulfilled' ? -1 : 1,
+      );
+    const oneOfTwo = [
+      expect.objectContaining({ status: 'fulfilled' }),
+      { status: 'rejected', reason: tooMany },
+    ];
+    await fill('yes');
+    expect(await both((v) => yesTo(siteId, v, test))).toEqual(oneOfTwo);
+    expect(await decisionsOf(siteId)).toHaveLength(30);
+
+    // Both agreed to, by yeses older than an hour, and 29 withdrawals of another version.
+    await tenantSql(
+      t,
+      'migrator',
+      [one, two].map((v) =>
+        decisionStatement(t.tenantId, siteId, v.versionId, newId(), 'yes', {
+          sha256: v.sha256,
+          ago: '2 hours',
+        }),
+      ),
+    );
+    await fill('withdrawn');
+    expect(await both((v) => back(siteId, v))).toEqual(oneOfTwo);
+    expect(await decisionsOf(siteId)).toHaveLength(30 + 2 + 30);
   });
 });
 

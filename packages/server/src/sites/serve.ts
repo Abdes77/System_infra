@@ -108,8 +108,11 @@ export interface SiteGate {
   live(hostname: string, within?: TenantReadTx): Promise<GateAnswer<LiveSite>>;
 }
 
-/** What the billing state does to a tenant's features here: a read-only policy takes no `sites.` key. */
-const siteAllowance: AllowanceOf = (current, billing) => {
+/**
+ * What the billing state does to a tenant's features here: a read-only policy takes no `sites.` key.
+ * Also for whoever tells the tenant where its visitors are led.
+ */
+export const siteAllowance: AllowanceOf = (current, billing) => {
   const trial = applyTrial(current, billing);
   const exempt = [
     ...LOCK_EXEMPT_FEATURES,

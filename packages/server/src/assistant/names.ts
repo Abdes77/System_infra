@@ -403,6 +403,27 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
       const { files } = await call<{ files: Listed[] }>('files.pending', { fileIds: [id] });
       return nameOf(byId(files, id)?.name);
     },
+    site: async (id) =>
+      nameOf((await call<Listed>('sites.get', { siteId: id.toLowerCase() })).name),
+    // A version has a number and no name: with it stands when it was saved.
+    siteVersion: async (id, beside) => {
+      const siteId = String(beside.siteId).toLowerCase();
+      let cursor: number | null = null;
+      for (let page = 0; page < PAGES_MAX; page += 1) {
+        const answer: { versions: Members[]; nextCursor: number | null } = await call(
+          'sites.versions',
+          { siteId, ...(cursor === null ? {} : { cursor }) },
+        );
+        const found = byId(answer.versions, id.toLowerCase());
+        if (found) {
+          const saved = row('createdAt', String(found.createdAt), 'dateTime');
+          return { value: Number(found.number), rows: [saved] };
+        }
+        cursor = answer.nextCursor;
+        if (cursor === null) break;
+      }
+      return null;
+    },
     slot: async (id) => {
       const start = parseSlotId(id);
       return start === null ? null : { value: start.toISOString(), type: 'dateTime' };

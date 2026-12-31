@@ -593,11 +593,12 @@ export const FEATURES = [
   },
   {
     key: 'sites.domains',
-    description: 'Own domains of a website, besides its free address; off unless granted',
+    description:
+      'Own domains of a website, besides its free address; needs sites.core; off unless granted',
   },
   {
     key: 'sites.edit',
-    description: 'Saving a version of a website by hand; off unless granted',
+    description: 'Saving a version of a website by hand; needs sites.core; off unless granted',
   },
 ] as const satisfies readonly FeatureInfo[];
 

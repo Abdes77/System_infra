@@ -55,6 +55,7 @@ export {
   type StoredPicture,
   siteImage,
   siteImageIds,
+  sitePictureOf,
 } from './images.ts';
 export {
   registerSiteLoader,
@@ -71,6 +72,7 @@ export {
 } from './outcomes.ts';
 export { pickVersion, setVersionPicker, type VersionPicker } from './pick.ts';
 export {
+  assertPreviewable,
   makePreview,
   openPreview,
   PREVIEW_PATH,
@@ -101,11 +103,16 @@ export { passEveryLook } from './stand-in.ts';
 export {
   approveVersion,
   createSite,
+  DECISIONS_PER_HOUR,
   flagVersion,
   giveFeedback,
   goBack,
+  listSites,
+  listVersions,
+  type PointedVersion,
   pauseSite,
   type RiskCheck,
+  readSite,
   renameSite,
   resumeSite,
   riskCheckSet,
@@ -113,12 +120,16 @@ export {
   type SiteStatus,
   SiteStoreError,
   type SiteStoreErrorCode,
+  type SiteSummary,
   type SiteVersionOrigin,
+  type SiteVersionView,
+  type SiteView,
   type SiteYes,
   type SiteYesPurpose,
   saveVersion,
   setRiskCheck,
   stopSite,
+  VERSIONS_PAGE,
   withdrawApproval,
 } from './store.ts';
 export {

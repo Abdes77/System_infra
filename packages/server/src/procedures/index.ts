@@ -57,6 +57,8 @@ import { signin } from './signin.ts';
 import { signinNetwork } from './signin-network.ts';
 import { signinCompany } from './signin-sso.ts';
 import { signup } from './signup.ts';
+import { siteDomains } from './site-domains.ts';
+import { siteImages, sites } from './sites.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
 import { voice } from './voice.ts';
@@ -109,6 +111,9 @@ export const procedures = {
   payments,
   people,
   portalDomains,
+  sites,
+  siteImages,
+  siteDomains,
   portalLinks,
   portalSettings,
   portalUsers,

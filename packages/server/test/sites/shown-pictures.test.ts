@@ -268,7 +268,11 @@ describe('the pictures of a version', () => {
     const oldest = others.at(-1) as Version;
     expect(others).toHaveLength(SHOWN_VERSIONS - 1);
     expect(await toldOf(s, ...all)).toEqual(all.map((version) => version !== oldest));
-    // A yes given once more is a new one, and the twentieth becomes the one too many.
+    // A yes that stands is not written again (TWS1S09), so it stays the oldest.
+    await s.yes(oldest);
+    expect(await toldOf(s, ...all)).toEqual(all.map((version) => version !== oldest));
+    // Taken back and given once more it is a new one, and the twentieth becomes the one too many.
+    await s.withdraw(oldest);
     await s.yes(oldest);
     expect(await toldOf(s, ...all)).toEqual(all.map((version) => version !== others.at(-2)));
   });

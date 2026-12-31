@@ -51,7 +51,7 @@ async function shown() {
   const version = await save(t, siteId, 'preview');
   const { versionId, sha256 } = version;
   const actor = person();
-  const link = await makePreview(db(), actor, versionId);
+  const link = await makePreview(db(), actor, { siteId, versionId });
   return {
     siteId,
     versionId,
@@ -144,12 +144,12 @@ describe('a private link', () => {
     const flag = () => inChange(t, (tx) => flagVersion(tx, versionId, ['fake_bank']));
     await flag();
     expect(await open()).toBeNull();
-    await expect(makePreview(db(), person(), versionId)).rejects.toEqual(
+    await expect(makePreview(db(), person(), { siteId, versionId })).rejects.toEqual(
       code('site_waits_for_staff'),
     );
     await clear(t, siteId, versionId);
     expect((await open())?.versionId).toBe(versionId);
-    await makePreview(db(), person(), versionId);
+    await makePreview(db(), person(), { siteId, versionId });
     await flag();
     expect(await open()).toBeNull();
   });
@@ -172,12 +172,24 @@ describe('a private link', () => {
   it('is not made for a version that is not there, nor on a stopped site', async () => {
     const { siteId, versionId } = await shown();
     const notThere = { code: 'NOT_FOUND' };
-    await expect(makePreview(db(), person(), newId())).rejects.toMatchObject(notThere);
+    await expect(makePreview(db(), person(), { siteId, versionId: newId() })).rejects.toMatchObject(
+      notThere,
+    );
     await expect(
-      makePreview(getTenantDb(other.tenantId), person(), versionId),
+      makePreview(getTenantDb(other.tenantId), person(), { siteId, versionId }),
     ).rejects.toMatchObject(notThere);
+    // A version of another site of the same tenant: no link, no audit row, no event.
+    const elsewhere = await emptySite(t);
+    const before = await tracesOf(t, siteId);
+    await expect(
+      makePreview(db(), person(), { siteId: elsewhere, versionId }),
+    ).rejects.toMatchObject(notThere);
+    expect(await tracesOf(t, siteId)).toEqual(before);
+    expect(await tracesOf(t, elsewhere)).toEqual({ audit: [], events: [] });
     await stopSite(getTenantDb(t.tenantId, 'admin'), staff(), { siteId, code: 'fake_bank' });
-    await expect(makePreview(db(), person(), versionId)).rejects.toEqual(code('site_stopped'));
+    await expect(makePreview(db(), person(), { siteId, versionId })).rejects.toEqual(
+      code('site_stopped'),
+    );
   });
 });
 

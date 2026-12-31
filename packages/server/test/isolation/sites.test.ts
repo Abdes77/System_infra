@@ -50,11 +50,14 @@ import {
   goBack,
   isActiveSiteAddress,
   type LiveSite,
+  listSites,
+  listVersions,
   makePreview,
   openPreview,
   PREVIEW_PATH,
   passEveryLook,
   pauseSite,
+  readSite,
   recordSiteOutcome,
   registerSiteLoader,
   releaseSiteSubdomain,
@@ -538,7 +541,10 @@ describe('K1: a site is changed by its own tenant only', () => {
     await approveVersion(getTenantDb(b.t.tenantId), person(), yes);
     const second = { ...yes, versionId: next.versionId, sha256: next.sha256, expectedRev: 2 };
     await approveVersion(getTenantDb(b.t.tenantId), person(), second);
-    const { token } = await makePreview(getTenantDb(b.t.tenantId), person(), versionId);
+    const { token } = await makePreview(getTenantDb(b.t.tenantId), person(), {
+      siteId,
+      versionId,
+    });
 
     const db = getTenantDb(a.t.tenantId);
     const mine = await emptySite(a.t);
@@ -570,11 +576,25 @@ describe('K1: a site is changed by its own tenant only', () => {
       ['rename', () => renameSite(db, person(), { siteId, name: 'Taken' })],
       ['stop', () => stopSite(getTenantDb(a.t.tenantId, 'admin'), staff(), { siteId, code: 'x' })],
       ['flag', () => inChange(a.t, (tx) => flagVersion(tx, versionId, ['fake_bank']))],
-      ['preview', () => makePreview(db, person(), versionId)],
+      ['preview', () => makePreview(db, person(), { siteId, versionId })],
+      ['preview, own site', () => makePreview(db, person(), { siteId: mine, versionId })],
+      ['read', () => readSite(db, siteId)],
+      ['versions', () => listVersions(db, siteId)],
     ];
     for (const [what, call] of calls) {
       await expect(call(), what).rejects.toMatchObject({ code: 'NOT_FOUND' });
     }
+    // A's list is A's rows (one of them was planted above with the id of B's site) and no other.
+    const listed = (await listSites(db)).map((site) => site.id);
+    const rows = await rowsOf<{ id: string }>(
+      a.t,
+      'select id::text as id from tenant.sites where tenant_id = $1::uuid',
+      [a.t.tenantId],
+    );
+    expect([...listed].sort()).toEqual(rows.map((row) => row.id).sort());
+    expect(listed).toContain(mine);
+    expect(listed).not.toContain(siteId);
+    nothingOfB([await readSite(db, mine), await listVersions(db, mine)]);
     for (const id of [siteId, mine]) {
       expect(
         await openPreview({ tenantId: a.t.tenantId, siteId: id, host: a.free }, token),

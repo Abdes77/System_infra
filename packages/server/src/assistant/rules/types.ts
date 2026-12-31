@@ -74,6 +74,9 @@ export type IdKind =
   /** The number counter with this scope of the field in `fieldId` beside it. */
   | 'counter'
   | 'file'
+  /** A website of the company, and a version of the one in `siteId` beside the id. */
+  | 'site'
+  | 'siteVersion'
   | 'slot'
   | 'booking'
   | 'workflow'

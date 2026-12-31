@@ -18,9 +18,12 @@ import {
   flagVersion,
   giveFeedback,
   goBack,
+  listSites,
+  listVersions,
   passEveryLook,
   pauseSite,
   putSitePicture,
+  readSite,
   renameSite,
   resumeSite,
   saveVersion,
@@ -32,6 +35,7 @@ import { changeSite } from '../../src/sites/store.ts';
 import { bytesOf, sha256Hex, useLocalStore } from '../files/support.ts';
 import { inChange } from './seams-support.ts';
 import {
+  clear,
   docOf,
   emptySite,
   person,
@@ -464,48 +468,44 @@ describe('a site’s life', () => {
       liveApprovalId: next.approvalId,
       previousApprovalId: live.approvalId,
     });
-    // The same version once more: "back" still leads to the first.
-    const again = await yes(two, 3);
-    expect(again).toMatchObject({
-      rev: 4,
-      liveApprovalId: again.approvalId,
-      previousApprovalId: live.approvalId,
-    });
-    expect(await goBack(db(), actor, { siteId, expectedRev: 4 })).toMatchObject({
+    // The same version once more, online already: nothing is written.
+    expect(await yes(two, 3)).toEqual(next);
+    expect(await goBack(db(), actor, { siteId, expectedRev: 3 })).toMatchObject({
       status: 'live',
-      rev: 5,
+      rev: 4,
       liveApprovalId: live.approvalId,
-      previousApprovalId: again.approvalId,
+      previousApprovalId: next.approvalId,
     });
-    expect(await pauseSite(db(), actor, { siteId })).toMatchObject({ status: 'paused', rev: 6 });
-    expect(await pauseSite(db(), actor, { siteId })).toMatchObject({ status: 'paused', rev: 6 });
+    expect(await pauseSite(db(), actor, { siteId })).toMatchObject({ status: 'paused', rev: 5 });
+    expect(await pauseSite(db(), actor, { siteId })).toMatchObject({ status: 'paused', rev: 5 });
     await expect(
       withdrawApproval(db(), actor, { siteId, versionId: one.versionId }),
     ).rejects.toEqual(code('site_version_live'));
-    expect(await resumeSite(db(), actor, { siteId })).toMatchObject({ status: 'live', rev: 7 });
-    expect(await resumeSite(db(), actor, { siteId })).toMatchObject({ status: 'live', rev: 7 });
+    expect(await resumeSite(db(), actor, { siteId })).toMatchObject({ status: 'live', rev: 6 });
+    expect(await resumeSite(db(), actor, { siteId })).toMatchObject({ status: 'live', rev: 6 });
     const said = await giveFeedback(db(), actor, {
       siteId,
       versionId: two.versionId,
       text: ' The phone number is wrong ',
     });
     expect(await withdrawApproval(db(), actor, { siteId, versionId: two.versionId })).toMatchObject(
-      { status: 'live', rev: 8, previousApprovalId: null },
+      { status: 'live', rev: 7, previousApprovalId: null },
     );
+    // Taken back already: nothing is written.
     expect(await withdrawApproval(db(), actor, { siteId, versionId: two.versionId })).toMatchObject(
-      { rev: 8 },
+      { rev: 7 },
     );
-    await expect(goBack(db(), actor, { siteId, expectedRev: 8 })).rejects.toEqual(
+    await expect(goBack(db(), actor, { siteId, expectedRev: 7 })).rejects.toEqual(
       code('site_no_previous'),
     );
     expect(await renameSite(db(), actor, { siteId, name: ' Example Two ' })).toMatchObject({
-      rev: 9,
+      rev: 8,
     });
     const stopper = staff();
     expect(await stopSite(admin(), stopper, { siteId, code: 'fake_bank' })).toEqual({
       siteId,
       status: 'stopped',
-      rev: 10,
+      rev: 9,
       liveApprovalId: live.approvalId,
       previousApprovalId: null,
     });
@@ -519,9 +519,9 @@ describe('a site’s life', () => {
     const by = { user_id: actor.userId, feedback: null, purpose: null };
     expect(decisions).toEqual([
       { ...by, decision: 'yes', purpose: 'test' },
-      ...Array(3).fill({ ...by, decision: 'yes', purpose: 'go_live' }),
+      ...Array(2).fill({ ...by, decision: 'yes', purpose: 'go_live' }),
       { ...by, decision: 'feedback', feedback: 'The phone number is wrong' },
-      ...Array(2).fill({ ...by, decision: 'withdrawn' }),
+      { ...by, decision: 'withdrawn' },
     ]);
     const [row] = await rowsOf(
       t,
@@ -534,14 +534,12 @@ describe('a site’s life', () => {
     expect(audit.map((a) => a.action)).toEqual([
       'site.version.save',
       'site.version.save',
-      ...Array(4).fill('site.approve'),
+      ...Array(3).fill('site.approve'),
       'site.back',
+      // A second pause and a second resume write nothing.
       'site.pause',
-      'site.pause',
-      'site.resume',
       'site.resume',
       'site.feedback',
-      'site.withdraw',
       'site.withdraw',
       'site.rename',
       'site.stop',
@@ -550,9 +548,9 @@ describe('a site’s life', () => {
     expect(events.map((e) => e.topic)).toEqual([
       'site.version.saved',
       'site.version.saved',
-      ...Array(9).fill('site.state.changed'),
+      ...Array(6).fill('site.state.changed'),
       'site.feedback.given',
-      ...Array(2).fill('site.state.changed'),
+      'site.state.changed',
       'site.renamed',
       'site.state.changed',
     ]);
@@ -716,6 +714,148 @@ describe('flagVersion', () => {
     // More than a flag may hold: cut, never refused, else nothing would be flagged at all.
     const many = Array.from({ length: 900 }, (_, i) => `c${i}_${'x'.repeat(55)}`);
     await inChange(t, (tx) => flagVersion(tx, versionId, many));
+  });
+});
+
+describe('what a person is shown', () => {
+  it('a site: its versions by number, and whether one of them waits for staff', async () => {
+    const siteId = await emptySite(t);
+    const empty = {
+      id: siteId,
+      name: 'Example Plumbing',
+      status: 'new',
+      rev: 1,
+      live: null,
+      previous: null,
+      waitsForStaff: false,
+      stoppedCode: null,
+    };
+    expect(await readSite(db(), siteId)).toEqual(empty);
+    const [one, two, three] = [
+      await save(t, siteId, 1),
+      await save(t, siteId, 2),
+      await save(t, siteId, 3),
+    ];
+    const yes = (v: typeof one, expectedRev: number) =>
+      approveVersion(db(), person(), {
+        siteId,
+        versionId: v.versionId,
+        sha256: v.sha256,
+        purpose: 'go_live',
+        expectedRev,
+      });
+    await yes(one, 1);
+    await yes(two, 2);
+    const shown = {
+      ...empty,
+      status: 'live',
+      rev: 3,
+      live: { versionId: two.versionId, number: 2 },
+      previous: { versionId: one.versionId, number: 1 },
+    };
+    expect(await readSite(db(), siteId)).toEqual(shown);
+    const flag = (v: typeof one) => inChange(t, (tx) => flagVersion(tx, v.versionId, ['bad_link']));
+    // The previous, the live and the newest one count; each is cleared before the next.
+    for (const v of [one, two, three]) {
+      await flag(v);
+      expect((await readSite(db(), siteId)).waitsForStaff).toBe(true);
+      await clear(t, siteId, v.versionId);
+      expect((await readSite(db(), siteId)).waitsForStaff).toBe(false);
+    }
+    // An older draft that nobody is shown does not.
+    await save(t, siteId, 4);
+    await flag(three);
+    expect(await readSite(db(), siteId)).toEqual(shown);
+    await stopSite(admin(), staff(), { siteId, code: 'fake_bank' });
+    expect(await readSite(db(), siteId)).toMatchObject({
+      status: 'stopped',
+      stoppedCode: 'fake_bank',
+    });
+
+    const listed = await listSites(db());
+    expect(listed.find((site) => site.id === siteId)).toEqual({
+      id: siteId,
+      name: 'Example Plumbing',
+      status: 'stopped',
+      rev: 4,
+    });
+    expect(listed.map((site) => site.id).sort()).toEqual((await sitesOf(t)).map(({ id }) => id));
+    expect(await listSites(getTenantDb(other.tenantId))).not.toContainEqual(
+      expect.objectContaining({ id: siteId }),
+    );
+  });
+
+  it('the versions, 20 at a time, with the yeses that still hold and never the document', async () => {
+    const siteId = await emptySite(t);
+    const saved: Awaited<ReturnType<typeof save>>[] = [];
+    for (let n = 1; n <= 41; n += 1) saved.push(await save(t, siteId, n));
+    const pages: Awaited<ReturnType<typeof listVersions>>[] = [];
+    let before: number | null = null;
+    do {
+      const page = await listVersions(db(), siteId, before);
+      pages.push(page);
+      before = page.next;
+    } while (before !== null);
+    expect(pages.map((page) => page.versions.length)).toEqual([20, 20, 1]);
+    const all = pages.flatMap((page) => page.versions);
+    expect(all.map((v) => [v.number, v.id, v.sha256])).toEqual(
+      saved.map((v) => [v.number, v.versionId, v.sha256]).reverse(),
+    );
+    expect(Object.keys(all[0] ?? {}).sort()).toEqual([
+      'approvals',
+      'createdAt',
+      'flagged',
+      'id',
+      'number',
+      'origin',
+      'sha256',
+    ]);
+    expect(JSON.stringify(all)).not.toContain('Example Consulting');
+    // Exactly 20: there is no other page.
+    expect((await listVersions(db(), siteId, 21)).next).toBeNull();
+
+    const last = saved[40] as (typeof saved)[number];
+    const actor = person();
+    const newest = async () => (await listVersions(db(), siteId)).versions[0];
+    const say = (purpose: 'go_live' | 'test', expectedRev: number) =>
+      approveVersion(db(), actor, {
+        siteId,
+        versionId: last.versionId,
+        sha256: last.sha256,
+        purpose,
+        expectedRev,
+      });
+    await say('test', 1);
+    await say('go_live', 1);
+    expect(await newest()).toMatchObject({
+      flagged: false,
+      approvals: [
+        { purpose: 'go_live', userId: actor.userId, at: expect.any(Date) },
+        { purpose: 'test', userId: actor.userId, at: expect.any(Date) },
+      ],
+    });
+    // Another one goes online, and the yes to this one is taken back: none of them holds.
+    const fortieth = saved[39] as (typeof saved)[number];
+    await approveVersion(db(), actor, {
+      siteId,
+      versionId: fortieth.versionId,
+      sha256: fortieth.sha256,
+      purpose: 'go_live',
+      expectedRev: 2,
+    });
+    await withdrawApproval(db(), actor, { siteId, versionId: last.versionId });
+    await inChange(t, (tx) => flagVersion(tx, last.versionId, ['bad_link']));
+    expect(await newest()).toMatchObject({ approvals: [], flagged: true });
+    await clear(t, siteId, last.versionId);
+    expect(await newest()).toMatchObject({ flagged: false });
+  }, 60_000);
+
+  it('of a site that is not there, or another tenant’s: NotFoundError', async () => {
+    const theirs = await emptySite(other);
+    for (const siteId of [newId(), theirs]) {
+      await expect(readSite(db(), siteId)).rejects.toEqual(notFound);
+      await expect(listVersions(db(), siteId)).rejects.toEqual(notFound);
+    }
   });
 });
 

@@ -99,6 +99,16 @@ async function lockPicture(run: SqlRunner, tenantId: string, sizes: readonly Sto
   ]);
 }
 
+/** The picture of this content the site has already, or null. */
+export async function sitePictureOf(
+  db: TenantDb,
+  siteId: string,
+  sha256: string,
+): Promise<{ id: string; width: number; height: number } | null> {
+  const [had] = await db.read((tx) => bySha(tx, tx.tenantId, siteId, sha256));
+  return had ? { id: had.id, width: had.width, height: had.height } : null;
+}
+
 /** Removes the files; one that cannot be removed is left, as a file no row names does no harm. */
 async function removeFiles(
   store: ObjectStore,

@@ -8,6 +8,10 @@
 // order (the triggers of 4502 to 4508 take the same lock and have the last word). Refusals are
 // `SiteStoreError`; a site or version the tenant or the site does not have is `NotFoundError`, and a
 // value of a wrong form is `ValidationError`. Audit rows and events hold ids and codes only.
+//
+// A yes and a withdrawal each write a row that stays. So one that changes nothing writes nothing (no
+// row, no audit row, no event), and a site takes at most `DECISIONS_PER_HOUR` of each in an hour. A
+// pause of a paused site and a resume of a live one write nothing either.
 import { createHash } from 'node:crypto';
 import { siteLimitsOf } from '@erp/config';
 import {
@@ -77,6 +81,10 @@ const FEEDBACK_MAX = 4000;
 const CODE = /^[a-z][a-z0-9_]{0,63}$/;
 /** The most codes one flag keeps (`site_flags_codes_size` takes 4,000 bytes). */
 const CODES_MAX = 50;
+/** How many yeses, and apart from them how many withdrawals, one site takes in an hour. */
+export const DECISIONS_PER_HOUR = 30;
+/** How many versions a page of `listVersions` holds. */
+export const VERSIONS_PAGE = 20;
 
 /** A condition on `tenant.site_versions v`: flagged, and not cleared by staff since the last flag. */
 export const WAITS_FOR_STAFF = `exists (
@@ -86,6 +94,15 @@ export const WAITS_FOR_STAFF = `exists (
        select from tenant.site_approvals c
         where c.tenant_id = v.tenant_id and c.version_id = v.id
           and c.decision = 'staff_cleared' and c.at > f.at))`;
+
+/**
+ * A condition on `tenant.site_approvals a` beside its version `v`: a yes that still holds, for the
+ * content the version has and not withdrawn since.
+ */
+const YES_HOLDS = `a.decision = 'yes' and a.sha256 = v.sha256 and not exists (
+  select from tenant.site_approvals w
+   where w.tenant_id = a.tenant_id and w.version_id = a.version_id
+     and w.decision = 'withdrawn' and w.at >= a.at)`;
 
 // ---------- the look at suspicious websites ----------
 
@@ -250,11 +267,7 @@ async function yesOf(
 ): Promise<{ versionId: string; holds: boolean; waits: boolean } | null> {
   if (approvalId === null) return null;
   const [row] = await tx.query<{ version_id: string; holds: boolean; waits: boolean }>(
-    `select v.id::text as version_id, ${WAITS_FOR_STAFF} as waits,
-            a.decision = 'yes' and a.sha256 = v.sha256 and not exists (
-              select from tenant.site_approvals w
-               where w.tenant_id = a.tenant_id and w.version_id = a.version_id
-                 and w.decision = 'withdrawn' and w.at >= a.at) as holds
+    `select v.id::text as version_id, ${WAITS_FOR_STAFF} as waits, ${YES_HOLDS} as holds
        from tenant.site_approvals a
        join tenant.site_versions v
          on v.tenant_id = a.tenant_id and v.site_id = a.site_id and v.id = a.version_id
@@ -262,6 +275,180 @@ async function yesOf(
     [tx.tenantId, siteId, approvalId],
   );
   return row ? { versionId: row.version_id, holds: row.holds, waits: row.waits } : null;
+}
+
+/**
+ * The newest yes `a` to the version `v` for its content, whether or not it was withdrawn since. A
+ * withdrawal ends every yes before it, so when this one does not hold (`YES_HOLDS`) none does; only
+ * it is compared with the later rows, however often people agreed.
+ */
+const NEWEST_YES = (purpose: string): string => `(
+  select y.* from tenant.site_approvals y
+   where y.tenant_id = v.tenant_id and y.version_id = v.id
+     and y.decision = 'yes' and y.sha256 = v.sha256 and ${purpose}
+   order by y.at desc limit 1)`;
+
+/** The newest yes to a version that still holds, for `purpose` or (null) for any. */
+async function standingYes(
+  tx: TenantWriteTx,
+  siteId: string,
+  versionId: string,
+  purpose: SiteYesPurpose | null,
+): Promise<string | null> {
+  const [row] = await tx.query<{ id: string }>(
+    `select a.id::text as id
+       from tenant.site_versions v
+      cross join lateral ${NEWEST_YES('($4::text is null or y.purpose = $4)')} a
+      where v.tenant_id = $1::uuid and v.site_id = $2::uuid and v.id = $3::uuid and ${YES_HOLDS}`,
+    [tx.tenantId, siteId, versionId, purpose],
+  );
+  return row?.id ?? null;
+}
+
+// ---------- what a person is shown ----------
+
+export interface SiteSummary {
+  id: string;
+  name: string;
+  status: SiteStatus;
+  rev: number;
+}
+
+/** A version a pointer of the site names. */
+export interface PointedVersion {
+  versionId: string;
+  number: number;
+}
+
+export interface SiteView extends SiteSummary {
+  live: PointedVersion | null;
+  previous: PointedVersion | null;
+  /** The newest, the live or the previous version is flagged and not cleared. */
+  waitsForStaff: boolean;
+  stoppedCode: string | null;
+}
+
+/** The tenant's sites, the oldest first. */
+export async function listSites(db: TenantDb): Promise<SiteSummary[]> {
+  const rows = await db.read((tx) =>
+    tx.query<{ id: string; name: string; status: SiteStatus; rev: number }>(
+      `select id::text as id, name, status, rev from tenant.sites
+        where tenant_id = $1::uuid order by created_at, id`,
+      [tx.tenantId],
+    ),
+  );
+  return rows.map((row) => ({ ...row, rev: Number(row.rev) }));
+}
+
+/** One site as a person is shown it. */
+export async function readSite(db: TenantDb, siteId: string): Promise<SiteView> {
+  const [row] = await db.read((tx) =>
+    tx.query<{
+      id: string;
+      name: string;
+      status: SiteStatus;
+      rev: number;
+      stopped_code: string | null;
+      live_id: string | null;
+      live_number: number | null;
+      previous_id: string | null;
+      previous_number: number | null;
+      waits: boolean;
+    }>(
+      `select s.id::text as id, s.name, s.status, s.rev, s.stopped_code,
+              l.id::text as live_id, l.number as live_number,
+              p.id::text as previous_id, p.number as previous_number,
+              exists (
+                select from tenant.site_versions v
+                 where v.tenant_id = s.tenant_id and v.site_id = s.id
+                   and (v.id = l.id or v.id = p.id or v.number = (
+                     select max(n.number) from tenant.site_versions n
+                      where n.tenant_id = s.tenant_id and n.site_id = s.id))
+                   and ${WAITS_FOR_STAFF}) as waits
+         from tenant.sites s
+         left join tenant.site_approvals la
+           on la.tenant_id = s.tenant_id and la.site_id = s.id and la.id = s.live_approval_id
+         left join tenant.site_versions l
+           on l.tenant_id = s.tenant_id and l.site_id = s.id and l.id = la.version_id
+         left join tenant.site_approvals pa
+           on pa.tenant_id = s.tenant_id and pa.site_id = s.id and pa.id = s.previous_approval_id
+         left join tenant.site_versions p
+           on p.tenant_id = s.tenant_id and p.site_id = s.id and p.id = pa.version_id
+        where s.tenant_id = $1::uuid and s.id = $2::uuid`,
+      [tx.tenantId, siteId],
+    ),
+  );
+  if (!row) throw new NotFoundError();
+  const pointed = (versionId: string | null, number: number | null): PointedVersion | null =>
+    versionId === null ? null : { versionId, number: Number(number) };
+  return {
+    id: row.id,
+    name: row.name,
+    status: row.status,
+    rev: Number(row.rev),
+    live: pointed(row.live_id, row.live_number),
+    previous: pointed(row.previous_id, row.previous_number),
+    waitsForStaff: row.waits,
+    stoppedCode: row.stopped_code,
+  };
+}
+
+/** A version without its document. */
+export interface SiteVersionView {
+  id: string;
+  number: number;
+  origin: SiteVersionOrigin;
+  sha256: string;
+  createdAt: Date;
+  /** The yeses that still hold, the newest of each purpose. */
+  approvals: { purpose: SiteYesPurpose; at: Date; userId: string }[];
+  /** Waits for staff. */
+  flagged: boolean;
+}
+
+/** The site's versions, the newest first, a page at a time; `before`: only those of a lower number. */
+export async function listVersions(
+  db: TenantDb,
+  siteId: string,
+  before: number | null = null,
+): Promise<{ versions: SiteVersionView[]; next: number | null }> {
+  type Yes = { purpose: SiteYesPurpose; at: string; userId: string };
+  const rows = await db.read(async (tx) => {
+    await siteRow(tx, siteId);
+    return tx.query<{
+      id: string;
+      number: number;
+      origin: SiteVersionOrigin;
+      sha256: string;
+      created_at: Date;
+      flagged: boolean;
+      approvals: Yes[];
+    }>(
+      `select v.id::text as id, v.number, v.origin, v.sha256, v.created_at,
+              ${WAITS_FOR_STAFF} as flagged,
+              coalesce((
+                select jsonb_agg(jsonb_build_object(
+                         'purpose', a.purpose, 'at', a.at, 'userId', a.user_id) order by a.purpose)
+                  from (values ('go_live'), ('test')) p (purpose)
+                 cross join lateral ${NEWEST_YES('y.purpose = p.purpose')} a
+                 where ${YES_HOLDS}), '[]'::jsonb) as approvals
+         from tenant.site_versions v
+        where v.tenant_id = $1::uuid and v.site_id = $2::uuid
+          and ($3::int is null or v.number < $3)
+        order by v.number desc limit $4`,
+      [tx.tenantId, siteId, before, VERSIONS_PAGE + 1],
+    );
+  });
+  const versions = rows.slice(0, VERSIONS_PAGE).map((row) => ({
+    id: row.id,
+    number: Number(row.number),
+    origin: row.origin,
+    sha256: row.sha256,
+    createdAt: new Date(row.created_at),
+    approvals: row.approvals.map((yes) => ({ ...yes, at: new Date(yes.at) })),
+    flagged: row.flagged,
+  }));
+  return { versions, next: rows.length > VERSIONS_PAGE ? (versions.at(-1)?.number ?? null) : null };
 }
 
 // ---------- changing ----------
@@ -315,6 +502,53 @@ export async function changeSite<T>(
     const word = wordOf(error);
     if (word === undefined) throw error;
     throw new SiteStoreError(WORDS[word] as SiteStoreErrorCode);
+  }
+}
+
+/**
+ * What is asked for is there already. Thrown inside a change, whose audit row would stand else: the
+ * change is rolled back, and the caller answers the site as it is.
+ */
+class NothingToDo extends Error {
+  readonly site: SiteRow;
+  /** The yes that stands; null when no yes was asked for. */
+  readonly approvalId: string | null;
+  constructor(site: SiteRow, approvalId: string | null) {
+    super('sites: nothing to do');
+    this.name = 'NothingToDo';
+    this.site = site;
+    this.approvalId = approvalId;
+  }
+}
+
+/** The site after `change`, or as it is when there was nothing to do. */
+async function afterChange(change: Promise<SiteRow>): Promise<SiteState> {
+  try {
+    return stateOf(await change);
+  } catch (error) {
+    if (!(error instanceof NothingToDo)) throw error;
+    return stateOf(error.site);
+  }
+}
+
+/**
+ * Whether the hour has a place for one more yes or withdrawal of the site, right before its row is
+ * written. The rows alone are counted, and under the site's lock: every one written before is seen,
+ * whichever process wrote it, and a change that is rolled back takes no place.
+ */
+async function assertPlace(
+  tx: TenantWriteTx,
+  siteId: string,
+  decision: 'yes' | 'withdrawn',
+): Promise<void> {
+  const [row] = await tx.query<{ n: number }>(
+    `select count(*)::int as n from tenant.site_approvals
+      where tenant_id = $1::uuid and site_id = $2::uuid and decision = $3
+        and at > now() - interval '1 hour'`,
+    [tx.tenantId, siteId, decision],
+  );
+  if (Number(row?.n ?? 0) >= DECISIONS_PER_HOUR) {
+    throw new ValidationError([{ path: 'siteId', code: 'rate_limited' }]);
   }
 }
 
@@ -601,7 +835,9 @@ async function lookAgain(db: TenantDb, actor: Actor, input: SiteYes): Promise<vo
 /**
  * A person's yes to exactly the content `sha256` of a version. `go_live` puts it online in the same
  * change; `test` moves no pointer and only allows showing it in a test. The person is asked for here
- * and not in the procedure alone, so that no job, key or support session gets past it.
+ * and not in the procedure alone, so that no job, key or support session gets past it. What stands
+ * already is answered with its yes and nothing is written: the version that is live on a live site,
+ * and a yes for a test.
  */
 export async function approveVersion(
   db: TenantDb,
@@ -614,33 +850,49 @@ export async function approveVersion(
   const { siteId, versionId, purpose } = input;
   if (purpose === 'go_live') await lookAgain(db, actor, input);
   const approvalId = newId();
-  const row = await changeSite(db, actor, siteId, {
-    action: 'site.approve',
-    apply: async (tx) => {
-      const { site, version } = await judgeYes(tx, input, true);
-      await tx.query(
-        `insert into tenant.site_approvals
-           (tenant_id, id, site_id, version_id, sha256, decision, purpose, user_id)
-         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, 'yes', $6, $7::uuid)`,
-        [tx.tenantId, approvalId, siteId, versionId, input.sha256, purpose, actor.userId],
-      );
-      if (purpose === 'test') return site;
-      const old = await yesOf(tx, siteId, site.live);
-      const previous =
-        old?.versionId === version.id
-          ? // The same version once more: "back" still leads to the one before it.
-            site.previous
-          : old?.holds && !old.waits
-            ? site.live
-            : null;
-      return writeSite(tx, actor, site, { status: 'live', live: approvalId, previous });
-    },
-    audit: () => ({ versionId, approvalId, purpose }),
-  });
-  return { ...stateOf(row), approvalId };
+  try {
+    const row = await changeSite(db, actor, siteId, {
+      action: 'site.approve',
+      apply: async (tx) => {
+        const { site, version } = await judgeYes(tx, input, true);
+        const old = await yesOf(tx, siteId, site.live);
+        const standing =
+          purpose === 'test'
+            ? await standingYes(tx, siteId, versionId, 'test')
+            : site.status === 'live' && old?.versionId === version.id && old.holds
+              ? site.live
+              : null;
+        if (standing !== null) throw new NothingToDo(site, standing);
+        await assertPlace(tx, siteId, 'yes');
+        await tx.query(
+          `insert into tenant.site_approvals
+             (tenant_id, id, site_id, version_id, sha256, decision, purpose, user_id)
+           values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, 'yes', $6, $7::uuid)`,
+          [tx.tenantId, approvalId, siteId, versionId, input.sha256, purpose, actor.userId],
+        );
+        if (purpose === 'test') return site;
+        const previous =
+          old?.versionId === version.id
+            ? // The same version once more: "back" still leads to the one before it.
+              site.previous
+            : old?.holds && !old.waits
+              ? site.live
+              : null;
+        return writeSite(tx, actor, site, { status: 'live', live: approvalId, previous });
+      },
+      audit: () => ({ versionId, approvalId, purpose }),
+    });
+    return { ...stateOf(row), approvalId };
+  } catch (error) {
+    if (!(error instanceof NothingToDo) || error.approvalId === null) throw error;
+    return { ...stateOf(error.site), approvalId: error.approvalId };
+  }
 }
 
-/** Takes a yes back: the version is not shown again until a later yes. Not for the live one. */
+/**
+ * Takes a yes back: the version is not shown again until a later yes. Not for the live one. Without
+ * a yes that stands there is nothing to take back, and nothing is written.
+ */
 export async function withdrawApproval(
   db: TenantDb,
   actor: Actor,
@@ -648,34 +900,40 @@ export async function withdrawApproval(
 ): Promise<SiteState> {
   const { siteId, versionId } = input;
   const approvalId = newId();
-  const row = await changeSite(db, actor, siteId, {
-    action: 'site.withdraw',
-    apply: async (tx) => {
-      const site = await siteRow(tx, siteId, true);
-      const version = await versionRow(tx, siteId, versionId, true);
-      if ((await yesOf(tx, siteId, site.live))?.versionId === version.id) {
-        throw new SiteStoreError('site_version_live');
-      }
-      await tx.query(
-        `insert into tenant.site_approvals
-           (tenant_id, id, site_id, version_id, decision, user_id)
-         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'withdrawn', $5::uuid)`,
-        [tx.tenantId, approvalId, siteId, versionId, actor.userId],
-      );
-      if ((await yesOf(tx, siteId, site.previous))?.versionId !== version.id) return site;
-      const [emptied] = await tx.query<SiteRow>(
-        `update tenant.sites
-            set previous_approval_id = null, rev = rev + 1, updated_at = now(),
-                updated_by = $3::uuid
-          where tenant_id = $1::uuid and id = $2::uuid returning ${SITE_COLUMNS}`,
-        [tx.tenantId, siteId, actor.userId],
-      );
-      if (!emptied) throw new NotFoundError();
-      return emptied;
-    },
-    audit: () => ({ versionId, approvalId }),
-  });
-  return stateOf(row);
+  return afterChange(
+    changeSite(db, actor, siteId, {
+      action: 'site.withdraw',
+      apply: async (tx) => {
+        const site = await siteRow(tx, siteId, true);
+        const version = await versionRow(tx, siteId, versionId, true);
+        if ((await yesOf(tx, siteId, site.live))?.versionId === version.id) {
+          throw new SiteStoreError('site_version_live');
+        }
+        const isPrevious = (await yesOf(tx, siteId, site.previous))?.versionId === version.id;
+        if (!isPrevious && (await standingYes(tx, siteId, versionId, null)) === null) {
+          throw new NothingToDo(site, null);
+        }
+        await assertPlace(tx, siteId, 'withdrawn');
+        await tx.query(
+          `insert into tenant.site_approvals
+             (tenant_id, id, site_id, version_id, decision, user_id)
+           values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'withdrawn', $5::uuid)`,
+          [tx.tenantId, approvalId, siteId, versionId, actor.userId],
+        );
+        if (!isPrevious) return site;
+        const [emptied] = await tx.query<SiteRow>(
+          `update tenant.sites
+              set previous_approval_id = null, rev = rev + 1, updated_at = now(),
+                  updated_by = $3::uuid
+            where tenant_id = $1::uuid and id = $2::uuid returning ${SITE_COLUMNS}`,
+          [tx.tenantId, siteId, actor.userId],
+        );
+        if (!emptied) throw new NotFoundError();
+        return emptied;
+      },
+      audit: () => ({ versionId, approvalId }),
+    }),
+  );
 }
 
 /** Keeps what a person says about a version. The text stands in its row only. */
@@ -713,17 +971,18 @@ export async function pauseSite(
   actor: Actor,
   input: { siteId: string },
 ): Promise<SiteState> {
-  const row = await changeSite(db, actor, input.siteId, {
-    action: 'site.pause',
-    apply: async (tx) => {
-      const site = await siteRow(tx, input.siteId, true);
-      refuseStopped(site);
-      if (site.status === 'paused') return site;
-      if (site.status === 'new') throw new SiteStoreError('site_no_version');
-      return writeSite(tx, actor, site, { ...site, status: 'paused' });
-    },
-  });
-  return stateOf(row);
+  return afterChange(
+    changeSite(db, actor, input.siteId, {
+      action: 'site.pause',
+      apply: async (tx) => {
+        const site = await siteRow(tx, input.siteId, true);
+        refuseStopped(site);
+        if (site.status === 'paused') throw new NothingToDo(site, null);
+        if (site.status === 'new') throw new SiteStoreError('site_no_version');
+        return writeSite(tx, actor, site, { ...site, status: 'paused' });
+      },
+    }),
+  );
 }
 
 /** Puts a paused site back online with the version it had, when that may still be shown. */
@@ -732,19 +991,20 @@ export async function resumeSite(
   actor: Actor,
   input: { siteId: string },
 ): Promise<SiteState> {
-  const row = await changeSite(db, actor, input.siteId, {
-    action: 'site.resume',
-    apply: async (tx) => {
-      const site = await siteRow(tx, input.siteId, true);
-      refuseStopped(site);
-      if (site.status === 'live') return site;
-      const yes = await yesOf(tx, site.id, site.live);
-      if (!yes?.holds) throw new SiteStoreError('site_no_version');
-      if (yes.waits) throw new SiteStoreError('site_waits_for_staff');
-      return writeSite(tx, actor, site, { ...site, status: 'live' });
-    },
-  });
-  return stateOf(row);
+  return afterChange(
+    changeSite(db, actor, input.siteId, {
+      action: 'site.resume',
+      apply: async (tx) => {
+        const site = await siteRow(tx, input.siteId, true);
+        refuseStopped(site);
+        if (site.status === 'live') throw new NothingToDo(site, null);
+        const yes = await yesOf(tx, site.id, site.live);
+        if (!yes?.holds) throw new SiteStoreError('site_no_version');
+        if (yes.waits) throw new SiteStoreError('site_waits_for_staff');
+        return writeSite(tx, actor, site, { ...site, status: 'live' });
+      },
+    }),
+  );
 }
 
 /**

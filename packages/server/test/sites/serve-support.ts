@@ -15,7 +15,7 @@ import type { DoorDeps } from '../../src/sites/door/index.ts';
 import { addSiteImage, putSitePicture } from '../../src/sites/images.ts';
 import { makePreview } from '../../src/sites/preview.ts';
 import { inChange } from './seams-support.ts';
-import { person } from './store-support.ts';
+import { person, rowsOf } from './store-support.ts';
 import {
   decisionStatement,
   liveStatement,
@@ -139,8 +139,17 @@ export function withPicture(id: string, key: 'craftsman' | 'restaurant' = 'craft
 }
 
 /** A private link to the version: its token. */
-export const linkTo = async (t: TestTenant, versionId: string): Promise<string> =>
-  (await makePreview(getTenantDb(t.tenantId), person(), versionId)).token;
+export async function linkTo(t: TestTenant, versionId: string): Promise<string> {
+  const [version] = await rowsOf<{ siteId: string }>(
+    t,
+    `select site_id::text as "siteId" from tenant.site_versions
+      where tenant_id = $1::uuid and id = $2::uuid`,
+    [t.tenantId, versionId],
+  );
+  if (!version) throw new Error('no such version');
+  const { siteId } = version;
+  return (await makePreview(getTenantDb(t.tenantId), person(), { siteId, versionId })).token;
+}
 
 /** A folder as it lies beside a bundle, with made-up files; without those named in `without`. */
 export function madeAssets(script = 'script()', without: readonly string[] = []): SiteAssets {

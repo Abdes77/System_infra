@@ -94,6 +94,7 @@ function formOf(kind: string): unknown {
   if (kind === 'intakeObjectKey') return 'parity';
   if (kind === 'pushEndpoint') return 'https://fcm.googleapis.com/fcm/send/parity';
   if (/^(?:subdomain|sessionToken|verificationIdentifier)$/.test(kind)) return 'parity';
+  if (kind === 'siteVersionSha') return 'a'.repeat(64);
   throw new Error(`parity: no form for the id kind ${kind}`);
 }
 const IDS = new Proxy({} as Record<string, unknown>, {
