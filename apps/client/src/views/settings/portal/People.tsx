@@ -18,10 +18,10 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
+import { SELECT_CLASS, usePhone } from '@erp/ui/page-parts';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { configQuery, queryClient } from '../../../api';
-import { SELECT_CLASS, usePhone } from '../parts/controls';
 import { type PageState, PageStateView } from '../parts/PageFrame';
 import {
   EVERYBODY,

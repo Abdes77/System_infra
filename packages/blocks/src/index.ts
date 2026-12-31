@@ -25,6 +25,7 @@ export { type KeyedType, keyedType, REQUIRED_FIELD_KEYS } from './inbox/keyed-ty
 export * from './inbox.ts';
 export { meetingRefusalKey } from './meetings/refusals.ts';
 export * from './meetings.ts';
+export * from './modules.ts';
 export * from './panels.ts';
 export { registerPortalBlocks } from './portal.ts';
 export * from './registry.ts';

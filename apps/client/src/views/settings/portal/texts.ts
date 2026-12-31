@@ -2,8 +2,8 @@
 // then by the path and the code: one code can mean two things (`rate_limited` of an invitation and
 // of a sign-in code). The server's message is never shown. Keys are of the namespace
 // `portalSettings` unless they name another one.
+import { issuesOf } from '@erp/ui/problem';
 import { errorCode } from '../../../api';
-import { issuesOf } from '../parts/problem';
 
 /** The refusals of an invitation and of a change; `roleIds.*` stands for the path of one role. */
 const PERSON = {

@@ -6,15 +6,15 @@ import { RecordPicker } from '@erp/blocks';
 import { isPortalRole, type ResolvedRecordType } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
 import { Checkbox, Input, Label } from '@erp/ui';
+import { SELECT_CLASS } from '@erp/ui/page-parts';
+import { conflictReason } from '@erp/ui/problem';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { configQuery, errorCode, queryClient } from '../../../api';
 import { type OwnWork, ownWork } from '../../../own-api';
 import { canOpenBuilder } from '../../builder-access';
-import { SELECT_CLASS } from '../parts/controls';
 import { FormDrawer } from '../parts/FormDrawer';
 import { PageStateView } from '../parts/PageFrame';
-import { conflictReason } from '../parts/problem';
 import { besideRow } from './PersonActions';
 import {
   changeOf,

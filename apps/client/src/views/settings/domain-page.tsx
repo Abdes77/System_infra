@@ -23,6 +23,8 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
+import { useReturnFocus } from '@erp/ui/page-parts';
+import { problemOf } from '@erp/ui/problem';
 import { type QueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { type ComponentType, type FormEvent, useEffect, useRef, useState } from 'react';
 import { type api, errorCode, meQuery, queryClient } from '../../api';
@@ -30,7 +32,6 @@ import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
 import { type PageState, PageStateView } from './parts/PageFrame';
-import { useReturnFocus } from './parts/return-focus';
 
 type Domain = Awaited<ReturnType<typeof api.domains.list>>['domains'][number];
 type Call = 'request' | 'verify' | 'remove';
@@ -57,22 +58,20 @@ export type DomainSurface = {
   Beside?: ComponentType;
 };
 
-/** The translation key (under `errors`) for what the API refused a call with. */
-function problemOf(error: unknown, call: Call, { notFound }: DomainSurface): string {
-  const code = errorCode(error);
-  const data = (error as { data?: unknown } | null)?.data as
-    | { issues?: { code?: string }[]; reason?: string }
-    | undefined;
-  if (code === 'CONFLICT' && data?.reason === 'hostname_taken') return 'taken';
-  if (code === 'NOT_FOUND') return notFound?.[call] ?? 'notFound';
-  if (code === 'FORBIDDEN') return 'forbidden';
-  if (code === 'VALIDATION') {
-    const issue = data?.issues?.[0]?.code;
-    if (issue === 'invalid') return 'invalid';
-    if (issue === 'reserved') return 'reserved';
-    if (issue === 'too_many') return 'tooMany';
-  }
-  return 'generic';
+/** The keys (under `errors`) for what the API refused with, on every surface. */
+export const DOMAIN_PROBLEMS = {
+  'CONFLICT:hostname_taken': 'taken',
+  NOT_FOUND: 'notFound',
+  FORBIDDEN: 'forbidden',
+  'VALIDATION:invalid': 'invalid',
+  'VALIDATION:reserved': 'reserved',
+  'VALIDATION:too_many': 'tooMany',
+} as const;
+
+/** The key for a refused call: a surface may have its own text for the `NOT_FOUND` of a call. */
+function problemKey(error: unknown, call: Call, { notFound }: DomainSurface): string {
+  const { key } = problemOf(error, DOMAIN_PROBLEMS);
+  return key === DOMAIN_PROBLEMS.NOT_FOUND ? (notFound?.[call] ?? key) : key;
 }
 
 const FAILURE_LIMIT_MS = 48 * 60 * 60 * 1000;
@@ -331,7 +330,7 @@ export function domainPage(surface: DomainSurface) {
               <AlertDescription>
                 {errorCode(notice.error) === 'TENANT_READ_ONLY'
                   ? translate('billing:readOnly.refused')
-                  : t(`errors.${problemOf(notice.error, notice.call, surface)}`)}
+                  : t(`errors.${problemKey(notice.error, notice.call, surface)}`)}
               </AlertDescription>
             </Alert>
           ) : null}

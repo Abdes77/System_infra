@@ -17,13 +17,13 @@ import {
   Label,
   Switch,
 } from '@erp/ui';
+import { useReturnFocus } from '@erp/ui/page-parts';
+import { conflictReason } from '@erp/ui/problem';
 import { useMutation } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useId, useReducer, useState } from 'react';
 import { queryClient } from '../../../api';
 import { type OwnWork, ownWork } from '../../../own-api';
 import { CopyButton } from '../email/common';
-import { conflictReason } from '../parts/problem';
-import { useReturnFocus } from '../parts/return-focus';
 import { PORTAL_KEY, type PortalRead } from './queries';
 import { refusalOf } from './texts';
 import {

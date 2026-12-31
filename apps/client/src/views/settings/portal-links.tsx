@@ -18,6 +18,7 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
+import { usePhone } from '@erp/ui/page-parts';
 import {
   keepPreviousData,
   type QueryClient,
@@ -29,7 +30,6 @@ import { configQuery, errorCode, meQuery, queryClient } from '../../api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
-import { usePhone } from './parts/controls';
 import { PageFrame, type PageState, PageStateView } from './parts/PageFrame';
 import { linkOpen, linksPage, pageAllowed, portalPage } from './portal/access';
 import { PageLink } from './portal/PageLink';

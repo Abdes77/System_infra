@@ -44,6 +44,7 @@ const folders = [
   'packages/ledger',
   'packages/linkedin-restli',
   'packages/market',
+  'packages/module-registry',
   'packages/money',
   'packages/permissions',
   'packages/posts-wire-google',
@@ -180,6 +181,7 @@ const allowed = {
     // Types only (`import type`, TIMPS1): no parser, phone library or dictionary of the package
     // reaches the contract or the browser bundle.
     T('intake'),
+    T('module-registry'),
   ],
   'packages/blocks': [
     T('formula', browserFormula),
@@ -209,6 +211,7 @@ const allowed = {
     T('tax'),
     T('country-packs'),
     T('ledger'),
+    T('module-registry'),
   ],
   'packages/builder': [
     T('formula', browserFormula),
@@ -226,6 +229,7 @@ const allowed = {
     T('tax'),
     T('country-packs'),
     T('ledger'),
+    T('module-registry'),
   ],
   'packages/server': [
     T('db'),
@@ -260,9 +264,10 @@ const allowed = {
     T('units'),
     // Types only (`import type`): the package loads pdf.js and a canvas.
     T('intake-docs'),
+    T('module-registry'),
     T('automations'),
   ],
-  'packages/api-contract-admin': [T('api-contract'), T('config')],
+  'packages/api-contract-admin': [T('api-contract'), T('config'), T('module-registry')],
   'packages/server-admin': [
     T('server'),
     T('db'),
@@ -278,6 +283,7 @@ const allowed = {
     T('regions'),
     T('experiments'),
     T('knowledge'),
+    T('module-registry'),
     T('automations'),
   ],
   // Shared parts of the staff pages (TUI19); of config its types only.
@@ -285,6 +291,9 @@ const allowed = {
   // Browser-safe settings declarations (design part 37, M6): money, and only the canonical JSON
   // of workflow.
   'packages/settings-registry': [T('money'), T('workflow', { subs: ['canonical'] })],
+  // The views and operations modules name (design part 60, 4.1): pure and browser-safe. The blocks
+  // know no module, so `packages/blocks` may not import it.
+  'packages/module-registry': [T('settings-registry'), T('records', { subs: exprModel })],
   // Tenant websites as data (TWS7S01): pure, and rendered on the server only.
   'packages/site': [
     T('blocks', { subs: ['blocks/text/markdown'] }),
@@ -385,6 +394,8 @@ for (const f of folders) {
   if (f === 'packages/market') continue;
   // @erp/posts imports no workspace package (TPO9).
   if (f === 'packages/posts') continue;
+  // @erp/module-registry imports only what `allowed` names above (design part 60, 4.1).
+  if (f === 'packages/module-registry') continue;
   // @erp/posts-wire-meta imports @erp/posts and nothing else of the workspace (TPO10).
   if (f === 'packages/posts-wire-meta') continue;
   // The two packages of LinkedIn's posting import what `allowed` names and nothing else (TPO11).
@@ -586,6 +597,17 @@ forbidden.push({
   severity: 'error',
   from: { path: '^packages/posts-wire-google/src/' },
   to: { dependencyTypes: ['core'] },
+});
+
+// The names of views and operations are data for browser and server (design part 60, 4.1): of
+// everything outside the workspace only zod, so no React, no contract library, no Node built-in.
+// `import type` counts too. What the workspace packages may be stands in `allowed`.
+forbidden.push({
+  name: 'module-registry-pure',
+  comment: 'packages/module-registry/src imports nothing from outside the workspace but zod',
+  severity: 'error',
+  from: { path: '^packages/module-registry/src/' },
+  to: { pathNot: '^(@erp/|packages/|apps/|zod(/|$)|node_modules/(\\.pnpm/)?zod[@/])' },
 });
 
 // The posts package runs in the browser too (design part 58, 7.1): no Node built-in.

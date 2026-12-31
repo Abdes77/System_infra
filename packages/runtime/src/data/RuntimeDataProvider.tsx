@@ -286,6 +286,13 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
    * `assistant.share` the runtime offers `ShareScreen`, a client without it offers none.
    */
   screens?: Pick<ContractRouterClient<TenantContract>['screens'], 'share'>;
+  /**
+   * Calls a procedure by its path (`members.remove`), for what modules name (design part 60, 4.3).
+   * The app gives it (`module-call.ts`): it sends only what the app's own catalogue names and
+   * rejects every other path with `NOT_FOUND`. A bare oRPC client answers any property, so
+   * `api.call` proves nothing: ask `Object.hasOwn(api, 'call')`.
+   */
+  call?(procedure: string, input: unknown): Promise<unknown>;
 };
 
 /** The code behind `recordFiles`, loaded when the first field with a file is drawn. */

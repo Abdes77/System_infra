@@ -206,6 +206,232 @@
         "order": 80,
         "indexed": true
       }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036309",
+      "kind": "field",
+      "key": "address",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036003",
+        "type": "text",
+        "name": {
+          "en": "Address"
+        },
+        "order": 90
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036310",
+      "kind": "field",
+      "key": "service",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036003",
+        "type": "text",
+        "name": {
+          "en": "Service"
+        },
+        "order": 100
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036311",
+      "kind": "field",
+      "key": "urgency",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036003",
+        "type": "choice",
+        "name": {
+          "en": "Urgency"
+        },
+        "order": 110,
+        "options": [
+          {
+            "id": "low",
+            "label": {
+              "en": "Low"
+            }
+          },
+          {
+            "id": "normal",
+            "label": {
+              "en": "Normal"
+            }
+          },
+          {
+            "id": "high",
+            "label": {
+              "en": "High"
+            }
+          },
+          {
+            "id": "emergency",
+            "label": {
+              "en": "Emergency"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036312",
+      "kind": "field",
+      "key": "budget",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036003",
+        "type": "money",
+        "name": {
+          "en": "Budget"
+        },
+        "order": 120
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036313",
+      "kind": "field",
+      "key": "score",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036003",
+        "type": "number",
+        "name": {
+          "en": "Score"
+        },
+        "order": 130
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036314",
+      "kind": "field",
+      "key": "qualified",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036003",
+        "type": "boolean",
+        "name": {
+          "en": "Qualified"
+        },
+        "order": 140
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036315",
+      "kind": "field",
+      "key": "status",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036003",
+        "type": "choice",
+        "name": {
+          "en": "Status"
+        },
+        "order": 150,
+        "required": true,
+        "indexed": true,
+        "options": [
+          {
+            "id": "new",
+            "label": {
+              "en": "New"
+            }
+          },
+          {
+            "id": "qualified",
+            "label": {
+              "en": "Qualified"
+            }
+          },
+          {
+            "id": "not_a_fit",
+            "label": {
+              "en": "Not a fit"
+            }
+          },
+          {
+            "id": "won",
+            "label": {
+              "en": "Won"
+            }
+          },
+          {
+            "id": "lost",
+            "label": {
+              "en": "Lost"
+            }
+          },
+          {
+            "id": "merged",
+            "label": {
+              "en": "Merged"
+            }
+          }
+        ],
+        "defaultValue": {
+          "formula": "\"new\""
+        }
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036316",
+      "kind": "field",
+      "key": "reasons",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036003",
+        "type": "longText",
+        "name": {
+          "en": "Reasons"
+        },
+        "order": 160
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036317",
+      "kind": "field",
+      "key": "missing",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036003",
+        "type": "longText",
+        "name": {
+          "en": "Missing information"
+        },
+        "order": 170
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036318",
+      "kind": "field",
+      "key": "assessed_at",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036003",
+        "type": "dateTime",
+        "name": {
+          "en": "Assessed at"
+        },
+        "order": 180,
+        "indexed": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000036319",
+      "kind": "field",
+      "key": "merged_into",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000036003",
+        "type": "reference",
+        "name": {
+          "en": "Merged into"
+        },
+        "order": 190,
+        "targetTypeId": "0190f200-0000-7000-8000-000000036003",
+        "onDelete": "clear"
+      }
     }
   ]
 }

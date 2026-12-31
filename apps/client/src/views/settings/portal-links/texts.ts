@@ -1,7 +1,7 @@
 // The text of ours for a refusal of `portalLinks.*`, chosen by the action, then by the path and the
 // code. The server's message is never shown. Keys are of the namespace `portalSettings`.
+import { issuesOf } from '@erp/ui/problem';
 import { errorCode } from '../../../api';
-import { issuesOf } from '../parts/problem';
 
 /** The places of the drawer that say what is wrong with them. */
 export type LinkField = 'record' | 'role' | 'page' | 'param' | 'end' | 'note';

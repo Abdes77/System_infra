@@ -1,8 +1,9 @@
 {
- "taken": "2026-12-30T10:03:02.635Z",
- "commit": "b89aadb202",
+ "taken": "2026-12-30T16:40:49.940Z",
+ "commit": "2c0eee783d",
  "sources": [
-  "the complete verify of dadedfcd1c, and in it the 28 test files that bundle 14 (main c504fa1d67) changed, run again on the joined tree"
+  "the complete verify of dadedfcd1c, and in it the 28 test files that bundle 14 (main c504fa1d67) changed, run again on the joined tree",
+  "the 73 test files that track TINB4 changed or added, run on its merge of main 44b7b2e62c"
  ],
  "rerun": null,
  "rerunFiles": [],
@@ -119829,7 +119830,7 @@
      1,
      0
     ],
-    "feature keys > has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal, portal.links and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the intake key intake.core, then the tenant payments key payments.tenant, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import keys intake.pipedrive, intake.airtable, intake.airtable_token, intake.notion and intake.jobber, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then the tax key finance.tax, then the staff-only key lifecycle.auto_delete, then the period lock key finance.periods, then the voice key assistant.voice, then the import key intake.monday, then the document intake key intake.documents, then the share key assistant.share, then the import keys intake.google_sheets and intake.google_contacts, then the import key intake.microsoft_contacts, then the automation keys automations.trials and automations.replay, re-exported unchanged from @erp/config": [
+    "feature keys > has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal, portal.links and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the intake key intake.core, then the tenant payments key payments.tenant, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import keys intake.pipedrive, intake.airtable, intake.airtable_token, intake.notion and intake.jobber, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then the tax key finance.tax, then the staff-only key lifecycle.auto_delete, then the period lock key finance.periods, then the voice key assistant.voice, then the import key intake.monday, then the document intake key intake.documents, then the share key assistant.share, then the import keys intake.google_sheets and intake.google_contacts, then the import key intake.microsoft_contacts, then the automation keys automations.trials and automations.replay, then the keys of the personal layer personal.layout, personal.fields, personal.pages and personal.share, then the lead qualification key inbox.ai.leads, re-exported unchanged from @erp/config": [
      1,
      0
     ],
@@ -150517,6 +150518,36 @@
     ]
    }
   },
+  "packages/config/test/templates/crm-leads-upgrade.test.ts": {
+   "tests": 6,
+   "skipped": 0,
+   "names": {
+    "the CRM upgrade that brings the qualification fields of a lead > the version before is TINB's lead with eight fields, sound with a field of the tenant": [
+     1,
+     0
+    ],
+    "the CRM upgrade that brings the qualification fields of a lead > plans without an issue, adds exactly the eleven fields and keeps the own field": [
+     1,
+     0
+    ],
+    "the qualification fields > have the fixed ids, keys, types and options, with labels as language maps": [
+     1,
+     0
+    ],
+    "the qualification fields > status is required, indexed and new by default; merged_into is cleared with its lead": [
+     1,
+     0
+    ],
+    "templates/crm/inbox/lead-map.json > names a field of the lead for every assessment key, with the type the key needs": [
+     1,
+     0
+    ],
+    "templates/crm/inbox/lead-map.json > names the status field and values that are its options": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/config/test/templates/crm-panels.test.ts": {
    "tests": 11,
    "skipped": 0,
@@ -172713,6 +172744,204 @@
     ]
    }
   },
+  "packages/db/test/inbox-leads-tables.test.ts": {
+   "tests": 48,
+   "skipped": 0,
+   "names": {
+    "the checks of 3630 and 3631 > inbox_settings refuses a lead_binding that is an array": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_settings refuses a lead_binding of 8,193 bytes": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_settings refuses leads that are a string": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_settings refuses leads of 16,385 bytes": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_ai_turns refuses an unknown outcome": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_identity_keys refuses an unknown source": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_identity_keys refuses an empty source": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_lead_assessments refuses a negative assessed_seq": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_lead_assessments refuses a writing_seq equal to assessed_seq": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_lead_assessments refuses a writing_seq below assessed_seq": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_lead_assessments refuses a writing_seq without a command id": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_lead_assessments refuses a writing_seq without a base version": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_lead_assessments refuses a command id without a writing_seq": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_lead_assessments refuses a base version without a writing_seq": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_lead_assessments refuses pending_values that are an array": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_lead_assessments refuses pending_values of 65,537 bytes": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_lead_assessments refuses written_values that are an array": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_lead_assessments refuses written_values of 65,537 bytes": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_lead_assessments refuses a hash of 63 characters": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_lead_assessments refuses a hash of 65 characters": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_lead_assessments refuses a hash in capitals": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_lead_assessments refuses an error_code with a space": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_lead_assessments refuses an error_code of 41 characters": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_lead_assessments refuses an empty error_code": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_lead_assessments refuses a not_a_fit_code holding an address": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_lead_assessments refuses a not_a_fit_code of 41 characters": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_merge_suggestions refuses an unordered pair": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_merge_suggestions refuses a lead paired with itself": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_merge_suggestions refuses an unknown reason": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_merge_suggestions refuses an unknown key_kind": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_merge_suggestions refuses a shared channel key without its kind": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_merge_suggestions refuses an unverified key without its kind": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_merge_suggestions refuses a conversation key without its kind": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_merge_suggestions refuses an unknown state": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_merge_suggestions refuses a keep_lead_id outside the pair": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_merge_suggestions refuses merging without a keep_lead_id": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_merge_suggestions refuses merged without a keep_lead_id": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_merge_suggestions refuses merging into a lead outside the pair": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_merge_suggestions refuses a merge_cursor that is an array": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > inbox_merge_suggestions refuses a merge_cursor of 16,385 bytes": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > accept every valid value at its limit": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > a pair is suggested once per reason, in each tenant on its own": [
+     1,
+     0
+    ],
+    "the checks of 3630 and 3631 > give the defaults of the design": [
+     1,
+     0
+    ],
+    "migrations 3630 and 3631 on rows that existed before them > keep every existing value and give the new columns their defaults": [
+     1,
+     0
+    ],
+    "the shape and isolation of the two tables > have their keys and indexes, no foreign key, and are protected": [
+     1,
+     0
+    ],
+    "the shape and isolation of the two tables > a suggestion has no column for the shared key itself": [
+     1,
+     0
+    ],
+    "the shape and isolation of the two tables > inbox_lead_assessments: a row of tenant A is invisible to B, and B cannot write it": [
+     1,
+     0
+    ],
+    "the shape and isolation of the two tables > inbox_merge_suggestions: a row of tenant A is invisible to B, and B cannot write it": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/db/test/inbox-routes-2.test.ts": {
    "tests": 6,
    "skipped": 0,
@@ -181999,11 +182228,11 @@
      1,
      0
     ],
-    "the kinds of design part 38, 2.4 > keeps the change log and the feed epoch, 76 keep in all (T06A, T11A, T19A, T20A, T20D, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1)": [
+    "the kinds of design part 38, 2.4 > keeps the change log and the feed epoch, 81 keep in all (T06A, T11A, T19A, T20A, T20D, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TINB4, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1, TADY)": [
      1,
      0
     ],
-    "the kinds of design part 38, 2.4 > has 65 restore, 71 keep, two counters, nine transient and seven guard": [
+    "the kinds of design part 38, 2.4 > has 68 restore, 76 keep, two counters, nine transient and seven guard": [
      1,
      0
     ]
@@ -242856,7 +243085,7 @@
    }
   },
   "packages/knowledge/test/extract.test.ts": {
-   "tests": 17,
+   "tests": 18,
    "skipped": 0,
    "names": {
     "quoteIsOnPage > ignores case, punctuation and line breaks, and needs three whole words": [
@@ -242864,6 +243093,10 @@
      0
     ],
     "quoteIsOnPage > matches whole words only": [
+     1,
+     0
+    ],
+    "quoteIsOnPage > takes a shorter quote only when the caller lowers the minimum, still as whole words": [
      1,
      0
     ],
@@ -292576,7 +292809,7 @@
    }
   },
   "packages/permissions/test/matrix/part-36-reply-options.test.ts": {
-   "tests": 10,
+   "tests": 11,
    "skipped": 0,
    "names": {
     "part 36 K2: inbox.conversations.replyOptions > admin may send and gets everything": [
@@ -292615,6 +292848,10 @@
      1,
      0
     ],
+    "part 36 K2: inbox.conversations.replyOptions > a create right without the right to write the text is no right to send": [
+     1,
+     0
+    ],
     "part 36 K2: inbox.conversations.replyOptions > a role without the conversation type is NOT_FOUND, whatever it may do with messages": [
      1,
      0
@@ -292622,7 +292859,7 @@
    }
   },
   "packages/permissions/test/matrix/part-36.test.ts": {
-   "tests": 254,
+   "tests": 519,
    "skipped": 0,
    "names": {
     "the inbox matrix of part 36 has at least 40 cases on the three CRM roles and three types (QINB.17)": [
@@ -293133,6 +293370,534 @@
      1,
      0
     ],
+    "permission matrix of part 36 (inbox) on json storage > admin: read the field of another user's lead (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: create a lead with the field (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on an own lead (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on another user's lead (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: read the field of another user's lead (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: create a lead with the field (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on an own lead (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on another user's lead (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: read the field of another user's lead (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: create a lead with the field (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on an own lead (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on another user's lead (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: read the field of another user's lead (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: create a lead with the field (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on an own lead (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on another user's lead (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: read the field of another user's lead (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: create a lead with the field (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on an own lead (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on another user's lead (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: read the field of another user's lead (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: create a lead with the field (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on an own lead (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on another user's lead (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: read the field of another user's lead (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: create a lead with the field (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on an own lead (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on another user's lead (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: read the field of another user's lead (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: create a lead with the field (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on an own lead (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on another user's lead (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: read the field of another user's lead (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: create a lead with the field (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on an own lead (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on another user's lead (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: read the field of another user's lead (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: create a lead with the field (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on an own lead (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on another user's lead (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: read the field of another user's lead (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: create a lead with the field (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on an own lead (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > admin: set the field on another user's lead (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: read the field of another user's lead (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: create a lead with the field (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on an own lead (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on another user's lead (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: read the field of another user's lead (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: create a lead with the field (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on an own lead (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on another user's lead (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: read the field of another user's lead (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: create a lead with the field (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on an own lead (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on another user's lead (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: read the field of another user's lead (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: create a lead with the field (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on an own lead (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on another user's lead (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: read the field of another user's lead (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: create a lead with the field (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on an own lead (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on another user's lead (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: read the field of another user's lead (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: create a lead with the field (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on an own lead (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on another user's lead (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: read the field of another user's lead (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: create a lead with the field (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on an own lead (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on another user's lead (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: read the field of another user's lead (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: create a lead with the field (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on an own lead (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on another user's lead (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: read the field of another user's lead (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: create a lead with the field (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on an own lead (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on another user's lead (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: read the field of another user's lead (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: create a lead with the field (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on an own lead (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on another user's lead (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: read the field of another user's lead (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: create a lead with the field (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on an own lead (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > sales: set the field on another user's lead (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: read the field of another user's lead (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: create a lead with the field (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on an own lead (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on another user's lead (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: read the field of another user's lead (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: create a lead with the field (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on an own lead (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on another user's lead (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: read the field of another user's lead (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: create a lead with the field (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on an own lead (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on another user's lead (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: read the field of another user's lead (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: create a lead with the field (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on an own lead (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on another user's lead (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: read the field of another user's lead (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: create a lead with the field (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on an own lead (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on another user's lead (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: read the field of another user's lead (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: create a lead with the field (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on an own lead (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on another user's lead (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: read the field of another user's lead (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: create a lead with the field (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on an own lead (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on another user's lead (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: read the field of another user's lead (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: create a lead with the field (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on an own lead (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on another user's lead (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: read the field of another user's lead (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: create a lead with the field (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on an own lead (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on another user's lead (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: read the field of another user's lead (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: create a lead with the field (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on an own lead (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on another user's lead (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: read the field of another user's lead (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: create a lead with the field (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on an own lead (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on json storage > viewer: set the field on another user's lead (lead.merged_into)": [
+     1,
+     0
+    ],
     "permission matrix of part 36 (inbox) on table storage > admin: get a record of another user (inbox_conversation)": [
      1,
      0
@@ -293634,6 +294399,538 @@
      0
     ],
     "permission matrix of part 36 (inbox) on table storage > viewer: set ai_state of another user's conversation (inbox_conversation.ai_state)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: read the field of another user's lead (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: create a lead with the field (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on an own lead (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on another user's lead (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: read the field of another user's lead (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: create a lead with the field (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on an own lead (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on another user's lead (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: read the field of another user's lead (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: create a lead with the field (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on an own lead (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on another user's lead (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: read the field of another user's lead (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: create a lead with the field (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on an own lead (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on another user's lead (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: read the field of another user's lead (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: create a lead with the field (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on an own lead (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on another user's lead (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: read the field of another user's lead (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: create a lead with the field (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on an own lead (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on another user's lead (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: read the field of another user's lead (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: create a lead with the field (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on an own lead (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on another user's lead (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: read the field of another user's lead (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: create a lead with the field (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on an own lead (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on another user's lead (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: read the field of another user's lead (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: create a lead with the field (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on an own lead (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on another user's lead (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: read the field of another user's lead (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: create a lead with the field (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on an own lead (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on another user's lead (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: read the field of another user's lead (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: create a lead with the field (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on an own lead (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > admin: set the field on another user's lead (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: read the field of another user's lead (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: create a lead with the field (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on an own lead (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on another user's lead (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: read the field of another user's lead (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: create a lead with the field (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on an own lead (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on another user's lead (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: read the field of another user's lead (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: create a lead with the field (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on an own lead (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on another user's lead (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: read the field of another user's lead (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: create a lead with the field (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on an own lead (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on another user's lead (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: read the field of another user's lead (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: create a lead with the field (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on an own lead (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on another user's lead (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: read the field of another user's lead (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: create a lead with the field (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on an own lead (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on another user's lead (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: read the field of another user's lead (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: create a lead with the field (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on an own lead (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on another user's lead (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: read the field of another user's lead (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: create a lead with the field (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on an own lead (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on another user's lead (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: read the field of another user's lead (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: create a lead with the field (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on an own lead (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on another user's lead (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: read the field of another user's lead (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: create a lead with the field (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on an own lead (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on another user's lead (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: read the field of another user's lead (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: create a lead with the field (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on an own lead (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > sales: set the field on another user's lead (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: read the field of another user's lead (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: create a lead with the field (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on an own lead (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on another user's lead (lead.address)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: read the field of another user's lead (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: create a lead with the field (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on an own lead (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on another user's lead (lead.service)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: read the field of another user's lead (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: create a lead with the field (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on an own lead (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on another user's lead (lead.urgency)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: read the field of another user's lead (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: create a lead with the field (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on an own lead (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on another user's lead (lead.budget)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: read the field of another user's lead (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: create a lead with the field (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on an own lead (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on another user's lead (lead.score)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: read the field of another user's lead (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: create a lead with the field (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on an own lead (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on another user's lead (lead.qualified)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: read the field of another user's lead (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: create a lead with the field (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on an own lead (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on another user's lead (lead.status)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: read the field of another user's lead (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: create a lead with the field (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on an own lead (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on another user's lead (lead.reasons)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: read the field of another user's lead (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: create a lead with the field (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on an own lead (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on another user's lead (lead.missing)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: read the field of another user's lead (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: create a lead with the field (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on an own lead (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on another user's lead (lead.assessed_at)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: read the field of another user's lead (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: create a lead with the field (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on an own lead (lead.merged_into)": [
+     1,
+     0
+    ],
+    "permission matrix of part 36 (inbox) on table storage > viewer: set the field on another user's lead (lead.merged_into)": [
+     1,
+     0
+    ],
+    "the lead's qualification fields give each role the lead type's own rights (TINB4S09)": [
      1,
      0
     ],
@@ -428940,7 +430237,7 @@
    }
   },
   "packages/scheduling/test/availability.test.ts": {
-   "tests": 17,
+   "tests": 19,
    "skipped": 0,
    "names": {
     "free slots from the settings > starts after the minimum lead time, skips the federal holiday, and keeps to business hours": [
@@ -428976,6 +430273,14 @@
      0
     ],
     "free slots from the settings > applies a travel rule's days and extra time to customers in its ZIP codes": [
+     1,
+     0
+    ],
+    "free slots from the settings > does not take a five-digit house number for the ZIP code": [
+     1,
+     0
+    ],
+    "free slots from the settings > does not take digits after a number and a hyphen for the ZIP code": [
      1,
      0
     ],
@@ -440128,6 +441433,16 @@
      0
     ],
     "a tenant restore and the imports of the restore point > with no hook registered but `intake.stop`: a running or queued import ends failed without chunks; a done one is untouched": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server-admin/test/restore/inbox-leads.test.ts": {
+   "tests": 1,
+   "skipped": 0,
+   "names": {
+    "lead work under way at the restore point and finished after it > is on the records again once the next run is done": [
      1,
      0
     ]
@@ -468564,7 +469879,7 @@
    }
   },
   "packages/server/test/assistant/beyond.test.ts": {
-   "tests": 7,
+   "tests": 9,
    "skipped": 0,
    "names": {
     "at the allowance of ai.tokens_month > ai.ask of a tenant whose use beyond is billed passes both doors": [
@@ -468576,6 +469891,10 @@
      0
     ],
     "at the allowance of ai.tokens_month > aiBuilder.propose of a tenant whose use beyond is billed passes both doors": [
+     1,
+     0
+    ],
+    "at the allowance of ai.tokens_month > inbox.leads.assessNow of a tenant whose use beyond is billed passes both doors": [
      1,
      0
     ],
@@ -468591,6 +469910,10 @@
      1,
      0
     ],
+    "at the allowance of ai.tokens_month > inbox.leads.assessNow of a tenant with nothing to bill it on is refused by both": [
+     1,
+     0
+    ],
     "at the allowance of ai.tokens_month > without overage the paying tenant is refused too": [
      1,
      0
@@ -468598,7 +469921,7 @@
    }
   },
   "packages/server/test/assistant/card.test.ts": {
-   "tests": 43,
+   "tests": 44,
    "skipped": 0,
    "names": {
     "the card of a record > shows a new deal: the type and every field by its name": [
@@ -468746,6 +470069,10 @@
      0
     ],
     "what a card never leaves out > F-65: a reply to a lead has a card only when it names its conversation": [
+     1,
+     0
+    ],
+    "what a card never leaves out > a dismissed pair of leads names both, and a merge has no card for anybody": [
      1,
      0
     ],
@@ -469418,7 +470745,7 @@
    }
   },
   "packages/server/test/assistant/grounds.test.ts": {
-   "tests": 106,
+   "tests": 109,
    "skipped": 0,
    "names": {
     "every read row only reads > changes nothing of the tenant, in no table": [
@@ -469586,6 +470913,18 @@
      0
     ],
     "the grounds of every read row > inbox.leads.timeline answers something and names every record in it": [
+     1,
+     0
+    ],
+    "the grounds of every read row > inbox.leads.settings.get answers something and names every record in it": [
+     1,
+     0
+    ],
+    "the grounds of every read row > inbox.leads.assessment.get answers something and names every record in it": [
+     1,
+     0
+    ],
+    "the grounds of every read row > inbox.leads.suggestions.list answers something and names every record in it": [
      1,
      0
     ],
@@ -472178,7 +473517,7 @@
    }
   },
   "packages/server/test/assistant/rules.test.ts": {
-   "tests": 28,
+   "tests": 29,
    "skipped": 0,
    "names": {
     "the registry > refuses a path defined twice and keeps nothing of that call": [
@@ -472282,6 +473621,10 @@
      0
     ],
     "the rows whose second call does more than the first > leave the paying of customers to people, and what is part of the assistant itself": [
+     1,
+     0
+    ],
+    "the rows whose second call does more than the first > leave the merging of leads to people": [
      1,
      0
     ],
@@ -487837,6 +489180,24 @@
     ]
    }
   },
+  "packages/server/test/csv/csv-dry-defaults.test.ts": {
+   "tests": 3,
+   "skipped": 0,
+   "names": {
+    "the dry run of a CSV import and defaults > a lead without a status is created by both, with the status new": [
+     1,
+     0
+    ],
+    "the dry run of a CSV import and defaults > an empty status, an unknown one and a missing name are refused by both": [
+     1,
+     0
+    ],
+    "the dry run of a document table and defaults > the default of an ordinary field counts, that of a system field does not": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/csv/csv-dry-numbered.test.ts": {
    "tests": 3,
    "skipped": 0,
@@ -497387,6 +498748,342 @@
     ]
    }
   },
+  "packages/server/test/inbox/ai/cannot-answer.test.ts": {
+   "tests": 41,
+   "skipped": 0,
+   "names": {
+    "the writer gets one safety notice, staff are told why, the message stays unanswered > limit and unreachable, office open, normal": [
+     1,
+     0
+    ],
+    "the writer gets one safety notice, staff are told why, the message stays unanswered > limit and unreachable, office open, auto_reply": [
+     1,
+     0
+    ],
+    "the writer gets one safety notice, staff are told why, the message stays unanswered > limit and unreachable, office open, silent": [
+     1,
+     0
+    ],
+    "the writer gets one safety notice, staff are told why, the message stays unanswered > limit and unreachable, office closed, normal": [
+     1,
+     0
+    ],
+    "the writer gets one safety notice, staff are told why, the message stays unanswered > limit and unreachable, office closed, auto_reply": [
+     1,
+     0
+    ],
+    "the writer gets one safety notice, staff are told why, the message stays unanswered > limit and unreachable, office closed, silent": [
+     1,
+     0
+    ],
+    "the writer gets one safety notice, staff are told why, the message stays unanswered > the website chats' share of the limit is used up: the same": [
+     1,
+     0
+    ],
+    "the writer gets one safety notice, staff are told why, the message stays unanswered > an earlier failed attempt says nothing yet": [
+     1,
+     0
+    ],
+    "the writer gets one safety notice, staff are told why, the message stays unanswered > a tenant without a ready model: nothing changes": [
+     1,
+     0
+    ],
+    "the writer gets one safety notice, staff are told why, the message stays unanswered > staff read why; the notification holds ids and the cause only": [
+     1,
+     0
+    ],
+    "at most once an hour per conversation > limit, auto_reply: a second and a third message, then one after an hour": [
+     1,
+     0
+    ],
+    "at most once an hour per conversation > unreachable, silent: a second and a third message, then one after an hour": [
+     1,
+     0
+    ],
+    "at most once an hour per conversation > a later event for the same message says and tells nothing more, also after the hour": [
+     1,
+     0
+    ],
+    "at most once an hour per conversation > the hour runs from the sending, and a notice still on its way counts": [
+     1,
+     0
+    ],
+    "at most once an hour per conversation > another cause within the hour: staff hear it, the writer nothing more": [
+     1,
+     0
+    ],
+    "at most once an hour per conversation > the closing message falls due within the hour of a notice: it goes alone": [
+     1,
+     0
+    ],
+    "at most once an hour per conversation > limit, auto_reply: two messages and two runs at once give one notice to each side": [
+     1,
+     0
+    ],
+    "at most once an hour per conversation > limit, auto_reply: a run whose lease ran out while another wrote the notice writes no second": [
+     1,
+     0
+    ],
+    "at most once an hour per conversation > unreachable, normal: two messages and two runs at once give one notice to each side": [
+     1,
+     0
+    ],
+    "at most once an hour per conversation > unreachable, normal: a run whose lease ran out while another wrote the notice writes no second": [
+     1,
+     0
+    ],
+    "the number: 911 only in the US and Canada > no entity, a US entity that is not the default, no country, DE, US and CA": [
+     1,
+     0
+    ],
+    "who gets no notice > a notice queued before the writer opted out, or a member took over, is withheld": [
+     1,
+     0
+    ],
+    "who gets no notice > a writer who had opted out, whatever the model does: staff only, once an hour, never for a stop word": [
+     1,
+     0
+    ],
+    "who gets no notice > a message still unanswered when its writer opts out: staff are told, also when the AI works": [
+     1,
+     0
+    ],
+    "who gets no notice > limit: a writer who opts out meanwhile: staff only": [
+     1,
+     0
+    ],
+    "who gets no notice > limit: a conversation a member holds, or took over meanwhile": [
+     1,
+     0
+    ],
+    "who gets no notice > limit: a message answered meanwhile, or the AI turned off meanwhile": [
+     1,
+     0
+    ],
+    "who gets no notice > unreachable: a writer who opts out meanwhile: staff only": [
+     1,
+     0
+    ],
+    "who gets no notice > unreachable: a conversation a member holds, or took over meanwhile": [
+     1,
+     0
+    ],
+    "who gets no notice > unreachable: a message answered meanwhile, or the AI turned off meanwhile": [
+     1,
+     0
+    ],
+    "draft mode > limit and unreachable: the notice is one draft beside an older one, and staff are told": [
+     1,
+     0
+    ],
+    "a drafted notice that waits > gets one closing message beside it, and keeps nothing from being sent in `auto` mode": [
+     1,
+     0
+    ],
+    "a drafted notice that waits > approved as it is, it is no answer: the next working run answers; edited, it is one": [
+     1,
+     0
+    ],
+    "the notice is no answer > limit: the next message is answered together with the first, with the disclosure": [
+     1,
+     0
+    ],
+    "the notice is no answer > unreachable: a member's release answers the same message, with the disclosure": [
+     1,
+     0
+    ],
+    "the notice is no answer > after hours, auto_reply: the next run that reaches the model finds the emergency": [
+     1,
+     0
+    ],
+    "the notice is no answer > after hours, silent: the next run that reaches the model finds the emergency": [
+     1,
+     0
+    ],
+    "the notice is no answer > after hours: the closing message counts as sent for the closed period": [
+     1,
+     0
+    ],
+    "a run cut off between the queueing and the commit > limit, office closed, cut after step 1: the retry repeats nothing, the sweeper finishes it": [
+     1,
+     0
+    ],
+    "a run cut off between the queueing and the commit > unreachable, office open, cut after step 2: the retry repeats nothing, the sweeper finishes it": [
+     1,
+     0
+    ],
+    "a run cut off between the queueing and the commit > limit and unreachable: a notice the channel takes no more today keeps no one from being told": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/ai/emergency.test.ts": {
+   "tests": 40,
+   "skipped": 0,
+   "names": {
+    "an emergency outside office hours > silent: the reply goes out, safety first, and the conversation is handed over as in office hours": [
+     1,
+     0
+    ],
+    "an emergency outside office hours > auto_reply: the reply goes out, safety first, and the conversation is handed over as in office hours": [
+     1,
+     0
+    ],
+    "an emergency outside office hours > a second message of the closed period that is an emergency is answered": [
+     1,
+     0
+    ],
+    "an emergency outside office hours > a reply the guard refuses is handed over with the notice, not the closing message": [
+     1,
+     0
+    ],
+    "an emergency outside office hours > an emergency with the text \"\" is handed over with the notice, never silence or the closing message": [
+     1,
+     0
+    ],
+    "an emergency outside office hours > an emergency with the text \"<no_reply/>\" is handed over with the notice, never silence or the closing message": [
+     1,
+     0
+    ],
+    "an emergency outside office hours > an emergency with the text \"<after_hours_message/>\" is handed over with the notice, never silence or the closing message": [
+     1,
+     0
+    ],
+    "an emergency outside office hours > urgency raised in a second call of the tool counts": [
+     1,
+     0
+    ],
+    "an emergency outside office hours > a call that breaks off after the emergency was named hands over at once": [
+     1,
+     0
+    ],
+    "an emergency outside office hours > also when the call that breaks off had raised the urgency in a second call of the tool": [
+     1,
+     0
+    ],
+    "an emergency outside office hours > draft mode: the reply is a draft for a member, who is told; a refused one leaves none": [
+     1,
+     0
+    ],
+    "an emergency outside office hours > a conversation held by a member stays silent, and the model is not asked": [
+     1,
+     0
+    ],
+    "no emergency outside office hours: what the business set, to the letter > silent: nothing of a plain reply gets out": [
+     1,
+     0
+    ],
+    "no emergency outside office hours: what the business set, to the letter > silent: nothing of a handover of normal urgency gets out": [
+     1,
+     0
+    ],
+    "no emergency outside office hours: what the business set, to the letter > silent: nothing of a customer who is not a fit gets out": [
+     1,
+     0
+    ],
+    "no emergency outside office hours: what the business set, to the letter > silent: nothing of an end that stops the replies gets out": [
+     1,
+     0
+    ],
+    "no emergency outside office hours: what the business set, to the letter > silent: nothing of a reply the guard would refuse gets out": [
+     1,
+     0
+    ],
+    "no emergency outside office hours: what the business set, to the letter > auto reply: only the closing message, nothing of a plain reply": [
+     1,
+     0
+    ],
+    "no emergency outside office hours: what the business set, to the letter > auto reply: only the closing message, nothing of a handover of normal urgency": [
+     1,
+     0
+    ],
+    "no emergency outside office hours: what the business set, to the letter > auto reply: only the closing message, nothing of a customer who is not a fit": [
+     1,
+     0
+    ],
+    "no emergency outside office hours: what the business set, to the letter > auto reply: only the closing message, nothing of an end that stops the replies": [
+     1,
+     0
+    ],
+    "no emergency outside office hours: what the business set, to the letter > auto reply: only the closing message, nothing of a reply the guard would refuse": [
+     1,
+     0
+    ],
+    "no emergency outside office hours: what the business set, to the letter > a later run for the same messages does not ask the model again; a new message does": [
+     1,
+     0
+    ],
+    "the model cannot be asked outside office hours: the fixed result > daily limit used up": [
+     1,
+     0
+    ],
+    "the model cannot be asked outside office hours: the fixed result > the call fails: tried again, and on the last attempt the fixed result instead of an error": [
+     1,
+     0
+    ],
+    "the model cannot be asked outside office hours: the fixed result > a silent turn that could not reach the model does not keep a later run from asking": [
+     1,
+     0
+    ],
+    "the model cannot be asked outside office hours: the fixed result > a later attempt that reaches the model answers the emergency": [
+     1,
+     0
+    ],
+    "the guard in an emergency: safety first, the disclosure directly after it > a missing disclosure goes directly behind the first sentence, in the same message": [
+     1,
+     0
+    ],
+    "the guard in an emergency: safety first, the disclosure directly after it > one sentence only: behind it": [
+     1,
+     0
+    ],
+    "the guard in an emergency: safety first, the disclosure directly after it > one already behind the safety sentence stays where the model wrote it": [
+     1,
+     0
+    ],
+    "the guard in an emergency: safety first, the disclosure directly after it > one written in front is moved behind the safety sentence, and is there once": [
+     1,
+     0
+    ],
+    "the guard in an emergency: safety first, the disclosure directly after it > one written in front of a short call that reads like a greeting is moved too": [
+     1,
+     0
+    ],
+    "the guard in an emergency: safety first, the disclosure directly after it > a wording without a closing mark leaves no loose punctuation in front": [
+     1,
+     0
+    ],
+    "the guard in an emergency: safety first, the disclosure directly after it > a greeting is not taken for the safety sentence": [
+     1,
+     0
+    ],
+    "the guard in an emergency: safety first, the disclosure directly after it > a first sentence that cannot be told apart safely: behind the first paragraph": [
+     1,
+     0
+    ],
+    "the guard in an emergency: safety first, the disclosure directly after it > a reply that is only the disclosure keeps it": [
+     1,
+     0
+    ],
+    "the guard in an emergency: safety first, the disclosure directly after it > no disclosure is due: the reply is as the model wrote it": [
+     1,
+     0
+    ],
+    "the guard in an emergency: safety first, the disclosure directly after it > a missing opening message is left out": [
+     1,
+     0
+    ],
+    "the guard in an emergency: safety first, the disclosure directly after it > not an emergency: opening message, disclosure, reply, as before": [
+     1,
+     0
+    ],
+    "the guard in an emergency: safety first, the disclosure directly after it > the limit of the channel still holds with the disclosure in it": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/inbox/ai/guard.test.ts": {
    "tests": 76,
    "skipped": 0,
@@ -497874,7 +499571,7 @@
    }
   },
   "packages/server/test/inbox/ai/lead-scope.test.ts": {
-   "tests": 9,
+   "tests": 10,
    "skipped": 0,
    "names": {
     "the AI sees only what a proven key joins > a visitor who types V's email or V's phone gets nothing of V in the prompt or the guard; V gets nothing of theirs; V's own two channels see each other": [
@@ -497901,6 +499598,10 @@
      1,
      0
     ],
+    "a key found in a conversation is no proof (merge of TINB4 with TINB2) > is no step of the scope, on either side, nor one of its keys; the same key given by the channels of both sides is": [
+     1,
+     0
+    ],
     "a removed channel takes nobody out of the scope (review repair F-4) > V's hand-over on a mailbox removed since holds V on the other one, which still knows what V wrote there; a removed website chat stays apart": [
      1,
      0
@@ -497910,6 +499611,160 @@
      0
     ],
     "a visitor never acts on the person whose address they typed > a STOP or a call for a person in the visitor's chat neither opts V out nor silences V; a member's hold covers the lead for its own time": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/ai/lost-turn.test.ts": {
+   "tests": 37,
+   "skipped": 0,
+   "names": {
+    "with a connected calendar the event of the meeting goes too": [
+     1,
+     0
+    ],
+    "cut off, and the AI is turned off for the workspace: the next attempt takes the meeting back": [
+     1,
+     0
+    ],
+    "a member answers: the meeting the turn booked is taken back": [
+     1,
+     0
+    ],
+    "a member pauses the AI: the meeting the turn booked is taken back": [
+     1,
+     0
+    ],
+    "the customer opts out: the meeting the turn booked is taken back": [
+     1,
+     0
+    ],
+    "another turn answers: the meeting the turn booked is taken back": [
+     1,
+     0
+    ],
+    "another turn that knew nothing of the booking was written after it: it is taken back": [
+     1,
+     0
+    ],
+    "the turn that was faster told the customer of the meeting: it stands": [
+     1,
+     0
+    ],
+    "a meeting that stood before the lost turn stays, also when the turn booked it \"again\"": [
+     1,
+     0
+    ],
+    "a meeting the lost turn cancelled stays cancelled, and staff are told that it is off, once": [
+     1,
+     0
+    ],
+    "a turn that cancelled a meeting and told the customer so: staff get no notice that it is off": [
+     1,
+     0
+    ],
+    "a lost turn that moved a meeting: the new one is taken back, staff hear that the old one is off": [
+     1,
+     0
+    ],
+    "a take-back that fails: staff are told of the meeting, once": [
+     1,
+     0
+    ],
+    "neither the take-back nor the notice works: the run fails, and repeated it takes the meeting back": [
+     1,
+     0
+    ],
+    "cut off after the booking, then a member paused the AI: the repeated run takes it back": [
+     1,
+     0
+    ],
+    "a run in another conversation of the lead leaves the meeting to the conversation it was booked in": [
+     1,
+     0
+    ],
+    "cut off after the cancel, before staff were told: the repeated run tells them": [
+     1,
+     0
+    ],
+    "a member’s own cancel is not told as the AI’s": [
+     1,
+     0
+    ],
+    "a turn that says nothing: its meeting is taken back, and staff hear of the one it cancelled": [
+     1,
+     0
+    ],
+    "the time of the run is over: it stands for the next attempt, which tells the customer": [
+     1,
+     0
+    ],
+    "the time of the run is over: it stands for the next attempt, which does not name it, so it is taken back": [
+     1,
+     0
+    ],
+    "the last attempt failed and staff heard of the conversation within the hour: it is taken back": [
+     1,
+     0
+    ],
+    "the last attempt failed after a member had answered: it is taken back": [
+     1,
+     0
+    ],
+    "a text in another conversation does not tell of the meeting because its time was offered there too": [
+     1,
+     0
+    ],
+    "the meeting of a turn under way in another conversation is left to that turn": [
+     1,
+     0
+    ],
+    "a turn that outlived its lease does not tell of a meeting whose conversation another run holds by then": [
+     1,
+     0
+    ],
+    "a meeting that is taken back while a turn in another conversation tells of it: the text is not sent, and the run comes back": [
+     1,
+     0
+    ],
+    "a text that told of the meeting in the moment it was taken back: staff are told that it is off": [
+     1,
+     0
+    ],
+    "a turn that outlived its lease does not tell of the meeting the next turn has just taken back": [
+     1,
+     0
+    ],
+    "a turn that outlived its lease, whose meeting the sweep has just taken back: the run comes back and answers": [
+     1,
+     0
+    ],
+    "a turn that outlived its lease leaves alone what the turn under way has booked": [
+     1,
+     0
+    ],
+    "while a meeting nobody was told of is taken back, no turn starts that could tell of it": [
+     1,
+     0
+    ],
+    "the AI cannot answer and the customer opts out: the notice names no meeting that was just taken back": [
+     1,
+     0
+    ],
+    "the AI cannot answer and staff heard so within the hour: the meeting of the attempt before is taken back": [
+     1,
+     0
+    ],
+    "the AI cannot answer and the notice that names the meeting is held back: the meeting is taken back": [
+     1,
+     0
+    ],
+    "one meeting that can be neither taken back nor told of keeps no other from the sweep": [
+     1,
+     0
+    ],
+    "who holds a conversation is not disturbed, and a notice nobody can get leaves no trace": [
      1,
      0
     ]
@@ -498315,11 +500170,11 @@
      1,
      0
     ],
-    "inbox.reply: after hours and no reply > after hours, silent: nothing sent, no model call, the messages stay unanswered": [
+    "inbox.reply: after hours and no reply > after hours, silent: nothing sent, one model call, the messages stay unanswered": [
      1,
      0
     ],
-    "inbox.reply: after hours and no reply > after hours, auto reply: the after-hours message as written, once per closed period, no model call": [
+    "inbox.reply: after hours and no reply > after hours, auto reply: the after-hours message as written, once per closed period, one model call each": [
      1,
      0
     ],
@@ -498331,7 +500186,7 @@
      1,
      0
     ],
-    "inbox.reply: after hours and no reply > past the daily AI limit: the turn records limit, nothing is sent": [
+    "inbox.reply: after hours and no reply > past the daily AI limit: the turn records limit, only the fixed notice is sent": [
      1,
      0
     ],
@@ -498837,6 +500692,80 @@
     ]
    }
   },
+  "packages/server/test/inbox/ai/stranger-in-thread.test.ts": {
+   "tests": 17,
+   "skipped": 0,
+   "names": {
+    "somebody who is not the thread's person writes into it > from a proven address of their own: nothing moves, staff are told once, the customer is answered": [
+     1,
+     0
+    ],
+    "somebody who is not the thread's person writes into it > from an address of their own that nobody proved: nothing moves, staff are told once, the customer is answered": [
+     1,
+     0
+    ],
+    "somebody who is not the thread's person writes into it > from the customer's own address, forged: nothing moves, staff are told once, the customer is answered": [
+     1,
+     0
+    ],
+    "somebody who is not the thread's person writes into it > in one batch, before the customer's own mail: only the customer is heard and answered": [
+     1,
+     0
+    ],
+    "somebody who is not the thread's person writes into it > in one batch, after the customer's own mail: only the customer is heard and answered": [
+     1,
+     0
+    ],
+    "somebody who is not the thread's person writes into it > writes on and on: the customer is answered between their mails, and at the reply limit nothing is handed over": [
+     1,
+     0
+    ],
+    "somebody who is not the thread's person writes into it > is told once by runs at the same moment": [
+     1,
+     0
+    ],
+    "somebody who is not the thread's person writes into it > of an emergency staff hear at once, once an hour; the customer hears nothing and is not held": [
+     1,
+     0
+    ],
+    "somebody who is not the thread's person writes into it > an emergency a stranger wrote stands for no notice of the customer's own mail": [
+     1,
+     0
+    ],
+    "somebody who is not the thread's person writes into it > a run cut off after it told of a stranger's emergency: the customer's handover is told all the same": [
+     1,
+     0
+    ],
+    "somebody who is not the thread's person writes into it > the model fails: staff are told at the first attempt, and the last one hands nothing over": [
+     1,
+     0
+    ],
+    "nobody proved anything > a contact form: the one who writes is answered as ever, without the tools of a proven person": [
+     1,
+     0
+    ],
+    "nobody proved anything > a mailbox whose word is not believed: the one who writes is answered as ever, without the tools of a proven person": [
+     1,
+     0
+    ],
+    "nobody proved anything > a second address is a stranger there too, for the AI and for an assessment of the lead": [
+     1,
+     0
+    ],
+    "a hundred mails of a stranger that say they are later do not hide the waiting one of the customer": [
+     1,
+     0
+    ],
+    "a flood of strangers holds back their own notices, and no notice of a customer": [
+     1,
+     0
+    ],
+    "what another run answered between the gate and the claim is not answered again": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/inbox/ai/takeover.test.ts": {
    "tests": 14,
    "skipped": 0,
@@ -498881,11 +500810,11 @@
      1,
      0
     ],
-    "takeover: the inbox.handoff notification > the daily AI limit notifies once a UTC day (ai_limit)": [
+    "takeover: the inbox.handoff notification > the daily AI limit notifies once an hour per conversation (inbox.unanswered)": [
      1,
      0
     ],
-    "takeover: the inbox.handoff notification > the AI tokens of the month used up: nothing is sent, the members are told, the run is not tried again": [
+    "takeover: the inbox.handoff notification > the AI tokens of the month used up: only the fixed notice is sent, the members are told, the run is not tried again": [
      1,
      0
     ],
@@ -498948,6 +500877,28 @@
      0
     ],
     "through the AI SDK > an id the model adds is dropped before the action is recorded": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/ai/visitor-bookings.test.ts": {
+   "tests": 4,
+   "skipped": 0,
+   "names": {
+    "who only opened a chat > gives no name or address: times are offered, nothing is booked, and they are asked for both": [
+     1,
+     0
+    ],
+    "who only opened a chat > eight at once with names and addresses of their own: 3 are booked, staff hear of the others": [
+     1,
+     0
+    ],
+    "who only opened a chat > one address or number, however it is written, has one meeting ahead in all sessions, on any day": [
+     1,
+     0
+    ],
+    "who only opened a chat > an address with what people paste around it is that address, for the limit and in the booking": [
      1,
      0
     ]
@@ -499303,6 +501254,24 @@
     ]
    }
   },
+  "packages/server/test/inbox/dead-run.test.ts": {
+   "tests": 3,
+   "skipped": 0,
+   "names": {
+    "F-TINB4-1: of a customer's message whose last run died, staff are told, once": [
+     1,
+     0
+    ],
+    "nobody is told while a run may still come, or when a person or a later run has the conversation": [
+     1,
+     0
+    ],
+    "in a conversation longer than a turn is given, the AI’s next answer is not its first": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/inbox/email/core.test.ts": {
    "tests": 43,
    "skipped": 0,
@@ -499594,7 +501563,7 @@
    }
   },
   "packages/server/test/inbox/email/sender-proof.test.ts": {
-   "tests": 11,
+   "tests": 12,
    "skipped": 0,
    "names": {
     "senderProven > is true for a passed DMARC of the From, in a Google mailbox": [
@@ -499638,6 +501607,10 @@
      0
     ],
     "senderProven > never proves what the receiving server calls forged": [
+     1,
+     0
+    ],
+    "senderProof > is null for every email of a mailbox whose server is not believed, and else what `senderProven` says": [
      1,
      0
     ]
@@ -499696,6 +501669,24 @@
      0
     ],
     "the email adapter over SMTP (STARTTLS, like 587) > keeps the test seam to APP_ENV=test": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/given-up.test.ts": {
+   "tests": 3,
+   "skipped": 0,
+   "names": {
+    "F-TINB4-13: of a message whose last run failed as it asked the model and could tell nobody, the sweep tells staff, once": [
+     1,
+     0
+    ],
+    "F-TINB4-13: of a message whose last run failed as it read who wrote it and could tell nobody, the sweep tells staff, once": [
+     1,
+     0
+    ],
+    "F-TINB4-C-1: nobody is told of a message that a run answers while the sweep turns to it": [
      1,
      0
     ]
@@ -499772,6 +501763,188 @@
      0
     ],
     "the timing of the refusals (5 of each kind) > the medians of an unknown account, a bad signature and a refused tenant are the same": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/inbound-storage.test.ts": {
+   "tests": 44,
+   "skipped": 0,
+   "names": {
+    "a website visitor's upload > one byte under the limit": [
+     1,
+     0
+    ],
+    "a website visitor's upload > at the limit": [
+     1,
+     0
+    ],
+    "a website visitor's upload > one byte past the limit": [
+     1,
+     0
+    ],
+    "a website visitor's upload > past a limit of 0": [
+     1,
+     0
+    ],
+    "a website visitor's upload > without a limit": [
+     1,
+     0
+    ],
+    "a website visitor's upload > past a limit that only observes": [
+     1,
+     0
+    ],
+    "a website visitor's upload > is refused like anything else, without a row, a link or a number, and the visitor can still write": [
+     1,
+     0
+    ],
+    "a website visitor's upload > counts what other visitors started and did not send, also at the same moment": [
+     1,
+     0
+    ],
+    "a website visitor's upload > a session holds at most 3 unsent uploads, whatever room there is": [
+     1,
+     0
+    ],
+    "a website visitor's upload > past a limit that only observes waits for no other start, and is counted once it is written": [
+     1,
+     0
+    ],
+    "a website visitor's upload > started while there was room is sent when other files took it since: at most what was unsent passes the limit": [
+     1,
+     0
+    ],
+    "a website visitor's upload > a trial has the storage limit of its offer": [
+     1,
+     0
+    ],
+    "a WhatsApp picture > one byte under the limit: the message is there, with its file or a note": [
+     1,
+     0
+    ],
+    "a WhatsApp picture > at the limit: the message is there, with its file or a note": [
+     1,
+     0
+    ],
+    "a WhatsApp picture > one byte past the limit: the message is there, with its file or a note": [
+     1,
+     0
+    ],
+    "a WhatsApp picture > past a limit of 0: the message is there, with its file or a note": [
+     1,
+     0
+    ],
+    "a WhatsApp picture > without a limit: the message is there, with its file or a note": [
+     1,
+     0
+    ],
+    "a WhatsApp picture > past a limit that only observes: the message is there, with its file or a note": [
+     1,
+     0
+    ],
+    "a WhatsApp picture > that is not kept: the customer is answered, and nobody gets a notice of it": [
+     1,
+     0
+    ],
+    "an email attachment > one byte under the limit: the message is there, with its file or a note": [
+     1,
+     0
+    ],
+    "an email attachment > at the limit: the message is there, with its file or a note": [
+     1,
+     0
+    ],
+    "an email attachment > one byte past the limit: the message is there, with its file or a note": [
+     1,
+     0
+    ],
+    "an email attachment > past a limit of 0: the message is there, with its file or a note": [
+     1,
+     0
+    ],
+    "an email attachment > without a limit: the message is there, with its file or a note": [
+     1,
+     0
+    ],
+    "an email attachment > past a limit that only observes: the message is there, with its file or a note": [
+     1,
+     0
+    ],
+    "an email attachment > that is not kept: the customer is answered, and nobody gets a notice of it": [
+     1,
+     0
+    ],
+    "more of the files that come with a message > the bytes that came count, not the size that was declared": [
+     1,
+     0
+    ],
+    "more of the files that come with a message > of three files of one email those are kept there is room for": [
+     1,
+     0
+    ],
+    "more of the files that come with a message > a job that runs twice writes one note": [
+     1,
+     0
+    ],
+    "more of the files that come with a message > a file once refused is not fetched again when there is room": [
+     1,
+     0
+    ],
+    "more of the files that come with a message > a run that fails on a later picture of a message fetches none again that there was no room for": [
+     1,
+     0
+    ],
+    "more of the files that come with a message > a picture that fits is kept beside those there was no room for": [
+     1,
+     0
+    ],
+    "more of the files that come with a message > one run of the media job reads the limits once, whatever it looks at": [
+     1,
+     0
+    ],
+    "more of the files that come with a message > a message without a file never asks for the limits, one with files asks once": [
+     1,
+     0
+    ],
+    "more of the files that come with a message > the message of a file that was not kept is assessed like any other": [
+     1,
+     0
+    ],
+    "when the limits cannot be read > an email waits in the mailbox, and the next poll takes it with its file, once": [
+     1,
+     0
+    ],
+    "when the limits cannot be read > the next attempt of the media job keeps the file": [
+     1,
+     0
+    ],
+    "when the limits cannot be read > on the last attempt of the media job the message says that its file was not kept": [
+     1,
+     0
+    ],
+    "inbox.handoff > of a stranger's emergency says whose message it is and that the AI goes on": [
+     1,
+     0
+    ],
+    "inbox.handoff > of a handover keeps its text": [
+     1,
+     0
+    ],
+    "inbox.handoff > of a customer's own emergency keeps its text": [
+     1,
+     0
+    ],
+    "inbox.handoff > of a marked message keeps its text": [
+     1,
+     0
+    ],
+    "inbox.handoff > of a handover with a live booking keeps its text": [
+     1,
+     0
+    ],
+    "inbox.handoff > of a meeting keeps its text": [
      1,
      0
     ]
@@ -499889,6 +502062,26 @@
     ]
    }
   },
+  "packages/server/test/inbox/leads-merge-refused.test.ts": {
+   "tests": 1,
+   "skipped": 0,
+   "names": {
+    "F-TINB4-2: a rule that names no field refuses what the merged lead gives: the kept one stays as it is and the merge ends": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/leads-merge-shut.test.ts": {
+   "tests": 1,
+   "skipped": 0,
+   "names": {
+    "F-TINB4-S09a-1: a merge before a lead write left open in a shut account stops writing, and finishes once the account is open": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/inbox/leads-resolve.test.ts": {
    "tests": 8,
    "skipped": 0,
@@ -499936,6 +502129,1968 @@
      0
     ],
     "the unreadOnly page of inbox.leads.list over many state rows > reads at most UNREAD_SCAN_MAX rows in one call and ends the list after that many hidden leads": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/leads/binding.test.ts": {
+   "tests": 19,
+   "skipped": 0,
+   "names": {
+    "resolveLeadBinding > binds the CRM template's map to the fields and options of its lead type": [
+     1,
+     0
+    ],
+    "resolveLeadBinding > leaves a key out of the binding that the map leaves out": [
+     1,
+     0
+    ],
+    "resolveLeadBinding > refuses an unbound inbox, also one bound to a type that is gone": [
+     1,
+     0
+    ],
+    "resolveLeadBinding > looks only at the bound type, never at a type found by its key": [
+     1,
+     0
+    ],
+    "resolveLeadBinding > names a missing field: inbox_leads_field_missing": [
+     1,
+     0
+    ],
+    "resolveLeadBinding > a computed field takes no value, so it is missing": [
+     1,
+     0
+    ],
+    "resolveLeadBinding > a numbered field drops what is sent, so it is missing": [
+     1,
+     0
+    ],
+    "resolveLeadBinding > names a field of another type: inbox_leads_field_type": [
+     1,
+     0
+    ],
+    "resolveLeadBinding > refuses a reference to another type or to none": [
+     1,
+     0
+    ],
+    "resolveLeadBinding > names a status value that is no option: inbox_leads_value_missing": [
+     1,
+     0
+    ],
+    "resolveLeadBinding > refuses a map of another shape: inbox_leads_map_invalid": [
+     1,
+     0
+    ],
+    "resolveLeadBinding > needs score, qualified, assessedAt, mergedInto and the status field, no other key": [
+     1,
+     0
+    ],
+    "bindLeads and readLeadBinding > refuses while the inbox is not bound and writes nothing": [
+     1,
+     0
+    ],
+    "bindLeads and readLeadBinding > refuses a map with issues, each at its key, and writes nothing": [
+     1,
+     0
+    ],
+    "bindLeads and readLeadBinding > stores the ids in one change: version up by one, audit and event with ids only": [
+     1,
+     0
+    ],
+    "bindLeads and readLeadBinding > is stale at lead when the inbox is bound to another type or not at all": [
+     1,
+     0
+    ],
+    "bindLeads and readLeadBinding > a stored binding edited to another type or with parts missing is stale": [
+     1,
+     0
+    ],
+    "bindLeads and readLeadBinding > names each stored id that no longer fits: a retyped field, a moved reference, an option": [
+     1,
+     0
+    ],
+    "bindLeads and readLeadBinding > a field removed from the published configuration makes the binding stale": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/leads/decision-maker.test.ts": {
+   "tests": 78,
+   "skipped": 0,
+   "names": {
+    "lead rules: 15 leads under two settings > covers at least 12 leads across segments": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 1 ready-to-book roof replacement — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 1 ready-to-book roof replacement — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 2 HVAC emergency, no heat — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 2 HVAC emergency, no heat — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 3 EV charger for a renter — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 3 EV charger for a renter — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 4 kitchen remodel on a small budget, outside the strict area — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 4 kitchen remodel on a small budget, outside the strict area — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 5 water heater price shopper who will not give a timeline — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 5 water heater price shopper who will not give a timeline — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 6 spam — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 6 spam — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 7 roof repair the bot found outside the area — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 7 roof repair the bot found outside the area — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 8 panel upgrade for an existing customer who was referred — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 8 panel upgrade for an existing customer who was referred — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 9 rude bathroom remodel at a mobile home, a year out — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 9 rude bathroom remodel at a mobile home, a year out — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 10 termite treatment — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 10 termite treatment — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 11 AC replacement with a stated budget below the strict minimum — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 11 AC replacement with a stated budget below the strict minimum — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 12 gutter cleaning, a service the business turns away — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 12 gutter cleaning, a service the business turns away — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 13 leaking pipe, first message — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 13 leaking pipe, first message — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 14 hail damage insurance job, location only guessed — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 14 hail damage insurance job, location only guessed — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 15 rewiring inside a service radius that cannot be checked — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 15 rewiring inside a service radius that cannot be checked — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > gives the same assessment twice and whatever the order of the facts": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > homeowner with accept": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > homeowner with contact_later": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > homeowner with disqualify": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > landlord with accept": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > landlord with contact_later": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > landlord with disqualify": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > property_manager with accept": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > property_manager with contact_later": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > property_manager with disqualify": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > business_owner with accept": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > business_owner with contact_later": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > business_owner with disqualify": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > tenant_with_permission with accept": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > tenant_with_permission with contact_later": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > tenant_with_permission with disqualify": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > tenant with accept": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > tenant with contact_later": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > tenant with disqualify": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > other with accept": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > other with contact_later": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > other with disqualify": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > accepts the roles the business chose, and no other": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > required without a weight: it changes no score, only what is missing and the reasons": [
+     1,
+     0
+    ],
+    "the rule, with the weight of the source > a lead outside the area is turned away for that, before the role": [
+     1,
+     0
+    ],
+    "the role is not known > required: the lead waits for it (it earns half the weight, 60 of 70)": [
+     1,
+     0
+    ],
+    "the role is not known > required and declined: a reason says so": [
+     1,
+     0
+    ],
+    "the role is not known > a guess without a quote counts as unknown, whatever the role": [
+     1,
+     0
+    ],
+    "the role is not known > a guess with an empty quote counts as unknown, whatever the role": [
+     1,
+     0
+    ],
+    "the role is not known > a guess with little confidence counts as unknown, whatever the role": [
+     1,
+     0
+    ],
+    "the role is not known > with a weight and not required: the lead does not wait for it": [
+     1,
+     0
+    ],
+    "a business that does not use it > gets the assessment of before for every lead of leads.test.ts, also when a role is known": [
+     1,
+     0
+    ],
+    "the settings > is off by default, on when it is required or has a weight": [
+     1,
+     0
+    ],
+    "the settings > takes every role once and each action": [
+     1,
+     0
+    ],
+    "the settings > refuses no accepted role": [
+     1,
+     0
+    ],
+    "the settings > refuses an unknown role": [
+     1,
+     0
+    ],
+    "the settings > refuses a role twice": [
+     1,
+     0
+    ],
+    "the settings > refuses the source's ask_for_owner": [
+     1,
+     0
+    ],
+    "the settings > refuses lower_score, no choice of the source here": [
+     1,
+     0
+    ],
+    "the settings > refuses a weight outside 0 to 100, and a setting that is not ported": [
+     1,
+     0
+    ],
+    "the settings > a fact holds one of the roles or a refusal, nothing else": [
+     1,
+     0
+    ],
+    "the extraction > offers the role with its values only to a business that uses it": [
+     1,
+     0
+    ],
+    "the extraction > keeps a role with a quote of the customer": [
+     1,
+     0
+    ],
+    "the extraction > keeps a refusal, and of two statements the later": [
+     1,
+     0
+    ],
+    "the extraction > drops a role without a quote, one only the business said, and one that is no role": [
+     1,
+     0
+    ],
+    "the extraction > does not read a role the model records for a business that does not use it": [
+     1,
+     0
+    ],
+    "a reply turn may note the role only when the stored settings use it": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/leads/forged-sender.test.ts": {
+   "tests": 31,
+   "skipped": 0,
+   "names": {
+    "two leads with one email address > a foreign Reply-To under a proven From: never merged without a member, who is told that they may be strangers": [
+     1,
+     0
+    ],
+    "two leads with one email address > a From the server calls forged: never merged without a member, who is told that they may be strangers": [
+     1,
+     0
+    ],
+    "two leads with one email address > a passed DMARC in the mailbox of another provider: never merged without a member, who is told that they may be strangers": [
+     1,
+     0
+    ],
+    "two leads with one email address > a proven stranger in the thread of the person: never merged without a member, who is told that they may be strangers": [
+     1,
+     0
+    ],
+    "two leads with one email address > no result of the server at all: never merged without a member, who is told that they may be strangers": [
+     1,
+     0
+    ],
+    "two leads with one email address > a domain without DMARC: never merged without a member, who is told that they may be strangers": [
+     1,
+     0
+    ],
+    "two leads with one email address > a passed DMARC of the sender's own below the header of the server: never merged without a member, who is told that they may be strangers": [
+     1,
+     0
+    ],
+    "two leads with one email address > a genuine mail: merged, also when a forged one came first and the pair waited (the merge alone passed before)": [
+     1,
+     0
+    ],
+    "two leads with one email address > an address of a channel removed before its kind was kept is proved by nothing": [
+     1,
+     0
+    ],
+    "two leads with one email address > a proven stranger in the thread of V has not proved an address of their own there": [
+     1,
+     0
+    ],
+    "two leads with one email address > a suggestion open from before is judged again: it is not merged, says so, and a later proof merges it (beside one that waits for a member: false)": [
+     1,
+     0
+    ],
+    "two leads with one email address > a suggestion open from before is judged again: it is not merged, says so, and a later proof merges it (beside one that waits for a member: true)": [
+     1,
+     0
+    ],
+    "the assessment of the lead of V, who is proven > a foreign Reply-To under a proven From: starts nothing, is not sent to the model and changes nothing of the record": [
+     1,
+     0
+    ],
+    "the assessment of the lead of V, who is proven > a From the server calls forged: starts nothing, is not sent to the model and changes nothing of the record": [
+     1,
+     0
+    ],
+    "the assessment of the lead of V, who is proven > a passed DMARC in the mailbox of another provider: starts nothing, is not sent to the model and changes nothing of the record": [
+     1,
+     0
+    ],
+    "the assessment of the lead of V, who is proven > a proven stranger in the thread of the person: starts nothing, is not sent to the model and changes nothing of the record": [
+     1,
+     0
+    ],
+    "the assessment of the lead of V, who is proven > no result of the server at all: starts nothing, is not sent to the model and changes nothing of the record": [
+     1,
+     0
+    ],
+    "the assessment of the lead of V, who is proven > a domain without DMARC: starts nothing, is not sent to the model and changes nothing of the record": [
+     1,
+     0
+    ],
+    "the assessment of the lead of V, who is proven > a passed DMARC of the sender's own below the header of the server: starts nothing, is not sent to the model and changes nothing of the record": [
+     1,
+     0
+    ],
+    "the assessment of the lead of V, who is proven > is the same when V is proven on another channel only, however many forged conversations there are": [
+     1,
+     0
+    ],
+    "the assessment of the lead of V, who is proven > a forged mail does not name V, whose name nobody knows yet; a genuine one does": [
+     1,
+     0
+    ],
+    "the assessment of the lead of V, who is proven > takes a genuine mail as before (passed before): V is assessed from it, and the mark of the AI counts": [
+     1,
+     0
+    ],
+    "a lead with unproven emails only > is their writer's own and is assessed from them (passed before): a mailbox where nobody is proven": [
+     1,
+     0
+    ],
+    "a lead with unproven emails only > so is a contact form (no-reply From, the visitor in Reply-To) (passed before)": [
+     1,
+     0
+    ],
+    "a lead with unproven emails only > a mail the server calls forged is no word of theirs: it starts nothing and is not sent to the model": [
+     1,
+     0
+    ],
+    "a lead with unproven emails only > gives back what they gave once V proves to be there: the mark, the status, the keys; not the facts nor what a member wrote": [
+     1,
+     0
+    ],
+    "a lead with unproven emails only > gives nothing when V proves to be there while the model reads them": [
+     1,
+     0
+    ],
+    "a merge of V with a lead of unproven emails, which a member decides > the lead of V is kept: what was said in those emails is on the kept lead only when it was there, V’s own details are": [
+     1,
+     0
+    ],
+    "a merge of V with a lead of unproven emails, which a member decides > the lead of V is merged: what was said in those emails is on the kept lead only when it was there, V’s own details are": [
+     1,
+     0
+    ],
+    "60 mails from 60 addresses past the limit of the AI > staff get 30 notices and one that says 30 more, by email too": [
+     1,
+     0
+    ],
+    "60 mails from 60 addresses past the limit of the AI > website chats have their own five, and an emergency the model named is told at once": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/leads/job.test.ts": {
+   "tests": 35,
+   "skipped": 0,
+   "names": {
+    "what starts an assessment > three messages through the real runner lead to one model call, one turn and a scored lead; nothing the customer wrote is in the turn, the audit or the events": [
+     1,
+     0
+    ],
+    "what starts an assessment > is an inbound message of this tenant, looked up by its id; anything else in the event is not trusted": [
+     1,
+     0
+    ],
+    "what starts an assessment > folds what comes within the minute into one later run, and loses none of it": [
+     1,
+     0
+    ],
+    "what starts an assessment > keeps a category that is given late, also by an event from before the last run": [
+     1,
+     0
+    ],
+    "a run that may not ask the model > the feature is off": [
+     1,
+     0
+    ],
+    "a run that may not ask the model > the tenant is not active, or has no lead binding": [
+     1,
+     0
+    ],
+    "a run that may not ask the model > no model is ready on the route of the tenant: no key, or only the default route for ai.route_eu": [
+     1,
+     0
+    ],
+    "a run that may not ask the model > past the daily limit the turn is `limit`, and nothing is written to the lead": [
+     1,
+     0
+    ],
+    "the AI tokens of the month > past them the turn is `limit` and nothing is written; the next message of a new month is assessed": [
+     1,
+     0
+    ],
+    "the AI tokens of the month > are only counted while the platform observes its limits, as everywhere, and once an assessment": [
+     1,
+     0
+    ],
+    "a lead that is won, lost or merged > costs no model call and no turn while it is won; open again, the next message assesses it with all of its history": [
+     1,
+     0
+    ],
+    "a lead that is won, lost or merged > costs no model call and no turn while it is lost; open again, the next message assesses it with all of its history": [
+     1,
+     0
+    ],
+    "a lead that is won, lost or merged > costs no model call and no turn while it is merged; open again, the next message assesses it with all of its history": [
+     1,
+     0
+    ],
+    "a lead that is won, lost or merged > still has the write an earlier run left open ended first: dropped, or confirmed when it was made": [
+     1,
+     0
+    ],
+    "an assessment > scores the lead of a conversation in which nothing was stated, and one with a picture only without asking the model (ported)": [
+     1,
+     0
+    ],
+    "an assessment > qualifies the lead once; the same facts told again write nothing new (ported)": [
+     1,
+     0
+    ],
+    "an assessment > stores the address found in the text as a conversation key, and suggests the lead that holds it": [
+     1,
+     0
+    ],
+    "an assessment > takes the latest conversation of the lead when none is named": [
+     1,
+     0
+    ],
+    "a turn of the AI > that noted facts asks for one assessment in its own change; one that noted nothing for none": [
+     1,
+     0
+    ],
+    "a turn of the AI > that marked spam ends with a lead that is no fit, and another judgement with a person (ported)": [
+     1,
+     0
+    ],
+    "a merge > asks for one assessment of the kept lead, which reads what both wrote": [
+     1,
+     0
+    ],
+    "a merge > that waits for the merged lead's open write goes on once the job finished that write": [
+     1,
+     0
+    ],
+    "a website visitor who typed the address of V > changes nothing of V's lead and sends nothing to the model, whatever they write or the AI notes; V is assessed from V's messages only": [
+     1,
+     0
+    ],
+    "a website visitor who typed the address of V > and is alone on their lead is assessed, contact facts included": [
+     1,
+     0
+    ],
+    "a website visitor who typed the address of V > of two on one lead each is assessed from their own chat, without contact facts": [
+     1,
+     0
+    ],
+    "what changes while the model is asked > a second visitor on the lead: the contact facts are not written any more": [
+     1,
+     0
+    ],
+    "what changes while the model is asked > the conversation is on another lead now: the answer is thrown away": [
+     1,
+     0
+    ],
+    "a run that fails > without a usable answer of the model is tried again at once; at last the turn is `failed` with its code, and who waited runs": [
+     1,
+     0
+    ],
+    "a run that fails > is retried without a wait, and finishes the write the first attempt left open": [
+     1,
+     0
+    ],
+    "the sweeper and a lead write nobody confirmed > queues the job again while the feature is on and a binding fits": [
+     1,
+     0
+    ],
+    "the sweeper and a lead write nobody confirmed > drops the write when the feature is off, or no binding is stored; the next assessment starts anew": [
+     1,
+     0
+    ],
+    "the sweeper and a lead write nobody confirmed > leaves the write as it is while the account is not open, whose job would be dropped, and goes on after it": [
+     1,
+     0
+    ],
+    "the sweeper and a lead write nobody confirmed > drops the write while no model is ready on the route of the tenant: no run would come to it": [
+     1,
+     0
+    ],
+    "the sweeper and a lead write nobody confirmed > queues a job that ends the write of a deleted lead, also once the ingest took the lead away": [
+     1,
+     0
+    ],
+    "the sweeper and a lead write nobody confirmed > confirms a write that is on the record already, so that its values stay the inbox’s own": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/leads/kpi.test.ts": {
+   "tests": 2,
+   "skipped": 0,
+   "names": {
+    "KINB10: qualified or not as the label says > agrees with the labels of 5 cases in at least 95 %": [
+     1,
+     0
+    ],
+    "KINB10: qualified or not as the label says > the set holds at least 20 cases, each once, of both labels, and none that is left out": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/leads/late-proof.test.ts": {
+   "tests": 1,
+   "skipped": 0,
+   "names": {
+    "answers the event of a mail that proved the sender just before the claim": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/leads/lead-fields.test.ts": {
+   "tests": 28,
+   "skipped": 0,
+   "names": {
+    "leadFieldCatalogue > lists the facts of the inbox once each, the urgency with its levels": [
+     1,
+     0
+    ],
+    "leadFieldCatalogue > follows the settings: the business's own names of services, not which it takes": [
+     1,
+     0
+    ],
+    "normalizeLeadValue > brings a choice into its canonical form and refuses anything else": [
+     1,
+     0
+    ],
+    "normalizeLeadValue > reads numbers with symbols, and trims text to one line of at most 500 characters": [
+     1,
+     0
+    ],
+    "normalizeLeadValue > accepts null as 'asked, not answered' and refuses objects": [
+     1,
+     0
+    ],
+    "one forced step through the seam > asks the model once, forced to record_lead_facts, with no last-step note": [
+     1,
+     0
+    ],
+    "one forced step through the seam > `toolChoice` makes any run one step, also with a task; without it the last step still may not call a tool": [
+     1,
+     0
+    ],
+    "one forced step through the seam > customer text is data: quoted in the messages, never in the system text": [
+     1,
+     0
+    ],
+    "one forced step through the seam > an answer without a usable call is an error, never \"no facts\"": [
+     1,
+     0
+    ],
+    "one forced step through the seam > past the daily limit the model is not asked; the refusal passes up": [
+     1,
+     0
+    ],
+    "one forced step through the seam > past the website chats' share of the day a visitor's extraction makes no call, another channel's does": [
+     1,
+     0
+    ],
+    "one forced step through the seam > an ai.route_eu tenant is read on the eu route or not at all, with only this tool": [
+     1,
+     0
+    ],
+    "a fact stays only as the customer stated it > drops a fact whose quote is in no customer message, or spans two, or is only the business’s": [
+     1,
+     0
+    ],
+    "a fact stays only as the customer stated it > keeps a one-word quote as whole words, and one bad entry does not cost the others": [
+     1,
+     0
+    ],
+    "a fact stays only as the customer stated it > takes an address only as it is written, though quotes are compared without punctuation": [
+     1,
+     0
+    ],
+    "a fact stays only as the customer stated it > a phone is a key only with the country code the customer wrote; without one it stays as written": [
+     1,
+     0
+    ],
+    "a fact stays only as the customer stated it > a budget is whole minor units of the currency of the settings, once converted": [
+     1,
+     0
+    ],
+    "a fact stays only as the customer stated it > checks a message of the greatest length at once, whatever it is made of": [
+     1,
+     0
+    ],
+    "a fact stays only as the customer stated it > the later statement of a key wins, whatever order the model lists them in; a refusal needs its quote": [
+     1,
+     0
+    ],
+    "a fact stays only as the customer stated it > reads at most 32 entries": [
+     1,
+     0
+    ],
+    "leadHistory > V's two proven channels are one history; a visitor who typed V's address is not in it, nor V in theirs": [
+     1,
+     0
+    ],
+    "leadHistory > no scope, no history: a conversation of nobody, and one of another lead": [
+     1,
+     0
+    ],
+    "leadHistory > of 250 messages on two platforms the last 200, oldest first, each with its platform": [
+     1,
+     0
+    ],
+    "leadHistory > keeps the newest messages that fit the model, not 200 long ones": [
+     1,
+     0
+    ],
+    "leadHistory > a message of a removed channel keeps its platform": [
+     1,
+     0
+    ],
+    "leadHistory > no field of the lead reaches the model, one hidden from members neither": [
+     1,
+     0
+    ],
+    "update_lead_fields in a reply turn > is offered only with the feature in the runtime row and a stored lead binding": [
+     1,
+     0
+    ],
+    "update_lead_fields in a reply turn > sets leadFactsNoted, answers a short status and changes nothing else of the turn": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/leads/leads.test.ts": {
+   "tests": 32,
+   "skipped": 0,
+   "names": {
+    "lead rules: 15 leads under two settings > covers at least 12 leads across segments": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 1 ready-to-book roof replacement — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 1 ready-to-book roof replacement — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 2 HVAC emergency, no heat — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 2 HVAC emergency, no heat — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 3 EV charger for a renter — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 3 EV charger for a renter — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 4 kitchen remodel on a small budget, outside the strict area — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 4 kitchen remodel on a small budget, outside the strict area — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 5 water heater price shopper who will not give a timeline — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 5 water heater price shopper who will not give a timeline — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 6 spam — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 6 spam — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 7 roof repair the bot found outside the area — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 7 roof repair the bot found outside the area — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 8 panel upgrade for an existing customer who was referred — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 8 panel upgrade for an existing customer who was referred — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 9 rude bathroom remodel at a mobile home, a year out — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 9 rude bathroom remodel at a mobile home, a year out — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 10 termite treatment — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 10 termite treatment — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 11 AC replacement with a stated budget below the strict minimum — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 11 AC replacement with a stated budget below the strict minimum — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 12 gutter cleaning, a service the business turns away — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 12 gutter cleaning, a service the business turns away — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 13 leaking pipe, first message — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 13 leaking pipe, first message — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 14 hail damage insurance job, location only guessed — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 14 hail damage insurance job, location only guessed — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 15 rewiring inside a service radius that cannot be checked — defaults": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > 15 rewiring inside a service radius that cannot be checked — strict": [
+     1,
+     0
+    ],
+    "lead rules: 15 leads under two settings > gives the same assessment twice and whatever the order of the facts": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/leads/match.test.ts": {
+   "tests": 25,
+   "skipped": 0,
+   "names": {
+    "VERIFIED_KEY_KINDS > every channel kind verifies only kinds it proves; what a widget visitor types is not verified": [
+     1,
+     0
+    ],
+    "the ingest suggests > a person on two leads, one by phone and one by email, who writes with both keys: one shared_channel_key suggestion, also when messages repeat and a run is cut off": [
+     1,
+     0
+    ],
+    "the ingest suggests > an identity that has a lead and later proves the key of another: one shared_channel_key suggestion, its id carried to the last commit, no key value written": [
+     1,
+     0
+    ],
+    "the ingest suggests > one other lead that shares both keys is one suggestion, of the email": [
+     1,
+     0
+    ],
+    "the ingest suggests > the same key on tenant B's lead is never matched": [
+     1,
+     0
+    ],
+    "a key a widget visitor typed > is another lead of the visitor, not verified, whichever side typed it": [
+     1,
+     0
+    ],
+    "a key a widget visitor typed > gives unverified_channel_key through the ingest, never shared_channel_key": [
+     1,
+     0
+    ],
+    "a key a widget visitor typed > never names the lead of who proves it later: a new lead and an unverified suggestion": [
+     1,
+     0
+    ],
+    "a key a widget visitor typed > pairs two proven people on the word of a visitor beside one of them, before or after the other wrote: never verified, and told apart from a pair with a visitor alone": [
+     1,
+     0
+    ],
+    "a key a widget visitor typed > through the ingest: who writes by email, on WhatsApp or on the test channel with a key only a website visitor typed gets a lead of their own and one unverified suggestion": [
+     1,
+     0
+    ],
+    "a key a widget visitor typed > keeps what it is after its channel was removed: a proven key still names its lead and is verified, a typed one names it for visitors only": [
+     1,
+     0
+    ],
+    "a key a widget visitor typed > a new visitor joins the lead that proved a typed key before one where it was only typed, however active that one is": [
+     1,
+     0
+    ],
+    "a key a widget visitor typed > a new visitor joins the most recently active lead of the typed keys, as before, and the other one is unverified": [
+     1,
+     0
+    ],
+    "a key a widget visitor typed > typed by many visitors, answers at most 20 other leads, a verified one first": [
+     1,
+     0
+    ],
+    "a key found in a conversation > never attaches a new identity that proves it: a new lead and one conversation_key suggestion": [
+     1,
+     0
+    ],
+    "a key found in a conversation > gives one conversation_key suggestion for the lead that holds it, however often it is found": [
+     1,
+     0
+    ],
+    "a key found in a conversation > suggests the leads in the order of their ids, whatever key each holds, so two changes never wait for each other in a circle": [
+     1,
+     0
+    ],
+    "a key found in a conversation > is never copied into a new lead's email or phone": [
+     1,
+     0
+    ],
+    "a key found in a conversation > leaves a channel key as it is, and becomes one when the channel proves it": [
+     1,
+     0
+    ],
+    "a key found in a conversation > gets the new lead of its identity when it is found again after the lead was deleted": [
+     1,
+     0
+    ],
+    "a key found in a conversation > writes nothing for an identity of another lead or another tenant": [
+     1,
+     0
+    ],
+    "a key found in a conversation > found while the message that proves it is ingested, is never missed": [
+     1,
+     0
+    ],
+    "suggestMerge > one row per pair and reason, in either order; another reason is another row": [
+     1,
+     0
+    ],
+    "suggestMerge > a pair of one lead, an unknown lead and a lead of tenant B write nothing": [
+     1,
+     0
+    ],
+    "suggestMerge > a lead only its state knows counts; a merged pair gets no new suggestion, a dismissed reason does not come back": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/leads/merge-bookings.test.ts": {
+   "tests": 7,
+   "skipped": 0,
+   "names": {
+    "the bookings of a merged lead > are the kept lead’s, whose AI turn names and cancels them": [
+     1,
+     0
+    ],
+    "the bookings of a merged lead > when both leads have one: both stand, no other is made while one is ahead, and a cancelled one moves too": [
+     1,
+     0
+    ],
+    "the bookings of a merged lead > when both leads have one: a cancel that cannot say which is meant takes away neither": [
+     1,
+     0
+    ],
+    "the bookings of a merged lead > a reply refused after its turn booked and the merge moved the meeting: that meeting is still taken back": [
+     1,
+     0
+    ],
+    "the bookings of a merged lead > a merge cut off after the bookings moved, and run again, moves each once": [
+     1,
+     0
+    ],
+    "a booking at the same moment as the merge > that has the booking lock first is written, then moves with the merge that waited for it": [
+     1,
+     0
+    ],
+    "a booking at the same moment as the merge > that waits for the merge finds the lead merged and books nothing; the kept lead books": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/leads/merge.test.ts": {
+   "tests": 49,
+   "skipped": 0,
+   "names": {
+    "merging (KINB14, short form) > every group with a key verified on both sides is one lead, no other pair is merged, no record is deleted": [
+     1,
+     0
+    ],
+    "a run that is cut off > after step 1 is finished by the next one, and a message between the steps is on the kept lead": [
+     1,
+     0
+    ],
+    "a run that is cut off > after step 2 is finished by the next one, and a message between the steps is on the kept lead": [
+     1,
+     0
+    ],
+    "a run that is cut off > after step 3 is finished by the next one, and a message between the steps is on the kept lead": [
+     1,
+     0
+    ],
+    "a run that is cut off > after step 4 is finished by the next one, and a message between the steps is on the kept lead": [
+     1,
+     0
+    ],
+    "a run that is cut off > after step 5 is finished by the next one, and a message between the steps is on the kept lead": [
+     1,
+     0
+    ],
+    "a run that is cut off > after step 6 is finished by the next one, and a message between the steps is on the kept lead": [
+     1,
+     0
+    ],
+    "a run that is cut off > after step 7 is finished by the next one, and a message between the steps is on the kept lead": [
+     1,
+     0
+    ],
+    "a run that is cut off > after step 8 is finished by the next one, and a message between the steps is on the kept lead": [
+     1,
+     0
+    ],
+    "a run that is cut off > after each record write, before the cursor moves on, writes none of them twice": [
+     1,
+     0
+    ],
+    "a run that is cut off > a command used before a restore, whose version is gone, is no write: it is made under a new one": [
+     1,
+     0
+    ],
+    "a run that is cut off > a command used by an earlier run is not written again over what a member changed since": [
+     1,
+     0
+    ],
+    "a run that is cut off > two runs at once: the later one takes over, the other writes nothing more": [
+     1,
+     0
+    ],
+    "a run that is cut off > a run out of time goes on in the next one": [
+     1,
+     0
+    ],
+    "a run that is cut off > a message half stored (step 2) while the whole merge runs ends on the kept lead": [
+     1,
+     0
+    ],
+    "a run that is cut off > a message half stored (step 3) while the whole merge runs ends on the kept lead": [
+     1,
+     0
+    ],
+    "a run that is cut off > a message half stored (step 4) while the whole merge runs ends on the kept lead": [
+     1,
+     0
+    ],
+    "a run that is cut off > a conversation an ingest made for the merged lead after the merge's step 3 follows it; one a member moved does not": [
+     1,
+     0
+    ],
+    "a run that is cut off > a conversation a member gave the merged lead goes with it, not to the lead of who writes there": [
+     1,
+     0
+    ],
+    "a run that is cut off > a value the kept lead may not take, a unique one the merged lead holds, stays there and does not stop the merge": [
+     1,
+     0
+    ],
+    "a run that is cut off > the merged lead got something after step 2: steps 2 to 6 run again": [
+     1,
+     0
+    ],
+    "the assessments > waits for the merged lead's open write, which is finished on its own record; nothing an assessment wrote moves": [
+     1,
+     0
+    ],
+    "the assessments > a write that ends after the merge read the lead is still known as one of an assessment": [
+     1,
+     0
+    ],
+    "the lead binding > without one the suggestion stays open, also after a member decided, and `bindLeads` queues it": [
+     1,
+     0
+    ],
+    "a pair a member dismissed > is not merged by itself for a key both channels verify later: the row stays open, and the sweeper does not queue it": [
+     1,
+     0
+    ],
+    "a pair a member dismissed > a row the merge itself dismissed does not count": [
+     1,
+     0
+    ],
+    "a pair a member dismissed > goes with the merged lead: the kept one is not merged with it by itself (it has a row of its own: false)": [
+     1,
+     0
+    ],
+    "a pair a member dismissed > goes with the merged lead: the kept one is not merged with it by itself (it has a row of its own: true)": [
+     1,
+     0
+    ],
+    "startMerge > refuses one lead, another pair, the other lead kept, a merged lead, and a lead another merge moves; a repeat writes nothing": [
+     1,
+     0
+    ],
+    "startMerge > a won lead is merged by a member only; an empty status is that of a new lead": [
+     1,
+     0
+    ],
+    "startMerge > a lead whose record a member deleted ends the suggestion; ids of another tenant name nothing and change nothing there": [
+     1,
+     0
+    ],
+    "the kept lead deleted half-way > ends the merge: the other lead is not hidden for a lead that is gone": [
+     1,
+     0
+    ],
+    "the sweeper > resumes a merge nobody worked on for 5 minutes and queues an open one that was never asked; one that cannot merge waits longer each time": [
+     1,
+     0
+    ],
+    "the scope after a member's merge > two people of different proven keys are one, in both directions; visitors beside them stay apart": [
+     1,
+     0
+    ],
+    "the scope after a member's merge > a person and the visitor alone on a lead who typed their number before are one, in both directions, contact and all": [
+     1,
+     0
+    ],
+    "the scope after a member's merge > two visitors on one lead are nobody there: they stay apart from the person and from each other": [
+     1,
+     0
+    ],
+    "the scope after a member's merge > what is confirmed is transitive, and only among the identities of one lead": [
+     1,
+     0
+    ],
+    "the scope after a member's merge > a new decision replaces what a restore left of an old one": [
+     1,
+     0
+    ],
+    "two proven people only a visitor links > are refused without the confirmation, and nothing changes (person first)": [
+     1,
+     0
+    ],
+    "two proven people only a visitor links > are refused without the confirmation, and nothing changes (visitor first)": [
+     1,
+     0
+    ],
+    "two proven people only a visitor links > are no strangers once a channel proved one key on both sides": [
+     1,
+     0
+    ],
+    "the contact of the kept lead > a visitor's typed address fills nothing of a proven person's lead": [
+     1,
+     0
+    ],
+    "the contact of the kept lead > a visitor's typed address does not stay when a proven person joins the kept lead": [
+     1,
+     0
+    ],
+    "the contact of the kept lead > a proven address takes the place of a typed one": [
+     1,
+     0
+    ],
+    "the contact of the kept lead > a value a member wrote stays on the kept lead": [
+     1,
+     0
+    ],
+    "the contact of the kept lead > a value a member wrote on the merged lead fills the kept one, also when a visitor there typed the same": [
+     1,
+     0
+    ],
+    "the contact of the kept lead > empty fields, the channels and the latest message come from the merged lead; what is set stays": [
+     1,
+     0
+    ],
+    "a merged lead > leaves the list, keeps an old lead without a status in it, and cannot be answered": [
+     1,
+     0
+    ],
+    "the registration > a second call changes nothing": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/leads/people-key.test.ts": {
+   "tests": 8,
+   "skipped": 0,
+   "names": {
+    "peopleKey > names the people of one pair and nothing readable; a new message of them changes nothing": [
+     1,
+     0
+    ],
+    "peopleKey > changes with who is on either lead; the old one confirms nobody, for accept and for merge": [
+     1,
+     0
+    ],
+    "peopleKey > a wrong or a missing key confirms nobody": [
+     1,
+     0
+    ],
+    "peopleKey > a pair nobody suggests is refused with its key, which only who may update both leads gets": [
+     1,
+     0
+    ],
+    "peopleKey > who joins a lead while the merge is decided is not confirmed": [
+     1,
+     0
+    ],
+    "a confirmation that is compared with nothing > is out of reach of a procedure: only the job of the merges calls `startMerge`": [
+     1,
+     0
+    ],
+    "what the list says of a pair is what a merge gets > every suggestion of a pair says the same, one a member asked for too": [
+     1,
+     0
+    ],
+    "what the list says of a pair is what a merge gets > a pair not between strangers needs neither a confirmation nor a key, but an old key is refused": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/leads/rules.test.ts": {
+   "tests": 20,
+   "skipped": 0,
+   "names": {
+    "service area > reads ZIP codes and states out of a location": [
+     1,
+     0
+    ],
+    "service area > does not turn away an address in a served state because of its street name": [
+     1,
+     0
+    ],
+    "service area > decides by excluded ZIP, state, listed ZIP and listed place": [
+     1,
+     0
+    ],
+    "merging what a turn learned > keeps a stated answer against a guess and against 'would not say'": [
+     1,
+     0
+    ],
+    "merging what a turn learned > takes a firmer or equal statement, replaces a weak guess, and stores the quote as one line": [
+     1,
+     0
+    ],
+    "merging what a turn learned > does not let a statement without a quote replace a quoted one": [
+     1,
+     0
+    ],
+    "assessment rules > waits for required facts that are missing or only guessed": [
+     1,
+     0
+    ],
+    "assessment rules > qualifies from the qualifying score on, not below it": [
+     1,
+     0
+    ],
+    "assessment rules > does not turn a lead away for digits that are no ZIP code": [
+     1,
+     0
+    ],
+    "assessment rules > applies the fit rule of a not-a-fit judgement even when the fact was not recorded": [
+     1,
+     0
+    ],
+    "assessment rules > scores a lead with no weighted facts as unknown, not as zero": [
+     1,
+     0
+    ],
+    "assessment rules > counts a budget below the minimum, not one equal to it": [
+     1,
+     0
+    ],
+    "assessment rules > drops a budget in any other currency": [
+     1,
+     0
+    ],
+    "assessment rules > uses no fact without a quote": [
+     1,
+     0
+    ],
+    "assessment rules > takes a phone or an email for \"phone or email\", and scores them by their weight": [
+     1,
+     0
+    ],
+    "assessment rules > sends a not-a-fit judgement that is not turned away by itself to a person": [
+     1,
+     0
+    ],
+    "assessment rules > never writes what the customer said into the reasons": [
+     1,
+     0
+    ],
+    "assessment rules > has no text with a value of a fact or of the settings, whatever the verdict": [
+     1,
+     0
+    ],
+    "assessment rules > refuses a value of the wrong kind": [
+     1,
+     0
+    ],
+    "assessment rules > matches services by their telling words": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/leads/settings.test.ts": {
+   "tests": 48,
+   "skipped": 0,
+   "names": {
+    "the defaults > {} parses to the source defaults": [
+     1,
+     0
+    ],
+    "the defaults > a partial section keeps its other defaults": [
+     1,
+     0
+    ],
+    "the defaults > takes a full value of every section unchanged": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses an unknown key": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses an unknown fact": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a fact twice": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses 81 services": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses 81 turned away": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a service without an English name": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses an empty name": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a name of 121 characters": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a name jsonb cannot store": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a language that is not a tag": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses 11 languages": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses accept for a service not offered": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses an unknown mode": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses postal codes as the mode and none given": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a radius as the mode and none given": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a postal code of four digits": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a postal code twice": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses an excluded postal code with letters": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses an unknown state": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a state in lower case": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses 301 places": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a place of 121 characters": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a radius of 0 km": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a radius of 806 km": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a radius around a name": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses an unknown out-of-area action": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a floor in a bad currency": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a fractional floor": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a negative floor": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses an unknown floor action": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a bad currency": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a weight of 101": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a weight of -1": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a weight of no fact": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a qualifying score of 101": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses a qualifying score of -1": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses no ideal urgency": [
+     1,
+     0
+    ],
+    "the bounds of each section > refuses an urgency of the source": [
+     1,
+     0
+    ],
+    "the bounds of each section > takes each list at its longest": [
+     1,
+     0
+    ],
+    "the bounds of each section > bounds the postal codes at 2,000 by the schema, before that by the size": [
+     1,
+     0
+    ],
+    "the US states > are those of the US country pack": [
+     1,
+     0
+    ],
+    "the size limit > accepts 16,384 bytes and refuses 16,385, as PostgreSQL measures leads::text": [
+     1,
+     0
+    ],
+    "readLeadSettings > a tenant without a settings row has the defaults": [
+     1,
+     0
+    ],
+    "readLeadSettings > reads a stored value with its defaults filled": [
+     1,
+     0
+    ],
+    "readLeadSettings > a bad stored value answers the defaults with the issues, never throws": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/leads/stale-status.test.ts": {
+   "tests": 4,
+   "skipped": 0,
+   "names": {
+    "a lead whose status is no option any more > is assessed, and keeps the status": [
+     1,
+     0
+    ],
+    "a lead whose status is no option any more > is not written once it is won, at any step": [
+     1,
+     0
+    ],
+    "a lead whose status is no option any more > is not written once it is lost, at any step": [
+     1,
+     0
+    ],
+    "a lead whose status is no option any more > is not written once it is merged, at any step": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/leads/unconfirmed-facts.test.ts": {
+   "tests": 37,
+   "skipped": 0,
+   "names": {
+    "a contact form, and then the visitor with a proven email > marks what the form said, and the address and name nobody proved": [
+     1,
+     0
+    ],
+    "a contact form, and then the visitor with a proven email > keeps what the answer does not speak of, marked; score, status and what is missing are of the proven words": [
+     1,
+     0
+    ],
+    "a contact form, and then the visitor with a proven email > the proven answer names another budget: it stands there, confirmed": [
+     1,
+     0
+    ],
+    "a contact form, and then the visitor with a proven email > the proven answer names the same budget: it stands there, confirmed": [
+     1,
+     0
+    ],
+    "a contact form, and then the visitor with a proven email > the proven answer repeats every fact and nothing else changes: all are confirmed": [
+     1,
+     0
+    ],
+    "a contact form, and then the visitor with a proven email > a value a member sets or clears, before or after, is theirs and is not marked, also when they put the old one back": [
+     1,
+     0
+    ],
+    "a contact form, and then the visitor with a proven email > does not name a field that is hidden from the caller": [
+     1,
+     0
+    ],
+    "the order of trust > a fact of an unproven email writes over none that has no mark, and over a marked one": [
+     1,
+     0
+    ],
+    "the order of trust > proven words also replace a marked fact that a workflow of the company wrote anew": [
+     1,
+     0
+    ],
+    "the order of trust > the AI may repeat to a writer nobody proved their own address, not a number they wrote": [
+     1,
+     0
+    ],
+    "the name > of a proven email takes the place of an unconfirmed one; a forged one changes it neither before nor after": [
+     1,
+     0
+    ],
+    "the name > is confirmed when a proven email says the same": [
+     1,
+     0
+    ],
+    "the name > stays, marked, when a proven email says none, until its words do": [
+     1,
+     0
+    ],
+    "the name > out of the text of a form is kept, marked, where no channel told one": [
+     1,
+     0
+    ],
+    "the name > when a proven and a forged email make the lead at one moment, V, who gives no name first: Rude Name, marked: true": [
+     1,
+     0
+    ],
+    "the name > when a proven and a forged email make the lead at one moment, the forger first: Vic Real, marked: false": [
+     1,
+     0
+    ],
+    "the name > of a later unproven email is marked too, also where a member had put the stand-in": [
+     1,
+     0
+    ],
+    "a forged form that says V is no customer and names a number > the mark, the status, the key and the suggestion go; the facts stay, marked": [
+     1,
+     0
+    ],
+    "a forged form that says V is no customer and names a number > the number and the name are no contact detail of a booking the AI makes for V": [
+     1,
+     0
+    ],
+    "a forged form that says V is no customer and names a number > once V says the number, it is theirs, for a booking too": [
+     1,
+     0
+    ],
+    "a run that is cut off, and repeated > after the step \"read\" of the write: the same marks": [
+     1,
+     0
+    ],
+    "a run that is cut off, and repeated > after the step \"stored\" of the write: the same marks": [
+     1,
+     0
+    ],
+    "a run that is cut off, and repeated > after the step \"saved\" of the write: the same marks": [
+     1,
+     0
+    ],
+    "a run that is cut off, and repeated > after the step \"end\" of the write: the same marks": [
+     1,
+     0
+    ],
+    "a run that is cut off, and repeated > a write of the form left open when V proves to be there is finished with its marks": [
+     1,
+     0
+    ],
+    "a run that is cut off, and repeated > a write of the form that ends after a member set the same value marks none of theirs": [
+     1,
+     0
+    ],
+    "a run that is cut off, and repeated > after step 2 of the ingest: the name is marked, and confirmed": [
+     1,
+     0
+    ],
+    "a run that is cut off, and repeated > after step 3 of the ingest: the name is marked, and confirmed": [
+     1,
+     0
+    ],
+    "a run that is cut off, and repeated > after step 4 of the ingest: the name is marked, and confirmed": [
+     1,
+     0
+    ],
+    "a merge a member decided > carries the name nobody confirmed to a lead without one, marked, and no other fact": [
+     1,
+     0
+    ],
+    "a merge a member decided > keeps the marks of the kept lead, and gives way to what the other lead has confirmed": [
+     1,
+     0
+    ],
+    "a merge a member decided > between two leads nobody proved: a marked value takes no other’s place": [
+     1,
+     0
+    ],
+    "a merge a member decided > into a lead nobody proved and without a name: only the name is carried": [
+     1,
+     0
+    ],
+    "the proof beside each message > is true for a proven email, and false for every other one in a mailbox whose server is believed": [
+     1,
+     0
+    ],
+    "the proof beside each message > is null where nothing can be known: a mailbox whose server is not believed, another channel, our own message, one from before": [
+     1,
+     0
+    ],
+    "the proof beside each message > is null while the email is being stored: a stranger in the thread of V would read true": [
+     1,
+     0
+    ],
+    "the proof beside each message > every reader of the column takes null as it takes false": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/leads/write.test.ts": {
+   "tests": 29,
+   "skipped": 0,
+   "names": {
+    "what an assessment writes > stores the score, the status and the facts, and what it wrote (ported)": [
+     1,
+     0
+    ],
+    "what an assessment writes > follows the facts when they change, and keeps what it no longer hears of (ported)": [
+     1,
+     0
+    ],
+    "what an assessment writes > turns spam away, and leaves another judgement to a person (ported)": [
+     1,
+     0
+    ],
+    "what an assessment writes > leaves the contact facts out without contactFacts, also of a write stored before": [
+     1,
+     0
+    ],
+    "what an assessment writes > leaves out an urgency that is no option of the field, and writes the rest": [
+     1,
+     0
+    ],
+    "what an assessment writes > ends without a write when a rule of the tenant refuses it": [
+     1,
+     0
+    ],
+    "what an assessment writes > writes only the bound lead type, of its own tenant": [
+     1,
+     0
+    ],
+    "what a member decides > keeps what a member set or cleared, for good": [
+     1,
+     0
+    ],
+    "what a member decides > keeps what a staff set or cleared, for good": [
+     1,
+     0
+    ],
+    "what a member decides > keeps a value it never wrote, and fills an empty field": [
+     1,
+     0
+    ],
+    "what a member decides > keeps a member's status, and takes the default of a lead a member made for none": [
+     1,
+     0
+    ],
+    "what a member decides > never changes a lead that is won, lost or merged": [
+     1,
+     0
+    ],
+    "what a member decides > reads an empty status as a new one, unless a member cleared it": [
+     1,
+     0
+    ],
+    "what a member decides > never changes a lead without a status that is won, lost or merged meanwhile": [
+     1,
+     0
+    ],
+    "what a member decides > keeps what a member did to a field that is bound only later": [
+     1,
+     0
+    ],
+    "what a member decides > keeps what members set on either lead once the two are merged": [
+     1,
+     0
+    ],
+    "an assessment that says nothing new > adds no version within the hour, and keeps the time of the row exact": [
+     1,
+     0
+    ],
+    "an assessment that says nothing new > writes what is new at once, and forgets no edit made meanwhile": [
+     1,
+     0
+    ],
+    "a write that is cut off, or met by another > writes once when a run dies after \"stored\"": [
+     1,
+     0
+    ],
+    "a write that is cut off, or met by another > writes once when a run dies after \"saved\"": [
+     1,
+     0
+    ],
+    "a write that is cut off, or met by another > a command used before a restore, whose version is gone, is no write: it is made under a new one": [
+     1,
+     0
+    ],
+    "a write that is cut off, or met by another > writes the newer assessment of the finishing run after the stored one": [
+     1,
+     0
+    ],
+    "a write that is cut off, or met by another > keeps a member's edit made after a run died, before or after its record write": [
+     1,
+     0
+    ],
+    "a write that is cut off, or met by another > passes over a message the ingest stored meanwhile": [
+     1,
+     0
+    ],
+    "a write that is cut off, or met by another > remembers a field a member cleared while a write without that field was made": [
+     1,
+     0
+    ],
+    "a write that is cut off, or met by another > gives up after its reruns, says so and asks for another run a minute later": [
+     1,
+     0
+    ],
+    "a write that is cut off, or met by another > two runs at once end with the lead assessed and nothing left open": [
+     1,
+     0
+    ],
+    "a write that is cut off, or met by another > is queued again by the sweeper when nobody confirmed it for five minutes": [
+     1,
+     0
+    ],
+    "KINB11: what members edit is kept > 10 assessments of 2 leads after member edits": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/many-admins.test.ts": {
+   "tests": 3,
+   "skipped": 0,
+   "names": {
+    "a provider that took the access away: marked, and 201 administrators told": [
+     1,
+     0
+    ],
+    "an account whose route another tenant holds: the same": [
+     1,
+     0
+    ],
+    "a mailbox that refuses its password: the same": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/marked-notice.test.ts": {
+   "tests": 6,
+   "skipped": 0,
+   "names": {
+    "a forged message that waits > is told once an hour, and again when one comes after a member answered, on the same day too": [
+     1,
+     0
+    ],
+    "a forged message that waits > is told once by runs at the same moment": [
+     1,
+     0
+    ],
+    "a forged message that waits > gives no second notice beside one of an emergency that still waits in the conversation": [
+     1,
+     0
+    ],
+    "a forged message that waits > of a writer who opted out is told as theirs, since the AI would not answer them anyway": [
+     1,
+     0
+    ],
+    "a forged message that waits > counts under the cap: 30 an hour, and one that says how many more": [
+     1,
+     0
+    ],
+    "a forged message that waits > a flood of forged mails keeps no notice of another customer back, nor the other way round": [
      1,
      0
     ]
@@ -500410,6 +504565,56 @@
      0
     ],
     "catalog > holds the kinds, the errors, the greeting and the note of this track": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/notice-cap.test.ts": {
+   "tests": 11,
+   "skipped": 0,
+   "names": {
+    "website chats the AI cannot answer > 30 at once: staff get 5 notices and one that says 25 more, and every writer is told": [
+     1,
+     0
+    ],
+    "website chats the AI cannot answer > the closing notice says how many wait and where to look, about no record": [
+     1,
+     0
+    ],
+    "website chats the AI cannot answer > an email customer's message in the same hour still tells staff": [
+     1,
+     0
+    ],
+    "website chats the AI cannot answer > one more chat: the number grows, unread again and without a second email; the same chat counts once": [
+     1,
+     0
+    ],
+    "website chats the AI cannot answer > an emergency the model names is told at once": [
+     1,
+     0
+    ],
+    "website chats the AI cannot answer > also when the call breaks off after it, on the first attempt, and only once": [
+     1,
+     0
+    ],
+    "website chats the AI cannot answer > nor does the attempt that succeeds after it tell staff again, in office hours as after hours": [
+     1,
+     0
+    ],
+    "website chats the AI cannot answer > a later handover, of messages after the ones staff were told of, is told": [
+     1,
+     0
+    ],
+    "website chats the AI cannot answer > an emergency whose turn cannot be written, or whose writer opts out meanwhile, is told at once": [
+     1,
+     0
+    ],
+    "website chats the AI cannot answer > the next hour starts anew": [
+     1,
+     0
+    ],
+    "website chats the AI cannot answer > runs that overlap do not pass the cap together": [
      1,
      0
     ]
@@ -500904,6 +505109,136 @@
    "skipped": 0,
    "names": {
     "pages of a list sorted by a time field > leads by last_message_at, conversations and messages by theirs, meetings by starts_at": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/inbox/unsent-meeting.test.ts": {
+   "tests": 31,
+   "skipped": 0,
+   "names": {
+    "a member took over: staff are told of the meeting the message told of, once": [
+     1,
+     0
+    ],
+    "the customer opted out: staff are told of the meeting the message told of, once": [
+     1,
+     0
+    ],
+    "the last attempt failed: staff are told of the meeting the message told of, once": [
+     1,
+     0
+    ],
+    "the channel is off: staff are told of the meeting the message told of, once": [
+     1,
+     0
+    ],
+    "the channel is gone: staff are told of the meeting the message told of, once": [
+     1,
+     0
+    ],
+    "a member took over: staff are told of the meeting the message said is cancelled": [
+     1,
+     0
+    ],
+    "the customer opted out: staff are told of the meeting the message said is cancelled": [
+     1,
+     0
+    ],
+    "the last attempt failed: staff are told of the meeting the message said is cancelled": [
+     1,
+     0
+    ],
+    "the channel is off: staff are told of the meeting the message said is cancelled": [
+     1,
+     0
+    ],
+    "the channel is gone: staff are told of the meeting the message said is cancelled": [
+     1,
+     0
+    ],
+    "a meeting that was moved: one notice with both": [
+     1,
+     0
+    ],
+    "a message that names no meeting gives no notice, also when the customer has one": [
+     1,
+     0
+    ],
+    "a send that is tried again and arrives gives no notice": [
+     1,
+     0
+    ],
+    "a meeting that a member cancelled since, or that is over, is told to nobody": [
+     1,
+     0
+    ],
+    "another message told the customer of the meeting: that one is lost gives no notice": [
+     1,
+     0
+    ],
+    "while another message may still tell the customer of the meeting nobody is told, also not by a notice that names it only": [
+     1,
+     0
+    ],
+    "the provider says later that it did not deliver the message, or the send job died before the notice: the sweep tells staff": [
+     1,
+     0
+    ],
+    "a draft that tells of a meeting lies for more than an hour: staff are told of the meeting, once": [
+     1,
+     0
+    ],
+    "a draft that tells of a meeting is discarded: staff are told of the meeting, once": [
+     1,
+     0
+    ],
+    "a draft that tells of a meeting is approved and fails: staff are told of the meeting, once": [
+     1,
+     0
+    ],
+    "a handover names the meeting an earlier attempt booked, and its message is lost: staff are told": [
+     1,
+     0
+    ],
+    "a channel that stays paused: after an hour staff are told; resumed, it sends the message": [
+     1,
+     0
+    ],
+    "a meeting that starts within the hour: staff are told of the waiting message after ten minutes": [
+     1,
+     0
+    ],
+    "a run died after the booking and none follows: the sweep takes the meeting back, not before that run is over": [
+     1,
+     0
+    ],
+    "a run died after the cancel and none follows: the sweep tells staff that the meeting is off, once": [
+     1,
+     0
+    ],
+    "the provider says while the message is being sent that it does not deliver it: staff are told at once": [
+     1,
+     0
+    ],
+    "a meeting of a run that died, which a member changed since, stays": [
+     1,
+     0
+    ],
+    "200 conversations of the day with a meeting do not hold up the sweep, nor what waits behind them": [
+     1,
+     0
+    ],
+    "a sweep with those 200 conversations reads for its 25 places, not for each of them": [
+     1,
+     0
+    ],
+    "the sweep looks at the conversations in which nobody was told, and at no other": [
+     1,
+     0
+    ],
+    "a sweep takes at most so many messages and conversations, drawn anew each time, and none of days ago": [
      1,
      0
     ]
@@ -533592,7 +537927,7 @@
    }
   },
   "packages/server/test/isolation/inbox.test.ts": {
-   "tests": 43,
+   "tests": 67,
    "skipped": 0,
    "names": {
     "the unified inbox across tenants (design part 36, 6 and 13 L7) > TINB attack 1: a webhook naming A's account lands only in A, whatever host it is sent to": [
@@ -533715,6 +538050,10 @@
      1,
      0
     ],
+    "the new channel kinds across tenants (TINB2: design part 36, 6 \"TINB2 adds\"; QINB.33) > TINB4S08g: the storage limit and the files of A are never read for a file from outside of B, nor B's for A": [
+     1,
+     0
+    ],
     "the new channel kinds across tenants (TINB2: design part 36, 6 \"TINB2 adds\"; QINB.33) > TINB2 attack 16: no procedure answer, audit row, outbox event or log line of the new channel kinds holds a token, page token or widget signing secret": [
      1,
      0
@@ -533759,11 +538098,103 @@
      1,
      0
     ],
+    "whether the sender of a message is proven, across tenants (TINB4S08d) > TINB4S08d: senderProven is told only of messages the caller's store returned, and never from a row of another tenant": [
+     1,
+     0
+    ],
+    "whether the sender of a message is proven, across tenants (TINB4S08d) > TINB4S08d: the facts nobody confirmed are named only of a lead the caller may read, and never by the marks of another tenant": [
+     1,
+     0
+    ],
+    "whether the sender of a message is proven, across tenants (TINB4S08d) > TINB4S08j: a member who may read no message is not told whether a fact is confirmed, whatever the marks of either tenant": [
+     1,
+     0
+    ],
+    "strangers and visitors, across tenants (TINB4S08f) > TINB4S08f: only the tenant's own messages say who is a stranger in a thread, whatever ids another tenant writes": [
+     1,
+     0
+    ],
+    "strangers and visitors, across tenants (TINB4S08f) > TINB4S08f: another tenant's meetings use up no limit of the AI's bookings for website visitors": [
+     1,
+     0
+    ],
+    "meetings nobody was told of, across tenants (TINB4S08i) > TINB4S08i: the sweep finds a tenant's own meetings, whatever another tenant's rows with the same ids say of them": [
+     1,
+     0
+    ],
     "what a member can answer with, across tenants (TUI17, QU17.1) > TUI17 attack 1: replyOptions with B's conversation, or one of A the member may not read, is NOT_FOUND and says nothing of it": [
      1,
      0
     ],
     "what a member can answer with, across tenants (TUI17, QU17.1) > TUI17 attack 2: another channel's and another tenant's templates never appear, nor any template to a member who may not send": [
+     1,
+     0
+    ],
+    "the assessment and the merges of leads across tenants, leads and members (TINB4, QINB.70) > TINB4 attack 1: a merge or a suggestion never involves a lead of another tenant": [
+     1,
+     0
+    ],
+    "the assessment and the merges of leads across tenants, leads and members (TINB4, QINB.70) > TINB4 attack 2: a merge, an accept or a dismiss needs the update right on both leads": [
+     1,
+     0
+    ],
+    "the assessment and the merges of leads across tenants, leads and members (TINB4, QINB.70) > TINB4 attack 3: the list of suggestions never shows, counts or hints at a lead the caller cannot read": [
+     1,
+     0
+    ],
+    "the assessment and the merges of leads across tenants, leads and members (TINB4, QINB.70) > TINB4 attack 4: an assessment is written only into the bound lead type of its own tenant": [
+     1,
+     0
+    ],
+    "the assessment and the merges of leads across tenants, leads and members (TINB4, QINB.70) > TINB4 attack 5: no value of the lead's fields reaches the model that assesses it, a hidden one neither": [
+     1,
+     0
+    ],
+    "the assessment and the merges of leads across tenants, leads and members (TINB4, QINB.70) > TINB4 attack 6: a key found in what somebody wrote never attaches an identity, nor merges by itself": [
+     1,
+     0
+    ],
+    "the assessment and the merges of leads across tenants, leads and members (TINB4, QINB.70) > TINB4 attack 7: inbox.leads.assess of A with events naming B's conversation or lead, or C's tenant, reads, sends and writes nothing of them": [
+     1,
+     0
+    ],
+    "the assessment and the merges of leads across tenants, leads and members (TINB4, QINB.70) > TINB4 attack 8: inbox.leads.merge of A with B's suggestion or C's tenant writes nothing of B or C": [
+     1,
+     0
+    ],
+    "the assessment and the merges of leads across tenants, leads and members (TINB4, QINB.70) > TINB4 attack 9: a key a website visitor typed never merges two leads by itself, in either order": [
+     1,
+     0
+    ],
+    "the assessment and the merges of leads across tenants, leads and members (TINB4, QINB.70) > TINB4 attack 10: a visitor who typed V's address changes nothing of V's lead and learns nothing of V": [
+     1,
+     0
+    ],
+    "the assessment and the merges of leads across tenants, leads and members (TINB4, QINB.70) > TINB4 attack 11: a merge joins for the AI the people a member confirmed only": [
+     1,
+     0
+    ],
+    "the assessment and the merges of leads across tenants, leads and members (TINB4, QINB.70) > TINB4 attack 12: any number of website chats past the AI limit are 5 notices an hour and one that counts the rest": [
+     1,
+     0
+    ],
+    "the assessment and the merges of leads across tenants, leads and members (TINB4, QINB.70) > TINB4 attack 17: an email customer and an emergency in a website chat reach staff in the hour of such a flood": [
+     1,
+     0
+    ],
+    "the assessment and the merges of leads across tenants, leads and members (TINB4, QINB.70) > TINB4 attack 13: the texts of the TINB3 attacks with lead assessment and AI replies on together": [
+     1,
+     0
+    ],
+    "the assessment and the merges of leads across tenants, leads and members (TINB4, QINB.70) > TINB4 attack 14: mail in V's name merges nothing, changes nothing of V's lead and gets nothing of V, with every tool of a turn on": [
+     1,
+     0
+    ],
+    "the assessment and the merges of leads across tenants, leads and members (TINB4, QINB.70) > TINB4 attack 15: what a contact form says of V stays unconfirmed, before and after V proves to be there, and takes the place of nothing": [
+     1,
+     0
+    ],
+    "the assessment and the merges of leads across tenants, leads and members (TINB4, QINB.70) > TINB4 attack 16: a merge moves the bookings of A's merged lead and nothing of B, and no tool books or cancels wrongly": [
      1,
      0
     ]
@@ -551336,7 +555767,7 @@
    }
   },
   "packages/server/test/jobs/accounts.test.ts": {
-   "tests": 8,
+   "tests": 9,
    "skipped": 0,
    "names": {
     "the list of job accounts > names every registered tenant job, and only registered jobs": [
@@ -551360,6 +555791,10 @@
      0
     ],
     "jobs for an account that does not pay > inbox.reply and inbox.send: a customer message in a shut tenant": [
+     1,
+     0
+    ],
+    "jobs for an account that does not pay > inbox.leads.assess: a stored message of an account that is not open leaves no open event, and the next one after it is assessed with it": [
      1,
      0
     ],
@@ -565999,6 +570434,114 @@
     ]
    }
   },
+  "packages/server/test/procedures/inbox-lead-times.test.ts": {
+   "tests": 4,
+   "skipped": 0,
+   "names": {
+    "tells when the customer last wrote to who reads the time of the last message and the messages": [
+     1,
+     0
+    ],
+    "does not tell it to a member from whom the time of the last message is hidden": [
+     1,
+     0
+    ],
+    "does not tell it to a member from whom every message is hidden": [
+     1,
+     0
+    ],
+    "does not tell it to a member from whom the text of messages is hidden": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/procedures/inbox-leads.test.ts": {
+   "tests": 20,
+   "skipped": 0,
+   "names": {
+    "inbox.settings.bindLeads > without a binding nothing is assessed or merged": [
+     1,
+     0
+    ],
+    "inbox.settings.bindLeads > refuses each map that does not fit, by its key, and who may not customize": [
+     1,
+     0
+    ],
+    "inbox.settings.bindLeads > stores the field ids of the bound lead type and queues the merges that waited": [
+     1,
+     0
+    ],
+    "inbox.leads.settings > answers what was set, at its version; the audit names the sections, never a value": [
+     1,
+     0
+    ],
+    "inbox.leads.settings > refuses a stale version, 16,385 bytes, a value out of bounds and who may not customize": [
+     1,
+     0
+    ],
+    "inbox.leads.assessment.get > answers the values of the lead record as the caller sees them, and the exact time": [
+     1,
+     0
+    ],
+    "inbox.leads.assessment.get > is pending while this lead waits for an assessment, not another, nor after a failed run": [
+     1,
+     0
+    ],
+    "inbox.leads.assessment.get > is NOT_FOUND for a lead the caller cannot read, and for one of another tenant": [
+     1,
+     0
+    ],
+    "inbox.leads.assessNow > queues for who may update the lead, ten times a day per lead": [
+     1,
+     0
+    ],
+    "inbox.leads.assessNow > calls at the same time do not pass the limit together": [
+     1,
+     0
+    ],
+    "inbox.leads.suggestions.list > leaves out a pair with a lead the caller cannot read, without a sign": [
+     1,
+     0
+    ],
+    "inbox.leads.suggestions.list > pages newest first; a cursor names a returned row, and a scan ends at the cap": [
+     1,
+     0
+    ],
+    "inbox.leads.suggestions.list > refuses another list's cursor": [
+     1,
+     0
+    ],
+    "who may decide on a pair > both leads are readable, else NOT_FOUND, and both may be updated, else FORBIDDEN": [
+     1,
+     0
+    ],
+    "accept, dismiss and merge > accept refuses another lead, merges the pair, and what is merged or being merged is refused": [
+     1,
+     0
+    ],
+    "accept, dismiss and merge > dismiss names the member, drops what a restore left, and no key merges the pair any more": [
+     1,
+     0
+    ],
+    "accept, dismiss and merge > merge joins a pair nobody suggested, once the job ran, and refuses one lead twice": [
+     1,
+     0
+    ],
+    "accept, dismiss and merge > two proven people only a visitor links wait for the member's confirmation": [
+     1,
+     0
+    ],
+    "accept, dismiss and merge > a decision on a listed pair does not reach the lead that took one of the two in since": [
+     1,
+     0
+    ],
+    "accept, dismiss and merge > a visitor alone on a lead and the owner of the number they typed are no strangers": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/procedures/inbox-reply-options.test.ts": {
    "tests": 27,
    "skipped": 0,
@@ -566113,6 +570656,92 @@
     ]
    }
   },
+  "packages/server/test/procedures/inbox-send-rights.test.ts": {
+   "tests": 20,
+   "skipped": 0,
+   "names": {
+    "reader: no retry and no other text for a draft, FORBIDDEN before anything is written (a send: 403, the draft as it is: false)": [
+     1,
+     0
+    ],
+    "noCreate: no retry and no other text for a draft, FORBIDDEN before anything is written (a send: 403, the draft as it is: true)": [
+     1,
+     0
+    ],
+    "noUpdate: no retry and no other text for a draft, FORBIDDEN before anything is written (a send: 200, the draft as it is: false)": [
+     1,
+     0
+    ],
+    "noBody: no retry and no other text for a draft, FORBIDDEN before anything is written (a send: 403, the draft as it is: true)": [
+     1,
+     0
+    ],
+    "noAuthor: no retry and no other text for a draft, FORBIDDEN before anything is written (a send: 403, the draft as it is: true)": [
+     1,
+     0
+    ],
+    "asAi: no retry and no other text for a draft, FORBIDDEN before anything is written (a send: 403, the draft as it is: true)": [
+     1,
+     0
+    ],
+    "with the right to send > a failed message is queued again, whoever wrote it": [
+     1,
+     0
+    ],
+    "with the right to send > who may create only messages of their own sends only their own again": [
+     1,
+     0
+    ],
+    "with the right to send > all: another text for a draft is theirs, as a message they send": [
+     1,
+     0
+    ],
+    "with the right to send > own: another text for a draft is theirs, as a message they send": [
+     1,
+     0
+    ],
+    "with the right to send > a link rule lets its holder send, send again and give a draft another text": [
+     1,
+     0
+    ],
+    "with the right to send > the condition of a link rule is asked of the message as theirs, not as the AI wrote it": [
+     1,
+     0
+    ],
+    "with the right to send > a link rule that asks for the right to update the conversation is not met by reading it": [
+     1,
+     0
+    ],
+    "with the right to send > a preview the caller may not write is not written, and the old one does not stay": [
+     1,
+     0
+    ],
+    "what a refusal tells > a message, or the lead of one, that the caller may not read is NOT_FOUND, failed or not": [
+     1,
+     0
+    ],
+    "what a refusal tells > who may not see the text of a draft cannot learn it by sending it as their own": [
+     1,
+     0
+    ],
+    "what a refusal tells > a member without the right hears of the right, not of the state of the message": [
+     1,
+     0
+    ],
+    "the daily limit of a channel > reached by sends: a retry is refused, and nothing is queued": [
+     1,
+     0
+    ],
+    "the daily limit of a channel > reached by retries: each one counts in the day it is made, so repeating it has an end": [
+     1,
+     0
+    ],
+    "the daily limit of a channel > a message of today that is sent again counts twice": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/procedures/inbox-sender.test.ts": {
    "tests": 9,
    "skipped": 0,
@@ -566155,8 +570784,64 @@
     ]
    }
   },
+  "packages/server/test/procedures/inbox-unconfirmed-rights.test.ts": {
+   "tests": 9,
+   "skipped": 0,
+   "names": {
+    "unconfirmed of an assessment > names the marked facts to who sees the lead and the messages, and none of another lead": [
+     1,
+     0
+    ],
+    "unconfirmed of an assessment > is null, the same on every lead, for who reads no message": [
+     1,
+     0
+    ],
+    "unconfirmed of an assessment > is null, the same on every lead, for who reads nothing of the inbox but the lead": [
+     1,
+     0
+    ],
+    "unconfirmed of an assessment > is null, the same on every lead, for who reads the messages without their text": [
+     1,
+     0
+    ],
+    "unconfirmed of an assessment > is the list for who reads some messages only, also where the lead has none of them": [
+     1,
+     0
+    ],
+    "unconfirmed of an assessment > is the list for who reads the messages and no conversation: the text is theirs to read": [
+     1,
+     0
+    ],
+    "unconfirmed of an assessment > does not name a fact whose field is hidden": [
+     1,
+     0
+    ],
+    "what the question costs > is one read of the store, on a lead without a mark too": [
+     1,
+     0
+    ],
+    "what the question costs > is the same on every lead for who is not told, whose marks are not read": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/procedures/inbox-unread-cursor.test.ts": {
+   "tests": 2,
+   "skipped": 0,
+   "names": {
+    "F-TINB4-12: a cursor names no time to a member from whom it is hidden, who gets every page": [
+     1,
+     0
+    ],
+    "F-TINB4-12: that member cannot ask what is older than a time of their own": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/procedures/inbox.test.ts": {
-   "tests": 20,
+   "tests": 21,
    "skipped": 0,
    "names": {
     "who may call the member procedures > answers NOT_FOUND to a member who may not read conversations, messages or leads": [
@@ -566204,6 +570889,10 @@
      0
     ],
     "inbox.leads.timeline > answers the lead messages across both channels newest first": [
+     1,
+     0
+    ],
+    "inbox.leads.timeline > says whether the sender of each message is proven, as `inbox.messages.list` does: true, false, or null where nothing is known": [
      1,
      0
     ],
@@ -572794,7 +577483,7 @@
    }
   },
   "packages/server/test/schedule/calendars-flow.test.ts": {
-   "tests": 24,
+   "tests": 30,
    "skipped": 0,
    "names": {
     "the flow with google_calendar > connect, choose, sync, offer, book, event, cancel, delete; a visitor and a user beside it": [
@@ -572853,6 +577542,10 @@
      1,
      0
     ],
+    "a handover with a live booking > by email (review finding M1): an address in Reply-To or From is no proof > an emergency in a mail that proves nobody is read, without the tools, and reaches the members": [
+     1,
+     0
+    ],
     "a handover with a live booking > by email (review finding M1): an address in Reply-To or From is no proof > no tools while a message of the conversation is half taken in, and it is not on show": [
      1,
      0
@@ -572870,6 +577563,26 @@
      0
     ],
     "a handover with a live booking > by email (review finding M1): an address in Reply-To or From is no proof > a message that proves nobody comes while the turn runs: the tool asks again and does nothing": [
+     1,
+     0
+    ],
+    "a handover with a live booking > after hours (silent, at 2099-06-03T18:00:00Z) a turn has no booking tool: the customer would not hear of the meeting": [
+     1,
+     0
+    ],
+    "a handover with a live booking > after hours (silent, at 2099-06-04T03:00:00Z) a turn has no booking tool: the customer would not hear of the meeting": [
+     1,
+     0
+    ],
+    "a handover with a live booking > after hours (auto_reply, at 2099-06-03T18:00:00Z) a turn has no booking tool: the customer would not hear of the meeting": [
+     1,
+     0
+    ],
+    "a handover with a live booking > after hours (auto_reply, at 2099-06-04T03:00:00Z) a turn has no booking tool: the customer would not hear of the meeting": [
+     1,
+     0
+    ],
+    "a handover with a live booking > an emergency whose call breaks off after a booking: the members hear of both at once": [
      1,
      0
     ],
@@ -576826,7 +581539,7 @@
    }
   },
   "packages/server/test/share/shared-get.test.ts": {
-   "tests": 46,
+   "tests": 50,
    "skipped": 0,
    "names": {
     "screens.sharedGet > gives the owner their screen with their own words, and notes no opening": [
@@ -576978,6 +581691,22 @@
      0
     ],
     "TAS5 case 12 > a field only the policy hides is missing too, also where the configuration shows it": [
+     1,
+     0
+    ],
+    "a shared list of leads (TINB4S08j) > is whole for who sees every field, and has no hidden field for who does not": [
+     1,
+     0
+    ],
+    "a shared list of leads (TINB4S08j) > is gone and counted for who does not see the field it is filtered by": [
+     1,
+     0
+    ],
+    "a shared list of leads (TINB4S08j) > is nothing for who may not read leads, and is not found in another workspace": [
+     1,
+     0
+    ],
+    "a shared list of leads (TINB4S08j) > has no hidden value on paper, in the reasons neither": [
      1,
      0
     ],
@@ -674150,7 +678879,7 @@
    }
   },
   "tools/seed/crm-exports.test.ts": {
-   "tests": 91,
+   "tests": 93,
    "skipped": 0,
    "names": {
     "the fixture exports > have an id each": [
@@ -674473,6 +679202,14 @@
      1,
      0
     ],
+    "the test finds what is wrong > broken: an unknown option that the template has": [
+     1,
+     0
+    ],
+    "the test finds what is wrong > broken: an unknown option of a field the import makes": [
+     1,
+     0
+    ],
     "the test finds what is wrong > broken: an owner without ownerId": [
      1,
      0
@@ -674520,7 +679257,7 @@
    }
   },
   "tools/seed/crm-profiles.test.ts": {
-   "tests": 142,
+   "tests": 149,
    "skipped": 0,
    "names": {
     "google-contacts > static: google-contacts": [
@@ -674895,6 +679632,10 @@
      1,
      0
     ],
+    "all profiles > lead: the status and the address are those of the template, in every profile": [
+     1,
+     0
+    ],
     "all profiles > labels: one key of a new field has one label in every profile": [
      1,
      0
@@ -674996,6 +679737,30 @@
      0
     ],
     "exports the fixtures do not show > from memory: jobber, a report repeats the clients and is left out": [
+     1,
+     0
+    ],
+    "exports the fixtures do not show > lead status: hubspot": [
+     1,
+     0
+    ],
+    "exports the fixtures do not show > lead status: salesforce": [
+     1,
+     0
+    ],
+    "exports the fixtures do not show > lead status: zoho-crm": [
+     1,
+     0
+    ],
+    "exports the fixtures do not show > lead address: salesforce": [
+     1,
+     0
+    ],
+    "exports the fixtures do not show > lead address: zoho-crm": [
+     1,
+     0
+    ],
+    "exports the fixtures do not show > lead: no export gives a second status or address, or one more status": [
      1,
      0
     ],
@@ -675308,7 +680073,7 @@
    }
   },
   "tools/seed/template-intake.test.ts": {
-   "tests": 14,
+   "tests": 15,
    "skipped": 0,
    "names": {
     "the bindings of the CRM template > concepts: every concept is in the dictionaries of both languages": [
@@ -675328,6 +680093,10 @@
      0
     ],
     "the loader > loader: targets have labels, options, the key of the type referred to and what is writable": [
+     1,
+     0
+    ],
+    "the loader > loader: a required field with a default is not asked of an import": [
      1,
      0
     ],
@@ -678908,6 +683677,6 @@
    }
   }
  },
- "tests": 168743,
+ "tests": 169875,
  "skipped": 89
 }
