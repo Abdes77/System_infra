@@ -13470,13 +13470,11 @@ Each has an entry in Settings with this label, feature and grant, registered in 
 (two) and `import-schedules.ts`. Each page is its own chunk. With `money.packs` the company page also shows each
 company's country pack, with "Apply" and "Update".
 
-**Shared parts** (`views/settings/parts/`): `FormDrawer` (a sheet at the end side; it asks before typed text is lost and
-neither closes nor submits while saving), `PageFrame` (loading, error with "Try again", empty), `return-focus.ts`,
-`countries.ts`, `controls.ts`, `problem.ts`.
-Since track TBLK1 the code of all but `countries.ts` stands in `packages/ui`: `@erp/ui/page-parts` (`PageFrame`,
-`PageStateView`, `FormDrawer`, `useReturnFocus`, `SELECT_CLASS`, `usePhone`; every text is a required prop) and
-`@erp/ui/problem`. In `views/settings/parts/` only `FormDrawer.tsx` and `PageFrame.tsx` are left beside it; they give
-those parts the texts of `common`.
+**Shared parts**: `FormDrawer` (a sheet at the end side; it asks before typed text is lost and neither closes nor
+submits while saving), `PageFrame` (loading, error with "Try again", empty), `useReturnFocus`, `SELECT_CLASS` and
+`usePhone` are in `@erp/ui/page-parts` (every text is a required prop), `problemOf` in `@erp/ui/problem` (track TBLK1).
+`FormDrawer.tsx` and `PageFrame.tsx` of `views/settings/parts/` only pass in the texts of `common`; `countries.ts`
+stays there.
 
 **Amounts.** A money field in a form (`packages/blocks/src/fields/MoneyControl.tsx`) asks `money.context` only, and offers
 a currency select when more than one currency can be used. An amount typed before the answer is read again in the base
@@ -17151,6 +17149,8 @@ whose `Component` is not `blockPanel(…)`) and `table` (a tenant table `…_set
   view, and a name that main has and this tree has not. A name is permanent: `retired: true` ends its use.
 - A tenant procedure without `effect` counts as `change`. **A staff procedure has no `effect` in its `meta` (`AdminMeta`) yet**,
   so the first staff view or operation has to add it there.
+  The first staff part also needs `@erp/settings-registry` as a dependency of `packages/api-contract-admin` and its
+  line in `.dependency-cruiser.cjs`; neither is there yet.
 
 ### 4. The seam in the browser
 
