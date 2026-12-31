@@ -245,7 +245,7 @@
     "TUI10S19",
     "TUI10S20"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01WqfwzVmWyC9vmkwwWDCCTA",
   "runner_started_at": "2026-12-23T22:11:06Z",
   "taken_over_at": "2026-12-31T13:19:44Z",
   "last_failure": {
