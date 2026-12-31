@@ -81,9 +81,13 @@ const answers = (fake: Fake, answer: (read: (typeof READS)[number]) => Promise<u
   }
 };
 
-async function mount(fake: Fake, node: ReactNode = <Reader />) {
+async function mount(
+  fake: Fake,
+  node: ReactNode = <Reader />,
+  me: () => Promise<ReturnType<typeof meAs>> = async () => meAs('u1'),
+) {
   const base = fakeApi();
-  base.me.mockImplementation(async () => meAs('u1'));
+  base.me.mockImplementation(me);
   const api = {
     ...base.api,
     print: fake.print,
@@ -230,5 +234,50 @@ describe('a download of the first', () => {
     expect(fake.outputDownload).not.toHaveBeenCalled();
     await outputs.download('o2');
     expect(assign.mock.calls).toEqual([['https://files.example.test/o2.pdf']]);
+  });
+});
+
+// The provider is drawn once in each of these and stays: only what `me` says changes below it.
+describe('a page that was open before it was known who is signed in', () => {
+  /** What a person presses for: a document, a report's file, the download of a made file. */
+  const press = async (outputId: string) => {
+    await printer.render({ pageId: 'sheet', recordId: 'r1' });
+    await reports.exportPage({ pageId: 'report', vars: {}, format: 'pdf' });
+    await outputs.download(outputId);
+  };
+  const calls = (fake: Fake) =>
+    [fake.render, exported, fake.outputDownload].map((sent) => sent.mock.calls.length);
+
+  it('sends the presses of the first person it learns of, and later those of the next alone', async () => {
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    exported.mockClear();
+    const fake = print();
+    const me = deferred<ReturnType<typeof meAs>>();
+    shown = 'nothing drawn';
+    const second = await mount(fake, <Reader />, () => me.promise);
+    // Nobody is known: no button is there to press.
+    expect(shown).toBe('nothing drawn');
+    await act(async () => me.resolve(meAs('u1')));
+    await flush();
+    expect(shown).not.toBe('nothing drawn');
+    await press('o1');
+    expect(calls(fake)).toEqual([1, 1, 1]);
+
+    const ofTheFirst = [
+      printer.render.bind(null, { pageId: 'sheet', recordId: 'r1' }),
+      reports.exportPage.bind(null, { pageId: 'report', vars: {}, format: 'pdf' }),
+      outputs.download.bind(null, 'o1'),
+    ];
+    await second();
+    for (const old of ofTheFirst) {
+      await expect(old()).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+    }
+    expect(calls(fake)).toEqual([1, 1, 1]);
+    await press('o2');
+    expect(calls(fake)).toEqual([2, 2, 2]);
+    expect(assign.mock.calls).toEqual([
+      ['https://files.example.test/o1.pdf'],
+      ['https://files.example.test/o2.pdf'],
+    ]);
   });
 });
