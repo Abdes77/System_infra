@@ -6,7 +6,16 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { checkScreen, trimScreen } from '../../src/assistant/screens.ts';
 import { cutOwnPage } from '../../src/personal/pages.ts';
 import { generateScreens, judge, nodesOf, rootOf, WORLD_IDS } from '../assistant/screens-gen.ts';
-import { JOB, READABLE, RECORD, SEEN, TYPE, type WorldRole } from '../assistant/screens-support.ts';
+import {
+  JOB,
+  OPTION,
+  PART,
+  READABLE,
+  RECORD,
+  SEEN,
+  TYPE,
+  type WorldRole,
+} from '../assistant/screens-support.ts';
 import { rowsOf } from '../notifications/support.ts';
 import {
   FULL,
@@ -201,6 +210,17 @@ describe('the judge of own pages', () => {
         expect(says(holds, round).leaks, id).toBe(out ? 1 : 0);
         if (out) away++;
       }
+      // An option goes with the field it is a choice of.
+      for (const [field, options] of [
+        [JOB.state, [OPTION.open, OPTION.done]],
+        [JOB.tags, [OPTION.rush, OPTION.warranty]],
+        [PART.colour, [OPTION.red, OPTION.blue]],
+      ] as const) {
+        for (const option of options) {
+          const holds = page(block({ text: { en: option } }, 'text'), round);
+          expect(says(holds, round).leaks, option).toBe(seen.includes(field) ? 0 : 1);
+        }
+      }
       expect(says(named, round).failures).toEqual([]);
       expect(away).toBe(WORLD_IDS.length + Object.keys(RECORD).length - seen.length - read.length);
     },
@@ -222,6 +242,23 @@ describe('the judge of own pages', () => {
     expect(says(plain, FULL, other('Price was here'))).toMatchObject({ leaks: 1, missing: 2 });
     expect(says(plain, FULL, { reason: 'price' }).leaks).toBe(1);
     expect(says(plain, FULL, { title: 'Another' }).missing).toBe(1);
+  });
+
+  it('generated own pages: the judge counts an answer that is an error, and what the error names', () => {
+    const hidden = ROUNDS.find(({ role }) => role === 'hidden') as Round;
+    const refused = (data: unknown) => {
+      const verdict = newVerdict();
+      judgeAnswer(
+        page(block({ text: { en: 'x' } }, 'text')),
+        hidden,
+        { status: 500, data },
+        verdict,
+      );
+      return verdict;
+    };
+    expect(refused({ code: 'INTERNAL_SERVER_ERROR' })).toMatchObject({ leaks: 0, missing: 1 });
+    expect(refused({ message: `no field ${JOB.price}` })).toMatchObject({ leaks: 1, missing: 1 });
+    expect(refused({ message: VALUE_MARK })).toMatchObject({ leaks: 1, missing: 1 });
   });
 
   it('generated own pages: the judge counts a sort by a hidden field, and what is missing', () => {
