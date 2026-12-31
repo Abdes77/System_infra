@@ -457,14 +457,16 @@ const connectionEvent = (topic: string, connectionId: string): OutboxEvent => ({
 /**
  * Creates (no `id`) or updates (`id` and `version`) a connection. `checkRoles` is the check of
  * `members.setRoles` (it throws, or answers the distinct ids): it is asked for the role ids given,
- * and for the stored ones when the connection is saved active. Throws `SsoConnectionNotFound`,
+ * and for the stored ones when the connection is saved active. It is asked twice: before the
+ * provider is called, and with `tx` in the transaction that writes, because that call takes seconds
+ * in which a role or the caller's rights may change; the second answer decides. Throws `SsoConnectionNotFound`,
  * `SsoConnectionStale`, `SsoConnectionRefused`; then nothing is stored.
  */
 export async function saveSsoConnection(
   db: TenantDb,
   actor: Actor,
   input: SaveSsoConnection,
-  checkRoles: (roleIds: readonly string[]) => string[],
+  checkRoles: (roleIds: readonly string[], tx?: TenantWriteTx) => string[] | Promise<string[]>,
 ): Promise<SsoConnection> {
   const stored = input.id === undefined ? null : await getConnection(db, input.id);
   if (input.id !== undefined) {
@@ -480,9 +482,8 @@ export async function saveSsoConnection(
   const { wanted, issues } = wantedOf(input, stored);
   if (issues.length > 0) throw new SsoConnectionRefused(issues);
   // Switching a connection off never fails because a role it named is gone.
-  if (input.defaultRoleIds !== undefined || wanted.status === 'active') {
-    wanted.defaultRoleIds = checkRoles(wanted.defaultRoleIds);
-  }
+  const givesRoles = input.defaultRoleIds !== undefined || wanted.status === 'active';
+  if (givesRoles) wanted.defaultRoleIds = await checkRoles(wanted.defaultRoleIds);
   const id = stored?.id ?? newId();
   // Sealed before the outgoing call and outside the transaction: without keys nothing is done.
   const secret = input.protocol === 'oidc' ? input.oidc?.clientSecret : undefined;
@@ -508,7 +509,9 @@ export async function saveSsoConnection(
     actor,
     action: 'sso.connection.save',
     object: { kind: 'sso_connection', id },
-    authorize: async () => {},
+    authorize: async (tx) => {
+      if (givesRoles) await checkRoles(wanted.defaultRoleIds, tx);
+    },
     validate: async () => {},
     apply: async (tx) => {
       // The row under the lock: at the caller's version it is the one the rules were checked on.

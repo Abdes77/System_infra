@@ -1,8 +1,9 @@
 // Records which database a process talks to (TS7BS13), for the tests that prove "0 connections": the
 // real `postgres` driver behind a wrapper that writes down every client that is made and every
-// statement, transaction or reservation asked of one, also of a client made earlier. The dispatcher
-// connects through pg-boss instead, and `openQueue` of `@erp/db/queue` is its only door. A test file
-// mocks the modules itself, and imports this file for what was recorded:
+// statement, transaction or reservation asked of one, also of a client made earlier and on a
+// connection it reserved. The dispatcher connects through pg-boss instead, and `openQueue` of
+// `@erp/db/queue` is its only door. A test file mocks the modules itself, and imports this file for
+// what was recorded:
 //   vi.mock('postgres', async (importOriginal) =>
 //     (await import('<path>/recording.ts')).recordPostgres(await importOriginal()));
 //   vi.mock('@erp/db/queue', async (importOriginal) =>
@@ -41,6 +42,12 @@ type Fn = (...args: unknown[]) => unknown;
 export const madeByTenantDb = (): boolean =>
   /\bnewPool\b.*[\\/]tenant-db\.ts/.test(new Error().stack ?? '');
 
+/** The value of a parameter, also of one sent with its type (`sql.typed`). */
+const plainValue = (param: unknown): unknown =>
+  param !== null && typeof param === 'object' && 'value' in param && 'type' in param
+    ? param.value
+    : param;
+
 export function recordPostgres<T extends { default: unknown }>(actual: T): T {
   const real = actual.default as Fn;
   const recording = (...args: unknown[]): unknown => {
@@ -53,15 +60,27 @@ export function recordPostgres<T extends { default: unknown }>(actual: T): T {
       tenant: madeByTenantDb(),
     };
     recorded.made.push(client);
-    for (const name of ['unsafe', 'begin', 'reserve'] as const) {
-      const own = sql[name];
-      sql[name] = (...called: unknown[]) => {
-        const text = name === 'unsafe' ? String(called[0]) : name;
-        const params = name === 'unsafe' && Array.isArray(called[1]) ? [...called[1]] : [];
-        recorded.asked.push({ ...client, text, params });
-        return own(...called);
+    const note = (text: string, params: unknown[]) =>
+      void recorded.asked.push({ ...client, text, params });
+    const noted =
+      (unsafe: Fn): Fn =>
+      (...called) => {
+        note(String(called[0]), Array.isArray(called[1]) ? called[1].map(plainValue) : []);
+        return unsafe(...called);
       };
-    }
+    sql.unsafe = noted(sql.unsafe);
+    const { begin, reserve } = sql;
+    sql.begin = (...called) => {
+      note('begin', []);
+      return begin(...called);
+    };
+    // A statement with a limit goes on a connection of its own (`withinLimit` of platform-api.ts).
+    sql.reserve = (...called) => {
+      note('reserve', []);
+      const lease = reserve(...called) as Promise<{ unsafe: Fn }> & { cancel(): Promise<void> };
+      const own = lease.then((conn) => Object.assign(conn, { unsafe: noted(conn.unsafe) }));
+      return Object.assign(own, { cancel: () => lease.cancel() });
+    };
     return sql;
   };
   Object.assign(recording, real);

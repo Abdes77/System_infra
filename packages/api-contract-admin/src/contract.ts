@@ -2,7 +2,7 @@
 // procedure names the feature `admin.core` and one staff permission (`adminProcedure`). Handlers
 // live in packages/server-admin; a procedure without one answers 501. No procedure returns record
 // data; the ways to it are the download links of `lifecycle.exportLink` (the archive of
-// `tenants.export`) and `lifecycle.archiveLink` (a retained file of the audit log), both audited.
+// `tenants.export`) and `lifecycle.archiveLink` (a retained file: the audit log, or books kept by law), both audited.
 import { AI_BUILDER_DESCRIPTION_MAX, aiBuilderProposalSchema, schemas } from '@erp/api-contract';
 import { BUILDER_FOCUSES } from '@erp/config';
 import { z } from 'zod';
@@ -398,6 +398,25 @@ const tenants = {
          * `posted_unreadable`, whatever stands here.
          */
         confirmPostedDocuments: z.number().int().min(0).optional(),
+        /**
+         * Only when stored files of posted documents are lost for good: why, 10 to 500 characters, and how
+         * many, missing and altered together. Without it such a file ends the deletion with `CONFLICT`
+         * (`document_file_missing`, `document_file_altered`) and nothing is removed; `fields` then has the
+         * operation, how many are missing, how many altered, and of how many (the operation's progress has
+         * them too). More than `files` end it in the same way, with the new numbers; fewer do not. It is a number, not a list: it
+         * covers whichever files are lost when the deletion runs. A look that outlasts the request leaves the
+         * numbers in the progress alone. With it
+         * this one deletion goes on: a missing file is noted as missing, an altered one kept as
+         * it is with a note beside it, the certificate counts them (`lost`), and the reason stands in the staff
+         * audit row and in the notes. It covers no file storage that does not answer or is not set up
+         * (`no_file_store`) and no `documents_incomplete`, and no later request.
+         */
+        acceptLostFiles: z
+          .object({
+            reason: z.string().trim().min(10).max(500),
+            files: z.number().int().min(1),
+          })
+          .optional(),
       }),
     )
     // T11FS05: the deletion is an operation; `deleted` is true when it finished in the request.
@@ -2022,7 +2041,18 @@ export const deletionCertificateSchema = z.object({
   filesRemoved: z.number().int(),
   /** The retained files the deletion wrote. */
   retained: z.array(
-    z.object({ key: z.string(), rows: z.number(), bytes: z.number(), sha256: z.string() }),
+    z.object({
+      key: z.string(),
+      rows: z.number(),
+      bytes: z.number(),
+      sha256: z.string(),
+      /**
+       * How many of the stored files in it were lost or altered and given up by staff; absent: none. Of this
+       * bundle only: one that was written anew (`-pass2`) is listed beside the one it replaces, each with
+       * its own number, so the sum can be more than the files given up.
+       */
+      lost: z.number().optional(),
+    }),
   ),
   stripe: z.object({
     customerId: z.string().nullable().optional(),
@@ -2036,7 +2066,9 @@ export const retainedArchiveSchema = z.object({
   id: z.string(),
   /**
    * What the file holds: `audit`, or the posted financial documents of a deleted tenant,
-   * `documents` (JSON lines) and `documentfiles` (their stored files, a tar bundle; `rows` counts them).
+   * `documents` (JSON lines) and `documentfiles` (their stored files, a tar bundle; `rows` counts its
+   * entries, a note about a lost or altered file among them), or our own books of the tenant's prepaid
+   * advertising money (`adsfunds`, `adscharges`, `adsrefunds`).
    */
   kind: z.string(),
   /** Written by the monthly archive or by the tenant's deletion. */
