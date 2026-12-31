@@ -2,7 +2,7 @@ STATUS: DONE
 
 # TAS1S10b: speed, many tenants, switched off (KAS3, KAS6, KAS8, KAS10)
 
-Verify: open, GitHub's run (order 1031)
+Verify: exit 0 in 2,711 s on GitHub, not on this machine: job `verify` of run 52983769096 on head 3f38e8965 (order 1031: GitHub's run stands for the local full run). All jobs green: static, tests 1 to 8, browser 1 to 3, second-factor, e2e. The head holds TAS1S10b and TAS1S11b and TAS1S12b together, one run for all.
 
 **One target is still missed: the statements of one `send`, p95 81.64 ms, target 50 (31.64 ms too much).** The clean-up now meets its target (520 ms, target 1,000). KAS3, KAS6, KAS7 and KAS10 meet theirs. The rest of the `send` cannot be won in this step. One option of the driver in `packages/db` brought it to between 36 and 48 ms in four trial runs; it is not made here (below).
 

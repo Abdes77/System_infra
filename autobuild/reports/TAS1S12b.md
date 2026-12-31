@@ -2,7 +2,7 @@ STATUS: DONE
 
 # TAS1S12b: after TAS8: the evaluation runs
 
-Verify: open, GitHub's run (order 1031)
+Verify: exit 0 in 2,711 s on GitHub, not on this machine: job `verify` of run 52983769096 on head 3f38e8965 (order 1031: GitHub's run stands for the local full run). All jobs green: static, tests 1 to 8, browser 1 to 3, second-factor, e2e. The head holds TAS1S10b and TAS1S11b and TAS1S12b together, one run for all.
 
 The precondition holds (`decide.ts run.ts card.ts permit-forms.ts`, `takeCovered` in `index.ts`). Nothing was measured with a real model: every live reading is open. All figures below are the stand-in's.
 

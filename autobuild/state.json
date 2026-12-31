@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-24T23:52:01Z",
-  "runner": "016VpDmp58cV4L5Xu48h17sJ",
+  "runner": "016RdqYk6u5GDdJeyY1qW4n5",
   "lean": true,
   "current": {
     "id": "TAS1S10b",
     "phase": "build",
     "attempt": 1,
     "base": "39717558bb2e45fc867cf38c867a7e3b101dc628",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-30T14:21:57Z"
   },
   "steps": {
@@ -275,9 +275,9 @@
     "TAS1S14",
     "TAS1S15"
   ],
-  "watchdog": "trig_01VhiJTG4fk4g3ethYBY4pE9",
+  "watchdog": null,
   "runner_started_at": "2026-12-24T23:52:04Z",
-  "taken_over_at": "2026-12-30T14:20:16Z",
+  "taken_over_at": "2026-12-31T15:27:19Z",
   "last_failure": {
     "id": "TAS1S10b",
     "phase": "build",
