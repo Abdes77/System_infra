@@ -80,11 +80,18 @@ async function lookAll(looks: readonly Look[]): Promise<void> {
   if (failed) throw failed.error;
 }
 
+/**
+ * How long a database that the environment names may take for the check. One that goes silent after
+ * the sign-in never answers, and every later caller would share that one wait: the check must end,
+ * with an error, so that the next call looks again.
+ */
+const CHECK_MS = 10_000;
+
 const lookAt =
   (kind: 'client' | 'admin') =>
   (url: string): Look =>
   (signal) =>
-    unsafeReason(url, kind, undefined, signal);
+    unsafeReason(url, kind, CHECK_MS, signal);
 
 /** The same reason whichever database is checked first: the most serious one wins. */
 function refuse(found: ReadonlySet<UnsafeDbRoleReason>): void {

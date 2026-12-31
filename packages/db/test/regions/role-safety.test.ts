@@ -389,6 +389,48 @@ describe("the control plane's deployment", () => {
     );
   });
 
+  it.each([
+    ['client', 'the platform', '', 'PLATFORM'],
+    ['client', 'a tenant database', '_TENANT', 'TENANT'],
+    ['admin', 'the platform', '', 'PLATFORM'],
+    ['admin', 'a tenant database', '_TENANT', 'TENANT'],
+  ] as const)(
+    '%s: the check of %s that lets the client in and answers nothing ends, and the next call checks again',
+    async (kind, _, __, which) => {
+      for (const [key, value] of Object.entries(regions.stubWithHelpers('eu')))
+        vi.stubEnv(key, value);
+      const silent = `postgres://erp_client:x@127.0.0.1:${await port(true, true)}/x`;
+      const server = servers.at(-1) as Server;
+      // By turns of the event loop: the clock of the timers stands still.
+      const connections = async (enough: (count: number) => boolean) => {
+        const count = () => new Promise<number>((done) => server.getConnections((_, n) => done(n)));
+        while (!enough(await count())) await new Promise((next) => setImmediate(next));
+      };
+      const name = `${kind.toUpperCase()}_${which}_DATABASE_URL`;
+      const answers = process.env[name];
+      vi.stubEnv(name, silent);
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        let said: string | undefined;
+        const first = outcome(kind).then((text) => {
+          said = text;
+        });
+        await connections((n) => n > 0);
+        await vi.advanceTimersByTimeAsync(9_000);
+        expect(said).toBeUndefined();
+        // The limit, then what the other databases may still take.
+        await vi.advanceTimersByTimeAsync(4_000);
+        await first;
+        expect(said).toMatch(/^other: /);
+        await connections((n) => n === 0);
+      } finally {
+        vi.useRealTimers();
+      }
+      vi.stubEnv(name, answers);
+      expect(await outcome(kind)).toBe('safe');
+    },
+  );
+
   it('a database that refuses is said at once although another one hangs', async () => {
     deploy('eu', {
       CLIENT_TENANT_DATABASE_URL: `postgres://erp_client:x@127.0.0.1:${await port(false)}/x`,
