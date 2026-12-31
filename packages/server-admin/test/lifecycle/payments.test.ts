@@ -83,9 +83,9 @@ vi.mock('../../src/lifecycle/ops-store.ts', async (importOriginal) => {
     opsStore: () => {
       const store = real.opsStore();
       if (store?.kind !== 'local') return store;
-      const promotePending: typeof store.promotePending = async (key) => {
-        await store.promotePending(key);
-        seams.afterFinish?.(key);
+      const promotePending: typeof store.promotePending = async (...args) => {
+        await store.promotePending(...args);
+        seams.afterFinish?.(args[0]);
       };
       return { ...store, promotePending };
     },

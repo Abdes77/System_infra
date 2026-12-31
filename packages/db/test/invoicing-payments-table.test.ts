@@ -479,7 +479,7 @@ for (const db of tenantDatabases()) {
     /** Every payment of the tenant, read by the owner. */
     const rowsOf = (tenant: string) => inTenant('migrator', db.target, tenant, seen);
 
-    it('tenant_fn.restore_swap brings payments back into a locked period, purge_tenant removes them', async () => {
+    it('tenant_fn.restore_swap compares payments and never writes them, purge_tenant removes them', async () => {
       const tenant = newTenantId();
       made.push(tenant);
       const ids = await inTenant(
@@ -521,19 +521,51 @@ for (const db of tenantDatabases()) {
         },
         true,
       );
-      const run = newId();
-      await withConn('admin', db.target, async (c) => {
-        const columns = (await columnsOf(c, TABLE)).map((x) => x.name);
-        await c.query(
-          `select tenant_fn.restore_stage_put($1::uuid, $2::uuid, $3, 0, $4::text[], $5::jsonb)`,
-          [tenant, run, TABLE, columns, before],
-        );
-        const [r] = await c.query<{ r: JsonObject }>(
-          `select tenant_fn.restore_swap($1::uuid, $2::uuid, $3::text[], '{}'::jsonb) as r`,
-          [tenant, run, [TABLE]],
-        );
-        expect(r?.r).toEqual({ [TABLE]: { deleted: 1, inserted: 2 } });
-      });
+      const damaged = await rowsOf(tenant);
+      expect(damaged).not.toBe(before);
+      /** The rows of `before` staged and swapped in, as a restore does it; everything in one transaction. */
+      const swap = () =>
+        withConn('admin', db.target, async (c) => {
+          const run = newId();
+          const columns = (await columnsOf(c, TABLE)).map((x) => x.name);
+          await c.query('begin');
+          try {
+            await c.query(
+              `select tenant_fn.restore_stage_put($1::uuid, $2::uuid, $3, 0, $4::text[], $5::jsonb)`,
+              [tenant, run, TABLE, columns, before],
+            );
+            const [r] = await c.query<{ r: JsonObject }>(
+              `select tenant_fn.restore_swap($1::uuid, $2::uuid, $3::text[], '{}'::jsonb) as r`,
+              [tenant, run, [TABLE]],
+            );
+            await c.query('commit');
+            return r?.r;
+          } catch (error) {
+            await c.query('rollback');
+            throw error;
+          }
+        });
+      // Kept money rows are compared, never written: other rows than those of the snapshot refuse it.
+      await expect(swap()).rejects.toThrow(`changed_since:${TABLE}`);
+      expect(await rowsOf(tenant)).toBe(damaged);
+
+      // The owner puts the rows right; then the swap goes on and leaves them alone.
+      await inTenant(
+        'migrator',
+        db.target,
+        tenant,
+        async (c) => {
+          await must(c, `delete from ${T}`);
+          await must(
+            c,
+            `insert into ${T} select * from jsonb_populate_recordset(null::${T}, $1::text::jsonb)`,
+            [before],
+          );
+        },
+        true,
+      );
+      expect(await rowsOf(tenant)).toBe(before);
+      expect(await swap()).toEqual({ [TABLE]: { deleted: 0, inserted: 0 } });
       expect(await rowsOf(tenant)).toBe(before);
       expect(await attacks()).toEqual(refused);
 

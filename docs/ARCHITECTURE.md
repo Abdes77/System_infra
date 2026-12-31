@@ -593,9 +593,9 @@ not the call's (`wrong_tenant`). Rows travel as `jsonb` from `to_jsonb` on the s
 times, `bytea` and JSON keep their exact value. `packages/db/test/restore/functions.test.ts`
 proves the refusals and a round trip of every column type.
 What the functions do with a table is decided by one more function, `tenant_fn.rule_of_restore(p_table)`
-(migrations 3811 to 3815; only its owner may run it). `replace`: a table on which `erp_admin` holds
+(migrations 3811 to 3816; only its owner may run it). `replace`: a table on which `erp_admin` holds
 `INSERT` and `DELETE`, or one named there because a restore needs it. `compare`: `storage_state`,
-`rt_invoice`, `rt_invoice_line`, `rt_invoice_tax` and `document_renders` are never written, and a swap whose
+`rt_invoice`, `rt_invoice_line`, `rt_invoice_tax`, `document_renders` and `invoicing_payments` are never written, and a swap whose
 staged rows are not the live ones is refused `changed_since:<table>` before anything is deleted. `leave`:
 `record_type_placements`, `record_type_columns`, `record_type_move_dirty`, and `records` and `record_index`
 of a tenant in the layout `split`, are never written. `refuse`: everything else, and by name the websites'
@@ -13743,7 +13743,7 @@ The page for them is deferred (`autobuild/UI_DEFERRED.md`).
 
 ### Restore and check
 
-In a tenant restore, the invoice tables and `document_renders` are of kind `guard` (the run is refused while their rows differ from the snapshot), `period_locks` is `keep`. `tools/documents/typed-check.mjs` lists tenants whose published configuration breaks the registry rule.
+In a tenant restore, the invoice tables, `document_renders` and `invoicing_payments` are of kind `guard` (the run is refused while their rows differ from the snapshot), `period_locks` is `keep`. `tools/documents/typed-check.mjs` lists tenants whose published configuration breaks the registry rule.
 
 ## Large record types: the staff side (track TS10S)
 
