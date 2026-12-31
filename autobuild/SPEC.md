@@ -17,11 +17,11 @@ The door of every public endpoint (`packages/server/src/sites/door/`, TWS18):
 
 ```ts
 export interface DoorRule { name: string; perAddress: WindowRule; perSite: WindowRule; proofAfter: number; usedBy: 'door' | 'caller' }
-export interface Ticket { id: string; command: string; door: string; versionId: string; pageKey: string; sectionId: string }   // id: new for every ticket; command: the command id of what is sent, the ticket's own id, or that of the used ticket it replaces; door: the one DoorRule.name it opens
+export interface Ticket { id: string; command: string; door: string; digest: string; versionId: string; pageKey: string; sectionId: string }   // digest: keyed hash of the words sent with it; id: new for every ticket; command: the command id of what is sent, the ticket's own id, or that of the used ticket it replaces; door: the one DoorRule.name it opens
 export function openDoor(request: Request, site: SiteRef, rule: DoorRule): Promise<
   | { ok: true; body: FormValues; ticket: Ticket; suspect: boolean }
   | { ok: false; status: 400 | 403 | 413 | 429; code: string; challenge?: ProofChallenge }
-  | { ok: false; status: 200; code: 'confirm'; ticket: string }>;       // no script: show what was typed with a fresh ticket
+  | { ok: false; status: 200; code: 'confirm'; ticket: string; repeat: boolean; place: TicketPlace; body: FormValues }>;       // no script: show what was typed (body) with a fresh ticket
 ```
 
 Pages are kept and shared, so a ticket is **never** in a page: the script fetches one from `GET /_s/ticket?for=<rule name>` (`no-store`) when a field is first touched.
@@ -77,7 +77,7 @@ export function setVisitorNow(check: typeof visitorNow): void;          // TWS3;
 export function onConsentBack(key: string, clear: (tx: TenantWriteTx, who: { siteId: string; visitorId: string; all: boolean }) => Promise<void>): void;
 export function consentTakenBack(tx: TenantWriteTx, who: { siteId: string; visitorId: string; all: boolean }): Promise<void>;   // runs the whole list; TWS3 calls it
 // Each line sets consent to 'denied' and cuts the landing address to path and utm values; with all it empties landing and visitorId.
-// recordSiteOutcome calls visitorNow itself. For tests (TWS1): fakeVisitors(), a stand-in of the visitor's row with lock, consent and withdrawal, so that
+// recordSiteOutcome calls visitorNow itself. For tests (TWS1): fakeVisitors() of packages/server/src/sites/testing.ts, a stand-in of the visitor's row with lock, consent and withdrawal, so that
 // TWS8, TWS2, TWS10 and TWS17 can prove their consent cases before TWS3 is there.
 ```
 
@@ -89,13 +89,14 @@ export interface PartDef<C> {
   schema: z.ZodType<C>;
   data: readonly string[];            // loaders the server fills before rendering
   script: string | null;              // module of the browser script; all scripts together at most 15 kB gzip
-  texts(content: C): readonly TextSlot[];   // { path, text: Text, max } of every text
-  render(input: PartRenderInput<C>): ReactElement;  // { content, variant, language, data, base }
+  css?: string;                       // constant CSS of ours for this part
+  texts(content: C): readonly TextSlot[];   // { path, text: Text, max } of every text; `definePart` makes it from the schema when it is left out
+  render(input: PartRenderInput<C>): ReactElement;  // { content, variant, language, data, base, site, sectionId, page, heading, firstPicture }
 }
 ```
 
 Data that is read at every showing comes from a loader (`packages/server/src/sites/loaders.ts`, TWS1):
-`registerSiteLoader(key: string, loader: { live: boolean; load(site: LiveSite, section: SiteSection, language: string): Promise<unknown> })`. A page with a `live` loader is not kept.
+`registerSiteLoader(key: string, loader: { live: boolean; load(site: ShownSite, section: SiteSection, language: string): Promise<unknown> })`. A page with a `live` loader is not kept.
 
 A part works without script, passes axe, uses logical directions and the site's colour variables only, and writes **no `style` attribute**: `style-src 'self'` drops it silently, so a look goes into a class of `siteCss`. Every variant is added to
 the example sites, which KWS1 and KWS2 measure.
@@ -124,15 +125,15 @@ the example sites, which KWS1 and KWS2 measure.
 
 - **Q45.802 The part `form`** (feature `sites.forms`): name, e-mail or phone, message, up to 8 questions of the kinds text, long text, choice, yes or no, date. Not offered and refused by the check: passwords, card numbers, national identity numbers, files. Labels, errors beside the field, the privacy link, no tick box for consent to answer.
 - **Q45.803 Entries.** 4510 `tenant.site_entries`: `id`, `site_id`, `version_id`, `page_key`, `section_id`, `answers jsonb`, `kind`, `reference`, `state` (`held`, `received`, `done`, `failed`), `suspect boolean` (apart from the state), `person_keys` (hashed), `visitor_id`, `landing`, `consent`, `type_id`, `record_id` (the lead), `outcome_id` (of a booking or a sale, from `releaseEntry`), `error_code`, `created_at`. `POST /_s/form` stores the entry in one `commitChange` (`storeEntry`) and answers 303 to a page that thanks. The ticket's
-  own id is the command id: sent twice, stored once; two visitors never share one. `landing` comes from the `Referer` of the sending, which on the same host holds the page's whole address: with consent to *advertising* as it is, otherwise only path and `utm` values. It is emptied once the outcome is recorded. `closeEntry(tx, entryId, code)` ends a held entry without a lead (an order withdrawn or cancelled, a booking that failed). `storeEntry` passes visitor, landing and consent through `visitorNow`, and so does the job when it copies them into an outcome; `onConsentBack('entries', …)` clears them when consent is taken back.
+  `command` is the command id: sent twice, stored once; two visitors never share one. `landing` comes from the `Referer` of the sending, which on the same host holds the page's whole address: with consent to *advertising* as it is, otherwise only path and `utm` values. It is emptied once the outcome is recorded. `closeEntry(tx, entryId, code)` ends a held entry without a lead (an order withdrawn or cancelled, a booking that failed). `storeEntry` passes visitor, landing and consent through `visitorNow`, and so does the job when it copies them into an outcome; `onConsentBack('entries', …)` clears them when consent is taken back.
 - **Q45.804 The lead.** Job `sites.entry`: a lead with the same e-mail, else the same phone → attached, **no field changed** (of several the one changed last); none → a new lead with the id fixed in the entry. In the same change as `done`: for the kind `form` `recordSiteOutcome` (`lead`); for a booking or an order `changeSiteOutcome(tx, outcomeId, { lead })`. So every outcome gets its lead once, whether the lead was made or found; a form nobody accepted has no outcome at all. `suspect` holds back **forms only**: a booking that was made or an order that was paid clears the mark when it is released, since the calendar's own limits or the money have answered the doubt. A form marked `suspect` **stays an entry until an admin accepts it** (`sites.entries.accept|discard`); it never becomes a lead by itself. The admins hear of them at most once a day, with a number. After 30 days it is deleted. If no record type is bound, the entry stays and the admins are told; its outcome gets its lead when one is bound.
 - **Q45.805 Binding.** Setting `sites`/`binding`: `{ lead: { typeId, name, email, phone } }`; the CRM template brings it (`templates/crm`), nothing CRM-specific outside.
 - **Q45.810 In `restricted`** (TWS1, Q45.115) forms go on and entries become leads as before; `sites.entries.accept|discard` carry `lockExempt`.
 - **Q45.806 Reading.** `sites.entries.list|get` (grant `customize`) and `sites.entries.forRecord(typeId, recordId)`, which first reads the record with the caller's own store. New entries tell the person the lead is assigned to, else the admins, at most once in 5 minutes.
 - **Q45.807 No mail to the sender.** A form cannot be used to write to strangers.
 - **Q45.808 Too many.** Above `sites.entries_day` (1,000, counted by `countDoor`) senders with script solve a sum, those without are stored as `suspect`, and the admins are told; nothing is dropped after "sent".
-- **Q45.811 The rule of the form's door**: `{ name: 'form', perAddress: 10 an hour, perSite: 2,000 an hour, proofAfter: 30 an hour on the site, usedBy: 'caller' }`. The address is counted first, so one address cannot use up the site's number. Above 30 an hour on a site a sender with script solves the sum; one without script is stored as `suspect`.
-- **Q45.809 Erasing.** `eraseSitePerson(tx, typeId, recordId)` (a list other tracks extend) empties answers and keys; a deleted record empties its entries; entries without a lead are deleted after 12 months.
+- **Q45.811 The rule of the form's door**: `{ name: 'form', perAddress: { window: 3600, max: 10 }, perSite: { window: 3600, max: 2000 }, proofAfter: 30, usedBy: 'caller' }`. The address is counted first, so one address cannot use up the site's number. Above 30 an hour on a site a sender with script solves the sum; one without script is stored as `suspect`.
+- **Q45.809 Erasing.** `eraseSitePerson(tx, typeId, recordId)` (a list other tracks extend with `onSitePersonErased(key, erase)`) empties answers and keys; a deleted record empties its entries; entries without a lead are deleted after 12 months.
 
 ## KPIs of this track
 
