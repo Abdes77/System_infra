@@ -288,7 +288,11 @@ const row = (n: number) => host.querySelector<HTMLElement>(`[data-run="${uuid(10
 const rows = () => [...host.querySelectorAll('[data-run]')];
 const opener = (n: number) =>
   row(n)?.querySelector<HTMLButtonElement>('[data-action="open-run"]') ?? null;
-const drawer = () => document.querySelector<HTMLElement>('[data-slot="run-drawer"]');
+/** The whole sheet, with its button "Close". */
+const drawer = () =>
+  document
+    .querySelector('[data-slot="run-drawer"]')
+    ?.closest<HTMLElement>('[data-slot="sheet-content"]') ?? null;
 const steps = () => [...(drawer()?.querySelectorAll<HTMLElement>('ol > li') ?? [])];
 const dialog = () => document.querySelector<HTMLElement>('[data-slot="dialog-content"]');
 const inDrawer = (action: string) =>
@@ -419,6 +423,19 @@ describe('the list of runs', () => {
       `${en.workflows.settings.trigger.record} · ${en.workflows.approvals.someone}`,
     );
     expect(row(1)?.querySelectorAll('td')[2]?.textContent).toBe('');
+  });
+
+  it('calls the reader as the approvals do: by the e-mail without a name, and "you"', async () => {
+    fake.me = meOf({ user: { id: 'u1', email: 'a@b.c', name: '' } });
+    server.runs = [run(1, { triggerKind: 'button', startedBy: { id: 'u1', name: '' } })];
+    await opened();
+    const words = `${en.workflows.settings.trigger.button} · a@b.c (you)`;
+    const by = (within: ParentNode | null | undefined) =>
+      within?.querySelector('[data-slot="started-by"]')?.textContent;
+    expect(by(row(1))).toBe(words);
+    await click(opener(1));
+    await appears(() => by(drawer()) !== undefined, 'no run');
+    expect(by(drawer())).toBe(words);
   });
 
   it('says that nothing has run, and that nothing fits the filters', async () => {

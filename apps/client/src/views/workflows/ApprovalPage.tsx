@@ -33,7 +33,7 @@ import {
   useApproval,
   useDecide,
 } from './approvals-data';
-import { RecordLink, StatusBadge, When } from './parts';
+import { RecordLink, StatusBadge, usePersonName, When } from './parts';
 
 type Me = { id: string; name: string; email: string };
 
@@ -84,40 +84,30 @@ function Outcome({ approval }: { approval: Approval }) {
   ) : null;
 }
 
-/**
- * The server gives no name for a member who has none and for one who has left: both are "Someone",
- * but the reader, who is called as in the user menu.
- */
 function People({ approval, me }: { approval: Approval; me: Me | undefined }) {
   const { t } = useTranslation('workflows');
+  const nameOf = usePersonName(me);
   return (
     <ul className="flex flex-col divide-y">
-      {approval.assignees.map((person) => {
-        const own = person.id === me?.id;
-        const name =
-          person.name || (own ? me?.name || me?.email : undefined) || t('approvals.someone');
-        return (
-          <li key={person.id} data-person={person.id} className="flex flex-col gap-0.5 py-2">
-            <span className="text-sm font-semibold">
-              {own ? t('approvals.you', { name }) : name}
-            </span>
-            <span className="text-sm text-muted-foreground">
-              {person.decision
-                ? t(`approvals.decision.${person.decision}`)
-                : t(`approvals.decision.${approval.state === 'open' ? 'pending' : 'none'}`)}
-              {person.decidedAt ? (
-                <>
-                  {' · '}
-                  <When iso={person.decidedAt} />
-                </>
-              ) : null}
-            </span>
-            {person.comment ? (
-              <p className="text-sm break-words whitespace-pre-wrap">{person.comment}</p>
+      {approval.assignees.map((person) => (
+        <li key={person.id} data-person={person.id} className="flex flex-col gap-0.5 py-2">
+          <span className="text-sm font-semibold">{nameOf(person)}</span>
+          <span className="text-sm text-muted-foreground">
+            {person.decision
+              ? t(`approvals.decision.${person.decision}`)
+              : t(`approvals.decision.${approval.state === 'open' ? 'pending' : 'none'}`)}
+            {person.decidedAt ? (
+              <>
+                {' · '}
+                <When iso={person.decidedAt} />
+              </>
             ) : null}
-          </li>
-        );
-      })}
+          </span>
+          {person.comment ? (
+            <p className="text-sm break-words whitespace-pre-wrap">{person.comment}</p>
+          ) : null}
+        </li>
+      ))}
     </ul>
   );
 }

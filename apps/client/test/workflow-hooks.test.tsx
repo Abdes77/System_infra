@@ -230,7 +230,9 @@ async function mountApp(path = '/settings/workflows?addresses=w1') {
 
 const q = <T extends HTMLElement = HTMLElement>(selector: string) =>
   document.querySelector<T>(selector);
-const drawer = () => q('[data-slot="addresses"]');
+/** The whole sheet, with its button "Close". */
+const drawer = () =>
+  q('[data-slot="addresses"]')?.closest<HTMLElement>('[data-slot="sheet-content"]') ?? null;
 const card = (id: string) => q(`[data-hook="${id}"]`);
 const inCard = (id: string, action: string) =>
   card(id)?.querySelector<HTMLButtonElement>(`[data-action="${action}"]`) ?? null;

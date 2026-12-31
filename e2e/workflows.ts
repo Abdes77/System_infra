@@ -1,6 +1,7 @@
 // What the tests of the workflows share: the workspace `flows` (e2e/README.md) with an open and a
-// closed end, workflows written through the API, and the way to the section of the builder.
-import { expect, type Locator, type Page } from '@playwright/test';
+// closed end, workflows written through the API, the way to the section of the builder, the wait for
+// the worker, and the secret of an address, which stands in nothing a run leaves behind.
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { newId } from '../packages/db/src/id';
 import { literal, psql } from '../tools/db/lib.mjs';
 import { type ApiSession, apiSignIn, tenantHost, unique } from './helpers';
@@ -22,6 +23,7 @@ const KEYS = [
 
 /** Ids of the CRM template (templates/crm/objects). */
 export const DEAL = '0190f200-0000-7000-8000-000000000103';
+export const NAME = '0190f200-0000-7000-8000-000000011301';
 export const AMOUNT = '0190f200-0000-7000-8000-000000011304';
 export const STAGE = '0190f200-0000-7000-8000-000000011305';
 export const ADMIN_ROLE = '0190f200-0000-7000-8000-000000002001';
@@ -49,8 +51,8 @@ export interface Flows {
   /** The id of a member. */
   userId(email: string): Promise<string>;
   /**
-   * Puts the workspace back as the test found it, also after a failure, without the members the
-   * test made (`newMember`).
+   * Puts the workspace back as the test found it, also after a failure: without its workflows, their
+   * addresses, open runs and open approvals, and without the members the test made (`newMember`).
    */
   restore(members?: readonly string[]): Promise<void>;
 }
@@ -93,12 +95,17 @@ export async function flows(): Promise<Flows> {
     const { open, rev } = await draft();
     if (open) await ok('builder.draftDiscard', { expectedRev: rev });
   };
-  const flowIds = async (): Promise<string[]> =>
-    (await ok('workflows.list')).items.map((w: { id: string }) => w.id);
+  const listed = async (): Promise<{ id: string; triggerKind: string }[]> =>
+    (await ok('workflows.list')).items;
+  /** No outside system reaches the workflow any more. */
+  const closeAddresses = async (workflowId: string) => {
+    const { items } = await ok('workflowHooks.list', { workflowId });
+    for (const hook of items) if (!hook.disabled) await ok('workflowHooks.remove', { id: hook.id });
+  };
 
   const [me] = await Promise.all([ok('me.get'), discard()]);
   expect(me.features).toEqual(expect.arrayContaining(KEYS));
-  const [found, before] = await Promise.all([newest(), flowIds()]);
+  const [found, before] = await Promise.all([newest(), listed()]);
 
   return {
     session,
@@ -122,14 +129,15 @@ export async function flows(): Promise<Flows> {
     },
     async restore(members = []) {
       const [now] = await Promise.all([
-        flowIds(),
+        listed(),
         discard(),
         ...members.map((userId) => ok('members.remove', { userId })),
       ]);
-      const made = now.filter((id) => !before.includes(id));
+      const made = now.filter((w) => !before.some((b) => b.id === w.id));
+      for (const w of made) if (w.triggerKind === 'webhook') await closeAddresses(w.id);
       if ((await newest()) > found) await ok('builder.rollback', { toVersion: found });
       // After the rollback nothing starts them any more.
-      for (const workflowId of made) await ok('workflows.cancel', { workflowId });
+      for (const { id } of made) await ok('workflows.cancel', { workflowId: id });
     },
   };
 }
@@ -171,3 +179,79 @@ export const slot = (within: Page | Locator, name: string): Locator =>
 
 /** The drawer that is open. */
 export const drawerOf = (page: Page): Locator => slot(page, 'editor-drawer');
+
+/**
+ * Asks until the worker has done its part, and gives what `ask` found then. How long it took stands
+ * in the report of the run (an annotation), so that waiting is told from the way of the person.
+ */
+export async function byWorker<T>(what: string, ask: () => Promise<T | undefined>): Promise<T> {
+  const from = Date.now();
+  let found: T | undefined;
+  const look = async () => {
+    found = await ask();
+    return found !== undefined;
+  };
+  // On a fresh stack it first works off what the seed left: up to 18 s here, more on a slower machine.
+  await expect.poll(look, { message: what, intervals: [150], timeout: 60_000 }).toBe(true);
+  const description = `${what}: ${Date.now() - from} ms`;
+  test.info().annotations.push({ type: 'worker', description });
+  return found as T;
+}
+
+/** The newest run of a workflow of the test, once the worker has brought it to this status. */
+export const runOf = ({ ok }: Flows, workflowId: string, status: string): Promise<Body> =>
+  byWorker(`a run is ${status}`, async () => {
+    const [run] = (await ok('workflows.runs', { workflowId })).items;
+    return run?.status === status ? run : undefined;
+  });
+
+/** The approval a run asks for, once the worker has got there. */
+export const approvalOf = ({ ok }: Flows, runId: string): Promise<string> =>
+  byWorker('a run asks', async () => {
+    const { steps } = await ok('workflows.runGet', { runId });
+    return steps.at(-1)?.output.approvalId as string | undefined;
+  });
+
+/** The dialog that shows the secret of an address once. */
+const secretDialog = (page: Page): Locator => page.locator('[data-secret-dialog]');
+
+/**
+ * Reads the address and its secret. While the dialog is open no `expect` looks at the page: one that
+ * fails writes what every field holds into the report, and so does the end of a failed test
+ * (`error-context.md`), which is why `forgetSecret` goes into the `afterEach`.
+ */
+export async function readSecret(page: Page): Promise<{ address: string; secret: string }> {
+  const dialog = secretDialog(page);
+  await dialog.waitFor();
+  try {
+    return {
+      address: await slot(dialog, 'address-value').inputValue(),
+      secret: await slot(dialog, 'secret-value').inputValue(),
+    };
+  } catch {
+    // The error of Playwright would quote the field.
+    throw new Error('the secret could not be read from its dialog');
+  }
+}
+
+/**
+ * Leaves the page when a test ended with that dialog open, before anything writes down the page; also
+ * with the drawer of the addresses alone, where the dialog may still be on its way.
+ */
+export async function forgetSecret(page: Page): Promise<void> {
+  if ((await slot(page, 'addresses').count()) > 0) await page.goto('about:blank');
+}
+
+/** Whether the page holds this text: in its markup, a field, its address or what the browser keeps. */
+export const pageHolds = (page: Page, text: string): Promise<boolean> =>
+  page.evaluate((asked) => {
+    const fields = [...document.querySelectorAll('input, textarea')];
+    return [
+      document.documentElement.outerHTML,
+      ...fields.map((field) => (field as HTMLInputElement).value),
+      window.location.href,
+      JSON.stringify(window.history.state),
+      JSON.stringify({ ...window.localStorage }),
+      JSON.stringify({ ...window.sessionStorage }),
+    ].some((held) => held?.includes(asked));
+  }, text);

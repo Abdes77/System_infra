@@ -3,7 +3,9 @@
 // (`reducedOutput`): no value of a record or of an outside system, and nothing for a member it does
 // not know. A person or a record it leaves out is left out here without a word.
 import { useTranslation } from '@erp/i18n';
-import type { api } from '../../api';
+import { useQuery } from '@tanstack/react-query';
+import { type api, meQuery, queryClient } from '../../api';
+import { usePersonName } from './parts';
 
 export type Run = Awaited<ReturnType<typeof api.workflows.runGet>>['run'];
 export type Step = Awaited<ReturnType<typeof api.workflows.runGet>>['steps'][number];
@@ -121,11 +123,14 @@ export function ErrorWords({ code }: { code: string }) {
 /** What set the run off, and the person when the server names one. */
 export function StartedBy({ run }: { run: Pick<Run, 'triggerKind' | 'startedBy'> }) {
   const { t } = useTranslation('workflows');
+  // The page has read who is signed in before it draws a run.
+  const me = useQuery({ ...meQuery(), refetchOnMount: false }, queryClient).data?.user;
+  const nameOf = usePersonName(me);
   const trigger = t(`settings.trigger.${run.triggerKind}`);
   if (run.startedBy === null) return <span data-slot="started-by">{trigger}</span>;
   return (
     <span data-slot="started-by">
-      {trigger} · <bdi>{run.startedBy.name || t('approvals.someone')}</bdi>
+      {trigger} · <bdi>{nameOf(run.startedBy)}</bdi>
     </span>
   );
 }

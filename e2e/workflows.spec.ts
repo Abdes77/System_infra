@@ -1,52 +1,133 @@
 // An administrator builds a workflow in the browser, on `flows` (e2e/README.md): it starts when the
 // stage of a deal changes, its condition is written wrong first, both of its paths have steps, one
 // of them asks a person, and one is moved. A button of a page runs a second workflow. One publish
-// brings both; the workspace is then put back as it was.
-import { expect, test } from '@playwright/test';
+// brings both. Then they run: a deal is won, the button is pressed on its page, a colleague sees the
+// number and approves, and the administrator reads the runs. Last, a signed call to a new address
+// starts a third workflow. The workspace is then put back as it was.
+import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { newId } from '../packages/db/src/id';
-import { signIn, unique } from './helpers';
+import { SIGNATURE_HEADER, signWebhookBody } from '../packages/server/src/workflows/hook-signature';
+import { api, call, openSettings, settingsNames, signIn, unique } from './helpers';
 import {
   ADMIN,
+  ADMIN_ROLE,
+  approvalOf,
   type Body,
+  byWorker,
   DEAL,
   drawerOf,
   FLOWS,
   type Flows,
   flows,
+  forgetSecret,
+  NAME,
   openSection,
+  pageHolds,
+  readSecret,
+  runOf,
   STAGE,
   slot,
   workflow,
 } from './workflows';
 
+const SALES = 'sales@flows.test';
+
 // Begun before the browser starts, which takes as long.
 let ws: Promise<Flows>;
+/** The window of the colleague. */
+let beside: BrowserContext | undefined;
 test.beforeEach(() => {
   ws = flows();
   // Said by the test, which waits for it.
   ws.catch(() => {});
 });
-test.afterEach(async () => {
-  await (await ws).restore();
+test.afterEach(async ({ page }) => {
+  try {
+    await forgetSecret(page);
+    await beside?.close();
+  } finally {
+    // Also when the browser itself has failed: the next test finds the workspace as this one did.
+    beside = undefined;
+    await (await ws).restore();
+  }
 });
 
-test('a workflow with a condition, two paths and an approval, and a button that runs another', async ({
+/** The colleague sees the number, opens what waits and approves; what is not theirs is not there. */
+async function colleagueApproves(
+  page: Page,
+  { title, open, others }: { title: string; open: number; others: Promise<string> },
+): Promise<void> {
+  // The number is the shell's: read aloud after the name of the entry, and drawn beside it.
+  const said = (n: number) => `Approvals ${n} ${n === 1 ? 'approval' : 'approvals'} waiting`;
+  const entry = (name: string) => page.getByRole('link', { name, exact: true });
+  await page.goto(`http://${FLOWS}/`, { waitUntil: 'commit' });
+  await entry(said(open + 1)).waitFor();
+  await expect(slot(entry(said(open + 1)), 'nav-badge')).toHaveText(String(open + 1));
+  await entry(said(open + 1)).click();
+  await page.getByRole('link', { name: title }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+  const comment = 'Fine with me.';
+  await page.getByLabel('Comment (optional)').fill(comment);
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
+  await page.getByText('You approved it.').waitFor();
+  await entry(open === 0 ? 'Approvals' : said(open)).waitFor();
+  await page.getByRole('tab', { name: 'Decided' }).click();
+  await page.getByRole('link', { name: title }).click();
+  // The decision that is kept, beside the comment: the note above is only what the page said.
+  await page.getByText(comment, { exact: true }).waitFor();
+  await expect(page.locator('[data-person]')).toHaveText([/ \(you\)Approved · .*Fine with me\.$/]);
+
+  const notThere = page.getByRole('heading', { level: 1, name: 'Page not found' });
+  await page.goto(`http://${FLOWS}/approvals/${await others}`, { waitUntil: 'commit' });
+  await notThere.waitFor();
+  // An entry with a lock has its name too: there is neither.
+  expect(await settingsNames(page, FLOWS)).not.toContain('Workflows');
+  await page.goto(`http://${FLOWS}/settings/workflows`, { waitUntil: 'commit' });
+  await notThere.waitFor();
+}
+
+test('a workflow is built, runs, is approved and read; a button and a signed call run two more', async ({
+  browser,
   page,
 }) => {
   test.setTimeout(120_000);
-  const { ok, objects, add, open, userId } = await ws;
+  const at = await ws;
+  const { ok, objects, add, open, userId } = at;
   const name = unique('Won');
-  // What the button runs is not the point here, so it is written through the API.
-  const wait = newId();
+  // What the button and the call run is not the point here, so it is written through the API. The
+  // button asks somebody else than the colleague.
+  const [asks, checks] = [newId(), newId()];
   const button = workflow(unique('Press'), {
     trigger: { kind: 'button' },
     runAs: { kind: 'trigger' },
-    start: wait,
-    steps: [{ id: wait, type: 'wait', hours: 1 }],
+    start: asks,
+    steps: [
+      {
+        id: asks,
+        type: 'approval',
+        approvers: { roles: [ADMIN_ROLE] },
+        mode: 'any',
+        title: { en: 'Pressed' },
+      },
+    ],
   });
-  const [sales] = await Promise.all([
-    userId('sales@flows.test'),
-    add([button]),
+  const incoming = workflow(unique('Called'), {
+    trigger: { kind: 'webhook', inputs: [{ name: 'title', type: 'text' }] },
+    runAs: { kind: 'role', roleId: ADMIN_ROLE },
+    start: checks,
+    steps: [{ id: checks, type: 'condition', when: { formula: 'input.title = "From the site"' } }],
+  });
+  const logged: string[] = [];
+  page.on('console', (message) => logged.push(message.text()));
+  beside = await browser.newContext();
+  const colleague = await beside.newPage();
+  const openOf = async (): Promise<number> =>
+    (await call(colleague, FLOWS, 'me.get')).data.approvals.open;
+  const [sales, deal, waiting] = await Promise.all([
+    userId(SALES),
+    ok('records.create', { typeId: DEAL, values: { [NAME]: name, [STAGE]: 'lead' } }),
+    signIn(colleague, SALES, FLOWS).then(openOf),
+    add([button, incoming]),
     signIn(page, ADMIN, FLOWS),
   ]);
   await page.goto(`http://${FLOWS}/builder`, { waitUntil: 'commit' });
@@ -121,16 +202,17 @@ test('a workflow with a condition, two paths and an approval, and a button that 
   await slot(page, 'add-block').getByRole('combobox').first().selectOption('button');
   await page.getByRole('button', { name: 'Add block' }).click();
   const panel = slot(page, 'block-panel');
+  await panel.getByRole('textbox', { name: 'Text in en' }).fill('Ask for a discount');
   await panel.getByRole('button', { name: 'Add an action: On click' }).click();
   await panel.getByLabel('Action', { exact: true }).selectOption('runWorkflow');
   await panel.getByLabel('Workflow', { exact: true }).selectOption(button.id);
   /** What is stored of the new workflow, and what the click of the button does. */
   const stored = async () => {
     const all = await objects();
-    const click = /"click":(\{[^{}]*\})/.exec(
-      JSON.stringify(all.find((o) => o.key === 'dashboard')?.body ?? null),
-    )?.[1];
+    const dashboard = all.find((o) => o.key === 'dashboard');
+    const click = /"click":(\{[^{}]*\})/.exec(JSON.stringify(dashboard?.body ?? null))?.[1];
     return {
+      dashboard: dashboard?.id,
       made: all.find((o) => o.kind === 'workflow' && o.body?.name.en === name),
       click: click ? JSON.parse(click) : undefined,
     };
@@ -141,7 +223,7 @@ test('a workflow with a condition, two paths and an approval, and a button that 
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await slot(page, 'draft-state').getByText('No unpublished changes').waitFor();
   expect(await open()).toBe(false);
-  const { made, click } = await stored();
+  const { made, click, dashboard } = await stored();
   expect(click).toEqual(runs);
   /** The ids of the steps of a type; `''` where there is none, which no step has. */
   const idOf = (type: string, nth = 0): string => {
@@ -188,4 +270,94 @@ test('a workflow with a condition, two paths and an approval, and a button that 
   const { items } = await ok('workflows.list');
   expect(items.find((w: { id: string }) => w.id === made?.id)).toMatchObject({ enabled: true });
   expect(items.find((w: { id: string }) => w.id === button.id)).toMatchObject({ enabled: true });
+
+  // --- The deal is won. While the worker brings the approval, the button is pressed on its page.
+  const won = made?.id ?? '';
+  await ok('records.update', {
+    typeId: DEAL,
+    id: deal.id,
+    expectedVersion: deal.version,
+    values: { [STAGE]: 'won' },
+  });
+  const asked = byWorker('the colleague has one approval more', async () =>
+    (await openOf()) === waiting + 1 ? true : undefined,
+  );
+  const pressed = async () => {
+    await page.goto(`http://${FLOWS}/p/${dashboard}`, { waitUntil: 'commit' });
+    await page.getByRole('button', { name: 'Ask for a discount', exact: true }).click();
+    await page.getByText('Workflow started', { exact: true }).waitFor();
+    const [run] = (await ok('workflows.runs', { workflowId: button.id })).items;
+    return approvalOf(at, run.id);
+  };
+  const press = pressed();
+  await Promise.all([
+    asked.then(() =>
+      colleagueApproves(colleague, {
+        title: `Please approve ${name}`,
+        open: waiting,
+        others: press,
+      }),
+    ),
+    press,
+  ]);
+
+  // --- Settings, Workflows: a run in 7 days, and what it did.
+  await runOf(at, won, 'done');
+  await openSettings(page, FLOWS, 'Workflows');
+  await page.getByRole('link', { name: `Runs in 7 days: 1, ${name}` }).click();
+  const rows = page.locator('[data-run]');
+  await rows.getByText(name, { exact: true }).first().waitFor();
+  await expect(rows).toHaveCount(1);
+  await expect(slot(rows, 'started-by')).toHaveText(`A change to a record · ${ADMIN} (you)`);
+  await rows.getByRole('button', { name: `Open the run of ${name}` }).press('Enter');
+  const run = slot(page, 'run-drawer');
+  await run.getByRole('list', { name: 'Steps' }).waitFor();
+  // In the order they ran, and none of the other lane.
+  await expect(run.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveText([
+    /^Condition.*Done.*Took the path “If true”\.$/,
+    /^Ask for approval.*Done.*Approved\.$/,
+  ]);
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).press('Enter');
+  await expect(run).toHaveCount(0);
+
+  // --- The run of the button, started by whoever pressed it.
+  await slot(page, 'workflow-filter').selectOption(button.id);
+  await expect(slot(rows, 'started-by')).toHaveText(`A button · ${ADMIN} (you)`);
+  await expect(rows.locator('[data-status]')).toHaveText('Waiting');
+
+  // --- A new address: its secret is read once, and a call signed with it starts the third.
+  await page.getByRole('link', { name: 'All workflows' }).click();
+  const actions = `Actions for ${incoming.body.name.en}`;
+  await page.getByRole('button', { name: actions }).press('Enter');
+  await page.getByRole('menuitem', { name: 'Addresses' }).press('Enter');
+  await page.getByRole('button', { name: 'New address' }).press('Enter');
+  const { address, secret } = await readSecret(page);
+  const shown = await pageHolds(page, secret);
+  await page.getByRole('button', { name: 'I have copied it' }).press('Enter');
+  await page.locator('[data-secret-dialog]').waitFor({ state: 'detached' });
+  // Only yes or no is compared, so no message can hold it.
+  expect(shown, 'the open dialog shows the secret').toBe(true);
+  expect(await pageHolds(page, secret), 'the page still holds the secret').toBe(false);
+  expect(
+    logged.some((line) => line.includes(secret)),
+    'the console holds the secret',
+  ).toBe(false);
+  await slot(page, 'url').getByText(address, { exact: true }).waitFor();
+  const body = JSON.stringify({ title: 'From the site' });
+  const signedWith = (key: string) =>
+    api(FLOWS, new URL(address).pathname, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        [SIGNATURE_HEADER]: signWebhookBody(key, body, new Date()),
+      },
+      body,
+    });
+  // The same call signed with something else is refused, and starts nothing.
+  expect((await signedWith(`${secret}x`)).status).toBe(404);
+  const answer = await signedWith(secret);
+  expect(answer.status).toBe(202);
+  const { runId } = await answer.json();
+  expect(await runOf(at, incoming.id, 'done')).toMatchObject({ id: runId, triggerKind: 'webhook' });
+  expect((await ok('workflows.runs', { workflowId: incoming.id })).items).toHaveLength(1);
 });

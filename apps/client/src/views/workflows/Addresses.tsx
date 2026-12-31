@@ -520,27 +520,29 @@ export function Addresses({
       <SheetContent
         side="end"
         closeLabel={t('common:close')}
-        data-slot="addresses"
         className="w-full gap-0 sm:max-w-[480px]"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           focusOpener(asked);
         }}
       >
-        <SheetHeader className="border-b p-6 pe-12">
-          <SheetTitle className="wrap-anywhere">
-            {workflow
-              ? t('addresses.title', { name: workflow.name || workflow.key })
-              : t('addresses.action')}
-          </SheetTitle>
-          <SheetDescription>{t('addresses.help')}</SheetDescription>
-        </SheetHeader>
-        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-6">
-          {enabled ? (
-            <Hooks workflowId={asked} workflow={workflow} work={work} />
-          ) : (
-            <p className="m-0 text-sm text-muted-foreground">{t('addresses.off')}</p>
-          )}
+        {/* The sheet keeps its own slot, by which others know a drawer. */}
+        <div data-slot="addresses" className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <SheetHeader className="border-b p-6 pe-12">
+            <SheetTitle className="wrap-anywhere">
+              {workflow
+                ? t('addresses.title', { name: workflow.name || workflow.key })
+                : t('addresses.action')}
+            </SheetTitle>
+            <SheetDescription>{t('addresses.help')}</SheetDescription>
+          </SheetHeader>
+          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-6">
+            {enabled ? (
+              <Hooks workflowId={asked} workflow={workflow} work={work} />
+            ) : (
+              <p className="m-0 text-sm text-muted-foreground">{t('addresses.off')}</p>
+            )}
+          </div>
         </div>
       </SheetContent>
     </Sheet>

@@ -43,6 +43,20 @@ export function StatusBadge({ status }: { status: Status }) {
   );
 }
 
+/**
+ * What a person the server names is called. It gives no name for a member who has none and for one
+ * who has left: both are "Someone", but the reader (`me`), who is called as in the user menu.
+ */
+export function usePersonName(
+  me: { id: string; name: string; email: string } | undefined,
+): (person: { id: string; name: string }) => string {
+  const { t } = useTranslation('workflows');
+  return (person) =>
+    person.id === me?.id
+      ? t('approvals.you', { name: person.name || me.name || me.email })
+      : person.name || t('approvals.someone');
+}
+
 /** A date and time in the reader's language, the exact time as `title`. */
 export function When({ iso }: { iso: string }) {
   const { i18n } = useTranslation('workflows');

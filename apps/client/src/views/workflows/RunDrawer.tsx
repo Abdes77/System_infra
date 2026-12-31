@@ -464,28 +464,30 @@ export function RunDrawer({
       <SheetContent
         side="end"
         closeLabel={t('common:close')}
-        data-slot="run-drawer"
         className="w-full gap-0 sm:max-w-[480px]"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           onReturn(last.current);
         }}
       >
-        <SheetHeader className="border-b p-6 pe-12">
-          <SheetTitle className="wrap-anywhere">
-            {name ? t('runs.one', { name }) : t('runs.oneUnnamed')}
-          </SheetTitle>
-          <SheetDescription>{t('runs.oneHelp')}</SheetDescription>
-        </SheetHeader>
-        {id !== undefined ? (
-          <Content
-            key={id}
-            loaded={{ ...loaded, id }}
-            records={records}
-            work={work}
-            userId={userId}
-          />
-        ) : null}
+        {/* The sheet keeps its own slot, by which others know a drawer. */}
+        <div data-slot="run-drawer" className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <SheetHeader className="border-b p-6 pe-12">
+            <SheetTitle className="wrap-anywhere">
+              {name ? t('runs.one', { name }) : t('runs.oneUnnamed')}
+            </SheetTitle>
+            <SheetDescription>{t('runs.oneHelp')}</SheetDescription>
+          </SheetHeader>
+          {id !== undefined ? (
+            <Content
+              key={id}
+              loaded={{ ...loaded, id }}
+              records={records}
+              work={work}
+              userId={userId}
+            />
+          ) : null}
+        </div>
       </SheetContent>
     </Sheet>
   );

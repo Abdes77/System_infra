@@ -2,13 +2,18 @@
 // in the test language (scan.ts): the list under a refused publish, a tree of three levels, and the
 // drawers of a schedule, an approval and an AI step. They are seen by a second administrator, whom
 // the test makes: that role reads deals under a condition, so publishing a workflow which reads
-// every deal is refused. The tree is also seen at the width of a phone.
+// every deal is refused. The tree is also seen at the width of a phone. Beside them the pages of
+// whoever approves and watches: an approval with the question before "Reject", a decided one with
+// comments, Settings, Workflows with the dialog of a secret, and the drawer of a failed run.
 import { expect, type Page, test } from '@playwright/test';
 import { newId } from '../../packages/db/src/id';
-import { signIn, unique } from '../helpers';
+import { api, call, signIn, unique } from '../helpers';
+import { goTo } from '../journey';
 import {
+  ADMIN,
   ADMIN_ROLE,
   AMOUNT,
+  approvalOf,
   type Body,
   DEAL,
   type DraftObject,
@@ -16,9 +21,12 @@ import {
   FLOWS,
   type Flows,
   flows,
+  forgetSecret,
   newMember,
   openBuilder,
   openSection,
+  readSecret,
+  runOf,
   STAGE,
   slot,
   workflow,
@@ -144,6 +152,68 @@ function workflows(asked: string): Scanned {
   return { tree, schedule, approval, ai };
 }
 
+/**
+ * What the pages of the runs show, published by the administrator: a button that asks both
+ * administrators, one that fails at once, and a workflow an incoming call starts.
+ */
+function running(asked: string[]): Record<'asks' | 'fails' | 'incoming', DraftObject> {
+  const [approval, breaks, checks] = [newId(), newId(), newId()];
+  const asks = workflow(unique('Discount'), {
+    trigger: { kind: 'button' },
+    runAs: { kind: 'trigger' },
+    start: approval,
+    steps: [
+      {
+        id: approval,
+        type: 'approval',
+        approvers: { users: asked },
+        mode: 'all',
+        title: { en: 'Approve the discount' },
+        dueHours: 24,
+      },
+    ],
+  });
+  const fails = workflow(unique('Margin'), {
+    trigger: { kind: 'button' },
+    runAs: { kind: 'trigger' },
+    // One step: until the seed is worked off, every step waits its turn anew.
+    start: breaks,
+    steps: [{ id: breaks, type: 'condition', when: { formula: '1 / 0 = 1' } }],
+  });
+  const incoming = workflow(unique('Called'), {
+    trigger: { kind: 'webhook', inputs: [{ name: 'title', type: 'text' }] },
+    runAs: { kind: 'role', roleId: ADMIN_ROLE },
+    start: checks,
+    steps: [{ id: checks, type: 'condition', when: { formula: 'ISBLANK(input.title)' } }],
+  });
+  return { asks, fails, incoming };
+}
+
+interface Started {
+  /** An approval nobody has decided. */
+  open: string;
+  /** One the first administrator has approved, with a comment. */
+  half: string;
+  /** The failed run, and its workflow. */
+  run: string;
+  fails: string;
+}
+
+/** Two runs that ask, one of them half approved, and one that fails: the worker is waited for once. */
+async function start(at: Flows, asks: string, fails: string): Promise<Started> {
+  const press = async (workflowId: string): Promise<string> =>
+    (await at.ok('workflows.start', { workflowId, commandId: newId() })).runId;
+  const [first, second, run] = await Promise.all([press(asks), press(asks), press(fails)]);
+  const [half, open] = await Promise.all([
+    approvalOf(at, first),
+    approvalOf(at, second),
+    runOf(at, fails, 'failed'),
+  ]);
+  const comment = 'Fine, the margin is still above twenty percent.';
+  await at.ok('approvals.decide', { id: half, decision: 'approve', comment, commandId: newId() });
+  return { open, half, run, fails };
+}
+
 /** By key: that need not wait until a drawer has slid in or out. */
 const openStep = (page: Page, id: string) =>
   slot(slot(page, 'workflow-tree').locator(`[data-step="${id}"]`), 'step-open')
@@ -157,7 +227,8 @@ async function fromTheRefusal(page: Page, scanned: Scanned): Promise<void> {
   const refused = slot(page, 'refused-workflow');
   await refused.nth(1).waitFor();
   await expect(refused).toHaveCount(2);
-  await expect(slot(page, 'workflow-row')).toHaveCount(2);
+  // The two that are refused and the three that are published.
+  await expect(slot(page, 'workflow-row')).toHaveCount(5);
   await scanBoth(page, 'workflows, list with a refused publish');
 
   await refused
@@ -207,21 +278,82 @@ async function fromTheList(page: Page, scanned: Scanned): Promise<void> {
   await expect.poll(sideways).toBeLessThanOrEqual(0);
 }
 
-test('the editor: a refused publish, the tree, the schedule, an approval, an AI step', async ({
+/** The approvals, the address with its secret and the failed run, in one window. */
+async function fromTheRuns(page: Page, incoming: string, started: Promise<Started>): Promise<void> {
+  // First what needs no run: a fresh stack's worker still works off what the seed left it.
+  // A finding quotes the markup it is about: the browser is given dots in place of the secret.
+  await page.route('**/api/rpc/workflowHooks/create', async (route) => {
+    const asked = route.request();
+    const answer = await api(FLOWS, new URL(asked.url()).pathname, {
+      method: 'POST',
+      headers: await asked.allHeaders(),
+      body: asked.postData(),
+    });
+    const body = await answer.json();
+    body.json.secret = `whsec_${'.'.repeat(body.json.secret.length - 'whsec_'.length)}`;
+    await route.fulfill({ status: answer.status, json: body });
+  });
+  const address = `/settings/workflows?addresses=${incoming}`;
+  await page.goto(`http://${FLOWS}${address}`, { waitUntil: 'commit' });
+  await page.getByRole('button', { name: 'New address' }).press('Enter');
+  const secret = page.getByRole('dialog', { name: 'Copy the secret now' });
+  // Looked at without an `expect` first: one that fails would write down what the field holds.
+  if (!/^whsec_\.{43}$/.test((await readSecret(page)).secret)) {
+    await forgetSecret(page);
+    throw new Error('the dialog holds a secret where the scan expects dots');
+  }
+  await expect(secret.getByLabel('Secret', { exact: true })).toHaveValue(/^whsec_\.{43}$/);
+  await scanBoth(page, 'settings of the workflows, the dialog of a secret');
+  await secret.getByRole('button', { name: 'I have copied it' }).press('Enter');
+  await expect(secret).toHaveCount(0);
+
+  const { open, half, run, fails } = await started;
+  const comment = 'Agreed. Next time ask before the offer is sent.';
+  const own = { id: half, decision: 'approve', comment, commandId: newId() };
+  expect((await call(page, FLOWS, 'approvals.decide', own)).data).toEqual({ state: 'approved' });
+
+  await goTo(page, `/approvals/${open}`);
+  await page.getByRole('button', { name: 'Reject' }).press('Enter');
+  const question = page.getByRole('dialog', { name: 'Reject this approval?' });
+  await question.waitFor();
+  await scanBoth(page, 'an approval, the question before rejecting');
+  await question.getByRole('button', { name: 'Cancel' }).press('Enter');
+  await expect(question).toHaveCount(0);
+
+  await goTo(page, `/approvals/${half}`);
+  await page.getByText(comment, { exact: true }).waitFor();
+  await expect(page.locator('[data-person]')).toHaveCount(2);
+  await scanBoth(page, 'an approval, decided with comments');
+
+  await goTo(page, `/settings/workflows/runs?workflow=${fails}&run=${run}`);
+  const drawer = slot(page, 'run-drawer');
+  await drawer.getByRole('button', { name: 'Try again' }).waitFor();
+  await expect(drawer.locator('[data-error="invalid_formula"]')).toHaveCount(2);
+  await scanBoth(page, 'runs, the drawer of a failed run');
+}
+
+test('the editor and the pages of the runs: every state of the workflows a person meets', async ({
   browser,
   page,
 }) => {
   test.setTimeout(120_000);
   const roleId = newId();
   person = newMember(roleId);
-  const made = ws.then(async (at) => {
-    await at.add([await limitedRole(at, roleId)]);
-    const [asked] = await Promise.all([at.userId('viewer@flows.test'), at.publish()]);
+  const { id } = person;
+  const published = ws.then(async (at) => {
+    const [asked, admin] = await Promise.all([at.userId('viewer@flows.test'), at.userId(ADMIN)]);
+    const { asks, fails, incoming } = running([admin, id]);
+    await at.add([await limitedRole(at, roleId), asks, fails, incoming]);
+    await at.publish();
+    return { at, asked, asks: asks.id, fails: fails.id, incoming: incoming.id };
+  });
+  const made = published.then(async ({ at, asked }) => {
     const both = workflows(asked);
     await at.add([both.tree, both.schedule]);
     return both;
   });
-  ready = made;
+  const started = published.then(({ at, asks, fails }) => start(at, asks, fails));
+  ready = Promise.allSettled([made, started]);
   // The sign-in itself asks for nothing that depends on the role.
   await signIn(page, person.email, FLOWS);
   await openBuilder(page, made);
@@ -237,9 +369,13 @@ test('the editor: a refused publish, the tree, the schedule, an approval, an AI 
     await openBuilder(other, made);
     await fromTheRefusal(other, scanned);
   };
+  // The third window is for the pages outside the builder.
+  const third = await browser.newContext({ viewport: DESKTOP, storageState });
+  const { incoming } = await published;
+  const inThird = async () => fromTheRuns(await third.newPage(), incoming, started);
   try {
-    await Promise.all([fromTheList(page, scanned), inSecond()]);
+    await Promise.all([fromTheList(page, scanned), inSecond(), inThird()]);
   } finally {
-    await second.close();
+    await Promise.all([second.close(), third.close()]);
   }
 });
