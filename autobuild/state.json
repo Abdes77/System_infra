@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T16:48:25Z",
   "runner": "016RdqYjYvDoenFRKhqWD1aQ",
   "lean": true,
-  "current": {
-    "id": "TWS1S10",
-    "phase": "review",
-    "attempt": 1,
-    "base": "ea3f3c5c8beb4030d05dec19189dd0a31da16bc9",
-    "issued": false,
-    "issued_at": "2026-12-31T18:46:54Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS1S01": {
       "status": "done",
@@ -114,8 +105,12 @@
       "review": "applied"
     },
     "TWS1S10": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T20:48:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS1S11a": {
       "status": "todo",
@@ -187,5 +182,6 @@
   ],
   "watchdog": "trig_01WBPLseo2Y2oTTvupiJH4BZ",
   "runner_started_at": "2026-12-23T16:48:29Z",
-  "taken_over_at": "2026-12-31T13:20:44Z"
+  "taken_over_at": "2026-12-31T13:20:44Z",
+  "reason": "S11a was written ahead in a worktree"
 }
