@@ -1131,12 +1131,12 @@
     },
     {
       "id": "TS6BS15a",
-      "title": "Acceptance: the readings of TS6BS15 taken over, the split run corrected",
+      "title": "Acceptance on the merged tree: the strict list measured once more",
       "milestone": "M5",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Takes the place of TS6BS15, whose four attempts made every reading; the last three stopped at checks of the plan (test:e2e by the coordinator's decision, a file of main that cannot pass in split mode, a slow file named by mistake). Nothing is measured again but what the gate repeats: K1, K2, the files of the two new suites, the split runs.",
+      "why": "Main was merged after the readings of 30 December 2026, and GitHub's run of then is of another branch (order 1197: no check is changed). Everything is measured once on the merged tree by a written brief; the gate repeats K1, K2, the files of the two new suites and the split runs.",
       "depends_on": [
         "TS6BS14e"
       ],

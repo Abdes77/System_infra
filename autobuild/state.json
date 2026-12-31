@@ -4,14 +4,7 @@
   "started_at": "2026-12-22T21:49:43Z",
   "runner": "016RdqYjmPKA3KdjrVDFRJyR",
   "lean": false,
-  "current": {
-    "id": "TS6BS15a",
-    "phase": "build",
-    "attempt": 1,
-    "base": "2c493a88059448bbbf72ff16a14f2c90153d21d6",
-    "issued": false,
-    "issued_at": "2026-12-30T17:22:14Z"
-  },
+  "current": null,
   "steps": {
     "TS6BS01": {
       "status": "done",
@@ -228,7 +221,8 @@
     },
     "TS6BS15a": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 0,
+      "rescued": true
     },
     "TS6BS16a": {
       "status": "todo",
@@ -263,16 +257,16 @@
     "TS6BS15a",
     "TS6BS16a"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01TTAQrjWEbRjotyw3o7k2kv",
   "runner_started_at": "2026-12-22T21:49:45Z",
   "taken_over_at": "2026-12-31T13:20:11Z",
   "last_failure": {
-    "id": "TS6BS15",
+    "id": "TS6BS15a",
     "phase": "build",
-    "attempt": 4,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS6BS15.md) says:\nBlocked by the plan's own check, not by a reading: the split command of this step, as the orchestrator corrected it for TS6B-F28, names packages/server/test/isolation/formulas.slow.test.ts, which vitest leaves out without ERP_SLOW_TESTS=1, so the check says \"no test file ran\". With the variable set for the whole run, packages/server-admin/test/fleet/stack.slow.test.ts fails in split mode (3 cases; it passes with one database). This was the last attempt, so the step is replaced by TS6BS15a with the corrected command. Every reading below stands.\n\nVerify: exit 0 by GitHub's run 52764723614 (head ba836a421aeac8aa89432b27b8eed3f66898e921, 30 December 2026)\n\nThat run's one red test job at first was tests (3), by packages/inbox-widget-client/test/attacks.test.ts \"attack-storage\" (5,005 of 5,000 ms, main's test; test name and time as the coordinator gave them); it was green on its one re-run.\n\nDONE rests on the coordinator's decision of 30 December 2026, 15:09 UTC, about `test:e2e` (below). `test:e2e` did not pass here. The step's check in the gate is now `node autobuild/steps/ts6b-checks.mjs floor`, which is ok; `node tools/accept/run.mjs --floor` is unchanged and still exits 1 for `test:",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS6BS15a.md) says:\nBlocked on 31 December 2026, before the gate, by no reading: the track moved from chain A's branch claude/final-build-ts6b-f-a to chain F's claude/final-build-ts6b-f, and the check `fullrun` takes GitHub's run only of the plan's branch. The green run 52764723614 is of the old one. Chain F's chain session decided the same day: no check is changed (order 1197); main is merged first, then the strict list is measured once more and one run of GitHub is made on this track's own draft pull request. The step is issued anew under the same id with that brief. Everything below is the record of the earlier readings (30 December 2026, before main ac70546eec) and is no reading of the merged tree.\n\n---\n\nEarlier verify: exit 0 by GitHub's run 52764723614 (head ba836a421aeac8aa89432b27b8eed3f66898e921, 30 December 2026)\n\nThat run's one red test job at first was tests (3), by packages/inbox-widget-client/test/attacks.test.ts \"attack-storage\" (5,005 of 5,000 ms, main's test; test name and time as the coordinator gave them); it was green on its one re-run.\n\nDONE rests on the coordinator's decision of 30 December 2026, 15:09 UTC, about `test:e2e` (below). `test:e2e` did not pass here. The step's check ",
     "log": null,
-    "at": "2026-12-30T17:07:13Z"
+    "at": "2026-12-31T13:22:00Z"
   },
-  "reason": "order 1206: chain A stops until 5 January; TS6BS15a waits for its gate"
+  "reason": "between two steps: main is merged first (chain F, 31 December)"
 }

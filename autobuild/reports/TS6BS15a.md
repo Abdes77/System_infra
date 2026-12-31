@@ -1,6 +1,10 @@
-STATUS: DONE
+STATUS: BLOCKED
 
-Verify: exit 0 by GitHub's run 52764723614 (head ba836a421aeac8aa89432b27b8eed3f66898e921, 30 December 2026)
+Blocked on 31 December 2026, before the gate, by no reading: the track moved from chain A's branch claude/final-build-ts6b-f-a to chain F's claude/final-build-ts6b-f, and the check `fullrun` takes GitHub's run only of the plan's branch. The green run 52764723614 is of the old one. Chain F's chain session decided the same day: no check is changed (order 1197); main is merged first, then the strict list is measured once more and one run of GitHub is made on this track's own draft pull request. The step is issued anew under the same id with that brief. Everything below is the record of the earlier readings (30 December 2026, before main ac70546eec) and is no reading of the merged tree.
+
+---
+
+Earlier verify: exit 0 by GitHub's run 52764723614 (head ba836a421aeac8aa89432b27b8eed3f66898e921, 30 December 2026)
 
 That run's one red test job at first was tests (3), by packages/inbox-widget-client/test/attacks.test.ts "attack-storage" (5,005 of 5,000 ms, main's test; test name and time as the coordinator gave them); it was green on its one re-run.
 
