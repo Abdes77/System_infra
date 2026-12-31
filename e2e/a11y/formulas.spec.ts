@@ -570,6 +570,24 @@ test.describe('formulas on globex', () => {
     page.on('request', (r) => {
       if (new URL(r.url()).pathname.endsWith('/records/create')) sent.push(r.postDataJSON().json);
     });
+    // The jobs have stored the prices of the parts and the totals. They are read by id, and
+    // the field is held back before the first page of this type: for a list, a total or the values of
+    // a record page the server remembers for its process that a field was ready, as long as the
+    // workspace has the same published version (where a type has tags and formulas, as in the CRM
+    // template). The next test looks at the field that is held back.
+    const parts = async (row: Row) =>
+      (await ok('records.get', { typeId: TYPE, id: row.id })).values[field.parts]?.amount;
+    const states = async () =>
+      (await ok('formulas.status', { typeId: TYPE })).fields.map((f: { state: string }) => f.state);
+    await expect
+      .poll(
+        async () => [await parts(house), await parts(yard), await parts(door), ...(await states())],
+        { timeout: 30_000, intervals: [200] },
+      )
+      .toEqual([3000, 500, 700, 'ready', 'ready']);
+
+    await setComputedState(await tenantIdOf('globex'), field.parts, 'filling');
+
     // The app reads the published version again when what it has is 30 s old.
     await page.clock.install({ time: Date.now() + 31_000 });
     await goHome(page);
@@ -652,20 +670,6 @@ test.describe('formulas on globex', () => {
   const marks = (kind: string) => page.locator(`[data-slot="computed-mark"][data-kind="${kind}"]`);
 
   test('QU05.35 and .38: the list and the board show the calculated values and their marks', async () => {
-    // The jobs have stored the prices of the parts and the totals. They are read by id: the server
-    // would remember a field it found ready for a list, and the next lines could not hold it back.
-    const parts = async (row: Row) =>
-      (await ok('records.get', { typeId: TYPE, id: row.id })).values[field.parts]?.amount;
-    const states = async () =>
-      (await ok('formulas.status', { typeId: TYPE })).fields.map((f: { state: string }) => f.state);
-    await expect
-      .poll(
-        async () => [await parts(house), await parts(yard), await parts(door), ...(await states())],
-        { timeout: 30_000, intervals: [200] },
-      )
-      .toEqual([3000, 500, 700, 'ready', 'ready']);
-
-    await setComputedState(await tenantIdOf('globex'), field.parts, 'filling');
     await open(page, `/p/${PAGE}`);
     await board().locator('[data-card-id]').nth(3).waitFor();
     // The condition leaves "Bin" out of the list; the board has none.
