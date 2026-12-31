@@ -21,9 +21,11 @@ import {
   click,
   dialog,
   dialogs,
+  endCase,
   field,
   gate,
   i18n,
+  loadStaff,
   press,
   refusal,
   refusalAt,
@@ -40,9 +42,12 @@ vi.mock('@orpc/client', async () => (await import('./care-support')).orpcMock);
 
 let page: Awaited<ReturnType<typeof renderStaff>> | null = null;
 
+// Loading the console takes seconds on a cold start; they are not the first case's.
+await loadStaff('/alerts');
+
 afterEach(async () => {
   vi.useRealTimers();
-  await page?.unmount();
+  await endCase();
   page = null;
 });
 
