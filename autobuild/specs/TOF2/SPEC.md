@@ -3,12 +3,13 @@
 Part 42, plans, prices and offers (`docs/REQUIREMENTS.md` sections 9, 17; board orders 974, 1264, 1270; the owner's answers C10 and C15). Design: `docs/design/part-42.md`; **read sections 1, 3.1 to 3.3, 3.6, 5, 6 and 7 of it**, and `docs/design/part-43.md` 10.2 (O1 to O8, which this track must meet).
 
 Step ids `TOF2S01` and so on. Migrations: platform `4220` to `4239`. Branch `claude/final-build-tof2`.
-Needs: nothing for S01 to S05; **S06 to S10 need TUI26 in `main`**, S06 also TOF1S01. The whole track is before the first paying customer. **Nobody may put a second price in use before S07 is in `main`**: the track is merged as a whole, or S04 waits for S07.
+Needs: nothing for S01 to S05; **S06 to S10 need the first part of TUI26 in `main`** (migrations 5990 to 5995 and the customer's billing page; not its staff page or its deletion), S06 also TOF1S01. **S01 is needed to go live and may be merged by itself; S02 to S10 are needed before a price is changed for the first time.** Until they are in `main` nobody changes a price or moves a lookup key at Stripe (S01 writes that into `docs/HUMAN_TODO.md` 5.3). **Nobody may put a second price in use before S07 is in `main`**: S02 to S10 are merged as a whole, or S04 waits for S07. Corrections of the independent review (`docs/design/part-42-review.md`) are in this text.
 
 ## Where the track starts
 
 - A plan's price today is the active Stripe price whose `lookup_key` is the plan's key: `priceObjectOf(stripe, planKey, { fresh })` in `packages/server/src/billing/checkout.ts` (kept five minutes). No amount is stored. `platform.plans.stripe_price_id` is unused.
-- `createCheckout` (a signup) and `createTenantCheckout` (a company without a subscription) take the price of now. A company's session carries `planKey` and `priceId`.
+- `createCheckout` (a signup) and `createTenantCheckout` (a company without a subscription) take the price of now. A company's session carries `planKey` and `priceId`. `checkoutParams` asks Stripe for `automatic_tax`: the tax of a sale is Stripe's, by the price's `tax_behavior`.
+- `billing.status` and `billing.checkout` name the feature `core`; `billing.plans`, `preview` and `change` name `billing.self_service`, which the seed puts in no plan.
 - `checkPlanChange` (`billing/change.ts`) takes the price of now **also when the plan stays the same**: a company that adds a user is moved to the new price. S01 ends that. `applyPlanChange`, its token and its order of steps stay as they are.
 - `keepSubscription` (`billing/events.ts`) lets the plan follow `price.lookup_key ?? boughtPlan`; `isPriceOf` and `strangePurchase` compare by lookup key, else by product; `pluginPlans` (`billing/plugin.ts`) lists plans by lookup key.
 - `judgeSale` (`billing/sale.ts`) is the one rule of what is sold. A company on a plan that is not public can already change its seats (`tenant_own_plan`, 5988).
@@ -32,16 +33,16 @@ Needs: nothing for S01 to S05; **S06 to S10 need TUI26 in `main`**, S06 also TOF
 
 ## Requirements
 
-- **Q42.207 (S01) Seats keep the price.** In `checkPlanChange`, when `planKey` is the plan the subscription runs on, the price is `current.item.price`, whatever is in use, active or not; preview and change follow. Another plan: its price in use. A change of plan and seats together is a change of plan. The refusals for another currency and `metered_interval` stay.
+- **Q42.207 (S01) Seats keep the price.** In `checkPlanChange`, when `planKey` is the company's own plan (`tenant_own_plan`), the price is `current.item.price`, whatever is in use, active or not, with or without a lookup key; preview and change follow. **Never decided by the lookup key of the item's price**: a price made as a line has none, and its company must not get the price of now with its next user. A test: a subscription on a price without lookup key adds a user and keeps it. Another plan: its price in use. A change of plan and seats together is a change of plan. The refusals for another currency and `metered_interval` stay.
 - **Q42.201 to 203 (S02) `4220_plan_prices.sql`**: tables, trigger, indexes, columns and functions of design 3.1. `plan_price_use` runs in the transaction it is given, locks the plan's row, and is undone with it. The first price in use sets `plans.sale_currency`.
-- **Q42.204, 205 (S03) `makePrice(db, stripe, { id, planKey, currency, amountMinor, interval, tax })`** in `packages/server-admin/src/prices/`: line, product (of the plan's newest line, else `erp_plan_<key>`), Stripe price with the idempotency key `price:<id>` and metadata `planPriceId`, comparison, `plan_price_ready`. Before making, it looks among the product's prices for one with this `planPriceId`. Tests stop it after each part, run it again, and run it twice at once. `adoptPrice(planKey, seen)` takes the price of the lookup key as the first line; refused when what staff saw differs.
+- **Q42.204, 205 (S03) `makePrice(db, stripe, { id, planKey, currency, amountMinor, interval, tax })`** in `packages/server-admin/src/prices/`: line, product (of the plan's newest line, else `erp_plan_<key>`), Stripe price with the idempotency key `price:<id>` and metadata `planPriceId`, comparison, `plan_price_ready`. Before making, it looks among the product's prices for one with this `planPriceId`. Tests stop it after each part, run it again, and run it twice at once. `adoptPrice(planKey, seen)` takes the price of the lookup key as the first line; refused when what staff saw differs, when the plan has a line in this mode already, and when the price's `tax_behavior` is unspecified (`tax_unspecified`: staff set it at Stripe, or make a line). `makePrice` sends the line's `tax` as `tax_behavior`.
 - **Q42.210, 211 (S03) `packages/server/src/billing/prices.ts`**: `billingMode()`, `priceFor(tenant, plan)` with the three rules of design 3.2, `salePrice(planKey)`, and the check of the Stripe price before a sale (archived, amount, currency, interval, tax: refuse `no_price`, alert `billing_price_differs`). A plan without lines in this mode: as today, by lookup key. A plan with lines and none in use: `no_price`.
 - **S04 Staff procedures** (`admin.core`): `plans.prices` (`tenants.read`: lines with the number of companies on each, the mode, the check), `plans.priceMake`, `plans.priceAdopt`, `plans.priceUse`, `plans.priceStop` (`plans.write`, with `expectedVersion` of the plan; `stale` otherwise). `priceMake` never puts in use: a price is shown to staff first. Audit on `plan:<key>`: `plan.price.make`, `.adopt`, `.use`, `.stop`, with before and after.
 - **Q42.212 (S05) Section "Prices"** on `/plans/$planKey` (`apps/admin/src/routes/plans/prices.tsx`) from `TableBox`, `Table`, `Badge`, `FormDrawer`, `Field`, `ChoiceRow`, `ConfirmDialog`. The question before "Use" says the old amount, the new one, and "N companies keep their price". A mode that is not the present one is shown under its own heading, read only. A price that was not finished has "Finish".
-- **Q42.206 (S06) The signup's price.** `signup.start` stores it (`signup_set_price`) in the same step as the offer, before the code or the Checkout; `createCheckout` reads the signup's price, and a signup of before this step the price of now. `salePriceOf` of TOF1 asks `salePrice`. `createTenantCheckout` asks `priceFor`. The open session is replaced when its price is another one. A plan without a price (an offer without an end) stores none.
-- **Q42.208, 209 (S07) Events.** The plan of a subscription: `plan_price_by_stripe`, else the lookup key, else as today. A signup's purchase is right when its price is the stored one; without a stored one, as today. After a save `tenant_price_note` keeps the copy. Each case with the event twice and with an older one last.
-- **Q42.207 (S08) What the company sees.** `billing.plans` gives for the own plan the price held, and `billing.checkout` sells it; `otherCurrency` stays. An additive field `held: true` marks a price that is not the one in use.
-- **S09** `/billing` shows it with one line of text; `e2e/plan-prices.spec.ts`: a company pays, staff make and use a new price, the company adds a user at the old one, a new signup sees and pays the new one.
+- **Q42.206 (S06) The signup's price.** `signup.start` stores it (`signup_set_price`) in the same step as the offer, before the code or the Checkout; `createCheckout` reads the signup's price, and a signup of before this step the price of now. `salePriceOf` of TOF1 asks `salePrice`. `createTenantCheckout` asks `priceFor`. The open session is replaced when its price is another one. A plan without a price (an offer without an end) stores none. `signup.terms` answers the line's `tax`; `unspecified` remains only for a plan still sold by lookup key.
+- **Q42.208, 209 (S07) Events.** The plan of a subscription: `plan_price_by_stripe` (a line of the event's mode only), else the lookup key, else as today. `runsOn` of `checkPlanChange` (`billing/change.ts`) is found the same way. A signup's purchase is right when its price is the stored one; without a stored one, as today. After a save `tenant_price_note` keeps the copy. Each case with the event twice and with an older one last.
+- **Q42.207 (S08) What the company sees.** `billing.plans` gives for the own plan the price held, and `billing.checkout` sells it; `otherCurrency` stays. An additive field `held: true` marks a price that is not the one in use. **`billing.status` (`core`) carries for a company without a current subscription the price it would pay** (`priceFor`: amount, currency, interval, tax, seller, total for its seats), so the amount stands beside the button also where `billing.self_service` is off.
+- **S09** `/billing` shows it with one line of text, and the amount beside "Pay" for a company without a subscription, with the same line about tax as the signup; `e2e/plan-prices.spec.ts`: a company pays, staff make and use a new price, the company adds a user at the old one, a new signup sees and pays the new one.
 - **Q42.213** Each of O1 to O8 has a test with its number in the name.
 
 ## KPIs of this track
@@ -70,7 +71,7 @@ Owns `billing/prices.ts`, `server-admin/src/prices/**`, `apps/admin/src/routes/p
 
 ## Out of scope
 
-An offer with its own price, moving one company to another price (TOF3); `priceForSale`, `signup.quote`, limits on prices (TAB5); the second seller's Stripe account and the rule by country (design section 10); several currencies on the signup page.
+An offer with its own price, moving one company to another price (TOF3); `priceForSale`, `signup.quote`, limits on prices (TAB5); the second seller's Stripe account and the rule by country (design section 10); several currencies on the signup page. S10 writes into `docs/HUMAN_TODO.md` 5.3 that Stripe's customer portal offers no change of price or plan: those go through the app.
 
 ## Step outline
 
@@ -83,8 +84,8 @@ Files, needs, tests and what runs at the same time: design section 9. Every revi
 | TOF2S03 Mode, which price holds, making and taking over | build | Opus, high | Fable, high | 204 205 210 211 |
 | TOF2S04 Procedures for staff | build | Opus, high | Opus, high | 212 |
 | TOF2S05 Section "Prices" | ui | Sonnet, medium | Opus, high | 212 |
-| TOF2S06 The signup's price and Checkout (after TUI26) | build | Opus, high | Fable, high | 206 |
-| TOF2S07 Events (after TUI26) | build | Opus, high | Fable, high | 208 209 |
-| TOF2S08 The held price for the company (after TUI26) | build | Opus, high | Opus, high | 207 |
-| TOF2S09 `/billing`, the whole way in a browser (after TUI26) | ui | Sonnet, medium | Opus, high | 207 |
-| TOF2S10 Acceptance, documents, KPIs (after TUI26) | accept | Sonnet, medium | Fable, high | 213, all |
+| TOF2S06 The signup's price and Checkout (after TUI26's first part) | build | Opus, high | Fable, high | 206 |
+| TOF2S07 Events, `runsOn` (after TUI26's first part) | build | Opus, high | Fable, high | 208 209 |
+| TOF2S08 The held price for the company (after TUI26's first part) | build | Opus, high | Opus, high | 207 |
+| TOF2S09 `/billing`, the whole way in a browser (after TUI26's first part) | ui | Sonnet, medium | Opus, high | 207 |
+| TOF2S10 Acceptance, documents, KPIs | accept | Sonnet, medium | Fable, high | 213, all |
