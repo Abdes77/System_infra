@@ -259,7 +259,7 @@
     "TAB3S15",
     "TAB3S16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01Vrw4i2NiELf8Hg3AsG1Nbx",
   "runner_started_at": "2026-12-23T07:50:22Z",
   "taken_over_at": "2026-12-31T13:24:06Z",
   "push_failures": 0,
