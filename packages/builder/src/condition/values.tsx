@@ -83,7 +83,7 @@ export function useLoaded(
   }, [key, answers]);
   // What is not asked for (half an id, a field without a record type) is not loading either.
   return useMemo(() => {
-    const wanted = new Set(key.split(' '));
+    const wanted = new Set(key === '' ? [] : key.split(' '));
     return { names, state: (id) => states[id] ?? (wanted.has(id) ? 'loading' : 'done') };
   }, [names, states, key]);
 }
