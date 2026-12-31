@@ -369,6 +369,23 @@ describe('somebody else', () => {
     for (const id of ids) expect(await doors(ws.mover, id), JSON.stringify(id)).toEqual(NOBODYS);
   });
 
+  it('gets no file by the command of the person who asked for it', async () => {
+    for (const [path, input] of [
+      ['print.render', { pageId: SHEET, recordId: deal.id }],
+      ['reports.export', { pageId: REPORT, vars: {}, format: 'pdf' }],
+    ] as const) {
+      const again = { ...input, commandId: newId() };
+      const first = await call<{ outputId: string }>(ws.mover, path, again);
+      expect(first.status, path).toBe(200);
+      const theirs = await call(ws.members.admin, path, again);
+      expect(said(theirs), path).toBe('key_reused');
+      expect(JSON.stringify(theirs.data), path).not.toContain(first.data.outputId);
+      // Control: for the person themself the same command is the same file.
+      expect((await call(ws.mover, path, again)).data, path).toEqual(first.data);
+    }
+    await run();
+  });
+
   it('gets nothing of a list by the cursor of the person whose list it is', async () => {
     await made(ws.mover);
     const theirs = await call<{ nextCursor: string }>(ws.mover, 'print.outputList', { limit: 1 });
@@ -482,6 +499,38 @@ describe('the person themself, once something changed', () => {
     expect(await doors(ws.mover, mine)).toEqual({ ...GIVEN, attach: 'print_not_ready' });
     await hold(ws.mover, ROLE_IDS.sales);
     expect((await doors(ws.mover, mine)).download).toBe('print_stale');
+  });
+
+  it('it is attached to several records at once: one of them gets it', async () => {
+    const mine = (await made(ws.mover))['print pdf'];
+    const admin = await accessOf(ws, ws.members.admin.userId);
+    const targets: RecordRow[] = [];
+    for (const n of [1, 2, 3, 4]) {
+      const values = { [NAME]: `Target ${n}`, [STAGE]: 'lead' };
+      targets.push(await admin.store.create(DEAL, { values }));
+    }
+    const answers = await Promise.all(
+      targets.map(({ id, version }) =>
+        call(ws.mover, 'print.outputAttach', {
+          outputId: mine,
+          typeId: DEAL,
+          recordId: id,
+          fieldId: IMAGE_FIELD,
+          expectedVersion: version,
+        }),
+      ),
+    );
+    expect(answers.map(said).sort()).toEqual([
+      'given',
+      'print_not_ready',
+      'print_not_ready',
+      'print_not_ready',
+    ]);
+    const { fileId } = (await readOutput(ws.db, mine)) ?? {};
+    const held = await Promise.all(targets.map(({ id }) => admin.store.get(DEAL, id)));
+    expect(held.map((row) => row?.values[IMAGE_FIELD] ?? [])).toEqual(
+      answers.map((answer) => (answer.status === 200 ? [fileId] : [])),
+    );
   });
 
   it('they look as somebody else: no file under a preview the server honours', async () => {

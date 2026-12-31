@@ -8,9 +8,10 @@ import { text, useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
 import { createUsePuck, Puck } from '@puckeditor/core';
 import '@puckeditor/core/no-external.css';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBuilder } from '../context.tsx';
 import { TypeScopeProvider } from '../forms/context.tsx';
+import { lazySection } from '../lazy-section.tsx';
 import { draftModes, lookupsOf, useSame } from '../page-editor/lookups.ts';
 import { previewsDocument, templateTypeOf } from '../print/registry.ts';
 import { limitsOf } from '../source.ts';
@@ -21,7 +22,12 @@ import { canonical, saveVisual, textWrapper } from './save.ts';
 
 const usePuckSelector = createUsePuck();
 
-const DocumentPreviewPanel = lazy(() => import('../print/DocumentPreviewPanel.tsx'));
+// When its code cannot be loaded it says so in its place: the canvas beside it stays.
+const DocumentPreviewPanel = lazySection(() =>
+  import('../print/DocumentPreviewPanel.tsx').then(({ default: Panel }) => () => (
+    <Panel wideEditor />
+  )),
+);
 
 function SaveNow({ onSave }: { onSave(data: unknown): Promise<void> }) {
   const { t } = useTranslation('builder');
@@ -185,7 +191,7 @@ function Canvas({ pageId }: { pageId: string }) {
       </div>
       {previewsDocument(body.root.type, features) ? (
         <Suspense fallback={null}>
-          <DocumentPreviewPanel wideEditor />
+          <DocumentPreviewPanel />
         </Suspense>
       ) : null}
     </div>

@@ -344,6 +344,18 @@ describe('a report page of a member from whom fields are hidden', () => {
       { items: [{ kind: 'choice', var: 'from', typeId: DEAL, fieldId: D.margin }] },
     ],
   };
+  /** The places in which the block draws the name of the field for who sees it. */
+  const NAMED = [
+    'a measure',
+    'a calculated column over it',
+    'a grouping',
+    'a second grouping',
+    'the column of a list',
+    'the rows of a cross table',
+    'the series of a chart',
+    'the measure of a chart',
+    'the measure of a comparison',
+  ];
   /** The type the field needs for its place, for the control. */
   const kindOf: Record<string, string> = Object.fromEntries(
     Object.keys(hidden).map((what) => [
@@ -397,10 +409,16 @@ describe('a report page of a member from whom fields are hidden', () => {
     await show([node(type, settings)], {});
     expect(view.host.querySelector('[data-slot="block-placeholder"]')).toBeNull();
     expectNoTrace(what);
+    const lean = view.host.innerHTML;
     view.unmount();
     view = mount();
     await show([node(type, settings)], { recordTypes: SEEN.map((t) => withKind(t, what)) });
-    expect(view.host.querySelector('[data-slot]'), 'the control').not.toBeNull();
+    // The control: for who sees the field the block says it, by its name or by standing there at all.
+    const full = view.host.innerHTML;
+    if (NAMED.includes(what)) expect(full, 'the control').toContain('Margin');
+    // Only a list keeps its rows without the hidden field it is sorted by.
+    else if (what === 'the sort of a list') expect(full, 'the control').toContain('Deal 1');
+    else expect([lean, full !== ''], 'the control').toEqual(['', true]);
   });
 
   it('the name of a record is no text of the catalog: placeholders in it stay as they are', async () => {

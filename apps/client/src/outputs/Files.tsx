@@ -22,11 +22,13 @@ import {
   useInfiniteQuery,
   useQuery,
 } from '@tanstack/react-query';
-import { lazy, type MouseEvent, Suspense, useEffect, useRef, useState } from 'react';
+import { type ComponentType, type MouseEvent, useEffect, useRef, useState } from 'react';
 import { isRefusal, readAfterRefusal } from '../../../../packages/runtime/src/data/refusal';
 import { api, configQuery, meQuery, queryClient } from '../api';
+import type { AttachDialogProps } from './AttachDialog.tsx';
 
-const AttachDialog = lazy(() => import('./AttachDialog.tsx'));
+/** The dialog, once its code was asked for and came. */
+let AttachDialog: ComponentType<AttachDialogProps> | undefined;
 
 /** How many files one page of the list holds. */
 export const FILES_PAGE = 20;
@@ -161,13 +163,14 @@ function FileList({ userId, features }: { userId: string; features: readonly str
     };
   }, [working]);
   // A file whose time ends while the page is open: the list is read again then, and the server says
-  // what is left of it. A moment that is past by this device's clock is not waited for again.
+  // what is left of it, a second after it. Later than that by this device's clock it is not waited
+  // for again.
   const { refetch } = list;
   const ends = Math.min(
     ...rows
       .filter((file) => file.state === 'done')
       .map((file) => Date.parse(file.expiresAt))
-      .filter((at) => at > Date.now()),
+      .filter((at) => at + 1_000 > Date.now()),
   );
   useEffect(() => {
     const wait = ends - Date.now() + 1_000;
@@ -208,6 +211,17 @@ function FileList({ userId, features }: { userId: string; features: readonly str
       } else setProblem('files.downloadFailed');
     } finally {
       setBusy(null);
+    }
+  };
+
+  /** Opens the dialog; without its code (no network, a newer build) the page says so and stays. */
+  const attach = async (file: FileRow) => {
+    setProblem(null);
+    try {
+      AttachDialog ??= (await import('./AttachDialog.tsx')).default;
+      setAttaching(file);
+    } catch {
+      setProblem('common:serviceUnavailable');
     }
   };
 
@@ -367,8 +381,7 @@ function FileList({ userId, features }: { userId: string; features: readonly str
                               aria-label={t('files.attachNamed', { title })}
                               onClick={(event: MouseEvent<HTMLButtonElement>) => {
                                 opener.current = event.currentTarget;
-                                setProblem(null);
-                                setAttaching(file);
+                                void attach(file);
                               }}
                             >
                               {t('attach')}
@@ -397,26 +410,24 @@ function FileList({ userId, features }: { userId: string; features: readonly str
           </Button>
         </div>
       ) : null}
-      {attaching ? (
-        <Suspense fallback={null}>
-          <AttachDialog
-            outputId={attaching.id}
-            types={types}
-            onAttached={() => {
-              setAttached((ids) => [...ids, attaching.id]);
-              // Closed while it was sent, another file's dialog may stand open by now.
-              setAttaching((now) => (now?.id === attaching.id ? null : now));
-              void list.refetch();
-            }}
-            onChanged={() => void list.refetch()}
-            onClose={() => setAttaching(null)}
-            onReturnFocus={() => {
-              // The button is gone once the file is attached: the list takes the focus then.
-              const button = opener.current;
-              (button?.isConnected ? button : region.current)?.focus();
-            }}
-          />
-        </Suspense>
+      {attaching && AttachDialog ? (
+        <AttachDialog
+          outputId={attaching.id}
+          types={types}
+          onAttached={() => {
+            setAttached((ids) => [...ids, attaching.id]);
+            // Closed while it was sent, another file's dialog may stand open by now.
+            setAttaching((now) => (now?.id === attaching.id ? null : now));
+            void list.refetch();
+          }}
+          onChanged={() => void list.refetch()}
+          onClose={() => setAttaching(null)}
+          onReturnFocus={() => {
+            // The button is gone once the file is attached: the list takes the focus then.
+            const button = opener.current;
+            (button?.isConnected ? button : region.current)?.focus();
+          }}
+        />
       ) : null}
     </section>
   );

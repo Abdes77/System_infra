@@ -509,6 +509,25 @@ describe('a file whose time ends while the page is open', () => {
     expect(rowOf('o1')?.querySelectorAll('button')).toHaveLength(0);
   });
 
+  it('is read again also when the page is drawn anew in the second after that moment', async () => {
+    const expiresAt = inAnHour();
+    list.mockImplementation(async () =>
+      page([
+        file('o1', { expiresAt, state: Date.parse(expiresAt) <= Date.now() ? 'expired' : 'done' }),
+      ]),
+    );
+    await mount();
+    await tick(Date.parse(expiresAt) - Date.now() + 300);
+    // A press that fails draws the page again before the list was read.
+    download.mockImplementation(async () => {
+      throw new ApiError('INTERNAL_SERVER_ERROR');
+    });
+    await press(button('Download Sheet o1'));
+    expect(alerts()).toEqual([files.downloadFailed]);
+    await tick(2_000);
+    expect(rowOf('o1')?.textContent).toContain('Expired');
+  });
+
   it('asks once when the clock of the server is behind', async () => {
     const expiresAt = inAnHour();
     list.mockImplementation(async () => page([file('o1', { expiresAt })]));
