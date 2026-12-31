@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TADR",
-  "branch": "claude/final-build-tadr-d",
+  "branch": "claude/final-build-tadr-d-e",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -696,7 +696,7 @@
         "node autobuild/steps/tadr-checks.mjs free",
         "node autobuild/steps/tadr-checks.mjs scope TADRS06a",
         "node autobuild/steps/tadr-checks.mjs report TADRS06a 'Rule 14:' 'Provides:' 'Diff:'",
-        "node autobuild/steps/tadr-checks.mjs verified TADRS06a",
+        "node autobuild/steps/tadr-checks.mjs packaged TADRS06a",
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick packages/server/test/advertising/transport packages/server/test/connectors",
           "timeout_s": 2400
@@ -730,7 +730,7 @@
         "node autobuild/steps/tadr-checks.mjs free",
         "node autobuild/steps/tadr-checks.mjs scope TADRS12a",
         "node autobuild/steps/tadr-checks.mjs report TADRS12a 'Rule 14:' 'Provides:' 'For the screens:'",
-        "node autobuild/steps/tadr-checks.mjs verified TADRS12a",
+        "node autobuild/steps/tadr-checks.mjs packaged TADRS12a",
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs apart packages/server-admin/test/fleet packages/server/test/advertising/transport/importers.test.ts",
           "timeout_s": 2400
@@ -809,7 +809,7 @@
         "node autobuild/steps/tadr-checks.mjs free",
         "node autobuild/steps/tadr-checks.mjs scope TADRS03",
         "node autobuild/steps/tadr-checks.mjs report TADRS03 'Rule 14:' 'Provides:' 'Refused:' 'For the screens:'",
-        "node autobuild/steps/tadr-checks.mjs verified TADRS03",
+        "node autobuild/steps/tadr-checks.mjs packaged TADRS03",
         {
           "cmd": "node autobuild/steps/tadr-checks.mjs quick tools/test/ads-live-run.test.ts packages/server/test/advertising/platforms/shared/",
           "timeout_s": 2400

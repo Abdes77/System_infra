@@ -6,6 +6,7 @@ The stand-in for the platforms gets a third argument that says as which Page a r
 
 ## Read
 
+- **A first version of this step is already in the working tree** (uncommitted, tested by its builder, no gate run yet): read `autobuild/handoff/TADR/OPEN-06a.md`, section "TADRS06a", judge the files as they are against this brief, and finish what is missing. `main` was merged since; its section "Going on" is done.
 - `autobuild/steps/TADR-common.md`; `C req Q41.2203.2`
 - `packages/server/src/advertising/transport/fake.ts`, `page.ts`, `index.ts` (all of the three); `grep -rn "fakeAnswer\|setFakeWire" packages tools --include=*.ts --include=*.mjs` (every caller)
 - `packages/server/test/advertising/transport/fake.test.ts`; in `page.test.ts` how a Page call is made
@@ -45,8 +46,8 @@ export { ADS_APP_RATE } from './advertising/transport/index.ts';
 
 - new cases in `fake.test.ts`: the third argument at `sendWire`, `sendDiscovery`, `sendManager` (null) and `sendWireAsPage` (the id); **for every sample of `requests.ts` the answer, the kind of refusal, the alarms and the request the fake gets are equal with and without a fake that reads the argument**; a Page call that is refused before the fake never shows an id; no value of `at` holds a placeholder of a secret; a fake that changes `at` changes nothing for the next request
 - `git diff` of `src` shows no line that decides or sends; the report quotes the whole diff of `src` (`Diff:`), for the reviewer and TADRS15
-- `C quick packages/server/test/advertising/transport packages/server/test/connectors`, `C scope TADRS06a`, `C free` pass; the full verify ended with exit 0
-- the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `Diff:`
+- `C quick packages/server/test/advertising/transport packages/server/test/connectors`, `C scope TADRS06a`, `C free` pass; the run of the packages (`C start TADRS06a packages`; TADR-common, section 3) ended with exit 0
+- the report has `Packages: exit 0`, `Rule 14:`, `Provides:`, `Diff:`
 
 ## Out of scope
 

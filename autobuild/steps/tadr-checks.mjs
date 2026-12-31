@@ -11,9 +11,10 @@
 //   report <step> <label...> the report has each label at the start of a line, with an answer
 //   apart <path...>          `phases` first, then `tests <path...>` alone: for gates whose tests fail on a busy machine
 //   start <step> [name...]   begins the full `pnpm verify`, or the named long commands one after another, in the background and alone;
-//                            names: KAD2 KAD3 KAD17 KAD48 K1 K2 K4 K6, sample-KAD26 (28, 29, ...), sample-KAD26-plant, KAD48-plant
+//                            names: packages (order 1263: all tests of the packages the step touches and of those that use them) KAD2 KAD3 KAD17 KAD48 K1 K2 K4 K6, sample-KAD26 (28, 29, ...), sample-KAD26-plant, KAD48-plant
 //   wait <step>              waits up to 9 minutes and says how they stand; run it again until all have ended; red when the run died
 //   verified <step>          the full verify of this step passed over exactly the code that stands here. In a review: when the review changed code
+//   packaged <step>          as `verified`, for the run `packages`; a passed full verify over the same code counts as well
 //   kpis <step> <KPI...>     as `verified` for each named command, and its reading in kpi.json and docs/KPI_LOG.md passed;
 //                            `--if <path>` before the KPIs: only when the step changed something below that path
 //   deleted                  no file outside autobuild/archive was deleted since origin/main
@@ -88,7 +89,29 @@ const LONG = {
   'KAD48-plant': `${BINDINGS} --only KAD48 --plant all --gate`,
   K1: 'pnpm kpi:k1 --gate', K2: 'pnpm kpi:k2 --gate', K4: 'pnpm kpi:k4 --gate', K6: 'pnpm kpi:k6 --gate',
 };
-const commandOf = (name) => {
+/**
+ * The folders whose tests belong to a step (board order 1263): the packages of its changed code and of its "## Owns",
+ * every workspace package that depends on one of them, directly or through another, and always `tools/`, whose tests
+ * read packages by path without a dependency that would say so.
+ */
+function foldersOf(step) {
+  const owns = read(`autobuild/steps/${step}.md`).split(/^## /m).find((p) => p.startsWith('Owns')) ?? '';
+  const touched = [...changedCode(), ...[...owns.matchAll(/`([^`\s]+)`/g)].map((m) => long(m[1]))];
+  const all = new Map(lines(git('ls-files', 'packages/*/package.json', 'apps/*/package.json')).map((f) => {
+    const j = JSON.parse(read(f));
+    return [j.name, { dir: `${dirname(f)}/`, uses: Object.keys({ ...j.dependencies, ...j.devDependencies, ...j.peerDependencies }) }];
+  }));
+  const found = new Set([...all].filter(([, p]) => touched.some((f) => f.startsWith(p.dir))).map(([n]) => n));
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [n, p] of all) if (!found.has(n) && p.uses.some((u) => found.has(u))) { found.add(n); grew = true; }
+  }
+  const tested = (dir) => lines(git('ls-files', dir)).some((f) => /\.test\.tsx?$/.test(f) && !/\.(slow|replica)\.test\./.test(f));
+  return [...[...found].map((n) => all.get(n).dir), 'tools/'].filter(tested).sort();
+}
+const packagesOf = (step) => `.tmp/tadr-packages-${step}.json`;
+const commandOf = (name, step) => {
+  if (name === 'packages') return `pnpm exec vitest run ${foldersOf(step).join(' ')} --reporter=default --reporter=json --outputFile.json=${packagesOf(step)}`;
   const [, kpi, plant] = /^sample-(KAD\d+)(-plant)?$/.exec(name) ?? [];
   return kpi ? `${BINDINGS} --platform sample --only ${kpi}${plant ? ' --plant all' : ''} --gate` : Object.hasOwn(LONG, name) ? LONG[name] : null;
 };
@@ -268,8 +291,8 @@ const commands = {
   async start(step, ...given) {
     const names = given.length ? given : ['verify'];
     if (!/^TADRS\d\d[a-z]?$/.test(step ?? '')) return bad.push('start <step id> [name...]');
-    const unknown = names.filter((n) => commandOf(n) === null);
-    if (unknown.length) return bad.push(`no such command: ${unknown.join(', ')}; there are ${Object.keys(LONG).join(', ')}, sample-KAD<nn>, sample-KAD<nn>-plant`);
+    const unknown = names.filter((n) => commandOf(n, step) === null);
+    if (unknown.length) return bad.push(`no such command: ${unknown.join(', ')}; there are packages, ${Object.keys(LONG).join(', ')}, sample-KAD<nn>, sample-KAD<nn>-plant`);
     const busy = others();
     if (busy.length) return bad.push(`not started, these runs have the container to themselves; now there are:\n  ${busy.slice(0, 8).join('\n  ')}`);
     mkdirSync('.tmp', { recursive: true });
@@ -286,8 +309,9 @@ const commands = {
     for (const name of names) {
       const file = `.tmp/tadr-runs-${step}.json`;
       const note = (entry) => writeFileSync(file, `${JSON.stringify({ ...runsOf(step), [name]: entry }, null, 1)}\n`);
-      const entry = { command: commandOf(name), pid: process.pid, startedAt: new Date().toISOString(), before: codeNow(), code: null };
+      const entry = { command: commandOf(name, step), pid: process.pid, startedAt: new Date().toISOString(), before: codeNow(), code: null };
       if (name === 'verify') rmSync(recordOf(step), { force: true });
+      if (name === 'packages') rmSync(packagesOf(step), { force: true });
       note(entry);
       const log = openSync(logOf(step, name), 'w');
       const env = { ...process.env, K4_STEP: step, K6_STEP: step, KAD_STEP: step };
@@ -310,8 +334,9 @@ const commands = {
       if (!run?.endedAt) { console.log(`${name}: ${run ? `began ${run.startedAt}, not ended` : 'not begun'}`); continue; }
       console.log(`${name}: exit ${run.code} after ${Math.round((Date.parse(run.endedAt) - Date.parse(run.startedAt)) / 1000)} s; log ${logOf(step, name)}`);
       const log = lines(read(logOf(step, name)));
-      console.log((name === 'verify' ? log.filter((l) => /^\s*FAIL\s|FAILED at|Test Files|^\s+Tests |Test timed out/.test(l)) : log).slice(name === 'verify' ? -60 : -8).join('\n'));
-      if (name === 'verify' && existsSync(recordOf(step))) for (const f of JSON.parse(read(recordOf(step))).testResults) if (f.status !== 'passed') console.log(`red: ${relative(root, f.name)}: ${f.assertionResults.filter((t) => t.status === 'failed').map((t) => `"${t.fullName}"`).join(', ') || f.message}`);
+      const tests = name === 'verify' ? recordOf(step) : name === 'packages' ? packagesOf(step) : null;
+      console.log((tests ? log.filter((l) => /^\s*FAIL\s|FAILED at|Test Files|^\s+Tests |Test timed out/.test(l)) : log).slice(tests ? -60 : -8).join('\n'));
+      if (tests && existsSync(tests)) for (const f of JSON.parse(read(tests)).testResults) if (f.status !== 'passed') console.log(`red: ${relative(root, f.name)}: ${f.assertionResults.filter((t) => t.status === 'failed').map((t) => `"${t.fullName}"`).join(', ') || f.message}`);
     }
     if (ended) return;
     if (works(pid)) console.log('STILL RUNNING: run this command again');
@@ -328,6 +353,27 @@ const commands = {
     const { testResults } = JSON.parse(read(recordOf(step)));
     for (const f of testResults) if (f.status !== 'passed') bad.push(`failed in the full run: ${relative(root, f.name)}`);
     if (testResults.length < LEAST_FILES) bad.push(`only ${testResults.length} test files ran in the full run`);
+  },
+
+  packaged(step) {
+    if (phaseOf(step) === 'review' && changedCode().length === 0) return console.log('the review changed no code: the run of the build stands');
+    if (runsOf(step).verify?.code === 0 && runsOf(step).verify.after === codeNow()) return commands.verified(step);
+    if (phaseOf(step) !== 'review') {
+      const found = read(`autobuild/reports/${step}.md`).split('\n').filter((l) => l.startsWith('Packages:'));
+      if (found.length !== 1 || found[0].trimEnd() !== 'Packages: exit 0') bad.push(`autobuild/reports/${step}.md needs the one line "Packages: exit 0" (found: ${found.join(' / ') || 'none'})`);
+    }
+    if (!ranHere(step, 'packages')) return;
+    if (!existsSync(packagesOf(step))) return bad.push(`${packagesOf(step)} is missing: the run is started with "start ${step} packages"`);
+    const { testResults } = JSON.parse(read(packagesOf(step)));
+    const ran = new Set(testResults.map((x) => relative(root, x.name)));
+    for (const f of testResults) if (f.status !== 'passed') bad.push(`failed in the run of the packages: ${relative(root, f.name)}`);
+    const pending = JSON.parse(read('tools/contract-pending.json'));
+    for (const dir of foldersOf(step)) {
+      const left = lines(git('ls-files', dir)).filter((f) => /\.test\.tsx?$/.test(f) && !/\.(slow|replica)\.test\./.test(f) && !pending.some((p) => f === p || f.startsWith(`${p}/`)) && existsSync(f) && !ran.has(f));
+      // Fixture trees hold files that only look like tests; vitest names what it leaves out in its own configuration.
+      const real = left.filter((f) => !/\/fixtures?\//.test(f));
+      if (real.length) bad.push(`${dir}: ${real.length} test files did not run, the first: ${real.slice(0, 3).join(', ')}`);
+    }
   },
 
   kpis(step, ...ids) {

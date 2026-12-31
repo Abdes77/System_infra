@@ -47,8 +47,8 @@ export async function runLive(binding, given)
 - `tools/test/ads-live-run.test.ts` plays every case of `PS/cases/live.json` against the toy: `--send` missing prints and sends nothing; all points confirmed; one differs; a kill (`SIGKILL` of a child) after the first and after the last object, then the next run tidies up; **a toy platform that makes things active**: paused, removed, `differs`, nothing more is made; each forbidden operation, attempted as a step and as a *wire that builds another request than the step says*, is refused
 - the output and all files of a run hold no form of the token (searched as in `ads-manager-sign-in.test.ts`)
 - the whole test file ends within a minute
-- `C quick tools/test/ads-live-run.test.ts PS/`, `C free`, `C scope TADRS03` pass; the full verify ended with exit 0
-- the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `For the screens:`, `Refused:` (the closed list as it stands)
+- `C quick tools/test/ads-live-run.test.ts PS/`, `C free`, `C scope TADRS03` pass; the run of the packages (`C start TADRS03 packages`; TADR-common, section 3) ended with exit 0
+- the report has `Packages: exit 0`, `Rule 14:`, `Provides:`, `For the screens:`, `Refused:` (the closed list as it stands)
 
 ## Out of scope
 

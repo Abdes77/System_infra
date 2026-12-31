@@ -35,7 +35,7 @@ Short paths in all briefs: **`P/`** = `packages/server/src/advertising/platforms
 - No tenant id, account id, name, token or platform message in a log line, an alert, a file or a test title.
 - **No `URL.canParse`** in code we add or change, tests and tools too: in our Node it goes wrong after about 5,000 calls. Use `new URL` in a `try`.
 - **The repository is public.** How to use a fault that is not yet repaired in `main` (isolation, sign-in, permissions, money) stands in no pushed report, brief, test name, commit message or note. The pushed text holds a number, the area, how serious it is and who repairs it. The steps go into a file outside the repository,
-  `/tmp/claude-0/s/043801484806/scratchpad/private/<step id>.md`, under the same numbers (make the folder when it is missing; never overwrite a file, add to it); the track session passes it on by message. A fault repaired in the same step may be described by its repair and its test.
+  `/tmp/claude-0/s/965681493157/scratchpad/private/<step id>.md`, under the same numbers (make the folder when it is missing; never overwrite a file, add to it); the track session passes it on by message. A fault repaired in the same step may be described by its repair and its test.
 - **No suite of ours goes into the core list of `tools/accept/suites.json`**: ours stand outside it with their own commands, and TADRS19 names them in its report as "not in the acceptance run yet".
 - **We add no job and no schedule**, so the form of `defineJob` for unpaid accounts does not concern this track; TADRS09 changes one question inside TADM's job and nothing of how it is declared.
 - **Delete nothing you did not make without looking at what it holds first.** If it holds anything you did not expect, it stays, and the report says so. That goes for files, databases, rows and processes; stop only processes you started.
@@ -60,6 +60,14 @@ The machine has 4 CPUs, 15 GB and one shared test database. Start it with `pg_ct
 - Tests of a file end in under 5 s each. A test file that reads files starts with `// @vitest-environment node`. No test reads anything below `autobuild/` or `docs/`.
 
 ## 3. The gate, and the full verify
+
+**Since 31 December 2026 (the owner, board order 1263; this wins over the rest of this section where they differ)** the whole verify runs after every third step, not after each one. **Whole verify: TADRS07a and TADRS05a.** TADRS06a, TADRS12a and TADRS03 run in its place all tests of the packages they touch and of the packages that use them, together with typecheck, lint and check, which `C quick` and `C apart` hold:
+
+```
+node autobuild/steps/tadr-checks.mjs start <step id> packages
+```
+
+Everything below about the full verify holds for that run too: it is your very last command, it has the container to itself, you end at once with `VERIFY STARTED`, a red is handled the same way, and a reviewer who changed code starts it again. The line the session adds is then `Packages: exit 0`; never write it yourself. Which of the two your step runs is what its brief says under "Done when".
 
 The gate runs the commands of the step in the plan. It does not run `pnpm verify`, which takes long (1,150 to 1,400 s on other containers; 2,726 s, 3,075 s and 2,834 s in the three runs measured here on 25 December 2026, all exit 0; about 2,490 files, 110,000 tests): **it runs for every step, once, last, to its end, with nothing beside it** (no test, no check, no server, no second agent). Since 29 December 2026 (board order 1007; this wins over a brief that says the builder waits) **you start it as your very last command and end; the track session waits for it**, because an agent that asks every ten minutes pays its whole context again each time:
 

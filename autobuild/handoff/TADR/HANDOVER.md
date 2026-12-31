@@ -90,3 +90,13 @@ Found by the money checks of TADRS02e; details in `reports/TADRS02e.md` and `rep
 - Meta and TikTok read currencies that no send takes, with the right digits. TADRS05b settles whether that is allowed.
 - Google, `sendResults` with a single result in an unknown currency sends its harmless request instead of refusing; no amount leaves. TADRS05b settles it.
 - Google, Microsoft, LinkedIn: otherwise nothing found.
+
+## Since 31 December 2026, 21:40 UTC: chain E again, on `claude/final-build-tadr-d-e`
+
+Where this section differs from the text above, it wins.
+
+- Track session session_01LiNex2ioFBhMon6ZMmSUqo, check-in `trig_01M8dscGRRD7n4Kf3tjeMgsw`; it reports to session_01LiNex3EWvEKm6pVDSwp3dq, and only there. `claude/final-build-tadr-d` gets no push.
+- `state.json` had no step open (06a: 0 attempts), so `main` 2efc83bb8f was merged first; it brings the repaired `ab.mjs` (order 1199). TADS and TADM are not in it.
+- Order 1263: 06a, 12a and 03 run the tests of their packages and of those that use them (`C start <step> packages`); the whole verify runs at 07a and 05a. `full.sh` serves both.
+- Free steps, in this order: 06a, 12a, 07a, 03, 05a. 02g waits for the cap rule, 04 and later for TADS and TADM.
+- Answers of the owner (order 1270, points 14 to 16) change nothing in these steps: the rule "United States only" of 05a stays (order 1103).

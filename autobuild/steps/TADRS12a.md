@@ -29,8 +29,8 @@ Staff get one warning for a platform when our own requests used, over 50 minutes
 
 - `ads-capacity-rules.test.ts`: for each platform one request below, at and above the threshold; minutes just outside both ends; the present minute not counted; another bucket and a prefixed one not counted; two platforms, two alerts; it resolves; the text has no unfilled placeholder; one mail; the plan of the statement uses the primary key
 - `alert-rules.test.ts` has the added entry and nothing else changed; `docs/RUNBOOK.md` has its line in the list of alerts
-- `C apart packages/server-admin/test/fleet packages/server/test/advertising/transport/importers.test.ts`, `C free`, `C scope TADRS12a` pass; the full verify ended with exit 0
-- the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `For the screens:`
+- `C apart packages/server-admin/test/fleet packages/server/test/advertising/transport/importers.test.ts`, `C free`, `C scope TADRS12a` pass; the run of the packages (`C start TADRS12a packages`; TADR-common, section 3) ended with exit 0
+- the report has `Packages: exit 0`, `Rule 14:`, `Provides:`, `For the screens:`
 
 ## Out of scope
 
