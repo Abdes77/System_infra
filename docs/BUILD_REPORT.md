@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 131 findings, 121 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 133 findings, 123 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -507,6 +507,8 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-TINB4-2 | medium | A workspace's own rule on leads stopped a merge half-way for good | closed by TINB4S09 (`packages/server/test/inbox/leads-merge-refused.test.ts`) |
 | F-TINB4-12 | medium | The cursor of the unread leads named the time of the last message to a member from whom it is hidden | closed by TINB4S09 (`packages/server/test/procedures/inbox-unread-cursor.test.ts`) |
 | F-TINB4-13 | medium | A customer's message left unanswered without a notice when the last reply run could not write its failure | closed by TINB4S09 (`packages/server/test/inbox/given-up.test.ts`) |
+| F-TINB4-14 | medium | A merge of two leads wrote for a member what their role does not let them write | closed by TINB4S11r (`packages/server/test/procedures/inbox-merge-rights.test.ts`) |
+| F-TINB4-15 | medium | A website visitor who typed another person's address could have their lead marked as not a fit | closed by TINB4S11r (`packages/server/test/inbox/leads/job.test.ts`) |
 
 ## Skipped live checks
 

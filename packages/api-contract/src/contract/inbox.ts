@@ -31,7 +31,8 @@
 // procedures `inbox.leads.assessment.get`, `inbox.leads.assessNow` (feature `inbox.ai.leads`),
 // `inbox.leads.suggestions.*` and `inbox.leads.merge` (feature `inbox.core`), without a grant: the
 // caller must read each lead concerned through their store (`NOT_FOUND`) and, to change something,
-// hold the update right on it (`FORBIDDEN`).
+// hold the update right on it (`FORBIDDEN`). A merge also needs the rights to the lead's status and its
+// reference to the kept lead, and to every conversation that moves (`FORBIDDEN`, for each reason alike).
 //
 // TUI17S01 (QU17.1) adds the member read `inbox.conversations.replyOptions`, feature `inbox.core`:
 // what the caller can answer with in one conversation.
@@ -313,8 +314,9 @@ export const inboxLeadSuggestionSchema = z.object({
   state: z.literal('open'),
   createdAt: z.string(),
   /**
-   * Both are known people, and only what a visitor typed or one of them wrote links them: merging
-   * needs `strangersConfirmed`, with `peopleKey`. The same for every suggestion of the pair.
+   * Both are known people, and no address or number that channels proved on both sides links them:
+   * merging needs `strangersConfirmed`, with `peopleKey`. Said of who is on the two leads now, so it is
+   * the same for every suggestion of the pair, whatever its `reason`.
    */
   betweenStrangers: z.boolean(),
   /**
@@ -765,7 +767,8 @@ export const inbox = {
        * Merges the two leads of a suggestion into `keepId`, one of them (TINB4S08): the merge runs as
        * a job, and nothing of either lead is lost. The caller says that the two are one person, so the
        * AI may use what both wrote. A dismissed suggestion can still be accepted. `NOT_FOUND` (no such
-       * suggestion, or a lead of it is not readable), `FORBIDDEN` (no update right on one of them),
+       * suggestion, or a lead of it is not readable), `FORBIDDEN` (no update right on one of them,
+       * on a conversation of the one that is merged, or on a field the merge has to write),
        * `VALIDATION` codes `inbox_leads_keep` (path `keepId`), `inbox_leads_strangers` (path
        * `strangersConfirmed`: `betweenStrangers`, and not confirmed), `inbox_leads_changed` (path
        * `peopleKey`: the key is not that of the people on the two leads now, or a pair between
@@ -786,7 +789,7 @@ export const inbox = {
         .output(z.object({ id: z.string(), state: z.literal('merging') })),
       /**
        * Dismisses a suggestion (TINB4S08): the pair is never merged without a member from then on.
-       * The rights of `accept`; `VALIDATION` `inbox_leads_merged`, `inbox_leads_merging` (path `id`).
+       * `NOT_FOUND` as `accept`, `FORBIDDEN` without the update right on both leads; `VALIDATION` `inbox_leads_merged`, `inbox_leads_merging` (path `id`).
        */
       dismiss: procedure({ ...member, effect: 'change' })
         .input(z.object({ id: z.string() }))
@@ -796,8 +799,8 @@ export const inbox = {
      * Merges `mergeId` into `keepId` (TINB4S08), also a pair nobody suggested; answers the suggestion
      * that records it. The rights and codes of `accept` (`inbox_leads_merged` and
      * `inbox_leads_merging` at `mergeId` or `keepId`), and `inbox_leads_same` (path `mergeId`) for
-     * one lead twice. The `peopleKey` of a pair without an open suggestion is in the refusal
-     * `inbox_leads_strangers`.
+     * one lead twice. Two known people nothing proven links are strangers here too: the `peopleKey` of a
+     * pair without an open suggestion is in the refusal `inbox_leads_strangers`.
      */
     merge: procedure({ ...member, effect: 'change' })
       .input(

@@ -4780,6 +4780,12 @@ Makes the inbox write scores, facts and statuses into a tenant's lead records (t
 4. The assessment then runs on each inbound message (at most once a minute per lead), and on request with
    `inbox.leads.assessNow` (10 per lead and UTC day).
 
+**Who may merge two leads.** A role that is to use `inbox.leads.merge` and `inbox.leads.suggestions.accept` needs the
+update right on leads and on conversations, and may not have the lead's status field, the field bound to `mergedInto`
+or the conversation's `lead` field hidden or read-only; else the answer is `FORBIDDEN`. A right with a condition must
+hold on both leads and on each conversation of the one that is merged, where a conversation nobody owns counts as its
+lead's owner's. Other lead fields may be locked: the merge leaves those as they are on the kept lead.
+
 **A stale binding.** When a later version of the lead type removes or changes a field the binding names, the
 binding answers `inbox_leads_binding_stale` and nothing is assessed. Publish a fitting version (or send a map
 that fits the new one) and call `inbox.settings.bindLeads` again; when the inbox's own binding is stale too,

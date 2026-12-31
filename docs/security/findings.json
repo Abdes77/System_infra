@@ -1439,5 +1439,27 @@
     "test": "packages/server/test/inbox/given-up.test.ts (F-TINB4-13: of a message whose last run failed as it asked the model and could tell nobody, the sweep tells staff, once)",
     "step": "TINB4S09",
     "closedBy": "packages/server/test/inbox/given-up.test.ts"
+  },
+  {
+    "id": "F-TINB4-14",
+    "title": "A merge of two leads wrote for a member what their role does not let them write",
+    "severity": "medium",
+    "boundary": "Members of one company, record and field rights in the inbox (track TINB4)",
+    "where": "packages/server/src/inbox/leads/api.ts",
+    "fix": "A member's merge asked only for the update right on both leads, and then wrote with the inbox's own store: the lead's status and its reference to the kept lead, also where the role locks or hides them, the lead of every conversation that moved, also of ones the member may not update or see, and values into fields of the kept lead the member may not write. Closed by the review before the merge of TINB4: the merge is refused without those rights, alike for every reason, and a value for a field the member may not write stays on the merged lead.",
+    "test": "packages/server/test/procedures/inbox-merge-rights.test.ts (F-TINB4-14: a merge by who may update both leads)",
+    "step": "TINB4S11r",
+    "closedBy": "packages/server/test/procedures/inbox-merge-rights.test.ts"
+  },
+  {
+    "id": "F-TINB4-15",
+    "title": "A website visitor who typed another person's address could have their lead marked as not a fit",
+    "severity": "medium",
+    "boundary": "AI assessment of leads in the inbox (track TINB4)",
+    "where": "packages/server/src/inbox/leads/job.ts",
+    "fix": "The AI's mark of not being a fit lasts for the whole lead, and the assessment took it from any conversation of a lead nobody proved. A second website visitor who typed the first one's address and sent spam gave the first one's lead the mark and the status, and one who came first gave it to the owner of the address. Closed by the review before the merge of TINB4: the mark is taken only from a proven person or a visitor alone on the lead, ends with its status when a second visitor joins, and on a lead with unproven emails only when the next message comes.",
+    "test": "packages/server/test/inbox/leads/job.test.ts (F-TINB4-15: a mark of not being a fit)",
+    "step": "TINB4S11r",
+    "closedBy": "packages/server/test/inbox/leads/job.test.ts"
   }
 ]

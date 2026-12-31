@@ -191,7 +191,12 @@ it('F-TINB4-S09a-1: a merge before a lead write left open in a shut account stop
   // The jobs of the two messages themselves are dropped for the account.
   await runReady();
   const { suggestionId } = await inChange(t.db, (tx) =>
-    startMerge(tx, { keepId: keep.leadId, mergeId: merge.leadId, decidedBy: newId() }),
+    startMerge(tx, {
+      keepId: keep.leadId,
+      mergeId: merge.leadId,
+      decidedBy: newId(),
+      strangersConfirmed: true,
+    }),
   );
   const state = async () =>
     (

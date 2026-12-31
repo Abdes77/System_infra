@@ -93,6 +93,7 @@ it('F-TINB4-2: a rule that names no field refuses what the merged lead gives: th
       keepId: keep,
       mergeId: merge,
       decidedBy: '01900000-0000-7000-8000-0000000a0902',
+      strangersConfirmed: true,
     }),
   );
   const done = await mergeLeads(t.db, actor, keep, merge, { schemaOf: async () => schema });

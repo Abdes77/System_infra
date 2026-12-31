@@ -5,7 +5,7 @@
 //                           address by an email that proved its sender (`verifiedIdentitySql`): the
 //                           only one that is merged without a member (`merge.ts`), and not even it
 //                           when a member dismissed the pair (`autoMergeableSql`). It is judged again
-//                           before the merge starts (`unprovenPairSql`), and becomes the next reason
+//                           before the merge starts (`verifiedKeySql`), and becomes the next reason
 //                           when it does not hold (`toUnverified`);
 //   unverified_channel_key  a channel gave the key to both, but on at least one side a visitor
 //                           only typed it (the widget's start form), or it is an email address no
@@ -35,7 +35,6 @@ import {
   normalizeKeys,
   type OtherLead,
   otherLeads,
-  provenMailSql,
   verifiedIdentitySql,
 } from '../leads-resolve.ts';
 
@@ -48,7 +47,7 @@ export const INBOX_LEADS_ASSESS_JOB = 'inbox.leads.assess';
 
 /**
  * An SQL condition: the row `suggestion` of `tenant.inbox_merge_suggestions` asks for a merge without a
- * member, and gets it when the key still counts (`unprovenPairSql`). Only an open one of a key both
+ * member, and gets it when the two share such a key now (`verifiedKeySql`). Only an open one of a key both
  * channels verified, and never a pair a member dismissed, for whatever reason: what a member refused, a later key does not undo. A row the merge itself
  * dismissed names nobody (`decided_by` null) and does not count.
  */
@@ -76,27 +75,35 @@ export const waitsForWriteSql = (suggestion: string): string =>
                              then ${suggestion}.other_lead_id else ${suggestion}.lead_id end))`;
 
 /**
- * An SQL condition: the two leads of the row `suggestion` share a key their channels gave them, and
- * none that is verified on both sides: on one of them it was only typed, or is an email address no
- * email proved. Read from what is stored now, so it also judges a suggestion written before the
- * emails of the pair were, or could be, judged.
+ * An SQL condition: the leads `lead` and `other` of `tenant` (SQL expressions) share a key that is
+ * verified on both sides: each side's channel gave it to somebody it verified (`verifiedIdentitySql`).
+ * Read from what is stored now, whatever a suggestion of the two says, so it also judges one written
+ * before the emails of the pair were, or could be, judged, and one whose key is gone.
  */
-export const unprovenPairSql = (suggestion: string): string =>
-  `coalesce((select not bool_or(${verifiedIdentitySql('one')} and ${verifiedIdentitySql('two')})
-     from tenant.inbox_identity_keys mine
-     join tenant.inbox_identity_keys theirs
-       on theirs.tenant_id = mine.tenant_id and theirs.kind = mine.kind
-      and theirs.value = mine.value and theirs.lead_id = ${suggestion}.other_lead_id
-      and theirs.source = 'channel'
-     join tenant.inbox_identities one
-       on one.tenant_id = mine.tenant_id and one.id = mine.identity_id
-     join tenant.inbox_identities two
-       on two.tenant_id = mine.tenant_id and two.id = theirs.identity_id
-    where mine.tenant_id = ${suggestion}.tenant_id and mine.lead_id = ${suggestion}.lead_id
-      and mine.source = 'channel'), false)`;
+export const verifiedPairSql = (tenant: string, lead: string, other: string): string =>
+  `exists (
+     select 1
+       from tenant.inbox_identity_keys mine
+       join tenant.inbox_identity_keys theirs
+         on theirs.tenant_id = mine.tenant_id and theirs.kind = mine.kind
+        and theirs.value = mine.value and theirs.lead_id = ${other} and theirs.source = 'channel'
+       join tenant.inbox_identities one
+         on one.tenant_id = mine.tenant_id and one.id = mine.identity_id
+       join tenant.inbox_identities two
+         on two.tenant_id = mine.tenant_id and two.id = theirs.identity_id
+      where mine.tenant_id = ${tenant} and mine.lead_id = ${lead} and mine.source = 'channel'
+        and ${verifiedIdentitySql('one')} and ${verifiedIdentitySql('two')})`;
+
+/** `verifiedPairSql` of the two leads of the row `suggestion` of `tenant.inbox_merge_suggestions`. */
+export const verifiedKeySql = (suggestion: string): string =>
+  verifiedPairSql(
+    `${suggestion}.tenant_id`,
+    `${suggestion}.lead_id`,
+    `${suggestion}.other_lead_id`,
+  );
 
 /**
- * An open `shared_channel_key` suggestion whose key does not count (`unprovenPairSql`) becomes an
+ * An open `shared_channel_key` suggestion of two leads that share no verified key (`verifiedKeySql`) becomes an
  * `unverified_channel_key` one, which waits for a member; when the pair has one of those already, it is
  * dropped. An email that proves the address later writes a new one. Nothing while a proven email of the
  * pair is still being stored, whose own ingest merges it. Answers the ids it changed.
@@ -110,7 +117,7 @@ export async function toUnverified(tx: TenantWriteTx, suggestionId: string): Pro
                  and other.reason = 'unverified_channel_key') as repeated
        from tenant.inbox_merge_suggestions m
       where m.tenant_id = $1::uuid and m.id = $2::uuid and m.state = 'open'
-        and m.reason = 'shared_channel_key' and ${unprovenPairSql('m')}
+        and m.reason = 'shared_channel_key' and not ${verifiedKeySql('m')}
         and not exists (
           select 1 from tenant.inbox_identities i
             join tenant.inbox_threads t on t.tenant_id = i.tenant_id and t.identity_id = i.id

@@ -84,7 +84,8 @@ import {
   INBOX_LEADS_ASSESS_JOB,
   INBOX_LEADS_MERGE_JOB,
   LEAD_WRITE_AFTER_SECONDS,
-  unprovenPairSql,
+  verifiedKeySql,
+  verifiedPairSql,
 } from './match.ts';
 import { isEmpty, same } from './same.ts';
 import {
@@ -133,13 +134,19 @@ const provenLeadSql = (tenant: string, lead: string): string =>
 // ---------- deciding ----------
 
 /**
- * Which of the suggestions `ids` are between strangers: only a visitor's typed key, an email address
- * no email proved, or what one of them wrote, links two leads that each have a proven person, and no
- * key is verified on both sides (`unprovenPairSql`, whatever the suggestion was written with). The
- * two may be different people, so a member has to say that they are one before their leads are
- * joined. Said of the pair, by all its suggestions of any state, so every suggestion of a pair answers
- * the same, one a member asked for (`member`) too: what the list shows is what `startMerge` refuses.
- * Computed when it is read, in one statement, never stored.
+ * An SQL condition: the leads `lead` and `other` of `tenant` (SQL expressions) are of strangers. Each has
+ * a proven person, and no key is verified on both sides (`verifiedPairSql`): whatever else links the two,
+ * a visitor's typed key, an address no email proved, what one of them wrote, a member's own request or
+ * nothing at all, they may be different people. So a member has to say that they are one before their
+ * leads are joined. Judged by who is on the two leads now, not by the suggestions they have.
+ */
+const strangersSql = (tenant: string, lead: string, other: string): string =>
+  `(${provenLeadSql(tenant, lead)} and ${provenLeadSql(tenant, other)}
+    and not ${verifiedPairSql(tenant, lead, other)})`;
+
+/**
+ * Which of the suggestions `ids` are between strangers (`strangersSql`): what the list shows is what
+ * `startMerge` refuses. Computed when it is read, in one statement, never stored.
  */
 export async function betweenStrangers(
   tx: TenantReadTx | TenantWriteTx,
@@ -149,19 +156,7 @@ export async function betweenStrangers(
   const rows = await tx.query<{ id: string }>(
     `select m.id from tenant.inbox_merge_suggestions m
       where m.tenant_id = $1::uuid and m.id = any($2::uuid[])
-        and exists (
-          select 1 from tenant.inbox_merge_suggestions said
-           where said.tenant_id = $1::uuid and said.lead_id = m.lead_id
-             and said.other_lead_id = m.other_lead_id
-             and (said.reason in ('unverified_channel_key', 'conversation_key')
-                  or said.reason = 'shared_channel_key' and ${unprovenPairSql('said')}))
-        and not exists (
-          select 1 from tenant.inbox_merge_suggestions known
-           where known.tenant_id = $1::uuid and known.lead_id = m.lead_id
-             and known.other_lead_id = m.other_lead_id and known.reason = 'shared_channel_key'
-             and not ${unprovenPairSql('known')})
-        and ${provenLeadSql('$1::uuid', 'm.lead_id')}
-        and ${provenLeadSql('$1::uuid', 'm.other_lead_id')}`,
+        and ${strangersSql('$1::uuid', 'm.lead_id', 'm.other_lead_id')}`,
     [tx.tenantId, [...ids]],
   );
   return new Set(rows.map((r) => r.id));
@@ -208,6 +203,11 @@ export interface StartMerge {
   decidedBy: string | null;
   /** The member says that the two proven people of the pair are one (`betweenStrangers`). */
   strangersConfirmed?: boolean;
+  /**
+   * The fields of a lead the member who decided may not write: the merge fills none of them on the kept
+   * lead (`merge-rights.ts`). None for server code, and never of an automatic merge.
+   */
+  withheld?: readonly string[];
   /** Not taken here: `startMerge` would compare it with nothing (`startMemberMerge`). */
   peopleKey?: never;
 }
@@ -273,7 +273,7 @@ async function decide(
   await lockAll(tx, leadLocks(tx.tenantId, keepId, mergeId));
   const pair = await tx.query<PairRow>(
     `select m.id, m.state, m.keep_lead_id,
-            ${autoMergeableSql('m')} and not ${unprovenPairSql('m')} as automatic
+            ${autoMergeableSql('m')} and ${verifiedKeySql('m')} as automatic
        from tenant.inbox_merge_suggestions m
       where m.tenant_id = $1::uuid
         and m.lead_id = least($2::uuid, $3::uuid) and m.other_lead_id = greatest($2::uuid, $3::uuid)
@@ -316,14 +316,15 @@ async function decide(
   } else {
     const [now] = await pairPeople(tx, [[keepId, mergeId]]);
     if (!now) throw new Error('startMerge: the pair has no people key');
-    const strangers = await betweenStrangers(
-      tx,
-      pair.map((r) => r.id),
+    const [judged] = await tx.query<{ strangers: boolean }>(
+      `select ${strangersSql('$1::uuid', '$2::uuid', '$3::uuid')} as strangers`,
+      [tx.tenantId, keepId, mergeId],
     );
-    if (strangers.size > 0 && input.strangersConfirmed !== true) {
+    const strangers = judged?.strangers !== false;
+    if (strangers && input.strangersConfirmed !== true) {
       throw refuse('strangersConfirmed', 'inbox_leads_strangers', now.key);
     }
-    const unseen = peopleKey === null ? strangers.size > 0 : peopleKey !== now.key;
+    const unseen = peopleKey === null ? strangers : peopleKey !== now.key;
     if (peopleKey !== UNCHECKED && unseen) {
       throw refuse('peopleKey', 'inbox_leads_changed', now.key);
     }
@@ -331,22 +332,24 @@ async function decide(
   }
 
   const suggestionId = row?.id ?? newId();
+  const withheld = decidedBy === null ? [] : [...new Set(input.withheld)];
+  const cursor = JSON.stringify(withheld.length > 0 ? { withheld } : {});
   if (row) {
     await tx.query(
       `update tenant.inbox_merge_suggestions
           set state = 'merging', keep_lead_id = $3::uuid, decided_by = $4::uuid, decided_at = now(),
-              merge_cursor = '{}', updated_at = now()
+              merge_cursor = $5::jsonb, updated_at = now()
         where tenant_id = $1::uuid and id = $2::uuid`,
-      [tx.tenantId, suggestionId, keepId, decidedBy],
+      [tx.tenantId, suggestionId, keepId, decidedBy, cursor],
     );
   } else {
     await tx.query(
       `insert into tenant.inbox_merge_suggestions
          (tenant_id, id, type_id, lead_id, other_lead_id, reason, state, keep_lead_id, decided_by,
-          decided_at)
+          decided_at, merge_cursor)
        values ($1::uuid, $2::uuid, $3::uuid, least($4::uuid, $5::uuid), greatest($4::uuid, $5::uuid),
-               'member', 'merging', $4::uuid, $6::uuid, now())`,
-      [tx.tenantId, suggestionId, await boundLeadType(tx), keepId, mergeId, decidedBy],
+               'member', 'merging', $4::uuid, $6::uuid, now(), $7::jsonb)`,
+      [tx.tenantId, suggestionId, await boundLeadType(tx), keepId, mergeId, decidedBy, cursor],
     );
   }
   // A restore keeps the confirmations and not the suggestion: what counts is decided now.
@@ -465,8 +468,10 @@ export interface MergeOptions {
 
 type Side = 'keep' | 'merge';
 
-/** `inbox_merge_suggestions.merge_cursor`; `{}` is a merge that has not begun. */
+/** `inbox_merge_suggestions.merge_cursor`; one without a step is a merge that has not begun. */
 interface MergeCursor {
+  /** From the start: the fields the member who decided may not write (`StartMerge.withheld`). */
+  withheld?: string[];
   /** The next step. */
   step?: MergeStep;
   /** The run that works on it. */
@@ -966,7 +971,10 @@ async function dropAssessment(
     const { keep, merge } = await readLeads(run, records);
     const marks = merge ? await marksOf(run, records, merge) : new Set<string>();
     const unconfirmed = nameFields(records).filter((fieldId) => marks.has(fieldId));
-    const fills = unconfirmed.filter((fieldId) => keep && isNameless(keep.values[fieldId]));
+    const fills = unconfirmed.filter(
+      (fieldId) =>
+        keep && isNameless(keep.values[fieldId]) && !run.cursor.withheld?.includes(fieldId),
+    );
     const found = await dropAssessmentOf(run, merge, attempt < 2, {
       unconfirmed,
       fills,
@@ -1101,7 +1109,9 @@ async function moveUnread(run: MergeRun): Promise<undefined> {
  * store refuses there (a unique field: the merged lead still holds it; a rule of the workspace) stays
  * on the merged lead only, or the merge would stop here for good with everything moved already. A rule
  * that names none of the values, as one over several fields, or one the kept lead broke before, leaves
- * the kept lead as it is. The audit row of the step names the fields that were refused (`notCarried`).
+ * the kept lead as it is. So does a value for a field the member who decided may not write
+ * (`MergeCursor.withheld`): the kept lead's own stays as it is, and the merged lead, which points to the
+ * kept one, still has the other. The audit row of the step names the fields of both (`notCarried`).
  */
 async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeResult | undefined> {
   const { store, bindings, lead } = records;
@@ -1110,6 +1120,8 @@ async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeRe
   const refused = new Set<string>();
   /** The kept lead's fields that were marked and have a value now that is not. */
   const confirmed = new Set<string>();
+  /** What the merged lead had for fields the member who decided may not write. */
+  const kept = new Set<string>();
   /** The store takes no change of the kept lead at all. */
   let asItIs = false;
   for (;;) {
@@ -1122,6 +1134,11 @@ async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeRe
         const merge = await store.get(typeId, run.mergeId);
         confirmed.clear();
         const patch = merge ? await fillPatch(run, records, keep, merge, refused, confirmed) : {};
+        for (const fieldId of run.cursor.withheld ?? []) {
+          confirmed.delete(fieldId);
+          if (!isEmpty(patch[fieldId])) kept.add(fieldId);
+          delete patch[fieldId];
+        }
         given = Object.keys(patch);
         filled = given.filter((id) => patch[id] !== null && !refused.has(id));
         return patch;
@@ -1165,7 +1182,10 @@ async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeRe
       if (confirmed.size > 0) await clearUnconfirmed(tx, run.keepId, [...confirmed]);
       return { ...run.cursor, step: 7 };
     },
-    (): Record<string, string[]> => (refused.size > 0 ? { notCarried: [...refused] } : {}),
+    (): Record<string, string[]> => {
+      const notCarried = [...new Set([...refused, ...kept])];
+      return notCarried.length > 0 ? { notCarried } : {};
+    },
   );
 }
 

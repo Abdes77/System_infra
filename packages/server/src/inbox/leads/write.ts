@@ -100,6 +100,11 @@ export interface WriteAssessmentOptions {
    * assessments were made with emails nobody proved (`job.ts`). Members' values stay, as always.
    */
   anew?: boolean;
+  /**
+   * The mark that gave the lead the status "not a fit" says nothing of it any more (`job.ts`): where the
+   * inbox wrote that status and the assessment decides none, it becomes that of a new lead.
+   */
+  lifted?: boolean;
   /** The facts come from emails whose sender nobody proved: they are marked (`unconfirmed.ts`). */
   unproven?: boolean;
   /** Who the audit rows name; default the system. */
@@ -159,6 +164,8 @@ interface WriteRun {
   withoutContact: boolean;
   /** What the inbox wrote besides the facts and the assessment does not say goes (`anew`). */
   anew: boolean;
+  /** A status "not a fit" the inbox wrote goes (`WriteAssessmentOptions.lifted`). */
+  lifted: boolean;
   /** The facts are marked as not confirmed (`WriteAssessmentOptions.unproven`). */
   unproven: boolean;
   /** The fields of the facts. */
@@ -258,6 +265,7 @@ function writeRun(
     actor: options.actor ?? { userId: null, staffId: null, requestId: 'inbox' },
     withoutContact: !options.contactFacts,
     anew: options.anew === true,
+    lifted: options.lifted === true,
     unproven: options.unproven === true,
     facts: new Set(Object.values(factFields(binding))),
     refused: new Set(),
@@ -392,7 +400,11 @@ async function valuesFor(
   const decides = ours && !run.refused.has(statusFieldId);
   if (status && decides) {
     values[statusFieldId] = status === 'qualified' ? options.qualified : options.notAFit;
-  } else if (run.anew && decides && !isEmpty(row.written[statusFieldId])) {
+  } else if (
+    decides &&
+    ((run.anew && !isEmpty(row.written[statusFieldId])) ||
+      (run.lifted && row.written[statusFieldId] === options.notAFit))
+  ) {
     values[statusFieldId] = await newStatus(run, true);
   } else if (!isEmpty(current)) values[statusFieldId] = current;
   else values[statusFieldId] = await newStatus(run, ours);

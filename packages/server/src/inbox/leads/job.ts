@@ -33,9 +33,17 @@
 // them; the claim notes that (`from_unproven`). When V then proves to be there, the next run takes back
 // what they gave: the mark of not being a fit, the status and the score, the keys found in them and the
 // merges suggested by those. The facts stay on the record until V or a member says otherwise, marked as
-// not confirmed (TINB4S08d, `unconfirmed.ts`); score, status and `missing` hear V's words only. The
-// reply engine's mark of not being a fit counts for a verified lead only while no unproven email is on
-// it: the turn that made it may have read one.
+// not confirmed (TINB4S08d, `unconfirmed.ts`); score, status and `missing` hear V's words only.
+//
+// The mark of not being a fit, which the reply engine makes in one conversation, is a judgement of the
+// whole lead and lasts. So it is taken only where the contact facts are (`Words.contactFacts`): from a
+// proven person, or a website visitor who is alone on the lead. When a second visitor joins, nobody knows
+// whose mark it was, or who types a stranger's address to give them one: it ends, with the status it
+// gave. (A proven person never joins a visitor's lead by themselves, `../leads-resolve.ts`; whom a member
+// merges with a visitor they confirmed as that visitor.) And the emails: on a verified lead a mark counts only while no unproven one
+// is there, because the turn that made it may have read one; on a lead with nothing better it counts for
+// the messages that were there when it was made, and a later one is judged anew, because one address is
+// no proof that the same person wrote both. A status a member set stays in every case.
 //
 // The fold. `last_run_at` is set before the history is read, so a run answers every request made
 // before it: what an event tells of is stored before the event is. `requested_at` is the newest request
@@ -145,8 +153,13 @@ export async function assessAsked(ctx: JobContext): Promise<JobResult> {
     if (about.conversationId === null) await settle(await ownRecords(ctx), false);
     return;
   }
-  const notAFit = words.verified && words.unprovenMail ? null : request.notAFit;
-  const claim = await claimRun(ctx, words, binding.typeId, notAFit);
+  const askedAt = ctx.event?.createdAt ?? new Date();
+  const notAFit = (await markCounts(ctx.db, words, request, askedAt)) ? request.notAFit : null;
+  const claim = await claimRun(ctx, words, binding.typeId, {
+    notAFit,
+    ends: !words.contactFacts,
+    lapses: request.messageId !== null && !words.verified && words.unprovenMail,
+  });
   if (claim === 'answered') return;
   if ('again' in claim) return claim;
   try {
@@ -297,7 +310,51 @@ async function wordsThatCount(
   };
 }
 
+/**
+ * Whether the reply engine's mark of `request` says something of the lead (the head of this file, "The
+ * mark of not being a fit").
+ */
+async function markCounts(
+  db: TenantDb,
+  { leadId, contactFacts, verified, unprovenMail }: Words,
+  request: AssessRequest,
+  askedAt: Date,
+): Promise<boolean> {
+  if (request.notAFit === null || !contactFacts) return false;
+  if (!unprovenMail) return true;
+  if (verified) return false;
+  const later = await db.read((tx) =>
+    tx.query(
+      `select 1 from tenant.inbox_identities i
+         join tenant.inbox_threads t on t.tenant_id = i.tenant_id and t.identity_id = i.id
+         join tenant.inbox_messages m
+           on m.tenant_id = t.tenant_id and m.conversation_id = t.conversation_id
+        where i.tenant_id = $1::uuid and i.lead_id = $2::uuid and m.direction = 'in'
+          and m.state in ('staged', 'stored') and m.created_at > $3::timestamptz
+        limit 1`,
+      [tx.tenantId, leadId, askedAt.toISOString()],
+    ),
+  );
+  return later.length === 0;
+}
+
 // ---------- 4: the fold ----------
+
+/**
+ * `not_a_fit_code` of a mark that says nothing of the lead any more, until a run has taken back the
+ * status it gave: no category of the reply engine's (`NOT_A_FIT_CATEGORIES`).
+ */
+const LIFTED = 'lifted';
+
+/** What an event says of the lead's mark of not being a fit. */
+interface MarkOfEvent {
+  /** The new one it gives. */
+  notAFit: NotAFitCategory | null;
+  /** The one the lead has says nothing any more: nobody knows whose it is. */
+  ends: boolean;
+  /** So does one given before this event: it was for the messages before this one. */
+  lapses: boolean;
+}
 
 interface Claim {
   /** `last_run_at` as the database wrote it: the requests up to it are this run's. */
@@ -307,6 +364,8 @@ interface Claim {
   open: boolean;
   /** What the lead has of earlier runs was made with emails that count for nothing now. */
   takesBack: boolean;
+  /** The status a mark gave that was `LIFTED` has to be taken back. */
+  lifted: boolean;
 }
 type NoClaim = 'answered' | { again: { afterSeconds: number } };
 
@@ -322,19 +381,20 @@ class NotClaimed extends Error {
  * Takes the run of the lead for this event: `requested_at`, `not_a_fit_code` when the event gives a
  * new one, and `last_run_at`. Else what the event does: it was `answered` by a finished run that began
  * after it, or it is noted and looks `again` a minute after the last run began. A verified lead loses
- * the `not_a_fit_code` it has from unproven emails here; the rest `assess` takes back.
+ * the `not_a_fit_code` it has from unproven emails here; the rest `assess` takes back. One that `ends`
+ * or `lapses` is `LIFTED`.
  */
 async function claimRun(
   ctx: JobContext,
   { leadId, verified, unprovenMail: unproven }: Words,
   typeId: string,
-  notAFit: NotAFitCategory | null,
+  { notAFit, ends, lapses }: MarkOfEvent,
 ): Promise<Claim | NoClaim> {
   // The event's time in whole milliseconds, rounded up: never earlier than it was written.
   const askedAt = new Date((ctx.event?.createdAt.getTime() ?? Date.now()) + 1).toISOString();
   const read = async (tx: TenantReadTx | TenantWriteTx, lock = '') => {
     const [row] = await tx.query<{
-      code: NotAFitCategory | null;
+      code: string | null;
       wait: number;
       answered: boolean;
       noted: boolean;
@@ -374,15 +434,19 @@ async function claimRun(
         // A new category is a request made now, whenever its event was written.
         const rows = await tx.query<{
           at: string;
-          code: NotAFitCategory | null;
+          code: NotAFitCategory | typeof LIFTED | null;
           from_unproven: boolean;
         }>(
           `update tenant.inbox_lead_assessments
               set requested_at = case when $4::boolean or $5::boolean then now()
                                       else greatest(requested_at, $3::timestamptz) end,
                   last_run_at = case when $4::boolean then now() else last_run_at end,
-                  not_a_fit_code = coalesce($6, case when not ($7::boolean and from_unproven)
-                                                     then not_a_fit_code end),
+                  not_a_fit_code = case
+                    when $6::text is not null then $6::text
+                    when not_a_fit_code is null or $7::boolean and from_unproven then null
+                    when $9::boolean or $10::boolean
+                         and coalesce(requested_at <= $3::timestamptz, true) then '${LIFTED}'
+                    else not_a_fit_code end,
                   from_unproven = from_unproven or $8::boolean, updated_at = now()
             where tenant_id = $1::uuid and lead_id = $2::uuid
             returning last_run_at::text as at, not_a_fit_code as code, from_unproven`,
@@ -395,12 +459,15 @@ async function claimRun(
             notAFit,
             verified,
             !verified && unproven,
+            ends,
+            lapses,
           ],
         );
         const [row] = rows;
         claim = result ?? {
           at: String(row?.at),
-          notAFit: row?.code ?? null,
+          notAFit: row?.code === LIFTED ? null : (row?.code ?? null),
+          lifted: row?.code === LIFTED,
           open,
           takesBack: verified && row?.from_unproven === true,
         };
@@ -479,16 +546,25 @@ async function assess(ctx: JobContext, run: Run): Promise<void> {
   if (found.keys.length > 0 || claim.takesBack) {
     await storeKeys(ctx, now, found.keys, claim.takesBack);
   }
-  const assessment = assessLead({ facts: found.facts, settings, notAFit: claim.notAFit });
+  // Who joined the lead meanwhile asks again, and that run ends the mark.
+  const notAFit = now.contactFacts ? claim.notAFit : null;
+  const assessment = assessLead({ facts: found.facts, settings, notAFit });
   const { state } = await writeAssessment(ctx.db, records, binding, leadId, assessment, {
     contactFacts: now.contactFacts,
     anew: claim.takesBack,
+    lifted: claim.lifted,
     unproven: !now.verified && (words.unprovenMail || now.unprovenMail),
     actor: ctx.actor,
   });
   const errorCode = state === 'conflict' || state === 'refused' ? state : null;
-  const tookBack = claim.takesBack && state === 'written';
-  await endRun(ctx, words, claim, { ...cost, outcome: 'assessed', errorCode, tookBack });
+  const written = state === 'written';
+  await endRun(ctx, words, claim, {
+    ...cost,
+    outcome: 'assessed',
+    errorCode,
+    tookBack: claim.takesBack && written,
+    ended: claim.lifted && written,
+  });
 }
 
 /**
@@ -551,6 +627,8 @@ interface Turn {
   promptVersion?: string | null;
   /** The run took back what unproven emails had given (`Claim.takesBack`). */
   tookBack?: boolean;
+  /** The run took back the status of a mark that was lifted (`Claim.lifted`). */
+  ended?: boolean;
 }
 
 /**
@@ -581,6 +659,8 @@ const turnRow =
     return tx.query(
       `update tenant.inbox_lead_assessments
           set error_code = $3, updated_at = now(), from_unproven = from_unproven and not $6::boolean,
+              not_a_fit_code = case when $7::boolean and not_a_fit_code = '${LIFTED}' then null
+                                    else not_a_fit_code end,
               requested_at = case when $5::boolean and requested_at <= $4::timestamptz then null
                                   else requested_at end
         where tenant_id = $1::uuid and lead_id = $2::uuid
@@ -592,6 +672,7 @@ const turnRow =
         claim.at,
         answered,
         turn?.tookBack === true,
+        turn?.ended === true,
       ],
     );
   };

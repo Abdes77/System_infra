@@ -176,6 +176,7 @@ import {
   jobContext,
   metaChannel,
   releaseFixtureRoutes,
+  shareKey,
   testMessage,
   uniqueGraphId,
 } from '../inbox/support.ts';
@@ -4392,6 +4393,7 @@ describe('the assessment and the merges of leads across tenants, leads and membe
       }),
     );
     if (!id) throw new Error('C has no suggestion');
+    await shareKey(c, c.leadId, String(other?.id));
     return id;
   });
 
@@ -4477,6 +4479,7 @@ describe('the assessment and the merges of leads across tenants, leads and membe
       }),
     );
     if (!ready) throw new Error('B has no suggestion');
+    await shareKey(b, b.ids.inboxLeadId, b.ids.inboxOtherLeadId);
     const { cSuggestion, unchanged } = await foreign();
     const before = (await footprint())[0]?.suggestions;
     const topic = `job.${INBOX_LEADS_MERGE_JOB}`;

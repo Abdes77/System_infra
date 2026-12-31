@@ -424,6 +424,24 @@ export async function deliverVerification(
   return last;
 }
 
+/**
+ * Gives the leads `leadIds` one address that the channel of somebody on each of them gave: what a
+ * `shared_channel_key` suggestion says of a pair. Verified where that person's channel verifies it.
+ */
+export const shareKey = (t: Pick<InboxTenant, 'db'>, ...leadIds: string[]) =>
+  inChange(t.db, (tx) =>
+    tx.query(
+      `insert into tenant.inbox_identity_keys
+         (tenant_id, kind, value, identity_id, lead_id, source)
+       select distinct on (i.lead_id) $1::uuid, 'email', $3, i.id, i.lead_id, 'channel'
+         from tenant.inbox_identities i
+        where i.tenant_id = $1::uuid and i.lead_id = any($2::uuid[])
+        order by i.lead_id, i.id
+       returning lead_id`,
+      [tx.tenantId, leadIds, `${unique('shared')}@example.test`],
+    ),
+  );
+
 export interface MessageInput {
   id?: string;
   from?: string;

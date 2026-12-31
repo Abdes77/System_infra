@@ -846,7 +846,12 @@ describe('a turn of the AI', () => {
 describe('a merge', () => {
   const merge = async (keep: Written, gone: Written) => {
     await inChange(t.db, (tx) =>
-      startMerge(tx, { keepId: keep.leadId, mergeId: gone.leadId, decidedBy: newId() }),
+      startMerge(tx, {
+        keepId: keep.leadId,
+        mergeId: gone.leadId,
+        decidedBy: newId(),
+        strangersConfirmed: true,
+      }),
     );
     return () => mergeLeads(t.db, system, keep.leadId, gone.leadId);
   };
@@ -996,6 +1001,158 @@ describe('a website visitor who typed the address of V', () => {
       await age(one.leadId);
     }
     expect((await leadOf(one.leadId)).score).toBe(50);
+  });
+});
+
+// ---------- whose mark of not being a fit counts ----------
+
+describe('a mark of not being a fit (F-TINB4-15)', () => {
+  const FACTS = [QUALIFYING_FACTS];
+  /** The run a reply turn asks for that marked the conversation. */
+  const markedIn = (m: Written, at = new Date()) => {
+    const about = { leadId: m.leadId, conversationId: m.conversationId, notAFit: 'spam' };
+    const ctx = askedOf(about);
+    return { ...ctx, event: { ...ctx.event, createdAt: at } } as JobContext;
+  };
+  const standing = async ({ leadId }: Written) => ({
+    code: (await rowOf(leadId))?.not_a_fit_code ?? null,
+    status: (await leadOf(leadId)).status,
+  });
+  /** A website visitor's message in the chat of `from`, who typed `email`. */
+  const chat = (email: string, text: string, from = unique('chat')) =>
+    byWidget({ from, email, name: null, text });
+  const typed = () => `${unique('typed')}@example.test`;
+  const none = (status: string) => ({ code: null, status });
+
+  it('of a second visitor who typed the address says nothing of the first', async () => {
+    const [email, mine] = [typed(), unique('chat')];
+    const first = await chat(email, 'Hello.', mine);
+    const second = await chat(email, 'BUY-PILLS');
+    expect(second.leadId).toBe(first.leadId);
+    scripted([NOTHING]);
+    await assessAsked(markedIn(second));
+    expect(await outcomesOf(second.conversationId)).toEqual(['assessed']);
+    expect(await standing(first)).toEqual(none('new'));
+    await age(first.leadId);
+    scripted(FACTS);
+    await assessAsked(storedOf(await chat(email, QUALIFYING, mine)));
+    expect(await standing(first)).toEqual(none('qualified'));
+  });
+
+  it('that a visitor alone on the lead was given goes with its status once a second one is there', async () => {
+    for (const [text, facts, status] of [
+      ['Hello.', NOTHING, 'new'],
+      [QUALIFYING, QUALIFYING_FACTS, 'qualified'],
+    ] as const) {
+      const email = typed();
+      const early = await chat(email, 'BUY-PILLS');
+      scripted([NOTHING]);
+      await assessAsked(markedIn(early));
+      expect(await standing(early)).toEqual({ code: 'spam', status: 'not_a_fit' });
+      await age(early.leadId);
+      const owner = await chat(email, text);
+      expect(owner.leadId).toBe(early.leadId);
+      scripted([facts]);
+      await assessAsked(storedOf(owner));
+      expect(await standing(owner), text).toEqual(none(status));
+    }
+  });
+
+  it('goes with its status also when the run after it fails, and stays away', async () => {
+    const [email, mine] = [typed(), unique('chat')];
+    const early = await chat(email, 'BUY-PILLS');
+    scripted([NOTHING]);
+    await assessAsked(markedIn(early));
+    // Noted within the minute: the mark ends here, and the run comes later.
+    const owner = await chat(email, 'Hello.', mine);
+    expect(await assessAsked(storedOf(owner))).toMatchObject({ again: expect.anything() });
+    expect(await standing(owner)).toEqual({ code: 'lifted', status: 'not_a_fit' });
+    await age(owner.leadId);
+    scripted([], () => {
+      throw new Error('the model is away');
+    });
+    await expect(assessAsked(storedOf(owner))).rejects.toThrow();
+    await age(owner.leadId);
+    scripted([NOTHING]);
+    await assessAsked(askedOf({ leadId: owner.leadId, conversationId: owner.conversationId }));
+    expect(await standing(owner)).toEqual(none('new'));
+  });
+
+  it('is not used when the second visitor comes while the model is asked', async () => {
+    const email = typed();
+    const early = await chat(email, 'BUY-PILLS');
+    let came = 0;
+    scripted([NOTHING], async () => {
+      if (came++ === 0) await chat(email, 'Hello.');
+    });
+    await assessAsked(markedIn(early));
+    expect(came).toBe(1);
+    expect((await standing(early)).status).toBe('new');
+  });
+
+  it("a member's own status stays when a mark goes", async () => {
+    const email = typed();
+    const early = await chat(email, 'BUY-PILLS');
+    const { store } = await inboxRecords(t.tenantId);
+    const { version } = await recordOf(early.leadId);
+    await store.update(t.lead.typeId, early.leadId, {
+      expectedVersion: version,
+      values: { [t.lead.statusFieldId]: 'not_a_fit' },
+    });
+    scripted([NOTHING]);
+    await assessAsked(storedOf(await chat(email, 'Hello.')));
+    expect(await standing(early)).toEqual(none('not_a_fit'));
+  });
+
+  it('of a visitor alone on the lead, or of a person who is proven, lasts as before', async () => {
+    const from = unique('p');
+    for (const write of [
+      (text: string) => byTest({ from, text }),
+      (text: string) => byWidget({ from, email: null, text }),
+    ]) {
+      const m = await write('BUY-PILLS');
+      scripted([NOTHING]);
+      await assessAsked(markedIn(m));
+      await age(m.leadId);
+      scripted(FACTS);
+      await assessAsked(storedOf(await write(QUALIFYING)));
+      expect(await standing(m)).toEqual({ code: 'spam', status: 'not_a_fit' });
+    }
+  });
+
+  describe('of an email that proved no sender', () => {
+    const unproven = async (from: string, text: string) => {
+      const message = emailMessage({ from, name: 'Vera Quill', thread: null, text });
+      return write(t, t.channels.email, { ...message, metadata: {} });
+    };
+
+    it('counts for the messages it was given for, and not for a later one', async () => {
+      const v = `${unique('vera')}@example.test`;
+      const forged = await unproven(v, 'BUY-PILLS');
+      scripted([NOTHING]);
+      await assessAsked(markedIn(forged));
+      expect((await standing(forged)).status).toBe('not_a_fit');
+      await age(forged.leadId);
+      const mine = await unproven(v, 'Hello, it is me.');
+      expect(mine.leadId).toBe(forged.leadId);
+      await assessAsked(storedOf(mine));
+      expect(await standing(mine)).toEqual(none('new'));
+      await age(forged.leadId);
+      scripted(FACTS);
+      await assessAsked(storedOf(await unproven(v, QUALIFYING)));
+      expect(await standing(mine)).toEqual(none('qualified'));
+    });
+
+    it('is not taken when a later message came before its run', async () => {
+      const v = `${unique('vera')}@example.test`;
+      const forged = await unproven(v, 'BUY-PILLS');
+      const at = new Date();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const mine = await unproven(v, QUALIFYING);
+      scripted(FACTS);
+      await assessAsked(markedIn(forged, at));
+      expect(await standing(mine)).toEqual(none('qualified'));
+    });
   });
 });
 

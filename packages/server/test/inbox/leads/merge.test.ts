@@ -1359,7 +1359,11 @@ describe.concurrent('startMerge', () => {
     expect(await refusal(start(a, third))).toBe('inbox_leads_merged');
     expect(await refusal(start(a, input))).toBe('inbox_leads_merged');
     // The kept lead can take more, and one without a suggestion gets the reason `member`.
-    const more = await memberMerge(a, { keepId: z.leadId, mergeId: x.leadId });
+    const more = await memberMerge(a, {
+      keepId: z.leadId,
+      mergeId: x.leadId,
+      strangersConfirmed: true,
+    });
     const [row] = (await suggestionsOf(a, z.leadId)).filter((s) => s.id === more);
     expect(row).toMatchObject({ reason: 'member', state: 'merged', keep_lead_id: z.leadId });
     // The history of the first merge names the lead everything is on now.
@@ -1548,7 +1552,11 @@ describe.concurrent("the scope after a member's merge", () => {
     const besideX = await visit(a, { email: xEmail, text: 'VISITOR-X' });
     const besideY = await visit(a, { phone: yPhone, text: 'VISITOR-Y' });
     expect([besideX.leadId, besideY.leadId]).toEqual([x.leadId, y.leadId]);
-    const id = await memberMerge(a, { keepId: x.leadId, mergeId: y.leadId });
+    const id = await memberMerge(a, {
+      keepId: x.leadId,
+      mergeId: y.leadId,
+      strangersConfirmed: true,
+    });
     expect(await confirmationsOf(a, id)).toEqual(
       [x, y]
         .map((w) => ({ identity_id: w.identityId, from_lead_id: w.leadId }))
@@ -1619,8 +1627,9 @@ describe.concurrent("the scope after a member's merge", () => {
       ]);
     }
     const [one, two, three] = people.map(([w]) => w) as [Written, Written, Written];
-    await memberMerge(a, { keepId: one.leadId, mergeId: two.leadId });
-    await memberMerge(a, { keepId: three.leadId, mergeId: one.leadId });
+    const yes = { strangersConfirmed: true };
+    await memberMerge(a, { keepId: one.leadId, mergeId: two.leadId, ...yes });
+    await memberMerge(a, { keepId: three.leadId, mergeId: one.leadId, ...yes });
     await expectScopes(a, three.leadId, [people]);
     // One of them is on another lead later (a member deleted theirs): out of the scope.
     const other = await seeded(a, { email: address(), name: 'Other' });
@@ -1696,6 +1705,46 @@ describe.concurrent('two proven people only a visitor links', () => {
     expect((await strangers()).size).toBe(1);
     await prove(a, p, [{ kind: 'phone', value: phone }]);
     expect((await strangers()).size).toBe(0);
+  });
+});
+
+describe.concurrent('two proven people nothing proven links (F3 and F5 of the review before the merge)', () => {
+  /** Two people of the test channel who share no key, with a suggestion that says they do. */
+  const apart = async () => {
+    const x = await seeded(a, { email: address(), name: 'X' });
+    const y = await seeded(a, { email: address(), name: 'Y' });
+    const pair = { leadId: x.leadId, otherLeadId: y.leadId };
+    const id = await inChange(a.db, (tx) =>
+      suggestMerge(tx, { ...pair, reason: 'shared_channel_key', keyKind: 'email' }),
+    );
+    return { x, y, id: id as string };
+  };
+
+  it('an automatic merge needs a key verified on both sides now, not only none that is not', async () => {
+    const { x, y, id } = await apart();
+    const alone = { suggestionId: id, keepId: x.leadId, mergeId: y.leadId, decidedBy: null };
+    expect(await refusal(start(a, alone))).toBe('inbox_leads_member');
+    await mergeByJob(a, id);
+    // It waits for a member, who is told that they may be strangers.
+    expect(await suggestionOf(a, x.leadId, y.leadId)).toMatchObject({
+      state: 'open',
+      reason: 'unverified_channel_key',
+    });
+    expect((await leadRecord(a, y.leadId)).values[a.lead.statusFieldId]).toBe('new');
+  });
+
+  it('they are strangers whatever a suggestion says, and without one too', async () => {
+    const { x, y, id } = await apart();
+    const z = await seeded(a, { phone: number(), name: 'Z' });
+    for (const other of [y, z]) {
+      const input = { keepId: x.leadId, mergeId: other.leadId, decidedBy: newId() };
+      expect(await refusal(start(a, input))).toBe('inbox_leads_strangers');
+    }
+    expect((await suggestionsOf(a, x.leadId)).map((s) => [s.id, s.state])).toEqual([[id, 'open']]);
+    // A key both channels proved says that they are one.
+    const email = address();
+    for (const who of [x, z]) await prove(a, who, [{ kind: 'email', value: email }]);
+    await start(a, { keepId: x.leadId, mergeId: z.leadId, decidedBy: newId() });
   });
 });
 

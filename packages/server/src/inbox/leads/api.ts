@@ -7,7 +7,8 @@
 // a lead the store does not return is `NotFoundError`, also another tenant's, and a suggestion is
 // there only for who can read both its leads; whatever changes a lead (a merge, a dismissal, an
 // assessment) also needs the update right on it, on both leads of a pair (`mayWrite` of
-// `@erp/records`), else `ForbiddenError`. The rows of the inbox (`inbox_lead_assessments`,
+// `@erp/records`), else `ForbiddenError`. A merge asks more, for what it writes besides
+// (`merge-rights.ts`). The rows of the inbox (`inbox_lead_assessments`,
 // `inbox_merge_suggestions`) are answered only for leads the store returned in the same call, and
 // of an assessment only its time, whether one is under way, and which of the facts the caller sees come
 // from an email whose sender is not confirmed (nothing of that to whom the messages of the inbox do not
@@ -37,6 +38,7 @@ import {
   pairPeople,
   startMemberMerge,
 } from './merge.ts';
+import { assertMayMerge, withheldFields } from './merge-rights.ts';
 import { type FactFields, factFields, unconfirmedFields } from './unconfirmed.ts';
 
 /** How often members may ask for an assessment of one lead per UTC day. */
@@ -343,7 +345,7 @@ export async function acceptSuggestion(
   const keep = pair.find((lead) => lead.id === input.keepId);
   const merge = pair.find((lead) => lead.id !== input.keepId);
   if (!keep || !merge) throw refuse('keepId', 'inbox_leads_keep');
-  const id = await decideMerge(caller, keep, merge, {
+  const id = await decideMerge(caller, b, keep, merge, {
     suggestionId: input.id,
     strangersConfirmed: input.strangersConfirmed === true,
     peopleKey: input.peopleKey ?? null,
@@ -362,7 +364,7 @@ export async function mergeByMember(
     RecordRow,
     RecordRow,
   ];
-  const suggestionId = await decideMerge(caller, keep, merge, {
+  const suggestionId = await decideMerge(caller, b, keep, merge, {
     strangersConfirmed: input.strangersConfirmed === true,
     peopleKey: input.peopleKey ?? null,
     paths: {},
@@ -373,10 +375,12 @@ export async function mergeByMember(
 /**
  * `startMemberMerge` with the caller as the member who decided; the suggestion's id. Without a usable lead
  * binding the merge could not mark the merged lead, so it is not started. `keep` and `merge` are
- * leads the caller may update (`updatableLeads`): a refusal may carry the pair's current `peopleKey`.
+ * leads the caller may update (`updatableLeads`), and they must have the rights to what the merge writes
+ * besides (`assertMayMerge`): a refusal after that may carry the pair's current `peopleKey`.
  */
 async function decideMerge(
   caller: InboxCaller,
+  b: InboxBindings,
   keep: RecordRow,
   merge: RecordRow,
   decision: Pick<MemberMerge, 'suggestionId' | 'strangersConfirmed' | 'peopleKey'> & {
@@ -386,6 +390,8 @@ async function decideMerge(
   const { db, actor } = caller;
   const { paths, ...options } = decision;
   const binding = await requireLeadBinding(db);
+  // First of all: what is refused below tells of the leads and of who is on them.
+  await assertMayMerge(caller, b, binding, merge);
   // `startMemberMerge` knows a merged lead by its suggestion; a restore can leave only the record.
   for (const [path, lead] of [
     ['keepId', keep],
@@ -395,7 +401,13 @@ async function decideMerge(
       throw refuse(paths[path] ?? path, 'inbox_leads_merged');
     }
   }
-  const input = { ...options, keepId: keep.id, mergeId: merge.id, decidedBy: memberOf(actor) };
+  const input = {
+    ...options,
+    keepId: keep.id,
+    mergeId: merge.id,
+    decidedBy: memberOf(actor),
+    withheld: withheldFields(caller.policy, b, binding),
+  };
   const { suggestionId } = await explained(paths, () =>
     commitChange(db, {
       actor,

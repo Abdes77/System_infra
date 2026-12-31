@@ -26,6 +26,7 @@ import {
   jobContext,
   type MessageInput,
   rows,
+  shareKey,
   testMessage,
   unique,
 } from '../support.ts';
@@ -134,8 +135,10 @@ async function strangers() {
   const [p, q] = [await write({ email }), await write({ email: mail2 })];
   return { p, q, email, mail2, id: await suggest(p.leadId, q.leadId) };
 }
+/** Two people nothing links, whom a member says are one. */
 const mergeNow = async (keepId: string, mergeId: string) => {
-  await ok(MERGE, { keepId, mergeId });
+  const { peopleKey } = await refused(MERGE, { keepId, mergeId }, 'inbox_leads_strangers');
+  await ok(MERGE, { keepId, mergeId, strangersConfirmed: true, peopleKey });
   const system = { userId: null, staffId: null, requestId: 'people-key-test' };
   expect(await mergeLeads(t.db, system, keepId, mergeId)).toEqual({ state: 'merged' });
 };
@@ -261,6 +264,25 @@ describe('peopleKey', () => {
     await ok(MERGE, { ...pair, strangersConfirmed: true, peopleKey });
   });
 
+  it('a direct merge of two people no suggestion names asks for both, and who joined since is not confirmed (F5)', async () => {
+    const [email, mail2] = [address(), address()];
+    const [p, q] = [await write({ email }), await write({ email: mail2 })];
+    const pair = { keepId: p.leadId, mergeId: q.leadId };
+    const yes = { ...pair, strangersConfirmed: true };
+    const { peopleKey } = await refused(MERGE, pair, 'inbox_leads_strangers');
+    expect(peopleKey).toMatch(/^[\w-]{43}$/);
+    await refused(MERGE, yes, 'inbox_leads_changed');
+    // Another person of the same proven address.
+    const late = await write({ email });
+    expect(late.leadId).toBe(p.leadId);
+    const now = await refused(MERGE, { ...yes, peopleKey }, 'inbox_leads_changed');
+    expect(now.peopleKey).not.toBe(peopleKey);
+    const done = await ok<{ suggestionId: string }>(MERGE, { ...yes, peopleKey: now.peopleKey });
+    expect(await confirmed(done.suggestionId)).toEqual(
+      [p, q, late].map((w) => w.identityId).sort(),
+    );
+  });
+
   it('who joins a lead while the merge is decided is not confirmed', async () => {
     const { p, q, id } = await strangers();
     const peopleKey = await keyOf(p.leadId, q.leadId);
@@ -323,8 +345,12 @@ describe('what the list says of a pair is what a merge gets', () => {
     expect(Object.values(both).map((s) => s.betweenStrangers)).toEqual([true, true]);
     await refused(ACCEPT, { id: asked, keepId: p.leadId }, 'inbox_leads_strangers');
 
-    // A key proven on both sides says that they are one.
+    // The suggestion of a shared key says nothing by itself; a key proven on both sides says that they
+    // are one.
     await suggest(p.leadId, q.leadId, 'shared_channel_key');
+    const said = Object.values(await listed(p.leadId, q.leadId));
+    expect(said.map((s) => s.betweenStrangers)).toEqual([true, true, true]);
+    await shareKey(t, p.leadId, q.leadId);
     const known = Object.values(await listed(p.leadId, q.leadId));
     expect(known.map((s) => s.betweenStrangers)).toEqual([false, false, false]);
     await ok(ACCEPT, { id: asked, keepId: p.leadId });
@@ -332,6 +358,7 @@ describe('what the list says of a pair is what a merge gets', () => {
 
   it('a pair not between strangers needs neither a confirmation nor a key, but an old key is refused', async () => {
     const [x, y] = [await write({}), await write({})];
+    await shareKey(t, x.leadId, y.leadId);
     const id = await suggest(x.leadId, y.leadId, 'member');
     const { member } = await listed(x.leadId, y.leadId);
     expect(member?.betweenStrangers).toBe(false);

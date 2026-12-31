@@ -46,6 +46,7 @@ import {
   jobContext,
   type MessageInput,
   rows,
+  shareKey,
   testMessage,
   unique,
 } from '../inbox/support.ts';
@@ -209,6 +210,7 @@ const byEmail = async () =>
 const visit = async (input: MessageInput) =>
   (await receive(widget, { ...testMessage(input), channel: 'widget' })).leadId;
 
+/** A suggestion of the two; one of a shared key is of leads that do share one. */
 async function suggest(
   x: string,
   y: string,
@@ -219,7 +221,17 @@ async function suggest(
     suggestMerge(tx, { leadId: x, otherLeadId: y, reason, keyKind: 'email' }),
   );
   if (!id) throw new Error('no suggestion');
+  if (reason === 'shared_channel_key') await shareKey(tenant, x, y);
   return id;
+}
+/** What a member sends who was told that the two may be strangers, and says that they are one. */
+async function confirming(keepId: string, mergeId: string) {
+  const { data } = await refused('inbox.leads.merge', { keepId, mergeId }, [
+    ['strangersConfirmed', 'inbox_leads_strangers'],
+  ]);
+  const peopleKey = data?.issues?.[0]?.peopleKey;
+  expect(peopleKey).toEqual(expect.any(String));
+  return { strangersConfirmed: true, peopleKey };
 }
 const suggestionRow = async (id: string) => {
   const [row] = await rows<Record<string, unknown>>(
@@ -826,9 +838,11 @@ describe('accept, dismiss and merge', () => {
     await refused('inbox.leads.merge', { keepId, mergeId: keepId }, [
       ['mergeId', 'inbox_leads_same'],
     ]);
+    // Two proven people nothing proven links: the member says that they are one.
     const done = await ok<{ suggestionId: string; state: string }>('inbox.leads.merge', {
       keepId,
       mergeId,
+      ...(await confirming(keepId, mergeId)),
     });
     expect(done.state).toBe('merging');
     expect(await suggestionRow(done.suggestionId)).toMatchObject({
@@ -881,6 +895,7 @@ describe('accept, dismiss and merge', () => {
     const { suggestionId } = await ok<{ suggestionId: string }>('inbox.leads.merge', {
       keepId: z,
       mergeId: y,
+      ...(await confirming(z, y)),
     });
     await runMerge(suggestionId);
     // The member saw x and y: what they say of the two says nothing of x and z.
