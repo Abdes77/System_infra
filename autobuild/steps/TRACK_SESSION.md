@@ -12,15 +12,14 @@ One for each step; only neighbours that change different files share one (orders
 | `TUP1S02` (TUP1S02) | `TUP1S02: review` | `H remote TUP1S02` | TUP1S03 |
 | `TUP1S03` (TUP1S03) | `TUP1S03: review` | `H remote TUP1S03` | TUP1S04 |
 | `TUP1S05` (TUP1S04 and TUP1S05) | `TUP1S05: review` | `H remote TUP1S05` | TUP1S06 |
-| `TUP1S06` (TUP1S06) | `TUP1S06: review` | `H remote TUP1S06` | TUP1S06a |
-| `TUP1S07` (TUP1S06a and TUP1S07) | `TUP1S07: review` | `H remote TUP1S07` | TUP1S08 |
-| `TUP1S08` (TUP1S08) | `TUP1S08: review` | `H remote TUP1S08` | TUP1S09 |
+| `TUP1S08` (TUP1S06, TUP1S06a, TUP1S07 and TUP1S08; order 1214) | `TUP1S08: review` | `H remote TUP1S08` | TUP1S09 |
 | `TUP1S10` (the merged head) | the build commit of TUP1S10 | `H remote TUP1S10` | TUP1S10 |
 
 The first gate of a step (before its review) passes without the proof. The **last** one, after the review, fails at once without it, and a failed gate costs a review try. So before you call the last gate of a step in the last column, call `H whole <group> <step>` yourself, and call the gate only when that passes.
 
 For each run:
 
+0. **Since 31 December (chain F's copy):** the closed draft 343 is not opened again to start a run. After `TUP1S08: review` the track's one pull request is opened as a draft and stays open to the merge; from then on no push carries `[skip ci]`, and own older runs are cancelled at once. Points 1 and 2 below held before that.
 1. **Start.** Right after the gate has pushed the group's commit, and before any other push: open the track's **draft** pull request, or reopen it. That starts one run on the head. The head's message must not hold `[skip ci]`. Not while the lane's pull request waits for machines (order 1031).
 2. **Close the pull request** as soon as the run's jobs are listed (`gh run view <id>`). A later push then starts nothing, and nothing cancels the browser jobs of the run under way. The next step is built and pushed meanwhile; nobody waits.
 3. **Own older runs** of this branch that still go: `gh run cancel <id>`. Only the track's own.

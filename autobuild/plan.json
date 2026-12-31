@@ -689,7 +689,6 @@
         "node autobuild/steps/tup1-checks.mjs lines TUP1S06a 'Rule 14:' 'Interfaces kept:' 'What an admin can learn:'",
         "node autobuild/steps/tup1-checks.mjs surface TUP1S06a",
         "node autobuild/steps/tup1-checks.mjs reviewed TUP1S06a",
-        "node autobuild/steps/tup1-checks.mjs whole TUP1S06 TUP1S06a",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -898,7 +897,6 @@
         "node autobuild/steps/tup1-checks.mjs lines TUP1S08 'Rule 14:' 'Interfaces kept:' 'Readings:' 'Repaired for speed:'",
         "node autobuild/steps/tup1-checks.mjs surface TUP1S08",
         "node autobuild/steps/tup1-checks.mjs reviewed TUP1S08",
-        "node autobuild/steps/tup1-checks.mjs whole TUP1S07 TUP1S08",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600

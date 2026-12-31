@@ -305,9 +305,8 @@ const GROUPS = {
   TUP1S02: { of: 'TUP1S02', commits: /^TUP1S02[a-z]?: /, local: [VERIFY] },
   TUP1S03: { of: 'TUP1S03', commits: /^TUP1S03[a-z]?: /, local: [VERIFY] },
   TUP1S05: { of: 'TUP1S04 and TUP1S05', commits: /^TUP1S0[45][a-z]?: /, local: [VERIFY] },
-  TUP1S06: { of: 'TUP1S06', commits: /^TUP1S06: /, local: [VERIFY] },
-  TUP1S07: { of: 'TUP1S06a and TUP1S07', commits: /^TUP1S(06[a-z]|07[a-z]?): /, local: [VERIFY] },
-  TUP1S08: { of: 'TUP1S08', commits: /^TUP1S08[a-z]?: /, local: [VERIFY] },
+  // Steps that stand on each other, one run on the last commit that holds them (board order 1214).
+  TUP1S08: { of: 'TUP1S06, TUP1S06a, TUP1S07 and TUP1S08', commits: /^TUP1S0[678][a-z]?: /, local: [VERIFY] },
   TUP1S10: { of: 'the whole track on the merged main', commits: /^TUP1S10[a-z]?: /, local: [VERIFY, ['E2E', 'pnpm accept:run --only test:e2e --strict']], last: true },
 };
 const groupOf = (id) => GROUPS[id] ?? stop(`"${id}" closes no group; these do: ${Object.keys(GROUPS).join(', ')}`);
