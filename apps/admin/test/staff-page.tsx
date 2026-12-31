@@ -24,31 +24,33 @@ export function tx(key: string, values: Record<string, unknown> = {}): string {
 
 const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** The steps (`settle`, `type`, `click`, `press`) that are under way. */
+/** The steps (`mount`, `settle`, `type`, `click`, `press` and those of a helper) that are under way. */
 let working = 0;
 let stopping = false;
 
 /**
  * A step of a case. The body of a case that ran into its time limit goes on after it; two bodies at
- * once would break `act` for every case that follows. `unmount` stops such a body at its next step.
+ * once would break `act` for every case that follows. `endCase` and `unmount` stop such a body at its
+ * next step. So whatever takes long in a case (loading, time that passes) is a step too. A step that
+ * never ends would be waited for until the limit of `afterEach`, which fails the file loudly.
  */
-const step =
-  <A extends unknown[]>(run: (...args: A) => Promise<void>) =>
-  async (...args: A): Promise<void> => {
+export const step =
+  <A extends unknown[], R>(run: (...args: A) => Promise<R>) =>
+  async (...args: A): Promise<R> => {
     if (stopping) throw new Error('this case is over: it ran into its time limit');
     working += 1;
     try {
-      await run(...args);
+      return await run(...args);
     } finally {
       working -= 1;
     }
   };
 
-/** Waits until the body of a case that is over has stopped; at once when no step is under way. */
+/** Waits until the body of a case that is over has stopped. */
 async function stopLateBody(): Promise<void> {
-  if (working === 0) return;
   stopping = true;
-  while (working > 0) await turn();
+  do await turn();
+  while (working > 0);
   // The body itself ends right after its last step.
   await turn();
   stopping = false;
@@ -63,12 +65,52 @@ export const settle = step(async (turns: number = 6) => {
   }
 });
 
-/** Draws `page`; `unmount` takes it away again. */
-export async function mount(page: ReactNode) {
+/** What takes away each page that stands, in the order they were drawn. */
+const standing = new Set<() => Promise<void>>();
+
+/**
+ * For `afterEach`: stops the body of a case that ran into its time limit and takes away every page
+ * that stands, also one that the case was still drawing and so never got hold of. A page left behind
+ * would stand beside those of all later cases.
+ */
+export async function endCase(): Promise<void> {
+  await stopLateBody();
+  const failed: unknown[] = [];
+  for (const unmount of [...standing].reverse()) {
+    await unmount().catch((error: unknown) => failed.push(error));
+  }
+  // Said once every page is gone: a page that fails as it goes is a fault of its own case alone.
+  if (failed.length > 0) throw failed[0];
+}
+
+/** Draws `page`; `unmount` takes it away again, and then calls `gone`. */
+export const mount = step(async (page: ReactNode, gone: () => void = () => {}) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
+  const takeAway = async () => {
+    try {
+      await act(async () => root.unmount());
+      // No step: a case that ends while its own `unmount` is under way must not leave the rest behind.
+      await act(async () => {
+        await turn();
+      });
+    } finally {
+      standing.delete(unmount);
+      host.remove();
+      client.clear();
+      gone();
+    }
+  };
+  let going: Promise<void> | undefined;
+  const unmount = async () => {
+    // Also of a page that is gone: the case that is over may have been drawing its next one.
+    if (working > 0) await stopLateBody();
+    going ??= takeAway();
+    await going;
+  };
+  standing.add(unmount);
   await act(async () => {
     root.render(
       <QueryClientProvider client={client}>
@@ -77,18 +119,8 @@ export async function mount(page: ReactNode) {
     );
   });
   await settle();
-  return {
-    host,
-    client,
-    unmount: async () => {
-      await stopLateBody();
-      await act(async () => root.unmount());
-      await settle(1);
-      host.remove();
-      client.clear();
-    },
-  };
-}
+  return { host, client, unmount };
+});
 
 /** The open drawer or dialog that was opened last. */
 export function dialog(): HTMLElement {
