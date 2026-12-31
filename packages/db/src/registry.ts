@@ -35,7 +35,8 @@ export const CREDENTIAL_TTL_MS = 5 * 60_000;
 export const UNUSABLE_TTL_MS = 60_000;
 /**
  * How long a question to the registry still without an answer is shared by later calls. One that is
- * never answered must not stand for the answer as long as an answer itself would.
+ * never answered must not stand for the answer as long as an answer itself would. It still holds one
+ * of the few connections of the platform's pool.
  */
 export const PENDING_SHARE_MS = 30_000;
 

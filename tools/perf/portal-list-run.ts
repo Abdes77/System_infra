@@ -18,6 +18,7 @@ import type {
   ListQuery,
   RecordStore,
   SchemaView,
+  VarName,
 } from '../../packages/records/src/index.ts';
 import { createRecordStore } from '../../packages/records/src/index.ts';
 import { tableOf } from '../../packages/records/src/store/get.ts';
@@ -79,11 +80,12 @@ export function portalPolicy(
   userId: string,
   portalRecord: string,
 ): AccessPolicy {
-  // A role's condition may name a role variable, which `Expr` has no name for.
-  const own = {
+  // A role's condition may name a role variable, which `VarName` does not list.
+  const record = 'user.portalRecord' as string as VarName;
+  const own: Expr = {
     v: 1,
-    root: { op: 'eq', left: { field: 'id' }, right: { var: 'user.portalRecord' } },
-  } as unknown as Expr;
+    root: { op: 'eq', left: { field: 'id' }, right: { var: record } },
+  };
   const role = {
     id: newId(),
     grants: {},
