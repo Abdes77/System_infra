@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { localUrl } from '../../../../tools/db/regions-target.mjs';
 import { UnsafeDbRoleError } from '../../src/contract.ts';
 import {
+  CREDENTIAL_TTL_MS,
   PENDING_SHARE_MS,
   REGISTRY_LIST_TTL_MS,
   resetRegistryCaches,
@@ -124,7 +125,8 @@ async function withoutList(work: () => Promise<void>): Promise<void> {
   }
 }
 
-/** The server's messages AuthenticationOk and ReadyForQuery. */
+/** The server's message ReadyForQuery, and AuthenticationOk before it. */
+const READY = Buffer.from([0x5a, 0, 0, 0, 5, 0x49]);
 const SIGNED_IN = Buffer.from([0x52, 0, 0, 0, 8, 0, 0, 0, 0, 0x5a, 0, 0, 0, 5, 0x49]);
 
 /**
@@ -343,25 +345,36 @@ interface Silence {
 
 /**
  * A door to the platform's database that swallows each statement with `text` in it, and whatever
- * else that connection says, until `heal()`; every other connection is answered.
+ * else that connection says, until `heal()`; every other connection is answered. `butFirst`: the
+ * first such statement is answered in full, and the connection goes silent after it.
  */
-async function swallows(text: string): Promise<{ url: string; heal(): void } & Silence> {
+async function swallows(
+  text: string,
+  { butFirst = false } = {},
+): Promise<{ url: string; heal(): void; answered(): boolean } & Silence> {
   const real = new URL(String(regions.stub('na').CLIENT_PLATFORM_DATABASE_URL));
   let swallowed = 0;
   let healed = false;
+  let answered = false;
   const door = createServer((from) => {
     const to = connect(Number(real.port || 5432), real.hostname);
     let dead = false;
+    let ends = false;
     for (const socket of [from, to]) socket.on('error', () => {});
     from.on('data', (data) => {
-      if (!healed && !dead && data.includes(text)) {
+      const last = data.includes(text) && butFirst && !answered;
+      if (!healed && !dead && !last && ((ends && answered) || data.includes(text))) {
         dead = true;
         swallowed += 1;
       }
+      ends ||= last;
       if (!dead) to.write(data);
     });
+    to.on('data', (data) => {
+      if (ends && data.subarray(-READY.length).equals(READY)) answered = true;
+      from.write(data);
+    });
     from.on('close', () => to.destroy());
-    to.pipe(from);
   });
   await new Promise<void>((resolve) => door.listen(0, '127.0.0.1', resolve));
   servers.push(door);
@@ -372,6 +385,7 @@ async function swallows(text: string): Promise<{ url: string; heal(): void } & S
     url: url.toString(),
     asked: async () => swallowed > 0,
     open: async () => swallowed,
+    answered: () => answered,
     heal: () => {
       healed = true;
     },
@@ -480,7 +494,7 @@ describe("the control plane's deployment", () => {
     expect(await outcome(kind)).toBe('owns-tenant-table');
     // Before the readiness route gives up at 5 s.
     expect(performance.now() - start).toBeLessThan(4_500);
-    // Signed in, the connection is given back at once; one that still opens, by the driver after 30 s.
+    // Signed in, the connection is given back at once. One that still opens is not looked at here.
     if (!signsIn) return;
     const server = servers.at(-1) as Server;
     await vi.waitFor(async () =>
@@ -552,6 +566,31 @@ describe("the control plane's deployment", () => {
       expect(clientsOf(regions.naDatabase)).toHaveLength(1);
     },
   );
+
+  it('never answered is only the list, beside safe named databases: refused, twice', async () => {
+    const door = await swallows('databases_list');
+    deploy('eu', {
+      CLIENT_PLATFORM_DATABASE_URL: door.url,
+      CLIENT_TENANT_DATABASE_URL_EU2: localUrl('client', regions.euDatabase),
+    });
+    for (const _ of [1, 2])
+      expect(await overTheLimit(door, 'client', { beside: true })).toBe(
+        'other: NoAnswerError: the database gave no answer within 10 s',
+      );
+    // The second check shared the question of the first.
+    expect(await door.open()).toBe(1);
+  });
+
+  it('a credential known to the list and never answered when it is asked again: refused', async () => {
+    const door = await swallows('database_endpoint', { butFirst: true });
+    deploy('na', { CLIENT_PLATFORM_DATABASE_URL: door.url });
+    // It runs out between the list of the databases and the look at them.
+    setRegistryClock(() => Date.now() + (door.answered() ? CREDENTIAL_TTL_MS + 1 : 0));
+    expect(await outcome()).toBe('other: NoAnswerError: the database gave no answer within 3 s');
+    expect(await door.open()).toBe(1);
+    expect(clientsOf(regions.naDatabase)).toEqual([]);
+    expect(lines).toEqual([]);
+  });
 
   it('a database that refuses is said at once although another one hangs', async () => {
     deploy('eu', {

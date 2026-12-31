@@ -117,7 +117,8 @@ const REGISTRY_CHECK_MS = 3000;
  * A list that is not there in time is not taken for an unreadable one alone: what it names is not
  * known, so the check refuses, after it looked at what the environment names.
  * A regional deployment names no tenant URL, so there the client's sealed credential of each
- * database it serves is checked too; one that cannot be reached is logged only.
+ * database it serves is checked too; one that cannot be reached is logged only. A credential that the
+ * platform never answers for refuses as the list does: the role in it was not seen.
  */
 async function checkClient({ platformUrl, tenantUrls }: DbEnv, env: Env): Promise<void> {
   const named = Object.keys(tenantUrls);
@@ -142,6 +143,7 @@ async function checkClient({ platformUrl, tenantUrls }: DbEnv, env: Env): Promis
         url = await answerWithin(REGISTRY_CHECK_MS, databaseUrl(id, 'client', env));
         return await unsafeReason(url, 'client', REGISTRY_CHECK_MS, signal);
       } catch (error) {
+        if (url === '' && error instanceof NoAnswerError) throw error;
         console.error(
           `db.role_unchecked ${JSON.stringify({ id, ...errorFields(scrubUrlError(error, url)) })}`,
         );
