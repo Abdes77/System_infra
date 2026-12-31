@@ -434,6 +434,26 @@ describe('the email poll', () => {
     expect(await messagesOf(t, channelId)).toHaveLength(3);
   });
 
+  // The schedule leaves a run for each minute of a move's window (packages/jobs/test/moving.test.ts).
+  it('six runs at once stage each new message once, and the cursor stands after the last', async () => {
+    const t = await emailTenant();
+    const channelId = await addEmailChannel(t);
+    await poll(t);
+    for (let n = 1; n <= 4; n += 1) deliver(rawEmail({ messageId: `<many-${n}@example.com>` }));
+    const runs = await Promise.allSettled(Array.from({ length: 6 }, () => poll(t)));
+    expect(runs.map((run) => run.status)).toEqual(Array(6).fill('fulfilled'));
+    expect((await messagesOf(t, channelId)).map((m) => m.external_id).sort()).toEqual(
+      [1, 2, 3, 4].map((n) => `<many-${n}@example.com>`),
+    );
+    expect(await stagedEvents(t)).toBe(4);
+    expect(await channelOf(t, channelId)).toMatchObject({
+      status: 'active',
+      cursor: { uidvalidity: '1', last_uid: 4 },
+      last_error_code: null,
+    });
+    expect(await errorNotifications(t)).toEqual([]);
+  });
+
   it('stops when its time is up or the run is cancelled and returns again', async () => {
     const t = await emailTenant();
     const channelId = await addEmailChannel(t);
