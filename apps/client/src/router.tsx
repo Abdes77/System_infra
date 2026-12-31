@@ -1,6 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/login/second-factor`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/ai-replies`, `/settings/channels`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/knowledge`, `/settings/legal-entities`, `/settings/modules`, `/settings/modules/<module>`, `/settings/personal`, `/settings/scheduling`, `/settings/shared`, `/settings/staff-access`, `/settings/usage`, `/settings/voice`, `/shared/<id>`) and `/billing` (a chunk of its own; the only page a locked workspace opens, and open to every member). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/chat`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/ai-replies`, `/settings/channels`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/knowledge`, `/settings/legal-entities`, `/settings/modules`, `/settings/modules/<module>`, `/settings/personal`, `/settings/scheduling`, `/settings/shared`, `/settings/staff-access`, `/settings/usage`, `/settings/voice`, `/shared/<id>`) and `/billing` (a chunk of its own; the only page a locked workspace opens, and open to every member). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { useTranslation } from '@erp/i18n';
 import { PageView, useRuntime } from '@erp/runtime';
 import { type FetchQueryOptions, type QueryKey, useQuery } from '@tanstack/react-query';
@@ -233,6 +233,25 @@ const builderRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <BuilderPage />),
 });
 
+// The AI chat is a chunk of its own; its loader also loads the code of the chat block. It is no file
+// of `screens/`: such a page is given no block registry, which this one needs for its loader and to
+// draw the block, and may not import it from the shell (K6: the first load is split and grows).
+const LazyChatPage = pageChunk(
+  () => import('./views/chat'),
+  (m) => m.ChatPage,
+);
+const ChatPending = chunkPending('shell', 'chat.loading');
+
+const chatRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/chat',
+  // The page's chunk and the block's code before the page shows (QNAV2.1).
+  gcTime: 0,
+  loader: () => LazyChatPage.load(registry),
+  pendingComponent: ChatPending,
+  component: () => (isAppHost() ? <NotFound /> : <LazyChatPage registry={registry} />),
+});
+
 const membersRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/members',
@@ -449,6 +468,7 @@ export const router = createRouter({
       indexRoute,
       pageRoute,
       builderRoute,
+      chatRoute,
       membersRoute,
       navigationSettingsRoute,
       organisationRoute,

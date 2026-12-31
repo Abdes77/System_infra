@@ -135,23 +135,47 @@ export const after =
     return typeof answer === 'function' ? answer(input) : answer;
   };
 
+/** The chunks of `careTenantTabs`, by the key of the tab. */
+const TAB_CHUNKS = {
+  health: () => import('../src/views/care/health/tab'),
+  restore: () => import('../src/views/care/restore/tab'),
+};
+
+/** The console's modules with the page at `address`, and what that page is drawn from. */
+async function pageAt(address: string) {
+  held.__APP_ENV__ = 'production';
+  window.history.pushState({}, '', address);
+  const { router } = await import('../src/router');
+  const { emitUnauthenticated, queryClient } = await import('../src/api');
+  // The page is a chunk of its own: loading it is not counted against what a test then waits for.
+  for (const { routeId } of router.matchRoutes(router.latestLocation)) {
+    await router.loadRouteChunk(router.routesById[routeId]);
+  }
+  // So is the tab of a customer that the address names, which React asks for only once it is drawn.
+  const tab = new URLSearchParams(window.location.search).get('tab');
+  if (tab && Object.hasOwn(TAB_CHUNKS, tab)) await TAB_CHUNKS[tab as keyof typeof TAB_CHUNKS]();
+  return { router, emitUnauthenticated, queryClient };
+}
+
+/**
+ * Loads the console with the page at `address` and draws nothing. A test file awaits it before its
+ * first case: with nothing kept from an earlier run the modules take seconds, which are not the
+ * first case's. A case over its limit there would leave its page beside those of all later cases.
+ */
+export async function loadStaff(address: string): Promise<void> {
+  await pageAt(address);
+}
+
 /**
  * The console at `address`: the real router with the app's own `queryClient`, each time loaded
  * afresh, so the cache and the router start empty. Call `staffApi` first.
  */
 export async function renderStaff(address: string, fetcher?: typeof fetch) {
   vi.resetModules();
-  held.__APP_ENV__ = 'production';
   // The platform's design is read without the oRPC client; there is no server to ask.
   vi.stubGlobal('fetch', fetcher ?? (async () => new Response(null, { status: 404 })));
-  window.history.pushState({}, '', address);
-  const { router } = await import('../src/router');
-  const { emitUnauthenticated, queryClient } = await import('../src/api');
+  const { router, emitUnauthenticated, queryClient } = await pageAt(address);
   if (held[HOLD]) held[HOLD].ended = emitUnauthenticated;
-  // The page is a chunk of its own: loading it is not counted against what a test then waits for.
-  for (const { routeId } of router.matchRoutes(router.latestLocation)) {
-    await router.loadRouteChunk(router.routesById[routeId]);
-  }
   const page = await mount(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
