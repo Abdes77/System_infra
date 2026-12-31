@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "project": "erp-final-TBLK1",
-  "branch": "claude/final-build-tblk1",
+  "project": "erp-final-TBLK2",
+  "branch": "claude/final-build-tblk2-f",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -11,97 +11,107 @@
     "opus",
     "fable"
   ],
-  "commit_trailer": "[skip ci]\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmoc4SEMTermKBAcQhi",
+  "commit_trailer": "[skip ci]\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYj7yYCi5Q9WamUZnqE",
   "notes": [
-    "Gates (autobuild/CHAIN_C.md, difference 8): each build step runs its own checks and the phases typecheck, lint and check, and has one full verify, green before the next step starts. TBLK1S01 to TBLK1S04 had it on this machine. From TBLK1S05 on order 1031 holds: GitHub's run of the step's code (docs/ included) on the pushed head of this track's draft pull request counts as it, when every job of `ci` ended in success; a whole green `pnpm verify` in the worktree counts too. `tblk1.sh verified` reads both by content and refuses red, unfinished, cancelled, skipped, missing. The suites of the acceptance keep the limits of tools/accept/suites.json; `skip_verify` only keeps ab.mjs from stopping plan.verify at 1,000 s. No limit is raised, no test or check is left out.",
-    "The orchestrator, TBLK1S05 to TBLK1S08, after the build gate: `bash autobuild/steps/tblk1.sh may-push`. Exit 0, the GitHub way: the reviewer; then `tblk1.sh publish <step>` (commits what was reviewed, merges main when the branch conflicts with it, pushes: the step's one run begins); one background command `tblk1.sh await <step>`; then the gate. Exit 1, the local way: `tblk1.sh start <step>`, one background `tblk1.sh await <step>` (3: the same again), then the reviewer, then the gate. publish says 4: `start`, `await`, gate. await says 5: `tblk1.sh cancel`, then `start`, `await`, gate. Red: the gate hands it to the reviewer, then publish or start again. A red test the track cannot have touched: its failed jobs once more (`gh api -X POST repos/Abdes77/System_infra/actions/runs/<id>/rerun-failed-jobs`), and a finding. TBLK1S09 has no review: publish, await, gate after its builder. No agent waits for a run. After TBLK1S09 `git worktree remove --force /home/user/tblk1-verify`.",
-    "One run per step on the shared machines: `[skip ci]` in commit_trailer keeps every push of ab.mjs from starting a run; only a commit of `publish` has none. GitHub looks at the last commit of the pull request, so the commits of the closing (archive, merge of main) are written without `[skip ci]` and get their run. TBLK1S07's record line needs its review report (`frozen.mjs --reviewed` in job `static`): publish comes after the review, so the report is in the run.",
-    "Time: a gate starts the step's tests beside one lane of typecheck, lint and check in turn (autobuild/steps/tblk1.sh lanes), the shape `pnpm verify` itself has on four CPUs. Only one lane calls `verify.mjs --only`, because each call empties .tmp/verify. Browser suites, bundle:report, kpi:k6 and the full verify run alone: they share ports, erp_e2e, apps/client/dist or measure time. `pnpm check` itself runs every entry of tools/checks/index.json (blocks-first, module-catalogue, selftest, frozen, imports, licences), so the lane beside it holds only tests; a check of its own proves that a new entry is registered. The databases are shared by all worktrees, so nothing heavy runs beside a full verify on this machine; `tblk1.sh lanes` and `run` wait for its end.",
-    "Fable: no step and no review. Nothing here changes tenant isolation, sign-in or permissions (autobuild/COORDINATION.md section 13, point 1): no procedure, no `meta`, no grant, no tenant row, no migration is added or changed; the catalogue copies rights for display and the server still decides; `call` only reaches procedures the signed-in person can call already, and today none. The first new reading procedures are TBLK2, whose Fable review the design names. The guard `call` built in TBLK1S07 is read again on Fable by TBLK2S11, whose design (section 5) asks for exactly that; TBLK1S10 tells the chain session.",
-    "Frozen clause: TBLK1S07 adds the cases to packages/blocks/test/contract/hooks.test.tsx, runs `pnpm contract:record` and writes the record line; its reviewer (opus, did not see the work) lists the file by full path in autobuild/reports/TBLK1S07.review.md; TBLK1S08 and TBLK1S09 run `frozen.mjs --reviewed`.",
-    "Baseline, measured at 5067f0a71 on 29 December 2026 on this machine: shell 344.25 kB gzip of 350 allowed (autobuild/kpi.json still says 325.57); after main 287ac68c80 was merged on 30 December main has 348.30 kB and the merged tree 348.69, so 350 is the figure of S07 to S09; typecheck 128 s without a cache, lint 27 s, check 126 s, check:selftest 29 s; tests of packages/ui and apps/client 142 s; of blocks, runtime and both apps 286 s. The full `pnpm verify` was not measured here: a run on unchanged main was stopped unfinished after 1,707 s, because GitHub is green on that commit (run 52018885478).",
-    "Closing: main will have moved. After its merge the track session runs `node tools/checks/blocks-first.mjs`, adds a line for each coded screen main brought (design section 11) and sets the ceiling, then `pnpm contract:record` as docs/HOWTO.md says.",
-    "The clone holds the whole history (29 December); `frozen.mjs --reviewed` needs it. In a new container the track session first runs `git fetch --unshallow origin` and sees that command exit 0.",
-    "30 December: TBLK1S09 changes no code and shares the one whole run of TBLK1S08 (orders 159 and 1123 of the board): `tblk1.sh verified TBLK1S09` accepts it only when every file of the code is the same and the run was green, and its gate runs the phase `check` over the records it writes. When the code differs it needs a run of its own, as before. `tblk1.sh lanes` runs its lanes one after the other, the tests with two workers (autobuild/PLAN_REVIEW.md, last lines)."
+    "Gates (autobuild/CHAIN_C.md, difference 8): each step runs its own checks and the phases typecheck, lint and check; `skip_verify` only keeps ab.mjs from stopping plan.verify at 1,000 s, and `bash autobuild/steps/tblk2.sh verified <step>` asks for the whole run in its place. No limit is raised, no test or check is left out.",
+    "Shared whole runs (orders 1214 and 1123; about two hours each on this machine): A = S01, S02, S03, run with S03. B = S04 to S08, run with S08. C = S09 to S13, run with S13; or with S14 when TBLK1 is in this branch before S13 ends. D = S14, which S15 and S16 share because they change no code (the gate compares every file). So three or four runs for 16 steps. `verified` passes a sharing step in its review with its own checks and its own review, and names whose run it shares; at S03, S08, S13 and S14 it wants the last run whole, at exit 0, on the code as reviewed, on a commit that holds the commits of every step before it, none of whose reviews was given up. Nothing of the next group begins before that. A step whose review ab.mjs gave up (`dropped`) stops the track until another agent has reviewed it (`autobuild/reports/<step>.again.md`, line `Review: pass`).",
+    "Why these groups: A ends with the first served view, so the shape and the filter are run with something that uses them. B is all the makers and the browser before anybody judges them. C begins with S11's red tests on purpose: they are repaired in S12, so a whole run before S12 could not be green. D is the code that is merged.",
+    "The orchestrator, at S03, S08, S13 and S14, after the build gate: `bash autobuild/steps/tblk2.sh may-push`. Exit 0, the GitHub way: the reviewer; then `tblk2.sh publish <step>` (commits what was reviewed, merges main when the branch conflicts with it, pushes: the group's one run begins); one background command `tblk2.sh await <step>`; then the gate. Exit 1, the local way: `tblk2.sh start <step>`, one background `tblk2.sh await <step>` (3: the same again), then the reviewer, then the gate. publish says 4: `start`, `await`, gate. await says 5: `tblk2.sh cancel`, then `start`, `await`, gate. Red: the gate hands it to the reviewer, who may repair any step of the group, then publish or start again. The GitHub way needs an open draft pull request of this branch. The other steps: builder, gate, reviewer, gate. No agent waits for a run. At the end `git worktree remove --force /home/user/tblk2-verify`.",
+    "Early start: this branch was cut from TBLK1's head 5dcae2d03d with main ac70546eec. S01 to S13 stand on TBLK1S01 to S07, which are reviewed, and need nothing of TBLK1S08 to S10. The one moment where TBLK1 comes from main is between S13 and S14, or earlier between any two steps if it is merged by then: how is in the brief of S14, first section, and `tblk2.sh joined` is S14's first check. Until then nobody touches, deletes or archives a file of TBLK1 (autobuild/steps/TBLK1S*, tblk1.sh, reports, handoff); that merge moves them as main did. If TBLK1 changes packages/module-registry, packages/blocks/src/modules.ts or module-call.ts before it is merged, the track session compares at once (`git diff 5dcae2d03d origin/claude/final-build-tblk1-f -- packages apps`).",
+    "Before ab.mjs init: autobuild/state.json, autobuild/PLAN_REVIEW.md and autobuild/reports/TBLK1* in this branch are TBLK1's. Init writes a new state.json; TBLK1's lives on in its own branch and comes back in main's archive.",
+    "Merging main: only between two steps, with a clean tree. After each merge `pnpm install`, `pnpm modules:catalogue`, `node tools/checks/blocks-first.mjs`, `node tools/checks/module-catalogue.mjs`, `node tools/checks/frozen.mjs --reviewed`; the last needs the whole history (`git fetch --unshallow origin` in a new container). A merge changes the code, so a green whole run from before it does not count for a group that is still open.",
+    "Fable: one review, S11, high, required by COORDINATION.md section 13, point 1; it also reads apps/client/src/module-call.ts and apps/admin/src/module-call.ts again, which TBLK1 left to it. It is a step of its own because its result is failing tests, and S12 repairs them. It begins only while the account's Fable usage is under 70 %; above that the section's rule holds (Opus at high now, a line in autobuild/FABLE_OWED.md, Fable before the merge if the usage allows). Every other review is opus high by an agent that did not see the work; S08's is the independent review of the frozen file packages/blocks/test/contract/define.test.ts and lists it by full path.",
+    "Split and joined against the spec's outline: none; the ids are those the design and other tracks name. Changed: S14 is opus high instead of medium (it repairs across packages after a merge); S16's review is opus high instead of sonnet (order for this plan); S15 leaves `verify` to the shared run, because accept:run would stop it at 1,000 s, and adds test:e2e, test:a11y, e2e-gate:reviewed, K4 and K7 as part 60 section 9 and COORDINATION.md ask for every closing.",
+    "New procedures: each view brings its isolation input, its row of the billing stage, its rule for the assistant (packages/server/src/assistant/rules/views.ts, class of its twin), its labels and its catalogue entry in the same step, or the main tests go red. No new feature key, no migration, no new suite in tools/accept/suites.json: the attack cases are part of K1 and K2, the rest of `pnpm test`; KB2 is run by the track alone.",
+    "Time and load: 4 CPUs, 15 GB. `tblk2.sh lanes` runs its parts one after the other with two workers (beside a second lane 148 of 8,820 cases ran out of time, TBLK1); each part is a command of its own, so a builder can run two of them side by side with one worker each. Only one lane calls `verify.mjs --only` (each call empties .tmp/verify). bundle:report, kpi:*, KB2, the browser suites and the whole run are alone.",
+    "Public repository: a fault found in code that is in main already gets no test, no text and no step in any file; the agent names it in its last message as PRIVATE FINDING, and the track session hands it on. Tests against code of this track are allowed, because it is not in main.",
+    "Warnings of `ab.mjs validate`, both meant: the last step is `docs` and not `accept`, because the documents give the figures of S15 (the spec's order, as in TBLK1); M4 has no `integrate` step, because S14 is it, in M5, after TBLK1 came from main. S14 to S16 do not protect autobuild/steps/tblk1.sh, because the merge before S14 moves it."
   ],
   "requirements": {
-    "Q60.1": "The check blocks-first finds hand-coded routes, blocks, panels and settings tables and needs one line with a reason for each; each kind of fault fails with a sentence that says what to do",
-    "Q60.2": "The ceiling only goes down against main; without origin/main the check says so and passes; the one exception names TBLK12 and `added` until TBLK12 is archived",
-    "Q60.3": "Every screen of today has its line with its track or its reason to stay; planned screens have an expected line",
-    "Q60.4": "--count and --blocks print the figures; coord.mjs progress has one line with the figure and works without the file",
-    "Q60.5": "One problemOf in @erp/ui/problem with errorCode, issuesOf and conflictReason; the seven copies are gone, the texts are the same",
-    "Q60.6": "PageFrame, FormDrawer, return-focus and controls are @erp/ui/page-parts with texts as props; the client uses them from there",
-    "Q60.7": "packages/module-registry with defineView, defineOperation, defineModuleParts, PART_NAME_PATTERN and errors for a bad declaration; pure; the empty staff list",
-    "Q60.8": "pnpm modules:catalogue writes both catalogue files with rights read from meta; the check module-catalogue refuses the cases of the design",
-    "Q60.9": "BlockRuntime.modules, the four hooks that answer unavailable without it, RuntimeApi.call and in each app the function that refuses a path outside its catalogue",
-    "Q60.10": "The feature key blocks.general, off, with its label in both apps"
+    "Q60.20": "viewProcedure in both contracts with one shape; names, procedures and specs are the same set",
+    "Q60.21": "Filter, sort and cursor: only marked columns this person sees; hidden, unknown and unmarked refused with the same words",
+    "Q60.22": "sqlView: keyset pages on the sort columns and the id, parameters only, no count, within KB2",
+    "Q60.23": "listView and oneView: at most 500 rows, truncated said and logged once an hour",
+    "Q60.24": "recordView: ids, filter and hidden fields through the record store as the caller",
+    "Q60.25": "can: operations possible per row; a name outside the module is an error at start",
+    "Q60.26": "Staff makers with the staff permission; a customer's data opened as the twin opens it",
+    "Q60.27": "The first nine views, each no more than its twin gives the same person",
+    "Q60.28": "Views in the browser, and useRows(source) with one shape for records and views",
+    "Q60.29": "DataNeed of source module, read when a page is about to open",
+    "Q60.30": "Attack cases for each view, and viewCases for every later one"
   },
   "kpis": [
     {
-      "id": "KB1",
-      "name": "Hand-coded screens",
-      "target": "every screen of main has a line; the figure is printed",
-      "how": "node tools/checks/blocks-first.mjs --count",
-      "step": "TBLK1S09"
+      "id": "KB2",
+      "name": "A page of 25 rows of a view",
+      "target": "p95 at most 150 ms with 1,000,000 rows in one tenant, first and 1,000th page; at most 250 ms with 5,000 tenants and 25 readers; no count in any statement",
+      "how": "node tools/perf/module-views.mjs --gate",
+      "step": "TBLK2S15"
     },
     {
-      "id": "TBLK1-K1",
-      "name": "The check finds what it is for",
-      "target": "every fixture found; calendar, a redirect, a stays line and the TBLK12 exception pass",
-      "how": "pnpm check:selftest and tools/checks/test/blocks-first.test.ts (the self-test can only prove failures)",
-      "step": "TBLK1S02"
+      "id": "KB3",
+      "name": "Isolation and permissions",
+      "target": "0 leaks; 100 % of the matrix; every view has its rows",
+      "how": "pnpm kpi:k1 --gate, pnpm kpi:k2 --gate",
+      "step": "TBLK2S15"
+    },
+    {
+      "id": "TBLK2-K1",
+      "name": "Same as the twin",
+      "target": "1,000 random people, filters and pages: 0 differences",
+      "how": "pnpm test packages/server/test/module-views/twins.test.ts",
+      "step": "TBLK2S14"
     },
     {
       "id": "KB4",
-      "name": "Cost to a page of today",
-      "target": "shell at most 2 kB larger than that of main it is merged with (348.30 kB at 287ac68c80) and never over the limit of 350 kB, no request more",
-      "how": "pnpm kpi:k6 --gate (through accept:run), pnpm bundle:report, and pnpm test packages/runtime/test/modules/cost.test.tsx",
-      "step": "TBLK1S09"
+      "name": "Cost to a page without a view",
+      "target": "0 requests more; shell at most 2 kB over the main it is merged with, never over 350 kB",
+      "how": "pnpm test packages/runtime/test/modules/cost.test.tsx, pnpm kpi:k6 --gate, bash autobuild/steps/tblk2.sh main-shell",
+      "step": "TBLK2S15"
     }
   ],
   "milestones": [
     {
       "id": "M1",
-      "title": "The check and the figure"
+      "title": "The shape, the filter and the first view"
     },
     {
       "id": "M2",
-      "title": "Shared small parts"
+      "title": "All makers and their first views"
     },
     {
       "id": "M3",
-      "title": "Names, catalogue and seam"
+      "title": "In the browser"
     },
     {
       "id": "M4",
-      "title": "Together, acceptance, documents"
+      "title": "Attacked, measured, reviewed, repaired"
+    },
+    {
+      "id": "M5",
+      "title": "With TBLK1 from main: together, measured, written down"
     }
   ],
   "steps": [
     {
-      "id": "TBLK1S01",
-      "title": "The check that finds hand-coded screens, with its first list",
+      "id": "TBLK2S01",
+      "title": "The shape of a view",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The brief leaves open what no text can settle: whether a component draws anything of its own beside PageView when followed through a file, which address of two routers and a file convention it cannot read, and a true reason for each of about 100 lines, which every later track is judged by.",
+      "why": "The contract every later view and five later tracks stand on, across the contract, the server and three lists of the main tests.",
       "depends_on": [],
       "covers": [
-        "Q60.1",
-        "Q60.3"
+        "Q60.20"
       ],
       "checks": [
         {
-          "cmd": "bash autobuild/steps/tblk1.sh verified TBLK1S01",
-          "timeout_s": 60
+          "cmd": "bash autobuild/steps/tblk2.sh verified TBLK2S01",
+          "timeout_s": 120
         },
         {
-          "cmd": "for w in 'Counted:'; do grep -q \"^$w\" autobuild/reports/TBLK1S01.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "node -e \"process.exit(require('./tools/checks/index.json').includes('blocks-first')?0:1)\" || { echo 'tools/checks/index.json lacks blocks-first'; exit 1; }",
+          "cmd": "for f in packages/api-contract/test/views.test.ts packages/server/test/module-views/inputs.test.ts; do test -s \"$f\" || { echo \"missing: $f\"; exit 1; }; done",
           "timeout_s": 30
         },
         {
@@ -109,8 +119,8 @@
           "timeout_s": 300
         },
         {
-          "cmd": "bash autobuild/steps/tblk1.sh lanes 'pnpm test tools/checks/test/blocks-first.test.ts' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
-          "timeout_s": 1200
+          "cmd": "bash autobuild/steps/tblk2.sh lanes 'pnpm test packages/api-contract packages/module-registry packages/server/test/module-views' 'pnpm test packages/server/test/billing-stage packages/server/test/assistant/rules.test.ts' 'pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -119,44 +129,44 @@
       },
       "skip_verify": true,
       "protect": [
-        "autobuild/steps/tblk1.sh"
+        "autobuild/steps/tblk1.sh",
+        "autobuild/steps/tblk2.sh"
       ]
     },
     {
-      "id": "TBLK1S02",
-      "title": "Only down, and the figure",
+      "id": "TBLK2S02",
+      "title": "Filter, sort, cursor",
       "milestone": "M1",
       "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "A written rule over the script of S01 with every case named and tested in temporary repositories (section 13: written spec, tests named); the opus review looks for ways round it.",
+      "model": "opus",
+      "effort": "high",
+      "why": "Here a hidden column could be told from an unknown one, and the cursors of today's record lists pass through the same functions.",
       "depends_on": [
-        "TBLK1S01"
+        "TBLK2S01"
       ],
       "covers": [
-        "Q60.2",
-        "Q60.4"
+        "Q60.21"
       ],
       "checks": [
         {
-          "cmd": "bash autobuild/steps/tblk1.sh verified TBLK1S02",
-          "timeout_s": 60
+          "cmd": "bash autobuild/steps/tblk2.sh verified TBLK2S02",
+          "timeout_s": 120
         },
         {
-          "cmd": "for w in 'Count:'; do grep -q \"^$w\" autobuild/reports/TBLK1S02.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "cmd": "for f in packages/server/test/module-views/query.test.ts packages/records/test/store/cursor.test.ts; do test -s \"$f\" || { echo \"missing: $f\"; exit 1; }; done",
           "timeout_s": 30
         },
         {
-          "cmd": "o=$(node tools/checks/blocks-first.mjs --count --blocks) && printf '%s\\n' \"$o\" && printf '%s\\n' \"$o\" | grep -qE '^Hand-coded screens: [0-9]+ to convert, [0-9]+ stay$' && node autobuild/coord.mjs progress",
-          "timeout_s": 600
+          "cmd": "test -z \"$(git status --porcelain -- docs/contracts packages/records/test/contract)\"",
+          "timeout_s": 30
         },
         {
           "cmd": "node tools/db/ensure.mjs",
           "timeout_s": 300
         },
         {
-          "cmd": "bash autobuild/steps/tblk1.sh lanes 'pnpm test tools/checks/test/blocks-first.test.ts tools/autobuild/coord.test.ts' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
-          "timeout_s": 1200
+          "cmd": "bash autobuild/steps/tblk2.sh lanes 'pnpm test packages/server/test/module-views' 'pnpm test packages/records/test/store packages/records/test/contract packages/records/test/expr packages/records/test/list-one-read.test.ts packages/records/test/index-plan.test.ts' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -165,276 +175,48 @@
       },
       "skip_verify": true,
       "protect": [
-        "autobuild/steps/tblk1.sh"
+        "autobuild/steps/tblk1.sh",
+        "autobuild/steps/tblk2.sh"
       ]
     },
     {
-      "id": "TBLK1S03",
-      "title": "One problemOf",
-      "milestone": "M2",
+      "id": "TBLK2S03",
+      "title": "sqlView, with audit.entries",
+      "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Crosses packages/ui and apps/client (section 13: across packages). Seven small copies become one function whose order is written down; tables with every code of the old copies and two browser suites catch a changed text.",
-      "depends_on": [],
-      "covers": [
-        "Q60.5"
-      ],
-      "checks": [
-        {
-          "cmd": "bash autobuild/steps/tblk1.sh verified TBLK1S03",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "! grep -rnE 'function problemOf\\b' apps/client/src && ! test -e apps/client/src/views/settings/parts/problem.ts && test -s packages/ui/test/problem.test.ts",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "bash autobuild/steps/tblk1.sh lanes 'pnpm test packages/ui apps/client' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pnpm bundle:report && node -e \"const r=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8'));console.log('shell '+r.shellKb+' kB, at most 344.75');process.exit(r.pass&&r.shellKb<=344.75?0:1)\"",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "pnpm test:e2e e2e/members.spec.ts e2e/org-units.spec.ts",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tblk1.sh"
-      ]
-    },
-    {
-      "id": "TBLK1S04",
-      "title": "Shared page parts",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Crosses packages/ui and apps/client (section 13: across packages). Moves finished parts and turns their texts into props; the existing tests of these parts, unedited but for imports, and a browser suite catch a loss.",
+      "why": "SQL from fragments over a table of a million rows with rows a person may not know of: the riskiest maker and the first served view.",
       "depends_on": [
-        "TBLK1S03"
+        "TBLK2S02"
       ],
       "covers": [
-        "Q60.6"
+        "Q60.22",
+        "Q60.27"
       ],
       "checks": [
         {
-          "cmd": "bash autobuild/steps/tblk1.sh verified TBLK1S04",
-          "timeout_s": 60
+          "cmd": "bash autobuild/steps/tblk2.sh verified TBLK2S03",
+          "timeout_s": 120
         },
         {
-          "cmd": "! grep -rnE 'useTranslation|@erp/i18n' packages/ui/src/components/page-parts && ! test -e apps/client/src/views/settings/parts/return-focus.ts && ! test -e apps/client/src/views/settings/parts/controls.ts && test -s packages/ui/test/page-parts.test.tsx",
+          "cmd": "for f in packages/server/test/module-views/sql.test.ts packages/server/test/module-views/twins.test.ts; do test -s \"$f\" || { echo \"missing: $f\"; exit 1; }; done",
           "timeout_s": 30
         },
         {
-          "cmd": "bash autobuild/steps/tblk1.sh lanes 'pnpm test packages/ui apps/client' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pnpm bundle:report && node -e \"const r=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8'));console.log('shell '+r.shellKb+' kB, at most 344.75');process.exit(r.pass&&r.shellKb<=344.75?0:1)\"",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "pnpm test:e2e e2e/email-settings.spec.ts",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tblk1.sh"
-      ]
-    },
-    {
-      "id": "TBLK1S05",
-      "title": "The package in which modules name their data and operations",
-      "milestone": "M3",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Three tracks build on these types at the same time and a name is permanent, so a wrong shape is copied everywhere; the design fixes the contract, so opus and not fable.",
-      "depends_on": [],
-      "covers": [
-        "Q60.7"
-      ],
-      "checks": [
-        {
-          "cmd": "bash autobuild/steps/tblk1.sh verified TBLK1S05",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "for w in 'Rule 14:'; do grep -q \"^$w\" autobuild/reports/TBLK1S05.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "cmd": "node -e \"const c=[...require('./packages/module-registry/src/catalogue.json'),...require('./packages/api-contract-admin/src/modules/catalogue.json')];const no=['audit.entries'].filter((n)=>!c.some((e)=>e.name===n));if(no.length){console.log('not in a catalogue: '+no);process.exit(1)}\"",
           "timeout_s": 30
-        },
-        {
-          "cmd": "pnpm install --frozen-lockfile --offline",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "bash autobuild/steps/tblk1.sh lanes 'pnpm test packages/module-registry' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
-          "timeout_s": 1200
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tblk1.sh"
-      ]
-    },
-    {
-      "id": "TBLK1S06",
-      "title": "The catalogue of names and its check",
-      "milestone": "M3",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Rights are read from the meta of two contracts of different shape into a file the browser trusts for what it shows, across three packages and the checks.",
-      "depends_on": [
-        "TBLK1S02",
-        "TBLK1S05"
-      ],
-      "covers": [
-        "Q60.8"
-      ],
-      "checks": [
-        {
-          "cmd": "bash autobuild/steps/tblk1.sh verified TBLK1S06",
-          "timeout_s": 60
         },
         {
           "cmd": "f='packages/module-registry/src/catalogue.json packages/api-contract-admin/src/modules/catalogue.json'; node tools/checks/module-catalogue.mjs && a=$(cat $f | sha256sum) && pnpm modules:catalogue && test \"$a\" = \"$(cat $f | sha256sum)\"",
           "timeout_s": 120
         },
         {
-          "cmd": "node -e \"process.exit(require('./tools/checks/index.json').includes('module-catalogue')?0:1)\" || { echo 'tools/checks/index.json lacks module-catalogue'; exit 1; }",
-          "timeout_s": 30
-        },
-        {
           "cmd": "node tools/db/ensure.mjs",
           "timeout_s": 300
         },
         {
-          "cmd": "bash autobuild/steps/tblk1.sh lanes 'pnpm test tools/modules packages/module-registry' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
-          "timeout_s": 1200
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tblk1.sh"
-      ]
-    },
-    {
-      "id": "TBLK1S07",
-      "title": "The seam in the browser, and the key blocks.general",
-      "milestone": "M3",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Types three tracks fill, a frozen contract, and a client that is a proxy with two known traps, across four packages and both apps; its opus review is the independent review the frozen clause needs.",
-      "depends_on": [
-        "TBLK1S06"
-      ],
-      "covers": [
-        "Q60.9",
-        "Q60.10"
-      ],
-      "checks": [
-        {
-          "cmd": "bash autobuild/steps/tblk1.sh verified TBLK1S07",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "test -s packages/runtime/test/modules/cost.test.tsx",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "grep -E '^- CONTRACT ' docs/DECISIONS.md | grep -F 'packages/blocks/test/contract/hooks.test.tsx' | grep -qF 'autobuild/reports/TBLK1S07.review.md' || { echo 'docs/DECISIONS.md lacks the record line of the frozen file'; exit 1; }; test -z \"$(git status --porcelain -- docs/contracts)\"",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "node tools/db/ensure.mjs",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "bash autobuild/steps/tblk1.sh lanes 'pnpm test packages/blocks packages/runtime apps/client apps/admin packages/config/test/feature-texts.test.ts packages/api-contract/test/contract.test.ts' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm bundle:report && node -e \"const r=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8'));console.log('shell '+r.shellKb+' kB, at most 350');process.exit(r.pass&&r.shellKb<=350?0:1)\"",
-          "timeout_s": 300
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/steps/tblk1.sh"
-      ]
-    },
-    {
-      "id": "TBLK1S08",
-      "title": "Everything together, and a trial that is refused",
-      "milestone": "M4",
-      "kind": "integrate",
-      "model": "opus",
-      "effort": "high",
-      "why": "May repair any file of the track, in six packages and both apps (section 13: across packages); its review repeats the trial.",
-      "depends_on": [
-        "TBLK1S02",
-        "TBLK1S04",
-        "TBLK1S07"
-      ],
-      "covers": [
-        "Q60.1",
-        "Q60.2",
-        "Q60.3",
-        "Q60.4",
-        "Q60.5",
-        "Q60.6",
-        "Q60.7",
-        "Q60.8",
-        "Q60.9",
-        "Q60.10"
-      ],
-      "checks": [
-        {
-          "cmd": "bash autobuild/steps/tblk1.sh verified TBLK1S08",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "for w in 'Trial:' 'Seam:' 'Plan changes needed:' 'For the chain session:' 'Shell:'; do grep -q \"^$w\" autobuild/reports/TBLK1S08.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "node tools/checks/frozen.mjs --reviewed && grep -qxF '## Blocks first: the check and the names (track TBLK1)' docs/ARCHITECTURE.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/db/ensure.mjs",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "bash autobuild/steps/tblk1.sh lanes 'pnpm test packages/ui packages/module-registry packages/blocks packages/runtime apps/client apps/admin tools/modules tools/autobuild tools/checks' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
+          "cmd": "bash autobuild/steps/tblk2.sh lanes 'pnpm test packages/server/test/module-views' 'pnpm test packages/db/test/logs packages/server/test/procedures/audit.test.ts packages/server/test/procedures/audit-export.test.ts packages/server/test/isolation/audit-log.test.ts' 'pnpm test packages/api-contract packages/module-registry tools/modules packages/server/test/billing-stage packages/server/test/assistant' 'pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
           "timeout_s": 2400
         },
         {
@@ -448,35 +230,669 @@
       },
       "skip_verify": true,
       "protect": [
-        "autobuild/steps/tblk1.sh"
+        "autobuild/steps/tblk1.sh",
+        "autobuild/steps/tblk2.sh"
       ]
     },
     {
-      "id": "TBLK1S09",
-      "title": "Acceptance",
-      "milestone": "M4",
-      "kind": "accept",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Runs named commands to their ends and copies readings; the gate reads what the runs wrote and compares the code with a fingerprint, so nothing rests on the report.",
+      "id": "TBLK2S04",
+      "title": "listView and oneView, with the views of people",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Takes the members' handler apart that decides who sees addresses and roles, and sorts text as the database does.",
       "depends_on": [
-        "TBLK1S08"
+        "TBLK2S03"
       ],
       "covers": [
-        "Q60.1",
-        "Q60.2",
-        "Q60.3",
-        "Q60.4",
-        "Q60.5",
-        "Q60.6",
-        "Q60.7",
-        "Q60.8",
-        "Q60.9",
-        "Q60.10"
+        "Q60.23",
+        "Q60.25",
+        "Q60.27"
       ],
       "checks": [
         {
-          "cmd": "for w in 'KB1:' 'KB4:' 'Deploy: nothing' 'Deleted files:' 'Not verified:'; do grep -q \"^$w\" autobuild/reports/TBLK1S09.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "cmd": "bash autobuild/steps/tblk2.sh verified TBLK2S04",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for f in packages/server/test/module-views/list.test.ts; do test -s \"$f\" || { echo \"missing: $f\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node -e \"const c=[...require('./packages/module-registry/src/catalogue.json'),...require('./packages/api-contract-admin/src/modules/catalogue.json')];const no=['members.all', 'members.invitations', 'members.seats', 'roles.all', 'people.all'].filter((n)=>!c.some((e)=>e.name===n));if(no.length){console.log('not in a catalogue: '+no);process.exit(1)}\"",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f='packages/module-registry/src/catalogue.json packages/api-contract-admin/src/modules/catalogue.json'; node tools/checks/module-catalogue.mjs && a=$(cat $f | sha256sum) && pnpm modules:catalogue && test \"$a\" = \"$(cat $f | sha256sum)\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh lanes 'pnpm test packages/server/test/module-views' 'pnpm test packages/server/test/procedures/members.test.ts packages/server/test/procedures/members-roles-limit.test.ts packages/server/test/procedures/people.test.ts packages/server/test/procedures/many-invitations.test.ts packages/server/test/procedures/config.test.ts packages/server/test/scim' 'pnpm test packages/api-contract packages/module-registry tools/modules packages/server/test/billing-stage packages/server/test/assistant' 'pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm bundle:report && node -e \"const r=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8'));console.log('shell '+r.shellKb+' kB, at most 350');process.exit(r.pass&&r.shellKb<=350?0:1)\"",
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk1.sh",
+        "autobuild/steps/tblk2.sh"
+      ]
+    },
+    {
+      "id": "TBLK2S05",
+      "title": "recordView, with inbox.leads",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Records under rules by role, branch and field reach a block by a new way; a hidden field must stay hidden in rows, filter, sort and errors.",
+      "depends_on": [
+        "TBLK2S04"
+      ],
+      "covers": [
+        "Q60.24",
+        "Q60.27"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh verified TBLK2S05",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for f in packages/server/test/module-views/records.test.ts; do test -s \"$f\" || { echo \"missing: $f\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node -e \"const c=[...require('./packages/module-registry/src/catalogue.json'),...require('./packages/api-contract-admin/src/modules/catalogue.json')];const no=['inbox.leads'].filter((n)=>!c.some((e)=>e.name===n));if(no.length){console.log('not in a catalogue: '+no);process.exit(1)}\"",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f='packages/module-registry/src/catalogue.json packages/api-contract-admin/src/modules/catalogue.json'; node tools/checks/module-catalogue.mjs && a=$(cat $f | sha256sum) && pnpm modules:catalogue && test \"$a\" = \"$(cat $f | sha256sum)\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh lanes 'pnpm test packages/server/test/module-views' 'pnpm test packages/server/test/procedures/inbox.test.ts packages/server/test/inbox/leads-unread.test.ts packages/server/test/inbox/leads-resolve.test.ts packages/server/test/inbox/records.test.ts packages/server/test/isolation/inbox.test.ts' 'pnpm test packages/api-contract packages/module-registry tools/modules packages/server/test/billing-stage packages/server/test/assistant' 'pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm bundle:report && node -e \"const r=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8'));console.log('shell '+r.shellKb+' kB, at most 350');process.exit(r.pass&&r.shellKb<=350?0:1)\"",
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk1.sh",
+        "autobuild/steps/tblk2.sh"
+      ]
+    },
+    {
+      "id": "TBLK2S06",
+      "title": "Staff makers, with tenants.all and plans.all",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Crosses all customers with a staff permission, and touches the meta every staff procedure is judged by.",
+      "depends_on": [
+        "TBLK2S05"
+      ],
+      "covers": [
+        "Q60.26",
+        "Q60.27"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh verified TBLK2S06",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for f in packages/api-contract-admin/test/views.test.ts; do test -s \"$f\" || { echo \"missing: $f\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node -e \"const c=[...require('./packages/module-registry/src/catalogue.json'),...require('./packages/api-contract-admin/src/modules/catalogue.json')];const no=['tenants.all', 'plans.all'].filter((n)=>!c.some((e)=>e.name===n));if(no.length){console.log('not in a catalogue: '+no);process.exit(1)}\"",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f='packages/module-registry/src/catalogue.json packages/api-contract-admin/src/modules/catalogue.json'; node tools/checks/module-catalogue.mjs && a=$(cat $f | sha256sum) && pnpm modules:catalogue && test \"$a\" = \"$(cat $f | sha256sum)\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh lanes 'pnpm test packages/server-admin/test/module-views packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate packages/server-admin/test/audit-usage' 'pnpm test packages/server-admin/test/tenants packages/server-admin/test/plans packages/server-admin/test/staff-roles' 'pnpm test packages/api-contract-admin packages/module-registry tools/modules packages/server/test/module-views' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm bundle:report && node -e \"const r=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8'));console.log('shell '+r.shellKb+' kB, at most 350');process.exit(r.pass&&r.shellKb<=350?0:1)\"",
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk1.sh",
+        "autobuild/steps/tblk2.sh"
+      ]
+    },
+    {
+      "id": "TBLK2S07",
+      "title": "Views in the browser",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The data layer of every page: keys, polling, another sign-in and rights that change, with no request more where no view is.",
+      "depends_on": [
+        "TBLK2S06"
+      ],
+      "covers": [
+        "Q60.28"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh verified TBLK2S07",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for f in packages/runtime/test/modules/views.test.tsx packages/runtime/test/modules/stand-in.ts; do test -s \"$f\" || { echo \"missing: $f\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "for w in 'Shell:'; do grep -q \"^$w\" autobuild/reports/TBLK2S07.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh lanes 'pnpm test packages/runtime/test/modules packages/runtime/test/data packages/runtime/test/render packages/runtime/test/nav packages/runtime/test/live' 'pnpm test packages/runtime/test/inbox packages/runtime/test/meetings packages/runtime/test/offline packages/runtime/test/feed-provider.test.tsx packages/blocks/test/modules.test.tsx' 'pnpm test apps/client' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm bundle:report && node -e \"const r=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8'));console.log('shell '+r.shellKb+' kB, at most 350');process.exit(r.pass&&r.shellKb<=350?0:1)\"",
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk1.sh",
+        "autobuild/steps/tblk2.sh"
+      ]
+    },
+    {
+      "id": "TBLK2S08",
+      "title": "One reading hook, and reading ahead",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A frozen contract and every reader of a block's declared data; its opus review is the independent review the frozen clause needs.",
+      "depends_on": [
+        "TBLK2S07"
+      ],
+      "covers": [
+        "Q60.28",
+        "Q60.29"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh verified TBLK2S08",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for f in packages/blocks/test/rows.test.tsx packages/runtime/test/nav/ahead-modules.test.tsx; do test -s \"$f\" || { echo \"missing: $f\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -E '^- CONTRACT ' docs/DECISIONS.md | grep -F 'packages/blocks/test/contract/define.test.ts' | grep -qF 'autobuild/reports/TBLK2S08.review.md' || { echo 'docs/DECISIONS.md lacks the record line of the frozen file'; exit 1; }; test -z \"$(git status --porcelain -- docs/contracts)\"",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "for w in 'Shell:'; do grep -q \"^$w\" autobuild/reports/TBLK2S08.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh lanes 'pnpm test packages/blocks' 'pnpm test packages/runtime' 'pnpm test apps/client' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm bundle:report && node -e \"const r=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8'));console.log('shell '+r.shellKb+' kB, at most 350');process.exit(r.pass&&r.shellKb<=350?0:1)\"",
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk1.sh",
+        "autobuild/steps/tblk2.sh"
+      ]
+    },
+    {
+      "id": "TBLK2S09",
+      "title": "Attack cases",
+      "milestone": "M4",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Judges tenant isolation and permissions of nine views and becomes the test every later view is held to.",
+      "depends_on": [
+        "TBLK2S08"
+      ],
+      "covers": [
+        "Q60.30"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh verified TBLK2S09",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for f in packages/server/test/isolation/part-60-views.test.ts packages/permissions/test/matrix/part-60-views.test.ts packages/server/test/module-views/view-cases.ts; do test -s \"$f\" || { echo \"missing: $f\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "for w in 'K1:' 'K2:'; do grep -q \"^$w\" autobuild/reports/TBLK2S09.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh lanes 'pnpm test packages/server/test/module-views packages/server/test/isolation/part-60-views.test.ts packages/permissions/test/matrix/part-60-views.test.ts' 'pnpm test packages/server-admin/test/module-views' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && pnpm kpi:k2 --gate",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk1.sh",
+        "autobuild/steps/tblk2.sh"
+      ]
+    },
+    {
+      "id": "TBLK2S10",
+      "title": "Speed",
+      "milestone": "M4",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One tool in one folder after a written measuring plan, with two tools of the same shape to follow; opus reviews whether it measures the real path.",
+      "depends_on": [
+        "TBLK2S09"
+      ],
+      "covers": [
+        "Q60.22"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh verified TBLK2S10",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for f in tools/perf/module-views.mjs tools/perf/test/module-views.test.ts; do test -s \"$f\" || { echo \"missing: $f\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "for w in 'KB2:'; do grep -q \"^$w\" autobuild/reports/TBLK2S10.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "test -z \"$(git status --porcelain -- packages apps e2e templates tools/accept vitest.config.ts)\" || { echo 'this step changes no product code'; exit 1; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh lanes 'pnpm test tools/perf' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh run kb2 'node tools/perf/module-views.mjs --gate' && bash autobuild/steps/tblk2.sh ran kb2",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk1.sh",
+        "autobuild/steps/tblk2.sh"
+      ]
+    },
+    {
+      "id": "TBLK2S11",
+      "title": "The review of the change to permissions",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "fable",
+      "effort": "high",
+      "why": "The independent review the owner requires before new ways to read a customer's data are merged (COORDINATION section 13, point 1); it is itself the review, and its failing tests are what the gate reads.",
+      "depends_on": [
+        "TBLK2S10"
+      ],
+      "covers": [
+        "Q60.20",
+        "Q60.21",
+        "Q60.22",
+        "Q60.23",
+        "Q60.24",
+        "Q60.25",
+        "Q60.26",
+        "Q60.27",
+        "Q60.28",
+        "Q60.29",
+        "Q60.30"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh verified TBLK2S11",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for w in 'Verdict:' 'Read again:'; do grep -q \"^$w\" autobuild/reports/TBLK2S11.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "o=$(git status --porcelain -uall -- packages apps tools e2e templates package.json pnpm-lock.yaml | grep -vE 'review-60\\.test\\.tsx?$'); test -z \"$o\" || { echo \"$o\"; echo 'the review adds only its own tests'; exit 1; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh findings red",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh lanes 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
+          "timeout_s": 1200
+        }
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk1.sh",
+        "autobuild/steps/tblk2.sh"
+      ]
+    },
+    {
+      "id": "TBLK2S12",
+      "title": "Repairs of the review",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Repairs in the makers that carry tenant isolation and permissions; reviewed by a second agent that saw neither the work nor the findings being written.",
+      "depends_on": [
+        "TBLK2S11"
+      ],
+      "covers": [
+        "Q60.20",
+        "Q60.21",
+        "Q60.22",
+        "Q60.23",
+        "Q60.24",
+        "Q60.25",
+        "Q60.26",
+        "Q60.27",
+        "Q60.28",
+        "Q60.29",
+        "Q60.30"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh verified TBLK2S12",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for w in 'F[0-9]*:\\|^Findings: 0'; do grep -q \"^$w\" autobuild/reports/TBLK2S12.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "git diff --quiet HEAD -- autobuild/reports/TBLK2S11.md || { echo 'the report of the review was changed'; exit 1; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh findings fixed",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh lanes 'pnpm test packages/server/test/module-views packages/server-admin/test/module-views packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate' 'pnpm test packages/runtime/test/modules packages/module-registry packages/api-contract packages/api-contract-admin apps/client/test/module-call.test.ts tools/modules' 'pnpm test packages/api-contract packages/module-registry tools/modules packages/server/test/billing-stage packages/server/test/assistant' 'pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate && pnpm kpi:k2 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm bundle:report && node -e \"const r=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8'));console.log('shell '+r.shellKb+' kB, at most 350');process.exit(r.pass&&r.shellKb<=350?0:1)\"",
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk1.sh",
+        "autobuild/steps/tblk2.sh"
+      ]
+    },
+    {
+      "id": "TBLK2S13",
+      "title": "Break it",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "A fresh agent looks for skipped and doubled rows under change and load; repairs touch every maker.",
+      "depends_on": [
+        "TBLK2S12"
+      ],
+      "covers": [
+        "Q60.21",
+        "Q60.22",
+        "Q60.23",
+        "Q60.24",
+        "Q60.25",
+        "Q60.26",
+        "Q60.28"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh verified TBLK2S13",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for f in packages/server/test/module-views/break.test.ts packages/runtime/test/modules/break.test.tsx; do test -s \"$f\" || { echo \"missing: $f\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "for w in 'Broke:'; do grep -q \"^$w\" autobuild/reports/TBLK2S13.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh findings fixed",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh lanes 'pnpm test packages/server/test/module-views packages/server-admin/test/module-views' 'pnpm test packages/server/test/isolation/part-60-views.test.ts packages/permissions/test/matrix/part-60-views.test.ts' 'pnpm test packages/runtime/test/modules packages/runtime/test/nav packages/blocks/test/rows.test.tsx' 'pnpm test packages/api-contract packages/module-registry tools/modules packages/server/test/billing-stage packages/server/test/assistant' 'pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm bundle:report && node -e \"const r=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8'));console.log('shell '+r.shellKb+' kB, at most 350');process.exit(r.pass&&r.shellKb<=350?0:1)\"",
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk1.sh",
+        "autobuild/steps/tblk2.sh"
+      ]
+    },
+    {
+      "id": "TBLK2S14",
+      "title": "Everything together, with TBLK1 from main",
+      "milestone": "M5",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "May repair any file of the track after a merge that touches the same packages (section 13: across packages); its review repeats the trial.",
+      "depends_on": [
+        "TBLK2S08",
+        "TBLK2S13"
+      ],
+      "covers": [
+        "Q60.20",
+        "Q60.21",
+        "Q60.22",
+        "Q60.23",
+        "Q60.24",
+        "Q60.25",
+        "Q60.26",
+        "Q60.27",
+        "Q60.28",
+        "Q60.29",
+        "Q60.30"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh joined",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh verified TBLK2S14",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for w in 'Trial:' 'Twins:' 'Shell:' 'Joined:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TBLK2S14.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed && node tools/checks/blocks-first.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "f='packages/module-registry/src/catalogue.json packages/api-contract-admin/src/modules/catalogue.json'; node tools/checks/module-catalogue.mjs && a=$(cat $f | sha256sum) && pnpm modules:catalogue && test \"$a\" = \"$(cat $f | sha256sum)\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh lanes 'pnpm test packages/server/test/module-views' 'pnpm test packages/server-admin packages/api-contract-admin' 'pnpm test packages/runtime packages/blocks' 'pnpm test apps/client apps/admin' 'pnpm test packages/api-contract packages/module-registry packages/records/test/store tools/modules tools/checks tools/perf' 'pnpm test packages/api-contract packages/module-registry tools/modules packages/server/test/billing-stage packages/server/test/assistant' 'pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'",
+          "timeout_s": 4800
+        },
+        {
+          "cmd": "pnpm bundle:report && node -e \"const r=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8'));console.log('shell '+r.shellKb+' kB, at most 350');process.exit(r.pass&&r.shellKb<=350?0:1)\"",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk2.sh main-shell && node -e \"const f=(p)=>JSON.parse(require('fs').readFileSync(p,'utf8')).shellKb;const a=f('apps/client/dist/bundle-report.json'),b=f('.tmp/tblk2/main-shell.json');console.log('shell '+a+' kB, merged main '+b+' kB');process.exit(a<=b+2?0:1)\"",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk2.sh"
+      ]
+    },
+    {
+      "id": "TBLK2S15",
+      "title": "Acceptance",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs named commands to their ends and copies readings; the gate reads what the runs wrote and compares the code with that of the whole run, so nothing rests on the report.",
+      "depends_on": [
+        "TBLK2S14"
+      ],
+      "covers": [
+        "Q60.20",
+        "Q60.21",
+        "Q60.22",
+        "Q60.23",
+        "Q60.24",
+        "Q60.25",
+        "Q60.26",
+        "Q60.27",
+        "Q60.28",
+        "Q60.29",
+        "Q60.30"
+      ],
+      "checks": [
+        {
+          "cmd": "for w in 'KB2:' 'KB3:' 'KB4:' 'Deploy:' 'Deleted files:' 'Not verified:'; do grep -q \"^$w\" autobuild/reports/TBLK2S15.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
           "timeout_s": 30
         },
         {
@@ -484,16 +900,12 @@
           "timeout_s": 30
         },
         {
-          "cmd": "o=$(node tools/checks/blocks-first.mjs --count --blocks) && printf '%s\\n' \"$o\" && printf '%s\\n' \"$o\" | grep -qE '^Hand-coded screens: [0-9]+ to convert, [0-9]+ stay$'",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "bash autobuild/steps/tblk1.sh accepted",
+          "cmd": "bash autobuild/steps/tblk2.sh accepted",
           "timeout_s": 120
         },
         {
-          "cmd": "bash autobuild/steps/tblk1.sh verified TBLK1S09",
-          "timeout_s": 60
+          "cmd": "bash autobuild/steps/tblk2.sh verified TBLK2S15",
+          "timeout_s": 120
         },
         {
           "cmd": "node tools/verify.mjs --only check",
@@ -503,38 +915,52 @@
       "review": null,
       "skip_verify": true,
       "protect": [
-        "autobuild/steps/tblk1.sh"
+        "autobuild/steps/tblk2.sh"
       ]
     },
     {
-      "id": "TBLK1S10",
+      "id": "TBLK2S16",
       "title": "Documents",
-      "milestone": "M4",
+      "milestone": "M5",
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Writes down what is built from exact names; a check finds the titles and a second agent follows both recipes.",
+      "why": "Writes down what is built from exact names; a check finds the titles, and a second agent builds a view by the text alone.",
       "depends_on": [
-        "TBLK1S09"
+        "TBLK2S15"
       ],
       "covers": [
-        "Q60.1",
-        "Q60.2",
-        "Q60.4",
-        "Q60.7",
-        "Q60.8"
+        "Q60.20",
+        "Q60.21",
+        "Q60.22",
+        "Q60.23",
+        "Q60.24",
+        "Q60.25",
+        "Q60.26",
+        "Q60.27",
+        "Q60.28",
+        "Q60.29",
+        "Q60.30"
       ],
       "checks": [
         {
-          "cmd": "for t in \"## Hand-coded screens: the list and its check\" \"## Name a module's view or operation\"; do test \"$(grep -cxF \"$t\" docs/HOWTO.md)\" = 1 || { echo \"docs/HOWTO.md lacks: $t\"; exit 1; }; done; test \"$(grep -cxF '## Final build, track TBLK1' docs/BUILD_REPORT.md)\" = 1 || { echo 'docs/BUILD_REPORT.md lacks its section'; exit 1; }",
+          "cmd": "bash autobuild/steps/tblk2.sh verified TBLK2S16",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "one() { test \"$(grep -cxF \"$1\" \"$2\")\" = 1 || { echo \"$2 lacks: $1\"; exit 1; }; }; one \"## Show a module's data in a block\" docs/HOWTO.md; one \"## A module's data as a source of blocks (track TBLK2)\" docs/ARCHITECTURE.md; one '## Final build, track TBLK2' docs/BUILD_REPORT.md",
           "timeout_s": 30
         },
         {
-          "cmd": "b=$(git log -1 --format=%H --grep='^TBLK1S10: '); git diff --numstat \"${b:-HEAD}${b:+^}\" -- docs/DECISIONS.md docs/BUILD_REPORT.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+          "cmd": "b=$(git log -1 --format=%H --grep='^TBLK2S16: '); git diff --numstat \"${b:-HEAD}${b:+^}\" -- docs/DECISIONS.md docs/BUILD_REPORT.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
           "timeout_s": 30
         },
         {
-          "cmd": "for w in 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TBLK1S10.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "cmd": "test -z \"$(git status --porcelain -- packages apps tools e2e templates package.json pnpm-lock.yaml)\" || { echo 'the documents step changes no code'; exit 1; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "for w in 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TBLK2S16.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
           "timeout_s": 30
         },
         {
@@ -548,7 +974,7 @@
       },
       "skip_verify": true,
       "protect": [
-        "autobuild/steps/tblk1.sh"
+        "autobuild/steps/tblk2.sh"
       ]
     }
   ]

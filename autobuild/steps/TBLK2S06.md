@@ -1,0 +1,66 @@
+# TBLK2S06 · Staff makers, with tenants.all and plans.all
+
+## Outcome
+
+The staff app has the same makers over the platform's tables, with the staff permission of the procedure each view stands for, and the customers and the plans are its first views. No staff procedure of today changes in anything.
+
+## Read
+
+- autobuild/SPEC.md Q60.26, Q60.27 and "Corrections", 10, 11; docs/design/part-60.md section 4.2 (last paragraphs), 5 point 2
+- packages/api-contract-admin/src/{meta,contract,index}.ts, src/modules/index.ts, test/contract.test.ts; tools/modules/catalogue.ts lines 40 to 60 and 130 to 150
+- packages/server-admin/src/{gate,audit,keyset}.ts, src/procedures/{base,index,tenants,plans}.ts; test/coverage.test.ts, test/gate, test/tenants/list.test.ts
+- packages/server/src/module-views and the reports of S02 to S05; packages/server/package.json `exports`
+
+## Owns
+
+- packages/api-contract-admin/src/meta.ts, src/contract/views.ts or the place the package's order asks for, src/modules/{tenants,plans,index}.ts, test/views.test.ts (new), `src/modules/catalogue.json` (by the command)
+- packages/server-admin/src/module-views/ (new), src/procedures/views/ (new), its line in procedures/index.ts, two names in `READ_ONLY_PROCEDURES`, the samples of test/coverage.test.ts; packages/server-admin/test/module-views/ (new)
+- what packages/server must export of its makers (one subpath `./module-views`), so that nothing is copied; package.json lines and pnpm-lock.yaml
+
+## Do not change
+
+- any call of `adminProcedure`, any permission, role or answer of a staff procedure of today; packages/api-contract; apps/**; docs/contracts/**; packages/*/test/contract/**; TBLK1* files, tblk1.sh, tblk2.sh
+
+## Interfaces
+
+- `AdminMeta.effect?: ProcedureEffect`. `adminProcedure(permission)` stays as it is and sets none; `staffViewProcedure(permission, spec)` sets `effect: 'read'` and the input and output of S01. The catalogue refuses a staff entry without an effect already: that stays.
+- A test compares the meta of every staff procedure that is no view with the list as it is today (path, feature, permission, no `effect`): none differs.
+- The makers wrap those of `packages/server` with the platform's connection (`authDb('admin')`) and no tenant condition; the way a statement is made exists once. A staff view that names a customer opens the customer's data as its twin opens it and leaves the same audit row: none of the first two does, so prove it on a fixture view.
+- A staff view is never in the client's catalogue and never on a tenant's host.
+
+| View | Twin | Permission | Columns |
+| --- | --- | --- | --- |
+| `tenants.all` (`sqlView`) | `tenants.list` | `tenants.read` | `name`, `createdAt` (sort; indexes `tenants_name_idx`, `tenants_created_idx`), `subdomain`, `status`, `planKey`, `region`, `databaseId`, `health` (filter where the twin filters), `lastActiveDay` |
+| `plans.all` (`listView`) | `plans.list` | `tenants.read` | id is the plan's key; the plan's columns a table shows; no `version` |
+
+- `tenants.all` counts nothing. `health` and the last active day are looked up after the page is cut, as the twin does; a filter by health goes the twin's way. The twin's free text search is a filter by name that uses the same index, or is left out and named.
+- Text order: the twin sorts by `lower(name)`; the view gives the same order, and the cursor carries what is compared.
+
+## Done when
+
+- packages/server-admin/test/module-views: both views beside their twins (every filter, both orders, pages to the end, at least 100 rounds), each staff role with and without the permission, no session, a tenant's session on the staff host; the statement log holds no `count(`
+- the test of the unchanged metas; coverage, gate and audit tests pass with the two new names; calling a view leaves no staff audit row, as its twin
+- `explain` of both orders on the tenants of the test uses the named index
+- `pnpm check:imports`, `node tools/checks/module-catalogue.mjs` pass; neither name of a staff view is in the client's bundle (`grep` in apps/client/dist after `pnpm bundle:report`)
+
+## Commands
+
+While you build, run only this step's tests, one part at a time or two side by side with `VITEST_MAX_WORKERS=1` each (four CPUs; a test near its 5 s fails under more):
+
+- `pnpm test packages/server-admin/test/module-views packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate packages/server-admin/test/audit-usage`
+- `pnpm test packages/server-admin/test/tenants packages/server-admin/test/plans packages/server-admin/test/staff-roles`
+- `pnpm test packages/api-contract-admin packages/module-registry tools/modules packages/server/test/module-views`
+
+Never together: two commands of the browser stack, two that write `apps/client/dist` (`pnpm bundle:report`, `pnpm kpi:k6`), two `node tools/verify.mjs --only ...` (each empties `.tmp/verify`). `pg_ctlcluster 16 main start` first if PostgreSQL is down. A command that may take over nine minutes: `bash autobuild/steps/tblk2.sh run <name> '<command>'`, started once; end your turn rather than ask again and again.
+
+Last, when every code file is final, run every command named under "Done when" once more, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` in turn. **You do not run `pnpm verify`.** This step's code is in the one whole run of TBLK2S08 (order 1214): it comes after the review of TBLK2S08, on GitHub or in a worktree here. A red one costs hours, so look beyond your own package first: `grep -rl` who imports or lists what you changed, and run those tests too. Never raise a limit, and never skip, loosen or repeat less of a test or a check.
+A line the gate looks for in the report starts at the first column, without markup.
+## For the reviewer
+
+You did not see the work. Compare the meta of all staff procedures before and after by a script of your own. Can a role without `tenants.read` get a row, a name or a number? Is any maker written twice?
+**You never run the full verify and never wait for one**; this step has none of its own.
+If you changed a file: this step's tests, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` in turn until they pass.
+
+## Out of scope
+
+- The staff app's own runtime and pages (TBLK11).
