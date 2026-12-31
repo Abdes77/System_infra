@@ -55,6 +55,40 @@ const label = (key: string): string =>
     .reduce((at, step) => at[step], en);
 
 let visiting = false;
+let trips = 0;
+let underWay: Promise<void> = Promise.resolve();
+
+/**
+ * Starts a trip with `start` and stays with it until it `arrived`, however long a busy machine
+ * draws: a wait that gives up on the way leaves the router standing for the next cases. Never one
+ * `act` around the trip: a slow page shows its loading state first, which React draws only between
+ * two of them. A later trip ends one that its case gave up, and begins after it: two `act`s at once
+ * never end.
+ */
+async function travel(start: () => void, arrived: () => boolean): Promise<void> {
+  const mine = ++trips;
+  await underWay;
+  const trip = (async () => {
+    await act(async () => start());
+    do await settle();
+    while (!arrived() && trips === mine);
+  })();
+  underWay = trip.catch(() => {});
+  await trip;
+}
+
+/** Goes to `path`, until the router says that it is done. */
+async function go(path: string) {
+  let there = false;
+  await travel(
+    () => {
+      void router.navigate({ to: path }).finally(() => {
+        there = true;
+      });
+    },
+    () => there,
+  );
+}
 
 /** Opens `path` in the app, and answers what it shows as its page. */
 async function visit(path: string, me: unknown = meOf()) {
@@ -80,24 +114,16 @@ async function visit(path: string, me: unknown = meOf()) {
   };
   visiting = true;
   const { host } = await mount(<RouterProvider router={router} />, queryClient);
-  await act(async () => router.history.push(path));
-  await vi.waitFor(async () => {
-    await settle();
-    expect(router.state.resolvedLocation?.pathname).toBe(path);
-    expect(host.querySelector('h1')).not.toBeNull();
-  });
+  await go(path);
+  expect(router.state.resolvedLocation?.pathname).toBe(path);
+  expect(host.querySelector('h1')).not.toBeNull();
   return host;
 }
 /** Ends a visit on the start page: a router that is drawn again begins with the page it had. */
 async function leave() {
   onHost.app = false;
   // Only a router that is drawn goes anywhere; not every case draws one.
-  if (visiting) {
-    await act(async () => {
-      await router.navigate({ to: '/' });
-    });
-    await settle();
-  }
+  if (visiting) await go('/');
   visiting = false;
   await unmount();
   queryClient.clear();
@@ -187,15 +213,15 @@ describe('the router', () => {
     }
   });
 
-  it('draws each entry in the shell, with its label as the title', async () => {
-    for (const { path, labelKey } of SETUP_PAGES) {
+  it.each(SETUP_PAGES)(
+    'draws $path in the shell, with its label as the title',
+    async ({ path, labelKey }) => {
       const host = await visit(path);
       expect(host.querySelector('h1')?.textContent, path).toBe(label(labelKey));
       expect(host.querySelector('[data-slot="app-shell"]'), path).not.toBeNull();
       expect(router.state.resolvedLocation?.pathname).toBe(path);
-      await leave();
-    }
-  });
+    },
+  );
 
   it('has the data in place before the page shows', async () => {
     const host = await visit('/settings/channels');
@@ -208,21 +234,21 @@ describe('the router', () => {
       [...host.querySelectorAll('a[data-setting]')].map((a) => a.getAttribute('data-setting'));
     const host = await visit('/settings');
     expect(listed(host)).toEqual(['channels', 'ai-replies', 'knowledge']);
-    await act(async () =>
-      host.querySelector<HTMLAnchorElement>('a[data-setting="ai-replies"]')?.click(),
+    const link = host.querySelector<HTMLAnchorElement>('a[data-setting="ai-replies"]');
+    await travel(
+      () => link?.click(),
+      () => router.state.resolvedLocation?.pathname === '/settings/ai-replies',
     );
-    await vi.waitFor(async () => {
-      await settle();
-      expect(host.querySelector('h1')?.textContent).toBe(en.channels.menu.ai);
-    });
+    expect(host.querySelector('h1')?.textContent).toBe(en.channels.menu.ai);
     expect(router.state.location.pathname).toBe('/settings/ai-replies');
     await leave();
     const without = meOf({ features: FEATURES.filter((f) => f !== 'inbox.ai.reply') });
     expect(listed(await visit('/settings', without))).toEqual(['channels', 'knowledge']);
   });
 
-  it('shows the not-found page, and calls nothing, without the feature, the grant or on the app host', async () => {
-    for (const { path, feature } of SETUP_PAGES) {
+  it.each(SETUP_PAGES)(
+    'shows the not-found page for $path, and calls nothing, without the feature, the grant or on the app host',
+    async ({ path, feature }) => {
       const off = meOf({ features: FEATURES.filter((f) => f !== feature) });
       const none = meOf({ grants: { customize: false } });
       const { shell } = meOf();
@@ -243,8 +269,8 @@ describe('the router', () => {
         expect(inboxCalls(), `${path} ${why}`).toEqual([]);
         await leave();
       }
-    }
-  });
+    },
+  );
 
   it('draws a failed reading in the page, not in its place', async () => {
     const answers = visit('/settings/channels');
