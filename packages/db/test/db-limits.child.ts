@@ -319,7 +319,8 @@ const scenarios: Record<string, () => Promise<unknown>> = {
    * waits for a connection: nobody may ask it later, on a connection that then never comes back.
    */
   async givenUp() {
-    const real = new URL(process.env.CLIENT_TENANT_DATABASE_URL_LB as string);
+    const id = 'lb';
+    const real = new URL(process.env[`CLIENT_TENANT_DATABASE_URL_${id.toUpperCase()}`] as string);
     let silent = false;
     let later = 0;
     const server = createServer((from) => {
@@ -340,17 +341,17 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     const url = new URL(real);
     url.hostname = '127.0.0.1';
     url.port = String((server.address() as AddressInfo).port);
-    process.env.REPORTING_TENANT_DATABASE_URL_LB = url.toString();
+    process.env[`REPORTING_TENANT_DATABASE_URL_${id.toUpperCase()}`] = url.toString();
     // No `statementMs`: nothing else ends a question to a silent copy.
     setDbLimits({ tenantConnections: 2 });
     setTenantWorkWaitMs(20_000);
-    const { usable } = await reportingState('lb');
-    dropReportingState('lb');
+    const { usable } = await reportingState(id);
+    dropReportingState(id);
     await read(ids[0], (tx) => tx.query('select 1'));
     // In this order for the one connection of the outer ones: a transaction, the check's question to
     // the database itself, a transaction until the check has given up, its question to the copy.
     const first = await hold(ids[0]);
-    const check = reportingState('lb');
+    const check = reportingState(id);
     await sleep(200);
     const second = hold(ids[0]);
     await sleep(200);
