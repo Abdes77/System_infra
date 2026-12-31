@@ -169,6 +169,8 @@ export interface OpenRouteLimit {
   keyByHost?: boolean;
   /** Calls under the prefix that are not counted here, as exact `<METHOD> <path>`. */
   except?: readonly string[];
+  /** The clock; default `Date.now`. */
+  now?: () => number;
 }
 
 /**
@@ -217,6 +219,7 @@ export function routeLimiter(limit: OpenRouteLimit): MiddlewareHandler<AppEnv> {
     max: limit.max,
     windowSeconds: limit.windowSeconds,
     ...(limit.maxKeys === undefined ? {} : { maxKeys: limit.maxKeys }),
+    ...(limit.now ? { now: limit.now } : {}),
   });
   return async (c, next) => {
     if (limit.except?.includes(`${c.req.method} ${c.req.path}`)) return next();

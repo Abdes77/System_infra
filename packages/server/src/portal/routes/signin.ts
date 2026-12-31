@@ -14,10 +14,18 @@
 // after the lookup while a real challenge goes on to write, so without the floor the time of a verify
 // would tell whether the address of a start is a portal user.
 // `POST /api/portal/signout`: deletes the cookie's session (one `commitChange`) when it is valid,
-// clears the cookie and answers `200 { ok: true }` in every case.
+// clears the cookie and answers `200 { ok: true }`. With such a session nothing but the origin and
+// the sign-out's own limit per address refuses it (`portalLeaveStage`); without one it passes the
+// stages of every other request, so it tells nothing they do not tell.
 import { commitChange, getTenantDb, type TenantDb } from '@erp/db';
+import type { Context, MiddlewareHandler } from 'hono';
+import { setRateHeaders } from '../../limits/rate.ts';
+import type { AppEnv } from '../../middleware/context.ts';
 import { errorResponse } from '../../middleware/errors.ts';
+import type { RuntimeReader } from '../../middleware/tenant-state.ts';
 import { countedNetwork } from '../client-network.ts';
+import type { PortalEnv } from '../context.ts';
+import { portalRateRefusal } from '../rate.ts';
 import {
   expirePortalCookie,
   portalCookieOf,
@@ -88,6 +96,9 @@ export const PORTAL_SIGNOUT_PATH = '/api/portal/signout';
 export const CODE_INVALID = 'CODE_INVALID';
 /** Its message: the same for a wrong, used, expired or exhausted code. */
 export const CODE_INVALID_MESSAGE = 'The code is wrong or no longer valid. Ask for a new code.';
+
+/** The sign-outs one address may send a portal in a minute, with a session or without. */
+export const PORTAL_SIGNOUTS_PER_MINUTE = 60;
 
 /** The audit action and event topic of a sign-out. */
 export const PORTAL_SIGNOUT_ACTION = 'portal.signout';
@@ -188,20 +199,54 @@ async function endSession(
   }
 }
 
+/** Ends the request's session, if it carries one of this portal; whether it did. */
+async function leave(c: Context<PortalEnv>, tenantId: string): Promise<boolean> {
+  const db = getTenantDb(tenantId);
+  const user = await readPortalSession(db, portalCookieOf(c), sessionHostOf(c.req.url));
+  if (user === null) return false;
+  await endSession(db, { id: user.sessionId, portalUserId: user.id }, c.get('requestId'));
+  return true;
+}
+
+const left = (c: Context<PortalEnv>): Response => {
+  expirePortalCookie(c);
+  return c.json({ ok: true }, 200);
+};
+
+/**
+ * The sign-out of a request that carries a session, after the host stage and before every stage
+ * that may refuse it: the state gate, the tenant's bucket and `shut`. On a shared device a refused
+ * sign-out would leave the person signed in for the next one. It is counted in the usage and drawn
+ * from the tenant's bucket like any other request, which here refuses nothing.
+ */
+export function portalLeaveStage(deps: {
+  runtime: RuntimeReader;
+  usage: MiddlewareHandler<AppEnv>;
+}): MiddlewareHandler<PortalEnv> {
+  return async (c, next) => {
+    const tenant = c.get('host')?.tenant;
+    if (!tenant || !(await leave(c, tenant.id))) return next();
+    return deps.usage(c as unknown as Context<AppEnv>, async () => {
+      c.res = left(c);
+      // The session is gone: a state that cannot be read changes no answer.
+      const state = await deps.runtime.get(tenant.id).catch(() => null);
+      if (state === null) return;
+      await portalRateRefusal(c, { tenantId: tenant.id, limits: state.limits });
+      setRateHeaders(c.req.raw, c.res.headers);
+    });
+  };
+}
+
 export const portalSignOutRoute: PortalRouteModule = {
   name: 'signout',
   stage: 'host',
   mount(app) {
     app.post(PORTAL_SIGNOUT_PATH, async (c) => {
-      const requestId = c.get('requestId');
       const tenant = c.get('host').tenant;
-      if (!tenant) return errorResponse('NOT_FOUND', undefined, requestId);
-      const db = getTenantDb(tenant.id);
-      const user = await readPortalSession(db, portalCookieOf(c), sessionHostOf(c.req.url));
-      if (user !== null)
-        await endSession(db, { id: user.sessionId, portalUserId: user.id }, requestId);
-      expirePortalCookie(c);
-      return c.json({ ok: true }, 200);
+      if (!tenant) return errorResponse('NOT_FOUND', undefined, c.get('requestId'));
+      // `portalLeaveStage` found no session: asked again, for one that began since.
+      await leave(c, tenant.id);
+      return left(c);
     });
   },
 };
