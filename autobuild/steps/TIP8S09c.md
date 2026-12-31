@@ -6,6 +6,10 @@ An install by a person passes when it gives nobody more than that person may giv
 
 Needs of a later part of TIP1: none; what is held in this branch (TIP1S01 to S07, S15, S16) is enough.
 
+## What is there already
+
+The first builder of this step built all of it and stopped, rightly: this brief replaces two rules of TIP8S09 and forbade in the same breath to change the cases that hold those two rules. That is corrected here. The whole work, the corrected cases included, stands in `autobuild/failed/TIP8S09c.patch`; the former report is `autobuild/reports/TIP8S09c.md`, and the lines `TIP8S09c` in `docs/DECISIONS.md` are in place. **Begin with `git apply autobuild/failed/TIP8S09c.patch`, read every hunk against this brief as your own work, and correct what is wrong.** What is missing is the three cases under `held:` below, `pnpm kpi:k1 --gate`, the whole verify and a new report in place of the former one.
+
 ## Read
 
 - `autobuild/RULES.md`; `autobuild/SPEC.md`: "Rules that hold for every step" and Q48.807
@@ -17,11 +21,11 @@ Needs of a later part of TIP1: none; what is held in this branch (TIP1S01 to S07
 
 ## Owns
 
-`installRoleIssues` in `packages/config/src/delegation-check.ts`; `packages/server/src/industry/{install,roles,holders,changes}.ts` and lines in `industry/index.ts`; tests `packages/config/test/layers/install-roles.test.ts`, `packages/server/test/industry/{widened,revived,repair-call}.test.ts`.
+`installRoleIssues` in `packages/config/src/delegation-check.ts`; `packages/server/src/industry/{install,roles,holders,changes}.ts` and lines in `industry/index.ts`; tests `packages/config/test/layers/install-roles.test.ts`, `packages/server/test/industry/{widened,revived,repair-call}.test.ts`; `delegationIn` exported from `packages/server/src/delegation.ts`. **And these cases of TIP8S09, which hold the two rules that this brief replaces**: in `packages/server/test/industry/held.test.ts` the six cases with a role people, an API key or a webhook hold, a role given between plan and version, a role that comes back while a key names it, and the assignments after a rollback; in `packages/server/test/isolation/industry-changes.test.ts` case 4. In them the acting person becomes somebody who does not cover the change, so that each refusal is still demanded; staff get the places in the answer; the rollback case demands `revoked`. No case goes, no refusal is dropped, no title loses its count.
 
 ## Do not change
 
-No file of TIP1 (the list in `autobuild/SPEC.md`, "What TIP1 owns"): a fault there is a finding for the chain session. Everything under `protect` of this step in `autobuild/plan.json`; existing tests and checks, those of TIP8S09 included: each of its `held:` cases stays true; nothing in `templates/crm`.
+No file of TIP1 (the list in `autobuild/SPEC.md`, "What TIP1 owns"): a fault there is a finding for the chain session. Everything under `protect` of this step in `autobuild/plan.json`; existing tests and checks, those of TIP8S09 included, but for the cases named under "Owns"; nothing in `templates/crm`.
 
 ## Interfaces and rules
 
@@ -31,7 +35,7 @@ No file of TIP1 (the list in `autobuild/SPEC.md`, "What TIP1 owns"): a fault the
 - The taking off stands in `retireDeadAssignments(db, actor, roleIds)`, and its `exists` under the lock of the write in `noDeadAssignments(tx, roleIds)`: a row found there starts this part anew. **Both are exported by `industry/index.ts`**: upgrades and rollouts use the same two (TIP8S12, S13).
 - A role of that kind in **any other place** of `assignedRolesOf` (an API key, a webhook, a portal user, the directory's map, a connection, a run) refuses a user's install when the person does not cover it (`uncovered`, for a portal role with the audience `portal`), with `role_still_assigned` and the places; for staff it stands in the answer. Nothing is taken off there: a key or an address is somebody's to end.
 - `uncovered` counts for an acting person the roles they hold and the admins' roles given just now, never one that was only revived.
-- **The window of TIP8-F09-2** (report of TIP8S09): an API key, a webhook, a sign-on connection or an entry of the directory's map that is saved between the last look of an install and its commit is judged by the old version and not seen by the install. Read how each of these writers judges and locks. When the install alone can close it (its transaction takes a lock those writers already wait for), close it, with a test. When closing it needs a change in the writers, do not make it: they are sign-in and rights code outside "Owns". Then name each writer by file and line in the report as `TIP8-F09c-<n>`, say what the window can give at most (which right, for whom, how long, what ends it), and write it as an open point for the review of TIP8S17; never call it closed.
+- **TIP8-F09-2** is settled for this step: for an API key two `window:` cases show that the version is compared. The other writers are not code of this track and are not touched. **The repository is public: no pushed file, this step's report, decisions, comments and tests included, describes how that point could be used, nor names their files and lines.** The chain session has it.
 - **The repair**: `by: { system: 'repair', restored?: true }`, and `upgrade?: Pin[]` for it only (any other caller: `invalid_shape`, since people upgrade through `upgrades.*`). It adds, raises and activates in one version, and always names in `activate` the pack that is active now.
 - **A repair can always be tried again.** For it nothing of the call is compared: not `expectedVersion`, `add`, `upgrade` nor `activate`. A row that is not `written` or `done` is planned anew with the content given now, an `undone` one too; it never answers `CONFLICT` or an old refusal. A `written` or `done` row goes on or answers as for everybody, so twice is once. For everybody else only `expectedVersion` is left out (TIP8S09).
 - For a repair old assignments are kept: they were right when the layer left. **But after a tenant restore (`restored: true`) they are taken off as for staff**: `user_roles` is itself restored, and may bring back a row that was dead at that moment and was taken off since.
@@ -45,6 +49,8 @@ The titles are the text of the `it`, not of its `describe`; the counts are minim
 - `revived:` 9 (rollback, then added again: the old `choose` role is off and named; named again and covered: given; named and not covered: refused; a repair keeps it; a repair after a restore takes it off; a row written between the look and the lock: taken off too; and refused when the person does not cover it and it stands in the directory's map, with an API key, with a portal user)
 - `upgrade:` 3 (a repair adds two layers and raises a third in one version; the active pack stays active; a user or staff with `upgrade` is refused)
 - `try again:` 5 (a repair stopped after `planned`, then with another `add`, `activate` and `expectedVersion`: done with the new content; an `undone` one: planned anew; a `done` one: the stored answer and no second version; a `written` one: only its roles; a user's command with other content: `CONFLICT` as before)
+
+- `held:` three more, in both storages: somebody who covers the change installs it although people hold the role, and it is in `widened`; the same person is refused as soon as one held role gets something they do not cover; after a rollback and a new install a person who is no admin does not have their old module role again, and `rolesOf` shows it
 
 ## Working on this machine
 
@@ -61,7 +67,8 @@ The titles are the text of the `it`, not of its `describe`; the counts are minim
 
 ## Done when
 
-- all named tests pass in both storages where a version is written, and those of TIP8S09 with no line changed (the gate counts them again)
+- all named tests pass in both storages where a version is written, and those of TIP8S09 with no line changed but in the cases named under "Owns" (the gate counts them again)
+- `pnpm kpi:k1 --gate` exits 0 with 0 leaks
 - `pnpm verify` exits 0, run by you as above, and the report says so
 
 ## Out of scope

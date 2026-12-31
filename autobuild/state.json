@@ -4,14 +4,7 @@
   "started_at": "2026-12-29T22:42:23Z",
   "runner": "016RdqYja3wKntmV6897EPSm",
   "lean": true,
-  "current": {
-    "id": "TIP8S09c",
-    "phase": "build",
-    "attempt": 1,
-    "base": "d4688d643b56b4d1de801a65aef061f609bbf1d0",
-    "issued": false,
-    "issued_at": "2026-12-31T16:54:15Z"
-  },
+  "current": null,
   "steps": {
     "TIP8S01": {
       "status": "done",
@@ -75,7 +68,8 @@
     },
     "TIP8S09c": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 0,
+      "rescued": true
     },
     "TIP8S07": {
       "status": "todo",
@@ -167,15 +161,15 @@
     "TIP8S17",
     "TIP8S19"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01Uugqn1KA1HvW6ncxhHZvbt",
   "runner_started_at": "2026-12-29T22:42:25Z",
   "last_failure": {
-    "id": "TIP8S08",
+    "id": "TIP8S09c",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIP8S08.md) says:\n# TIP8S08: One plan for all changes of pins\n\nThe step's own work is complete and its own tests pass. It is blocked by one \"Done when\" item: `pnpm verify` ends with exit 1, on a test that is red without this step and whose repair lies in a folder this step may not change.\n\n## What blocks\n\n`apps/admin/test/wave.test.tsx`, `has words for every kind of issue of a configuration`, fails in the whole run and alone, each time. It asks for a text under `wave.issue.<code>` in the staff catalog for every entry of `CONFIG_ISSUE_CODES`. Eight codes have none: `invalid_order`, `two_bases`, `already_pinned`, `not_a_pack`, `pin_removed`, `older_version`, `layer_has_data`, `requires`.\n\n- The codes came with TIP8S01 (13d2edf7c5) and are not in `main`. The test came with `main` (TUI19, 341e416329). They met in the merge c84cb16999, so each side was green by itself.\n- This step changed neither: `git diff HEAD -- apps packages/i18n packages/config/src/contract.ts` is empty. I did not run the test on a clean `HEAD`; that it is red there follows from these unchanged files, since it reads nothing else that this step touches.\n- The repair is eight texts in `packages/i18n/locales/en.json`, beside `wave.issu",
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIP8S09c.md) says:\nThe step is built and all its named tests pass. It cannot be finished as written: 7 cases of TIP8S09 demand the old rules this brief replaces, and the brief forbids changing a line of them. `pnpm verify` was not run, since it would be red for that reason alone.\n\n## What blocks\n\nThe brief says of the tests of TIP8S09: \"each of its `held:` cases stays true\", \"with no line changed\". Six `held:` cases (each in both storages) and one isolation case contradict its own rules:\n\n| existing case | what it demands | what the brief demands |\n|---|---|---|\n| `held.test.ts`: \"a role people hold gets a rule on customers, by a member: refused\" | the owner is refused | the owner holds everything on customers, so `roleDelegationIssues` answers nothing and the install passes (\"refused only when it does\") |\n| `held.test.ts`: \"a role only an API key holds\" | same owner, refused | same |\n| `held.test.ts`: \"a role only a webhook holds, a paused one too\" | same owner, refused | same |\n| `held.test.ts`: \"a role given between the plan and the version is seen under the lock\" | same owner, refused | same |\n| `held.test.ts`: \"a role that comes back while a key still names it refuses everybody\" | staff are refu",
     "log": null,
-    "at": "2026-12-31T13:19:30Z"
+    "at": "2026-12-31T17:31:57Z"
   },
   "taken_over_at": "2026-12-31T17:00:04Z"
 }
