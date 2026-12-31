@@ -170,9 +170,10 @@ deployment).
 
 ## Step outline
 
-**Replaced by `autobuild/plan.json`** (23 steps: 02, 03, 07 and 08 are split in a, b and c, 06 and 10 in a and b).
+**Replaced by `autobuild/plan.json`** (28 steps: 02, 03, 07 and 08 are split in a, b and c, 06 and 10 in a and b; TS7ESVB to TS7ESVF each prove a batch).
 Tier and effort are suggestions. "Review" is the step's independent review by an agent that did
-not see the work. No step builds on Fable. Each step leaves `pnpm verify` green.
+not see the work. No step builds on Fable. A full `pnpm verify` with exit 0 proves up to four
+steps together (batches B to F, steps/ORCHESTRATOR_NOTES.md); TS7ES01 and TS7ES12 have one of their own.
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -198,7 +199,7 @@ TS7ES07 and TS7ES08, each with its own record line.
 
 ## Corrections (plan, 24 December 2026)
 
-The requirement stays in every case; only the way or the name changes. C20 to C32 come from the security
+The requirement stays in every case; only the way or the name changes. C20 to C41 come from the security
 reading of the design and from the three critics (`autobuild/PLAN_REVIEW.md`).
 
 - **C1. What the state is read from.** `billing_stage` only calls `billing_state` (migration 0641), which
@@ -226,7 +227,10 @@ reading of the design and from the three critics (`autobuild/PLAN_REVIEW.md`).
   100 places call `platformApi()`, so the source is chosen inside it, once, and not at each place.
   `setTenantDatabaseSource` is not needed.
 - **C7. Usage with `set` would lose** what the control plane counted earlier the same day. The platform
-  keeps the region's last value and adds the difference; repeating changes nothing.
+  keeps the region's last value and adds the difference; repeating changes nothing, and a smaller value takes
+  nothing back. After a restore of either side the next `tenant` body puts the region's totals right; where it cannot
+  be told, what was reported wins: never billed twice. Seats, records and storage are counts, not sums: the last one
+  taken wins, wherever it was taken.
 - **C8. Touches are pushed every minute**, not hourly: a policy may end an idle session after 15 minutes,
   and the platform's row would run out under a person who is working. Usage stays hourly. An extension
   that came from a region marks nothing back.
@@ -235,7 +239,9 @@ reading of the design and from the three critics (`autobuild/PLAN_REVIEW.md`).
   changes before the hourly round. KRG10 and KRG11 are added.
 - **C10. Provisioning.** The organization and member hooks write audit rows into the tenant's database,
   and `provisionState` reads it: both move to the region. `platform.region_setups` keeps a setup until the
-  region has answered, so an interrupted one is finished by the next delivery.
+  region has answered, so an interrupted one is finished by the next delivery. The setup is announced in the
+  transaction that makes the tenant (`provision_tenant`, 3123): until it is done the region gives no address out, and
+  the cron takes up a run that stopped before the setup was put.
 - **C11. One way to write copies.** `session_put`, `member_put` and `member_delete` are replaced by
   `region.apply` with a body of one row, read back from the platform. A local write and a delivery then
   carry versions of one clock. `session_delete` becomes `session_end`.
@@ -255,7 +261,9 @@ reading of the design and from the three critics (`autobuild/PLAN_REVIEW.md`).
   The one browser test gets a configuration of its own (`pnpm test:e2e:regions`), so the browser suite
   does not grow. `tools/regions/tcp-gate.mjs` is needed: the two proxies in the code speak HTTP only.
   No acceptance suite is added: the new tests lie in folders of `regions-guard`; `kpi:regions` runs in the
-  gates and once in full in TS7ES12.
+  gates and once in full in TS7ES12. A suite that does not fit under the caps at 1.5 times its slowest recorded
+  run stands outside the core list, with its own command and reading, said openly; never an isolation suite
+  while another fits.
 - **C19. Restore manifest.** `TENANT_TABLES` holds schema `tenant` only. The new tables of `platform` and
   `region` that name a tenant are classified in `RESTORE_OUTSIDE` (packages/server-admin/src/restore/outside.ts).
 - **C20. Marks are only inserted.** An upsert holds its row until the transaction ends, so two of them could
@@ -283,7 +291,7 @@ reading of the design and from the three critics (`autobuild/PLAN_REVIEW.md`).
   client's sealed credentials, so only a client login may read them (tenancy §1.7): they travel with the
   client's cron, never with the staff project.
 - **C25. No switch written means the platform.** `REGION_READS=copies` works only after `pnpm region:switch`
-  saw every tenant copied. A tenant without a copy is unknown, never one without features. In copies mode
+  saw every tenant copied; one function decides it for a tenant (`tenantReadsCopies`). A tenant without a copy is unknown, never one without features. In copies mode
   the tenant's state is kept 5 seconds instead of 30.
 - **C26. Shared data** (templates, presets, design pack, rates, playbooks) is kept in the region and read
   again by the cron, templates once a day.
@@ -292,13 +300,47 @@ reading of the design and from the three critics (`autobuild/PLAN_REVIEW.md`).
 - **C28. A sign-in fails for want of a copy only where copies are read.** Otherwise setting the home database
   would lock everybody out until the first round is through.
 - **C29. "Away" is also silence.** Lost packets leave connections open. In copies mode a platform connection
-  has 3 seconds and a statement 5, and the tests and KRG5 run with refused and with silent connections.
-- **C30. Provisioning waits at most 15 seconds** for the region: the function it runs in ends after 30.
+  has 3 seconds and a statement 5, and the tests and KRG5 run with refused and with silent connections. A read that gets no answer
+  is "not available"; a write that was sent and got none is unknown, and nobody is told to try it again.
+- **C30. Provisioning waits at most 15 seconds** for the region, less when the hosting calls took long (25 in
+  all): the function it runs in ends after 30. A region that is late is no error to the payment webhook,
+  which keeps the subscription, nor to `tenants.create`. A region without its variables is not offered.
 - **C31. KRG10 and KRG11 can fail.** KRG10 counts the deliveries of one pass, with fresh changes beside it;
   KRG11 compares with numbers taken before the first migration (`eu-statements.test.ts`).
 - **C32. The check of the browser tests grows** by `regions/**` and by the demand that the new configuration
   exists and runs that folder.
+- **C33. An ended session is ended in the whole region at once**, also on the sign-in library's own routes and
+  after a switch back to the platform, although the platform's row stands until the push
+  (`region.session_ended`). Sign-out with the platform away succeeds only where a copy was ended;
+  the router answers it, since the library's rate limiter fails first. No other route goes on uncounted.
+- **C34. Nobody honest is signed out** by a set that crosses a report (a pushed touch still counts for 10
+  minutes), by a server's clock (the store's touch follows `signin_session_touch` on the database's clock), or
+  by an outage of the home database (`503`, not `401`).
+- **C35. A report's session is found by its id and its tenant.** Otherwise a region's key could extend or end the
+  session of any tenant.
+- **C36. The cookie is read by the library itself**, through a server-only endpoint; the helper it exports
+  checks other names and another order.
+- **C37. A region that hangs is left out for the rest of a pass**, after two sends without an answer (3 seconds
+  each), and the passes run beside the cron's other work. Both open routes have a limit of size and of calls:
+  6,000 a minute for orders, 600 for reports.
+- **C38. Copies need the home database's address in the environment.** With the address from the registry only,
+  the registry would wait for itself; reads then stay on the platform. A home database that the platform's own list
+  for the region does not hold gets nothing written.
+- **C39. Repairs of 3120 in 3122.** A tenant that moves takes its waiting setup along; what a region reported is
+  kept per region; a region in use keeps its serving region. A fold always moves `marked_at` on, because a
+  mark carries the time of its insert and may be committed after a newer one. The report locks the
+  rows of its tenants first, as main's `lockTenant` and `deleteTenant` do since 8a8fd3a7b, then, without
+  waiting, the sessions and usage rows it changes: where it crosses a sign-out, a policy or a deletion, the report
+  gives way and is sent again. The claims of the queue go one after another (one advisory lock).
+- **C40. Worker and sleep (main's track TS6C).** The cursors of the job lanes belong to the region. A database on
+  copies never sleeps, because its activity is unknown there. The dispatch credential is not copied: without the
+  platform a regional queue runs on the dispatch URL of its environment.
+- **C41. What a copy may not decide.** Whether a tenant has a subscription (checkout, change of plan) and whether a host
+  is one of ours in any region (webhooks, connectors, email channels) is asked of the platform. No answer refuses.
 - **Migrations**: platform 3120 (marks), 3122 (queue), 3123 (snapshot), 3124 (reports), tenant 3121 (tables and
   `apply`), 3125 (usage, push, shared data). A repair takes 3126 to 3129 in either folder.
 - **Known limit, not repaired here**: the customer portal's host lookup, the counting of API key calls,
-  and the route tables of email and inbox still ask the platform; they stop while it is away.
+  the route tables of email and inbox, and the shelf of learned import profiles (`intake_profile_*`, finding
+  TS7E-F6) still ask the platform; they stop while it is away. So do webhooks and connector calls (C41): a webhook
+  waits without using up an attempt, a connector call is tried again. Moving a tenant between regions (TS7F) must first take the old region's last report, else up to an hour of
+  usage is lost, and wait until its setup is done.
