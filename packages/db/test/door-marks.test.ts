@@ -4,11 +4,16 @@
 // deletes whatever is past its end, of any test that runs beside this one.
 import { randomUUID } from 'node:crypto';
 import type postgres from 'postgres';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PlatformApiError, PlatformTimeout } from '../src/contract.ts';
 import { platformApi } from '../src/platform-api.ts';
 import { pollUntil, withConn } from '../src/testing.ts';
-import { SCRATCH_TIMEOUT_MS, type ScratchDb, scratchDatabases } from './dated/scratch.ts';
+import {
+  SCRATCH_TIMEOUT_MS,
+  type ScratchDb,
+  type ScratchRole,
+  scratchDatabases,
+} from './dated/scratch.ts';
 
 const HOUR = 3_600_000;
 const FUNCTIONS = ['door_clean', 'door_count', 'door_count_all', 'door_use'];
@@ -27,6 +32,20 @@ beforeAll(async () => {
 }, SCRATCH_TIMEOUT_MS);
 beforeEach(async () => {
   await owner`truncate platform.door_marks`;
+});
+
+/**
+ * A connection for one case, closed after it. The server has 100 for all the files that run at once,
+ * so none is held until the file ends.
+ */
+const connect = (role: ScratchRole): postgres.Sql => {
+  const sql = db.connect(role);
+  opened.push(sql);
+  return sql;
+};
+const opened: postgres.Sql[] = [];
+afterEach(async () => {
+  await Promise.all(opened.splice(0).map((sql) => sql.end()));
 });
 
 let seq = 0;
@@ -125,7 +144,7 @@ describe('the rights of the door’s table (docs/contracts/tenancy.md section 3)
 describe('door_count', () => {
   it('counts 50 calls at once to 50, over 10 connections', async () => {
     const key = newKey();
-    const conns = Array.from({ length: 10 }, () => db.connect('client'));
+    const conns = Array.from({ length: 10 }, () => connect('client'));
     const counts = await Promise.all(
       Array.from({ length: 50 }, async (_, i) => {
         const sql = conns[i % conns.length] as postgres.Sql;
@@ -273,7 +292,7 @@ describe('door_count_all', () => {
     const many = Array.from({ length: 9 }, () => counter());
     expect(await api.door_count_all(many)).toEqual([]);
     // What is no list of lists.
-    const client = db.connect('client');
+    const client = connect('client');
     for (const text of [null, 'null', '{}', '"x"', '5', '[null]', '["x"]', '[{}]', '[[]]']) {
       const rows = await client`select * from platform_api.door_count_all(${text}::text::jsonb)`;
       expect([...rows], String(text)).toEqual([]);
@@ -285,7 +304,7 @@ describe('door_count_all', () => {
   it('that fails at a later counter leaves none of them counted', async () => {
     const all = [counter(), counter(), counter()];
     await api.door_count_all(all);
-    const holder = db.connect('client');
+    const holder = connect('client');
     await holder.begin(async (tx) => {
       await tx`select platform_api.door_count(${all[2]?.key ?? ''}, 60)`;
       await expect(api.door_count_all(all, 300)).rejects.toMatchObject({
@@ -300,7 +319,7 @@ describe('door_count_all', () => {
   });
 
   it('never deadlocks and loses no count when many share the last key', async () => {
-    const conns = Array.from({ length: 10 }, () => db.connect('client'));
+    const conns = Array.from({ length: 10 }, () => connect('client'));
     const [shared, network] = [newKey(), [newKey(), newKey()]];
     await Promise.all(
       Array.from({ length: 200 }, (_, i) => {
@@ -317,7 +336,7 @@ describe('door_count_all', () => {
 describe('door_use', () => {
   it('is true once among 20 uses of one ticket at once', async () => {
     const ticket = randomUUID();
-    const conns = Array.from({ length: 10 }, () => db.connect('client'));
+    const conns = Array.from({ length: 10 }, () => connect('client'));
     const answers = await Promise.all(
       Array.from({ length: 20 }, async (_, i) => {
         const sql = conns[i % conns.length] as postgres.Sql;
@@ -339,7 +358,7 @@ describe('door_use', () => {
   });
 
   it('is false and writes nothing for a null', async () => {
-    const client = db.connect('client');
+    const client = connect('client');
     const [r] = await client`select platform_api.door_use(null, now()) as a,
       platform_api.door_use(${randomUUID()}, null) as b`;
     expect(r).toEqual({ a: false, b: false });
@@ -349,7 +368,7 @@ describe('door_use', () => {
   it('cuts an end to 26 hours, lifts one that is past to one hour, and keeps any other', async () => {
     const leftOf = async (until: string): Promise<number> => {
       const ticket = randomUUID();
-      const client = db.connect('client');
+      const client = connect('client');
       const [r] = await client`select platform_api.door_use(${ticket}, ${until}) as first`;
       expect(r?.first, until).toBe(true);
       return Math.round(((await rowOf(ticket))?.left ?? 0) / 60);
@@ -366,7 +385,7 @@ describe('door_use', () => {
 
 describe('what a commit waits for', () => {
   it('door_count, door_count_all and door_use do not wait for the disk, and only for their own transaction', async () => {
-    const client = db.connect('client');
+    const client = connect('client');
     const setting = async (sql: postgres.Sql | postgres.TransactionSql) =>
       (await sql`show synchronous_commit`)[0]?.synchronous_commit;
     // The test server's own setting may be `off` (tools/db/throwaway.mjs), which would show nothing.
@@ -469,7 +488,7 @@ describe('door_clean', () => {
   it('skips a row that is locked, at once, and takes it the next time', async () => {
     const [a, held, b] = [newKey(), newKey(), newKey()];
     for (const key of [a, held, b]) await plant(key, -60);
-    const other = db.connect('migrator');
+    const other = connect('migrator');
     await other.begin(async (tx) => {
       await tx`select 1 from platform.door_marks where key = ${held} for update`;
       // Were it to wait for the lock, this transaction would never end.
@@ -482,7 +501,7 @@ describe('door_clean', () => {
   it('leaves a row whose window a sending is starting again', async () => {
     const key = newKey();
     await plant(key, -60);
-    const sender = db.connect('client');
+    const sender = connect('client');
     await sender.begin(async (tx) => {
       await tx`select platform_api.door_count(${key}, 60)`;
       expect(await api.door_clean(10_000)).toBe(0);
@@ -492,7 +511,7 @@ describe('door_clean', () => {
   });
 
   it('loses no count that falls at any moment of a clean', async () => {
-    const [sender, cleaner] = [db.connect('client'), db.connect('client')];
+    const [sender, cleaner] = [connect('client'), connect('client')];
     for (let round = 0; round < 40; round++) {
       const key = newKey();
       // 2,000 older rows first, so that the clean reaches `key` while the count is on its way.
