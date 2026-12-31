@@ -24,6 +24,7 @@ import {
   commitChange,
   getTenantDb,
   OUTBOX_SOURCE,
+  REGIONS,
   type Row,
   setDbRole,
   writeEvent,
@@ -794,6 +795,9 @@ const scratch: ScratchQueue[] = [];
 const opened: StaffTenantAccessEntry[] = [];
 /** A database of another region that takes no tenant: `moves.schedule` looks, and then refuses. */
 const ABROAD = `lg${newId().replaceAll('-', '').slice(-12)}`;
+/** The region of that database, known to this process alone. */
+const REGION = 'logged-test';
+const regionsHere = REGIONS as Record<string, (typeof REGIONS)[string]>;
 
 interface LogRow extends Row {
   id: string;
@@ -953,11 +957,14 @@ beforeAll(async () => {
   ]);
   tenants.push(a, b, c, r);
   await grantTenantFeature(a.tenantId, 'experiments.core');
+  // `moves.schedule` opens the tenant only for another region of the same deployment, and the
+  // control plane's serves `eu` alone: in this process it serves this one too, which nothing else uses.
+  regionsHere[REGION] = { servingRegion: 'eu', hostingRegion: null };
   await withConn('migrator', 'platform', (conn) =>
     conn.query(
       `insert into platform.databases (id, region, state, accepts_new)
-       values ($1, 'logged-test', 'retired', false)`,
-      [ABROAD],
+       values ($1, $2, 'retired', false)`,
+      [ABROAD, REGION],
     ),
   );
   // The restore tenant was made 10 minutes ago, as far as a restore sees.
@@ -1040,6 +1047,7 @@ afterAll(async () => {
   await withConn('migrator', 'platform', (conn) =>
     conn.query('delete from platform.databases where id = $1', [ABROAD]),
   );
+  delete regionsHere[REGION];
   vi.unstubAllEnvs();
   for (const dir of [stores.opsDir, stores.objectsDir]) {
     rmSync(dir, { recursive: true, force: true });

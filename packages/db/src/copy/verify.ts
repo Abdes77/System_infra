@@ -27,6 +27,11 @@ const BUCKETS = 64;
 const MANY_BUCKETS = 1_024;
 /** The most tables checked at once, each on one lane of either side. */
 const MAX_LANES = 4;
+/**
+ * For a reading that hashes the tenant's rows: one processor a statement. PostgreSQL may add
+ * workers to the scan of a large table by itself, which would take the processors of the other tenants.
+ */
+export const NO_WORKERS = `select set_config('max_parallel_workers_per_gather', '0', true)`;
 /** No row takes less room on disk: its header and address, the tenant's id and another key. */
 const ROW_BYTES = 50;
 
@@ -165,6 +170,7 @@ async function sumsOf(
   };
   const key = keyOf(table);
   await readTenant(lane, tenantId, async (tx) => {
+    await tx.query(NO_WORKERS);
     if (rangeRows === undefined || key.length === 0) return add(tx);
     const types = new Map(table.columns.map((c) => [c.name, c.type]));
     const names = key.map((name) => `t.${quoteIdent(name)}`).join(', ');

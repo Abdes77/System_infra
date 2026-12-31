@@ -3,7 +3,7 @@
 // goes on. Whatever fails before that gives the window up: the tenant writes again on the source, and
 // the move is `ready` for another try. So the tenant is kept out no longer than a run works on it, and
 // a run that finds it read-only goes on at once, whatever the clock says.
-import type { MoveState } from '../contract.ts';
+import type { MoveState, SqlRunner } from '../contract.ts';
 import { removalBegun } from '../move-schedule.ts';
 import type { Throttle } from './bulk.ts';
 import type { CleanPoint } from './clean.ts';
@@ -37,8 +37,12 @@ import {
 } from './turn.ts';
 import { verifyAndRepair } from './verify.ts';
 
-/** So many connections to each side check the tables. */
-export const WINDOW_LANES = 4;
+/**
+ * So many connections to each side check the tables. One, as in the online pass: hashing keeps a processor
+ * busy for each, and with four on both sides the API, beside them on four processors, fell behind, and the
+ * requests of all tenants waited until the check was over. The window is longer for it.
+ */
+export const WINDOW_LANES = 1;
 /** Nobody was told of a time later than this after the announced one. */
 const LATE = 60 * MINUTE;
 const COPY_BEHIND = MINUTE;
@@ -142,6 +146,42 @@ async function copyIsBehind(move: Move): Promise<Turn | undefined> {
   return undefined;
 }
 
+/** The lock of `pnpm db:migrate`, in each tenant database it changes. */
+const MIGRATE_LOCK = 'erp:migrate:meta';
+
+/**
+ * Takes the lock of `pnpm db:migrate` in both databases, shared, so that other moves keep their windows,
+ * and answers what lets it go; undefined when a migration is at work. The databases are migrated one
+ * after the other: a file that changes rows and came to the target first, after the checks, would stand
+ * there as applied while the last round or the repair writes the source's old rows over what it changed.
+ * After the comparison no row is copied any more, so the switch does not need the lock.
+ */
+async function keepMigrationsOut(move: Move): Promise<(() => Promise<void>) | undefined> {
+  const { source, target } = await move.sides(WINDOW_LANES);
+  const held: SqlRunner[] = [];
+  const letIn = async (): Promise<void> => {
+    for (const lane of held) {
+      // A failure means that the connection is gone, and the lock with it.
+      await lane
+        .query('select pg_advisory_unlock_shared(hashtextextended($1, 0))', [MIGRATE_LOCK])
+        .catch(() => {});
+    }
+  };
+  for (const { lanes } of [source, target]) {
+    const lane = lanes[0] as SqlRunner;
+    const [row] = await lane.query<{ ok: boolean }>(
+      'select pg_try_advisory_lock_shared(hashtextextended($1, 0)) as ok',
+      [MIGRATE_LOCK],
+    );
+    if (row?.ok !== true) {
+      await letIn();
+      return undefined;
+    }
+    held.push(lane);
+  }
+  return letIn;
+}
+
 // ---------- the window ----------
 
 /** Copies what the tenant changed last, every change; throws when the saved copy cannot tell. */
@@ -158,6 +198,17 @@ export async function openWindow(move: Move, finalRound: FinalRound): Promise<Tu
   if (!(await move.keepOnlineOut())) {
     return later(move, 'online_step_running', [], { next: 'window' });
   }
+  const letMigrationsIn = await keepMigrationsOut(move);
+  if (!letMigrationsIn) return later(move, 'migration_running', [], { next: 'window' });
+  try {
+    return await openAlone(move, finalRound);
+  } finally {
+    await letMigrationsIn();
+  }
+}
+
+/** The rest of `openWindow`, while no online step and no migration can begin. */
+async function openAlone(move: Move, finalRound: FinalRound): Promise<Turn | undefined> {
   // Again, although the run has made them before: a deploy may have come in between.
   const refusals = await refusalsOf(move, { resuming: true });
   if (refusals.length > 0) return later(move, codesOf(refusals), refusals, { next: 'window' });
@@ -196,23 +247,30 @@ export async function openWindowAgain(
   move: Move,
   finalRound: FinalRound,
 ): Promise<Turn | undefined> {
+  let letMigrationsIn: (() => Promise<void>) | undefined;
   try {
-    if (ABORT in move.row.cursor) throw new WindowError(ABORT);
-    if (!(await move.keepOnlineOut())) throw new WindowError('online_step_running');
-    // Nobody knows how long ago the run ended, nor what was deployed since.
-    const refusals = await refusalsOf(move, { resuming: true });
-    if (refusals.length > 0) throw new WindowError(codesOf(refusals), refusals);
-  } catch (error) {
-    if (move.lost()) throw error;
-    return giveUp(move, error);
+    try {
+      if (ABORT in move.row.cursor) throw new WindowError(ABORT);
+      if (!(await move.keepOnlineOut())) throw new WindowError('online_step_running');
+      letMigrationsIn = await keepMigrationsOut(move);
+      if (!letMigrationsIn) throw new WindowError('migration_running');
+      // Nobody knows how long ago the run ended, nor what was deployed since.
+      const refusals = await refusalsOf(move, { resuming: true });
+      if (refusals.length > 0) throw new WindowError(codesOf(refusals), refusals);
+    } catch (error) {
+      if (move.lost()) throw error;
+      return await giveUp(move, error);
+    }
+    return await closeWindow(move, finalRound);
+  } finally {
+    await letMigrationsIn?.();
   }
-  return closeWindow(move, finalRound);
 }
 
 async function closeWindow(move: Move, finalRound: FinalRound): Promise<Turn | undefined> {
   const { limits, deps, signal } = move;
   const { tenantId } = move.row;
-  // The tenant waits: nothing is held back for its neighbours.
+  // The tenant waits: no row is held back for its neighbours. What protects them is `WINDOW_LANES`.
   const throttle: Throttle = {
     ...deps.throttle,
     rowsPerSecond: 100_000,

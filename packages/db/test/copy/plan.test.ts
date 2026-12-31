@@ -6,7 +6,6 @@ import { copiedTables } from '../../src/copy/bulk.ts';
 import {
   estimateWindow,
   measureTenant,
-  SAMPLED_BUCKETS,
   SAMPLED_TABLES,
   TIMED_PASSES,
   WINDOW_FLOOR_SECONDS,
@@ -80,9 +79,6 @@ function recorded(side: CopySide): { side: CopySide; texts: string[] } {
   );
   return { side: { ...side, lanes }, texts };
 }
-
-/** `t0`, `t1` as the arithmetic has them: the share of the sample is 10 of 1,024 buckets. */
-const reckoned = (t0: number, t1: number): number => t0 + ((t1 - t0) * 1_024) / SAMPLED_BUCKETS;
 
 describe('measureTenant', () => {
   it('counts the rows of the tenant in every copied table, and none of a neighbour', async () => {
@@ -159,7 +155,7 @@ describe('measureTenant', () => {
 });
 
 describe('estimateWindow', () => {
-  it('scales the hashing of the sample and spreads the tables over four lanes', async () => {
+  it('scales the hashing of the sample and adds the tables up', async () => {
     // By bytes, not as listed: records 600, activity 500, audit 400, versions 300, outbox 200.
     const tables = (
       [
@@ -176,7 +172,7 @@ describe('estimateWindow', () => {
       steady(2, 2.25), // activity: 27.6
       steady(1, 1.125), // audit_log: 13.8
       steady(4, 3), // record_versions: a faster hashing pass counts as no hashing: 4
-      steady(5, 5.25), // outbox: 30.6, on the lane that is free first (record_versions)
+      steady(5, 5.25), // outbox: 30.6
     ];
     const { clock, passes: ran } = scripted(passes.flat());
 
@@ -188,11 +184,11 @@ describe('estimateWindow', () => {
     });
 
     expect(ran()).toBe(5 * 2 * TIMED_PASSES);
-    expect(window.seconds).toBeCloseTo(reckoned(10, 10.5) + WINDOW_FLOOR_SECONDS, 6);
-    expect(window.minutes).toBe(2);
+    expect(window.seconds).toBeCloseTo(61.2 + 27.6 + 13.8 + 4 + 30.6 + WINDOW_FLOOR_SECONDS, 6);
+    expect(window.minutes).toBe(3);
   });
 
-  it('adds the tables of one lane and rounds the minutes up', async () => {
+  it('rounds the minutes up', async () => {
     const names = [
       'tenant.records',
       'tenant.activity',
@@ -210,9 +206,8 @@ describe('estimateWindow', () => {
       clock,
     });
 
-    // The fifth joins the lane of the fourth: 70 + 60.
-    expect(window.seconds).toBeCloseTo(130 + WINDOW_FLOOR_SECONDS, 6);
-    expect(window.minutes).toBe(3);
+    expect(window.seconds).toBeCloseTo(400 + WINDOW_FLOOR_SECONDS, 6);
+    expect(window.minutes).toBe(8);
   });
 
   it('times the largest tables only and reckons the others by their bytes', async () => {
@@ -234,9 +229,9 @@ describe('estimateWindow', () => {
     });
 
     expect(passes()).toBe(timed);
-    // Two of 8 s on each lane, then one of 4 s.
-    expect(window.seconds).toBeCloseTo(20 + WINDOW_FLOOR_SECONDS, 6);
-    expect(window.minutes).toBe(1);
+    // Eight of 8 s, then four of 4 s.
+    expect(window.seconds).toBeCloseTo(80 + WINDOW_FLOOR_SECONDS, 6);
+    expect(window.minutes).toBe(2);
   });
 
   it('finds the bucket of every row and hashes those of ten buckets only', async () => {

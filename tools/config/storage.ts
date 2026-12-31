@@ -16,8 +16,9 @@
 //       changes nothing; exits 1, naming them, when the published document or the open draft of
 //       a tenant in storage 2 still holds a whole-body override of an object live below
 //
-// One line per tenant; exits 1 when a tenant failed. Each tenant is one transaction as the
-// migrator through `commitChange` (packages/config/src/server/convert.ts).
+// One line per tenant; exits 1 when a tenant failed or was refused. Each tenant is one transaction
+// as the migrator through `commitChange` (packages/config/src/server/convert.ts), under the lock that
+// keeps a move of it out (packages/db/src/move-guard.ts): a tenant that is being moved is refused.
 import { fileURLToPath } from 'node:url';
 import {
   legacyOverridesOf,
@@ -29,6 +30,7 @@ import {
   toRows,
 } from '../../packages/config/src/server/convert.ts';
 import { commandEnv, type Env, targetFromArgs } from '../../packages/db/src/env.ts';
+import { withToolLocks } from '../../packages/db/src/move-guard.ts';
 import { platformApi } from '../../packages/db/src/platform-api.ts';
 import { tenantDbFor } from '../../packages/db/src/tenant-db.ts';
 import { reasonOf } from './online.ts';
@@ -149,11 +151,12 @@ async function checkPatches(
   return 0;
 }
 
-/** Runs one command; resolves to the exit code. */
+/** Runs one command; resolves to the exit code. `lockMs`: how long to try for a tenant's lock (tests). */
 export async function runStorage(
   command: StorageCommand,
   log: (line: string) => void = (line) => console.log(line),
   env: Env = commandEnv(command.target),
+  { lockMs }: { lockMs?: number } = {},
 ): Promise<number> {
   const tenants = await tenantsOf(env, command.tenantId);
   if (command.mode === 'check') {
@@ -172,17 +175,30 @@ export async function runStorage(
     return 0;
   }
   if (command.mode === 'check-patches') return checkPatches(env, tenants, log);
-  let failed = 0;
-  for (const tenantId of tenants) {
+  const { mode } = command;
+  const write = async (tenantId: string): Promise<string> => {
     const db = tenantDbFor(tenantId, 'migrator', env);
-    try {
-      if (command.mode === 'to-patches') log(patchLineOf(tenantId, await toPatches(db)));
-      else log(lineOf(tenantId, await (command.mode === 'to-rows' ? toRows : toDocuments)(db)));
-    } catch (error) {
-      failed += 1;
-      log(`${tenantId}: FAILED, rolled back: ${reasonOf(error)}`);
+    if (mode === 'to-patches') return patchLineOf(tenantId, await toPatches(db));
+    return lineOf(tenantId, await (mode === 'to-rows' ? toRows : toDocuments)(db));
+  };
+  let failed = 0;
+  await withToolLocks(env, { lockMs }, async (guarded) => {
+    for (const tenantId of tenants) {
+      let done: string | undefined;
+      try {
+        const { refused } = await guarded(tenantId, async () => {
+          done = await write(tenantId);
+        });
+        if (refused) failed += 1;
+        log(refused ? `${tenantId}: refused: ${refused.reason}` : (done as string));
+      } catch (error) {
+        failed += 1;
+        const how =
+          done === undefined ? `${tenantId}: FAILED, rolled back` : `${done}; FAILED after it`;
+        log(`${how}: ${reasonOf(error)}`);
+      }
     }
-  }
+  });
   return failed > 0 ? 1 : 0;
 }
 

@@ -18,6 +18,7 @@ import {
   moveArgs,
   partsOf,
   SWEPT_TABLES,
+  waitsOf,
   windowLimit,
 } from '../move.mjs';
 import { outcomeOf, witness } from '../move-load.mjs';
@@ -27,6 +28,7 @@ const FULL = 1_000_000;
 const measuredAt = '2026-12-30T12:00:00.000Z';
 const START = `measured ${measuredAt}`;
 const window = { from: 100_000, to: 130_000 };
+const shown = { moving: 'big', window };
 
 const table = (name: string, rows: number, differing = 0) => ({
   table: name,
@@ -232,7 +234,14 @@ describe('KDB7: the requests', () => {
       { moving: 'big', window },
     );
   const reading = (more: Partial<Answer>[] = [], count?: number) =>
-    kdb7Reading({ records: FULL, measuredAt, during: 1_234, answers: judged(more, count) });
+    kdb7Reading({
+      records: FULL,
+      measuredAt,
+      during: 1_234,
+      answers: judged(more, count),
+      waits: { inside: { median: 9, slowest: 210, count: 40 }, outside: null },
+      rate: 60,
+    });
 
   it('passes with 5,000 requests of the others and a write refused in the window', () => {
     const r = reading();
@@ -284,11 +293,62 @@ describe('KDB7: the requests', () => {
     expect(judged([{ ...refused, code: 'TENANT_BUSY' }]).failures).toHaveLength(1);
   });
 
+  it('shows how long the others waited, and the rate, and judges neither', () => {
+    const r = reading();
+    expect(r.pass).toBe(true);
+    expect(r.detail).toContain(
+      '; other tenants inside the window: median 9 ms, slowest 210 ms of 40 answers; ' +
+        'other tenants outside the window: no answer to time; 60 requests a second',
+    );
+  });
+
   it('has no reading when the moving tenant was not worked in', () => {
     const answers = judgeAnswers(others(MIN_REQUESTS), { moving: 'big', window });
-    expect(() => kdb7Reading({ records: FULL, measuredAt, during: 0, answers })).toThrow(
-      'no reads or no writes',
-    );
+    expect(() =>
+      kdb7Reading({
+        records: FULL,
+        measuredAt,
+        during: 0,
+        answers,
+        waits: waitsOf([], shown),
+        rate: 60,
+      }),
+    ).toThrow('no reads or no writes');
+  });
+});
+
+describe('how long the others waited', () => {
+  const answer = (at: number, end: number, tenant = 'near') => ({ tenant, at, end });
+
+  it('counts every answer under way at a moment of the window as inside', () => {
+    const answers = [
+      // Ended as it began, begun as it ended, over all of it, and made in it but answered long after.
+      answer(99_000, window.from),
+      answer(window.to, window.to + 2_000),
+      answer(window.from - 10, window.to + 10),
+      answer(window.to - 1, window.to + 60_000, 'far'),
+      answer(110_000, 110_003.4),
+      // Just before and just after.
+      answer(99_000, window.from - 1),
+      answer(window.to + 1, window.to + 8),
+      // The tenant that moves is no neighbour.
+      answer(110_000, 129_000, 'big'),
+    ];
+    expect(waitsOf(answers, shown)).toEqual({
+      inside: { median: 2_000, slowest: 60_001, count: 5 },
+      outside: { median: 7, slowest: 999, count: 2 },
+    });
+  });
+
+  it('gives no number where there was no answer', () => {
+    expect(waitsOf([answer(1, 2)], shown)).toEqual({
+      inside: null,
+      outside: { median: 1, slowest: 1, count: 1 },
+    });
+    expect(waitsOf([answer(110_000, 110_001, 'big')], shown)).toEqual({
+      inside: null,
+      outside: null,
+    });
   });
 });
 

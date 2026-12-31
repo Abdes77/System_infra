@@ -6,9 +6,10 @@
 // next run, never undone. A run can stop anywhere, so every hook may be called more than once.
 //
 // Another part adds its work with `registerMoveHook`; before those stands the region rule (2.21,
-// "Cross-region"), which keeps a tenant with stored files in its region.
+// "Cross-region"), which keeps a tenant in the regions its deployment serves, and one with stored files
+// in its region.
 import type { DatabaseEntry } from '../contract.ts';
-import { crossRegionRefusal, tenantHasFiles } from '../move-rules.ts';
+import { crossRegionRefusal, filesDecideMove, tenantHasFiles } from '../move-rules.ts';
 import type { Move, MoveRefusal } from './move.ts';
 import { readTenant } from './session.ts';
 
@@ -31,7 +32,10 @@ type HookCall = (move: HookedMove, ctx: MoveHookContext) => Promise<void> | void
 
 export interface MoveHook {
   name: string;
-  /** The hook takes care of what a move to another region leaves behind. */
+  /**
+   * The hook takes care of what a move to another region leaves behind: the stored files and, where
+   * another deployment serves that region, the workspace itself.
+   */
   crossRegion?: boolean;
   preflight?: HookCall;
   beforeSwitch?: HookCall;
@@ -75,14 +79,16 @@ export function registerMoveHook(hook: MoveHook): () => void {
 /** The hooks of every move, in the order they are called. */
 export const moveHooks = (): readonly MoveHook[] => [REGION_RULE, ...registered];
 
-/** The source is asked for files only when the regions differ. */
+/** The source is opened only where the tenant's files decide. */
 const regionContext = (move: Move, ctx: MoveHookContext): RegionContext => ({
   ...ctx,
   async refusal(from, to) {
-    if (from === to) return null;
-    const { tenantId } = move.row;
-    const hasFiles = await move.onSource((lane) => readTenant(lane, tenantId, tenantHasFiles));
     const handled = move.hooks.some((hook) => hook.crossRegion === true);
+    const { tenantId } = move.row;
+    const hasFiles =
+      !handled &&
+      filesDecideMove(from, to) &&
+      (await move.onSource((lane) => readTenant(lane, tenantId, tenantHasFiles)));
     return crossRegionRefusal({ from, to, hasFiles, handled });
   },
 });

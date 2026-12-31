@@ -56,6 +56,7 @@ export const MOVE_ERROR_CODES: readonly string[] = Object.freeze([
   'not_hosted',
   'target_not_served',
   'online_step_running',
+  'migration_running',
   'operation_open',
   'archived_month',
   'client_urls_missing',

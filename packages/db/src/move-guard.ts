@@ -3,8 +3,9 @@
 // such a tool writes in a moving tenant is seen neither by the read-only window nor by the
 // catch-up. Each tool therefore asks here before it writes.
 //
-// `pnpm db:logs switch` (logs-switch.ts), `pnpm db:storage revert` and `pnpm feed:reset` (tools/db)
-// and `pnpm portal:end-links` (tools/portal) write one tenant at a time, each under
+// `pnpm db:logs switch` (logs-switch.ts), `pnpm db:storage revert` and `pnpm feed:reset` (tools/db),
+// `pnpm portal:end-links` (tools/portal), `tools/config/storage.ts` and `tools/money/default-entities.ts`
+// write one tenant at a time, each under
 // `withToolLocks`: the advisory lock `erp:tenant-tools:<tenant>` of the platform database, shared,
 // so no tool waits for another. A move takes it exclusively while it stores the state `copying` or
 // `read_only` (`setState` of copy/rows.ts), until its commit: a tool that has the lock keeps the
@@ -14,6 +15,9 @@
 // database.
 // `pnpm db:online` (online.ts) and the hourly phase of the generated migrations
 // (generated/apply.ts) hold a lock of their own and only read the moves here.
+//
+// `tools/db/test/migrator-writers.test.ts` fails for a new place that opens a tenant as the migrator and
+// neither asks here nor stands in its list with a reason.
 //
 // Not exported from the package entry: owner code imports it by path.
 import type postgres from 'postgres';

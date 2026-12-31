@@ -13,7 +13,6 @@ import { fitsHosting } from '../../src/copy/preflight.ts';
 import { writeTenant } from '../../src/copy/session.ts';
 import { type MovePoint, SWITCH_POINTS } from '../../src/copy/window.ts';
 import type { Env } from '../../src/env.ts';
-import { resetRegistryCaches } from '../../src/registry.ts';
 import { endTenantPools, tenantDbFor } from '../../src/tenant-db.ts';
 import { pollUntil, withConn } from '../../src/testing.ts';
 import {
@@ -23,6 +22,7 @@ import {
   dyingAt,
   FAST,
   hostedAt,
+  inRegions,
   insertRow,
   moveOf,
   newRow,
@@ -137,34 +137,12 @@ function setTarget(set: string): void {
   change(set);
 }
 
-/**
- * Until the case ends, `main` is in `na` and `b` in `ca`: two regions that one deployment serves,
- * which is the one of the case. The client role opens no database of another deployment's region,
- * and a process keeps the region of a database for good, so the caches are dropped at both ends.
- */
-function twoRegions(): void {
-  const regions = (main: string, b: string): void => {
-    multi.platform.psql(
-      `set session_replication_role = replica;
-       update platform.databases set region = case id when 'main' then '${main}' else '${b}' end
-        where id in ('main', 'b')`,
-    );
-    resetRegistryCaches();
-  };
-  onTestFinished(() => {
-    delete multi.env.APP_REGION;
-    regions('eu', 'eu');
-  });
-  multi.env.APP_REGION = 'na';
-  regions('na', 'ca');
-}
-
 // ---------- the whole of it ----------
 
 describe('the switch', () => {
   it('takes along who knew the old database, the feed, the region and the sequences', async () => {
     const DIRTY = 'tenant.record_type_move_dirty';
-    twoRegions();
+    inRegions(multi, { main: 'na', b: 'ca' });
     const { moveId, tenantId } = await plantReady(multi.env);
     expect(routeOf(tenantId)).toBe('main na');
     const before = [await write(tenantId)];
@@ -284,6 +262,38 @@ describe('the switch', () => {
            from tenant.totals_rollups r where r.id = '${definition.id}'`,
     );
     expect(totals).toBe('live|1|0|0');
+  });
+
+  it('moves a tenant from na to ca, from its notice to the cleaning', async () => {
+    inRegions(multi, { main: 'na', b: 'ca' });
+    const { moveId, tenantId } = await plantMove(multi.env);
+    await setMove(multi.env, moveId, 'expected_minutes = 1');
+    const before = [await write(tenantId)];
+    const due = (region: string) =>
+      multi.platform.psql(
+        `select id from platform_api.tenant_moves_due_notices_region('${region}', 100)`,
+      );
+    expect(due('na')).toContain(moveId);
+    expect(due('eu')).not.toContain(moveId);
+    const { windowAt } = await move(moveId);
+    multi.platform.psql(
+      `select platform_api.tenant_move_notice_sent('${moveId}', '${windowAt.toISOString()}')`,
+    );
+    expect(due('na')).not.toContain(moveId);
+    // Its people were told of the time: the copy is made, and the window waits for it.
+    let ready = await turn(moveId);
+    for (let i = 0; ready.state === 'copying' && i < 10; i++) ready = await turn(moveId);
+    expect(ready).toMatchObject({ state: 'ready', error: null });
+    expect(routeOf(tenantId)).toBe('main na');
+    const atWindow = () => Number(windowAt) + 1_000;
+    expect(await turn(moveId, { clock: atWindow })).toMatchObject(switched);
+    expect(routeOf(tenantId)).toBe('b ca');
+    await onTarget(moveId, tenantId, before);
+    const later = () => atWindow() + 8 * DAY;
+    expect(await turn(moveId, { clock: later })).toMatchObject({ state: 'done', error: null });
+    const old = `select count(*) from tenant.user_roles where tenant_id = '${tenantId}'`;
+    expect([multi.main.psql(old), multi.b.psql(old)]).toEqual(['0', '2']);
+    expect(routeOf(tenantId)).toBe('b ca');
   });
 
   it('a run that waits sleeps until the window and opens it', async () => {

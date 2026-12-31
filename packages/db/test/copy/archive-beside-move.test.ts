@@ -26,6 +26,7 @@ import {
 } from '../../../server-admin/test/lifecycle/delete-support.ts';
 import { finishArchiveRuns, retryArchiveRun } from '../../src/archive-drop.ts';
 import type { MoveState, SqlRunner } from '../../src/contract.ts';
+import { ABORT_POINTS, CLEAN_POINTS } from '../../src/copy/clean.ts';
 import { abortMove, type MoveDeps, type MoveRun, runMove } from '../../src/copy/index.ts';
 import { writeTenant } from '../../src/copy/session.ts';
 import type { MovePoint } from '../../src/copy/window.ts';
@@ -528,6 +529,78 @@ describe('a move of another tenant', () => {
     },
     15_000,
   );
+
+  // The time of an end is the one of its statement, not of its commit. Nothing is lost by that: the
+  // rows went before the statement began, so a run claimed after it counts none of them.
+  it('whose end was written before the claim and committed after it leaves nothing to explain', async () => {
+    const named = await tenantIn('main');
+    await plant('main', named, 3);
+    await planMove(named, false, 'switched');
+    const { moving, id } = await plannedCopy();
+    await plant('main', moving, 1);
+    await begin(id);
+    await switchNow(id);
+    await cleanupDue(id);
+    const platform = platformRunner(multi.platform.connect());
+    const blocker = platformRunner(multi.platform.connect());
+    let ending: Promise<MoveRun> | undefined;
+    const atEnd = new Promise<void>((reached) => {
+      ending = drive(id, {}, async (point) => {
+        if (point !== 'state done') return;
+        await blocker.query('begin');
+        await blocker.query('select from platform.tenant_moves where id = $1::uuid for share', [
+          id,
+        ]);
+        reached();
+      });
+    });
+    await atEnd;
+    try {
+      await pollUntil(async () => {
+        const [row] = await platform.query<{ waits: boolean }>(
+          `select exists (select from pg_stat_activity
+                           where datname = current_database() and wait_event_type = 'Lock'
+                             and query like '%update platform.tenant_moves%') as waits`,
+        );
+        return row?.waits;
+      });
+      plantRun('main', 'copied', { [named]: 3 });
+      const claims = await platform.query<{ at: Date }>('select now() as at');
+      expect(await finish()).toEqual([dropped('main', 3)]);
+      await blocker.query('commit');
+      expect(await ending).toMatchObject(DONE);
+      const ended = await moveOf(multi.env, id);
+      expect(claims.map(({ at }) => at > ended.updatedAt)).toEqual([true]);
+    } finally {
+      await blocker.query('rollback');
+      await ending;
+    }
+  }, 15_000);
+
+  it('is ended in no longer transaction of the platform: none is open at any step', async () => {
+    const platform = platformRunner(multi.platform.connect());
+    const seen: string[] = [];
+    const open: string[] = [];
+    const look = async (point: MovePoint) => {
+      seen.push(point);
+      const rows = await platform.query(
+        `select from pg_stat_activity where datname = current_database()
+            and pid <> pg_backend_pid() and state like 'idle in transaction%'`,
+      );
+      if (rows.length > 0) open.push(point);
+    };
+    const [cleaned, given] = [await plannedCopy(), await plannedCopy()];
+    for (const { moving } of [cleaned, given]) await plant('main', moving, 1);
+    await begin(cleaned.id);
+    await switchNow(cleaned.id);
+    await cleanupDue(cleaned.id);
+    expect(await drive(cleaned.id, {}, look)).toMatchObject(DONE);
+    await begin(given.id);
+    await setMove(multi.env, given.id, `cursor = '{"abort_requested": true}'`);
+    expect(await drive(given.id, {}, look)).toMatchObject({ state: 'aborted', error: null });
+    expect(seen).toEqual(expect.arrayContaining([...CLEAN_POINTS, ...ABORT_POINTS]));
+    expect(open).toEqual([]);
+  }, 15_000);
 
   it('that needs a person holds a run and the cleaning that waits for it, until it is ended; staff see both', async () => {
     const { moving, id } = await plannedCopy();

@@ -58,6 +58,10 @@ export const runWaitsForMoveSql = (run: string): string =>
  * tenant that the run does not name, or a move of its database has ended since `since` (an SQL
  * expression, the time of the claim). The next count is made after that end, so nobody waits for the
  * same move twice.
+ *
+ * `updated_at` is when the statement that ended the move began, which may be before a claim that its
+ * commit follows. That is the time meant: a move stores its end after its last row is gone, in a
+ * statement of its own and never in a longer transaction, so what is claimed later counts none of them.
  */
 export const runMetMoveEndSql = (run: string, since: string): string =>
   `exists (
