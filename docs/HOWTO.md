@@ -34,7 +34,8 @@ what it cannot see stands at the head of the file.
 
 - `route`: an address of `apps/client` or `apps/admin` that draws anything but `PageView` or
   `StandardPage` (`NotFound` and `ModuleView` beside them are fine). A redirect does not count.
-- `block`: a block type without settings, or named after a module (`inboxLeads`, `invoicing.lines`).
+- `block`: a block type without settings, or named after a module (`inboxLeads`, `invoicing.lines`), or
+  listed by hand under `alsoCounted` in the file.
 - `panel`: a `registerRecordPanel` whose `Component` is not `blockPanel(…)`.
 - `table`: a tenant table whose name ends in `_settings`, `_prefs`, `_defaults`, `_policy` or
   `_options`. `module_settings` does not count.
@@ -51,17 +52,24 @@ by `kind`, then `name`. `ceiling` is, per kind, the number of lines that name a 
 | `is a new line to convert, which main does not have`, or `the ceiling of … is …, above the … of main` | The same three ways. A line naming another track is not allowed |
 | `has a line, but no such screen drawn by code exists` | Remove the line. If it named a track, lower that ceiling |
 | `the ceiling of … is …, but … lines of that kind name a track` | Set the ceiling to the number the sentence names |
+| `cannot be read (…); restore the file`, `"lines" must be a list`, `needs a kind … and a name` | Repair the JSON first. While the file cannot be read, every screen is reported as new: ignore those sentences |
 | `is expected of …, which is finished without it` | Remove the line, or give it the name the screen was built under |
 | `the address of a page cannot be read`, `a record panel cannot be read`, `makes a route outside the apps` | Write it the way the sentence shows |
+| `cannot be parsed` | Repair the syntax of that source file |
+| `registers … block types, but … of the catalogue …` | Import each block from `./blocks/<type>/` in `packages/blocks/src/standard.ts`, then run `pnpm ai:catalogue` |
 | `one line cannot stand for two screens` | Make one of them from blocks, or draw both as one |
 | `needs a reason`, `needs one of the two`, `has two lines`, `stands after`, `is no track`, `"alsoCounted" names` | Repair the line as the sentence says |
 
-- **Converting a screen:** in the same change remove its line and lower that ceiling by one.
+- **Converting a screen:** in the same change remove its line and, if the line named a track, lower that
+  ceiling by one.
 - **A screen that was only `expected`** (planned before the check): when it is built under that name,
   take `expected` away and correct the reason.
 - **A merge of main conflicts in the file:** keep the lines both sides added, in order. A line that one
   side removed stays removed. Then run `node tools/checks/blocks-first.mjs` and set each ceiling to the
-  number it names. Do this after the merge: the check compares with the main that your branch holds.
+  number it names.
+- **After every merge of main**, also one without a conflict, run the check once the merge is committed.
+  Two branches that each raised a ceiling by one merge without a conflict, and the number is then one too
+  low. Until the merge is committed, the check still compares with the main from before it.
 - **Warning `origin/main has moved on`:** merge main and set the ceiling.
 - **The figure:** `node tools/checks/blocks-first.mjs --count` prints per kind what is to convert and
   what stays. `node tools/checks/blocks-first.mjs --count --blocks` adds on how many pages each general
@@ -82,7 +90,9 @@ buttons with TBLK3. Until then nothing on a page uses a name.
 - Staff: `packages/api-contract-admin/src/modules/<area>.ts` and `STAFF_MODULE_PARTS` in its
   `index.ts`, importing from `@erp/module-registry`. The first staff part also needs: `effect` in
   `AdminMeta` (`packages/api-contract-admin/src/meta.ts`), set for the procedure (`adminProcedure`
-  takes no effect yet); `"@erp/settings-registry": "workspace:*"` in
+  takes no effect yet), and allowed in the case "contractToJson describes every procedure with its
+  meta" of `packages/api-contract-admin/test/contract.test.ts`, which names every member of `meta`;
+  `"@erp/settings-registry": "workspace:*"` in
   `packages/api-contract-admin/package.json`, then `pnpm install`; and `T('settings-registry')` in the
   `packages/api-contract-admin` line of `.dependency-cruiser.cjs`.
 
@@ -104,8 +114,8 @@ export const members = defineModuleParts('members', {
       args: { userId: { field: f.text({ minLength: 1 }), labelKey: 'shell:members.name' } },
       row: { idArg: 'userId' },
       confirm: {
-        titleKey: 'shell:members.removeTitle',
-        textKey: 'shell:members.removeText',
+        titleKey: 'shell:members.removeAskTitle', // new texts too: see "Texts" below
+        textKey: 'shell:members.removeAskText',
         tone: 'danger',
       },
       refresh: [],
@@ -165,7 +175,8 @@ export const plans = defineModuleParts('plans', {
 ```
 
 **Texts.** Every `…Key` and every text of `errors` needs an English text in
-`packages/i18n/locales/en.json`. Then run `pnpm i18n:test-language`.
+`packages/i18n/locales/en.json`. Then run `pnpm i18n:test-language`. Write them without a `{{…}}`: nothing
+fills one yet, so a text of today like `shell:members.removeTitle` ("Remove {{name}}?") does not fit.
 
 **`confirm` or `quiet`.** Declare `confirm` for an operation that removes, gives access, sends
 something outside the company or moves money. Declare `quiet: true` only for one nobody could regret

@@ -10077,5 +10077,7 @@ of `BlockRuntime`; none changed (`docs/DECISIONS.md`, CONTRACT 2026-12-30).
 
 **Not verified:** no real screen reader or phone; nothing was deployed. No real module has declared a view or
 operation yet: the recipe's examples were tried in a scratch copy only, and the view's cannot pass before TBLK2.
+In K4 the slowest 5 % of the requests took 2,191 ms or more, against 876 ms in the reading before; K4 has no target
+for that and the reason was not looked for.
 
 Deploy: nothing
