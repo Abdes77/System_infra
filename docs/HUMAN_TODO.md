@@ -529,6 +529,7 @@ itself.
    `MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:parts`
    (add `MIGRATOR_TENANT_DATABASE_URL_<ID>` for each further tenant database). Never put these URLs into a hosting project of the apps. Every release's `pnpm db:migrate` already tops the parts up; the daily run is the safety net for long gaps between releases and drops expired outbox days (`docs/DECISIONS.md`, "Final build, track T11A").
    - (from T11FS17) The same run now finishes archive runs of old audit months (`docs/RUNBOOK.md`, "Archive runs of old audit months"), so it must keep running daily.
+   - (Keeper, archive files) Before it drops an archived month the run looks for the month's files, so give the schedule the ops store's settings of the admin app too: `OPS_S3_BUCKET`, `OPS_S3_REGION` when it is not `eu-central-1`, `VANYRE_AWS_ACCESS_KEY_ID`, `VANYRE_AWS_SECRET_ACCESS_KEY` (`docs/ACCOUNTS.md`). Without them it makes the parts as before, drops no archived month, says `not dropped: no ops store here` and exits 1.
    - Confirm: the output lists the parts it made or `nothing to do` for each database, and the admin cron logs no `lifecycle.parts` warning (`docs/RUNBOOK.md`, "Dated parts: the hourly warnings").
 6.T04-1 (from T04S26, part 4) **The configuration storage steps.** After the release of part 4
    is live (migrations first, then the deploy), run
