@@ -18,19 +18,25 @@
 //  5. An `unpaid` one that may hold the debt is set to end after the last day (`endAfter`), when nothing runs
 //     beside it: the debt stays owed, and who pays it later is not charged anew every month. After 4, so
 //     that it never ends beside one that goes on; taking back clears it first, for the same reason.
+//     By then the workspace is cancelled and that is on record, so whatever Stripe says here the customer reads
+//     that it is done: he could do nothing about it. The end is noted as wished before Stripe is asked, and
+//     when Stripe refuses it or gives no answer, staff see it and the sweep asks again (./end-wish.ts).
 // What Stripe answers is saved over the token read before it was asked, as an event does it
 // (`keepSubscription`); when something was written meanwhile, Stripe is asked what it has now. The idempotency
 // key is that token: of two presses at once Stripe does one, and the other finds it done. A failure proves
 // nothing: what Stripe has afterwards counts. When it is not done, the failure is thrown, so nobody reads that
-// it was; what was done before it is on record, and a second press does the rest.
+// it was; what was done before it is on record, and a second press does the rest. (Not in 5.)
 //
-// `resumeWorkspace` clears, on each one that runs and on those of 5, whichever of Stripe's two fields is set.
+// `resumeWorkspace` clears, on each one that runs and on those of 5, whichever of Stripe's two fields is set. An
+// end of 5 that the sweep set meanwhile is looked for once more afterwards, and nothing is wished any more.
 // Tests: test/billing/cancel.test.ts.
 import type { BillingCancelRefusal } from '@erp/api-contract';
 import { type PlatformApi, platformApi, type WorkspaceEnd } from '@erp/db';
 import type Stripe from 'stripe';
 import { scrubError } from '../adapters/scrub.ts';
 import { askAboutSubscription } from './ask-end.ts';
+import { olderEnded } from './cancel-record.ts';
+import { endAfter, hasEnd, nameOf, noteFailure, withoutEnd } from './end-wish.ts';
 import { ENDED, endMissing, isCurrent, keepSubscription, tokenOf } from './events.ts';
 import { noteBillingChange } from './grace.ts';
 import { storedSubscription, subscriptionIds } from './store.ts';
@@ -39,7 +45,6 @@ import {
   END_CALL,
   type EndWanted,
   readSubscription,
-  seatItem,
   setSubscriptionEnd,
   stripeClient,
 } from './stripe.ts';
@@ -68,7 +73,10 @@ export interface EndChanged {
   /** Those left behind that were ended at once. */
   endedSubscriptionIds: string[];
 }
-/** Called once: when all is done, or when a part was done and the rest failed. */
+/**
+ * Called when all is done, or when a part was done and the rest failed; and once more for each subscription that
+ * may hold a debt and was set to end (step 5).
+ */
 export type RecordEnd = (changed: EndChanged) => Promise<void>;
 
 /** How often something is looked at anew because it was written or asked for meanwhile. */
@@ -78,8 +86,6 @@ const KEY_IN_USE = 'idempotency_key_in_use';
 const KEY_WAIT_MS = 300;
 /** The most subscriptions the database names (migration 0648). */
 const SUBSCRIPTIONS_MAX = 100;
-/** So long after the last day one that may hold a debt ends: Stripe has ended the others by then. */
-const AFTER_LAST_DAY_S = 3600;
 
 interface Work {
   tenantId: string;
@@ -92,7 +98,6 @@ const workOf = (tenantId: string, deps: BillingDeps): Work => {
   return { tenantId, stripe, api: deps.platform ?? platformApi(), deps: { ...deps, stripe } };
 };
 
-const hasEnd = (sub: Stripe.Subscription): boolean => sub.cancel_at_period_end || !!sub.cancel_at;
 const leftBehind = (sub: Stripe.Subscription): boolean => ['unpaid', 'paused'].includes(sub.status);
 
 const read = ({ deps }: Work, id: string, customerOf: () => Promise<string | null>) =>
@@ -154,13 +159,16 @@ async function setEnd(
   let made = false;
   for (let round = 0; round < ROUNDS; round += 1) {
     if (!now || ENDED.has(now.status) || reached(now)) return made;
-    const field: EndWanted =
-      wanted === 'end' ? end : now.cancel_at_period_end ? 'not_with_period' : 'no_day';
-    const what = typeof field === 'string' ? field : `day_${field.day}`;
+    const field = wanted === 'end' ? end : withoutEnd(now);
     const token = await tokenOf(api, id);
     let replayed: boolean;
     try {
-      const answer = await setSubscriptionEnd(id, field, `end:${what}:${id}:${token}`, deps);
+      const answer = await setSubscriptionEnd(
+        id,
+        field,
+        `end:${nameOf(field)}:${id}:${token}`,
+        deps,
+      );
       replayed = answer.lastResponse?.headers['idempotent-replayed'] === 'true';
       if (!replayed) {
         made = true;
@@ -240,13 +248,6 @@ async function endLeftBehind(work: Work, seen: Stripe.Subscription): Promise<boo
   return made || failure !== null;
 }
 
-/** The end of one that may hold a debt (step 5 above): its own period's, or a day of its own after `day`. */
-function endAfter(day: Date, sub: Stripe.Subscription): EndWanted {
-  const after = Math.max(Math.ceil(day.getTime() / 1000), Math.floor(Date.now() / 1000));
-  const period = seatItem(sub)?.current_period_end ?? 0;
-  return period >= after + AFTER_LAST_DAY_S ? 'with_period' : { day: after + AFTER_LAST_DAY_S };
-}
-
 /** The own subscriptions that are not over, as Stripe has them now. */
 async function lookAtAll(work: Work): Promise<Stripe.Subscription[]> {
   const subs: Stripe.Subscription[] = [];
@@ -262,8 +263,71 @@ interface Parts {
   /** Ended at once (step 3). */
   behind: Stripe.Subscription[];
   running: Stripe.Subscription[];
-  /** Those that may hold a debt (step 5). */
+  /** Those that may hold a debt (step 5); when the end is taken back, whether one is set on them or not. */
   owing: Stripe.Subscription[];
+}
+
+/**
+ * Step 5: the workspace is cancelled to `day`, and that is on record. What Stripe does not do here is wished
+ * for on (./end-wish.ts), so nothing that fails is thrown but a wish that could not be noted. One that is set to
+ * end already, by another press say, needs nothing; what is not on record of it yet, the sweep writes.
+ */
+async function endOwing(
+  work: Work,
+  owing: Stripe.Subscription[],
+  day: Date,
+  record: RecordEnd,
+): Promise<void> {
+  const { api, tenantId } = work;
+  const said = (what: string, error: unknown) =>
+    console.error(`billing: ${what}; the sweep does the rest`, scrubError(error));
+  let silence: unknown = null;
+  for (const sub of owing) {
+    const { id } = sub;
+    // (False: it was paid, or the cancellation taken back, a moment ago.)
+    if (hasEnd(sub) || !(await api.billing_end_wish(tenantId, id, day))) continue;
+    let made: boolean;
+    try {
+      // No answer for the one before: the customer does not wait for each of them.
+      if (silence) throw silence;
+      made = await setEnd(work, sub, 'end', endAfter(day, sub));
+    } catch (error) {
+      said(`subscription ${id} is not set to end`, error);
+      try {
+        if (!(await noteFailure(api, id, error))) silence = error;
+      } catch (other) {
+        said('staff do not see it yet', other);
+      }
+      continue;
+    }
+    if (!made) continue;
+    try {
+      await record(olderEnded(id, day));
+      await api.billing_end_wish_settled(id, true);
+    } catch (error) {
+      said(`the end of subscription ${id} is not on record`, error);
+    }
+  }
+}
+
+/**
+ * The cancellation to `day` was to be taken back and stands: what was cleared of step 5 before that failed is
+ * wished again, so that the sweep sets it when the customer does not press again. Nothing when it stands no more.
+ */
+async function wishAgain(work: Work, owing: Stripe.Subscription[], day: Date): Promise<void> {
+  for (const { id } of owing) {
+    await work.api
+      .billing_end_wish(work.tenantId, id, day)
+      .catch((error) => console.error('billing: an end is not wished again', scrubError(error)));
+  }
+}
+
+/** Takes back the end that the sweep set on one that may hold a debt while the customer took his back. */
+async function clearLate(work: Work, id: string): Promise<boolean> {
+  const row = await storedSubscription(id, work.deps.db);
+  if (row?.status !== 'unpaid' || !(row.cancelAtPeriodEnd || row.cancelAt)) return false;
+  const now = await look(work, id);
+  return now !== null && setEnd(work, now, 'go_on');
 }
 
 /**
@@ -299,24 +363,33 @@ async function changeEnds(
   };
   try {
     for (const sub of subs.behind) if (await endLeftBehind(work, sub)) ended.push(sub.id);
-    const owing = async () => {
-      for (const sub of subs.owing) {
-        const end = day ? endAfter(day, sub) : undefined;
-        if (await setEnd(work, sub, wanted, end)) set.push(sub.id);
-      }
-    };
-    if (!day) await owing();
-    for (const sub of subs.running) if (await setEnd(work, sub, wanted)) set.push(sub.id);
-    if (day) await owing();
+    const first = day ? [] : subs.owing;
+    for (const sub of [...first, ...subs.running]) {
+      if (await setEnd(work, sub, wanted)) set.push(sub.id);
+    }
+    for (const { id } of first) {
+      if ((await clearLate(work, id)) && !set.includes(id)) set.push(id);
+    }
   } catch (error) {
     if (made()) {
       await write().catch((other) =>
         console.error('billing: a change of the end is not on record', scrubError(other)),
       );
     }
+    if (!day && before) await wishAgain(work, subs.owing, before);
     throw error;
   }
-  return write();
+  const end = await write();
+  if (subs.owing.length === 0) return end;
+  if (day) await endOwing(work, subs.owing, day, record);
+  else {
+    await api
+      .billing_end_wishes_dropped(tenantId)
+      .catch((error) =>
+        console.error('billing: the sweep closes what was wished', scrubError(error)),
+      );
+  }
+  return api.workspace_end(tenantId);
 }
 
 /** The last day of a workspace that is cancelled, and until when its data is kept. */
@@ -385,7 +458,7 @@ export async function resumeWorkspace(
   const runs = async () => (await api.billing_current_subscriptions(tenantId)).length > 0;
   if (!(await runs())) throw new EndRefused(over(await api.workspace_end(tenantId)));
   const subs = await lookAtAll(work);
-  const owing = subs.filter((sub) => sub.status === 'unpaid' && hasEnd(sub));
+  const owing = subs.filter((sub) => sub.status === 'unpaid');
   const parts = { behind: [], running: subs.filter(isCurrent), owing };
   const end = await changeEnds(work, parts, null, before, record);
   if (!(await runs())) throw new EndRefused(over(end));

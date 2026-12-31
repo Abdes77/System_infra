@@ -1,6 +1,8 @@
 // The audit rows of `billing.cancel` and `billing.resume` (./cancel.ts): one for each time the end was asked
 // for or taken back, however often the button was pressed and whichever press got Stripe's answer. The day
-// before and after, and Stripe's ids; no amount, name or address.
+// before and after, and Stripe's ids; no amount, name or address. The end of an older subscription that holds
+// a debt has a row of its own, after that of the workspace, whoever got it from Stripe: the press or the sweep
+// (./end-wish.ts).
 import { type Actor, AUDIT_LOG_SOURCE, commitChange, type TenantDb } from '@erp/db';
 import type { EndChanged, RecordEnd } from './cancel.ts';
 
@@ -23,11 +25,11 @@ interface Last {
   /** The subscriptions it names. */
   ids: string[];
 }
+interface Reader {
+  query(text: string, params?: unknown[]): Promise<Record<string, unknown>[]>;
+}
 /** The last of these rows of the workspace. */
-async function lastOf(
-  tx: { query(text: string, params?: unknown[]): Promise<Record<string, unknown>[]> },
-  tenantId: string,
-): Promise<Last | null> {
+async function lastOf(tx: Reader, tenantId: string): Promise<Last | null> {
   const [row] = await tx.query(
     `select a.id::text as id, a.action, a.detail -> 'after' ->> 'endsAt' as after,
             coalesce(a.detail -> 'subscriptionIds', '[]') || coalesce(a.detail -> 'endedSubscriptionIds', '[]') as ids
@@ -51,41 +53,87 @@ export async function endRecorder(
 ): Promise<RecordEnd> {
   const { tenantId } = db;
   const first = await db.read((tx) => lastOf(tx, tenantId));
-  return async (changed: EndChanged) => {
-    const endsAt = changed.after?.toISOString() ?? null;
-    const detail = {
-      before: { endsAt: changed.before?.toISOString() ?? null },
-      after: { endsAt },
-      subscriptionIds: changed.subscriptionIds,
-      endedSubscriptionIds: changed.endedSubscriptionIds,
-    };
-    try {
-      await commitChange(db, {
-        actor,
-        action,
-        object: { kind: 'tenant', id: tenantId },
-        authorize: async () => {},
-        // Of two presses at once the second waits here and then sees the row of the first.
-        validate: async (tx) => {
-          await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
-            `billing.end:${tenantId}`,
-          ]);
-          const last = await lastOf(tx, tenantId);
-          const says = last?.action === action && last.after === endsAt;
-          // Two presses can each have done a part: only what the other row names is on record.
-          const named = [...changed.subscriptionIds, ...changed.endedSubscriptionIds].every((id) =>
-            last?.ids.includes(id),
-          );
-          if (says && (!changed.made || (last.id !== first?.id && named)))
-            throw new AlreadyWritten();
-          if (!changed.made && !last && action === END_TAKEN_BACK) throw new AlreadyWritten();
-        },
-        apply: async () => detail,
-        audit: (result) => result,
-        events: () => [{ topic: TOPIC[action], payload: { endsAt } }],
-      });
-    } catch (error) {
-      if (!(error instanceof AlreadyWritten)) throw error;
-    }
+  return (changed: EndChanged) =>
+    write(db, actor, action, changed, async (tx) => {
+      const last = await lastOf(tx, tenantId);
+      const says = last?.action === action && last.after === endOf(changed);
+      // Two presses can each have done a part: only what the other row names is on record.
+      const named = [...changed.subscriptionIds, ...changed.endedSubscriptionIds].every((id) =>
+        last?.ids.includes(id),
+      );
+      if (says && (!changed.made || (last.id !== first?.id && named))) return true;
+      return !changed.made && !last && action === END_TAKEN_BACK;
+    });
+}
+
+/** The end of an older subscription that holds a debt, set beside a cancellation to `lastDay`. */
+export const olderEnded = (subscriptionId: string, lastDay: Date): EndChanged => ({
+  made: true,
+  before: lastDay,
+  after: lastDay,
+  subscriptionIds: [subscriptionId],
+  endedSubscriptionIds: [],
+});
+
+/**
+ * Writes the row of an older subscription whose end is there though nobody wrote it: the answer of Stripe was
+ * lost, or the process that got it died. Nothing when a row names it since the end was last taken back.
+ */
+export async function recordEndFound(
+  db: TenantDb,
+  actor: Actor,
+  subscriptionId: string,
+  lastDay: Date,
+): Promise<void> {
+  await write(db, actor, END_ASKED, olderEnded(subscriptionId, lastDay), async (tx) => {
+    const rows = await tx.query(
+      `select 1 from ${AUDIT_LOG_SOURCE} a
+        where a.tenant_id = $1::uuid and a.action = $2 and a.detail -> 'subscriptionIds' ? $4
+          and a.at > coalesce((select max(b.at) from ${AUDIT_LOG_SOURCE} b
+                                where b.tenant_id = $1::uuid and b.action = $3), '-infinity')
+        limit 1`,
+      [db.tenantId, END_ASKED, END_TAKEN_BACK, subscriptionId],
+    );
+    return rows.length > 0;
+  });
+}
+
+const endOf = (changed: EndChanged): string | null => changed.after?.toISOString() ?? null;
+
+/** Writes one row and its event, unless `known` finds that it is on record. */
+async function write(
+  db: TenantDb,
+  actor: Actor,
+  action: EndAction,
+  changed: EndChanged,
+  known: (tx: Reader) => Promise<boolean>,
+): Promise<void> {
+  const { tenantId } = db;
+  const endsAt = endOf(changed);
+  const detail = {
+    before: { endsAt: changed.before?.toISOString() ?? null },
+    after: { endsAt },
+    subscriptionIds: changed.subscriptionIds,
+    endedSubscriptionIds: changed.endedSubscriptionIds,
   };
+  try {
+    await commitChange(db, {
+      actor,
+      action,
+      object: { kind: 'tenant', id: tenantId },
+      authorize: async () => {},
+      // Of two at once the second waits here and then sees the row of the first.
+      validate: async (tx) => {
+        await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
+          `billing.end:${tenantId}`,
+        ]);
+        if (await known(tx)) throw new AlreadyWritten();
+      },
+      apply: async () => detail,
+      audit: (result) => result,
+      events: () => [{ topic: TOPIC[action], payload: { endsAt } }],
+    });
+  } catch (error) {
+    if (!(error instanceof AlreadyWritten)) throw error;
+  }
 }

@@ -28,6 +28,7 @@ import type {
   EmailDomainPatch,
   EmailPauseReason,
   EndToCheck,
+  EndWish,
   ExperimentRow,
   ExperimentUnitRow,
   FunnelEvent,
@@ -678,6 +679,45 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     },
     async billing_end_answered(subscriptionId) {
       await rows('select platform_api.billing_end_answered($1::text)', [subscriptionId]);
+    },
+    async billing_end_wish(tenantId, subscriptionId, lastDay) {
+      const r = await first(
+        'select platform_api.billing_end_wish($1::uuid, $2::text, $3::timestamptz) as noted',
+        [tenantId, subscriptionId, lastDay],
+      );
+      return (r as Row).noted as boolean;
+    },
+    async billing_end_wish_failed(subscriptionId, reason, code) {
+      const r = await first(
+        'select platform_api.billing_end_wish_failed($1::text, $2::text, $3::text) as told',
+        [subscriptionId, reason, code],
+      );
+      return (r as Row).told as boolean;
+    },
+    async billing_end_wish_settled(subscriptionId, hasEnd) {
+      const r = await first(
+        'select platform_api.billing_end_wish_settled($1::text, $2::boolean) as settled',
+        [subscriptionId, hasEnd],
+      );
+      return (r as Row).settled as boolean;
+    },
+    async billing_end_wishes_dropped(tenantId) {
+      await rows('select platform_api.billing_end_wishes_dropped($1::uuid)', [tenantId]);
+    },
+    async billing_end_wishes_take(region, limit) {
+      const list = await rows(
+        'select * from platform_api.billing_end_wishes_take($1::text, $2::int)',
+        [region, limit],
+      );
+      return list.map(
+        (r): EndWish => ({
+          tenantId: r.tenant_id as string,
+          subscriptionId: r.stripe_subscription_id as string,
+          lastDay: r.last_day as Date,
+          todo: r.todo as EndWish['todo'],
+          triedAt: r.tried_at as Date,
+        }),
+      );
     },
     async meter_open() {
       await rows('select platform_api.meter_open()', []);

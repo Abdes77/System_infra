@@ -146,6 +146,35 @@ describe('POST /mock/subscriptions/:id/period-end', () => {
   });
 });
 
+it('told so, it refuses a day for an `unpaid` one, and only that', async () => {
+  const refuse = (value: unknown) =>
+    fetch(`${mock.url}/mock/unpaid-end`, {
+      method: 'POST',
+      body: JSON.stringify({ refuse: value }),
+    });
+  const id = await subscribe();
+  const running = await subscribe();
+  Object.assign(mock.state.subscriptions.get(id) ?? {}, { status: 'unpaid' });
+  const day = seconds(40);
+  await stripe.subscriptions.update(id, { cancel_at: day });
+  expect((await refuse('yes')).status).toBe(400);
+  expect((await refuse(true)).status).toBe(200);
+  await expect(stripe.subscriptions.update(id, { cancel_at: day + 1 })).rejects.toMatchObject({
+    statusCode: 400,
+    rawType: 'invalid_request_error',
+    param: 'cancel_at',
+  });
+  expect(await at(id)).toMatchObject({ status: 'unpaid', cancel_at: day });
+  expect(await stripe.subscriptions.update(id, { cancel_at: '' })).toMatchObject({
+    cancel_at: null,
+  });
+  await stripe.subscriptions.update(running, { cancel_at: day });
+  expect((await refuse(false)).status).toBe(200);
+  expect(await stripe.subscriptions.update(id, { cancel_at: day })).toMatchObject({
+    cancel_at: day,
+  });
+});
+
 it('the list goes on after an id, page by page, to its end', async () => {
   const made = [await subscribe(), await subscribe(), await subscribe()];
   const ids: string[] = [];

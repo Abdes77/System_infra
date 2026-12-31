@@ -551,10 +551,11 @@ describe('a debt of one left behind, while the workspace runs on another that is
     const after = Date.parse(day) / 1000 + 3600;
     expect(atStripe(rig, old)).toMatchObject({ status: 'unpaid', cancel_at: after });
     expect((await ws.status()).endsAt).toBe(day);
-    expect((await ws.audits())[0]?.detail).toMatchObject({
-      subscriptionIds: [ws.id, old],
-      endedSubscriptionIds: [],
-    });
+    // The cancellation is on record before the older one is asked for, which has a row of its own.
+    const named = (await ws.audits()).map((r) => r.detail);
+    expect(named.map((d) => d.subscriptionIds)).toEqual(expect.arrayContaining([[ws.id], [old]]));
+    expect(named).toHaveLength(2);
+    expect(named.flatMap((d) => d.endedSubscriptionIds)).toEqual([]);
     for (const press of [() => ws.resume(), () => ws.cancel(day), () => ws.resume()]) {
       expect(await clockOf(ws.tenantId)).toEqual(since);
       expect(await stateOf(ws.tenantId)).toMatchObject({ stage: 'shut' });
@@ -599,7 +600,8 @@ describe('a debt of one left behind, while the workspace runs on another that is
     expect((await ws.cancel(day)).status).toBe(500);
     expect(asked).toEqual([ws.id]);
     broken = old;
-    expect((await ws.cancel(day)).status).toBe(500);
+    // The workspace is cancelled by then: what is left is ours (end-refused.test.ts).
+    expect(heard(await ws.cancel(day))).toBe('done');
     broken = '';
     expect(heard(await ws.cancel(day))).toBe('done');
     expect(asked.slice(1)).toEqual([ws.id, old, old]);

@@ -416,6 +416,18 @@ export const billingEndChecks = platformSchema.table('billing_end_checks', {
 });
 
 /**
+ * The end of an older subscription that holds a debt, asked for by a cancellation and not set at Stripe yet
+ * (migration 5994), by its Stripe id, of no tenant by name: the last paid day, when Stripe was last asked, and
+ * whether a request may have reached it whose outcome is not known. Gone once it is settled.
+ */
+export const billingEndWishes = platformSchema.table('billing_end_wishes', {
+  stripeSubscriptionId: text('stripe_subscription_id').primaryKey(),
+  lastDay: at('last_day').notNull(),
+  triedAt: at('tried_at').notNull().defaultNow(),
+  underWay: boolean('under_way').notNull().default(true),
+});
+
+/**
  * The platform's default design pack (migration 0060, QDSN.3): one row at most (`id` is always
  * true); no row means `default`. `updatedBy` is the staff id of the last change.
  */

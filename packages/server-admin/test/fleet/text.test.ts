@@ -57,6 +57,13 @@ const RULES: Record<string, Record<string, string | number>> = {
     invoiceId: 'in_strange',
     reason: 'other_reference',
   },
+  // The press that cancels and the billing sweep, for an older subscription (TUI26S03a, migration 5994).
+  billing_end_refused: {
+    tenantId: TENANT,
+    subscriptionId: 'sub_older',
+    reason: 'refused',
+    code: 'invalid_request_error',
+  },
   finder_canary_missing: {},
   billing_event_open: { open: 4 },
   signin_rule_unmet: { count: 3 },

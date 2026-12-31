@@ -209,6 +209,25 @@ export interface EndToCheck {
   /** It has been asked for more than a day without an answer: tell us, once a day. */
   report: boolean;
 }
+/**
+ * The end of an older subscription that holds a debt, which Stripe has not set yet, and what is to be done
+ * now (`billing_end_wishes_take`, migration 5994).
+ */
+export interface EndWish {
+  tenantId: string;
+  subscriptionId: string;
+  /** The last paid day of the workspace; the subscription is not ended before it. */
+  lastDay: Date;
+  /**
+   * `ask`: Stripe is asked for it again. `record`: our row has it by now, so it only has to be put on record.
+   * `look`: the workspace goes on, so an end that came of a lost request has to be taken back.
+   */
+  todo: 'ask' | 'record' | 'look';
+  /** This try; another one has another time. */
+  triedAt: Date;
+}
+/** Why Stripe did not set it: it answered no, or gave no answer and may have done it all the same. */
+export type EndWishFailure = 'refused' | 'no_answer';
 /** A tenant whose stored billing state `platform_api.billing_advance` moved. */
 export interface BillingAdvance {
   tenantId: string;
@@ -598,6 +617,34 @@ export interface PlatformApi {
   billing_ends_to_check(region: string, limit: number): Promise<EndToCheck[]>;
   /** Stripe answered about the subscription; it changes nothing else, its token neither. */
   billing_end_answered(subscriptionId: string): Promise<void>;
+  /**
+   * Notes, before Stripe is asked, that the tenant's subscription, which holds a debt, is to end after
+   * `lastDay` (migration 5994). False, and nothing noted: it is not the tenant's, owes nothing any more, or the
+   * tenant has a subscription that goes on.
+   */
+  billing_end_wish(tenantId: string, subscriptionId: string, lastDay: Date): Promise<boolean>;
+  /**
+   * Stripe did not set it: one alert for staff, brought up to date while it is open; `code` is Stripe's own.
+   * False: nothing says it, because nobody wishes it any more or staff closed the alert for that reason.
+   */
+  billing_end_wish_failed(
+    subscriptionId: string,
+    reason: EndWishFailure,
+    code: string | null,
+  ): Promise<boolean>;
+  /**
+   * What Stripe has now: an end or none; null when the subscription is over or was paid. True: the wish is gone
+   * and its alert closed. False: an end beside a tenant that goes on, or none where one is wished for; it is
+   * handed out again.
+   */
+  billing_end_wish_settled(subscriptionId: string, hasEnd: boolean | null): Promise<boolean>;
+  /** Closes what the tenant wished and what stands no more, with its alerts: it goes on. */
+  billing_end_wishes_dropped(tenantId: string): Promise<void>;
+  /**
+   * Closes every wish that stands no more, then hands out at most `limit` that are due, of tenants the region
+   * serves: one to ask for a day after its last try, the others after 10 minutes. `INVALID_LIMIT`.
+   */
+  billing_end_wishes_take(region: string, limit: number): Promise<EndWish[]>;
   /**
    * Brings the meter rows of the running UTC month in line with the limits of every active tenant:
    * the only function that creates them (tenancy.md §3).

@@ -73,6 +73,11 @@ export async function daysPass(
       where stripe_subscription_id = any(array(select jsonb_array_elements_text($1::text::jsonb)))`,
     [JSON.stringify(ids), seconds],
   );
+  await platformSql(
+    `update platform.billing_end_wishes set ${minus(['last_day', 'tried_at'])}
+      where stripe_subscription_id = any(array(select jsonb_array_elements_text($1::text::jsonb)))`,
+    [JSON.stringify(ids), seconds],
+  );
   for (const id of ids) {
     const sub = rig.mock.state.subscriptions.get(id) as Record<string, unknown> | undefined;
     if (!sub) continue;

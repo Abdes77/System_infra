@@ -33,6 +33,8 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the due billing notices of every tenant a region serves claimed once (migration 3110): takes a region and no tenant id, answers tenant id, notice key and kind',
   billing_ends_to_check:
     'the subscriptions of every tenant a region serves whose end or renewal is late (migration 5991): takes a region and no tenant id, answers tenant id, Stripe id, planned day and one flag',
+  billing_end_wishes_take:
+    'the ends wished for older subscriptions of every tenant a region serves that are due (migration 5994): takes a region and no tenant id, answers tenant id, Stripe id, last paid day, what is to be done and a time',
   intake_profiles_by_signature:
     'the published import profiles that share a signature (migration 4030): takes no id, answers what staff published, which names no tenant and says not how many offered it',
   meter_due:
@@ -269,6 +271,62 @@ export const functions: PlatformInputs = {
   // Keyed by a Stripe subscription id: an id of B names no question to Stripe, and nothing is written.
   billing_end_answered: {
     args: [{ type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN }],
+  },
+  // The wished end of an older subscription (migration 5994). Noted only for the tenant's own subscription, so
+  // neither B's tenant id with A's subscription nor A's with B's writes anything. The next two are keyed by the
+  // Stripe id the caller got with the wish: B's subscription has no wish, and none is made. The last takes the
+  // tenant id of the signed-in billing user, as `billing_end_hold`; nothing of B stands no more.
+  billing_end_wish: {
+    args: [
+      {
+        type: 'uuid',
+        value: (t) => t.tenantId,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId'],
+      },
+      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+    ],
+  },
+  billing_end_wish_failed: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', ...FOREIGN],
+      },
+      { type: 'text', value: () => 'refused' },
+      { type: 'text', value: () => null },
+    ],
+  },
+  billing_end_wish_settled: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', ...FOREIGN],
+      },
+      { type: 'boolean', value: () => true },
+    ],
+  },
+  billing_end_wishes_dropped: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  // Takes a region and no tenant id (ACROSS_TENANTS): its own case in platform-api.test.ts.
+  billing_end_wishes_take: {
+    args: [
+      { type: 'text', value: () => 'eu' },
+      { type: 'int', value: () => 0 },
+    ],
   },
   // The meter (migration 0670). `meter_open` takes no argument: the generic case and a rolled-back
   // one of its own in platform-api.test.ts. `meter_due` takes no tenant to act on

@@ -185,6 +185,7 @@ describe('the platform functions, as erp_client', () => {
       'billing_notices_claim',
       'billing_notices_claim_region',
       'billing_ends_to_check',
+      'billing_end_wishes_take',
       'intake_profiles_by_signature',
       'meter_due',
     ]);
@@ -470,6 +471,62 @@ describe('the platform functions, as erp_client', () => {
       const mid = await writesOf(c);
       await c.query('select platform_api.billing_end_answered($1::text)', [sub]);
       expect(written(mid, await writesOf(c))).toEqual(['platform.billing_end_checks update']);
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `billing_end_wishes_take` (migration 5994), in the same way: a wish of A that is due is
+  // given to `eu` alone, with exactly five columns and nothing of B, and writes only `billing_end_wishes`. The
+  // two rows it rests on are planted: an `unpaid` subscription and a debt clock of A. By the migrator, since only
+  // it can move the last try to an earlier day; the function runs with the same rights for whoever calls it.
+  it('platform function billing_end_wishes_take: in a rolled-back transaction, answers only for the region that serves the tenant, writes only billing_end_wishes and answers only tenant id, Stripe id, day, what to do and time', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('billing_end_wishes_take');
+    const args = platformInputs.billing_end_wishes_take?.args ?? [];
+    expect(args.some((a) => a.swap?.length)).toBe(false);
+    await rolledBack('migrator', async (c) => {
+      const sub = 'sub_k1_wish';
+      const day = daysAgo(-9);
+      await c.query(
+        'update platform.tenant_billing set past_due_since = now() where tenant_id = $1',
+        [w.a.ids.tenantId],
+      );
+      // Nothing of A goes on: what runs is cancelled to its period's end.
+      await c.query(
+        `update auth.subscription set cancel_at_period_end = true where reference_id = $1`,
+        [w.a.ids.tenantId],
+      );
+      await c.query(
+        `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status, seats)
+         values ($1::uuid, $2, $3::uuid, $4, 'unpaid', 1)`,
+        [newId(), PLAN, w.a.ids.tenantId, sub],
+      );
+      const wish =
+        'select platform_api.billing_end_wish($1::uuid, $2::text, $3::timestamptz) as ok';
+      expect(await c.query(wish, [w.b.ids.tenantId, sub, day])).toEqual([{ ok: false }]);
+      expect(await c.query(wish, [w.a.ids.tenantId, sub, day])).toEqual([{ ok: true }]);
+      await c.query('update platform.billing_end_wishes set tried_at = $1::timestamptz', [
+        daysAgo(2),
+      ]);
+      const was = await writesOf(c);
+      const take = 'select * from platform_api.billing_end_wishes_take($1::text, $2::int)';
+      expect(await c.query(take, ['na', BIG])).toEqual([]);
+      const rows = await c.query(take, ['eu', BIG]);
+      expect(rows.filter((r) => r.stripe_subscription_id === sub)).toEqual([
+        {
+          tenant_id: w.a.ids.tenantId,
+          stripe_subscription_id: sub,
+          last_day: expect.any(Date),
+          todo: 'ask',
+          tried_at: expect.any(Date),
+        },
+      ]);
+      expect(written(was, await writesOf(c))).toContain('platform.billing_end_wishes update');
+      expect(
+        written(was, await writesOf(c)).filter(
+          (t) => !/^platform\.(billing_end_wishes|alerts) (update|delete)$/.test(t),
+        ),
+      ).toEqual([]);
+      expect(leaksOf(rows, w.b, [])).toEqual([]);
     });
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });

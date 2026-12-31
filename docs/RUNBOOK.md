@@ -2618,7 +2618,8 @@ it again.
 **Close by hand.** `alerts.resolve` (permission `alerts.manage`) closes the alerts about a payment that
 only a person can settle, once you did what the alert says in Stripe, with a note of what you did (3 to
 500 characters, kept in the staff audit log only): `billing_duplicate` and `billing_duplicate_late` in
-state `cancelled`, `billing_unattached`, `billing_unmatched`, and `billing_unprovisioned` with reason `address_taken`. Every
+state `cancelled`, `billing_unattached`, `billing_unmatched`, `billing_unprovisioned` with reason `address_taken`, and
+`billing_end_refused` (below; it needs no refund). Every
 other alert answers `not_allowed`: it closes when its cause is gone. The same condition does not open the
 alert again (migrations `5982` and, for `billing_unmatched`, `5987`, applied before the new code like the others).
 
@@ -2650,6 +2651,24 @@ alert again (migrations `5982` and, for `billing_unmatched`, `5987`, applied bef
   `failed`. Such a one can then stay open for good (a known limit): nothing but a payment event that is
   still to come ends it. Acknowledge it, and do not take it for a new case.
 
+**`billing_end_refused`: a cancelled customer's older subscription has no end at Stripe.** (Track TUI26, migration
+`5994`.) The customer cancelled, and his page says so rightly: his running subscription ends on the last paid day.
+Beside it stands an older one in `unpaid` that holds a debt. It should end an hour after that day, or with its own
+period, so that whoever pays the debt later is not charged for it again every period. Stripe refused that
+(`refused`) or gave no answer (`no_answer`); `code` is Stripe's.
+
+- **Nothing is lost and nobody is waiting.** The debt stays owed and access is as before. The sweep asks again once a
+  day, and the alert closes by itself when the end is set, the debt is paid, the subscription is over, or the customer
+  takes the cancellation back or buys another plan.
+- **After three days, or at once when `code` is `api_key_expired` or the like:** look first whether other calls to Stripe
+  fail too (`STRIPE_SECRET_KEY`, Stripe's status page); then it is not about this customer. Else open the
+  subscription (`sub_...`) in Stripe, "Cancel subscription", "On a custom date", and take a day after the last paid
+  day, without a proration or a refund. A sweep in the next half hour puts it on record and closes the alert.
+- **Never cancel it at once while the debt is open, and do not void its invoice for this:** an ended one beside a paid
+  one no longer holds the debt, so the customer would be open without having paid.
+- If Stripe refuses it in the dashboard too: close the alert with a note, and tell Claude Code Stripe's words. The end is
+  still asked for every day; the same reason raises no new alert.
+
 **Every working day, from the day of the release: look at the open payment alerts.** Staff see them on the
 page "Alerts" (`/alerts`, tab "Open") of the staff app, and no e-mail is sent. The query below reads the same,
 reading only, on the platform database:
@@ -2674,11 +2693,13 @@ select a.first_seen_at, a.code, coalesce(a.params ->> 'reason', a.params ->> 'st
          when 'billing_unmatched other_purchase' then 'see at Stripe who paid and for what, and what other_purchase means ("Close by hand"); then close'
          when 'billing_unmatched other_subscription' then 'see at Stripe who paid and for what, and what other_subscription means ("Close by hand"); then close'
          when 'billing_unmatched unknown_signup' then 'see at Stripe who paid and for what, and what unknown_signup means ("Close by hand"); then close'
+         when 'billing_end_refused refused' then 'wait three days, it is asked for again daily; then open the subscription at Stripe and set it to cancel on a day after the last paid day, never at once'
+         when 'billing_end_refused no_answer' then 'wait three days, it is asked for again daily; then open the subscription at Stripe and set it to cancel on a day after the last paid day, never at once'
          else 'not in this list: ask Claude Code'
        end as what_to_do
   from platform.alerts a
  where a.resolved_at is null
-   and a.rule in ('billing_duplicate', 'billing_unattached', 'billing_unmatched', 'billing_unprovisioned')
+   and a.rule in ('billing_duplicate', 'billing_unattached', 'billing_unmatched', 'billing_unprovisioned', 'billing_end_refused')
  order by a.first_seen_at;
 ```
 

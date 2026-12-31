@@ -13,7 +13,9 @@
 //   * the ends and renewals that are late (`billing_ends_to_check`), one at a time, since each one that is
 //     handed out counts as asked;
 //   * then one page of the pass over Stripe's own list, which runs once after the release that brought
-//     `cancel_at` (migration 5990): our rows of before it hold no such day.
+//     `cancel_at` (migration 5990): our rows of before it hold no such day;
+//   * last, with what is left of the questions and the time, the ends of older subscriptions that Stripe did
+//     not set when their customer cancelled (./end-wish.ts).
 // At most `END_QUESTIONS` questions a run, each answered within `END_ANSWER_MS` whatever Stripe does, none
 // begun with less than `END_MIN_BUDGET_MS` left. The first one without an answer ends the asking of the
 // run; what fails for one row only (Stripe knows neither it nor its customer, our own save) does not stop
@@ -25,6 +27,7 @@ import type Stripe from 'stripe';
 import type { Budget } from '../cron.ts';
 import { reportError } from '../middleware/report.ts';
 import { BILLING_ADVANCE_STOP_BUDGET_MS, codeOf } from './advance-job.ts';
+import { type Asking, askForEndsAgain } from './end-wish.ts';
 import {
   ENDED,
   endMissing,
@@ -222,7 +225,7 @@ async function inTime<T>(deps: BillingDeps, question: Promise<T>): Promise<T> {
 
 /** What one run asked. */
 export interface EndsAsked {
-  /** The questions about one subscription. */
+  /** The questions about one subscription, and the requests for its end. */
   asked: number;
   /** The subscriptions that turned out to be over. */
   ended: number;
@@ -334,5 +337,23 @@ export async function askAboutEnds(
     else if (dealtWith) await goOn(dealtWith);
   };
   if (!silent && timeLeft()) await onePage();
+
+  const asking: Asking = {
+    may: (questions) =>
+      !silent &&
+      result.asked + questions <= END_QUESTIONS &&
+      budget.remainingMs() >= END_MIN_BUDGET_MS + (questions - 1) * END_ANSWER_MS,
+    ask: async (question) => {
+      result.asked += 1;
+      try {
+        return await inTime(deps, question());
+      } catch (error) {
+        silent = error instanceof NoAnswer;
+        throw error;
+      }
+    },
+    failed,
+  };
+  await askForEndsAgain(asking, { api, deps });
   return result;
 }

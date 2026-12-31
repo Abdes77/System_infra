@@ -51,6 +51,9 @@
 //          (docs.stripe.com/billing/subscriptions/billing-mode/compare, read on 30 December 2026; the
 //          portal of a flexible one sets `cancel_at` alone). Not on those pages, and chosen here: each
 //          parameter takes back only what it set; both in one request are refused.
+//          Whether Stripe takes a `cancel_at` for an `unpaid` subscription no page of it says (read on
+//          31 December 2026). The stand-in does; after `POST /mock/unpaid-end {refuse: true}` it answers
+//          400 `invalid_request_error` instead (a test's choice of words, not Stripe's).
 //   DELETE /v1/subscriptions/:id   status `canceled`, `canceled_at`, `ended_at`, sends
 //          customer.subscription.deleted; a second cancel answers 400 `invalid_request_error`, an
 //          unknown id 404 `resource_missing`.
@@ -215,6 +218,8 @@
 //        saves a card, answers the payment method
 //   POST /mock/customers/:id/cards/remove {payment_method?}   removes it, or every card
 //   POST /mock/invoices/:id/pay   for a one-off invoice: the customer pays it on its hosted page
+//   POST /mock/unpaid-end {refuse: boolean}   (`state.refuseUnpaidEnd`) whether a `cancel_at` is refused for
+//        an `unpaid` subscription; taking one back never is
 // Credit notes, refunds, disputes, how events are delivered (`POST /mock/events {mode}`) and
 //   `GET /mock/ledger?customer=` (TADYS05b): ./money-back.mjs, each route described there.
 //
@@ -421,6 +426,8 @@ export async function startStripeMock(options = {}) {
     disputes: new Map(),
     /** Which item stands first after `POST /v1/subscription_items`: the `new` or the `old` one. */
     itemsFirst: 'old',
+    /** A `cancel_at` for an `unpaid` subscription is refused (`POST /mock/unpaid-end`). */
+    refuseUnpaidEnd: false,
     /** Meters by id, the meter events kept, and what came of the others. */
     meters: new Map(),
     meterEvents: [],
@@ -685,6 +692,9 @@ export async function startStripeMock(options = {}) {
     }
     if (day === undefined) return null;
     if (day === '') return sub.cancel_at_period_end ? null : none;
+    if (state.refuseUnpaidEnd && sub.status === 'unpaid') {
+      throw badRequest('stripe-mock: no cancel_at for an unpaid subscription.', 'cancel_at');
+    }
     const at = ['min_period_end', 'max_period_end'].includes(day) ? periodEnd : Number(day);
     if (!Number.isInteger(at) || at <= now()) {
       throw badRequest('stripe-mock: cancel_at must be a time to come.', 'cancel_at');
@@ -2728,6 +2738,13 @@ export async function startStripeMock(options = {}) {
     if (m) {
       if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
       return json(res, 200, controlMeterEvents(m[1], body ? JSON.parse(body) : {}));
+    }
+    if (path === '/mock/unpaid-end') {
+      if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
+      const { refuse } = body ? JSON.parse(body) : {};
+      if (typeof refuse !== 'boolean') throw badRequest('refuse must be true or false', 'refuse');
+      state.refuseUnpaidEnd = refuse;
+      return json(res, 200, { refuse });
     }
     if (path === '/mock/subscription-items/order') {
       if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
