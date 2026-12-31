@@ -17217,8 +17217,8 @@ the merged lead stays with the status "merged" and a reference to the kept one.
   merge of strangers needs `strangersConfirmed` with the `peopleKey` of who is there.
 - **What a member needs for a merge** (`leads/merge-rights.ts`, F-TINB4-14), because the merge writes with the
   inbox's system store: the update right on both leads; neither the lead's status field nor the field of
-  `mergedInto` hidden or locked; the read and update right on conversations with their `lead` field open; messages
-  they may read, with the text not hidden (`hidesText`); each conversation of the merged lead readable and theirs to
+  `mergedInto` hidden or locked; the read and update right on conversations with their `lead` field open; the read right
+  on all messages (a rule with a condition or a link rule is refused as it stands), with the text not hidden (`hidesText`); each conversation of the merged lead readable and theirs to
   update; and each of the kept lead readable, because the AI answers in the conversations of one from what was
   written in the other's once a member said they are one person. A conversation nobody owns counts as its lead's
   owner's, so the role `sales`, which updates what it owns, still merges its leads. Each refusal is the same

@@ -89,6 +89,13 @@ const RIGHTS = {
     [leadField('last_message_preview')]: 'readonly',
   }),
   serviceReadonly: lead({ [leadField('service')]: 'readonly' }),
+  messagesOwn: message({ read: onlyWhen('ownerId', { var: 'user.id' }) }),
+  messagesInbound: message({
+    read: onlyWhen(objectOf('field', 'direction', MESSAGE).id, { value: 'in' }),
+  }),
+  messagesByConversation: message({
+    read: { allow: true, via: [{ field: objectOf('field', 'conversation', MESSAGE).id }] },
+  }),
 } satisfies Record<string, { lead?: object; conversation?: object; message?: object }>;
 type Role = keyof typeof RIGHTS;
 const ROLES = Object.keys(RIGHTS) as Role[];
@@ -323,6 +330,21 @@ describe('a merge by who may update both leads (F-TINB4-14)', () => {
     const [z, w] = [await noConversation(), await noConversation()];
     await forbidden(z, w, ws.mover, `${role}, no conversation`);
   });
+
+  // The AI answers in the conversations of one lead from every message of the other, so a member who
+  // reads only some messages is refused in either direction, also on two leads without a conversation.
+  it.each(['messagesOwn', 'messagesInbound', 'messagesByConversation'] as const)(
+    'is refused to a role that may read only some messages: %s',
+    async (role) => {
+      const [own, mail] = [await onTest(), await byEmail()];
+      await hold(role);
+      await forbidden(own, mail, ws.mover, role);
+      const [mail2, own2] = [await byEmail(), await onTest()];
+      await forbidden(mail2, own2, ws.mover, `${role}, the other way round`);
+      const [z, w] = [await noConversation(), await noConversation()];
+      await forbidden(z, w, ws.mover, `${role}, no conversation`);
+    },
+  );
 
   it('is refused while one conversation that would move is not theirs to update, or to see', async () => {
     for (const role of ['updatesTestOnly', 'seesTestOnly'] as const) {

@@ -100,8 +100,11 @@ refused (M1), `updatesTestOnly` still merges. Two cases of `job.test.ts` ("count
 when a later message came…") kept their assertions; each new mail now has a thread of its own, as a real one has. The
 roles of `inbox-merge-rights.test.ts` got the read right on messages, which they lacked.
 
-Stays: V's answer to a mail the AI sent into a forged thread leaves the mark there, for a member to take away. A role
-that reads messages under a condition is let through; which messages it does not see is not compared.
+Stays: V's answer to a mail the AI sent into a forged thread leaves the mark there, for a member to take away.
+
+After the second look (N1): a role that reads messages only under a condition or by a link rule was let through; it is
+refused now, in both directions and for both procedures (`messagesOwn`, `messagesInbound`, `messagesByConversation` of
+`inbox-merge-rights.test.ts`, red before the repair).
 
 Final runs: `inbox/leads`, the two procedure files, `part-36`, `may-write`: 27 files, 1,063 passed. Other folders of
 `test/inbox`: 48 files, 911. Its top level: 29 files, 268. All `procedures/inbox*`, `assistant`, `isolation-jobs`,

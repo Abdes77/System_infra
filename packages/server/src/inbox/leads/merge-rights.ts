@@ -6,8 +6,10 @@
 //
 //   - The status and the reference are what a merge is: hidden from the caller or locked, they are refused.
 //   - So are they without the right to read and update conversations or to write their `lead`, and while
-//     the text of messages is hidden from them or they may read none: whether or not a lead has a
-//     conversation, so that the answer tells nothing of conversations they may not see.
+//     the text of messages is hidden from them or they may not read every message: whether or not a lead
+//     has a conversation, so that the answer tells nothing of conversations they may not see. A read rule
+//     on messages with a condition or a link rule is refused as it stands, without a look at which
+//     messages it leaves out: the AI answers from all of them (the last point but one).
 //   - So are they while one of the merged lead's conversations is not theirs to read and update. One
 //     nobody owns counts as owned by the owner of its lead: the ingest gives a conversation no owner, and
 //     a role that updates what it owns, as `sales` of the CRM template, works in all of these.
@@ -80,11 +82,15 @@ export async function assertMayMerge(
   const { typeId, fields } = b.inbox_conversation;
   const written = [binding.statusFieldId, binding.fields.mergedInto];
   const rules = policy.types[typeId] ?? policy.all;
+  const messages = (policy.types[b.inbox_message.typeId] ?? policy.all)?.read;
   if (
     written.some((fieldId) => isLocked(policy, b.lead.typeId, fieldId)) ||
     rules?.read.allow !== true ||
     rules.update.allow !== true ||
     isLocked(policy, typeId, fields.lead) ||
+    messages?.allow !== true ||
+    messages.when !== undefined ||
+    messages.via !== undefined ||
     (await hidesText(caller.store, b))
   ) {
     throw new ForbiddenError();
