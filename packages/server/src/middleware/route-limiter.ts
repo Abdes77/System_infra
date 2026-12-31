@@ -169,6 +169,8 @@ export interface OpenRouteLimit {
   keyByHost?: boolean;
   /** Calls under the prefix that are not counted here, as exact `<METHOD> <path>`. */
   except?: readonly string[];
+  /** The clock; default `Date.now`. */
+  now?: () => number;
 }
 
 /**
@@ -217,6 +219,7 @@ export function routeLimiter(limit: OpenRouteLimit): MiddlewareHandler<AppEnv> {
     max: limit.max,
     windowSeconds: limit.windowSeconds,
     ...(limit.maxKeys === undefined ? {} : { maxKeys: limit.maxKeys }),
+    ...(limit.now ? { now: limit.now } : {}),
   });
   return async (c, next) => {
     if (limit.except?.includes(`${c.req.method} ${c.req.path}`)) return next();
@@ -242,6 +245,8 @@ export interface FailedAuthLimit {
   keyByHost: boolean;
   /** The status that says the proof was refused; default `401`. */
   refusedStatus?: number;
+  /** The clock; default `Date.now`. */
+  now?: () => number;
   /** The answer past the limit, in the shape of the route. */
   refuse: (c: Context<AppEnv>, retryAfterSeconds: number) => Response;
 }
@@ -254,7 +259,11 @@ export interface FailedAuthLimit {
  * from the same addresses. A request without an address is not counted, as in `routeLimiter`.
  */
 export function failedAuthLimiter(limit: FailedAuthLimit): MiddlewareHandler<AppEnv> {
-  const limiter = createMemoryRateLimiter({ max: limit.max, windowSeconds: limit.windowSeconds });
+  const limiter = createMemoryRateLimiter({
+    max: limit.max,
+    windowSeconds: limit.windowSeconds,
+    ...(limit.now ? { now: limit.now } : {}),
+  });
   const refusedStatus = limit.refusedStatus ?? 401;
   return async (c, next) => {
     const ip = clientIp(c.req.raw);
