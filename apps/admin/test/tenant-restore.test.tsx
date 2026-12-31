@@ -14,8 +14,10 @@ import {
   click,
   dialog,
   dialogs,
+  endCase,
   field,
   i18n,
+  later,
   loadStaff,
   mount,
   refusal,
@@ -23,6 +25,7 @@ import {
   renderStaff,
   renderStaffOverFetch,
   settle,
+  slowly,
   staffApi,
   tx,
   type,
@@ -43,8 +46,9 @@ vi.mock('@orpc/client', async (actual) => {
 let page: { host: HTMLElement; unmount: () => Promise<void> } | null = null;
 
 afterEach(async () => {
-  await page?.unmount();
+  await endCase();
   page = null;
+  vi.useRealTimers();
   vi.restoreAllMocks();
   fake.real = false;
 });
@@ -698,6 +702,7 @@ describe('the preview', () => {
 
 describe('the run of the address', () => {
   it('reads an open run again and shows its report once it is done', async () => {
+    slowly();
     const { staff } = await open(`${ADDRESS}&run=run-1`, OWNER, {
       ...answersOf(true),
       'tenantRestore.get': run({ state: 'counting', report: { keepLive: {} } }),
@@ -710,8 +715,7 @@ describe('the run of the address', () => {
     expect(document.querySelector('[data-slot="restore-report"]')).toBeNull();
     staff.answers['tenantRestore.get'] = run({ report: { keepLive: { audit_log: 3 } } });
     staff.answers['tenantRestore.list'] = list(summary('done', 'run-1'));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 3200)));
-    await settle();
+    await later(3_200);
     expect(document.querySelector('[data-slot="restore-report"]')).not.toBeNull();
     // The switch heard of the end.
     await until(() => button(document.body, tx('restore.switch.stop')));
@@ -766,12 +770,13 @@ describe('the run of the address', () => {
     ['VALIDATION', 1],
     ['INTERNAL_SERVER_ERROR', 2],
   ])('after %s reads the run %i time(s)', async (code, reads) => {
+    slowly();
     const { staff } = await open(`${ADDRESS}&run=gone`, OWNER, {
       ...answersOf(true),
       'tenantRestore.get': refusal(code),
     });
     await until(() => expect(text()).toContain(tx('restore.run.failed')));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 3200)));
+    await later(3_200);
     expect(staff.count('tenantRestore.get')).toBe(reads);
   });
 
@@ -967,6 +972,30 @@ describe('the report', () => {
     expect(summaries).toEqual([report('more', 2), report('more', 3)]);
     expect(document.querySelectorAll('[data-table]')).toHaveLength(13);
     expect(document.querySelectorAll('[data-access="membersRemoved"] li')).toHaveLength(12);
+  });
+});
+
+describe('a case that ran into its time limit', () => {
+  // As the limit leaves it: the body goes on, and `afterEach` runs beside it.
+  async function body() {
+    slowly();
+    await open(ADDRESS, OWNER, answersOf(true));
+    for (;;) await later(1);
+  }
+
+  it.each([
+    ['is loading', () => true],
+    ['is half drawn', () => document.body.childElementCount > 0],
+    ['lets time pass', () => page !== null],
+  ])('leaves no page behind when it %s, and the next page is whole', async (_, reached) => {
+    const over = expect(body()).rejects.toThrow('this case is over');
+    while (!reached()) await new Promise((resolve) => setTimeout(resolve, 0));
+    await endCase();
+    await over;
+    expect(document.body.childElementCount).toBe(0);
+    vi.useRealTimers();
+    await open(ADDRESS, OWNER, answersOf(true));
+    expect(document.querySelectorAll('[data-care-page="care-page:restore"]')).toHaveLength(1);
   });
 });
 
