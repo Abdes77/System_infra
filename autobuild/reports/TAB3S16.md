@@ -11,7 +11,7 @@ TAB3S16, Documents: how the brake works, how to add a hard limit, what to do whe
 - `pnpm test tools/checks`: exit 0, 23 files and 702 tests passed.
 - `pnpm verify`: not started by this step (see `Verify:`).
 
-Verify: runs
+Verify: exit 0 in 5342 s
 
 Documents: docs/ARCHITECTURE.md, docs/HOWTO.md, docs/RUNBOOK.md, docs/BUILD_REPORT.md, docs/HUMAN_TODO.md, docs/DECISIONS.md, autobuild/UI_DEFERRED.md
 
