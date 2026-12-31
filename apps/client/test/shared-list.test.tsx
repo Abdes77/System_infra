@@ -274,6 +274,7 @@ const takeBack = (app: App, n = 0) =>
 const closeDialog = () => press(button(dialog() as HTMLElement, C.cancel as string));
 
 compileAppFirst(
+  () => import('../src/screens/settings.tsx'),
   () => import('../src/screens/settings.shared.tsx'),
   () => import('../src/screens/settings.tsx'),
   () => import('../src/screens/shared.$shareId.tsx'),
@@ -410,6 +411,12 @@ describe('own shares', () => {
     await press(button(app.main(), T.more));
     expect(listCalls()).toBe(2);
     await app.go('/settings');
+    // The first visit ends when the next page is drawn, and its code may still be loading.
+    await vi.waitFor(async () => {
+      await settle(1);
+      expect(app.router.state.resolvedLocation?.pathname).toBe('/settings');
+    });
+    await settle();
     await app.go('/settings/shared');
     expect(listCalls()).toBe(3);
     expect(rows(app)).toHaveLength(1);

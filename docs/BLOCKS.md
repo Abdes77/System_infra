@@ -16,7 +16,8 @@ packages/blocks/test/<type>/   unit tests
 ```
 
 Register it with one line in `packages/blocks/src/standard.ts`. Staff-only blocks live in
-`packages/blocks-staff` instead. The standard set is `board`, `button`, `calendar`, `chart`,
+`packages/blocks-staff` instead (so far `staffws.note`, in `src/workspace/`).
+The standard set is `board`, `button`, `calendar`, `chart`,
 `chat`, `datasource.table`, `detail`, `figure`, `form`, `inboxConversation`, `inboxLeads`, `list`, `meetings`,
 `module_panels`, `tabs`, `text` and `timeline`; `packages/blocks/test/standard.test.ts` holds
 every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
@@ -53,7 +54,8 @@ no literal text), so a new block passes it before anything else.
 Every property gets `.meta()` for the generated settings form: `title` (English), `x-label`
 (the catalog key the form shows, `records:list.settings.<key>`), and `x-widget` where the type
 alone is not enough: `recordType`, `field`, `expression`, `operand` (a value or a page
-variable, as the record id of `form` and `detail`), `markdown`, `dataSource` (on a text the source
+variable, as the record id of `form` and `detail`), `markdown` (on a language map a text per language,
+on a plain text one field of several lines), `dataSource` (on a text the source
 itself, on an object the values of its parameters, on a list its columns; the form reads the source
 from the setting `dataSourceId`), and on the items of a list `recordPanel` (a panel of the place that
 the setting `on` names). A list of numbers (`z.literal([10, 25, 50])`) is a select. Label the inner properties of
@@ -354,3 +356,16 @@ totalled (`queryable`: not those calculated when read). `form` also shows live v
 by "show when", formula defaults and rule messages (`blocks/form/live.tsx` and `formula.ts`, whose
 evaluation is loaded only when the record type has formulas). The blocks `list`, `board`, `chart` and
 `figure` are at version 2 (the setting `viewId`, "Data needs" above).
+
+## The chat block (track TUI16)
+
+Block `chat` (feature `ai.chat`): questions about the records the person may read, the kept conversations (with
+`ai.history`), records, tables and charts in an answer, and the card of a proposed change (`ai.actions`). Settings:
+`title` and `placeholder` (language maps, both optional). It works on a page, in the "Ask" panel and on `/chat`, where
+no page is open. How it is built: `docs/ARCHITECTURE.md`, "The AI chat on screen (track TUI16)".
+
+Two hooks of `@erp/blocks` for a block that may stand outside an open page, where `usePageScope` throws:
+
+- `useRecordTypes()`: the record types and fields the person sees; an empty list when the runtime has none.
+- `useRecordOpener()`: `hrefOf(typeId, id)` (the address of the page that shows the record, or null) and
+  `open(typeId, id)` (in the drawer; from inside the drawer in the modal window). Null when the runtime opens none.
