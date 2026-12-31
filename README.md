@@ -1305,6 +1305,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
 2. Pull request 348, documents only: answers of the owner, orders 1270 to 1272, chain owner. Deploy: nothing
 3. Pull request 350, TBLK1, chain f. Deploy: nothing: documents only, the design of part 42 (the name TBLK1 is only for the tool)
+4. Pull request 352, TBLK1, chain f. Deploy: nothing: no migration, no variable, no feature key; lifecycle.auto_delete stays off (T15D S5b: posted documents that were lost; the name TBLK1 is only for the tool)
 
 ## Who builds what
 
