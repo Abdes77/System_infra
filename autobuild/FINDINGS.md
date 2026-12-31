@@ -1048,3 +1048,5 @@ that touches the code named, which repairs the cause with a test and never loose
   3. config 95 (87), permissions 108 (102), db 126 (110, in 52 of 268 files), records 177 (177, in 21 of 156 files; 112 are TS2722).
   4. packages/server 1,060 (954, in 370 of 1,695 files; most TS2322 and TS2345), folder by folder with an `include` that grows.
   An error is repaired in the test's types, never by `any` or a comment that silences it.
+
+- 2026-12-31 (chain E, review owed on Fable, access-policy): **AP-F1** (permissions inside one workspace; severity medium; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/access-policy.md`.
