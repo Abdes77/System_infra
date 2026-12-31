@@ -1339,7 +1339,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - TADO: chain e, since 2026-12-23T00:31Z
 - TADP: chain e, since 2026-12-22T22:33Z
 - TADQ: chain e, since 2026-12-31T21:34Z
-- TADR: chain d, since 2026-12-29T21:31Z
+- TADR: chain e, since 2026-12-31T21:35Z
 - TADS: chain c, since 2026-12-29T21:20Z
 - TADT2: chain e, since 2026-12-23T00:48Z
 - TADV: chain e, since 2026-12-22T22:34Z
@@ -1390,7 +1390,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1292; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-31T16:19Z, orders read 1261 of 1292; 12 places
 - d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1292; 14 places
-- e: last heard from 2026-12-31T21:34Z, orders read 1292 of 1292; 26 places
+- e: last heard from 2026-12-31T21:35Z, orders read 1292 of 1292; 26 places
 - f: last heard from 2026-12-31T21:25Z, orders read 1290 of 1292; 27 places
 
 ## Held by the owner
