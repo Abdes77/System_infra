@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-29T22:42:23Z",
-  "runner": "01Mqro97LF9DHkkWMMnYEmSh",
-  "lean": true,
+  "runner": "016RdqYja3wKntmV6897EPSm",
+  "lean": false,
   "current": null,
   "steps": {
     "TIP8S01": {
@@ -146,7 +146,7 @@
     "TIP8S17",
     "TIP8S19"
   ],
-  "watchdog": "trig_01N8FakZHbvJKtYvYNVyQmmS",
+  "watchdog": null,
   "runner_started_at": "2026-12-29T22:42:25Z",
   "last_failure": {
     "id": "TIP8S06",
@@ -156,5 +156,6 @@
     "log": null,
     "at": "2026-12-30T17:02:15Z"
   },
-  "reason": "between S06b and S08: main merged"
+  "reason": "between S06b and S08: main merged",
+  "taken_over_at": "2026-12-31T13:19:09Z"
 }
