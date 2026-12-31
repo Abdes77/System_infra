@@ -5,7 +5,7 @@
 // (chain F repair F4); a version, record or type the tenant does not have, a malformed id or
 // version, and another tenant's record give null.
 // `versionOfCommand` (docs/design/part-13.md 4.5; step T13BS03A) goes the other way: the version a
-// command wrote, for its user only, and also once the command log was swept.
+// command wrote, for its user only (or for no user), and also once the command log was swept.
 import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
@@ -160,6 +160,17 @@ describe.each(STORAGES)('commandIdOf and versionActorOf on %s storage', (storage
       expect(await ask(db, [{ ...one, ...other }])).toEqual(new Map());
     }
     expect(await ask(getTenantDb(other.tenantId), [one])).toEqual(new Map());
+    // A write of the system has no user, and is found for none only.
+    const ofSystem = newId();
+    await storeOf(db, null).update(type.id, row.id, {
+      expectedVersion: 3,
+      values: byId(type, { text: 'four' }),
+      commandId: ofSystem,
+    });
+    const its = { ...write, userId: null, commandId: ofSystem };
+    expect(await ask(db, [its])).toEqual(new Map([[ofSystem, 4]]));
+    expect(await ask(db, [{ ...its, userId: USER }])).toEqual(new Map());
+    expect(await ask(db, [{ ...one, userId: null }])).toEqual(new Map());
     expect(await ask(db, [{ ...one, recordId: 'x' }])).toEqual(new Map());
     expect(await ask(db, [])).toEqual(new Map());
   });

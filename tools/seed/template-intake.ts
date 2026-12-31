@@ -157,7 +157,8 @@ export function targetsOf(folder: string): TargetType[] {
         key: field.key,
         labels: labels.get(field.id) ?? [],
         type,
-        required: field.required === true,
+        // What the store fills in by itself, no import has to bring.
+        required: field.required === true && field.defaultValue === undefined,
         writable: field.computed === undefined && field.autoNumber === undefined,
         indexed: field.indexed === true,
         ...(fieldOptions && { options: fieldOptions }),

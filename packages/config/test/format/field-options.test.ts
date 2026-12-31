@@ -248,6 +248,8 @@ describe('existing documents', () => {
       // An invoice's lines and tax rows go with it (step T15IS01b, design part 15, 3.2).
       '01a2a4c9-29a5-77a3-8120-f82fc5ea5637': 'cascade',
       '01a2a4c9-29a5-77b2-9337-ab8500da4e12': 'cascade',
+      // A merged lead's reference is emptied when the kept lead is deleted (step TINB4S01).
+      '0190f200-0000-7000-8000-000000036319': 'clear',
     },
   };
   // The number patterns a document sets on purpose: the CRM quote's number (step T10DS01)

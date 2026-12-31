@@ -1049,10 +1049,43 @@
           },
           {
             "to": {
+              "fieldKey": "status"
+            },
+            "from": {
+              "column": "lead pipeline stage"
+            },
+            "transform": {
+              "kind": "choice",
+              "map": {
+                "New": {
+                  "optionId": "new"
+                },
+                "Qualified": {
+                  "optionId": "qualified"
+                },
+                "Not a fit": {
+                  "optionId": "not_a_fit"
+                },
+                "Won": {
+                  "optionId": "won"
+                },
+                "Lost": {
+                  "optionId": "lost"
+                },
+                "Disqualified": {
+                  "optionId": "not_a_fit"
+                }
+              },
+              "other": "error"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
               "newField": {
-                "key": "status",
+                "key": "old_status",
                 "type": "choice",
-                "label": "Status"
+                "label": "Status in the old system"
               }
             },
             "from": {

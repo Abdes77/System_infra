@@ -3,6 +3,8 @@
 // stored. Added for procedures that change state kept beside a record and must hold the caller's
 // update right on it (TINB3S08: a member's takeover, release and drafts of an inbox conversation),
 // so they need not write the record to learn the answer, nor decide the policy a second way.
+// `mayAllLinked` asks the same of every record that points at one, in one statement (TINB4: a member's
+// merge of two leads moves the conversations of one and joins them with those of the other).
 // `checkWrite` (T13BS02A) answers the same for a whole create or update, its values included.
 // `holdReadable` is the read half for a write kept beside a record (a comment): asked in the
 // transaction of that write, so the record cannot go between the answer and the commit.
@@ -43,6 +45,25 @@ import {
   withoutSystemFields,
 } from './system-fields.ts';
 
+/** What the reads of this module need of the store of `deps`. */
+const contextOf = (deps: RecordStoreDeps): StoreContext => ({
+  db: deps.db,
+  schema: deps.schema,
+  policy: deps.policy,
+  actor: deps.actor,
+  now: deps.now ?? (() => new Date()),
+  ...(deps.actorOrgUnitId !== undefined ? { actorOrgUnitId: deps.actorOrgUnitId } : {}),
+});
+
+function typeOrNull(ctx: StoreContext, typeId: string): RecordTypeDef | null {
+  try {
+    return typeOf(ctx, typeId);
+  } catch (error) {
+    if (error instanceof NotFoundError) return null;
+    throw error;
+  }
+}
+
 /**
  * True when the store of `deps` would let its caller `action` (`update` or `delete`) the record
  * `id` of `typeId` as it is stored now: the record is one the caller may read (§4.4) and the
@@ -57,21 +78,9 @@ export async function mayWrite(
   id: string,
   action: 'update' | 'delete',
 ): Promise<boolean> {
-  const ctx: StoreContext = {
-    db: deps.db,
-    schema: deps.schema,
-    policy: deps.policy,
-    actor: deps.actor,
-    now: deps.now ?? (() => new Date()),
-    ...(deps.actorOrgUnitId !== undefined ? { actorOrgUnitId: deps.actorOrgUnitId } : {}),
-  };
-  let type: RecordTypeDef;
-  try {
-    type = typeOf(ctx, typeId);
-  } catch (error) {
-    if (error instanceof NotFoundError) return false;
-    throw error;
-  }
+  const ctx = contextOf(deps);
+  const type = typeOrNull(ctx, typeId);
+  if (!type) return false;
   if (typeof id !== 'string' || !UUID.test(id)) return false;
   const read = readAccessOrNull(ctx, type);
   const write = writeAccessOrNull(ctx, type, action);
@@ -90,6 +99,48 @@ export async function mayWrite(
       params,
     );
     return rows.length > 0;
+  });
+}
+
+/**
+ * True when the store of `deps` would let its caller read (`action` `read`), or `action`, every live
+ * record of `typeId` that points at the record `link.to` through its reference field `link.fieldId`: one
+ * statement asks for one that is not allowed, however many there are, by the read rule and the action's
+ * as `mayWrite` puts them together. The records are found by their link rows (`links.ts`). False for an
+ * unknown type and for a rule that never allows, also when no record points there. For server code only:
+ * the field may be one hidden from the caller, and nothing but the answer may reach them.
+ */
+export async function mayAllLinked(
+  deps: RecordStoreDeps,
+  typeId: string,
+  link: { fieldId: string; to: string },
+  action: 'read' | 'update' | 'delete',
+): Promise<boolean> {
+  const ctx = contextOf(deps);
+  const type = typeOrNull(ctx, typeId);
+  if (!type) return false;
+  const read = readAccessOrNull(ctx, type);
+  const write = action === 'read' ? null : writeAccessOrNull(ctx, type, action);
+  if (!read || (action !== 'read' && !write)) return false;
+  return ctx.db.read(async (tx) => {
+    const params: unknown[] = [type.id, tx.tenantId, link.fieldId, link.to];
+    const allowed = [
+      ...read.conditions(params),
+      ...(write?.condition ? [write.condition(params)] : []),
+    ];
+    if (allowed.length === 0) return true;
+    // A condition that is null on a row does not allow it.
+    const rows = await tx.query(
+      `select 1 from ${tableOf(type)} r
+        where r.type_id = $1::uuid and r.deleted_at is null
+          and r.id in (select l.from_record_id from tenant.record_links l
+                        where l.tenant_id = $2::uuid and l.field_id = $3::uuid
+                          and l.to_record_id = $4::uuid)
+          and not coalesce(${allowed.join(' and ')}, false)
+        limit 1`,
+      params,
+    );
+    return rows.length === 0;
   });
 }
 

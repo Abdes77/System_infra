@@ -51,6 +51,8 @@ export type IdKind =
   | 'channel'
   | 'conversation'
   | 'lead'
+  /** An open suggestion that two leads are one person: called by both. */
+  | 'suggestion'
   | 'message'
   | 'comment'
   /** A text whose mentions `@[<user id>]` are shown by name. */
