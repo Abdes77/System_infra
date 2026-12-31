@@ -1,0 +1,1 @@
+@erp/client: workspace-client-app

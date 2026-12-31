@@ -248,7 +248,7 @@
     "TUI04S18",
     "TUI04S19"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01EB8SYBPbwQxhC7ArGndxHU",
   "runner_started_at": "2026-12-23T21:42:22Z",
   "taken_over_at": "2026-12-31T13:19:56Z",
   "reason": "order 1206: chain A stops until 5 January; the track is released"
