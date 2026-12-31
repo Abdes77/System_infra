@@ -541,8 +541,9 @@ async function buildReport(input: BuildPrintInput): Promise<BuiltPrint> {
   const pageScope: Record<string, ScopeValue> = {};
   for (const p of page.params) pageScope[p.name] = null;
   pageScope[REPORT_FORMAT_KEY] = format;
-  const features =
-    access.features ?? (await platformApi().tenant_runtime(tenantId))?.features ?? [];
+  const isGiven = input.page !== undefined;
+  const own = access.features ?? (await platformApi().tenant_runtime(tenantId))?.features ?? [];
+  const features = isGiven ? [...own, ...GIVEN_FEATURES] : own;
   const declared: Record<string, ScopeValue> = {};
   for (const v of page.vars) declared[v.name] = v.initial ?? null;
   for (const [name, value] of Object.entries(input.vars ?? {})) declared[name] = value;
@@ -554,10 +555,9 @@ async function buildReport(input: BuildPrintInput): Promise<BuiltPrint> {
     vars: withInitialPeriods(page.root, declared, today, features),
   };
 
-  const isGiven = input.page !== undefined;
   const walk: PrintWalk = {
     registry: isGiven ? givenRegistry() : reportRegistry(),
-    features: isGiven ? [...features, ...GIVEN_FEATURES] : features,
+    features,
     scope,
     recordTypes: access.config.recordTypes,
     timeZone,
