@@ -187,3 +187,34 @@ Deploy lines so far:
 - 331 (chain D's TIMPUR) is landed by nobody of chain F: a refusal of the permission control stands and it is chain D's own (1238 to 1246).
 - **TS7E stays parked**: the entry of 26 December, 21:15 UTC, is withdrawn. A permission check had refused the reset, and chain A asked the owner on the board (order 1000); only the owner's answer opens it.
 - The hourly check-ins of the old sessions are switched off; new sessions make their own.
+
+- **Sessions from 13:15 UTC** (each with its own hourly check-in):
+
+  - KEEPER session_016RdqYh7ZvFBkoArRX4FGS3
+  - TBLK1 session_016RdqYh7vVst7u6u9GAHTij
+  - TUI01 session_016RdqYhSD6LR4oup8rzJ2zT
+  - TS6B session_016RdqYjmPKA3KdjrVDFRJyR
+  - TINB4 session_016RdqYmmKtyZQFUZe3iskMJ
+  - TUI09 session_016RdqYjgCGWJamEKtJVgC4c
+  - TUI10 session_016RdqYkToRUbjLJ6QoxYN1f
+  - TUI23 session_016RdqYjdPqnZoHhQp4FkU2n
+  - TUI04 session_016RdqYhcHZb3XqpiG2x6t3e
+  - TUI02 session_016RdqYkBn17q7hWDxqyay77
+  - TUI26 session_016RdqYjaFaoxa3yjkrVBDZH
+  - TUP1 session_016RdqYj1sBPFMPbjPQ5rKXP
+  - TUP3 session_016RdqYm3qYGMJYfM52ALCAM
+  - TAB3 session_016RdqYkcqe6DEDqu8GucHCx
+  - TAS1 session_016RdqYk6u5GDdJeyY1qW4n5
+  - TWS1 session_016RdqYjYvDoenFRKhqWD1aQ
+  - TWS11 session_016RdqYizru3kdeZwgj8SwFE
+  - TS6D session_016RdqYj7m955MHwJ6vxZmVa
+  - TS10B session_016RdqYkwkw53gF2W8oRymQQ
+  - TPREP1 session_016RdqYj3GWF94hDmHRrCwKB
+  - TIP8 session_016RdqYja3wKntmV6897EPSm
+  - TIMPC session_016RdqYjzEE9tAqjedavSNwa
+  - TIMPS2 session_016RdqYiXUrxwgqEVFr9tUim
+  - T15I session_016RdqYhmM2oxPCNQzo442Ga
+  - T15D session_016RdqYkdGvXsPvAVmUF9q3a
+  - TUP2 and TBLK2 (started early on TBLK1): started 13:20 UTC, ids in list_sessions
+- T15I: released by 1236, name written in order 1248; the tool keeps the claim on chain C. T12H left to chain E.
+- Pull request 333 (one record of TIMPS1) travels with the keeper's repairs 29.
