@@ -70,3 +70,39 @@ first time reads `tools/kpi/assistant/*.ts` and the test support they import
 that was seen, but only that command proves it.
 
 Verdict: sound
+
+## Second look: f5b20d72d0, the repair of finding 1
+
+Read only again; no test was run, the counts in `TAS1mergeF2.md` are the builder's. No MUST, no SHOULD.
+
+1. The gap is closed on every path.
+   - Propose: `use_action` is the only way a proposal of kind `action` comes about, and it always passes
+     `checkAction` (`turns/proposals.ts:86`); the old chat proposes none (`proposeChecks`: no turn, `noAction`).
+     Missing or `undefined`: `refusalOfMissing`; `null` or a text: the contract's schema.
+   - Card, card hash, "yes": the row's own card shows `toVersion` and "Replaces version", a `note` still gets
+     its row from `otherRows`, and the sentence of "yes" is made of the same rows. The hash does not follow the
+     live version and need not: the stored version goes to the handler with the input.
+   - Confirm, by press, "yes" or a repeat, runs the stored input, and main compares the version under its lock:
+     `CONFLICT`, stored `failed` with `conflict`. Going on gives the model the stored input unchanged.
+   - Unasked: never, the row is `always` and has no `covers`.
+   - Left: a proposal stored before the commit, for at most 60 minutes. The feature is off; nothing to do.
+2. `needs` is in the right place and is no second one. `serverMade` is the opposite, `ids` and `covers` say
+   something else, and a required member of the contract would have changed main's API. One function
+   (`neededOf`) serves the schema for the model and the check, so they cannot differ.
+3. A proposal that was right before and is refused now: only a roll-back without the version, which is the
+   purpose. The refusal says where to get it, and whoever may roll back may read it: `config.publish` is one of
+   `CONFIG_GRANT_KEYS`, which `builder.versions` asks for; that list is newest first, so a cut keeps the newest.
+   No other row has `needs`, and `givenSchema` is unchanged for them.
+4. The four reasons are true, by the code. `finance.periods.lock`: the card's `old` is read anew
+   (`lockedThrough`), and a lock only moves forward (`not_later`). `money.packs.apply`: `applyPack` takes the
+   shipped version of the entity's country and writes nothing when it is there. `org.unitSave`, `org.groupSave`:
+   `version_required` whenever `id` is given; without `id` it is a create. The versions that are required but may
+   be null (settings, knowledge) are no gap: null means "there is none yet" and is compared.
+5. The tests prove what they say: the refusal with its issue, no row and the schema; a real publish by a
+   colleague between proposal and press, with the list of versions unchanged; the good case; `card_changed` for
+   the period with the handler not reached. `rules.test.ts` reads the contract, so a new optional version fails
+   it. Its limit: members at the top of an input whose name ends in "version" or "rev".
+6. Texts: `assistant.card.replacesVersion` is in the server's catalog, in `en.json` and in `ar-XB.json`. No
+   contract, frozen file, plan or state changed.
+
+Verdict: sound
