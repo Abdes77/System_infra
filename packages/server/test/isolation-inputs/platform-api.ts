@@ -293,6 +293,45 @@ export const functions: PlatformInputs = {
       { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
     ],
   },
+  // Migration 5995, in the same way: the first two by the Stripe id of a wish, which B's subscription has not;
+  // the third only for the tenant's own subscription, so a mixed pair writes nothing.
+  billing_end_next: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', ...FOREIGN],
+      },
+    ],
+  },
+  billing_end_asking: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', ...FOREIGN],
+      },
+      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+    ],
+  },
+  billing_end_at_once: {
+    args: [
+      {
+        type: 'uuid',
+        value: (t) => t.tenantId,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId'],
+      },
+    ],
+  },
   billing_end_wish_failed: {
     args: [
       {

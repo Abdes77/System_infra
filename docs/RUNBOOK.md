@@ -2657,9 +2657,22 @@ Beside it stands an older one in `unpaid` that holds a debt. It should end an ho
 period, so that whoever pays the debt later is not charged for it again every period. Stripe refused that
 (`refused`) or gave no answer (`no_answer`); `code` is Stripe's.
 
-- **Nothing is lost and nobody is waiting.** The debt stays owed and access is as before. The sweep asks again once a
+Since migration `5995` the end that was set is followed until that debt is paid or the subscription is over: it is
+set anew when the last paid day moves later, and taken back when the customer buys another plan or goes on. Three more
+reasons say what is wrong with it, each with what to do below: `back_refused`, `back_no_answer`, `ends_too_early`.
+
+- **`refused`, `no_answer`: nothing is lost and nobody is waiting.** The debt stays owed and access is as before. The sweep asks again once a
   day, and the alert closes by itself when the end is set, the debt is paid, the subscription is over, or the customer
-  takes the cancellation back or buys another plan.
+  takes the cancellation back or buys another plan. Where it has an end already that comes too early, it is asked for
+  every 10 minutes from a day before that end.
+- **`back_refused`, `back_no_answer`: do it the same day.** The customer goes on with another plan, and Stripe did not
+  take back the end we had set on the older subscription. The sweep asks again every 10 minutes. When that end comes
+  first, the debt is no longer held and he is open without having paid. Open the subscription (`sub_...`) in Stripe and
+  remove the planned cancellation ("Don't cancel"); change nothing else. The next sweep closes the alert.
+- **`ends_too_early`: look before that day.** Somebody set an end at Stripe that comes on or before the customer's last
+  paid day. We never touch an end that staff set. Is it meant? Then leave it and close the alert with a note: from that
+  day the debt is no longer held. If not, move it at Stripe to a day after the last paid day, or remove it: with an
+  end that fits the alert closes, and one that is removed is not set again before the customer cancels anew.
 - **After three days, or at once when `code` is `api_key_expired` or the like:** look first whether other calls to Stripe
   fail too (`STRIPE_SECRET_KEY`, Stripe's status page); then it is not about this customer. Else open the
   subscription (`sub_...`) in Stripe, "Cancel subscription", "On a custom date", and take a day after the last paid
@@ -2694,6 +2707,9 @@ select a.first_seen_at, a.code, coalesce(a.params ->> 'reason', a.params ->> 'st
          when 'billing_unmatched other_subscription' then 'see at Stripe who paid and for what, and what other_subscription means ("Close by hand"); then close'
          when 'billing_unmatched unknown_signup' then 'see at Stripe who paid and for what, and what unknown_signup means ("Close by hand"); then close'
          when 'billing_end_refused refused' then 'wait three days, it is asked for again daily; then open the subscription at Stripe and set it to cancel on a day after the last paid day, never at once'
+         when 'billing_end_refused back_refused' then 'today: he goes on with another plan; open the subscription at Stripe and remove its planned cancellation, nothing else'
+         when 'billing_end_refused back_no_answer' then 'today: he goes on with another plan; open the subscription at Stripe and remove its planned cancellation, nothing else'
+         when 'billing_end_refused ends_too_early' then 'an end set at Stripe comes before the last paid day: move it to a day after that, or leave it if it is meant and close'
          when 'billing_end_refused no_answer' then 'wait three days, it is asked for again daily; then open the subscription at Stripe and set it to cancel on a day after the last paid day, never at once'
          else 'not in this list: ask Claude Code'
        end as what_to_do

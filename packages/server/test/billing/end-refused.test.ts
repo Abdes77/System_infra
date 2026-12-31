@@ -5,19 +5,29 @@
 // of the workspace (`ended-support.ts`). The sweep is narrowed to the workspaces of a test.
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { type PlatformApi, platformApi } from '@erp/db';
+import type { PlatformApi } from '@erp/db';
 import { closeConnections } from '@erp/db/testing';
-import type Stripe from 'stripe';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { askAboutEnds, END_QUESTIONS } from '../../src/billing/ask-end.ts';
+import { END_QUESTIONS } from '../../src/billing/ask-end.ts';
 import { createStripeClient, stripeClient, subscriptionFields } from '../../src/billing/index.ts';
 import { saveSubscription } from '../../src/billing/store.ts';
 import type { Budget } from '../../src/cron.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { unique } from '../request-path/support.ts';
-import { FULL_BUDGET, holdSweep, narrowedPlatform, platformSql } from './advance-support.ts';
-import { atStripe, clockOf, DAY, daysPass, rowOf, stateOf } from './ended-support.ts';
-import { auditOf } from './once-support.ts';
+import { holdSweep, platformSql } from './advance-support.ts';
+import { atStripe, DAY, rowOf } from './ended-support.ts';
+import {
+  forget,
+  isOwed,
+  noAnswer,
+  type Owing,
+  owing as olderOwing,
+  onStripe,
+  quiet,
+  requests,
+  saysNo,
+  sweep,
+} from './older-support.ts';
 import { type BillingRig, billingRig, ensureStandardPlan, paidTenant } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -43,15 +53,7 @@ afterEach(() => {
 });
 afterAll(async () => {
   try {
-    const ids = [JSON.stringify(all)];
-    const mine = 'any(array(select jsonb_array_elements_text($1::text::jsonb)))';
-    await platformSql(`delete from platform.alerts where subject_id = ${mine}`, ids);
-    await platformSql(
-      `delete from platform.billing_end_wishes w using auth.subscription s
-        where s.stripe_subscription_id = w.stripe_subscription_id and s.reference_id::text = ${mine}`,
-      ids,
-    );
-    await platformSql(`delete from auth.subscription where reference_id::text = ${mine}`, ids);
+    await forget(all);
   } finally {
     await release?.();
   }
@@ -61,106 +63,8 @@ afterAll(async () => {
   vi.resetModules();
 }, 30_000);
 
-const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {});
-const noAnswer = () =>
-  new (stripeClient().errors.StripeConnectionError)({
-    message: 'no answer',
-    type: 'api_error',
-  } as never);
-
-type Call = 'update' | 'retrieve';
-/** Replaces one call of the shared Stripe client; `real` makes it. */
-function onStripe(which: Call, instead: (real: () => Promise<unknown>, id: string) => unknown) {
-  const { subscriptions } = stripeClient();
-  const real = (subscriptions[which] as (...args: unknown[]) => Promise<unknown>).bind(
-    subscriptions,
-  );
-  return vi
-    .spyOn(subscriptions, which)
-    .mockImplementation(((...args: unknown[]) =>
-      instead(() => real(...args), String(args[0]))) as never);
-}
-/** The requests about one subscription that Stripe gets while `work` runs. */
-async function requests(id: string, work: () => Promise<unknown>) {
-  const { subscriptions } = stripeClient();
-  const spies = [vi.spyOn(subscriptions, 'retrieve'), vi.spyOn(subscriptions, 'update')];
-  const counts = () => spies.map((s) => s.mock.calls.filter(([of]) => of === id).length);
-  const before = counts();
-  await work();
-  const [retrieve = 0, update = 0] = counts().map((n, i) => n - (before[i] ?? 0));
-  return { retrieve, update };
-}
-
-interface Sweep {
-  platform?: Partial<PlatformApi>;
-  stripe?: Stripe;
-  budget?: Budget;
-  report?: (error: unknown) => void;
-}
-const sweep = (own: string[], how: Sweep = {}) =>
-  askAboutEnds(how.budget ?? FULL_BUDGET, {
-    api: { ...narrowedPlatform(own), job_cursor_get: async () => null, ...how.platform },
-    deps: { stripe: how.stripe ?? stripeClient(), report: how.report ?? (() => {}) },
-    now: () => new Date(),
-  });
-
-/**
- * A workspace that pays for one subscription and is shut for the debt of an older `unpaid` one, whose payment
- * failed 40 days ago.
- */
-async function owing() {
-  const t = await paidTenant(rig, 2);
-  all.push(t.tenantId);
-  const owner = await signInAs(t.ownerEmail, t.host);
-  const id = t.subscriptionId;
-  const old = `sub_${unique('older')}`;
-  const sub = structuredClone(atStripe(rig, id));
-  Object.assign(sub, { id: old, latest_invoice: null });
-  Object.assign(sub.items.data[0] ?? {}, { id: `si_${old}` });
-  rig.mock.state.subscriptions.set(old, sub);
-  await rig.hold(() => rig.mock.renew(old, 'failed'));
-  rig.held.splice(0);
-  sub.status = 'unpaid';
-  await saveSubscription(t.tenantId, 'standard', subscriptionFields(sub as never));
-  await platformApi('migrator').billing_set_past_due(t.tenantId, new Date(Date.now() - 40 * DAY));
-  const call = (procedure: string, input?: unknown) =>
-    testApp().as(owner, t.host).call(procedure, input);
-  const status = async () => (await call('billing.status')).data as Record<string, unknown>;
-  const day = (await status()).cancelEndsAt as string;
-  const own = [t.tenantId];
-  return {
-    ...t,
-    id,
-    old,
-    day,
-    call,
-    status,
-    cancel: () => call('billing.cancel', { endsAt: day }),
-    resume: () => call('billing.resume'),
-    passes: (days: number) => daysPass(rig, t.tenantId, [id, old], days),
-    sweep: (how?: Sweep) => sweep(own, how),
-    alerts: () =>
-      platformSql(
-        `select id::text as id, code, severity, subject_id, params, resolved_at is not null as resolved
-           from platform.alerts where key = $1 order by first_seen_at`,
-        [`billing_end_refused:${old}`],
-      ),
-    wish: async () =>
-      (
-        await platformSql(
-          'select last_day, under_way from platform.billing_end_wishes where stripe_subscription_id = $1',
-          [old],
-        )
-      )[0] ?? null,
-    /** The subscriptions each audit row of a cancellation names. */
-    onRecord: async () =>
-      (await auditOf(t.tenantId))
-        .filter((r) => r.action === 'billing.cancel')
-        .map((r) => (r.detail as { subscriptionIds: string[] }).subscriptionIds.join())
-        .sort(),
-  };
-}
-type Owing = Awaited<ReturnType<typeof owing>>;
+const owing = () => olderOwing(rig, all);
+type Params = { reason: string };
 
 /** The older one ends after the last day, once on record; nothing is wished and no alert is open. */
 async function isDone(ws: Owing, alerts = 1) {
@@ -173,12 +77,6 @@ async function isDone(ws: Owing, alerts = 1) {
   expect(at).toBeLessThanOrEqual(Math.ceil(lastDay) + 3602);
   expect((await rowOf(ws.old)).cancel_at).toEqual(new Date((at as number) * 1000));
   expect(await ws.onRecord()).toEqual([ws.id, ws.old].sort());
-}
-/** The debt is owed as before. */
-async function isOwed(ws: Owing) {
-  expect(await clockOf(ws.tenantId)).not.toBeNull();
-  expect(await stateOf(ws.tenantId)).toMatchObject({ stage: 'shut' });
-  expect(await ws.status()).toMatchObject({ pastDueSince: expect.any(String) });
 }
 const noEnd = (ws: Owing) =>
   expect(atStripe(rig, ws.old)).toMatchObject({ cancel_at: null, cancel_at_period_end: false });
@@ -498,7 +396,12 @@ describe('at the same time', () => {
   async function due(): Promise<Owing> {
     const ws = await refused();
     rig.mock.state.refuseUnpaidEnd = false;
-    await ws.passes(1);
+    // Only the last try: the days in the audit rows do not move with the others.
+    await platformSql(
+      `update platform.billing_end_wishes set tried_at = tried_at - interval '1 day'
+        where stripe_subscription_id = $1`,
+      [ws.old],
+    );
     return ws;
   }
 
@@ -539,34 +442,24 @@ describe('at the same time', () => {
     expect((await ws.alerts()).map((a) => a.resolved)).toEqual([true]);
     await ws.sweep();
     expect(atStripe(rig, ws.old).cancel_at).not.toBeNull();
-    // Stripe refuses that at first: we hear of it, and it is tried again.
-    const no = onStripe('update', () =>
-      Promise.reject(
-        new (stripeClient().errors.StripeInvalidRequestError)({
-          message: 'no',
-          type: 'invalid_request_error',
-          statusCode: 400,
-        } as never),
-      ),
-    );
-    const report = vi.fn();
+    // Stripe refuses that at first: staff see it, and it is tried again.
+    const no = onStripe('update', () => Promise.reject(saysNo()));
+    quiet();
     await ws.passes(11 / 1440);
-    await ws.sweep({ report });
-    expect(report).toHaveBeenCalledTimes(1);
+    await ws.sweep();
+    expect((await ws.alerts()).map((a) => [a.resolved, (a.params as Params).reason])).toEqual([
+      [true, 'refused'],
+      [false, 'back_refused'],
+    ]);
     no.mockRestore();
     await ws.passes(11 / 1440);
     await ws.sweep();
     noEnd(ws);
     expect(await ws.wish()).toBeNull();
-    expect((await ws.alerts()).map((a) => a.resolved)).toEqual([true]);
+    expect((await ws.alerts()).map((a) => a.resolved)).toEqual([true, true]);
     await isOwed(ws);
     // What the sweep took back is on record, so the next end of it is too, whoever set it.
-    const takenBack = (await auditOf(ws.tenantId)).filter((r) => r.action === 'billing.resume');
-    expect(
-      takenBack
-        .map((r) => (r.detail as { subscriptionIds: string[] }).subscriptionIds.join())
-        .sort(),
-    ).toEqual([ws.id, ws.old].sort());
+    expect(await ws.takenBack()).toEqual([ws.id, ws.old].sort());
     expect(await ws.onRecord()).toEqual([ws.id, ws.old].sort());
     rig.mock.state.refuseUnpaidEnd = true;
     const { cancelEndsAt } = await ws.status();
@@ -658,11 +551,7 @@ describe('what it costs', () => {
     onStripe('retrieve', async (_, id) => ({ ...structuredClone(atStripe(rig, ws.old)), id }));
     onStripe('update', async (_, id) => {
       asked.push(id);
-      throw new (stripeClient().errors.StripeInvalidRequestError)({
-        message: 'no',
-        type: 'invalid_request_error',
-        statusCode: 400,
-      } as never);
+      throw saysNo();
     });
     expect(await ws.sweep({ budget: left(12_999) })).toMatchObject({ asked: 0 });
     // What is late for others comes first, and leaves too little here.

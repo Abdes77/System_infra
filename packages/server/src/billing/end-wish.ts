@@ -1,25 +1,28 @@
-// The end of an older subscription that holds a debt, when Stripe does not set it at the customer's press
-// (track TUI26, autobuild/SPEC.md D17; step 5 of ./cancel.ts). It is wished until it is settled: noted before
-// Stripe is asked (`billing_end_wish`, migration 5994, which also says when a wish stands no more), seen by
-// staff as the alert `billing_end_refused` once Stripe refused it or gave no answer, and asked for again here.
+// The end of an older subscription that holds a debt: set when Stripe did not do it at the customer's press, and
+// kept fitting to what comes after it (track TUI26, autobuild/SPEC.md D17 and D18; step 5 of ./cancel.ts). It is
+// noted before Stripe is asked (`billing_end_wish`, `billing_end_asking`), seen by staff as the alert
+// `billing_end_refused` once Stripe refused it or gave no answer, and dealt with again here. Once it is set it
+// stays on record whose it is, until the subscription is paid or over. What is to be done is read from our rows
+// each time (migration 5995): it is set, set anew when the last paid day moved past it, or taken back when the
+// workspace goes on (another plan was bought, say), since beside a paid subscription the debt of an ended one
+// counts no more. An end that staff set is never touched.
 //
 // `askForEndsAgain` is the last part of the billing sweep (./ask-end.ts), after everything that is asked for
-// the other customers, out of the same questions and the same time. A wish is asked for once a day. Each time
-// Stripe is read first: an end that is there already, by a request whose answer was lost or by staff, is put on
-// record and nothing is asked for; one that was paid or is over is asked for nothing. The idempotency key is
-// that of this one try (`triedAt`): a repeat of the request does nothing twice, and the failure of an earlier
-// try is not given again.
-//   The end is set, then our row says so, then the audit row, last the wish goes and its alert closes. A process
-// that dies in between leaves the wish, and the next sweep does the rest (`record`).
-//   The customer can take his cancellation back while a request is under way. Then the end must not stay: it
-// would make the debt disappear beside a subscription that goes on. `billing.resume` looks at our row after it
-// did its work, and what comes later still finds the wish and is taken back by the sweep (`look`), with an
-// audit row of its own.
+// the other customers, out of the same questions and the same time. Each time Stripe is read first and our row
+// brought up to it, and then the database is asked again what is to be done: an end that is there already, by a
+// request whose answer was lost or by staff, is put on record and nothing is asked for; one that was paid or is
+// over is asked for nothing. The idempotency key is that of this one try (`triedAt`): a repeat of the request
+// does nothing twice, and the failure of an earlier try is not given again.
+//   The end is set or taken back, then our row says so, then the audit row, last it is settled and its alert
+// closes. A process that dies in between leaves it noted, and a later sweep does the rest.
+//   The customer can take his cancellation back, or cancel, while a request is under way. What comes of that is
+// found and put right by a later sweep, each change with an audit row of its own.
 // No try ends a subscription at once, or before the last paid day (`endAfter`). Nothing here touches the debt.
-// Tests: test/billing/end-refused.test.ts, cancel.test.ts.
+// Tests: test/billing/end-refused.test.ts, end-follows.test.ts, end-stories.test.ts, cancel.test.ts.
 import {
   type Actor,
   appRegion,
+  type EndNext,
   type EndWish,
   type EndWishFailure,
   getTenantDb,
@@ -34,9 +37,10 @@ import {
   olderEnded,
   olderGoesOn,
   recordEndFound,
+  recordEndGone,
 } from './cancel-record.ts';
-import { endMissing, keepSubscription, tokenOf } from './events.ts';
-import { storedSubscription } from './store.ts';
+import { endMissing, keepSubscription, subscriptionFields, tokenOf } from './events.ts';
+import { type SubscriptionFields, storedSubscription } from './store.ts';
 import {
   type EndWanted,
   readSubscription,
@@ -56,11 +60,36 @@ export const hasEnd = (sub: Stripe.Subscription): boolean =>
 export const withoutEnd = (sub: Stripe.Subscription): EndWanted =>
   sub.cancel_at_period_end ? 'not_with_period' : 'no_day';
 
-/** The end of one that may hold a debt: its own period's, or a day of its own after `day`, never one that passed. */
+/**
+ * The end of one that may hold a debt: its own period's, or a day of its own after `day`, never one that passed.
+ * Where one is set already it is a day in any case, so that only one of Stripe's two fields is used.
+ */
 export function endAfter(day: Date, sub: Stripe.Subscription): EndWanted {
   const after = Math.max(Math.ceil(day.getTime() / 1000), Math.floor(Date.now() / 1000));
   const period = seatItem(sub)?.current_period_end ?? 0;
-  return period >= after + AFTER_LAST_DAY_S ? 'with_period' : { day: after + AFTER_LAST_DAY_S };
+  const least = after + AFTER_LAST_DAY_S;
+  if (hasEnd(sub)) return { day: Math.max(period, least) };
+  return period >= least ? 'with_period' : { day: least };
+}
+
+/** When a subscription ends, as Stripe has it (seconds); null: it has no end. */
+export const endOfSub = (sub: Stripe.Subscription): number | null =>
+  sub.cancel_at ?? (sub.cancel_at_period_end ? (seatItem(sub)?.current_period_end ?? null) : null);
+
+/** When it ends once Stripe did what is asked for (seconds). */
+export const secondsOf = (end: { day: number } | string, sub: Stripe.Subscription): number =>
+  typeof end === 'string' ? (seatItem(sub)?.current_period_end ?? 0) : end.day;
+
+/** Whether our row says of a subscription's status and end what Stripe says. */
+export function rowSaysEnd(row: SubscriptionFields, sub: Stripe.Subscription): boolean {
+  const told = subscriptionFields(sub);
+  const time = (at: Date | null) => at?.getTime() ?? null;
+  return (
+    row.status === told.status &&
+    row.cancelAtPeriodEnd === told.cancelAtPeriodEnd &&
+    time(row.cancelAt) === time(told.cancelAt) &&
+    time(row.periodEnd) === time(told.periodEnd)
+  );
 }
 
 /** An end as a part of an idempotency key. */
@@ -79,7 +108,7 @@ function failureOf(error: unknown): { reason: EndWishFailure; code: string | nul
   return { reason: refused ? 'refused' : 'no_answer', code: code ?? rawType ?? null };
 }
 
-/** Tells staff that Stripe did not set an end that is wished; answers whether it answered at all. */
+/** Tells staff that Stripe did not set or take back an end; answers whether it answered at all. */
 export async function noteFailure(
   api: PlatformApi,
   subscriptionId: string,
@@ -122,10 +151,8 @@ export async function askForEndsAgain(
         asking.failed(error, what, true);
         continue;
       }
-      // Of one that is asked for, the alert tells staff; of an end that cannot be taken back, a report.
-      const back = wish.todo === 'look';
-      if (!back) await noteFailure(api, wish.subscriptionId, error.cause);
-      asking.failed(error.cause, what, back && failureOf(error.cause).reason === 'refused');
+      await noteFailure(api, wish.subscriptionId, error.cause);
+      asking.failed(error.cause, what, false);
     }
   }
 }
@@ -134,15 +161,19 @@ async function dealWith(
   asking: Asking,
   api: PlatformApi,
   deps: BillingDeps,
-  { tenantId, subscriptionId: id, lastDay, todo, triedAt }: EndWish,
+  { tenantId, subscriptionId: id, todo, triedAt }: EndWish,
 ): Promise<void> {
   const db = getTenantDb(tenantId);
   const actor: Actor = { userId: null, staffId: null, requestId: newId() };
-  const found = async () => {
-    await recordEndFound(db, actor, id, lastDay);
+  const found = async ({ lastDay, setFor }: EndNext) => {
+    await recordEndFound(db, actor, id, lastDay, setFor);
     await api.billing_end_wish_settled(id, true);
   };
-  if (todo === 'record') return found();
+  if (todo === 'record') {
+    const now = await api.billing_end_next(id);
+    if (now?.todo === 'record') await found(now);
+    return;
+  }
 
   const ask = async <T>(question: () => Promise<T>): Promise<T> => {
     try {
@@ -151,35 +182,47 @@ async function dealWith(
       throw new NotAnswered('billing: an end is not settled at Stripe', { cause });
     }
   };
-  const row = () => storedSubscription(id, deps.db);
+  const stored = () => storedSubscription(id, deps.db);
   const token = await tokenOf(api, id);
-  const customerOf = async () => (await row())?.stripeCustomerId ?? null;
+  const customerOf = async () => (await stored())?.stripeCustomerId ?? null;
   const sub = await ask(() => readSubscription(id, customerOf, deps, SWEEP_READ));
   if (sub === 'missing') await endMissing(api, deps, id, token);
-  else if (sub.status !== 'unpaid' || hasEnd(sub) === (todo === 'ask')) {
-    await keepSubscription(api, deps, tenantId, sub, token);
+  else {
+    const row = await stored();
+    if (row && !rowSaysEnd(row, sub)) await keepSubscription(api, deps, tenantId, sub, token);
   }
   // It is over or was paid.
   if (sub === 'missing' || sub.status !== 'unpaid') {
     await api.billing_end_wish_settled(id, null);
     return;
   }
-  if (todo === 'ask' && hasEnd(sub)) return found();
-  if (todo === 'look' && !hasEnd(sub)) {
-    await api.billing_end_wish_settled(id, false);
+  // By our row as it is now: what Stripe said, or what was written since.
+  const next = await api.billing_end_next(id);
+  if (!next) return;
+  if (next.todo === 'record') return found(next);
+  if (next.todo !== 'ask' && next.todo !== 'back') {
+    // An end that was on record is gone: taken back by a request whose answer was lost, or by staff.
+    if (!hasEnd(sub) && next.setFor) await recordEndGone(db, actor, id, next.setFor);
+    await api.billing_end_wish_settled(id, hasEnd(sub));
     return;
   }
   if (!asking.may(1)) return;
 
-  const end = todo === 'ask' ? endAfter(lastDay, sub) : withoutEnd(sub);
+  const back = next.todo === 'back';
+  const end = back ? withoutEnd(sub) : endAfter(next.lastDay, sub);
+  const at = back ? null : new Date(secondsOf(end, sub) * 1000);
+  const record = await endRecorder(db, actor, back ? END_TAKEN_BACK : END_ASKED);
+  // (False: it was cancelled or taken back this moment, so it is looked at again.)
+  if (!(await api.billing_end_asking(id, at))) return;
   const key = `end-again:${nameOf(end)}:${id}:${triedAt.getTime()}`;
-  const record = await endRecorder(db, actor, todo === 'ask' ? END_ASKED : END_TAKEN_BACK);
   const answer = await ask(() => setSubscriptionEnd(id, end, key, deps, SWEEP_READ));
   if ((await keepSubscription(api, deps, tenantId, answer, token)) === 'changed') {
     // Its own event was faster, mostly. When our row does not say it yet, a later sweep does the rest.
-    const now = await row();
-    if (!now || (now.cancelAtPeriodEnd || now.cancelAt !== null) !== hasEnd(answer)) return;
+    const now = await stored();
+    if (!now || !rowSaysEnd(now, answer)) return;
   }
-  await record(todo === 'ask' ? olderEnded(id, lastDay) : olderGoesOn(id, lastDay));
+  await record(
+    back ? olderGoesOn(id, next.setFor ?? next.lastDay) : olderEnded(id, next.lastDay, next.setFor),
+  );
   await api.billing_end_wish_settled(id, hasEnd(answer));
 }

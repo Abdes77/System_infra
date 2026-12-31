@@ -210,21 +210,30 @@ export interface EndToCheck {
   report: boolean;
 }
 /**
- * The end of an older subscription that holds a debt, which Stripe has not set yet, and what is to be done
- * now (`billing_end_wishes_take`, migration 5994).
+ * What is to be done about the end of an older subscription that holds a debt (migration 5995):
+ * `ask`: Stripe is asked for it, also where the one it has comes too early for a last paid day that moved.
+ * `record`: our row has it by now, so it only has to be put on record. `back`: the workspace goes on, so the end
+ * that was asked for here has to be taken back. `look`: a request may have reached Stripe, so it is read.
  */
+export type EndTodo = 'ask' | 'record' | 'back' | 'look';
+/** One that is due (`billing_end_wishes_take`, migrations 5994 and 5995). */
 export interface EndWish {
   tenantId: string;
   subscriptionId: string;
   /** The last paid day of the workspace; the subscription is not ended before it. */
   lastDay: Date;
-  /**
-   * `ask`: Stripe is asked for it again. `record`: our row has it by now, so it only has to be put on record.
-   * `look`: the workspace goes on, so an end that came of a lost request has to be taken back.
-   */
-  todo: 'ask' | 'record' | 'look';
+  todo: EndTodo;
   /** This try; another one has another time. */
   triedAt: Date;
+}
+/** What is to be done about it now (`billing_end_next`); `keep`: nothing; `drop`: it is followed no more. */
+export interface EndNext {
+  todo: EndTodo | 'keep' | 'drop';
+  lastDay: Date;
+  /** The end it has was asked for here, not by staff at Stripe. */
+  ours: boolean;
+  /** The last paid day the end that is on record was set for; null: none is on record. */
+  setFor: Date | null;
 }
 /** Why Stripe did not set it: it answered no, or gave no answer and may have done it all the same. */
 export type EndWishFailure = 'refused' | 'no_answer';
@@ -619,13 +628,26 @@ export interface PlatformApi {
   billing_end_answered(subscriptionId: string): Promise<void>;
   /**
    * Notes, before Stripe is asked, that the tenant's subscription, which holds a debt, is to end after
-   * `lastDay` (migration 5994). True: Stripe may be asked for it now. False: the tenant has a subscription that
-   * goes on, and it is noted only to be looked at again; or nothing is noted, because it is not the tenant's
-   * or owes nothing any more.
+   * `lastDay` (migrations 5994 and 5995). True: Stripe may be asked for it now, if `billing_end_next` says `ask`.
+   * False: the tenant has a subscription that goes on, and it is noted only to be looked at again; or nothing is
+   * noted, because it is not the tenant's or owes nothing any more.
    */
   billing_end_wish(tenantId: string, subscriptionId: string, lastDay: Date): Promise<boolean>;
+  /** What is to be done about its end now, by our rows (migration 5995); null when nobody wished for one. */
+  billing_end_next(subscriptionId: string): Promise<EndNext | null>;
   /**
-   * Stripe did not set it: one alert for staff, brought up to date while it is open; `code` is Stripe's own.
+   * Notes, before Stripe is asked, the end it is asked for, or with null that the one it has is taken back
+   * (migration 5995). False: Stripe must not be asked: that end is not wanted any more, or it is one of staff.
+   */
+  billing_end_asking(subscriptionId: string, end: Date | null): Promise<boolean>;
+  /**
+   * Notes, before Stripe is asked, that the tenant's subscription is to end at once (migration 5995): whoever
+   * hears of its end knows that it was asked for. False: it is not the tenant's, not left behind (`unpaid`,
+   * `paused`) any more, or may hold the debt whose clock runs.
+   */
+  billing_end_at_once(tenantId: string, subscriptionId: string): Promise<boolean>;
+  /**
+   * Stripe did not set it, or did not take it back: one alert for staff, brought up to date while it is open; `code` is Stripe's own.
    * False: nothing says it, because nobody wishes it any more or staff closed the alert for that reason.
    */
   billing_end_wish_failed(
@@ -634,16 +656,16 @@ export interface PlatformApi {
     code: string | null,
   ): Promise<boolean>;
   /**
-   * What Stripe has now: an end or none; null when the subscription is over or was paid. True: the wish is gone
-   * and its alert closed. False: an end beside a tenant that goes on, or none where one is wished for; it is
-   * handed out again.
+   * What Stripe has now, and our row too: an end or none; null when the subscription is over or was paid. An end
+   * stays on record from then on, with whose it is. True: nothing is left to do, and the alert is closed. False:
+   * an end beside a tenant that goes on, or none where one is wished for; it is handed out again.
    */
   billing_end_wish_settled(subscriptionId: string, hasEnd: boolean | null): Promise<boolean>;
-  /** Closes what the tenant wished and what stands no more, with its alerts: it goes on. */
+  /** Brings what is known of the ends of the tenant's subscriptions, and their alerts, in line with its rows. */
   billing_end_wishes_dropped(tenantId: string): Promise<void>;
   /**
-   * Closes every wish that stands no more, then hands out at most `limit` that are due, of tenants the region
-   * serves: one to ask for a day after its last try, the others after 10 minutes. `INVALID_LIMIT`.
+   * Drops what is to be followed no more, then hands out at most `limit` that are due, of tenants the region
+   * serves: an end that is missing a day after its last try, the others after 10 minutes. `INVALID_LIMIT`.
    */
   billing_end_wishes_take(region: string, limit: number): Promise<EndWish[]>;
   /**

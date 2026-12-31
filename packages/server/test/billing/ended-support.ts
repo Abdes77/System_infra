@@ -67,14 +67,15 @@ export async function daysPass(
     [tenantId, seconds],
   );
   const noted = ['first_asked_at', 'asked_at', 'answered_at', 'reported_at'];
-  noted.push('debt_heard_at', 'paid_at', 'paid_until');
+  noted.push('debt_heard_at', 'paid_at', 'paid_until', 'back_at', 'hold_from', 'now_asked_at');
   await platformSql(
     `update platform.billing_end_checks set ${minus(noted)}
       where stripe_subscription_id = any(array(select jsonb_array_elements_text($1::text::jsonb)))`,
     [JSON.stringify(ids), seconds],
   );
+  const wished = ['last_day', 'tried_at', 'set_end', 'set_for', 'asked_end'];
   await platformSql(
-    `update platform.billing_end_wishes set ${minus(['last_day', 'tried_at'])}
+    `update platform.billing_end_wishes set ${minus(wished)}
       where stripe_subscription_id = any(array(select jsonb_array_elements_text($1::text::jsonb)))`,
     [JSON.stringify(ids), seconds],
   );

@@ -409,6 +409,9 @@ export const billingEndChecks = platformSchema.table('billing_end_checks', {
   dayStands: boolean('day_stands').notNull().default(false),
   paidAt: at('paid_at'),
   paidUntil: at('paid_until'),
+  backAt: at('back_at'),
+  holdFrom: at('hold_from'),
+  nowAskedAt: at('now_asked_at'),
   firstAskedAt: at('first_asked_at'),
   askedAt: at('asked_at'),
   answeredAt: at('answered_at'),
@@ -416,15 +419,20 @@ export const billingEndChecks = platformSchema.table('billing_end_checks', {
 });
 
 /**
- * The end of an older subscription that holds a debt, asked for by a cancellation and not set at Stripe yet
- * (migration 5994), by its Stripe id, of no tenant by name: the last paid day, when Stripe was last asked, and
- * whether a request may have reached it whose outcome is not known. Gone once it is settled.
+ * The end of an older subscription that holds a debt, asked for by a cancellation (migrations 5994 and 5995), by
+ * its Stripe id, of no tenant by name: the last paid day, when Stripe was last asked, whether a request may have
+ * reached it whose outcome is not known, the end it asked for, and the end Stripe has with the last paid day it was
+ * set for and whether it was asked for here (`ours`) or by staff. Gone once the subscription is paid or over.
  */
 export const billingEndWishes = platformSchema.table('billing_end_wishes', {
   stripeSubscriptionId: text('stripe_subscription_id').primaryKey(),
   lastDay: at('last_day').notNull(),
   triedAt: at('tried_at').notNull().defaultNow(),
   underWay: boolean('under_way').notNull().default(true),
+  setEnd: at('set_end'),
+  setFor: at('set_for'),
+  ours: boolean('ours').notNull().default(false),
+  askedEnd: at('asked_end'),
 });
 
 /**

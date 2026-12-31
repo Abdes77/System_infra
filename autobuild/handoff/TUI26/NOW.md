@@ -5,12 +5,24 @@ branch at 70b5259672 (draft pull request 311, which ours takes the place of). Ch
 
 - Closed, 10 of 18 steps: S01a, S01b, S02a, S02c, S02b, S02d, S02e, S03, S02f, S03a, each with its own review. Main 3156157e46 is merged.
 - The briefs of S04a, S04c, S04b, S05, S06 are corrected against the code. Order: S03b, S04a, S05, S06, S04c, S04b.
-- The whole run of group 2 is GitHub's run 52997157858 on a73bc6e856, draft pull request 346. Green: the line `TUI26S03: GitHub run ...` in `autobuild/reports/TUI26-whole-runs.md` before the gate of S04a. NO push and NO gate (it pushes) before that run is over: a push stops its browser jobs.
+- The whole run of group 2 (52997157858 on a73bc6e856, draft pull request 346) was RED by two test files of ours, both given to the builder of S03b: packages/server/test/procedures/email.test.ts (its list lacks `billing.resume`) and packages/server-admin/test/overrides/fixed-dates.test.ts (invoices without facts). A NEW whole run on the head that holds "TUI26S03b: review" covers groups 2 and S03b; its line is `TUI26S03: ...`, needed before the gate of S04a.
 - S03b (D18, group 3) is being built: four faults between the steps, found by reading them together; its brief names them. Then S04a.
 - T15D changes `packages/server-admin/src/lifecycle/delete.ts` (S5b, claude/final-build-t15d-f): merge main before S04b if it has landed.
 - For the money and access review and S08: who buys again after the older subscription has ended is open though its debt was not paid (D18 c, repairs 24); an end taken back that Stripe refuses gives error reports, no alert; docs/contracts/tenancy.md has no rows for S03a's five functions.
 
+## Two pull requests (chain session, 31 December 17:05 UTC: TUI26 is the narrowest place of the go-live)
+
+- FIRST, alone and early: S01 to S03b, S04a, S05. S05 is in it because the mails promise the button on the billing page. Then its acceptance (K1, K2, K4, the e2e of billing, a whole run) and the one Fable review (money, closing of workspaces), asked of the chain session.
+- SECOND: S06, S04c, S04b, S07, S08.
+- Agreed by the chain session (17:06 UTC). The one Fable review (high) is started by us the moment the head is ready, no asking; then "ready", and the pull request goes to the head of the lane. Conditions, for the acceptance and for that review: (a) every mail, button and text the first part can reach leads to something that is there; (b) no text promises that data is kept longer: 90 days means at least 90, "after that it can be deleted".
+- Main's run puts nothing online today (its migrate and deploy jobs are skipped); going online belongs to the owner's conversation (993).
+- S05 is BUILT AND REVIEWED beside S03b in a worktree (scratchpad/wt-s05), not pushed: `.tmp/s05-build.patch`, then `.tmp/s05-review.patch`, brought over when `ab.mjs` issues S05 (each before its gate). First load 341.93 kB before it, 342.11 after. Open for the acceptance: axe, phone width, keyboard and focus in the running app.
+- Migration 5998 belongs to part 42. Ours: 5996, 5997, 5999.
+
 ## Rules that are easy to forget
+
+- Orders 1263 and 1264: GO-LIVE FIRST, TUI26 is on list 1; nothing extra. After each step's review: push, GitHub's whole run on 346, one at a time; the next step builds meanwhile and its gate, which pushes, waits until that run is over.
+- Merge main (833fdb67bb or newer) when S03b is closed.
 
 - Each push without `[skip ci]` starts a run once a pull request is open, those of the gates too: cancel our own that nobody needs.
 - Pause BEFORE the last gate of S04b too (end of group 3).

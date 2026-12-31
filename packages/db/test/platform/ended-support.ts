@@ -60,6 +60,9 @@ export interface Sub {
   paid: Time;
   /** `platform.billing_end_checks.paid_until` (migration 5993). */
   paidUntil: Time;
+  /** `platform.billing_end_checks.back_at` and `hold_from` (migration 5995). */
+  back: Time;
+  holdFrom: Time;
   /** It has a row in `platform.billing_end_checks`, though it may say nothing. */
   noted: boolean;
 }
@@ -100,6 +103,8 @@ export const sub = (status: string, more: Partial<Sub> = {}): Sub => ({
   stands: false,
   paid: null,
   paidUntil: null,
+  back: null,
+  holdFrom: null,
   noted: false,
   ...more,
 });
@@ -414,10 +419,11 @@ export async function pass(c: SqlRunner, list: [World, number][]): Promise<void>
   await c.query(
     `update platform.billing_end_checks n
         set debt_heard_at = n.debt_heard_at - ${back}, paid_at = n.paid_at - ${back},
-            paid_until = n.paid_until - ${back}
+            paid_until = n.paid_until - ${back}, back_at = n.back_at - ${back}, hold_from = n.hold_from - ${back}
        from ${x} join auth.subscription s on s.reference_id = x.id::uuid
       where n.stripe_subscription_id = s.stripe_subscription_id
-        and (n.debt_heard_at is not null or n.paid_at is not null or n.paid_until is not null)`,
+        and (n.debt_heard_at is not null or n.paid_at is not null or n.paid_until is not null
+             or n.back_at is not null or n.hold_from is not null)`,
     given,
   );
 }

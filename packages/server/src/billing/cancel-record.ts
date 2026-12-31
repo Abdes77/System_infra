@@ -2,7 +2,7 @@
 // for or taken back, however often the button was pressed and whichever press got Stripe's answer. The day
 // before and after, and Stripe's ids; no amount, name or address. The end of an older subscription that holds
 // a debt has a row of its own, after that of the workspace, whoever got it from Stripe: the press or the sweep
-// (./end-wish.ts).
+// (./end-wish.ts); so has each change of it afterwards, set anew after a later last day or taken back.
 import { type Actor, AUDIT_LOG_SOURCE, commitChange, type TenantDb } from '@erp/db';
 import type { EndChanged, RecordEnd } from './cancel.ts';
 
@@ -66,16 +66,23 @@ export async function endRecorder(
     });
 }
 
-/** The end of an older subscription that holds a debt, set beside a cancellation to `lastDay`. */
-export const olderEnded = (subscriptionId: string, lastDay: Date): EndChanged => ({
+/**
+ * The end of an older subscription that holds a debt, set beside a cancellation to `lastDay`; `setFor`: the last
+ * day the end it had before was set for.
+ */
+export const olderEnded = (
+  subscriptionId: string,
+  lastDay: Date,
+  setFor: Date | null = null,
+): EndChanged => ({
   made: true,
-  before: lastDay,
+  before: setFor ?? lastDay,
   after: lastDay,
   subscriptionIds: [subscriptionId],
   endedSubscriptionIds: [],
 });
 
-/** That end taken back by the sweep, since the workspace goes on. */
+/** That end, set for `lastDay`, taken back by the sweep, since the workspace goes on. */
 export const olderGoesOn = (subscriptionId: string, lastDay: Date): EndChanged => ({
   ...olderEnded(subscriptionId, lastDay),
   after: null,
@@ -83,24 +90,50 @@ export const olderGoesOn = (subscriptionId: string, lastDay: Date): EndChanged =
 
 /**
  * Writes the row of an older subscription whose end is there though nobody wrote it: the answer of Stripe was
- * lost, or the process that got it died. Nothing when a row names it since the end was last taken back.
+ * lost, or the process that got it died. Nothing when a row names it since the end was last taken back; when it
+ * had an end before (`setFor`), a row that names it with this very last day.
  */
 export async function recordEndFound(
   db: TenantDb,
   actor: Actor,
   subscriptionId: string,
   lastDay: Date,
+  setFor: Date | null,
 ): Promise<void> {
-  await write(db, actor, END_ASKED, olderEnded(subscriptionId, lastDay), async (tx) => {
+  const found = olderEnded(subscriptionId, lastDay, setFor);
+  await write(db, actor, END_ASKED, found, async (tx) => {
+    const moved = setFor !== null && setFor.getTime() !== lastDay.getTime();
     const rows = await tx.query(
       `select 1 from ${AUDIT_LOG_SOURCE} a
         where a.tenant_id = $1::uuid and a.action = $2 and a.detail -> 'subscriptionIds' ? $4
           and a.at > coalesce((select max(b.at) from ${AUDIT_LOG_SOURCE} b
                                 where b.tenant_id = $1::uuid and b.action = $3), '-infinity')
+          and ($5::text is null or a.detail -> 'after' ->> 'endsAt' = $5)
         limit 1`,
-      [db.tenantId, END_ASKED, END_TAKEN_BACK, subscriptionId],
+      [db.tenantId, END_ASKED, END_TAKEN_BACK, subscriptionId, moved ? endOf(found) : null],
     );
     return rows.length > 0;
+  });
+}
+
+/**
+ * The same for an end that was on record, set for `setFor`, and is not there any more: nothing when the last row
+ * that names the subscription says already that it was taken back.
+ */
+export async function recordEndGone(
+  db: TenantDb,
+  actor: Actor,
+  subscriptionId: string,
+  setFor: Date,
+): Promise<void> {
+  await write(db, actor, END_TAKEN_BACK, olderGoesOn(subscriptionId, setFor), async (tx) => {
+    const [last] = await tx.query(
+      `select a.action from ${AUDIT_LOG_SOURCE} a
+        where a.tenant_id = $1::uuid and a.action in ($2, $3) and a.detail -> 'subscriptionIds' ? $4
+        order by a.at desc, a.id desc limit 1`,
+      [db.tenantId, END_ASKED, END_TAKEN_BACK, subscriptionId],
+    );
+    return last?.action !== END_ASKED;
   });
 }
 

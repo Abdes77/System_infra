@@ -231,6 +231,12 @@ const SURFACE: Record<string, Surface> = {
   billing_end_wish_settled: at('CF-8', 'recommended'),
   billing_end_wishes_dropped: at('CF-8', 'recommended'),
   billing_end_wishes_take: at('CF-8', 'recommended'),
+  // CF-8 too: the same end once Stripe has it (migration 5995; pg_temp last): what is to be done about it, by the
+  // Stripe id the caller got with it (a word, two days and a flag); that Stripe is asked for it or for taking it
+  // back; and that a tenant's own one left behind is to end at once: narrowed as the claims, one day.
+  billing_end_next: at('CF-8', 'recommended'),
+  billing_end_asking: at('CF-8', 'recommended'),
+  billing_end_at_once: at('CF-8', 'recommended'),
   // CF-8 too: the meter of the AI use beyond the allowance of track T06D (migration 0670; pg_temp
   // last): the rows of the month kept in line with the limits, and what is due per tenant with its
   // customer and subscription id (no id taken); an item noted, a total claimed or marked reported by

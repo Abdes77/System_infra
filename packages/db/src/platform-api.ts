@@ -27,6 +27,7 @@ import type {
   EmailDomain,
   EmailDomainPatch,
   EmailPauseReason,
+  EndNext,
   EndToCheck,
   EndWish,
   ExperimentRow,
@@ -684,6 +685,32 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       const r = await first(
         'select platform_api.billing_end_wish($1::uuid, $2::text, $3::timestamptz) as noted',
         [tenantId, subscriptionId, lastDay],
+      );
+      return (r as Row).noted as boolean;
+    },
+    async billing_end_next(subscriptionId) {
+      const [r] = await rows('select * from platform_api.billing_end_next($1::text)', [
+        subscriptionId,
+      ]);
+      if (!r) return null;
+      return {
+        todo: r.todo as EndNext['todo'],
+        lastDay: r.last_day as Date,
+        ours: r.ours as boolean,
+        setFor: r.set_for as Date | null,
+      };
+    },
+    async billing_end_asking(subscriptionId, end) {
+      const r = await first(
+        'select platform_api.billing_end_asking($1::text, $2::timestamptz) as asking',
+        [subscriptionId, end],
+      );
+      return (r as Row).asking as boolean;
+    },
+    async billing_end_at_once(tenantId, subscriptionId) {
+      const r = await first(
+        'select platform_api.billing_end_at_once($1::uuid, $2::text) as noted',
+        [tenantId, subscriptionId],
       );
       return (r as Row).noted as boolean;
     },
