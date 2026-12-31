@@ -281,3 +281,33 @@ describe('report.chart sheet', () => {
     expect(sheetOf(parse({ title: { en: 'Deals' } }), c).name).toBe('Deals');
   });
 });
+
+describe('report.chart: the time of a stored figure', () => {
+  const at = (computedAt?: string) =>
+    reportCtx({
+      totals: () => ({
+        groups: stages,
+        truncated: false,
+        ...(computedAt === undefined ? {} : { computedAt }),
+      }),
+    });
+
+  it('as-of-sheet: ends the sheet with the time of its one result', () => {
+    const c = at('2026-03-05T09:30:00.000Z');
+    expect(sheetOf(parse(), c).rows.at(-1)).toEqual(['Figures as of Mar 5, 2026, 10:30 AM', null]);
+    expect(printed(parse(), c).doc.children.at(-1)).toEqual({
+      kind: 'text',
+      text: 'Figures as of Mar 5, 2026, 10:30 AM',
+      style: 'muted',
+    });
+  });
+
+  it('as-of-none: without computedAt the document and the sheet have no line and no row', () => {
+    expect(printed(parse(), at()).doc.children.map((n) => n.kind)).toEqual(['svg']);
+    expect(sheetOf(parse(), at()).rows).toEqual([
+      ['Open', 3],
+      ['Won', 5],
+      ['Lost', 1],
+    ]);
+  });
+});

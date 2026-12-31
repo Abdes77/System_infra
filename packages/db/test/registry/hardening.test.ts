@@ -28,7 +28,7 @@ import { newId } from '../../src/id.ts';
 import { databaseUrl, resetRegistryCaches, tenantDatabaseIds } from '../../src/registry.ts';
 import { credentialAad, loadSecretKeys, type RingKey, sealSecret } from '../../src/seal.ts';
 import { endTenantPools, openTenantPool, tenantDbFor } from '../../src/tenant-db.ts';
-import { tenantDatabases } from '../../src/testing.ts';
+import { closeConnections, tenantDatabases } from '../../src/testing.ts';
 import { commitChange } from '../../src/write-path.ts';
 import {
   createScratch,
@@ -38,6 +38,15 @@ import {
   SCRATCH_TIMEOUT_MS,
   superuserSql,
 } from './scratch.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Sql = ReturnType<typeof postgres>;
 

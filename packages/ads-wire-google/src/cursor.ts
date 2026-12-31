@@ -1,7 +1,7 @@
 // The cursor of a list (Q41.611): `g1.<stage>.<token>` in base64url, opaque to the caller. It is
 // not signed, so a token that comes back is not trusted: whoever puts it into a query checks it
 // again with `digits` (ids.ts).
-import { digits } from './ids.ts';
+import { digits, holdsPlaceholder } from './ids.ts';
 import { type JsonObject, optText, Unreadable } from './read.ts';
 
 const STAGE = /^[a-z][a-z_]*$/;
@@ -43,7 +43,8 @@ export function readCursor(
   const stage = match?.[1] ?? '';
   const token = match?.[2] ?? '';
   // Written again it must be the same text: there is one way to write a cursor.
-  if (match === null || !stages.includes(stage) || writeCursor(stage, token) !== text) {
+  const isOurs = match !== null && stages.includes(stage) && writeCursor(stage, token) === text;
+  if (!isOurs || holdsPlaceholder(token)) {
     throw new TypeError('cursor is not one of this list');
   }
   return { stage, token };

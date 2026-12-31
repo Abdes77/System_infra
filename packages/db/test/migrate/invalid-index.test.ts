@@ -7,7 +7,9 @@ import postgres from 'postgres';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LOCAL_SUPERUSER } from '../../src/local-superuser.ts';
 import { IndexNotValidError, isTransient, migrate } from '../../src/migrate.ts';
-import { holdTableLock, scratch, url } from './support.ts';
+import { dbEnv, dbUrl, holdTableLock, ownDatabase, scratch } from './support.ts';
+
+ownDatabase();
 
 let s: ReturnType<typeof scratch>;
 beforeEach(async () => {
@@ -17,13 +19,12 @@ beforeEach(async () => {
 afterEach(() => s.cleanup());
 
 const options = (more: object = {}) => ({
-  target: 'test',
+  env: dbEnv(),
   migrationsDir: s.dir,
   schema: s.meta,
   log: () => {},
   retryPauseMs: 20,
-  // The files of a scratch folder alone, as in `migrate.test.ts`: the generated phase would act on
-  // every tenant of `test`, and clear the `ddl_pending` a case of `generated/apply.test.ts` set.
+  // The files of a scratch folder alone, as in `migrate.test.ts`.
   generated: 'skip' as const,
   ...more,
 });
@@ -159,7 +160,7 @@ describe('what is left alone', () => {
     const statement = 'create index concurrently if not exists t_a on $S.t (a)';
     file(statement);
     const writer = await holdTableLock(`${s.schema}.t`, 'row exclusive');
-    const other = postgres(url, { max: 1, onnotice: () => {} });
+    const other = postgres(dbUrl(), { max: 1, onnotice: () => {} });
     try {
       const building = other.unsafe(statement.replace('$S', s.schema)).simple();
       building.catch(() => {});
@@ -203,7 +204,7 @@ describe('what is left alone', () => {
 describe('another session ends its build of the index while the migrator works', () => {
   /** A connection of its own, as the migrator or as the local superuser (who may write pg_index). */
   async function session(superuser = false): Promise<{ sql: postgres.Sql; pid: number }> {
-    const u = new URL(url);
+    const u = new URL(dbUrl());
     if (superuser) {
       u.username = LOCAL_SUPERUSER.name;
       u.password = LOCAL_SUPERUSER.password;

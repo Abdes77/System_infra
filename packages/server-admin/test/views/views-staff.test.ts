@@ -79,7 +79,7 @@ async function featureOffAt(tenantId: string, ops: unknown[], index: number, lab
   const res = await staffApply(tenantId, ops);
   expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(422);
   expect(res.data, label).toMatchObject({
-    data: { issues: [{ path: `ops.${index}`, code: 'feature_off' }] },
+    data: { issues: [{ path: `ops.${index}`, code: 'feature_off', message: VIEWS }] },
   });
   const after = await ok<{ draft: { rev: number } }>(call('tenantConfig.draftGet', { tenantId }));
   expect(after.draft.rev, `${label}: nothing applied`).toBe(res.rev);

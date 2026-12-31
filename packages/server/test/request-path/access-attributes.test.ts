@@ -5,6 +5,7 @@
 // `@erp/db`), so a test sees every statement a request sends to it: a tenant without a variable
 // role sends exactly what it sent before the step, and one with a variable role reads the
 // attributes once per 30 seconds.
+
 import { createHash } from 'node:crypto';
 import type { ConfigObject } from '@erp/config';
 import {
@@ -17,6 +18,7 @@ import {
 } from '@erp/config/server';
 import { type Change, getTenantDb, type TenantDb, type TenantReadTx } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import {
   type AttributeCache,
   createAttributeCache,
@@ -25,7 +27,7 @@ import {
   setMembership,
   setUserRoles,
 } from '@erp/permissions/server';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { permissionsVersion } from '../../src/context.ts';
 import { recipientAccess } from '../../src/notifications/recipient.ts';
 import { seedTenant, signInAs, type TestApp, testApp } from '../../src/testing.ts';
@@ -40,6 +42,13 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 import { unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What the counter saw while `on`: `<read>` and `<write action>` open a transaction. */
 const probe = vi.hoisted(() => ({ on: false, log: [] as string[] }));

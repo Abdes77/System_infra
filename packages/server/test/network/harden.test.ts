@@ -10,7 +10,7 @@ import { contract, contractToJson } from '@erp/api-contract';
 import { type Change, platformApi, type TenantDb, type TenantReadTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { grantTenantFeature } from '@erp/db/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { brandingColors, designDefault } from '../../../../apps/client/server/index.ts';
 import { createApp } from '../../src/app.ts';
 import { AUTH_ALLOWED, AUTH_PLATFORM_ONLY, AUTH_ROUTE_METHOD } from '../../src/auth/allow-list.ts';
@@ -28,6 +28,7 @@ import { codeBox, cookieOf, sql } from '../auth/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { APP_HOST } from '../request-path/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import { handoffTicket, workspaceHostname } from '../workspace/support.ts';
 import {
   askForCode,
@@ -92,6 +93,7 @@ const CODE = 'NETWORK_NOT_ALLOWED';
 const REFUSED = { status: 403, code: CODE };
 const quiet = { reportError: () => {} };
 
+afterAll(removeSupportStaff);
 afterEach(() => {
   probe.policy = null;
   probe.skew = 0;
@@ -300,6 +302,9 @@ describe('a later way in cannot be forgotten', () => {
       'authenticate in finishOAuthFlow',
     ],
     [`${SERVER}/routes/openapi.ts openapi`]: ['none', 'the description of the API'],
+    [`${SERVER}/routes/payments-hook.ts payments-hook`]: ['none', 'signed by the payment provider'],
+    // A customer of the workspace, sent on to the payment page: no member.
+    [`${SERVER}/routes/payments-pay.ts payments-pay`]: ['none', 'the token of a pay address'],
     [`${SERVER}/routes/schedule-hooks.ts schedule-hooks`]: ['none', 'signed by the scheduler'],
     // The directory's vendor calls from its own cloud: the list is for the members' own requests.
     [`${SERVER}/routes/scim.ts scim`]: ['none', "the bearer token of the workspace's directory"],
@@ -837,27 +842,46 @@ describe('a lock-out', () => {
     expect(await me(office.inside, session)).toBe('UNAUTHENTICATED');
     expect((await signIn(newAddress)).status).toBe(403);
 
-    // Staff switch the key off (`overrides.setFeature`): within 30 s the list is not applied.
+    // Staff switching the key off opens nothing (J-3): the list holds, and the plan cannot end it.
     await overrideFeatures(w.tenantId, { [FEATURE_SIGNIN_NETWORK]: false });
     probe.skew += 30_000;
+    expect((await signIn(newAddress)).status).toBe(403);
+    await overrideFeatures(w.tenantId, { [FEATURE_SIGNIN_NETWORK]: true });
+    probe.skew += 30_000;
+
+    // A support session, which the list does not bind, empties it, with a reason.
+    const token = await handoffTicket('support', userId, w.tenantId);
+    const redeemed = await s.app.as(null, w.host).get(`/api/handoff/redeem?token=${token}`);
+    expect(redeemed.status).toBe(302);
+    const support = { from: away.outside, session: { cookie: cookieOf(redeemed) } };
+    const kept = await callFrom(s.app, w.host, 'signin.networkGet', support);
+    expect(kept.data).toMatchObject({ cidrs: [oldList], active: true });
+    const emptying = { cidrs: [], version: (kept.data as { version: number }).version };
+    const reason = 'The office moved';
+    expect((await callFrom(s.app, w.host, 'signin.networkSet', support, emptying)).status).toBe(
+      422,
+    );
+    const emptied = await callFrom(s.app, w.host, 'signin.networkSet', support, {
+      ...emptying,
+      reason,
+    });
+    expect(emptied.status, JSON.stringify(emptied.data)).toBe(200);
+
+    // The admin is in again and saves the corrected list, which holds.
     const back = await signIn(newAddress);
     expect(back.status).toBe(200);
     const sent = { from: newAddress, session: back.session };
-    const kept = await callFrom(s.app, w.host, 'signin.networkGet', sent);
-    expect(kept.data).toMatchObject({ cidrs: [oldList], active: false, address: newAddress });
-    const { version } = kept.data as { version: number };
-    const saved = await callFrom(s.app, w.host, 'signin.networkSet', sent, { ...change, version });
+    const saved = await callFrom(s.app, w.host, 'signin.networkSet', sent, change);
     expect(saved.status, JSON.stringify(saved.data)).toBe(200);
     expect(await storedNetworkPolicy(w.tenantId)).toEqual([newList]);
-
-    // Switched on again, the corrected list holds.
-    await overrideFeatures(w.tenantId, { [FEATURE_SIGNIN_NETWORK]: true });
-    probe.skew += 30_000;
     expect(await me(newAddress, back.session)).toBe('ok');
     expect(await me(office.inside, back.session)).toBe(CODE);
     expect((await signIn(office.inside)).status).toBe(403);
     expect((await signIn(newAddress)).status).toBe(200);
-    const live = await sql('select 1 from auth.session where user_id = $1::uuid', [userId]);
+    const live = await sql(
+      'select 1 from auth.session where user_id = $1::uuid and support_staff_id is null',
+      [userId],
+    );
     expect(live).toHaveLength(2);
   });
 });

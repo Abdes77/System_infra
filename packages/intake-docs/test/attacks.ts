@@ -274,6 +274,8 @@ const HURRY = { maxPageMs: 1_500, maxMs: 60_000, pagesPerCall: 2 };
  * 150 MB. */
 const SMALL = { ...PATIENT, maxMemory: 300 * MB };
 
+const manyLines = () => formPage(flate('0 0 m 100 100 l S\n'.repeat(10_000), 200));
+
 export const ATTACKS: Record<string, Attack> = {
   // docs/design/part-40-documents-review.md, A3.
   'PDF: 10 million text operators on a page': {
@@ -290,8 +292,14 @@ export const ATTACKS: Record<string, Attack> = {
   'PDF: 2 million lines, drawn': {
     answer: 'time',
     drawn: true,
-    limits: {}, // the shipped ones: 5,000 ms for a page
-    make: () => formPage(flate('0 0 m 100 100 l S\n'.repeat(10_000), 200)),
+    // The shipped 5,000 ms. The memory of this page comes to its own limit at about the same moment.
+    limits: { maxMemory: 2 * DOC_LIMITS.maxMemory },
+    make: manyLines,
+  },
+  'PDF: 2 million lines, drawn without a clock': {
+    answer: 'picture_too_large', // ended at the shipped maxMemory
+    drawn: true,
+    make: manyLines,
   },
   'Word: 1.5 million empty paragraphs': {
     answer: 'too_large',

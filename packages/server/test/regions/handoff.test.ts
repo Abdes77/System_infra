@@ -7,7 +7,7 @@
 // judged once more. Deployments are played by their variables and `SIGNIN_METHODS`; each tenant
 // lies in a database of its region (`twoRegions`). Google is the stand-in of tools/idp-mock.
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
 import {
@@ -15,6 +15,15 @@ import {
   type TwoRegions,
   twoRegions,
 } from '../../../db/test/regions/two-regions.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const probe = vi.hoisted(() => ({
   tenantReads: [] as string[],
@@ -312,20 +321,25 @@ describe('from the EU, a workspace of another region with a policy of its own', 
     ]);
   });
 
-  it('without `signin.policy` its features say it all: the early refusal and the list stay', async () => {
+  it('without any key a saved policy may still hold (J-3): nothing is read, its own side decides', async () => {
     const p = await googlePerson();
     const w = await workspace(p.userId, p.email, 'na', [], p.auth);
+    const member = await googlePerson();
+    await join(w, member.userId, member.auth);
+    const urls: URL[] = [];
     const reads = await tenantReads(async () => {
-      const res = await onPlatform(p).call('tenants.handoff', { tenantId: w.tenantId });
-      expect(res.status).toBe(403);
-      expect(JSON.stringify(res.data)).toContain('SIGNIN_REQUIRED');
-      expect((await options(p, w)).workspaceMethods).toEqual(['email-code']);
+      urls.push(await memberUrl(member, w));
+      expect((await options(p, w)).workspaceMethods).toBeNull();
     });
     expect(reads).toEqual([]);
-    const status = await provisioningReads(async () => {
-      expect((await statusUrl(p, w)).searchParams.get('signup')).toBe(w.signupId);
-    });
+    const status = await provisioningReads(async () => urls.push(await statusUrl(p, w)));
     expect(status).toEqual([w.tenantId]);
+    const [asMember, asFounder] = urls as [URL, URL];
+    expect(asFounder.searchParams.get('signup')).toBe(w.signupId);
+    // No row there: the legacy policy, which takes the emailed code only.
+    const na = northAmerica();
+    await refused(na, asMember, w, member.userId);
+    await getsIn(na, asFounder, w, ['email-code', 'google']);
   });
 
   it('with a company sign-in and no `signin.policy`: nothing is read, and its own side decides', async () => {
@@ -393,7 +407,7 @@ describe('the founder reaches the workspace the signup just made', () => {
     await getsIn(na, asFounder, w, ['email-code', 'google']);
   });
 
-  it('a stored policy whose feature was taken away: the same answer as in the EU', async () => {
+  it('a stored policy whose feature was taken away still holds (J-3): refused, as in the EU', async () => {
     const without = (tenantId: string) =>
       sql(
         `update platform.tenant_overrides set features = features || '{"signin.policy": false}'
@@ -409,12 +423,12 @@ describe('the founder reaches the workspace the signup just made', () => {
     const eu = await make('eu');
     await without(eu.w.tenantId);
     const inEu = await statusUrl(eu.p, eu.w);
-    await getsIn(testApp({ auth: eu.p.auth }), inEu, eu.w, ['email-code', 'google']);
+    await refused(testApp({ auth: eu.p.auth }), inEu, eu.w);
 
     const na = await make('na');
     const inNa = await statusUrl(na.p, na.w);
     await without(na.w.tenantId);
-    await getsIn(northAmerica(), inNa, na.w, ['email-code', 'google']);
+    await refused(northAmerica(), inNa, na.w);
   });
 });
 

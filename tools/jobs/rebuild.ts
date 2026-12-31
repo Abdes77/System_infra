@@ -5,10 +5,20 @@
 // and the totals; exits 1 on an invalid tenant id or any other error.
 // Without `--tenant` it visits the active tenants of one region only, the one `APP_REGION` names
 // (unset: `eu`), and the last line says which; after a lost queue run it once per region, with
-// that project's variables. `--staff` visits every region (`region=all`).
+// that project's variables. `--staff` visits every region (`region=all`). It goes on past a database
+// another region serves that fails (it does not answer, or its credential does not open), names it
+// in one line and exits with `REGION_LEFT_OUT` once every other database is done; a failure of a
+// database of the control plane's own region ends it at once, as without `--staff`.
 import { fileURLToPath } from 'node:url';
 import { commandEnv, type Env, targetFromArgs } from '../../packages/db/src/env.ts';
-import { appRegion, appRegionProblem } from '../../packages/db/src/regions.ts';
+import { platformApi } from '../../packages/db/src/platform-api.ts';
+import {
+  appRegion,
+  appRegionProblem,
+  CONTROL_PLANE_REGION,
+  servingRegion,
+} from '../../packages/db/src/regions.ts';
+import { listDatabases } from '../../packages/db/src/registry.ts';
 import { endTenantPools } from '../../packages/db/src/tenant-db.ts';
 import { rebuildPointers } from '../../packages/jobs/src/rebuild.ts';
 
@@ -73,31 +83,74 @@ export function rebuildScope(args: RebuildArgs, env: Env = process.env): string 
   return `region=${appRegion(env)}`;
 }
 
-/** The command; `rebuild` is replaced by tests only. */
-export async function main(argv: string[], rebuild = rebuildPointers): Promise<void> {
+/**
+ * The exit code of a `--staff` run that did everything but the databases of other regions that
+ * failed (tools/standby/after-switch.mjs has the same number: a switch goes on after it).
+ */
+export const REGION_LEFT_OUT = 75;
+
+/** The registry's row of the database of `tenantId` when another region serves it, else undefined. */
+async function databaseElsewhere(tenantId: string) {
+  const runtime = await platformApi('admin').tenant_runtime(tenantId);
+  const databases = await listDatabases({ role: 'admin' });
+  const row = databases.find((database) => database.id === runtime?.databaseId);
+  return row && servingRegion(row.region) !== CONTROL_PLANE_REGION ? row : undefined;
+}
+
+/**
+ * The `visit` of a run over every region: the first failure of a database another region serves is
+ * said in one line, with its code and never its message, and its other tenants are passed over
+ * without a new attempt. `leftOut` gets its id. Any other error is passed on.
+ */
+function pastOtherRegions(leftOut: Set<string>) {
+  return async (tenantId: string, run: () => Promise<void>): Promise<void> => {
+    if (leftOut.size > 0) {
+      const database = await databaseElsewhere(tenantId);
+      if (database && leftOut.has(database.id)) return;
+    }
+    try {
+      await run();
+    } catch (error) {
+      const database = await databaseElsewhere(tenantId).catch(() => undefined);
+      if (!database) throw error;
+      leftOut.add(database.id);
+      const { code, name } = error as { code?: unknown; name?: unknown };
+      console.error(
+        `jobs:rebuild: database ${database.id} (region ${database.region}) left out: ${String(code ?? name)}`,
+      );
+    }
+  };
+}
+
+/** The command, and its exit code; `rebuild` is replaced by tests only. */
+export async function main(argv: string[], rebuild = rebuildPointers): Promise<number> {
   const args = parseRebuildArgs(argv);
   // The connections of `@erp/db` read the process environment when they open: set it first.
   Object.assign(process.env, rebuildEnv(args.target));
   const role = args.staff ? 'admin' : 'client';
   const scope = rebuildScope(args);
+  const leftOut = new Set<string>();
   const result = await rebuild({
     role,
     ...(args.tenantId ? { tenantId: args.tenantId } : {}),
+    ...(args.staff && !args.tenantId ? { visit: pastOtherRegions(leftOut) } : {}),
     onTenant(tenantId, pointers) {
       console.log(`jobs:rebuild tenant ${tenantId}: ${pointers} pointer(s)`);
     },
   });
+  const outcome = leftOut.size > 0 ? `without ${[...leftOut].sort().join(', ')}` : 'ok';
   console.log(
-    `jobs:rebuild ok ${scope} (${role}): ${result.tenants} tenant(s), ${result.pointers} pointer(s)`,
+    `jobs:rebuild ${outcome} ${scope} (${role}): ${result.tenants} tenant(s), ${result.pointers} pointer(s)`,
   );
+  return leftOut.size > 0 ? REGION_LEFT_OUT : 0;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    await main(process.argv.slice(2));
+    const code = await main(process.argv.slice(2));
     // The pointers of a dedicated database wake its worker through the touch their writes started.
     await endTenantPools();
-    process.exit(0);
+    process.exit(code);
   } catch (e) {
     console.error(`jobs:rebuild: ${(e as Error).message}`);
     await endTenantPools();

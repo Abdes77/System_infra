@@ -2,7 +2,7 @@
   "page": "https://developers.google.com/google-ads/api/docs/targeting/criteria",
   "read": "2026-12-22",
   "confirmed": false,
-  "note": "Ages up to 44, no lowest: only the groups above are excluded, people of unknown age stay in (Q41.613). The table of criteria allows the exclusion on a campaign without naming the kind; no page shows it on search (OP9).",
+  "note": "Ages up to 44, no lowest: the groups above are excluded and people of unknown age too, or the ads would go beyond the limit (C19). The table of criteria allows the exclusion on a campaign without naming the kind; no page shows it on search (OP9).",
   "context": {},
   "input": {
     "name": "Spring search [abcdefghijkl]",
@@ -137,6 +137,17 @@
               "negative": true,
               "ageRange": {
                 "type": "AGE_RANGE_65_UP"
+              }
+            }
+          }
+        },
+        {
+          "campaignCriterionOperation": {
+            "create": {
+              "campaign": "customers/1234567890/campaigns/-2",
+              "negative": true,
+              "ageRange": {
+                "type": "AGE_RANGE_UNDETERMINED"
               }
             }
           }

@@ -4,7 +4,7 @@
 // versions of the published configuration. `create` is a paid signup made by staff: it finds or
 // creates the owner user, makes the signup with `signup_create_staff` (`erp_admin` only, status
 // `paid` at once), stores its region and runs the same `provision` as a paid signup. `close` ends a
-// tenant.
+// tenant; `reopen` (./reopen.ts) opens it again.
 import { getPublished } from '@erp/config/server';
 import {
   authDb,
@@ -17,9 +17,12 @@ import {
 import { newId } from '@erp/db/id';
 import { isPlatformSubdomain, ProvisionError, provision, regionsOffered } from '@erp/server';
 import { findOrCreateUser, listTenantMembers } from '@erp/server/auth';
+import { subscriptionEnd } from '../auth/subscription-end.ts';
+import { neverPaid } from '../auth/tenant-data.ts';
 import type { HealthReasonCode } from '../fleet/rules.ts';
 import { impl } from './base.ts';
 import { effectiveDays } from './overrides.ts';
+import { removalBegun } from './reopen.ts';
 import { workspaceOrigin } from './support.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -232,12 +235,15 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
       plan_name: string;
       created_at: Date;
       closed_at: Date | null;
+      had_trial: boolean;
       grace_days: number | null;
       shut_days: number | null;
     }
   >(
     `select t.id::text as id, t.name, t.subdomain, t.status, t.plan_key, p.name as plan_name,
-            t.created_at, t.closed_at, o.grace_days, o.shut_days
+            t.created_at, t.closed_at, o.grace_days, o.shut_days,
+            exists (select 1 from platform.tenant_billing b
+                     where b.tenant_id = t.id and b.trial_ends_at is not null) as had_trial
        from platform.tenants t
        join platform.plans p on p.key = t.plan_key
        left join platform.tenant_overrides o on o.tenant_id = t.id
@@ -256,6 +262,7 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
     graceDays: row.grace_days,
     shutDays: row.shut_days,
   });
+  const subscription = await subscriptionEnd(id);
   const members = await listTenantMembers(id);
   const published = await getPublished(getTenantDb(id, 'admin'));
   const templates = published?.pins.length
@@ -270,6 +277,13 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
     planName: row.plan_name,
     createdAt: iso(row.created_at) as string,
     closedAt: iso(row.closed_at),
+    reopen:
+      row.status === 'closed'
+        ? {
+            needsUntil: row.had_trial && (await neverPaid(db, id)),
+            deletionStarted: await removalBegun(db, id),
+          }
+        : null,
     hostnames: domains.map((d) => ({ ...d, url: workspaceOrigin(d.hostname) })),
     billing: {
       pastDueSince: iso(runtime?.pastDueSince),
@@ -277,6 +291,7 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
       graceUntil: iso(runtime?.graceUntil),
       locked: stage === 'shut',
       billingUserId: runtime?.billingUserId ?? null,
+      ...(subscription ? { subscription } : {}),
     },
     features: runtime?.features ?? [],
     limits: runtime?.limits ?? {},

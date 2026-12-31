@@ -192,13 +192,11 @@ describe('check', () => {
     }
   });
 
-  // S003 is `check:selftest`, an extra to keep the core list under its cap: `pnpm check`, which
-  // `verify` runs in the core list, runs the whole of it.
-  it('has extras entries for S093 to S099 and S003 and fails --extras without a core or extras entry', async () => {
+  it('has extras entries for S093 to S099 and fails --extras without a core or extras entry', async () => {
     const list = loadList(repoRoot);
     const extra = list.suites.filter((s: Suite) => s.extras);
     expect(new Set(extra.map((s: Suite) => s.step))).toEqual(
-      new Set(['S003', 'S093', 'S094', 'S095', 'S096', 'S097', 'S098', 'S099']),
+      new Set(['S093', 'S094', 'S095', 'S096', 'S097', 'S098', 'S099']),
     );
     expect(totalSeconds(list, true)).toBeLessThanOrEqual(16200);
     state({ S1: 'done' });

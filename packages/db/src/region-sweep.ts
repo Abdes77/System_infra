@@ -10,6 +10,7 @@ import type { DbRole, PlatformApi } from './contract.ts';
 import { UnknownDatabaseError } from './contract.ts';
 import { currentDbRole } from './db-role.ts';
 import type { Env } from './env.ts';
+import { answerWithin } from './no-answer.ts';
 import { platformApi } from './platform-api.ts';
 import {
   appRegion,
@@ -77,7 +78,10 @@ export function errorFields(error: unknown): { code?: string; message: string } 
   return typeof code === 'string' ? { code, message } : { message };
 }
 
-/** Whether `APP_REGION` is unfit: such a process serves no database, and one line says why. */
+/**
+ * Whether `APP_REGION` is unfit: such a process serves no database, and one line says why (for the
+ * lists of this package).
+ */
 export function servesNone(env?: Env): boolean {
   const problem = appRegionProblem(env);
   if (problem !== null) console.error(`regions.unfit ${problem}: no tenant database is served`);
@@ -89,7 +93,7 @@ export function servesNone(env?: Env): boolean {
  * that need no list to be this deployment's own (`servedByMemory`); the others wait until it can be
  * read.
  */
-export function listFailed(role: DbRole, error: unknown): void {
+function listFailed(role: DbRole, error: unknown): void {
   console.error(`regions.list_failed ${JSON.stringify({ role, ...errorFields(error) })}`);
 }
 
@@ -135,12 +139,8 @@ function servedByMemory(
   });
 }
 
-/** Whether this deployment serves `databaseId`; rejects while its region cannot be read. */
-export async function servesDatabase(
-  databaseId: string,
-  role: DbRole,
-  env?: Env,
-): Promise<boolean> {
+/** Whether this deployment serves `databaseId`, which its environment names. */
+async function isServed(databaseId: string, role: DbRole, env?: Env): Promise<boolean> {
   try {
     return servingRegion(await databaseRegion(databaseId, role, env)) === appRegion(env);
   } catch (error) {
@@ -148,6 +148,19 @@ export async function servesDatabase(
     if (error instanceof UnknownDatabaseError) return !isRegionalDeployment(env);
     throw error;
   }
+}
+
+/**
+ * Whether this deployment's region serves the tenant database `databaseId`, by its row in the
+ * registry (remembered once read); always as `admin`. A database without a row belongs to the
+ * control plane's deployment. It rejects when the region is not known and the list cannot be read.
+ */
+export async function servesDatabase(
+  databaseId: string,
+  opts: LocalDatabaseIdsOptions = {},
+): Promise<boolean> {
+  const role = opts.role ?? currentDbRole();
+  return role === 'admin' || isServed(databaseId, role, opts.env);
 }
 
 /** `ids` without those of a region that is not served here; rejects when the list is unreadable. */
@@ -160,9 +173,19 @@ async function keepServed(ids: readonly string[], role: DbRole, env?: Env): Prom
   // Also when every region is remembered: a list that cannot be read has one answer.
   await listDatabases({ role: reader, env });
   const served: string[] = [];
-  for (const id of ids) if (await servesDatabase(id, reader, env)) served.push(id);
+  for (const id of ids) if (await isServed(id, reader, env)) served.push(id);
   return served;
 }
+
+/** For a caller that must come to an end: how long the list may take, and why it was not read. */
+export interface ListWait {
+  /** After it the list counts as one that cannot be read, with a NoAnswerError. Default: no limit. */
+  limitMs?: number;
+  onListFailed?: (error: unknown) => void;
+}
+
+const waited = <T>({ limitMs }: ListWait, read: Promise<T>): Promise<T> =>
+  limitMs === undefined ? read : answerWithin(limitMs, read);
 
 /**
  * Those of `ids`, database ids the environment names, that this deployment's region serves, in
@@ -176,18 +199,19 @@ export async function servedIds(
   ids: readonly string[],
   role: DbRole,
   env?: Env,
-  opts: { keepUndecided?: boolean } = {},
+  opts: { keepUndecided?: boolean } & ListWait = {},
 ): Promise<string[]> {
   if (servesNone(env)) return [];
   try {
-    return await keepServed(ids, role, env);
+    return await waited(opts, keepServed(ids, role, env));
   } catch (error) {
+    opts.onListFailed?.(error);
     listFailed(role, error);
     return servedByMemory(ids, role, error, env, opts.keepUndecided);
   }
 }
 
-export interface LocalDatabaseIdsOptions {
+export interface LocalDatabaseIdsOptions extends ListWait {
   /** Default: the process role; every role but `admin` gets only the databases of its region. */
   role?: DbRole;
   env?: Env;
@@ -213,7 +237,7 @@ export async function localDatabaseIds(opts: LocalDatabaseIdsOptions = {}): Prom
   if (servesNone(env)) return [];
   const own = configuredDatabaseIds(env, role);
   const onUnopened = (id: string): void => credentialUnopened(role, id);
-  try {
+  const read = async (): Promise<string[]> => {
     const ids = new Set<string>();
     for (const region of servedDatabaseRegions(appRegion(env))) {
       for (const id of await tenantDatabaseIds({ role, env, region, onUnopened })) ids.add(id);
@@ -222,7 +246,11 @@ export async function localDatabaseIds(opts: LocalDatabaseIdsOptions = {}): Prom
     for (const id of own) ids.delete(id);
     for (const id of await keepServed(own, role, env)) ids.add(id);
     return [...ids].sort();
+  };
+  try {
+    return await waited(opts, read());
   } catch (error) {
+    opts.onListFailed?.(error);
     listFailed(role, error);
     return servedByMemory(own, role, error, env).sort();
   }

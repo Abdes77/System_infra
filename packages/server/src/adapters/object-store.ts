@@ -112,12 +112,17 @@ export interface ReadRangeInput extends ObjectRef {
 export interface WriteInput extends ObjectRef {
   contentType: string;
   bytes: Uint8Array;
+  /** Ends a write under way, and the store client's further tries (S3; the stand-in writes at once). */
+  signal?: AbortSignal;
 }
 
 export interface ObjectStore {
   readonly kind: 's3' | 'local';
   signUpload(input: SignUploadInput): Promise<SignedUpload>;
-  /** Size and type of the object; null when it does not exist. */
+  /**
+   * Size and type of the object; null when it does not exist. S3 answers this without a reason: null too when the
+   * bucket is not there or something else answered 404. Only the null of a read proves that an object is gone.
+   */
   stat(ref: ObjectRef): Promise<ObjectStat | null>;
   /** Bytes `from` to `to` (exclusive); null when the object does not exist. */
   readRange(input: ReadRangeInput): Promise<Uint8Array | null>;
@@ -337,7 +342,7 @@ export function localObjectStore(): LocalObjectStore | null {
 
 /** The part of an S3 client the store uses (a fake in tests). */
 export interface S3Like {
-  send(command: unknown): Promise<unknown>;
+  send(command: unknown, options?: { abortSignal?: AbortSignal }): Promise<unknown>;
 }
 export interface S3StoreOptions {
   bucket: string;
@@ -352,7 +357,16 @@ export interface S3StoreOptions {
 const statusOf = (e: unknown): number | undefined =>
   (e as { $metadata?: { httpStatusCode?: number } } | null)?.$metadata?.httpStatusCode;
 const nameOf = (e: unknown): string => String((e as { name?: unknown } | null)?.name ?? 'Error');
-const isMissing = (e: unknown): boolean =>
+/**
+ * A read whose object is not there: S3 says so by name. Any other 404 (no such bucket, a proxy's page, an
+ * answer without a body) says nothing of the object: a failure.
+ */
+const notThere = (e: unknown): boolean => nameOf(e) === 'NoSuchKey';
+/**
+ * A HEAD that answered 404. It has no body and so no name: a missing object, a missing bucket and a wrong
+ * address look alike. Its null is no proof that an object is lost; `read` has to say that.
+ */
+const headMissing = (e: unknown): boolean =>
   statusOf(e) === 404 || ['NotFound', 'NoSuchKey'].includes(nameOf(e));
 
 /** An S3 failure as a store error: the error's name and status only, never its message. */
@@ -370,9 +384,11 @@ export function createS3ObjectStore(options: S3StoreOptions): ObjectStore {
   const presign =
     options.presign ??
     ((command, presignOptions) => getSignedUrl(client as S3Client, command, presignOptions));
-  const send = async <T>(action: string, command: unknown): Promise<T> => {
+  const send = async <T>(action: string, command: unknown, signal?: AbortSignal): Promise<T> => {
     try {
-      return (await client.send(command)) as T;
+      return (await (signal
+        ? client.send(command, { abortSignal: signal })
+        : client.send(command))) as T;
     } catch (e) {
       throw s3Failure(action, e);
     }
@@ -385,7 +401,7 @@ export function createS3ObjectStore(options: S3StoreOptions): ObjectStore {
       )) as { Body?: { transformToByteArray(): Promise<Uint8Array> } };
       return out.Body ? await out.Body.transformToByteArray() : new Uint8Array(0);
     } catch (e) {
-      if (isMissing(e)) return null;
+      if (notThere(e)) return null;
       // A range that starts at or after the end of the object.
       if (range && (statusOf(e) === 416 || nameOf(e) === 'InvalidRange')) {
         return new Uint8Array(0);
@@ -443,7 +459,7 @@ export function createS3ObjectStore(options: S3StoreOptions): ObjectStore {
           ...(sha && HEX_SHA256.test(sha) ? { sha256: sha } : {}),
         };
       } catch (e) {
-        if (isMissing(e)) return null;
+        if (headMissing(e)) return null;
         throw s3Failure('stat', e);
       }
     },
@@ -472,6 +488,7 @@ export function createS3ObjectStore(options: S3StoreOptions): ObjectStore {
           ContentLength: bytes.byteLength,
           ChecksumSHA256: createHash('sha256').update(bytes).digest('base64'),
         }),
+        input.signal,
       );
     },
     async signDownload(input) {

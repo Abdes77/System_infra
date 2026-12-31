@@ -2,6 +2,7 @@
 // behind all checks and in front of the credential, pacing and the gate. The local server is there
 // to prove that nothing reaches it.
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
 import { fakeManager } from '../../../src/advertising/transport/fake.ts';
@@ -33,6 +34,15 @@ import {
   startPlatforms,
   stubAds,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const answered: SendAnswer = {
   kind: 'answered',

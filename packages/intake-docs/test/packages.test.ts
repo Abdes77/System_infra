@@ -10,8 +10,13 @@ import { imageDimensionsFromData } from 'image-dimensions';
 import { parseOffice } from 'officeparser';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import PostalMime from 'postal-mime';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { PDF_ASSETS } from '../src/assets.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 // ---------- the files ----------
 

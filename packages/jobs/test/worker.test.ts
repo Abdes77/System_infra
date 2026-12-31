@@ -14,6 +14,7 @@ import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Queue } from '@erp/db/queue';
 import {
+  closeConnections,
   createTestTenant,
   purgeTenant,
   type ScratchQueue,
@@ -34,6 +35,14 @@ import {
   EFFECT_TOPIC,
   type WorkerTestJobs,
 } from './fixtures/worker-child.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const root = fileURLToPath(new URL('../../..', import.meta.url));
 const childFile = fileURLToPath(new URL('./fixtures/worker-child.ts', import.meta.url));
@@ -295,8 +304,11 @@ describe('startWorker', () => {
     process.kill(pid as number, 'SIGKILL');
     expect(await child.exited).toEqual({ code: null, signal: 'SIGKILL' });
     expect(alive(pid as number)).toBe(false);
-    expect((await queueJob('interactive', ref)).map((j) => j.state)).toEqual(['active']);
+    const killed = await queueJob('interactive', ref);
+    expect(killed.map((j) => j.state)).toEqual(['active']);
 
+    // The expiry passes: the job's start moves back EXPIRE_SECONDS + 1 s (instead of waiting).
+    await scratch.age(killed[0]?.id as string, EXPIRE_SECONDS + 1);
     await start({ queues: ['interactive'] });
     const [job] = await until(
       'the job is finished',

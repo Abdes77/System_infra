@@ -2,24 +2,37 @@
 // worker and the drain take the queues of the databases their deployment's region serves, as the
 // admin role those of every region. `openQueue` is the one door of the dispatcher, so what is
 // recorded there is every database it connects to. Each deployment's environment names the dispatch
-// URL of every database (`stubWithHelpers`): only the registry tells whose they are. The file has
-// databases of its own (`twoRegions`), with no other worker in them.
-import { DbEnvError } from '@erp/db/queue';
+// URL of every database (`stubWithHelpers`): only the registry tells whose they are. Since track
+// TS6C the list is `queueDatabases`, the environment and the registry together, asked for again
+// while the worker runs. The file has databases of its own (`twoRegions`), with no other worker in
+// them.
+import { DbEnvError, queueDatabases } from '@erp/db/queue';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetRegistryCaches } from '../../db/src/registry.ts';
-import { pollUntil } from '../../db/src/testing.ts';
+import { credentialAad, loadSecretKeys, sealSecret } from '../../db/src/seal.ts';
+import { closeConnections, pollUntil } from '../../db/src/testing.ts';
 import { recorded } from '../../db/test/regions/recording.ts';
 import {
   SCRATCH_TIMEOUT_MS,
   type TwoRegions,
   twoRegions,
 } from '../../db/test/regions/two-regions.ts';
+import { resetDrainLists } from '../src/drain.ts';
 import {
   type DrainOptions,
   drainOnce,
   type StartWorkerOptions,
   startWorker,
 } from '../src/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('@erp/db/queue', async (importOriginal) =>
   (await import('../../db/test/regions/recording.ts')).recordQueues(
@@ -59,11 +72,21 @@ function deploy(region: 'eu' | 'na', more: Record<string, string | undefined> = 
     vi.stubEnv(name, value);
   }
 }
-/** The same without any dispatch URL: a deployment that has no database yet. */
-function deployWithoutQueue(region: 'eu' | 'na'): void {
-  deploy(region);
+/**
+ * The same without any dispatch URL, or with the one of database `main` alone (`'main'`); without
+ * the key ring a deployment that has no database yet.
+ */
+function deployWithoutQueue(
+  region: 'eu' | 'na',
+  more: Record<string, undefined> = {},
+  kept?: 'main',
+): void {
+  deploy(region, more);
   for (const name of Object.keys(db.stubWithHelpers(region))) {
-    if (name.startsWith('DISPATCH_')) vi.stubEnv(name, undefined);
+    if (!name.startsWith('DISPATCH_')) continue;
+    // Every other database has its id behind `_URL`.
+    if (kept === 'main' && name.startsWith('DISPATCH_TENANT_') && name.endsWith('_URL')) continue;
+    vi.stubEnv(name, undefined);
   }
 }
 
@@ -141,8 +164,8 @@ describe('the worker', () => {
         queues: ['bulk'],
         dispatch: false,
         stopGraceMs: 1000,
+        refreshMs: 20,
         reopenMs: 20,
-        refreshMs: 60_000,
       });
     const failures = () =>
       lines.filter((l) => l.startsWith('worker.error {"step":"databases"')).length;
@@ -176,58 +199,36 @@ describe('the worker', () => {
   });
 
   it('without a database yet starts and waits', async () => {
-    deployWithoutQueue('na');
+    deployWithoutQueue('na', { DATABASE_SECRET_KEYS: undefined });
     expect(await lanes()).toEqual([]);
     expect(problems()).toEqual([]);
   });
-});
 
-describe('the sign of life of a worker', () => {
-  const note = async (name: string) => {
-    const [row] = await db.sql<{ cursor: string }>(
-      'platform',
-      'select cursor from platform.job_cursors where name = $1',
-      [name],
-    );
-    return row && (JSON.parse(row.cursor) as { worker: string; serves: string[] });
-  };
-
-  it('each region keeps its own: a worker of the other one does not overwrite it, and no pass mistakes it', async () => {
-    const start = (more: Partial<StartWorkerOptions> = {}) =>
-      startWorker({
-        role: 'client',
-        kind: 'worker',
-        queues: ['bulk'],
-        dispatch: false,
-        stopGraceMs: 1000,
-        ...more,
-      });
+  it('says which databases it serves under a cursor of its region (finding TS6C-L2-4)', async () => {
+    const served = async (name: string) => {
+      const [row] = await db.sql<{ cursor: string }>(
+        'platform',
+        'select cursor from platform.job_cursors where name = $1',
+        [name],
+      );
+      return row ? [...(JSON.parse(row.cursor) as { serves: string[] }).serves].sort() : null;
+    };
     await db.sql('platform', `delete from platform.job_cursors where name like 'jobs.serves:%'`);
     deploy('eu');
-    const eu = await start();
-    await pollUntil(async () => (await note('jobs.serves:worker')) !== undefined);
-    await eu.stop();
+    await lanes();
     deploy('na');
-    const na = await start();
-    await pollUntil(async () => (await note('jobs.serves:worker.na')) !== undefined);
-    await na.stop();
-    expect(await note('jobs.serves:worker')).toMatchObject({ worker: eu.id, serves: ['main'] });
-    const own = await note('jobs.serves:worker.na');
-    expect(own?.worker).toBe(na.id);
-    expect(own?.serves.sort()).toEqual(['ca1', 'na1']);
-    // The staff worker serves every region: one note, wherever it runs.
-    const staff = await start({ role: 'admin', kind: 'staff', queues: ['staff'] });
-    await pollUntil(async () => (await note('jobs.serves:staff')) !== undefined);
-    await staff.stop();
-    expect((await note('jobs.serves:staff'))?.serves.sort()).toEqual(['ca1', 'main', 'na1']);
-    // The pass of `na` leaves its own databases alone without a connection, by its own note.
-    opened.length = 0;
-    const pass = { budgetMs: 10_000, role: 'client', kind: 'worker', dispatch: false } as const;
-    expect((await drainOnce({ ...pass, queues: ['bulk'] })).ran).toBe(false);
-    expect(opened).toEqual([]);
+    await lanes();
+    expect(await served('jobs.serves:worker')).toEqual(['main']);
+    expect(await served('jobs.serves:worker.na')).toEqual(['ca1', 'na1']);
+    // The note of either is read by the passes of its own region only.
+    deploy('eu');
+    const now = new Date();
+    expect((await drained({ now })).opened).toEqual([]);
+    await db.sql('platform', `delete from platform.job_cursors where name = 'jobs.serves:worker'`);
+    expect((await drained({ now })).opened).toEqual(['main']);
   });
 
-  it('a process whose region is unfit writes none: the value reaches no cursor', async () => {
+  it('writes none while its region is unfit: the value reaches no cursor, and no pass reads one', async () => {
     deploy('na', { APP_REGION: 'postgres://u:secret@h/db' });
     expect(await lanes()).toEqual([]);
     expect((await drained()).ran).toBe(false);
@@ -236,6 +237,100 @@ describe('the sign of life of a worker', () => {
       `select 1 from platform.job_cursors where name ~ 'secret'`,
     );
     expect(rows).toEqual([]);
+  });
+});
+
+describe('the databases only the registry knows, by their sealed dispatch credentials', () => {
+  beforeAll(async () => {
+    const keys = loadSecretKeys({ DATABASE_SECRET_KEYS: db.env('eu').DATABASE_SECRET_KEYS });
+    const vars = db.stubWithHelpers('na');
+    for (const id of ['na1', 'ca1']) {
+      const url = String(vars[`DISPATCH_TENANT_DATABASE_URL_${id.toUpperCase()}`]);
+      await db.sql(
+        'platform',
+        `insert into platform.database_credentials (database_id, role, sealed, key_id)
+         values ($1, 'dispatch', $2, 'k1')`,
+        [id, sealSecret(url, credentialAad(id, 'dispatch'), keys)],
+      );
+    }
+  });
+  afterAll(async () => {
+    await db.sql('platform', `delete from platform.database_credentials where role = 'dispatch'`);
+  });
+
+  it('the worker and the drain of each region open their own only; the staff worker all', async () => {
+    deployWithoutQueue('na');
+    expect(await lanes()).toEqual(['ca1', 'na1']);
+    expect(await drained()).toEqual({ ran: true, opened: ['ca1', 'na1'] });
+    // The EU's environment names its own database, as every deployment does today.
+    deployWithoutQueue('eu', {}, 'main');
+    expect(await lanes()).toEqual(['main']);
+    expect(await drained()).toEqual({ ran: true, opened: ['main'] });
+    expect(await lanes({ role: 'admin', kind: 'staff', queues: ['staff'] })).toEqual([
+      'ca1',
+      'main',
+      'na1',
+    ]);
+    expect(problems()).toEqual([]);
+  });
+
+  it('a list that fails while a worker runs opens and closes nothing, in either region', async () => {
+    const list = 'function platform_api.databases_list()';
+    const failures = () =>
+      lines.filter((l) => l.startsWith('worker.error {"step":"databases"')).length;
+    for (const [region, own] of [
+      ['eu', ['main']],
+      ['na', ['ca1', 'na1']],
+    ] as const) {
+      deploy(region);
+      resetRegistryCaches();
+      opened.length = 0;
+      lines.length = 0;
+      const worker = await startWorker({
+        role: 'client',
+        kind: 'worker',
+        queues: ['bulk'],
+        dispatch: false,
+        stopGraceMs: 1000,
+        refreshMs: 20,
+      });
+      try {
+        await db.sql('platform', `revoke execute on ${list} from erp_client`);
+        await pollUntil(async () => failures() >= 3);
+      } finally {
+        await db.sql('platform', `grant execute on ${list} to erp_client`);
+      }
+      expect([...opened].sort(), region).toEqual([...own]);
+      expect(lines.filter((l) => l.startsWith('worker.database_closed '))).toEqual([]);
+      await worker.stop();
+    }
+  });
+});
+
+describe('a regional deployment whose environment names a `main` the list leaves out', () => {
+  it('has no lane for it, and says so; the admin role keeps it (fifth security review, F1)', async () => {
+    deploy('na');
+    // Only a retired database has a row and is not listed.
+    const setMain = async (state: string, acceptsNew: boolean) => {
+      await db.sql(
+        'platform',
+        `update platform.databases set state = $1, accepts_new = $2 where id = 'main'`,
+        [state, acceptsNew],
+      );
+      resetRegistryCaches();
+    };
+    await setMain('retired', false);
+    try {
+      const ids = async (role: 'client' | 'admin') =>
+        (await queueDatabases({ role })).map(({ id }) => id).sort();
+      // The environment does name it: a database the list leaves out comes from nowhere else.
+      expect(await ids('admin')).toEqual(['ca1', 'main', 'na1']);
+      expect(problems()).toEqual([]);
+      expect(await ids('client')).toEqual(['ca1', 'na1']);
+      expect(problems()).toEqual(['queue.database_unlisted {"id":"main"}']);
+    } finally {
+      await setMain('active', true);
+    }
   });
 });
 
@@ -254,7 +349,8 @@ describe('the drain', () => {
 
   it('without a list opens main in the control plane, and nothing in a region that knows nothing yet', async () => {
     const list = 'function platform_api.databases_list()';
-    // The lists the passes above read are kept by region: none of them is another region's answer.
+    // The lists the passes above read are kept by region, for when none can be read.
+    resetDrainLists();
     resetRegistryCaches();
     await db.sql('platform', `revoke execute on ${list} from erp_client`);
     try {
@@ -265,7 +361,6 @@ describe('the drain', () => {
       expect(await drained()).toEqual({ ran: false, opened: [] });
       expect(problems()).toEqual([
         expect.stringMatching(/^drain\.error \{"kind":"worker","step":"databases","code":"42501"/),
-        expect.stringMatching(/^regions\.list_failed .*42501/),
       ]);
     } finally {
       await db.sql('platform', `grant execute on ${list} to erp_client`);
@@ -273,7 +368,7 @@ describe('the drain', () => {
   });
 
   it('without a database yet does not run; the EU without its dispatch URL is refused as before', async () => {
-    deployWithoutQueue('na');
+    deployWithoutQueue('na', { DATABASE_SECRET_KEYS: undefined });
     expect(await drained()).toEqual({ ran: false, opened: [] });
     deployWithoutQueue('eu');
     await expect(drained()).rejects.toBeInstanceOf(DbEnvError);

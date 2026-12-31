@@ -65,11 +65,17 @@ export interface EgressOptions {
 type Secrets = Readonly<Record<string, string>>;
 
 /**
- * Replaces every occurrence of each non-empty secret value with `[secret]`; where occurrences
- * overlap, the whole stretch they cover.
+ * A function that replaces every occurrence of each non-empty value with `[secret]`; where
+ * occurrences overlap, the whole stretch they cover. Its search is built here, once, for however
+ * many texts it is then given.
  */
+export function secretRedactor(values: Iterable<string>): (text: string) => string {
+  return replacer(values, () => REDACTED);
+}
+
+/** One text cleaned as `secretRedactor` does; whoever has many texts makes one redactor for them. */
 export function redactSecrets(text: string, secrets: Secrets): string {
-  return replacer(Object.values(secrets), () => REDACTED)(text);
+  return secretRedactor(Object.values(secrets))(text);
 }
 
 /** What a request has injected so far: each value by name, and the names that went into a URL. */

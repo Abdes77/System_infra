@@ -1,6 +1,7 @@
 // What every operation shares: the request with its credentials by name only, the way to refuse an
 // input, and the readers for the values Microsoft puts into JSON.
 import { API_VERSION, HOSTS } from './constants.ts';
+import { isUrl } from './url.ts';
 import type { WireContext, WireError, WireRequest, WireResponse, WireSecretName } from './wire.ts';
 
 const [CAMPAIGN_HOST, REPORTING_HOST, CUSTOMER_HOST] = HOSTS;
@@ -66,6 +67,20 @@ function jsonRequest(
   };
 }
 
+/**
+ * For a `build` that checks a member and uses it, and a `parse` that looks at the context: every member
+ * read once, and none when there is no context or one that cannot be read. It never throws, so what is
+ * missing is found by what needs it.
+ */
+export function heldContext(ctx: WireContext): WireContext {
+  try {
+    const { accountId, managerId, currency, currencyDigits, timeZone, identityId, now } = ctx;
+    return { accountId, managerId, currency, currencyDigits, timeZone, identityId, now };
+  } catch {
+    return {} as WireContext;
+  }
+}
+
 function accountHeaders(ctx: WireContext): Record<string, string> {
   if (ctx.managerId === null) {
     refuse('missing_field', 'managerId', "The manager account's id is missing.");
@@ -119,7 +134,7 @@ const PLACEHOLDER = /(?:\{|%(?:25)*7b){2}/i;
 export function downloadRequest(url: string, maxResponseBytes: number): WireRequest {
   const isAddress = typeof url === 'string' && STORE_ADDRESS.test(url) && !PLACEHOLDER.test(url);
   // `xn--a.` has the form of a host and is none: a URL parser throws, and its error quotes the link.
-  if (!isAddress || !URL.canParse(url)) {
+  if (!isAddress || !isUrl(url)) {
     refuse('unexpected_host', null, "The address is not one of Microsoft's file store.");
   }
   return { method: 'GET', url, headers: {}, secrets: [], maxResponseBytes };

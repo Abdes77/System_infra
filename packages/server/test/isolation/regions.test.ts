@@ -18,6 +18,7 @@ import { createTestTenant, type SqlRunner, withConn } from '@erp/db/testing';
 import { Hono } from 'hono';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { brandingColors, designDefault } from '../../../../apps/client/server/index.ts';
+import { signature as stripeSignature } from '../../../../tools/stripe-mock/server.mjs';
 import { recorded, resetRecorded } from '../../../db/test/regions/recording.ts';
 import {
   SCRATCH_TIMEOUT_MS,
@@ -29,6 +30,9 @@ import { mintApiKey } from '../../src/api-keys/format.ts';
 import { AUTH_ALLOWED, AUTH_BASE_PATH } from '../../src/auth/allow-list.ts';
 import { findOrCreateUser, isMember } from '../../src/auth/index.ts';
 import { sealSecrets } from '../../src/connectors/index.ts';
+import { OAUTH_CALLBACK_PATH, OAUTH_FINISH_PATH } from '../../src/connectors/oauth/redirect.ts';
+import { oauthStateOwner } from '../../src/connectors/oauth/start.ts';
+import { newState, stateHash } from '../../src/connectors/oauth/state.ts';
 import { bindInbox, publishedSchema } from '../../src/inbox/binding.ts';
 import { sealChannelSecrets } from '../../src/inbox/channels/secrets.ts';
 import { signTestWebhook, type TestWebhookBody } from '../../src/inbox/channels/test/webhook.ts';
@@ -50,6 +54,7 @@ import {
   INBOX_WIDGET_SESSION_PATH,
 } from '../../src/routes/inbox-widget.ts';
 import { type RouteModule, routes } from '../../src/routes/index.ts';
+import { PAYMENTS_HOOK_PATH } from '../../src/routes/payments-hook.ts';
 import { SCHEDULE_CALENDLY_HOOK_PATH } from '../../src/routes/schedule-hooks.ts';
 import { SSO_START_PATH } from '../../src/routes/sso.ts';
 import { calendlyBoxOwner, newCalendlyRouteKey } from '../../src/schedule/calendly.ts';
@@ -59,6 +64,7 @@ import { type SsoConnection, saveSsoConnection } from '../../src/sso/connections
 import { OIDC_CALLBACK_PATH } from '../../src/sso/oidc.ts';
 import { SAML_ACS_PATH, SAML_METADATA_PATH } from '../../src/sso/saml.ts';
 import { encodeSsoState, SSO_SAML_COOKIE, SSO_STATE_COOKIE } from '../../src/sso/state.ts';
+import { STANDIN_CONNECT_WEBHOOK_SECRET } from '../../src/tenant-payments/config.ts';
 import {
   portalApp,
   portalSignIn,
@@ -432,6 +438,8 @@ interface Side {
   whatsapp: string;
   widget: { key: string; token: string };
   calendly: { routeKey: string; signingKey: string };
+  /** Its connected account at the payment provider. */
+  paymentAccount: string;
   /** Its company sign-in (SAML), an API key and the token of its directory. */
   sso: Pick<SsoConnection, 'id' | 'version'>;
   apiKey: string;
@@ -574,6 +582,7 @@ describe('a request that reaches the deployment of another region', () => {
       whatsapp: uniqueGraphId(),
       widget: { key: generateWidgetKey(), token: '' },
       calendly: { routeKey: newCalendlyRouteKey(), signingKey: `key-${newId()}` },
+      paymentAccount: `acct_${newId().replaceAll('-', '')}`,
       sso: { id: '', version: 0 },
       apiKey: '',
       scimToken: '',
@@ -599,7 +608,7 @@ describe('a request that reaches the deployment of another region', () => {
     await bindInbox(db, actor, await publishedSchema(tenantId));
 
     // What the open routes name: a sent message, a channel of the test kind, a WhatsApp number, a
-    // website chat and a Calendly link.
+    // website chat, a Calendly link and an account that takes payments.
     const messageId = newId();
     await names.email_send_note(tenantId, messageId, side.providerId);
     const channelId = newId();
@@ -626,6 +635,11 @@ describe('a request that reaches the deployment of another region', () => {
     const owner = calendlyBoxOwner({ tenantId, connectionId, routeKey });
     const linkBox = sealSecrets(tenantId, owner, { signingKey });
     await names.schedule_route_claim(tenantId, 'calendly', routeKey, connectionId);
+    await migrator(
+      `insert into platform.payment_accounts (account_id, tenant_id, provider, state, checked_at)
+       values ($1, $2::uuid, 'stripe', 'ready', now())`,
+      [side.paymentAccount, tenantId],
+    );
     await inTenant(side, async (c) => {
       await c.query(
         `insert into tenant.inbox_channels
@@ -1110,6 +1124,29 @@ describe('a request that reaches the deployment of another region', () => {
     return app.fetch(requestTo(`POST ${INBOX_META_HOOK_PATH}`, APP_HOST, signed, body));
   };
 
+  /** A signed event about the side's account at the payment provider, of a sale nobody here knows. */
+  const deliverPayment = (
+    side: Side,
+    app: TestApp,
+    type = 'checkout.session.completed',
+  ): Promise<Response> => {
+    const id = newId().replaceAll('-', '');
+    const about = type.startsWith('checkout')
+      ? { id: `cs_test_${id}`, object: 'checkout.session', client_reference_id: newId() }
+      : { id: `obj_${id}`, object: type.split('.')[0] };
+    const body = JSON.stringify({
+      id: `evt_${id}`,
+      object: 'event',
+      type,
+      account: side.paymentAccount,
+      livemode: false,
+      created: Math.floor(Date.now() / 1000),
+      data: { object: about },
+    });
+    const signed = { 'stripe-signature': stripeSignature(body, STANDIN_CONNECT_WEBHOOK_SECRET) };
+    return app.fetch(requestTo(`POST ${PAYMENTS_HOOK_PATH}`, APP_HOST, signed, body));
+  };
+
   interface Delivery {
     deliver: (side: Side, app: TestApp) => Promise<Response>;
     /** The answer where the tenant is served, and how many messages it stages there. */
@@ -1179,6 +1216,14 @@ describe('a request that reaches the deployment of another region', () => {
       served: 200,
       stages: 0,
     },
+    // The provider sends the events of every account to each address it knows: another region's are
+    // taken and dropped, because an error would bring them again and at last switch the address off.
+    [`POST ${PAYMENTS_HOOK_PATH}`]: {
+      deliver: (side, app) => deliverPayment(side, app),
+      served: 200,
+      stages: 0,
+      elsewhere: 200,
+    },
     [`POST ${SCHEDULE_CALENDLY_HOOK_PATH}`]: {
       deliver: ({ calendly }, app) => {
         const path = SCHEDULE_CALENDLY_HOOK_PATH.replace(':key', calendly.routeKey);
@@ -1235,6 +1280,96 @@ describe('a request that reaches the deployment of another region', () => {
       }
       expect(await staged(side)).toHaveLength(expected);
     }
+  });
+
+  it('regions: an event of a connected account is dropped where its tenant is not served: no statement in its database, no question to the provider, its account as before', async () => {
+    const accounts = () =>
+      migrator('select to_jsonb(a) as row from platform.payment_accounts a order by account_id');
+    for (const [here, there] of [EU_ASKED_FOR_NA, NA_ASKED_FOR_EU]) {
+      const app = clientApi(here);
+      const before = await accounts();
+      for (const type of [
+        'checkout.session.completed',
+        'charge.refunded',
+        'customer.created',
+        // These two are about the account: the provider would be asked, and nobody answers here.
+        'account.updated',
+        'account.application.deauthorized',
+      ]) {
+        resetRecorded();
+        const answer = await deliverPayment(sides[there], app, type);
+        expect([answer.status, await answer.text()], type).toEqual([200, '']);
+        expect(touched(regions, there), type).toEqual(NOTHING);
+      }
+      expect(await accounts()).toEqual(before);
+      // Where the tenant is served the same event is looked up in its database.
+      resetRecorded();
+      expect((await deliverPayment(sides[here], app)).status).toBe(200);
+      expect(touched(regions, here).asked).toBeGreaterThan(0);
+    }
+  });
+
+  it('regions: an event of a closed tenant that settles is worked off where it is served, and dropped elsewhere before its database', async () => {
+    const setStatus = (side: Side, status: 'active' | 'closed') =>
+      migrator(
+        `update platform.tenants
+            set status = $2, closed_at = case when $2 = 'closed' then now() end
+          where id = $1::uuid`,
+        [side.tenantId, status],
+      );
+    for (const [here, there] of [EU_ASKED_FOR_NA, NA_ASKED_FOR_EU]) {
+      const side = sides[there];
+      await setStatus(side, 'closed');
+      try {
+        const elsewhere = clientApi(here);
+        resetRecorded();
+        for (const type of ['checkout.session.completed', 'charge.refunded', 'account.updated']) {
+          const answer = await deliverPayment(side, elsewhere, type);
+          expect([answer.status, await answer.text()], type).toEqual([200, '']);
+        }
+        expect(touched(regions, there)).toEqual(NOTHING);
+        const own = clientApi(there);
+        resetRecorded();
+        expect((await deliverPayment(side, own)).status).toBe(200);
+        expect(touched(regions, there).asked).toBeGreaterThan(0);
+      } finally {
+        await setStatus(side, 'active');
+      }
+    }
+  });
+
+  it('regions: the callback of an OAuth sign-in sends the code of a tenant of the other region on to its own host without opening its database', async () => {
+    const app = clientApi('eu');
+    const state = newState();
+    const side = sides.na;
+    const hash = stateHash(state);
+    const box = sealSecrets(side.tenantId, oauthStateOwner(hash), {
+      verifier: 'v'.repeat(43),
+      host: side.host,
+    });
+    await platformApi().oauth_state_put(hash, side.tenantId, newId(), box);
+    const forwarded = async (query: string) => {
+      resetRecorded();
+      const answer = await app.fetch(
+        requestTo(`GET ${OAUTH_CALLBACK_PATH}?state=${state}${query}`, APP_HOST),
+      );
+      expect(answer.status, query).toBe(302);
+      expect(touched(regions, 'na'), query).toEqual(NOTHING);
+      const url = new URL(String(answer.headers.get('location')));
+      expect(`${url.hostname}${url.pathname}`).toBe(`${side.host}${OAUTH_FINISH_PATH}`);
+      expect(url.searchParams.get('state')).toBe(state);
+      url.searchParams.delete('state');
+      return [...url.searchParams];
+    };
+    expect(await forwarded('&code=c1')).toEqual([['code', 'c1']]);
+    // Which of the two names counts is the connector's word, and only its own region can read it.
+    expect(await forwarded('&code=c1&auth_code=a1')).toEqual([
+      ['code', 'c1'],
+      ['auth_code', 'a1'],
+    ]);
+    expect(await forwarded('&auth_code=a1')).toEqual([['auth_code', 'a1']]);
+    expect(await forwarded('&code=c1&auth_code=a1&auth_code=a2')).toEqual([['code', 'c1']]);
+    expect(await forwarded('&error=access_denied')).toEqual([['error', 'oauth_access_denied']]);
   });
 
   it("regions: one body of Meta's with a part for a tenant of either region lands in the tenant served here alone, and is not asked for again", async () => {

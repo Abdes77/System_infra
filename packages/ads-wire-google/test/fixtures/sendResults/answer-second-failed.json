@@ -2,7 +2,7 @@
   "page": "https://developers.google.com/data-manager/api/devguides/concepts/understand-errors",
   "read": "2026-12-22",
   "confirmed": true,
-  "note": "One bad event among three: Google processes nothing. The named result is wrong; the others are to be sent again without it. The number counts from 0. Path and reason are formed after Google's samples.",
+  "note": "One bad event among three: Google processes nothing. The named result is wrong; the others are to be sent again without it. The number counts from 0. The currency is one we know and Google, in this invented case, does not. Path and reason are formed after Google's samples.",
   "context": {},
   "input": {
     "conversionId": "888",
@@ -26,7 +26,7 @@
         "kind": "qualified",
         "at": "2026-12-20T09:30:00.000Z",
         "valueMinor": 12345,
-        "currency": "XXX",
+        "currency": "XCG",
         "clickIds": {
           "gclid": "ExampleGclid-result-0002"
         },

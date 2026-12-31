@@ -8,6 +8,7 @@
 import type { OutboxEvent } from '@erp/db';
 import type { Queue } from '@erp/db/queue';
 import type { TestTenant } from '@erp/db/testing';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DrainOptions, SleepNote, WorkerHandle } from '../src/index.ts';
 import {
@@ -16,6 +17,15 @@ import {
   type RegistryDatabases,
   Y,
 } from './fixtures/registry-databases.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const seen = vi.hoisted(() => ({
   /** The looks at the list of databases so far, by role: `admin` is the staff worker's. */
@@ -70,6 +80,8 @@ vi.mock('@erp/db/queue', async (importOriginal) => {
         return all;
       };
       let open = true;
+      /** The waits for a first job: none of them outlives its queue. */
+      const timers = new Set<NodeJS.Timeout>();
       return {
         ...queue,
         // The queues stand since `beforeAll`: making sure of them is most of the time of a pass.
@@ -85,11 +97,12 @@ vi.mock('@erp/db/queue', async (importOriginal) => {
             if (all.delete(begin) && open) void queue.work(...work);
           };
           all.add(begin);
-          setTimeout(begin, seen.beginMs);
+          timers.add(setTimeout(begin, seen.beginMs));
           return {} as never;
         },
         async close(...how: Parameters<typeof queue.close>) {
           open = false;
+          for (const timer of timers) clearTimeout(timer);
           await queue.close(...how);
         },
       };
@@ -384,6 +397,8 @@ afterEach(async () => {
   await Promise.all(workers.splice(0).map((w) => w.handle.stop()));
   Object.assign(seen, { refuse: null, beforeSecond: null, beginMs: 200 });
   seen.begin.clear();
+  // One still on its way would land in the next case.
+  await touch.touchesEnded();
   touch.resetTouches();
   await at.inY(
     `delete from jobs.due; delete from jobs.schedules; delete from jobs.failures;
@@ -451,6 +466,8 @@ describe('the drain pass', () => {
   it('sleep-drain-due: it opens at the due time, after a touch and when switched off, and runs what is there', async () => {
     const scheduled = { scheduleNames: ['sleeptest.waits'] };
     await write('later', { runAt: new Date(Date.now() + 40 * MINUTE) });
+    // One that lands after the first pass is news to the second: awake again, the schedule too.
+    await touch.touchesEnded();
     await drain(scheduled);
     // The schedule that may wait ran once after the opening; ten minutes later it does not.
     expect(ran('scheduled')).toBe(1);
@@ -726,6 +743,11 @@ describe('the staff worker beside the client worker', () => {
     expect(looksUntilWake('staff', looks)).toBeLessThanOrEqual(1);
     expect([opened('worker'), closed('worker')]).toEqual([1, 0]);
 
+    // The job is told of before its end is written, and that sends a touch of its own.
+    await until(
+      'the end of the job is written',
+      async () => (await at.inY(`select 1 from pgboss.job where state = 'active'`)).length === 0,
+    );
     await touch.touchesEnded();
     await looked();
     await pass(10 * MINUTE);

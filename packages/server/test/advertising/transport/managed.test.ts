@@ -33,6 +33,7 @@ import {
   type AdsTenant,
   adsTenant,
   alarmsOf,
+  basicOf,
   discoveryFor,
   inputFor,
   MANAGERS,
@@ -195,8 +196,11 @@ describe('with a row of our manager', () => {
   }, 120_000);
   beforeEach(clearManagers);
   afterAll(async () => {
-    if (release !== undefined) await clearManagers();
-    await release?.();
+    try {
+      if (release !== undefined) await clearManagers();
+    } finally {
+      await release?.();
+    }
   });
 
   describe.each(PLATFORMS)('%s: two tenants under one manager', (platform) => {
@@ -1034,7 +1038,7 @@ describe('with a row of our manager', () => {
     ];
     it.each(PLATFORMS)('%s: no value of the call comes back in any form', async (platform) => {
       const { access, refresh } = await putManager(platform);
-      const values = [access, refresh, app.appSecret];
+      const values = [access, refresh, app.appSecret, basicOf(app)];
       if (platform === 'meta')
         values.push(createHmac('sha256', app.appSecret).update(access).digest('hex'));
       if (platform === 'microsoft') values.push(app.developerToken);

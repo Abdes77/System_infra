@@ -12,7 +12,7 @@
 // of the process holds.
 import { fileURLToPath } from 'node:url';
 import { DbEnvError, loadDbEnv, localDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
-import { connect, migrate, withAdvisoryLock } from '../../packages/db/src/migrate.ts';
+import { connect, migrate, withTryLock } from '../../packages/db/src/migrate.ts';
 import { loadSecretKeys } from '../../packages/db/src/seal.ts';
 import { scrubUrlText } from '../../packages/db/src/url-scrub.ts';
 import {
@@ -169,7 +169,7 @@ export async function ensureRegionsTarget({
   // `create index concurrently` there, which waits for every older snapshot of its database.
   const guard = connect(localUrl('migrator', LOCK_DATABASE));
   try {
-    await withAdvisoryLock(guard, 'erp:regions-target', () => prepareTarget(vars, keys, log));
+    await withTryLock(guard, 'erp:regions-target', () => prepareTarget(vars, keys, log));
   } finally {
     await guard.end({ timeout: 5 });
   }

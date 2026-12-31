@@ -4,11 +4,20 @@
 // `platformApi`. Everything runs in a database of this file (`regionScratch`), so a region can be
 // opened and every tenant of a sweep is one planted here. Each case plants its own rows; the
 // cases that open a region close it again.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PlatformApi } from '../../src/contract.ts';
 import { PlatformApiError, platformApi } from '../../src/index.ts';
-import { pollUntil, newTenantId as uuid, withConn } from '../../src/testing.ts';
+import { closeConnections, pollUntil, newTenantId as uuid, withConn } from '../../src/testing.ts';
 import { type RegionScratch, regionScratch, SCRATCH_TIMEOUT_MS } from './scratch.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const PLAN = 'regions_test';
 const DENIED = '42501';

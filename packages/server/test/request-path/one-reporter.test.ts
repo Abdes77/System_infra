@@ -9,7 +9,8 @@ import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
-import { resetReportThrottle } from '@erp/jobs/testing';
+import { configureJobs } from '@erp/jobs';
+import { resetJobs, resetReportThrottle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CronJob } from '../../src/cron.ts';
 import { impl } from '../../src/procedures/base.ts';
@@ -17,6 +18,13 @@ import { procedures } from '../../src/procedures/index.ts';
 import { CRON_CURSOR, cronRoute } from '../../src/routes/cron.ts';
 import { seedTenant, testApp } from '../../src/testing.ts';
 import { unique } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+  vi.restoreAllMocks();
+});
 
 interface Frame {
   function: string;

@@ -320,7 +320,8 @@ describe('the cases', () => {
     }
   });
 
-  // `bytes()` may take 200 ms. A full `pnpm verify` runs beside this, so the best of five counts.
+  // `bytes()` may take 200 ms. A full `pnpm verify` runs beside this, so the best of five counts, by
+  // the clock or by the CPU time of the process, which other programs do not make longer.
   it.each(sides)(
     'make their input fast, the same each time and under 12 MB: $group, $side',
     ({ group, side }) => {
@@ -330,8 +331,10 @@ describe('the cases', () => {
         let before: Uint8Array | undefined;
         for (let i = 0; i < 5 && (i < 2 || best >= 200); i++) {
           const start = performance.now();
+          const used = process.cpuUsage();
           const bytes = c.bytes();
-          best = Math.min(best, performance.now() - start);
+          const { user, system } = process.cpuUsage(used);
+          best = Math.min(best, performance.now() - start, (user + system) / 1_000);
           if (before) expect(Buffer.compare(bytes, before), `${c.id} differs`).toBe(0);
           before = bytes;
         }

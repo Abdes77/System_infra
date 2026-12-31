@@ -1,0 +1,1 @@
+packages/server/src/knowledge/extra.ts:2: calls defineKnowledgeReader outside readers.ts; read facts with readKnowledge (docs/HOWTO.md, "Read the knowledge base")

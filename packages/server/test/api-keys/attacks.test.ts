@@ -7,9 +7,9 @@ import type { ConfigObject } from '@erp/config';
 import { commitVersion, getPublished } from '@erp/config/server';
 import { platformApi, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { implement } from '@orpc/server';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { storeFile } from '../../src/adapters/files.ts';
 import { memoryRateStore } from '../../src/limits/rate.ts';
 import type { RequestContext } from '../../src/middleware/context.ts';
@@ -41,6 +41,13 @@ import {
   unique,
 } from '../request-path/support.ts';
 import { tenantSql, v1Request } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // ---------- what is watched ----------
 

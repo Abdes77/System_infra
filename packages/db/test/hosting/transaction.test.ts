@@ -22,7 +22,7 @@ import { newId } from '../../src/id.ts';
 import * as db from '../../src/index.ts';
 import { resetRegistryCaches } from '../../src/registry.ts';
 import { endTenantPools, getTenantDb, tenantDbFor } from '../../src/tenant-db.ts';
-import { createTestTenant, purgeTenant, withConn } from '../../src/testing.ts';
+import { closeConnections, createTestTenant, purgeTenant, withConn } from '../../src/testing.ts';
 import { commitChange } from '../../src/write-path.ts';
 import {
   createScratch,
@@ -31,6 +31,14 @@ import {
   platformUrlFor,
   SCRATCH_TIMEOUT_MS,
 } from '../registry/scratch.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const lookups = vi.hoisted(() => ({ n: 0 }));
 

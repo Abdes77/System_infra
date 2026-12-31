@@ -4,15 +4,24 @@
 // Every line the command prints is kept; the last case finds no URL and no password in any.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Env, platformApi } from '../../../packages/db/src/index.ts';
-import { newTenantId, pollUntil } from '../../../packages/db/src/testing.ts';
+import { closeConnections, newTenantId, pollUntil } from '../../../packages/db/src/testing.ts';
 import {
   type RegionScratch,
   regionScratch,
   SCRATCH_TIMEOUT_MS,
 } from '../../../packages/db/test/regions/scratch.ts';
 import { main } from '../set.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 let db: RegionScratch;
 /** The platform URL alone: the command needs no tenant URL and no key. */
@@ -367,7 +376,7 @@ describe('a hosted platform database, while other tracks must land first', () =>
   const HOST = 'db.example.test';
   const at = (url: string): Env => ({ MIGRATOR_PLATFORM_DATABASE_URL: url });
   const hosted = at(`postgres://erp_migrator:${password}@${HOST}/erp`);
-  const LEFT = 'before these have landed: TS6B, TS6C, TS7B-F2, TS7B-F3, TS7B-F4, TS7E-F1;';
+  const LEFT = 'before these have landed: TS6B, TS7B-F2, TS7B-F3, TS7B-F4, TS7E-F1;';
   const refusal = (region: string) =>
     `regions:set: ${region} is not opened on a hosted platform database ${LEFT} see docs/RUNBOOK.md, "Open the North American region"`;
   const openIt = (id: string) => ['--id', id, '--open', 'true'];

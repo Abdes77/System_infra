@@ -5,8 +5,9 @@
 // `config.publish` in the published version gets the draft's, judged with their published roles
 // too; those rows are never kept.
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, ROLE_PREVIEW_FEATURE } from '../../src/context.ts';
 import { rowsCache, setSourceRows } from '../../src/datasources/index.ts';
 import { type OutsideServer, startServer } from './support.ts';
@@ -20,6 +21,13 @@ import {
   sourceObject,
   sourceWorkspace,
 } from './workspace.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const R = {
   pages: newId(),

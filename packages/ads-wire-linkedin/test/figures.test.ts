@@ -49,6 +49,11 @@ const failure = (code: string) => ({
   ok: false,
   error: { class: 'unknown', code, retryAfterMs: null, field: null, outcome: 'unknown' },
 });
+/** A currency with so many digits: the wire takes no other pair. */
+const contextWith = (digits: number): Partial<WireContext> => ({
+  currency: { 0: 'JPY', 2: 'USD', 3: 'KWD', 4: 'CLF' }[digits] ?? 'none',
+  currencyDigits: digits,
+});
 /** The one figure of an answer with this row. */
 const figure = (more: object, ctx: Partial<WireContext> = {}) => {
   const read = parse(rows(row(more)), {}, ctx);
@@ -242,12 +247,12 @@ describe('the numbers', () => {
     [`19.${'9'.repeat(40)}`, 2, 2000, 1999],
     [`5.${'0'.repeat(40)}`, 2, 500, 500],
     [`0.10${'0'.repeat(40)}1`, 2, 11, 10],
-    [`1.2345678901${'0'.repeat(30)}`, 10, 12345678901, 12345678901],
-    [`1.2345678901${'0'.repeat(30)}7`, 10, 12345678902, 12345678901],
+    [`1.2345${'0'.repeat(36)}`, 4, 12345, 12345],
+    [`1.2345${'0'.repeat(36)}7`, 4, 12346, 12345],
     ['0E-40', 2, 0, 0],
     ['1E-40', 2, 1, 0],
   ])('%s with %s digits: cost %s, value %s, as text and as a number', (text, digits, up, down) => {
-    const ctx = { currencyDigits: digits };
+    const ctx = contextWith(digits);
     const wanted = { spendMinor: up, valueMinor: down };
     const amounts = { costInLocalCurrency: text, conversionValueInLocalCurrency: text };
     expect(figure(amounts, ctx)).toMatchObject(wanted);
@@ -293,12 +298,13 @@ describe('the numbers', () => {
   it('2,000 generated costs are never read lower, nor a whole unit higher', () => {
     const random = mulberry32(410_1015);
     for (let i = 0; i < 2_000; i += 1) {
-      const digits = Math.floor(random() * 4);
+      // No currency has one digit.
+      const digits = [0, 2, 2, 3][Math.floor(random() * 4)] as number;
       const places = 1 + Math.floor(random() * 8);
       const units = BigInt(Math.floor(random() * 10 ** (1 + Math.floor(random() * 14))));
       const text = `${units}`.padStart(places + 1, '0');
       const amount = `${text.slice(0, -places)}.${text.slice(-places)}`;
-      const read = figure({ costInLocalCurrency: amount }, { currencyDigits: digits });
+      const read = figure({ costInLocalCurrency: amount }, contextWith(digits));
       const spent = typeof read === 'object' ? BigInt(read.spendMinor) : -1n;
       // Both sides in units of ten to the minus (places + digits).
       const real = units * 10n ** BigInt(digits);

@@ -8,8 +8,12 @@ import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createArchiveRuns } from '../../src/lifecycle/archive.ts';
 import { autoDeletions, createAutoDeletions } from '../../src/lifecycle/auto.ts';
-import { createOperation, type OperationKind } from '../../src/lifecycle/operations.ts';
-import { servedElsewhere, servedHere } from '../../src/lifecycle/other-region.ts';
+import {
+  createOperation,
+  type OperationKind,
+  servedByStaffSql,
+  servedElsewhere,
+} from '../../src/lifecycle/operations.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
 import {
   auditLog,
@@ -63,11 +67,14 @@ async function ended(kind: OperationKind) {
 }
 
 describe('a tenant another region serves', () => {
-  it('servedHere and servedElsewhere are each other’s opposite, an unknown region included', () => {
-    expect(servedHere()).toEqual(['eu']);
-    for (const region of ['eu', 'na', 'ca', 'mars']) {
-      expect(servedElsewhere(region), region).toBe(!servedHere().includes(region));
-    }
+  it('servedByStaffSql and servedElsewhere are each other’s opposite, an unknown region included', async () => {
+    const rows = await sql(
+      `select t.region, ${servedByStaffSql('t')} as here
+         from (values ('eu'), ('na'), ('ca'), ('mars')) t (region)`,
+    );
+    expect(rows.filter((r) => r.here).map((r) => r.region)).toEqual(['eu']);
+    for (const { region, here } of rows)
+      expect(servedElsewhere(String(region)), String(region)).toBe(!here);
   });
 
   it.each(['na', 'ca'])('in %s: both runners end other_region, nothing gone or kept', async (r) => {

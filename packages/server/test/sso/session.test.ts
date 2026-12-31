@@ -4,12 +4,19 @@
 // `scimTokensActive`.
 import { getTenantDb, platformApi, setTenantWorkLimit, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, setTenantWorkWaitMs, type TestTenant, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  setTenantWorkWaitMs,
+  type TestTenant,
+  withConn,
+} from '@erp/db/testing';
 import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { samlTestCredentials } from '../../../../tools/idp-mock/saml.mjs';
 import {
   type AuthDeps,
+  addOrganizationMember,
   authRouter,
   createAuth,
   createHandoffSession,
@@ -27,7 +34,17 @@ import { type SsoConnection, saveSsoConnection } from '../../src/sso/connections
 import { findOrCreatePerson } from '../../src/sso/identity.ts';
 import { ensureMembership, scimTokensActive } from '../../src/sso/membership.ts';
 import { post, sql, unique } from '../auth/support.ts';
+import { removalAudit, revokedOf, seedLink } from '../portal/link-rows.ts';
 import { crmWorkspace, ROLE_IDS, type Workspace } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SSO = 'signin.sso';
 const actor = { userId: null, staffId: null, requestId: 'sso-session-test' };
@@ -398,6 +415,63 @@ describe('membership (design 2.19)', () => {
     expect(await getUserRoleIds(db, plain)).toEqual([]);
   });
 
+  // T20DS03b: what a removal cut short left open belongs to nobody who comes back (design part 20, 4.6).
+  it.each([
+    ['with default roles', [ROLE_IDS.sales]],
+    ['with default roles that are all gone', [newId()]],
+    ['without default roles', []],
+  ])('joining again by single sign-on revives no link (%s)', async (_, defaultRoleIds) => {
+    const c = await connect(ws, { defaultRoleIds });
+    const userId = await person();
+    await setUserRoles(db, actor, userId, [ROLE_IDS.sales]);
+    const links = [await seedLink(ws.tenantId, userId), await seedLink(ws.tenantId, userId)];
+    const others = await seedLink(ws.tenantId, ws.members.sales.userId);
+    expect(await ensureMembership(ws.tenantId, userId, c)).toEqual({ added: true });
+    expect(await isMember(ws.tenantId, userId)).toBe(true);
+    expect(await revokedOf(ws.tenantId, [...links, others])).toEqual([true, true, false]);
+    expect(await removalAudit(ws.tenantId, userId)).toEqual([
+      { actor: userId, request: expect.any(String), detail: { userId, links: 2 } },
+    ]);
+
+    // A member's own link stays, whenever they sign on.
+    const mine = await seedLink(ws.tenantId, userId);
+    expect(await ensureMembership(ws.tenantId, userId, c)).toEqual({ added: false });
+    expect(await revokedOf(ws.tenantId, [mine])).toEqual([false]);
+  });
+
+  it('a sign-on beside the one that made them a member ends no link of the member', async () => {
+    const c = await connect(ws, { defaultRoleIds: [ROLE_IDS.sales] });
+    const userId = await person();
+    // Both have seen no member; the second waits for the lock while the first one's member shares.
+    const links: string[] = [];
+    await withConn('admin', 'tenant', async (held) => {
+      await held.query('begin');
+      await held.query(
+        `select pg_advisory_xact_lock(hashtextextended('tenant.user_roles:' || $1, 0))`,
+        [ws.tenantId],
+      );
+      const late = ensureMembership(ws.tenantId, userId, c);
+      await vi.waitFor(
+        async () => {
+          const [row] = await held.query<{ n: number }>(
+            `select count(*)::int as n from pg_locks w join pg_locks h
+               on h.locktype = 'advisory' and h.granted and h.pid = pg_backend_pid()
+              and (w.database, w.classid, w.objid, w.objsubid)
+                = (h.database, h.classid, h.objid, h.objsubid)
+             where w.locktype = 'advisory' and not w.granted`,
+          );
+          expect(Number(row?.n)).toBe(1);
+        },
+        { timeout: 10_000, interval: 20 },
+      );
+      await addOrganizationMember(ws.tenantId, userId);
+      links.push(await seedLink(ws.tenantId, userId));
+      await held.query('rollback');
+      expect(await late).toEqual({ added: false });
+    });
+    expect(await revokedOf(ws.tenantId, links)).toEqual([false]);
+  });
+
   it('two sign-ins of one new person at once: one membership, the roles given', async () => {
     const c = await connect(ws, { defaultRoleIds: [ROLE_IDS.sales] });
     const userId = await person();
@@ -540,6 +614,110 @@ describe('membership (design 2.19)', () => {
     }
   });
 
+  it.each([
+    ['with a seat limit', 1_000],
+    ['without one', null],
+  ])('an invited person who signs on takes one seat, not two (%s)', async (_, seats) => {
+    const c = await connect(ws);
+    const email = `${unique('invited')}@example.test`;
+    const other = `${unique('other')}@example.test`;
+    const { userId } = await findOrCreatePerson({ email });
+    const ids = [newId(), newId()];
+    for (const [i, address] of [email.toUpperCase(), other].entries()) {
+      await sql(
+        `insert into auth.invitation (id, organization_id, email, role, status, expires_at, inviter_id)
+         values ($1::uuid, $2::uuid, $3, 'member', 'pending', now() + interval '1 day', $4::uuid)`,
+        [ids[i], ws.tenantId, address, ws.members.admin.userId],
+      );
+    }
+    try {
+      await override('limits', seats === null ? {} : { seats });
+      expect(await ensureMembership(ws.tenantId, userId, c)).toEqual({ added: true });
+    } finally {
+      await override('limits', {});
+    }
+    const left = await sql(
+      'select id::text, status from auth.invitation where id = any($1::uuid[])',
+      [ids],
+    );
+    expect(new Map(left.map((r) => [r.id, r.status]))).toEqual(
+      new Map([
+        [ids[0], 'canceled'],
+        [ids[1], 'pending'],
+      ]),
+    );
+    const audit = await withConn('migrator', 'tenant', async (conn) => {
+      await conn.query('begin');
+      await conn.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      const rows = await conn.query(
+        `select object_id, detail from tenant.audit_log where action = 'invitation.cancel'
+            and object_id = any($1::text[])`,
+        [ids],
+      );
+      await conn.query('commit');
+      return rows;
+    });
+    expect(audit).toMatchObject([{ object_id: ids[0], detail: { reason: 'joined' } }]);
+  });
+
+  it('an invitation taken back while its person signs on holds no seat for them any more', async () => {
+    const c = await connect(ws);
+    const [used] = await sql(
+      `select (select count(*) from auth.member where organization_id = $1::uuid)::int
+            + (select count(*) from auth.invitation
+                where organization_id = $1::uuid and status = 'pending' and expires_at > now())::int as n`,
+      [ws.tenantId],
+    );
+    const invite = `insert into auth.invitation
+        (id, organization_id, email, role, status, expires_at, inviter_id)
+       values ($1::uuid, $2::uuid, $3, 'member', 'pending', now() + interval '1 day', $4::uuid)`;
+    const invitation = newId();
+    const email = `${unique('back')}@example.test`;
+    const { userId } = await findOrCreatePerson({ email });
+    await sql(invite, [invitation, ws.tenantId, email, ws.members.admin.userId]);
+    try {
+      await override('limits', { seats: Number(used?.n) + 1 });
+      // Whoever holds the lock of the seats takes the invitation back and gives the seat away.
+      const signOn = await withConn('migrator', 'platform', async (holder) => {
+        await holder.query('begin');
+        const [lock] = await holder.query(
+          `select pg_advisory_xact_lock(hashtextextended('auth.seats:' || $1::text, 0)),
+                  pg_backend_pid() as pid`,
+          [ws.tenantId],
+        );
+        const going = ensureMembership(ws.tenantId, userId, c).then(
+          (value) => ({ value }),
+          (reason: unknown) => ({ reason }),
+        );
+        await vi.waitFor(
+          async () => {
+            const waiting = await sql(
+              'select 1 from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))',
+              [lock?.pid],
+            );
+            expect(waiting).toHaveLength(1);
+          },
+          { timeout: 15_000, interval: 50 },
+        );
+        await sql(`update auth.invitation set status = 'canceled' where id = $1::uuid`, [
+          invitation,
+        ]);
+        await sql(invite, [
+          newId(),
+          ws.tenantId,
+          `${unique('next')}@example.test`,
+          ws.members.admin.userId,
+        ]);
+        await holder.query('commit');
+        return going;
+      });
+      expect(signOn).toEqual({ reason: refused('seat_limit') });
+      expect(await isMember(ws.tenantId, userId)).toBe(false);
+    } finally {
+      await override('limits', {});
+    }
+  }, 30_000);
+
   it('a workspace that is read-only or shut for an unpaid bill takes nobody', async () => {
     const c = await connect(ws);
     const userId = await person();
@@ -594,7 +772,12 @@ describe('membership (design 2.19)', () => {
       // A member still goes on.
       const { userId: member } = ws.members.sales;
       expect(await ensureMembership(ws.tenantId, member, c)).toEqual({ added: false });
+      // Without `signin.sso` too the connection serves a saved rule alone (J-3): the token counts on.
       await override('features', {});
+      await expect(ensureMembership(ws.tenantId, userId, c)).rejects.toEqual(
+        refused('sso_not_member'),
+      );
+      await override('features', { 'signin.sso': true });
       expect(await ensureMembership(ws.tenantId, userId, c)).toEqual({ added: true });
     } finally {
       await override('features', {});

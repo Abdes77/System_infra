@@ -9,6 +9,11 @@
   "exports": {
     ".": "./src/index.ts",
     "./formula-editor": "./src/formula-editor/index.ts",
+    "./code-reader": "./src/components/code-reader/index.ts",
+    "./meter": "./src/components/meter.tsx",
+    "./page-parts": "./src/components/page-parts/index.ts",
+    "./problem": "./src/problem.ts",
+    "./setting-field": "./src/components/setting-field/index.ts",
     "./styles.css": "./src/styles.css"
   },
   "scripts": {
@@ -18,10 +23,12 @@
     "@erp/config": "workspace:*",
     "typescript": "catalog:",
     "@types/react": "catalog:",
-    "@types/react-dom": "catalog:"
+    "@types/react-dom": "catalog:",
+    "@bwip-js/generic": "catalog:"
   },
   "dependencies": {
     "@erp/i18n": "workspace:*",
+    "@zxing/library": "catalog:",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "cmdk": "catalog:",

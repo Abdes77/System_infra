@@ -20,11 +20,9 @@
 // plain node cannot load, so they come through tsx, as in tools/settings/docs.mjs.
 import { timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-
-const packages = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'packages');
 
 export const USAGE = `usage: node tools/ads/manager-sign-in.mjs <platform> --external-id <id>
          [--billing-id <id>] --admin <https URL> [--paste] [--dry-run]
@@ -114,27 +112,7 @@ const load = () => {
 };
 async function loadLibrary() {
   const { tsImport } = await import('tsx/esm/api');
-  const from = (rel) => tsImport(pathToFileURL(join(packages, rel)).href, import.meta.url);
-  const [types, flow, dialects, pkce, state, redirect, platforms, managers] = await Promise.all([
-    from('server/src/connectors/types/index.ts'),
-    from('server/src/connectors/oauth/flow.ts'),
-    from('server/src/connectors/oauth/dialects.ts'),
-    from('server/src/connectors/oauth/pkce.ts'),
-    from('server/src/connectors/oauth/state.ts'),
-    from('server/src/connectors/oauth/redirect.ts'),
-    from('server/src/advertising/transport/platforms.ts'),
-    from('api-contract-admin/src/advertising/managers.ts'),
-  ]);
-  return {
-    ...types,
-    ...flow,
-    ...dialects,
-    ...pkce,
-    ...state,
-    ...redirect,
-    ...platforms,
-    ...managers,
-  };
+  return tsImport('./manager-library.ts', import.meta.url);
 }
 
 // ---- the arguments ----
@@ -171,9 +149,18 @@ function readArgs(argv) {
   };
 }
 
+/** `text` as an address, or null; not `URL.canParse` (`packages/egress/src/url.ts` says why). */
+function parseUrl(text) {
+  try {
+    return new URL(text);
+  } catch {
+    return null;
+  }
+}
+
 /** The origin of `--admin`: https, and nothing but the site (no name, path or query). */
 function adminOrigin(text) {
-  const url = URL.canParse(text ?? '') ? new URL(text) : stop('arguments');
+  const url = parseUrl(text ?? '') ?? stop('arguments');
   const bare = url.username === '' && url.password === '' && url.search === '' && url.hash === '';
   if (url.protocol !== 'https:' || !bare || url.pathname !== '/') stop('arguments');
   return url.origin;
@@ -534,7 +521,7 @@ async function codeFromLoopback(state, plan, lib, deps, ready) {
 
 /** The code in a pasted address, which must be the redirect address with the right state. */
 function codeFromAddress(text, state, plan, lib) {
-  const url = URL.canParse(text) ? new URL(text) : stop('not_an_address');
+  const url = parseUrl(text) ?? stop('not_an_address');
   if (`${url.origin}${url.pathname}` !== plan.redirectUri) stop('wrong_address');
   return codeFrom(url.searchParams, state, plan, lib) ?? stop('wrong_state');
 }
@@ -587,7 +574,7 @@ async function credentialOf(plan, lib, deps, ask, send) {
     // Only Meta comes here: a token made by hand needs nothing of our app.
     deps.out(`no sign-in address, not set here: ${plan.missing.join(', ')}`);
     const text = await ask('Paste the token of our system user (not shown): ');
-    return URL.canParse(text) ? stop('bad_token') : takeToken(text);
+    return parseUrl(text) ? stop('bad_token') : takeToken(text);
   }
   const client = withEnv(deps.env, () => lib.oauthClient(def));
   const state = lib.newState();
@@ -605,7 +592,7 @@ async function credentialOf(plan, lib, deps, ask, send) {
   if (plan.paste) {
     show();
     const text = await ask(question);
-    if (byHand && !URL.canParse(text)) return takeToken(text);
+    if (byHand && !parseUrl(text)) return takeToken(text);
     code = codeFromAddress(text, state, plan, lib);
   } else {
     code = await codeFromLoopback(state, plan, lib, deps, show);

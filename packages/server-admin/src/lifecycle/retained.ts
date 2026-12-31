@@ -1,18 +1,22 @@
 // Retained files (track T11F, docs/design/part-11.md 2.11 and 2.16): rows that must be kept after
 // they leave the database (the audit log of a deleted tenant for `audit_keep_years`, owner B4;
 // the archived audit months of `archive.ts`) are written as JSON lines to one gzip file of the
-// ops store, `retained/<tenant>/<kind>/<name>.jsonl.gz`, through the resumable writer of
+// ops store, `retained/<tenant>/<kind>/<name>.jsonl.gz` (the files of the posted documents, kind
+// `documentfiles`, as `.tar.gz`; `documents.ts`), through the resumable writer of
 // `writer.ts`, and registered in `platform.retained_archives` with its rows, bytes, SHA-256 and
 // `expires_at`. One function, `writeRetainedFile`, writes and registers one such file across as
 // many slices as it takes; no other copy of it exists.
 //
 // A file is written in pages of rows ordered by (time, id): after each page the writer
 // checkpoints and the caller saves the file's cursor, so a stop at any point resumes from the
-// last saved page and no row is written twice. A file is finished only right after such a save,
-// so a restart that finds the finished object knows its exact row count from the cursor and only
-// registers it (the writer's `finish` is not repeated after the object exists).
+// last saved page and no row is written twice. A file is finished only right after a save that says
+// so (`ended`): from then on no holder adds a row. A holder that slept past its lease stops at that save, and
+// one that slept after it finishes with the same bytes, so a late finish never puts an older file
+// over a newer one. A restart that finds the finished object knows its exact row count from the cursor
+// and only registers it (the writer's `finish` is not repeated after the object exists).
 import { AUDIT_LOG_SOURCE, authDb, getTenantDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { LifecycleError } from './operations.ts';
 import { type OpsStore, PENDING_SUFFIX, retainedKey } from './ops-store.ts';
 import { hashBack, openWriter, type WriterCursor } from './writer.ts';
 
@@ -20,8 +24,9 @@ import { hashBack, openWriter, type WriterCursor } from './writer.ts';
 export type RetainedSourceKind = 'deletion' | 'archive';
 
 /**
- * A tenant table whose rows a deletion keeps besides the audit log (design 2.11): part 15 adds
- * its table (posted financial documents) with one line, and widens the `kind` check of
+ * A plain tenant table whose rows a deletion keeps besides the audit log (design 2.11). The posted
+ * financial documents are not listed here: `documents.ts` keeps them by the registry of the typed
+ * tables, each with its lines and files. A new kind widens the `kind` check of
  * `platform.retained_archives` in its own migration. The rows of the tenant are written in
  * (`at`, `id`) order to one file per UTC month of `at`, under `retained/<tenant>/<kind>/`, before
  * the table is purged.
@@ -35,10 +40,25 @@ export interface RetainedTable {
   at: string;
   /** Its `uuid` column that orders rows of the same time. */
   id: string;
+  /** Its `timestamptz` column that every write of a row sets, also one in place (`kept-tables.ts`). */
+  changed: string;
+  /** Books: the years count as those of a posted document (`countedFrom` of `documents.ts`). */
+  books?: true;
 }
 
-/** The tables a deletion keeps besides the audit log; empty until part 15 adds one. */
-export const RETAINED_ON_DELETION: readonly RetainedTable[] = [];
+const ADS_BOOKS = { at: 'created_at', id: 'id', changed: 'updated_at', books: true } as const;
+/**
+ * The plain tables a deletion keeps besides the audit log and the posted documents: our own books of the
+ * advertising money customers paid in advance (track TADY), which no invoice at Stripe replaces: what of each
+ * payment was media, fee and tax, what it was spent on, what went back and what was lost. The ledger names the
+ * charge and the refund of a row, and only those tables name the invoice and the credit note at Stripe. Settling
+ * comes before the line, so they are written as they end.
+ */
+export const RETAINED_ON_DELETION: readonly RetainedTable[] = [
+  { kind: 'adsfunds', table: 'ads_funds', ...ADS_BOOKS },
+  { kind: 'adscharges', table: 'ads_charges', ...ADS_BOOKS },
+  { kind: 'adsrefunds', table: 'ads_refunds', ...ADS_BOOKS },
+];
 
 /** Where a page stopped: the time of its last row (ISO UTC, in microseconds) and its id. */
 export interface RetainedPosition {
@@ -53,6 +73,8 @@ export interface RetainedRowSource {
   relation: string;
   at: string;
   id: string;
+  /** As in `RetainedTable`. */
+  books?: true;
 }
 
 /** The audit log of a tenant, both tables, a twin once (`AUDIT_LOG_SOURCE` of `@erp/db`). */
@@ -63,15 +85,19 @@ export const AUDIT_ROW_SOURCE: RetainedRowSource = Object.freeze({
   id: 'id',
 });
 
-const IDENT = /^[a-z_][a-z0-9_]{0,62}$/;
+export const IDENT = /^[a-z_][a-z0-9_]{0,62}$/;
 const KIND = /^[a-z]{1,40}$/;
 
 /** The row source of a table of `RETAINED_ON_DELETION`; a TypeError for a malformed entry. */
 export function tableRowSource(entry: RetainedTable): RetainedRowSource {
-  if (!KIND.test(entry.kind) || ![entry.table, entry.at, entry.id].every((n) => IDENT.test(n))) {
+  if (
+    !KIND.test(entry.kind) ||
+    ![entry.table, entry.at, entry.id, entry.changed].every((n) => IDENT.test(n))
+  ) {
     throw new TypeError(`retained: the entry of ${String(entry.table)} is malformed`);
   }
-  return { kind: entry.kind, relation: `tenant."${entry.table}"`, at: entry.at, id: entry.id };
+  const { kind, at, id, books } = entry;
+  return { kind, relation: `tenant."${entry.table}"`, at, id, ...(books ? { books } : {}) };
 }
 
 /** The time window of a read: every bound optional, `from` inclusive, `to` exclusive. */
@@ -88,6 +114,8 @@ export interface RetainedRow {
   line: string;
   at: string;
   id: string;
+  /** The bytes of the row instead of `line`, for a file that is no JSON lines. */
+  pieces?: readonly Uint8Array[];
 }
 
 /**
@@ -166,12 +194,21 @@ export interface RetainedFileCursor {
   periodFrom: string;
   periodTo: string;
   expiresAt: string;
+  /** From when the years of `expiresAt` count (ISO); null or absent: `periodTo`. */
+  countedFrom?: string | null;
   /** Rows written up to the last saved page. */
   rows: number;
   /** The position of the last row written; null before the first page. */
   after: RetainedPosition | null;
   /** The writer's cursor at the last saved page; null before the first. */
   writer: WriterCursor | null;
+  /** Every row and the tail are written, and saved: nothing but the finish is left. */
+  ended?: true;
+  /**
+   * A finished object of an earlier copy stood under the key when this file was begun. It stays
+   * until the finish of this one takes its place, so an object under the key proves nothing.
+   */
+  over?: true;
 }
 
 /** A retained file once registered: what a certificate or a run report names. */
@@ -183,6 +220,7 @@ export interface RetainedFile {
   periodFrom: string;
   periodTo: string;
   expiresAt: string;
+  countedFrom: string | null;
   rows: number;
   bytes: number;
   sha256: string;
@@ -197,6 +235,7 @@ export function newRetainedFile(input: {
   periodFrom: string;
   periodTo: string;
   expiresAt: string;
+  countedFrom?: string;
   after: RetainedPosition | null;
 }): RetainedFileCursor {
   return {
@@ -206,6 +245,7 @@ export function newRetainedFile(input: {
     periodFrom: input.periodFrom,
     periodTo: input.periodTo,
     expiresAt: input.expiresAt,
+    ...(input.countedFrom ? { countedFrom: input.countedFrom } : {}),
     rows: 0,
     after: input.after,
     writer: null,
@@ -223,12 +263,27 @@ export interface WriteRetainedFileInput {
    * finished without one more read that answers nothing.
    */
   pageSize?: number;
+  /** The bytes before the first row, asked for right before that one is written. */
+  head?(): Promise<Uint8Array>;
+  /** The bytes after the last row. */
+  tail?(): Uint8Array;
+  /** The bytes of the finished file after which it takes no further page, though there are more. */
+  maxBytes?: number;
   /** False when no further page may start (the slice's budget). */
   room(): boolean;
   /** Keeps the file's cursor (the operation's checkpoint); a throw stops the writing. */
   save(file: RetainedFileCursor): Promise<void>;
   /** The platform connection of the registration; default `authDb('admin')`. */
   db?: SqlRunner;
+  /** The archive run the file is of, with its lease as it is: only its holder registers the file. */
+  holder?(): ArchiveHolder;
+}
+
+/** An archive run and the lease of the one who writes its files. */
+export interface ArchiveHolder {
+  databaseId: string;
+  part: string;
+  lease: string;
 }
 
 /**
@@ -241,34 +296,54 @@ export async function writeRetainedFile(
 ): Promise<{ more: RetainedFileCursor } | { done: RetainedFile }> {
   const { store } = input;
   let file = input.file;
+  const register = (finished: { bytes: number; sha256: string } | null) =>
+    registerRetainedFile(input.tenantId, file, finished, input.db, store, input.holder?.());
   // A finish that completed before its cursor said so: the object holds exactly the saved rows.
-  if (file.writer && (await store.stat(file.key))) {
-    return { done: await registerRetainedFile(input.tenantId, file, null, input.db, store) };
+  if (file.writer && !file.over && (await store.stat(file.key))) {
+    if (!file.ended) {
+      // Still the holder: one that is not any more would register the rows of its own, older cursor.
+      file = { ...file, ended: true };
+      await input.save(file);
+    }
+    // The finish may have stopped between the object and its pieces.
+    await removePieces(store, file.key);
+    return { done: await register(null) };
   }
   const writer = await openWriter(store, file.key, file.writer ?? undefined);
-  let whole = false;
+  let whole = file.ended === true;
   for (;;) {
     if (!input.room()) return { more: file };
+    whole ||= input.maxBytes !== undefined && (file.writer?.bytes ?? 0) >= input.maxBytes;
     const page: RetainedRow[] = whole ? [] : await input.readPage(file.after);
     const last = page[page.length - 1];
     if (!last) {
-      // Saved first, so a restart after the finish knows the file as finished.
-      if (!file.writer) {
-        file = { ...file, writer: await writer.checkpoint() };
+      // Saved first, always: so a restart after the finish knows the file as finished, its tail
+      // included, and only the holder finishes a file, one that nobody adds to any more.
+      if (!file.ended) {
+        if (input.tail) await writer.append(input.tail());
+        file = { ...file, ended: true, writer: await writer.checkpoint() };
         await input.save(file);
       }
       const finished = await writer.finish();
-      return { done: await registerRetainedFile(input.tenantId, file, finished, input.db, store) };
+      return { done: await register(finished) };
     }
-    await writer.append(Buffer.from(page.map((r) => `${r.line}\n`).join(''), 'utf8'));
+    if (input.head && !file.writer) await writer.append(await input.head());
+    if (last.pieces) {
+      for (const row of page) for (const piece of row.pieces ?? []) await writer.append(piece);
+    } else {
+      await writer.append(Buffer.from(page.map((r) => `${r.line}\n`).join(''), 'utf8'));
+    }
+    // Known to be the last page: its save closes the file too, and spares the archive a second one.
+    whole = input.pageSize !== undefined && page.length < input.pageSize;
+    if (whole && input.tail) await writer.append(input.tail());
     file = {
       ...file,
       rows: file.rows + page.length,
       after: { at: last.at, id: last.id },
       writer: await writer.checkpoint(),
+      ...(whole ? { ended: true as const } : {}),
     };
     await input.save(file);
-    whole = input.pageSize !== undefined && page.length < input.pageSize;
   }
 }
 
@@ -280,6 +355,7 @@ type ArchiveRow = {
   period_from: string;
   period_to: string;
   expires_at: string;
+  counted_from: string | null;
   rows: string | number;
   bytes: string | number;
   sha256: string;
@@ -288,11 +364,22 @@ type ArchiveRow = {
 const ISO = (column: string) =>
   `to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as ${column}`;
 
+/** A deletion's file stands in the registry with other facts than the finished file has. */
+export class RetainedMismatchError extends Error {
+  constructor() {
+    super('retained: the registered file is not the finished one');
+    this.name = 'RetainedMismatchError';
+  }
+}
+
 /**
  * Registers a finished retained file in `platform.retained_archives` and answers the registered
- * row. A second call for a deletion's file finds the row and changes nothing; an archive's file has
- * the same key each time its month is copied (T11FS09), so its row takes the new copy's facts.
- * `finished` is the writer's answer; null reads the object back for its size and SHA-256.
+ * row. A second call for a deletion's file finds the row and changes nothing (`RetainedMismatchError`
+ * when it is of another content: the registry would vouch for a file that is not there); an archive's file may
+ * be registered twice by one copy (`archive.ts`), so its row takes the facts of the last time.
+ * `finished` is the writer's answer; null reads the object back for its size and SHA-256. With `holder`
+ * the row is written only while that lease holds the run, in the same statement: one that slept would
+ * bring back the row of a file a later copy took away (`lease_lost`).
  */
 export async function registerRetainedFile(
   tenantId: string,
@@ -300,6 +387,7 @@ export async function registerRetainedFile(
   finished: { bytes: number; sha256: string } | null,
   db: SqlRunner = authDb('admin'),
   store?: OpsStore,
+  holder?: ArchiveHolder,
 ): Promise<RetainedFile> {
   let sum = finished;
   if (!sum) {
@@ -307,17 +395,23 @@ export async function registerRetainedFile(
     sum = await hashBack(store, file.key);
   }
   const columns = `id::text as id, object_key, kind, source, ${ISO('period_from')},
-            ${ISO('period_to')}, ${ISO('expires_at')}, rows, bytes, sha256`;
+            ${ISO('period_to')}, ${ISO('expires_at')}, ${ISO('counted_from')}, rows, bytes, sha256`;
   const [written] = await db.query<ArchiveRow>(
-    `insert into platform.retained_archives
+    `with held as (
+       select 1 from platform.archive_runs
+        where database_id = $13::text and part = $14::text and lease_until = $15::timestamptz
+          and state = 'running' for share)
+     insert into platform.retained_archives
        (id, tenant_id, kind, source, object_key, period_from, period_to, rows, bytes, sha256,
-        expires_at)
-     values ($1, $2::uuid, $3, $4, $5, $6::timestamptz, $7::timestamptz, $8, $9, $10,
-             $11::timestamptz)
+        expires_at, counted_from)
+     select $1::uuid, $2::uuid, $3::text, $4::text, $5::text, $6::timestamptz, $7::timestamptz,
+            $8::bigint, $9::bigint, $10::text, $11::timestamptz, $12::timestamptz
+      where $13::text is null or exists (select 1 from held)
      on conflict (object_key) do update
        set period_from = excluded.period_from, period_to = excluded.period_to,
            rows = excluded.rows, bytes = excluded.bytes, sha256 = excluded.sha256,
-           expires_at = excluded.expires_at, removed_at = null
+           expires_at = excluded.expires_at, counted_from = excluded.counted_from,
+           removed_at = null
      where retained_archives.source = 'archive'
      returning ${columns}`,
     [
@@ -332,8 +426,13 @@ export async function registerRetainedFile(
       sum.bytes,
       sum.sha256,
       file.expiresAt,
+      file.countedFrom ?? null,
+      holder?.databaseId ?? null,
+      holder?.part ?? null,
+      holder?.lease ?? null,
     ],
   );
+  if (!written && holder) throw new LifecycleError('lease_lost');
   // Nothing written: a deletion's file that is registered already.
   const [row] = written
     ? [written]
@@ -342,6 +441,13 @@ export async function registerRetainedFile(
         [file.key],
       );
   if (!row) throw new Error('retained: the registered file is missing');
+  if (
+    Number(row.rows) !== file.rows ||
+    Number(row.bytes) !== sum.bytes ||
+    row.sha256 !== sum.sha256
+  ) {
+    throw new RetainedMismatchError();
+  }
   return {
     id: row.id,
     key: row.object_key,
@@ -350,6 +456,7 @@ export async function registerRetainedFile(
     periodFrom: row.period_from,
     periodTo: row.period_to,
     expiresAt: row.expires_at,
+    countedFrom: row.counted_from,
     rows: Number(row.rows),
     bytes: Number(row.bytes),
     sha256: row.sha256,
@@ -372,7 +479,7 @@ export async function correctExpiry(tenantId: string, file: RetainedFile): Promi
       [tenantId],
     );
     if (!row) return;
-    const expiresAt = expiresAfter(file.periodTo, Number(row.years));
+    const expiresAt = expiresAfter(file.countedFrom ?? file.periodTo, Number(row.years));
     if (expiresAt === file.expiresAt) return;
     await tx.query(
       `update platform.retained_archives set expires_at = $2::timestamptz
@@ -383,11 +490,36 @@ export async function correctExpiry(tenantId: string, file: RetainedFile): Promi
 }
 
 /**
+ * Lets go of a file nobody writes on: one that was finished before the stop is registered, so that it
+ * expires like the others, any other is aborted.
+ */
+export async function leaveRetainedFile(
+  store: OpsStore,
+  tenantId: string,
+  file: RetainedFileCursor,
+): Promise<void> {
+  if (file.writer && (await store.stat(file.key))) {
+    await correctExpiry(
+      tenantId,
+      await registerRetainedFile(tenantId, file, null, undefined, store),
+    );
+  } else {
+    await abortRetainedFile(store, file);
+  }
+}
+
+/**
  * Removes what an unfinished retained file left in the store: its pending object and (S3) every
- * unfinished upload of its key. A finished file is not touched. Safe to repeat.
+ * unfinished upload of its key. A finished file is not touched, nor is the earlier one it was to
+ * take the place of (`over`). Safe to repeat.
  */
 export async function abortRetainedFile(store: OpsStore, file: RetainedFileCursor): Promise<void> {
-  if (await store.stat(file.key)) return;
-  if (store.kind === 's3') await store.abortOtherUploads(file.key, null);
-  await store.remove(`${file.key}${PENDING_SUFFIX}`);
+  if (!file.over && (await store.stat(file.key))) return;
+  await removePieces(store, file.key);
+}
+
+/** Removes the pieces of a file, not the file: its pending object and (S3) its unfinished uploads. */
+export async function removePieces(store: OpsStore, key: string): Promise<void> {
+  if (store.kind === 's3') await store.abortOtherUploads(key, null);
+  await store.remove(`${key}${PENDING_SUFFIX}`);
 }

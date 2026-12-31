@@ -1,11 +1,27 @@
 // Which processes of the local stack get the key of the tenants' secrets (`secretsEnv`): without it
-// the worker cannot open the secret of acme's test channel, and every answer there fails.
+// the worker cannot open the secret of acme's test channel, and every answer there fails. The stack
+// of two regions (regions-stack.mjs) follows the same rule; both start their processes through
+// processes.mjs.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../packages/db/src/testing.ts';
 import { LOCAL_TENANT_SECRETS_KEYS, secretsEnv } from './lib.mjs';
+import { regionsStackEnv } from './regions-stack.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
+
+const text = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
+const spawns = (source: string) => source.match(/\bspawn(Sync)?\(/g) ?? [];
 
 describe('the key of the tenants’ secrets in the local stack', () => {
-  const stack = readFileSync(new URL('./stack.mjs', import.meta.url), 'utf8');
+  const stack = text('./stack.mjs');
   const started = [...stack.matchAll(/\b(?:start|worker)\(\s*'([^']+)'/g)].map(
     (m) => m[1] as string,
   );
@@ -27,14 +43,38 @@ describe('the key of the tenants’ secrets in the local stack', () => {
       'group.start(name, command, args, { ...env, ...extra, ...secretsEnv(name) })',
     );
     expect(stack).toContain('env: { ...env, ...secretsEnv(args[0]) }');
-    // One way to run a step and one to start a process, and nothing starts one beside them.
-    expect(stack.match(/\bspawn(Sync)?\(/g)).toEqual(['spawnSync(']);
-    expect(stack.match(/\bgroup\.(start|run)\b/g)).toEqual(['group.start']);
-    // The group (tools/dev/processes.mjs) hands a process the environment it was given, as it is.
-    const group = readFileSync(new URL('./processes.mjs', import.meta.url), 'utf8');
-    expect(group.match(/\bspawn(Sync)?\(/g)).toEqual(['spawn(']);
+    // Its one other way to start something is the group, called once, in the line above.
+    expect(stack.match(/\bgroup\s*\.\s*(start|run)\(/g)).toEqual(['group.start(']);
+    expect(spawns(stack)).toEqual(['spawnSync(']);
+  });
+
+  it('is handed on by the process group as it was given, with nothing of the calling shell', () => {
+    const group = text('./processes.mjs');
+    expect(spawns(group)).toEqual(['spawn(']);
     expect(group).toMatch(/spawn\(command, args, \{\s+cwd: root,\s+env,\s/);
-    expect(group).not.toMatch(/process\.env/);
+    expect(group.match(/launch\(name, command, args, env\)/g)).toHaveLength(3);
+    expect(group).not.toContain('process.env');
+  });
+
+  it('goes in the stack of two regions to the two client APIs, and to no other process or step', () => {
+    const regions = text('./regions-stack.mjs');
+    const envs: Record<string, Record<string, string | undefined>> = regionsStackEnv();
+    const withKey = Object.keys(envs).filter((name) => 'TENANT_SECRETS_KEYS' in (envs[name] ?? {}));
+    expect(withKey.sort()).toEqual(['eu', 'na']);
+    for (const name of withKey) {
+      expect(envs[name]?.TENANT_SECRETS_KEYS).toBe(LOCAL_TENANT_SECRETS_KEYS);
+    }
+    // Every start and step takes one of those environments as it is; nothing is spawned beside.
+    const starts = [...regions.matchAll(/\bgroup\.(?:start|run)\((.+)\);/g)].map((m) => m[1]);
+    expect(starts).toHaveLength(regions.match(/\bgroup\.(start|run)\(/g)?.length ?? 0);
+    expect(starts.map((args) => /, env\.(\w+)$/.exec(String(args))?.[1])).toEqual([
+      'seed',
+      'stripe',
+      'eu',
+      'na',
+      'router',
+    ]);
+    expect(spawns(regions)).toEqual([]);
   });
 
   it('nor does a staff process get the key of the ads manager', () => {

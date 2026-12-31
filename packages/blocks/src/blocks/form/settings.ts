@@ -89,6 +89,39 @@ const defaultEntry = z.object({
 });
 export type FormDefault = z.infer<typeof defaultEntry>;
 
+/** How many records a create form may copy values from: one `useRecord` slot each (copy.ts). */
+export const COPY_SOURCES = 3;
+
+/** One copied value: the field of the source record and the field of the new record. */
+const copyField = z.object({
+  from: z
+    .string()
+    .regex(UUID)
+    .meta(label('copyFromField', 'Field of that record', { 'x-widget': 'field' })),
+  // No `field` widget: inside a source the settings form knows the source's type only, so a
+  // picker would offer the wrong fields.
+  to: z.string().regex(UUID).meta(label('copyToField', 'Id of the field to fill')),
+});
+
+const copySource = z.object({
+  typeId: z
+    .string()
+    .regex(UUID)
+    .meta(label('copyTypeId', 'Record type to copy from', { 'x-widget': 'recordType' })),
+  recordId: recordOperandSchema(label).meta(
+    label('copyRecordId', 'Record to copy from', { 'x-widget': 'operand' }),
+  ),
+  fields: z
+    .array(copyField)
+    .min(1)
+    .max(30)
+    .refine((list) => new Set(list.map((f) => f.to)).size === list.length, {
+      message: 'a field is filled twice',
+    })
+    .meta(label('copyFields', 'Copied fields')),
+});
+export type CopySource = z.infer<typeof copySource>;
+
 export const formSettings = z
   .object({
     typeId: z
@@ -108,6 +141,11 @@ export const formSettings = z
       })
       .optional()
       .meta(label('defaults', 'Starting values')),
+    copyFrom: z
+      .array(copySource)
+      .max(COPY_SOURCES)
+      .optional()
+      .meta(label('copyFrom', 'Values from other records')),
   })
   .refine((s) => s.mode === 'create' || s.recordId !== undefined, {
     message: 'a form in edit mode names the record id',

@@ -1,13 +1,12 @@
 // The region guard while the platform answers but refuses the list of databases (docs/design/
-// part-31.md 2.18; TS7E's second merge of main): in the control plane's deployment a database the
-// environment names is judged by its row (`platform_api.database_region`), so `main` goes on. In
-// every other case the guard refuses with the list's own error, and no pool is made. A platform
-// that does not answer, and what is remembered: guard.test.ts.
+// part-31.md 2.18; docs/DECISIONS.md, TS7B's fifth merge of main): in the control plane's deployment
+// `main`, its own database, goes on; every other database, also one the environment names, is
+// refused with the list's own error, no row is asked in its place and no pool is made. A platform
+// that does not answer, and what is remembered: guard.test.ts too.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { expireFeed } from '../../src/change-feed.ts';
-import { WrongRegionError } from '../../src/contract.ts';
 import { setDbRole } from '../../src/db-role.ts';
-import { servesQueueDatabase } from '../../src/queue.ts';
+import { servesDatabase } from '../../src/region-sweep.ts';
 import { databaseRegion, resetRegistryCaches } from '../../src/registry.ts';
 import { endTenantPools, getTenantDb } from '../../src/tenant-db.ts';
 import { recorded, resetRecorded } from './recording.ts';
@@ -103,45 +102,34 @@ async function refusedByList(work: Promise<unknown>): Promise<void> {
 }
 
 describe('the list is refused, the platform answers', () => {
-  it('main goes on by its row in the control plane, asked once', async () => {
+  it('main goes on in the control plane, also when no row can be read', async () => {
     deploy('eu');
+    await right('revoke', ROW);
     expect(await read('eu')).toBe(regions.euDatabase);
     expect(await read('eu')).toBe(regions.euDatabase);
-    expect(rows()).toEqual(['main']);
+    expect(await servesDatabase('main')).toBe(true);
+    expect(rows()).toEqual([]);
     expect(pools()).toEqual([regions.euDatabase]);
   });
 
-  it('a row of another region is refused, though the environment names the database', async () => {
+  it('one of another region is refused, though the environment names it, and its turn is not decided', async () => {
     deploy('eu', { CLIENT_TENANT_DATABASE_URL_NA1: euUrl() });
-    for (const work of [() => read('na'), () => expireFeed('na1')]) {
-      const error = await failure(work());
-      expect(error).toBeInstanceOf(WrongRegionError);
-      expect(error).toMatchObject({ databaseId: 'na1', databaseRegion: 'na' });
-    }
-    expect(await servesQueueDatabase('na1')).toBe(false);
-    expect(rows()).toEqual(['na1']);
-    expect(pools()).toEqual([]);
+    await refusedByList(read('na'));
+    await refusedByList(expireFeed('na1'));
+    await refusedByList(servesDatabase('na1'));
+    expect(rows()).toEqual([]);
   });
 
-  it('one the environment does not name is refused, and its row is not asked', async () => {
+  it('one the environment does not name is refused', async () => {
     deploy('eu');
     await refusedByList(read('na'));
     expect(rows()).toEqual([]);
   });
 
-  it('without a row it is refused: nothing counts as eu', async () => {
+  it('without a row it is refused: nothing but main counts as eu', async () => {
     deploy('eu', { CLIENT_TENANT_DATABASE_URL_NEVER: euUrl() });
     await refusedByList(expireFeed('never'));
-    expect(rows()).toEqual(['never']);
-  });
-
-  it('when the row cannot be read either, refused with the error of the list; the next call asks again', async () => {
-    deploy('eu');
-    await right('revoke', ROW);
-    await refusedByList(read('eu'));
-    expect(rows()).toEqual(['main']);
-    await right('grant', ROW);
-    expect(await read('eu')).toBe(regions.euDatabase);
+    expect(rows()).toEqual([]);
   });
 
   it.each(['na', 'ca', 'garbage'])('APP_REGION %s: refused, no row is asked', async (region) => {
@@ -174,25 +162,30 @@ describe('the list is refused, the platform answers', () => {
 });
 
 describe('the platform does not answer', () => {
-  it('refused with the error of the connection, and no row is asked', async () => {
-    deploy('eu', { CLIENT_PLATFORM_DATABASE_URL: 'postgres://erp_client:word@127.0.0.1:1/x' });
-    for (const id of ['main', 'na1']) {
+  it('refused with the error of the connection, but for main; no row is asked', async () => {
+    deploy('eu', {
+      CLIENT_PLATFORM_DATABASE_URL: 'postgres://erp_client:word@127.0.0.1:1/x',
+      CLIENT_TENANT_DATABASE_URL_NAMED: euUrl(),
+    });
+    for (const id of ['named', 'na1']) {
       const error = await failure(databaseRegion(id, 'client'));
       expect(error.code).toBe('ECONNREFUSED');
       expect(`${error.message}${error.stack}`).not.toContain('word@');
     }
+    expect(await databaseRegion('main', 'client')).toBe('eu');
     expect(rows()).toEqual([]);
     expect(pools()).toEqual([]);
   });
 
-  it.each(['EPIPE', 'CONNECTION_CLOSED', 'TIMEOUT'])(
-    '%s of the list is no answer of the platform',
+  it.each(['EPIPE', 'CONNECTION_CLOSED', 'TIMEOUT', '57P01'])(
+    '%s of the list refuses a named database, and main alone goes on',
     async (code) => {
-      deploy('eu');
+      deploy('eu', { CLIENT_TENANT_DATABASE_URL_NA1: euUrl() });
       list.fails = Object.assign(new Error('gone'), { code });
-      expect((await failure(read('eu'))).code).toBe(code);
-      expect(rows()).toEqual([]);
+      expect((await failure(read('na'))).code).toBe(code);
       expect(pools()).toEqual([]);
+      expect(await read('eu')).toBe(regions.euDatabase);
+      expect(rows()).toEqual([]);
     },
   );
 });

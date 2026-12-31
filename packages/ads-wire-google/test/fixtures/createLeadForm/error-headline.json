@@ -2,7 +2,7 @@
   "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
   "read": "2026-12-22",
   "confirmed": false,
-  "note": "The headline of `build-cut` has more than the 30 characters Google Ads Help allows. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "note": "The headline of `build-cut` has more than the 30 characters Google Ads Help allows. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7). The form has a key, so the text of Google is not given on.",
   "context": {},
   "input": {
     "name": "Example Roofing and Roofs Limited [abcdefgh2345]",
@@ -65,7 +65,7 @@
     "error": {
       "class": "invalid",
       "code": "stringLengthError.TOO_LONG",
-      "message": "Too long.",
+      "message": "Google refused the lead form. Its message is left out: it can repeat the key of the form.",
       "retryAfterMs": null,
       "field": "operations[0].create.lead_form_asset.headline",
       "outcome": "not_applied"

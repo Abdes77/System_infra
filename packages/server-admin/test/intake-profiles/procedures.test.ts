@@ -166,7 +166,9 @@ describe('offers and offer', () => {
     const shown = await ok('offer', { offerId: offer.id });
     expect(shown).toMatchObject({ unfamiliar: [offer.word], hidden: 2 });
     expect(JSON.stringify(shown)).not.toContain(address);
-    expect(JSON.stringify(shown)).not.toContain('123');
+    // The number, with its spaces, without them or a part of it. As a word of its own: the ids and
+    // signatures beside it are random hex and hold `123` now and then.
+    expect(JSON.stringify(shown)).not.toMatch(/\b123\b|0701234567/);
   });
 
   it('shows the published profiles that share a signature, and no other', async () => {

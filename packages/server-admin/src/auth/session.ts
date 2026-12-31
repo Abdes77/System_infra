@@ -18,7 +18,8 @@ export async function readStaffSession(
   request: Request,
   auth: StaffAuth,
 ): Promise<StaffSession | null> {
-  return (await readMarkedStaffSession(request, auth))?.staff ?? null;
+  const found = await readMarkedStaffSession(request, auth);
+  return found && { ...found.staff, signedInAt: found.signedInAt };
 }
 
 /**

@@ -4,7 +4,14 @@ import { accountOf } from '../src/account-of.ts';
 import { accountCapFor, readAccountBudget, setAccountCap } from '../src/cap.ts';
 import type { WireContext, WireOperation, WireResponse } from '../src/wire.ts';
 import { jsonBody, unknownNames } from './fields.ts';
-import { CONTEXT, expectRequest, type Fixture, fixturesOf, responseOf } from './fixtures.ts';
+import {
+  CONTEXT,
+  currencyWith,
+  expectRequest,
+  type Fixture,
+  fixturesOf,
+  responseOf,
+} from './fixtures.ts';
 
 type Json = Record<string, unknown>;
 type Ids = Parameters<typeof accountCapFor>[0];
@@ -70,7 +77,9 @@ followsFixtures('googleAds.readAccountBudget', 'read', (f) => ({
 describe('accountCapFor', () => {
   const operationOf = (ids: Ids, amounts: Amounts, currencyDigits = 2) =>
     (
-      jsonBody(accountCapFor(ids).build({ ...CONTEXT, currencyDigits }, amounts)) as {
+      jsonBody(
+        accountCapFor(ids).build({ ...CONTEXT, ...currencyWith(currencyDigits) }, amounts),
+      ) as {
         operation: { updateMask?: string; create: Json };
       }
     ).operation;
@@ -187,7 +196,10 @@ describe('readAccountBudget', () => {
     readAccountBudget.parse(
       { ...CONTEXT, ...ctx },
       {},
-      answered({ results: budgets.map((accountBudget) => ({ accountBudget })) }),
+      answered({
+        fieldMask: 'customer.id',
+        results: budgets.map((accountBudget) => ({ accountBudget })),
+      }),
     );
   const idAt = (now: string, ...budgets: Json[]) => {
     const answer = read(budgets, { now });
@@ -245,7 +257,9 @@ describe('readAccountBudget', () => {
       adjustedSpendingLimitMicros: limit,
       amountServedMicros: served,
     });
-    expect(read([one], { currencyDigits })).toMatchObject({ value: { limitMinor, spentMinor } });
+    expect(read([one], currencyWith(currencyDigits))).toMatchObject({
+      value: { limitMinor, spentMinor },
+    });
   });
 
   it('gives a limit from which a new cap leaves what was meant, with and without a credit', () => {

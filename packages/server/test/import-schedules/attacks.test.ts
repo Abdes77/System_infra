@@ -6,7 +6,7 @@
 import { fairUseOf } from '@erp/config';
 import { OUTBOX_SOURCE, TENANT_WORK_DEFAULT } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { setTenantWorkWaitMs } from '@erp/db/testing';
+import { closeConnections, setTenantWorkWaitMs } from '@erp/db/testing';
 import { enqueueJob, jobByName } from '@erp/jobs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readConnection, updateConnection } from '../../src/connectors/index.ts';
@@ -29,6 +29,13 @@ import {
   THING,
   tag,
 } from './fire-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What a case does at a moment of the next firing, once. */
 const moments = vi.hoisted(() => ({

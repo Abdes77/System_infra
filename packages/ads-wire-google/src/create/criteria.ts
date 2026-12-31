@@ -1,6 +1,6 @@
 // Whom a campaign reaches (Q41.613): places, languages, ages, gender and excluded words. A limit
 // Google does not take is refused and never dropped.
-import { accountNamed, type CampaignLetter, digits } from '../ids.ts';
+import { accountNamed, type CampaignLetter, digits, holdsPlaceholder } from '../ids.ts';
 import type { JsonObject } from '../read.ts';
 import { type Refusal, refusal } from '../refuse.ts';
 import languages from '../vendor/languages.json' with { type: 'json' };
@@ -32,7 +32,10 @@ export function accepted<T extends object>(value: T | Refusal): T {
 
 // ---------- ages and gender: only an exclusion narrows, so the groups outside are excluded ----------
 
-/** The age groups to exclude. An open lower end or 18 keeps people of unknown age in. */
+/**
+ * The age groups to exclude. Google does not know the age of some people: any limit leaves them out
+ * too, or the ads would go beyond it.
+ */
 export function ageExclusions(ageMin: number | null, ageMax: number | null): string[] | Refusal {
   const refused = (field: string): Refusal =>
     refusal(
@@ -47,7 +50,7 @@ export function ageExclusions(ageMin: number | null, ageMax: number | null): str
   ).map(({ type }): string => type);
   // The lowest age is above the highest: nobody is left.
   if (outside.length === AGES.length) return refused('ageMin');
-  return ageMin !== null && ageMin > 18 ? [...outside, 'AGE_RANGE_UNDETERMINED'] : outside;
+  return ageMin === null && ageMax === null ? [] : [...outside, 'AGE_RANGE_UNDETERMINED'];
 }
 
 /** The genders to exclude. Google reaches people of unknown gender unless they are excluded (C7). */
@@ -81,13 +84,13 @@ export function languageNumber(tag: string): string | null {
 
 /**
  * 1 to 80 characters and at most 10 words, for a keyword and for an excluded one. One that reads like
- * the name of an account would make `accountOf` keep the whole request back.
+ * the name of an account, or like a placeholder, would keep the whole request back.
  */
 export function isKeyword(text: string): boolean {
   if (typeof text !== 'string') return false;
   const words = text.split(/\s+/).filter((word) => word !== '').length;
   const fits = words >= 1 && words <= KEYWORD_WORDS && [...text].length <= KEYWORD_LENGTH;
-  return fits && accountNamed(text) === null;
+  return fits && accountNamed(text) === null && !holdsPlaceholder(text);
 }
 
 // ---------- checks and refusals ----------

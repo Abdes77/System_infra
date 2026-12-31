@@ -20,6 +20,7 @@ import {
   scopeClaimStatement,
 } from '@erp/db/queue';
 import {
+  closeConnections,
   createTestTenant,
   purgeTenant,
   type ScratchQueue,
@@ -27,7 +28,7 @@ import {
   type TestTenant,
   withConn,
 } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   defineJob,
   drainOnce,
@@ -37,6 +38,13 @@ import {
   startWorker,
 } from '../src/index.ts';
 import { closeJobsHarness, runJobsUntilIdle } from '../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const actor = (): Actor => ({ userId: null, staffId: newId(), requestId: newId() });

@@ -2,7 +2,7 @@
 // a block first calls `useMoney` and not before, the rates only with `rates: true` and the feature
 // `money.currencies`, a `money.*` change invalidates both, and `useTotals` sends `convert` only
 // with the feature.
-import { type MoneyState, useMoney, useTotals } from '@erp/blocks';
+import { hasMoneyRates, type MoneyState, useMoney, useTotals } from '@erp/blocks';
 import { act, type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { moneyContextKey, moneyRatesKey } from '../../src/data/keys.ts';
@@ -36,7 +36,7 @@ const TABLE = {
   base: 'EUR',
   day: '2026-12-18',
   rateType: 'spot',
-  rates: { USD: { rate: '0.9', day: '2026-12-18', source: 'ecb' as const, stale: true } },
+  rates: { USD: { rate: '0.9', day: '2026-12-09', source: 'ecb' as const, stale: true } },
   missing: [],
 };
 
@@ -152,7 +152,12 @@ describe('money.rates.table', () => {
     expect(money).toEqual({
       status: 'ready',
       context: CONTEXT,
-      rates: { base: 'EUR', day: '2026-12-18', rates: { USD: { rate: '0.9', stale: true } } },
+      rates: {
+        base: 'EUR',
+        day: '2026-12-18',
+        // The day of the rate itself, not the table's.
+        rates: { USD: { rate: '0.9', stale: true, day: '2026-12-09' } },
+      },
     });
   });
 
@@ -169,6 +174,27 @@ describe('money.rates.table', () => {
     await act(async () => addCaller());
     await flush();
     expect(table).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('hasMoneyRates', () => {
+  let has: boolean | undefined;
+  function HasProbe() {
+    has = hasMoneyRates();
+    return null;
+  }
+
+  it.each([
+    { features: ['core'], expected: false },
+    { features: ['core', 'money.entities'], expected: false },
+    { features: ['core', 'money.currencies'], expected: true },
+  ])('is $expected with the features $features and asks nothing', async (c) => {
+    const { api, context, table } = withMoney(c.features);
+    has = undefined;
+    mounted = await mount(api, <HasProbe />);
+    expect(has).toBe(c.expected);
+    expect(context).not.toHaveBeenCalled();
+    expect(table).not.toHaveBeenCalled();
   });
 });
 

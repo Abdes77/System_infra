@@ -25,6 +25,9 @@ import {
   type PageOutcome,
 } from './crawl.ts';
 import { KnowledgeNotFoundError } from './errors.ts';
+import { AI_OFF } from './extract-gate.ts';
+import { mayLeave } from './may-leave.ts';
+import { extractReader } from './readers.ts';
 import { siteOf, sitePolicy } from './site.ts';
 import { KNOWLEDGE_SOURCE_UPDATED } from './sources.ts';
 
@@ -253,7 +256,8 @@ async function pagesFound(db: TenantDb, sourceId: string): Promise<number> {
 /**
  * The handler of `knowledge.crawl` for the event `job.knowledge.crawl { sourceId }`: one slice,
  * then `{ again: {} }` while pages remain. The end sets the source `ready` (with `pages_found`,
- * `last_crawl_at`, no error); a blocked run sets it `failed` with the code of its robots.txt.
+ * `last_crawl_at`, and no error, or `ai_off` while the setting `ai.sends` lets no page go to the
+ * extraction); a blocked run sets it `failed` with the code of its robots.txt.
  */
 export async function runKnowledgeCrawl(
   ctx: JobContext,
@@ -312,14 +316,15 @@ export async function runKnowledgeCrawl(
     }
     if (result.finished) {
       const found = await pagesFound(ctx.db, sourceId);
+      const code = (await mayLeave(ctx.db, extractReader)) === 'nothing' ? AI_OFF : null;
       await commit(
         sourceChange(
           ctx,
           sourceId,
           'knowledge.crawl.finish',
-          `status = 'ready', pages_found = $3, last_crawl_at = now(), last_error_code = null`,
-          [found],
-          { status: 'ready', pagesFound: found },
+          `status = 'ready', pages_found = $3, last_crawl_at = now(), last_error_code = $4`,
+          [found, code],
+          { status: 'ready', pagesFound: found, ...(code === null ? {} : { code }) },
         ),
       );
       return;

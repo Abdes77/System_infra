@@ -6,7 +6,7 @@
 // wrong. The clients of the driver are recorded (`recording.ts`), and the statements sent inside a
 // transaction are written down beside them, so each one counts and not only the transaction.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { madeByTenantPools, recorded } from '../../../db/test/regions/recording.ts';
+import { recorded } from '../../../db/test/regions/recording.ts';
 import {
   SCRATCH_TIMEOUT_MS,
   type TwoRegions,
@@ -25,7 +25,9 @@ vi.mock('postgres', async (importOriginal) => {
   const real = actual.default as Fn;
   const listening = (...args: unknown[]): unknown => {
     const sql = real(...args) as { begin: Fn };
-    const tenant = madeByTenantPools('eu-statements.test.ts');
+    // As `recording.ts` tells a tenant pool from a platform client.
+    const options = args[1] as { idle_timeout?: number; max?: number } | undefined;
+    const tenant = options?.idle_timeout !== undefined && options.max !== 4;
     const own = sql.begin;
     sql.begin = (...called: unknown[]) => {
       const run = called.at(-1) as Fn;

@@ -7,16 +7,9 @@ import { randomBytes } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setDbRole } from '../../src/db-role.ts';
 import { DbEnvError, type Env } from '../../src/env.ts';
-import {
-  dispatchConfigured,
-  namedQueueDatabases,
-  openQueue,
-  queueDatabases,
-  queueDatabasesUnlisted,
-  queueUrlInEnvironment,
-  servesQueueDatabase,
-} from '../../src/queue.ts';
-import { REGISTRY_LIST_TTL_MS, resetRegistryCaches, setRegistryClock } from '../../src/registry.ts';
+import { dispatchConfigured, openQueue, queueDatabases } from '../../src/queue.ts';
+import { servesDatabase } from '../../src/region-sweep.ts';
+import { resetRegistryCaches } from '../../src/registry.ts';
 import { credentialAad, loadSecretKeys, sealSecret } from '../../src/seal.ts';
 import { recorded, resetRecorded } from './recording.ts';
 import { SCRATCH_TIMEOUT_MS, type TwoRegions, twoRegions } from './two-regions.ts';
@@ -59,7 +52,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  setRegistryClock();
   setDbRole('client');
   vi.restoreAllMocks();
   expect(lines.join('\n')).not.toContain('marker-word');
@@ -136,50 +128,33 @@ describe('queueDatabases', () => {
       expect(recorded.asked).toEqual([]);
       expect(lines).toEqual([expect.stringMatching(/^regions\.unfit APP_REGION is no region/)]);
       expect(lines[0]).not.toContain('secret');
-      expect(queueDatabasesUnlisted({ env })).toEqual([]);
     }
   });
 });
 
 describe('without a list', () => {
-  const main = { id: 'main', kind: 'shared' };
-  const na1 = { id: 'na1', kind: 'shared' } as const;
-
-  it('is `main` in the control plane only; elsewhere what is known to be its own, and one line', async () => {
-    const [eu, na] = [envOf('eu', ['']), envOf('na', ['', '_NA1'])];
-    const error = new Error('no list');
-    expect(queueDatabasesUnlisted({ env: eu, error })).toEqual([main]);
-    expect(queueDatabasesUnlisted({ env: na })).toEqual([]);
-    expect(queueDatabasesUnlisted({ env: na, role: 'admin' })).toEqual([]);
-    expect(lines).toEqual([]);
-    // Nothing tells yet whose `na1` is.
-    const last = [na1, { id: 'main', kind: 'shared' } as const];
-    expect(queueDatabasesUnlisted({ env: na, last, error })).toEqual([]);
-    expect(lines).toEqual(['regions.list_failed {"role":"client","message":"no list"}']);
-    await queueDatabases({ env: na });
-    setRegistryClock(() => Date.now() + REGISTRY_LIST_TTL_MS + 1);
-    expect(queueDatabasesUnlisted({ env: na, last })).toEqual([na1]);
+  it('rejects, in either region: the caller opens only what it knows to be its own', async () => {
+    const list = 'function platform_api.databases_list()';
+    await regions.sql('platform', `revoke execute on ${list} from erp_client`);
+    try {
+      for (const env of [envOf('eu', ['']), envOf('na', ['', '_NA1'])]) {
+        await expect(queueDatabases({ env })).rejects.toMatchObject({ code: '42501' });
+      }
+      expect(read()).toEqual([]);
+    } finally {
+      await regions.sql('platform', `grant execute on ${list} to erp_client`);
+    }
   });
 });
 
 describe('one database', () => {
-  it('servesQueueDatabase says whose it is; as admin every one is served', async () => {
+  it('servesDatabase says whose it is; as admin every one is served', async () => {
     const [eu, na] = [envOf('eu', ['']), envOf('na', ['_NA1'])];
     const asked = async (env: Env, role: 'client' | 'admin' = 'client') =>
-      Promise.all(['main', 'na1', 'ca1'].map((id) => servesQueueDatabase(id, { env, role })));
+      Promise.all(['main', 'na1', 'ca1'].map((id) => servesDatabase(id, { env, role })));
     expect(await asked(eu)).toEqual([true, false, false]);
     expect(await asked(na)).toEqual([false, true, true]);
     expect(await asked(eu, 'admin')).toEqual([true, true, true]);
-  });
-
-  it('one a test names itself stays as given, in any region', async () => {
-    const env = envOf('eu', ['']);
-    expect([...(await namedQueueDatabases(['main', 'na1', 'nope'], env))]).toEqual([
-      ['main', 'shared'],
-      ['na1', 'shared'],
-    ]);
-    expect(queueUrlInEnvironment('main', env)).toBe(true);
-    expect(queueUrlInEnvironment('na1', env)).toBe(false);
   });
 
   it('openQueue without an id means main, and names the variable that is missing', async () => {

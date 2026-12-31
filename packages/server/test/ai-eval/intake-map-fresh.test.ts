@@ -1,7 +1,8 @@
 // The fresh tables with the stand-in's right answers (SPEC Q40.66): a ceiling, not a quality
 // reading; not measured with a real model. Nobody tunes on these tables. Only figures: nothing
 // here, an error included, may show a cell, a header, a name or an id of one. No share is asserted.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FRESH } from '../../../intake/test/fixtures/fresh/index.ts';
 import type { FixtureTable } from '../../../intake/test/fixtures/index.ts';
 import { mapWithPlan } from '../../../intake/test/map-with-plan.ts';
@@ -24,6 +25,17 @@ import {
 } from './intake-map-figures.ts';
 import { clearModelSettings } from './runner.ts';
 import { type EvalWorld, seedEvalWorld } from './world.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const TIMEOUT_MS = 120_000;
 const TABLES = 21;

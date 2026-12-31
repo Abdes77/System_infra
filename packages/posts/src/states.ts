@@ -1,0 +1,50 @@
+export const TARGET_STATES = [
+  'waiting',
+  'needs_yes',
+  'held',
+  'preparing',
+  'sending',
+  'unsure',
+  'published',
+  'refused',
+  'lapsed',
+  'given_up',
+  'removing',
+  'removed',
+  'remove_failed',
+] as const;
+export type TargetState = (typeof TARGET_STATES)[number];
+export const TARGET_MOVES = [
+  'prepare',
+  'send',
+  'published',
+  'refused',
+  'not_sent',
+  'lost',
+  'found',
+  'again',
+  'ask',
+  'release',
+  'hold',
+  'lapse',
+  'renew',
+  'give_up',
+  'remove',
+  'removed',
+  'not_removed',
+] as const;
+export type TargetMove = (typeof TARGET_MOVES)[number];
+export const POST_STATES = [
+  'draft',
+  'ready',
+  'planned',
+  'held',
+  'sending',
+  'published',
+  'partly',
+  'failed',
+  'removing',
+  'removed',
+  'partly_removed',
+] as const;
+export type PostState = (typeof POST_STATES)[number];

@@ -15,7 +15,7 @@ import {
   setTenantWorkWaitMs,
   withConn,
 } from '@erp/db/testing';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import {
   type MemoryRateStore,
@@ -92,10 +92,15 @@ function recordingStore(): { store: RateStore & MemoryRateStore; taken: () => st
 }
 
 describe('KP6, the limit of one portal user', () => {
+  const GROUP = 10;
+  let t: PortalFixture;
+  // Made before the case: beside other files the making took 0.4 to 0.75 s of its 5.
+  beforeAll(async () => {
+    t = await portalWith({ 'limits.enforce': 1, 'db.concurrent': GROUP });
+  });
+
   it('KP6: 600 requests in one minute of one portal user against rate.portal 120', async () => {
     const REQUESTS = 600;
-    const GROUP = 10;
-    const t = await portalWith({ 'limits.enforce': 1, 'db.concurrent': GROUP });
     const time = clock();
     const app = portalApp({
       rateStore: memoryRateStore({ now: time.now }),
@@ -237,6 +242,7 @@ describe("the tenant's bucket", () => {
     batches.length = 0;
     const since = Date.now();
     const { cookie, email } = first(t);
+    const forged = `${PORTAL_COOKIE}=${'A'.repeat(43)}`;
     const refused: [string, Request][] = [
       ['bootstrap', portalRequest(t.host, BOOTSTRAP_PATH)],
       ['start, known', portalRequest(t.host, PORTAL_SIGNIN_START_PATH, { body: { email } })],
@@ -246,7 +252,8 @@ describe("the tenant's bucket", () => {
       ],
       ['start, malformed', portalRequest(t.host, PORTAL_SIGNIN_START_PATH, { body: '{' })],
       ['verify', portalRequest(t.host, PORTAL_SIGNIN_VERIFY_PATH, { body: {} })],
-      ['signout', portalRequest(t.host, PORTAL_SIGNOUT_PATH, { cookie, body: {} })],
+      // One that carries a session ends it whatever the bucket holds (signout.test.ts).
+      ['signout', portalRequest(t.host, PORTAL_SIGNOUT_PATH, { cookie: forged, body: {} })],
       ['rpc', portalCall(t.host, 'portal.me', cookie)],
       ['rpc, no session', portalCall(t.host, 'portal.me')],
       ['unknown path', portalRequest(t.host, '/nothing')],

@@ -14,7 +14,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fingerprint, rowCounts, tenantTables } from '../../../db/test/lifecycle/support.ts';
 import '../../src/index.ts';
@@ -48,6 +48,19 @@ import {
   storeTenantFile,
   stubStores,
 } from './delete-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Undone after the last case, so the file can share its worker with other files.
 afterAll(() => {
@@ -141,12 +154,12 @@ describe('the deletion operation', () => {
     });
     const op = await createOperation(a.tenantId, 'delete');
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { state, runs } = await runToEnd(op.id, { runner, budgetMs: 10_000, step: 150 });
+    const { state, runs } = await runToEnd(op.id, { runner, budgetMs: 10_000, step: 300 });
     vi.mocked(console.error).mockRestore();
     expect(state).toBe('done');
-    expect(stops).toEqual(['retain', 'objects', 'purge', 'platform']);
-    // Four throws and at least one budget stop.
-    expect(runs).toBeGreaterThan(5);
+    expect(stops).toEqual(['retain', 'documents', 'objects', 'purge', 'platform']);
+    // Five throws and at least one budget stop.
+    expect(runs).toBeGreaterThan(6);
     expect(expected.has(late)).toBe(true);
     expect(expected.has(twin)).toBe(true);
 

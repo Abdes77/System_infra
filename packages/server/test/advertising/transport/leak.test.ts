@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { format, inspect } from 'node:util';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { unsafeDbEnv, withConn } from '@erp/db/testing';
+import { closeConnections, unsafeDbEnv, withConn } from '@erp/db/testing';
 import { type Egress, EgressError, type EgressErrorCode, type EgressRequest } from '@erp/egress';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -86,6 +86,15 @@ import {
   startPlatforms,
   stubAds,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const MINUTE = 60_000;
 const DSN = 'https://tadhs16public@sentry.example.test/4242';
@@ -251,11 +260,14 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllEnvs());
 afterAll(async () => {
-  setEgressForTests(null);
-  setPaceScopeForTests(null);
-  vi.unstubAllEnvs();
-  vi.restoreAllMocks();
-  await release?.();
+  try {
+    setEgressForTests(null);
+    setPaceScopeForTests(null);
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  } finally {
+    await release?.();
+  }
   await world?.close();
 });
 

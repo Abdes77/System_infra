@@ -14,6 +14,7 @@ import { dispatchDatabaseIds } from '../../src/queue.ts';
 import { tenantDatabaseIds } from '../../src/registry.ts';
 import { loadSecretKeys } from '../../src/seal.ts';
 import { getTenantDb, openTenantPool } from '../../src/tenant-db.ts';
+import { closeConnections } from '../../src/testing.ts';
 import { passwordsOf } from '../../src/url-scrub.ts';
 import { commitChange } from '../../src/write-path.ts';
 import { psql } from '../dated/scratch.ts';
@@ -23,6 +24,15 @@ import {
   type TwoRegions,
   twoRegions,
 } from './two-regions.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 let regions: TwoRegions;
 let eu: TestTenant;

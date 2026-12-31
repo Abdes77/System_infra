@@ -123,6 +123,19 @@ describe('the classification of the contract', () => {
     expect(missing).toEqual([]);
   });
 
+  it('of tenant payments only giving money back goes on in every stage (Q45.909)', () => {
+    const of = all.filter((p) => p.name.startsWith('payments.'));
+    const answers = Object.fromEntries(
+      of.map((p) => [p.name, (['restricted', 'shut'] as const).map((s) => expected(p.meta, s))]),
+    );
+    expect(answers).toEqual({
+      'payments.account.get': [null, 'TENANT_LOCKED'],
+      'payments.account.connect': ['TENANT_READ_ONLY', 'TENANT_LOCKED'],
+      'payments.account.disconnect': ['TENANT_READ_ONLY', 'TENANT_LOCKED'],
+      'payments.refund': [null, null],
+    });
+  });
+
   it('classifies the procedures the design names', () => {
     const effectOf = Object.fromEntries(all.map((p) => [p.name, p.meta.effect]));
     const reads = `records.list records.get records.totals records.labels records.exportCsv
@@ -130,7 +143,7 @@ describe('the classification of the contract', () => {
       branding.get signup.regions signup.status tenants.mine me.get billing.status staffAccess.list
       org.unitsList org.groupsList org.membershipGet connections.types connections.list
       connections.calls connections.oauth.status dataSources.rows importSchedules.list emailDomains.list emailSenders.list emailSettings.get emailLog.list
-      emailSuppressions.check device.open device.settingsGet offline.settingsGet people.list notifications.list
+      emailSuppressions.check device.open device.settingsGet assistant.settingsGet offline.settingsGet people.list notifications.list
       notifications.prefsGet notifications.defaultsGet workflows.check records.history
       records.uniqueStatus files.pending files.info files.download approvals.list
       approvals.get workflowHooks.list workflows.list workflows.runs workflows.runGet
@@ -139,13 +152,17 @@ describe('the classification of the contract', () => {
       inbox.channels.list inbox.conversations.list inbox.conversations.get inbox.messages.list
       inbox.conversations.replyOptions
       inbox.leads.list inbox.leads.timeline inbox.whatsapp.templates.list
-      records.importStatus limits.status billing.plans
+      records.importStatus limits.status shell.module billing.plans
       billing.preview records.computed formulas.check formulas.functions formulas.plans
       formulas.status offline.policy offline.devices offline.devicesAll offline.check settings.module.get
+      settings.module.list
       design.settingsGet schedule.settings.get schedule.slots schedule.bookings.upcoming
       schedule.calendars.list
-      inbox.ai.settings.get knowledge.sources.list knowledge.items.list knowledge.search
-      changes.since portalSettings.get portalUsers.list portalDomains.list signin.policyGet signin.account
+      inbox.ai.settings.get inbox.leads.settings.get inbox.leads.assessment.get
+      inbox.leads.suggestions.list knowledge.sources.list knowledge.items.list knowledge.search
+      knowledge.profile.get
+      changes.since portalSettings.get portalUsers.list portalLinks.options portalLinks.list portalDomains.list
+      signin.policyGet signin.account
       signin.devices signin.networkGet signin.ssoList signin.scimTokens signin.directoryGroups
       signin.directoryMapGet money.context money.entities.list money.currencies.list
       money.rates.list money.rates.table access.explain audit.list ai.conversationList
@@ -153,18 +170,27 @@ describe('the classification of the contract', () => {
       money.packs.status money.packs.defaults knowledge.playbook.get
       publicApi.self publicApi.schema apiKeys.list apiKeys.usage
       screens.check webhooks.events webhooks.list webhooks.deliveries
+      intake.projects.list intake.projects.get intake.runs.get intake.tables.get
+      intake.plan.get
       finance.tax.codes.list finance.tax.settings.get finance.tax.registrations.list
-      finance.vat.history`.split(/\s+/);
+      finance.vat.history
+      finance.periods.list
+      voice.recordingList
+      payments.account.get
+      screens.sharedGet screens.sharedList`.split(/\s+/);
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
-    // 4.3), and a crawl of a website (it reads pages and asks the model).
+    // 4.3), a crawl of a website (it reads pages and asks the model), and speech.
     const spends = [
       'ai.ask',
       'aiBuilder.propose',
       'ai.converse',
       'billing.change',
       'billing.checkout',
+      'inbox.leads.assessNow',
       'knowledge.sources.add',
       'knowledge.sources.crawl',
+      'voice.speak',
+      'voice.transcribe',
     ];
     for (const name of reads) expect(effectOf[name], name).toBe('read');
     for (const name of spends) expect(effectOf[name], name).toBe('spend');
@@ -205,6 +231,29 @@ describe('the stage matrix on a tenant host', () => {
     expect(onTenantHost.length).toBeGreaterThan(25);
     expect([...checked].sort()).toEqual(want.sort());
   });
+});
+
+describe("the workspace's address in inbox.settings.get", () => {
+  for (const stage of BILLING_STAGES) {
+    it(`${stage}: a member without customize gets nothing; an administrator gets it unless shut`, async () => {
+      await setStage(ws.tenantId, stage);
+      const shut = stage === 'shut';
+      for (const role of ['sales', 'viewer', 'limited'] as const) {
+        const res = await testApp()
+          .as(ws.members[role].session, ws.host)
+          .call('inbox.settings.get');
+        expect(res.status, role).toBe(shut ? 402 : 403);
+        expect(codeOf(res.data), role).toBe(shut ? 'TENANT_LOCKED' : 'FORBIDDEN');
+        expect(JSON.stringify(res.data), role).not.toContain('origin');
+        expect(JSON.stringify(res.data), role).not.toContain(ws.host);
+      }
+      const admin = await testApp()
+        .as(ws.members.admin.session, ws.host)
+        .call('inbox.settings.get');
+      expect(admin.status).toBe(shut ? 402 : 200);
+      if (!shut) expect(admin.data).toMatchObject({ origin: `https://${ws.host}` });
+    });
+  }
 });
 
 describe('the read-only stage', () => {

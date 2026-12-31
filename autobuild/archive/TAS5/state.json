@@ -1,0 +1,349 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T08:18:28Z",
+  "runner": "016VpDmoPPBvPK9MTTNzNiUU",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TAS5S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T09:52:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S02": {
+      "status": "blocked",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "partial_work": "autobuild/failed/TAS5S02.patch",
+      "reason": "it failed every attempt and its one rescue. Last failure: The agent changed files it must not touch: packages/api-contract-admin (protected for this step: make the code satisfy these files instead of changing them); packages/builder (protected for this step: make the code satisfy these files instead of changing them); packages/blocks-staff (protected for this step: make the code satisfy these files instead of changing them); packages/jobs (protected for this step: make the code satisfy these files instead of changing them); packages/permissions (protected for this step: make the code satisfy these files instead of changing them); packages/records (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin (protected for this step: make the code satisfy these files instead of changing them); packages/ui (protected for this step: make the code satisfy these files instead of changing them); packages/workflow (protected for this step: make the code satisfy these files instead of changing them); packages/knowledge (protected for this step: make the code satisfy these files instead of changing them); packages/runtime (protected for this step: make the code satisfy these files instead of changing them); packages/blocks/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/config/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/contract (protected for this step: make the code satisfy these files instead of changing them); apps (protected for this step: make the code satisfy these files instead of changing them); e2e (protected for this step: make the code satisfy these files instead of changing them); templates (protected for this step: make the code satisfy these files instead of changing them); contracts (protected for this step: make the code satisfy these files instead of changing them); tools/checks (protected for this step: make the code satisfy these files instead of changing them); tools/accept (protected for this step: make the code satisfy these files instead of changing them); tools/kpi (protected for this step: make the code satisfy these files instead of changing them); tools/test (protected for this step: make the code satisfy these files instead of changing them); tools/db (protected for this step: make the code satisfy these files instead of changing them); tools/verify.mjs (protected for this step: make the code satisfy these files instead of changing them); .github (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); docs/plan (protected for this step: make the code satisfy these files instead of changing them); docs/REQUIREMENTS.md (protected for this step: make the code satisfy these files instead of changing them); docs/OPEN_QUESTIONS.md (protected for this step: make the code satisfy these files instead of changing them); docs/README.md (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); package.json (protected for this step: make the code satisfy these files instead of changing them); pnpm-workspace.yaml (protected for this step: make the code satisfy these files instead of changing them); vitest.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.perf.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.pwa.config.ts (protected for this step: make the code satisfy these files instead of changing them); turbo.json (protected for this step: make the code satisfy these files instead of changing them); biome.json (protected for this step: make the code satisfy these files instead of changing them); tsconfig.base.json (protected for this step: make the code satisfy these files instead of changing them); .dependency-cruiser.cjs (protected for this step: make the code satisfy these files instead of changing them); autobuild/archive (protected for this step: make the code satisfy these files instead of changing them); autobuild/specs (protected for this step: make the code satisfy these files instead of changing them); autobuild/kit (protected for this step: make the code satisfy these files instead of changing them); docs/contracts (protected for this step: make the code satisfy these files instead of changing them); tools/contract-frozen.json (protected for this step: make the code satisfy these files instead of changing them); packages/db (protected for this step: make the code satisfy these files instead of changing them); packages/api-contract (protected for this step: make the code satisfy these files instead of changing them); packages/i18n (protected for this step: make the code satisfy these files instead of changing them); packages/server/src/reports (protected for this step: make the code satisfy these files instead of changing them); packages/server/src/procedures (protected for this step: make the code satisfy these files instead of changing them); packages/server/src/jobs (protected for this step: make the code satisfy these files instead of changing them); pnpm-lock.yaml (protected for this step: make the code satisfy these files instead of changing them); packages/blocks/test (protected for this step: make the code satisfy these files instead of changing them); packages/blocks/package.json (protected for this step: make the code satisfy these files instead of changing them); packages/config/src/format (protected for this step: make the code satisfy these files instead of changing them); packages/config/src/server (protected for this step: make the code satisfy these files instead of changing them); packages/config/src/contract.ts (protected for this step: make the code satisfy these files instead of changing them); packages/config/src/features.ts (protected for this step: make the code satisfy these files instead of changing them); packages/config/test (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
+      "blocked_at": "2026-12-23T11:02:38Z"
+    },
+    "TAS5S03": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS5S02, which was not built"
+    },
+    "TAS5S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T12:23:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T19:00:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T21:31:07Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TAS5S06a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T22:22:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S07": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS5S03, which was not built"
+    },
+    "TAS5S08": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS5S07, which was not built"
+    },
+    "TAS5S09": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS5S08, which was not built"
+    },
+    "TAS5S10": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS5S03, which was not built"
+    },
+    "TAS5S11": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS5S10, which was not built"
+    },
+    "TAS5S12": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS5S09, which was not built"
+    },
+    "TAS5S13": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS5S12, which was not built"
+    },
+    "TAS5S14": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS5S08, which was not built"
+    },
+    "TAS5S16": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS5S14, which was not built"
+    },
+    "TAS5S17": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS5S16, which was not built"
+    },
+    "TAS5S02r": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T13:11:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S03r": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T14:25:53Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TAS5S07r": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T23:58:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S08r": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T01:50:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S09r": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T03:56:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S10r": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T07:26:56Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S11r": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2026-12-25T08:03:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S12r": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T12:42:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S13r": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-26T06:51:42Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S14r": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T12:51:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S16r": {
+      "status": "done",
+      "attempts": 2,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate"
+      ],
+      "done_at": "2026-12-29T16:39:01Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAS5S17r": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T16:50:51Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TAS5S21": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T13:42:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S22": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T15:57:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S23": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T17:33:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S24": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T21:07:39Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TAS5S18": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-26T12:20:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S19": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-26T14:22:25Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S20": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-26T18:15:19Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S25": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-26T19:43:09Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TAS5S11m": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-25T05:19:17Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TAS5S26": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s26.json .tmp/tas5-s26.txt; pnpm exec vitest run packages/server/test/share packages/server/test/isolation/jobs.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tas5-s26.json >.tmp/tas5-s26.txt 2>&1; test -s .tmp/tas5-s26.json || { tail -n 60 .tmp/tas5-s26.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas5-s26.json 'a mail nobody answered for=7' 'crash points=8' 'two runs=5' 'a provider that never answers=3' 'a claim nobody can confirm=4' 'the send job=38' 'asked again before each mail=13' 'screens.share.expire=13' 'openings in slices=5'"
+      ],
+      "done_at": "2026-12-25T18:56:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S27": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-26T04:02:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS5S28": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-26T17:13:23Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TAS5S01",
+    "TAS5S02r",
+    "TAS5S03r",
+    "TAS5S04",
+    "TAS5S05",
+    "TAS5S06",
+    "TAS5S06a",
+    "TAS5S07r",
+    "TAS5S08r",
+    "TAS5S09r",
+    "TAS5S10r",
+    "TAS5S11m",
+    "TAS5S11r",
+    "TAS5S12r",
+    "TAS5S21",
+    "TAS5S22",
+    "TAS5S23",
+    "TAS5S26",
+    "TAS5S24",
+    "TAS5S27",
+    "TAS5S13r",
+    "TAS5S18",
+    "TAS5S19",
+    "TAS5S28",
+    "TAS5S20",
+    "TAS5S25",
+    "TAS5S14r",
+    "TAS5S16r",
+    "TAS5S17r"
+  ],
+  "watchdog": "trig_01BiwCnf22yDAzTET8GbZL7G",
+  "runner_started_at": "2026-12-23T08:18:41Z",
+  "taken_over_at": "2026-12-29T14:12:14Z",
+  "finished_at": "2026-12-29T16:51:06Z"
+}

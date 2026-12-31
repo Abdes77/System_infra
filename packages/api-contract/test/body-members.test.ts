@@ -115,6 +115,7 @@ const fullField = {
     pattern: '{YYYY}-{####}',
     dateFieldId: FIELD,
     perFieldId: FIELD,
+    at: 'post' as const,
   },
   orgUnitDefault: 'creator' as const,
   computed: { formula: 'amount * 2', stored: true },

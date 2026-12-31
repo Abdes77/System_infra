@@ -5,7 +5,7 @@
 
 import { AI_STEP_LIMITS } from '@erp/workflow';
 import { APICallError } from 'ai';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   askText,
   ModelUnavailableError,
@@ -19,6 +19,12 @@ import {
   aiStepUser,
   askAiStep,
 } from '../../src/workflows/ai-step.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 const realAsk = aiStepHooks.ask;
 
@@ -301,6 +307,36 @@ describe('askAiStep', () => {
     answers({ text: 'Urgent', stop: 'max_tokens' });
     const cut = await askAiStep({ instruction: 'Classify', output: choice, route: 'default' });
     expect(cut).toMatchObject({ ok: false, code: 'ai_invalid_output', text: 'Urgent' });
+  });
+
+  it('keeps the tokens of a declined ask whose fallback the provider refused', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
+    vi.stubEnv('AI_MODEL', 'model-under-test');
+    vi.stubEnv('AI_FALLBACK_MODEL', 'fallback-model');
+    const declined = {
+      id: 'msg_1',
+      type: 'message',
+      role: 'assistant',
+      model: 'model-under-test',
+      content: [],
+      stop_reason: 'refusal',
+      stop_sequence: null,
+      usage: { input_tokens: 30, output_tokens: 2 },
+    };
+    const refused = { type: 'error', error: { type: 'invalid_request_error', message: 'bad' } };
+    let asks = 0;
+    vi.stubGlobal('fetch', async () => {
+      asks += 1;
+      return asks === 1 ? Response.json(declined) : Response.json(refused, { status: 400 });
+    });
+    try {
+      const result = await askAiStep({ instruction: 'Classify', output: choice, route: 'default' });
+      expect(asks).toBe(2);
+      expect(result).toMatchObject({ ok: false, code: 'ai_request_refused', tokens: 32 });
+      expect(result.usage).toEqual({ input: 30, output: 2, cacheRead: 0, cacheWrite: 0 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('a refused request (a 4xx other than 408, 409, 429) is ai_request_refused', async () => {

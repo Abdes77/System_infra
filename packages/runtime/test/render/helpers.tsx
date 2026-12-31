@@ -202,7 +202,13 @@ export async function settle(): Promise<void> {
 export async function mountApp(
   cfg: ResolvedConfig,
   href: string,
-  options: { api?: RuntimeApi; children?: ReactNode; registry?: BlockRegistry } = {},
+  options: {
+    api?: RuntimeApi;
+    children?: ReactNode;
+    registry?: BlockRegistry;
+    /** Draws something around the whole runtime, its drawer and window included. */
+    around?: (app: ReactNode) => ReactNode;
+  } = {},
 ): Promise<MountedApp> {
   const host = document.createElement('div');
   document.body.append(host);
@@ -221,20 +227,19 @@ export async function mountApp(
       navigate(to);
       setLocation(to);
     }, []);
-    return (
-      <I18nextProvider i18n={i18n}>
-        <AppRuntime
-          config={cfg}
-          registry={registry}
-          api={api}
-          location={location}
-          navigate={go}
-          fallback={<p>loading</p>}
-        >
-          {options.children}
-        </AppRuntime>
-      </I18nextProvider>
+    const app = (
+      <AppRuntime
+        config={cfg}
+        registry={registry}
+        api={api}
+        location={location}
+        navigate={go}
+        fallback={<p>loading</p>}
+      >
+        {options.children}
+      </AppRuntime>
     );
+    return <I18nextProvider i18n={i18n}>{options.around?.(app) ?? app}</I18nextProvider>;
   }
 
   await act(async () => {

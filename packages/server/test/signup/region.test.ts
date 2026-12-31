@@ -9,6 +9,7 @@ import { randomInt } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type RegionScratch,
@@ -27,6 +28,15 @@ import {
   signupRig,
   unique,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** A plan whose offer is a trial without a card, and one whose trial asks for a card. */
 const CARDLESS = 'region_cardless';
@@ -50,7 +60,7 @@ beforeAll(async () => {
     [CARDLESS, false],
     [WITH_CARD, true],
   ] as const) {
-    await db.sql('insert into platform.plans (key, name) values ($1, $1)', [plan]);
+    await db.sql('insert into platform.plans (key, name, public) values ($1, $1, true)', [plan]);
     await db.sql(
       `insert into platform.plan_features (plan_key, feature_key)
        select $1, f.feature_key from platform.plan_features f where f.plan_key = 'standard'`,

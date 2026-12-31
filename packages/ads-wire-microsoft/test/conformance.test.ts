@@ -434,6 +434,8 @@ const OPEN_PART: Record<string, string> = {
   sendResults: 'No page shows the answer when all went well',
   createAccount: 'one page calls the Aggregator role required',
   findAccounts: 'customers under us is not confirmed',
+  addNegativeKeywords:
+    'not confirmed: what the list of ids holds when the campaign itself is refused',
   setTargets: 'Which code says that a place is there already is not confirmed',
   readTargets: 'What comes for a campaign without a row is not confirmed',
   setIntent: 'its form is not confirmed',
@@ -500,6 +502,48 @@ describe('WIRE_NOTES', () => {
       expect(said(name).includes('401 is auth, 403 permission and 429 rate'), name).toBe(
         asksService,
       );
+    }
+  });
+
+  it('says where the account stands in the header alone', () => {
+    const HEADER_ONLY = [
+      ...['createAdGroup', 'createAd', 'createKeywords', 'addNegativeKeywords'],
+      ...['setStatus', 'setEndDay', 'setTargets', 'readTargets', 'setIntent'],
+    ];
+    for (const name of HEADER_ONLY) {
+      expect(WIRE_NOTES[name]?.note, name).toMatch(
+        /the account in the header only, so the caller checks that .* in this account/,
+      );
+      // It is so: with the header taken away, the request names no account.
+      const named = requestsOf(name).map(({ request }) =>
+        wire.accountOf({ ...request, headers: {} }),
+      );
+      expect(named, name).toContain(null);
+    }
+  });
+
+  it('says what a caller must keep to: places in the United States, no change to a total or to own dates', () => {
+    const noteOf = (name: string) => WIRE_NOTES[name]?.note ?? '';
+    expect(noteOf('setTargets')).toContain('only places in the United States');
+    expect(noteOf('setBudget')).toMatch(
+      /budget for its whole life is not confirmed.*not sent for one/,
+    );
+    expect(noteOf('setEndDay')).toMatch(/UseCampaignLevelDates true\) is not confirmed/);
+  });
+
+  it('says for budgets and accounts that tax comes on top, and where that stands', () => {
+    const withTax = ALL.filter((name) => WIRE_NOTES[name]?.note.includes('Tax comes on top'));
+    expect(withTax).toEqual(['createCampaign', 'setBudget', 'createAccount']);
+    for (const name of withTax) {
+      const { note = '' } = WIRE_NOTES[name] ?? {};
+      expect(note).toContain('"The insertion order budget only applies to ad spend"');
+      expect(note).toContain('/en-us/advertising/customer-billing-service/insertionorder');
+      expect(note).toContain('https://help.ads.microsoft.com/apex/index/3/en/52032');
+      expect(note).toContain(
+        '"Alaska, Hawaii, and Washington State may be charged in certain areas"',
+      );
+      expect(note).toContain('not a promise');
+      expect(note).toContain('read 2026-12-24');
     }
   });
 

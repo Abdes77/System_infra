@@ -9,10 +9,10 @@
 // (tag `admin-restore-procedures`), dropped in `afterAll` with every run copy of the tag.
 import { type Change, commitChange, getTenantDb, setDbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { jobEvent } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { StaffAuditEntry } from '../../src/audit.ts';
 import { registerStaffJobs } from '../../src/jobs/index.ts';
 import {
@@ -39,6 +39,17 @@ import {
   seedRestoreTenant,
 } from './support.ts';
 import { onTenant } from './swap-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const kit = restoreKit('admin-restore-procedures');
 const HOOK_MS = 120_000;
@@ -607,6 +618,12 @@ describe('tenantRestore through the staff API and the staff job', () => {
       expect(await runsOfD()).toHaveLength(3);
 
       await cancelRun(open, owner.actor(), { source: kit.source });
+      // An export read during a real run could mix rows from before and after its swap (F12-15).
+      const restoring = await insertRun(d.tenantId, { previewId: dry });
+      const exported = await api.call('tenants.export', { tenantId: d.tenantId });
+      expect(exported.status).toBe(409);
+      expect(body(exported)).toMatchObject({ code: 'CONFLICT', data: { reason: 'restore_open' } });
+      await cancelRun(restoring, owner.actor(), { source: kit.source });
       const deleted = await api.call('tenants.delete', {
         tenantId: d.tenantId,
         confirmSubdomain: d.subdomain,

@@ -79,7 +79,9 @@ export function readReportFile(
   const read = readTable(csv, reportColumns(level), (value) => {
     const day = value('TimePeriod');
     if (!isDay(day) || !(day >= from && day <= to)) return 'TimePeriod';
-    if (idFrom(value('AccountId')) !== ctx.accountId) return 'AccountId';
+    const account = idFrom(value('AccountId'));
+    // A context without an account must not match a row without one.
+    if (account === null || account !== ctx.accountId) return 'AccountId';
     const id = idFrom(value(idColumn(level)));
     if (id === null) return idColumn(level);
 

@@ -731,6 +731,8 @@ column); `completeCommand`.
 `post`, `reverse`, `fillCount`), filled by the runtime's provider through the procedures above.
 Blocks (feature `inventory.core`, lazily loaded, registered in `packages/blocks/src/standard.ts`):
 
+> **Overruled on 25 December 2026** (order 935 of the board, `docs/REQUIREMENTS.md` section 4.2): the blocks named for this module below, their "settings: none" and the new member of `BlockHooks` are not built. `docs/design/part-60.md`, section 11, says what is built instead: the general blocks `lines`, `summary` and `list` on the views and operations this module registers.
+
 - `inventory.lines` (settings: none; the page's record is the move): an editable table of lines
   through the record hooks (add, change, reorder by `position`, remove), a product picker, the
   quantity column that fits the kind (quantity, signed quantity, counted quantity), `unit_cost` for
@@ -1081,7 +1083,9 @@ catalog namespace `inventory`; block types `inventory.lines`, `inventory.summary
   `mergeLines`, the roles `inventory`, `cogs`, `stock_adjustment`, `grni` in `ACCOUNT_ROLES`;
   `defineLedgerSource`, `LedgerSource` (`key`, `topics`, `idOf`, `load`, `build`), the job
   `ledger.autopost` with its posting rows, `ledger_entry.json`'s `kind` choice. Used by T16L only.
-- T11F (if merged): T16C adds the five typed tables to `RETAINED_ON_DELETION`. T12I (if merged):
+- T11F (if merged): T16C adds those of the five typed tables to `RETAINED_ON_DELETION`
+  that are no document table or line table of one: these the registry keeps without an entry
+  (T15D, step S5a; `docs/HOWTO.md`, "Add a document table", point 6). T12I (if merged):
   the template marks `stock_move` and `stock_entry` `retainOnErasure: true`. Each is rule 10 of
   `autobuild/CHAIN.md`, not a need.
 

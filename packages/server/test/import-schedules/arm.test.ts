@@ -13,12 +13,12 @@ import {
   type TenantWriteTx,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { enqueueJob } from '@erp/jobs';
 import { buildAccessPolicy, type RoleDef } from '@erp/permissions';
 import { effectivePolicy, type SchemaView } from '@erp/records/model';
 import { nextRunAt } from '@erp/workflow';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createConnection } from '../../src/connectors/index.ts';
 import {
   armSchedule,
@@ -43,6 +43,13 @@ import {
 import { seedTenant } from '../../src/testing.ts';
 import { clockNow, setClock } from '../../src/workflows/clock.ts';
 import { HOST, type OutsideServer, startServer, tag } from '../datasources/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const THING = newId();
 const CODE = newId();

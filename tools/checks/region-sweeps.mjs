@@ -2,8 +2,8 @@
 // `sweep_tenants`, `billing_notices_claim` (the notices of every region), or one of the lists of
 // databases that know no region (`tenantDatabaseIds`, `configuredDatabaseIds`,
 // `dispatchDatabaseIds`), in apps/client, apps/worker, packages/server or packages/jobs; or names
-// databases itself, which are then served in any region: `namedQueueDatabases`, `namedDatabases`,
-// and the option `databaseIds` of `startWorker` and `drainOnce`, a seam for tests alone. A
+// databases itself, which are then served in any region: `namedDatabases`, and the option
+// `databaseIds` of `startWorker` and `drainOnce`, a seam for tests alone. A
 // deployment works only on what its region serves (docs/design/part-31.md 2.19): loops go through
 // `sweepLocalTenants` and `localDatabaseIds` of @erp/db and `localDispatchIds` or `queueDatabases` of
 // @erp/db/queue. The
@@ -30,7 +30,6 @@ const INSTEAD = {
   tenantDatabaseIds: 'use localDatabaseIds of @erp/db',
   configuredDatabaseIds: 'use localDatabaseIds of @erp/db',
   dispatchDatabaseIds: 'use localDispatchIds of @erp/db/queue',
-  namedQueueDatabases: 'use queueDatabases of @erp/db/queue',
   namedDatabases: 'use queueDatabases of @erp/db/queue',
   databaseIds: 'leave it out: the default is queueDatabases of @erp/db/queue',
 };
@@ -45,7 +44,7 @@ const DATABASES = /database(Ids|s)$/i;
  */
 const EXCEPT = {
   'packages/jobs/src/testing.ts': ['dispatchDatabaseIds'],
-  'packages/jobs/src/lane.ts': ['namedQueueDatabases', 'namedDatabases'],
+  'packages/jobs/src/lane.ts': ['namedDatabases'],
   'packages/jobs/src/worker.ts': ['namedDatabases', 'databaseIds'],
   'packages/jobs/src/drain.ts': ['namedDatabases', 'databaseIds'],
   'packages/server/src/feed/expire-job.ts': ['databaseIds'],

@@ -11,7 +11,8 @@ export const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 /**
  * client app, admin app, client API, admin API, the Stripe stand-in (tools/stripe-mock), the PDF
  * renderer stand-in (tools/print/renderer.mjs), the identity provider stand-in (tools/idp-mock), the
- * router by region (tools/dev/region-router.mjs) and the North American client API behind it
+ * router by region (tools/dev/region-router.mjs) and the North American client API behind it;
+ * the staff workspace's app and API are started by tools/dev/workspace.mjs, not by the stack
  */
 export const PORTS = {
   clientApp: 3000,
@@ -22,6 +23,8 @@ export const PORTS = {
   stripeMock: 12111,
   pdfRenderer: 3120,
   idpMock: 12112,
+  workspaceApp: 5175,
+  workspaceApi: 3005,
   regionRouter: 3200,
   clientApiNa: 3110,
 };
@@ -38,26 +41,6 @@ export const LOCAL_ADMIN_AUTH_SECRET = 'local-only-admin-auth-secret-for-dev-012
  * unset: `<kid>:<base64 of 32 bytes>`. Local only, not a secret. Who gets it: `secretsEnv`.
  */
 export const LOCAL_TENANT_SECRETS_KEYS = 'k1:bG9jYWwtb25seS1ub3QtYS1zZWNyZXQtMDEyMzQ1Njc=';
-
-/**
- * TENANT_SECRETS_KEYS for the process or step `name` of the local stack, as hosted
- * (docs/RUNBOOK.md): the client API and the client worker, whose send job opens a channel's secret,
- * and the seed, which seals one, get the key of `env` or the local one; every other gets none, also
- * when the calling shell has one (the admin API refuses to start with a key,
- * docs/design/part-08.md 2.14).
- */
-export function secretsEnv(name, env = process.env) {
-  const opens = ['client API', 'worker', 'seed'].includes(name);
-  return {
-    TENANT_SECRETS_KEYS: opens ? env.TENANT_SECRETS_KEYS || LOCAL_TENANT_SECRETS_KEYS : '',
-  };
-}
-
-/**
- * What the staff processes of a local stack get instead of a key the shell or `.env.<target>` holds
- * for the client side: the admin API refuses to start with either (`adminKeysProblem`).
- */
-export const NO_CLIENT_KEYS = { TENANT_SECRETS_KEYS: '', ADS_MANAGER_PRIVATE_KEY: '' };
 
 /**
  * The options of `tools/dev/stack.mjs`: `{ regions, seed }` with `--regions`, which stands alone or
@@ -78,6 +61,26 @@ export function parseStackArgs(argv) {
     preview: argv.includes('--client') && argv[argv.indexOf('--client') + 1] === 'preview',
   };
 }
+
+/**
+ * TENANT_SECRETS_KEYS for the process or step `name` of the local stack, as hosted
+ * (docs/RUNBOOK.md): the client API and the client worker, whose send job opens a channel's secret,
+ * and the seed, which seals one, get the key of `env` or the local one; every other gets none, also
+ * when the calling shell has one (the admin API refuses to start with a key,
+ * docs/design/part-08.md 2.14).
+ */
+export function secretsEnv(name, env = process.env) {
+  const opens = ['client API', 'worker', 'seed'].includes(name);
+  return {
+    TENANT_SECRETS_KEYS: opens ? env.TENANT_SECRETS_KEYS || LOCAL_TENANT_SECRETS_KEYS : '',
+  };
+}
+
+/**
+ * What the staff processes of a local stack get instead of a key the shell or `.env.<target>` holds
+ * for the client side: the admin API refuses to start with either (`adminKeysProblem`).
+ */
+export const NO_CLIENT_KEYS = { TENANT_SECRETS_KEYS: '', ADS_MANAGER_PRIVATE_KEY: '' };
 
 /** The variables of `.env.e2e` (the e2e target) or none (dev uses the local database defaults). */
 export function envFile(target) {

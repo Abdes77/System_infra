@@ -1094,6 +1094,8 @@ describe('the schedule across tenants (design part 37, 5; Q37.39)', () => {
     const tenants = [a.ids.tenantId, b.ids.tenantId, c.tenantId];
     // A stray `held` hold of an hour ago without a record in each tenant: the row the sweep
     // deletes, so a run that read or wrote another tenant's holds would change B or C.
+    // Years ahead: two days from now it covered, at some hours of a Saturday, the first time the
+    // cases after this one are offered.
     const stray: Record<string, string> = {};
     for (const t of tenants) {
       stray[t] = newId();
@@ -1102,8 +1104,8 @@ describe('the schedule across tenants (design part 37, 5; Q37.39)', () => {
         `insert into tenant.schedule_holds
            (tenant_id, booking_id, type_id, starts_at, ends_at, state, source, created_at,
             updated_at)
-         values ($1::uuid, $2::uuid, $3::uuid, now() + interval '2 days',
-                 now() + interval '2 days 30 minutes', 'held', 'manual',
+         values ($1::uuid, $2::uuid, $3::uuid, '2032-01-05T09:00:00Z',
+                 '2032-01-05T09:30:00Z', 'held', 'manual',
                  now() - interval '1 hour', now() - interval '1 hour')`,
         [stray[t], BOOKING],
       );
@@ -1247,6 +1249,30 @@ describe('the inbox AI and the calendars across tenants (design part 37, 5; Q37.
   const TOKEN = { a: `k1-access-of-a/${run}+01=`, b: `k1-access-of-b/${run}+02=` };
   const CALENDAR = { a: `owner-a-${run}@calendar.test`, b: `owner-b-${run}@calendar.test` };
   let vendor: CalendarFake;
+
+  // The scripted model of these cases answers `inbox.reply` only, and each case counts its calls. The
+  // world binds each tenant's lead map (TINB4S08), with which `inbox.leads.assess` would ask it too:
+  // the map is taken away meanwhile, as for the TINB3 cases of `inbox.test.ts`.
+  const leadBindings = new Map<string, unknown>();
+  const setLeadBinding = (tenantId: string, binding: unknown) =>
+    rowsIn(
+      tenantId,
+      'update tenant.inbox_settings set lead_binding = $2::jsonb where tenant_id = $1::uuid',
+      [JSON.stringify(binding)],
+    );
+  beforeAll(async () => {
+    for (const { ids } of [w.a, w.b]) {
+      const [row] = await rowsIn(
+        ids.tenantId,
+        'select lead_binding from tenant.inbox_settings where tenant_id = $1::uuid',
+      );
+      leadBindings.set(ids.tenantId, row?.lead_binding);
+      await setLeadBinding(ids.tenantId, {});
+    }
+  }, 30_000);
+  afterAll(async () => {
+    for (const [tenantId, binding] of leadBindings) await setLeadBinding(tenantId, binding);
+  });
 
   beforeAll(async () => {
     // The gate is the calendars' from here on: no case below calls Calendly.

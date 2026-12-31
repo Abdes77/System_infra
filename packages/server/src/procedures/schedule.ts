@@ -55,8 +55,20 @@ import {
   setScheduleSettings,
 } from '../schedule/settings.ts';
 import { scheduleSlots } from '../schedule/slots.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
 import { mapped as storeMapped } from './records.ts';
+
+registerShellEntries({
+  key: 'scheduling',
+  place: 'settings',
+  labelKey: 'meetings:settings.title',
+  icon: 'calendar-clock',
+  opens: { route: '/settings/scheduling' },
+  feature: 'schedule.core',
+  right: 'customize',
+  order: 95,
+});
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 

@@ -10,6 +10,7 @@ import {
   objectAt,
   optObject,
   optText,
+  rowsOf,
   textAt,
 } from './read.ts';
 import { refusal, refusalRequest } from './refuse.ts';
@@ -85,9 +86,9 @@ export const findTargets: WireOperations['findTargets'] = operation({
     if (name === '') return refusalRequest(ctx);
     return search(ctx, kind === 'place' ? placesQuery(name, country) : interestsQuery(name));
   },
-  read(_ctx, { query, kind }, json) {
+  read(ctx, { query, kind }, json) {
     if (query.trim() === '') return { ok: true, value: [] };
-    const rows = listAt(json, 'results') as JsonObject[];
+    const rows = rowsOf(ctx.accountId, json);
     if (kind === 'place') {
       const places = rows.map((row) => objectAt(row, 'geoTargetConstant'));
       const value = places.map((place) => ({

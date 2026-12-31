@@ -5,9 +5,9 @@
 // although a stored row names it gives nothing. Workspaces of this file only.
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
-import { purgeTenant } from '@erp/db/testing';
+import { closeConnections, purgeTenant } from '@erp/db/testing';
 import { getUserRoleIds } from '@erp/permissions/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { samlTestCredentials } from '../../../../tools/idp-mock/saml.mjs';
 import { findOrCreateUser } from '../../src/auth/index.ts';
 import { roleAccess } from '../../src/role-access.ts';
@@ -21,6 +21,13 @@ import { newEndpoint } from '../procedures/webhooks-support.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
 import { actor, clientOf, type Directory, issuesOf, roleEntry } from '../scim/support.ts';
 import { rows, verifyDomain } from '../sso/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const { sales: SALES } = ROLE_IDS;
 const PORTAL = newId();

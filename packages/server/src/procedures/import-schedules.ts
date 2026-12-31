@@ -29,8 +29,20 @@ import {
   updateSchedule,
 } from '../import-schedules/store.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
 import { mapped } from './records.ts';
+
+registerShellEntries({
+  key: 'imports',
+  place: 'settings',
+  labelKey: 'imports:menu',
+  icon: 'download',
+  opens: { route: '/settings/imports' },
+  feature: 'imports.scheduled',
+  right: 'config.edit.workflows',
+  order: 92,
+});
 
 /**
  * Refuses a request that is a builder preview, `live` or not. Its policy is the person's published

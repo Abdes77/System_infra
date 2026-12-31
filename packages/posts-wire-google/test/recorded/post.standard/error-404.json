@@ -1,0 +1,25 @@
+{
+  "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts/create",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page of create names no error.",
+  "answer": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": 404,
+        "message": "Invented words.",
+        "status": "NOT_FOUND",
+        "details": []
+      }
+    }
+  },
+  "error": {
+    "class": "refused",
+    "code": "place_gone",
+    "retryAfterMs": null
+  }
+}

@@ -9,8 +9,8 @@
 // workflows as the first argument; the copies are always the repository's.
 // The step of job `deploy` that takes the North American project (docs/design/part-31.md 2.20) has
 // its rules here, so they also hold when both files are changed together. It is optional; when there
-// is one it rewrites the region first, comes after the EU's steps and runs only when the project's
-// secret is set. Then the step of each client project also compares the variables it pulled with its
+// is one it rewrites the region first, comes after the EU's steps and runs only when this commit may
+// go live (tools/deploy/release.mjs) and the project's secret is set. Then the step of each client project also compares the variables it pulled with its
 // region (tools/deploy/region-env.mjs) between `vercel pull` and `vercel build`, so a project never
 // runs as another region's. A job `deploy` that is not found, or that has no step for the EU's client
 // project, is an error: the rules would otherwise be silent about a form they cannot read.
@@ -84,8 +84,14 @@ function checkNorthAmerica(deploy) {
   };
   const na = steps.flatMap((s, i) => (takes(s, project) ? [i] : []));
   if (na.length === 0) return;
-  // With two client projects their settings can be mixed up, so both steps compare.
-  for (const s of steps) if (takes(s, 'VERCEL_CLIENT_PROJECT_ID')) comparesRegion(s, 'eu');
+  // With two client projects their settings can be mixed up, so both compare: every step of the EU's
+  // that pulls or builds. The one that only puts the finished build online has nothing to compare; when
+  // no step builds, that one is asked.
+  const eu = steps.filter((s) => takes(s, 'VERCEL_CLIENT_PROJECT_ID'));
+  const builds = eu.filter((s) =>
+    blockOf(s, 'run').some((l) => /\bvercel(@\S+)?\s+(pull|build)\b/.test(l)),
+  );
+  for (const s of builds.length > 0 ? builds : eu) comparesRegion(s, 'eu');
   for (const i of na) comparesRegion(steps[i], 'na');
 
   // The region, read from packages/db/src/regions.ts so it is written once (a fixture has no copy).
@@ -96,7 +102,7 @@ function checkNorthAmerica(deploy) {
     return;
   }
   const rewrite = `node tools/deploy/regions.mjs --region ${region}`;
-  const condition = `steps.gate.outputs.run == 'true' && env.${project} != ''`;
+  const condition = `steps.release.outputs.go == 'true' && env.${project} != ''`;
   const where = `${found}: the step of job deploy that takes ${project}`;
   // Without the job's own env the condition of the step is false for ever.
   const jobEnv = deploy.slice(

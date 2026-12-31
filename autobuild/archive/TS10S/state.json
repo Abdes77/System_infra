@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-22T21:36:50Z",
+  "runner": "016RdqYkaZxWvJuVajQ6qRau",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TS10SS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T22:14:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10SS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T23:12:06Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TS10SS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T23:43:26Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TS10SS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T01:17:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10SS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T02:37:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10SS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T03:34:26Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TS10SS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T05:41:38Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TS10SS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T05:48:53Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "TS10SS01",
+    "TS10SS02",
+    "TS10SS03",
+    "TS10SS04",
+    "TS10SS05",
+    "TS10SS06",
+    "TS10SS07",
+    "TS10SS08"
+  ],
+  "watchdog": "trig_01TTfnUhVkR1qaUjYjAL1sCx",
+  "runner_started_at": "2026-12-22T21:36:53Z",
+  "taken_over_at": "2026-12-24T23:14:45Z",
+  "finished_at": "2026-12-25T05:48:59Z"
+}

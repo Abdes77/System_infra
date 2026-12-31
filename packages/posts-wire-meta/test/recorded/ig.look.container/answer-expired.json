@@ -1,0 +1,17 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-container.md",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "The page lists this value of status_code; its sample shows FINISHED.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "status_code": "EXPIRED",
+      "id": "17889455560000002"
+    }
+  },
+  "value": {
+    "state": "draft_gone"
+  }
+}

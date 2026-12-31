@@ -15,9 +15,9 @@ import {
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
 import { listEntities, lockEntityCurrency } from '@erp/records/entities';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
 import { usableCurrencies } from '../../src/money/currencies.ts';
 import {
@@ -36,6 +36,13 @@ import {
 } from '../../src/money/entities.ts';
 import { applyPack, usePackAppliersForTests } from '../../src/packs/index.ts';
 import { usePackRegistryForTests } from '../../src/packs/registry.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const actor = { userId: newId(), staffId: null, requestId: 'test.money.entities' };
 const tenants: TestTenant[] = [];

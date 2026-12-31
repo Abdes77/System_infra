@@ -66,6 +66,22 @@ describe('CAPABILITIES', () => {
       amazon: 1440,
     });
   });
+
+  // Not a spending number: a text length follows its page, down as well as up (Q41.1197).
+  it('has the two text lengths read on the platform page, with that page', () => {
+    const { meta, linkedin } = CAPABILITIES;
+    expect(meta.texts.feed?.primaryTexts?.chars).toBe(1024);
+    expect(linkedin.texts.feed?.businessName?.chars).toBe(100);
+    for (const [capability, page] of [
+      [
+        meta,
+        'https://developers.facebook.com/docs/marketing-api/ad-creative/asset-feed-spec/options',
+      ],
+      [linkedin, 'https://www.linkedin.com/help/linkedin/answer/a566295'],
+    ] as const) {
+      expect(capability.sources).toContainEqual({ page, read: '2026-12-25', confirmed: true });
+    }
+  });
 });
 
 describe.each(all)('%s', (name, c) => {

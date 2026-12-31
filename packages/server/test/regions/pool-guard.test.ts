@@ -6,6 +6,7 @@
 // needs no such trick. A list of databases that cannot be read stays `503 SERVICE_UNAVAILABLE`.
 import { platformApi, WrongRegionError } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { Router } from '@orpc/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetRegistryCaches } from '../../../db/src/registry.ts';
@@ -36,6 +37,15 @@ import {
 import { overrideFeatures } from '../permissions/support.ts';
 import { unique } from '../request-path/support.ts';
 import { clientSessions } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('@erp/db/testing', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/db/testing')>();

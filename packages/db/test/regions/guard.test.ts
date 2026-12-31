@@ -4,9 +4,19 @@
 // client that is made (`made`: login, database, and whether it is a tenant pool) and every read of
 // the list, which it can also make fail; so "0 connections" means that no client was even made.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const driver = vi.hoisted(() => ({
-  /** The clients of tenant databases made (`madeByTenantPools`), not platform-api.ts's own. */
+  /** The clients of tenant databases made (platform-api.ts makes its own without `types`). */
   made: [] as { login: string; database: string }[],
   /** The database of every client made, whoever made it. */
   every: [] as string[],
@@ -24,44 +34,54 @@ const driver = vi.hoisted(() => ({
 
 vi.mock('postgres', async (importOriginal) => {
   const actual = await importOriginal<typeof import('postgres')>();
-  const { madeByTenantPools } = await import('./recording.ts');
   type Fn = (...args: unknown[]) => unknown;
   const real = actual.default as unknown as Fn;
   const recording = (...args: unknown[]): unknown => {
-    const sql = real(...args) as { unsafe: Fn };
+    const sql = real(...args) as { unsafe: Fn; reserve: () => Promise<{ unsafe: Fn }> };
     if (typeof args[0] !== 'string') return sql;
     const url = new URL(args[0]);
     const login = url.username;
     driver.every.push(url.pathname.slice(1));
-    if (madeByTenantPools('guard.test.ts')) {
+    // A tenant pool, not a platform client (always of 4 connections) or a check's.
+    const options = args[1] as { idle_timeout?: number; max?: number } | undefined;
+    if (options?.idle_timeout !== undefined && options.max !== 4) {
       driver.made.push({ login, database: url.pathname.slice(1) });
     }
-    const unsafe = sql.unsafe;
-    sql.unsafe = (...unsafeArgs: unknown[]) => {
-      if (String(unsafeArgs[0]).includes('platform_api.databases_list')) {
-        driver.lists.push(login);
-        if (driver.listFails) return Promise.reject(driver.listFails());
-        const { listHeld } = driver;
-        driver.listHeld = null;
-        if (listHeld) {
-          return Promise.resolve(unsafe(...unsafeArgs)).then((rows) => {
-            listHeld.found();
-            return listHeld.held.then(() => rows);
-          });
+    const watched =
+      (unsafe: Fn): Fn =>
+      (...unsafeArgs) => {
+        if (String(unsafeArgs[0]).includes('platform_api.databases_list')) {
+          driver.lists.push(login);
+          if (driver.listFails) return Promise.reject(driver.listFails());
+          const { listHeld } = driver;
+          driver.listHeld = null;
+          if (listHeld) {
+            return Promise.resolve(unsafe(...unsafeArgs)).then((rows) => {
+              listHeld.found();
+              return listHeld.held.then(() => rows);
+            });
+          }
         }
-      }
-      if (driver.credential && String(unsafeArgs[0]).includes('platform_api.database_endpoint')) {
-        const { asked, held } = driver.credential;
-        driver.credential = null;
-        asked();
-        return held.then(() => unsafe(...unsafeArgs));
-      }
-      if (driver.proof && unsafeArgs[0] === 'select 1') {
-        const { asked, held } = driver.proof;
-        asked();
-        return held.then(() => unsafe(...unsafeArgs));
-      }
-      return unsafe(...unsafeArgs);
+        if (driver.credential && String(unsafeArgs[0]).includes('platform_api.database_endpoint')) {
+          const { asked, held } = driver.credential;
+          driver.credential = null;
+          asked();
+          return held.then(() => unsafe(...unsafeArgs));
+        }
+        if (driver.proof && unsafeArgs[0] === 'select 1') {
+          const { asked, held } = driver.proof;
+          asked();
+          return held.then(() => unsafe(...unsafeArgs));
+        }
+        return unsafe(...unsafeArgs);
+      };
+    sql.unsafe = watched(sql.unsafe);
+    // A statement with a limit goes on a connection of its own.
+    const reserve = sql.reserve;
+    sql.reserve = () => {
+      const lease = reserve() as Promise<{ unsafe: Fn }> & { cancel(): Promise<void> };
+      const own = lease.then((conn) => Object.assign(conn, { unsafe: watched(conn.unsafe) }));
+      return Object.assign(own, { cancel: () => lease.cancel() });
     };
     return sql;
   };
@@ -510,14 +530,35 @@ describe('where the region is read', () => {
   });
 
   it('a first list that cannot be read refuses even a named database; the next call reads again', async () => {
-    deploy('eu');
+    await regions.sql(
+      'platform',
+      `insert into platform.databases (id, region, kind, host, state)
+       values ('named', 'eu', 'shared', 'local', 'active')`,
+    );
+    deploy('eu', { CLIENT_TENANT_DATABASE_URL_NAMED: euUrl() });
     driver.listFails = lost;
-    const error = await failure(read('eu'));
-    expect(error.code).toBe('ECONNREFUSED');
-    expect(`${error.message}${error.stack}`).not.toMatch(/postgres:\/\/|erp_client_local/);
+    for (const refused of [openTenantPool('named', 'client'), read('na')]) {
+      const error = await failure(refused);
+      expect(error.code).toBe('ECONNREFUSED');
+      expect(`${error.message}${error.stack}`).not.toMatch(/postgres:\/\/|erp_client_local/);
+    }
     expect(driver.made).toEqual([]);
     driver.listFails = null;
+    await openTenantPool('named', 'client');
+    expect(driver.made).toEqual([{ login: 'erp_client', database: regions.euDatabase }]);
+  });
+
+  it('`main` is the control plane’s own: there it needs no list, in a regional deployment it does', async () => {
+    driver.listFails = lost;
+    deploy('eu');
     expect(await read('eu')).toBe(regions.euDatabase);
+    // Not remembered: another deployment that reads the list later is judged by the row.
+    driver.made.length = 0;
+    deploy('na', { CLIENT_TENANT_DATABASE_URL: euUrl() });
+    expect((await failure(read('eu'))).code).toBe('ECONNREFUSED');
+    driver.listFails = null;
+    await wrongRegion(read('eu'), 'main', 'eu');
+    expect(driver.made).toEqual([]);
   });
 
   it('a list kept from before that does not name an id is read once more', async () => {

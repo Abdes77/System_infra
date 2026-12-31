@@ -20,6 +20,7 @@ import {
   buildMapRequest,
   type ToAsk,
 } from '../../src/intake/ai-map-request.ts';
+import { alone } from './alone.ts';
 import { type IntakeMapCase, intakeMapTables } from './case.ts';
 import {
   checkIntakeMapCase,
@@ -84,7 +85,15 @@ function askedNext(
  * More calls than tables plus askable columns is an error. Live, the configured model answers and
  * nothing is replaced; else `standIn` answers and the call is told that a model is ready.
  */
-export async function mapFile(
+export function mapFile(
+  world: EvalWorld,
+  file: MapFile,
+  options: { live: boolean; standIn?: StandIn },
+): Promise<MapRun> {
+  return alone(() => mapRun(world, file, options));
+}
+
+async function mapRun(
   world: EvalWorld,
   file: MapFile,
   { live, standIn }: { live: boolean; standIn?: StandIn },

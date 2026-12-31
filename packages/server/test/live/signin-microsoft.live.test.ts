@@ -4,7 +4,7 @@
 // MICROSOFT_CLIENT_ID and MICROSOFT_CLIENT_SECRET are set. It takes the fixed addresses the product
 // configures (`oauthProviders`, under Microsoft's own authority), asks the authorize address with
 // our redirect address `https://app.<LIVE_APP_DOMAIN>/api/auth/callback/microsoft` (LIVE_APP_DOMAIN
-// defaults to vanyretechnologies.com), which Microsoft must accept, and sends the token address a
+// defaults to vanyre.ai), which Microsoft must accept, and sends the token address a
 // made-up code, which Microsoft must refuse as `invalid_grant` (a wrong client id or secret would
 // be `invalid_client`). Nobody signs in: that is done once by hand (docs/HUMAN_TODO.md 9).
 import { randomBytes } from 'node:crypto';
@@ -14,7 +14,7 @@ import { MICROSOFT_DEFAULT_AUTHORITY, oauthProviders } from '../../src/auth/sign
 const clientId = (process.env.MICROSOFT_CLIENT_ID ?? '').trim();
 const clientSecret = (process.env.MICROSOFT_CLIENT_SECRET ?? '').trim();
 const live = process.env.ERP_LIVE === '1' && clientId !== '' && clientSecret !== '';
-const domain = (process.env.LIVE_APP_DOMAIN ?? '').trim() || 'vanyretechnologies.com';
+const domain = (process.env.LIVE_APP_DOMAIN ?? '').trim() || 'vanyre.ai';
 const redirectUri = `https://app.${domain}/api/auth/callback/microsoft`;
 
 /** The authorize and token addresses the product configures for Microsoft. */

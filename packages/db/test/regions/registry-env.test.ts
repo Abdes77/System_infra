@@ -27,9 +27,18 @@ import {
 } from '../../src/registry.ts';
 import { loadSecretKeys } from '../../src/seal.ts';
 import { endTenantPools, openTenantPool, tenantDbFor } from '../../src/tenant-db.ts';
-import { newTenantId } from '../../src/testing.ts';
+import { closeConnections, newTenantId } from '../../src/testing.ts';
 import { passwordsOf } from '../../src/url-scrub.ts';
 import { type RegionScratch, regionScratch, SCRATCH_TIMEOUT_MS } from './scratch.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const RING = `k1:${randomBytes(32).toString('base64')}`;
 const SEALED_ROLES = ['client', 'migrator'] as const;
@@ -248,7 +257,7 @@ describe('the deployment of eu answers as before', () => {
     expect(await tenantDatabaseIds({ role: 'client', region: 'eu' })).toEqual(['main']);
     expect(await tenantDatabaseIds({ role: 'client' })).toEqual(['main', 'na1']);
     expect(warned).toEqual([]);
-    // The registry may hold a sealed `dispatch` credential (platform 3023), so it is asked for one.
+    // The dispatcher's too since track TS6C, with the credential of its own: `na1` has none here.
     expect(await tenantDatabaseIds({ role: 'dispatch' })).toEqual(['main']);
     expect(warned).toEqual(['db.registry_skipped {"ids":["na1"],"role":"dispatch"}']);
   });

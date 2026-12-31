@@ -3,7 +3,7 @@
 // `src/scim/mapping.ts` after each change of the directory and of the map. Workspace `a` has the
 // directory; `small` another one, whose members may have two roles and two units.
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import {
   getMembership,
   listGroups,
@@ -12,7 +12,7 @@ import {
   setMembership,
   setUserRoles,
 } from '@erp/permissions/server';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { samlTestCredentials } from '../../../../tools/idp-mock/saml.mjs';
 import { isMember } from '../../src/auth/index.ts';
 import { recomputeMembers } from '../../src/scim/mapping.ts';
@@ -40,6 +40,13 @@ import {
   userGroup,
   userGroupEntry,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const { sales, viewer, admin } = ROLE_IDS;
 const NOTHING = { roles: [], units: [], groups: [] };

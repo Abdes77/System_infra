@@ -21,6 +21,7 @@ import { performance } from 'node:perf_hooks';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, type RanJob, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { FILL_DELAY_MS } from '@erp/records';
 import { testRecordTable } from '@erp/records/testing';
@@ -47,6 +48,11 @@ import {
   type TimedRun,
   timeJobRuns,
 } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 const FULL = process.env.INBOX_KPI === '1';
 /** Messages per tenant. */

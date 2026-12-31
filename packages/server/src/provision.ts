@@ -13,8 +13,9 @@
 // member and no role, so a founder the workspace removed or demoted stays so (`provisionState`).
 // Runs for the same signup in one process share one run. A run cut short after the signup was
 // paid (for example a database error while the webhook was answered) is finished by
-// `resumeProvision`, which `signup.status` calls while the owner waits: Stripe's retry of the
-// webhook would not run it again, because each event id is processed once.
+// `resumeProvision`, which `signup.status` calls while the owner waits, and by Stripe's next delivery
+// of the webhook (TUI08S12c), which can take an hour and also writes the subscription row and the
+// seat limit (an event counts as processed only when its work is done, `billing/events.ts`).
 // The tenant row comes before the organization because creating an organization writes its
 // audit row into the tenant's database. The owner is not marked verified here: a user whose
 // address is not proven yet signs in by code on the first sign-in.
@@ -189,10 +190,7 @@ async function provisionRun(signupId: string, options: ProvisionOptions): Promis
   if (!trial) await platform.signup_mark_paid(signupId);
   // For a provisioned signup this returns the tenant it already has.
   const tenantId = await platform.provision_tenant(signupId, newId(), ownerId, host);
-  const placed = await platform.resolve_host(host);
-  // A hostname that names this tenant no more says nothing of its region: a database of another
-  // one is then refused.
-  const region = placed?.tenantId === tenantId ? placed.region : appRegion();
+  const region = await regionAt(host, tenantId);
 
   const result = () => ({
     tenantId,
@@ -240,6 +238,24 @@ export async function provisionState(
   if (published !== null) return 'done';
   const runtime = await platformApi().tenant_runtime(tenantId);
   return runtime?.status === 'active' ? 'unfinished' : 'closed';
+}
+
+/**
+ * The region of the tenant its hostname names. One that names this tenant no more says nothing of
+ * its region: this deployment's then, so a database of another one is refused.
+ */
+async function regionAt(host: string, tenantId: string): Promise<string> {
+  const placed = await platformApi().resolve_host(host);
+  return placed?.tenantId === tenantId ? placed.region : appRegion();
+}
+
+/** `provisionState` of a signup's workspace, wherever it lives; null while it has none. */
+export async function signupProvisionState(
+  signup: Pick<Signup, 'subdomain' | 'tenantId'>,
+): Promise<ProvisionState | null> {
+  if (!signup.tenantId) return null;
+  const host = `${signup.subdomain}.${tenantDomain()}`.toLowerCase();
+  return provisionState(signup.tenantId, await regionAt(host, signup.tenantId));
 }
 
 /** Another run finished the workspace meanwhile: its roles are no longer provisioning's to write. */

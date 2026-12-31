@@ -1,0 +1,24 @@
+{
+  "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "request": {
+    "method": "POST",
+    "host": "mybusiness.googleapis.com",
+    "path": "/v4/accounts/1001/locations/2002/localPosts",
+    "query": {},
+    "headers": {
+      "x-goog-api-format-version": "2",
+      "content-type": "application/json"
+    },
+    "body": {
+      "languageCode": "en",
+      "summary": "Call us for a table.",
+      "topicType": "STANDARD",
+      "callToAction": {
+        "actionType": "CALL"
+      }
+    }
+  }
+}

@@ -4,13 +4,26 @@
 // host and the portal domain itself are 404; the preview name counts only where the member API
 // honours it. Tenants of this file only, on the suite's tenant domain.
 import { resolveTenant } from '@erp/db';
-import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  type TestTenant,
+  withConn,
+} from '@erp/db/testing';
 import { Hono } from 'hono';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { tenantDomain } from '../../src/domain.ts';
 import type { AppEnv } from '../../src/middleware/context.ts';
 import { portalDomain } from '../../src/portal/domain.ts';
 import { portalHostStage, resolvePortalHost } from '../../src/portal/host.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();

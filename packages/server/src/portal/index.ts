@@ -25,7 +25,9 @@ export {
   portalHostStage,
   resolvePortalHost,
 } from './host.ts';
+export { type PortalLinkRow, readPortalLink } from './link.ts';
 export {
+  linkPermissionsVersion,
   PORTAL_PROFILE_ACTION,
   PORTAL_USER_UPDATED_EVENT,
   portalFeaturesOf,
@@ -33,7 +35,7 @@ export {
   portalProcedures,
   portalRouter,
 } from './procedures.ts';
-export { portalRateStage, portalRateSubject } from './rate.ts';
+export { PORTAL_LINK_HEADER, portalRateStage, portalRateSubject } from './rate.ts';
 export {
   PORTAL_LOGO_PATH,
   type PortalRouteDeps,
@@ -48,6 +50,7 @@ export {
   PORTAL_SIGNIN_START_PATH,
   PORTAL_SIGNIN_VERIFY_PATH,
   PORTAL_SIGNOUT_PATH,
+  PORTAL_SIGNOUTS_PER_MINUTE,
   portalSignInStartRoute,
   portalSignInVerifyRoute,
   portalSignOutRoute,

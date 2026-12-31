@@ -1,0 +1,56 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaign-groups?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "Not confirmed: no page shows such an answer. It says that something was made and not what, so it may exist.",
+  "ctx": {},
+  "input": {
+    "name": "Spring [ab12]",
+    "marker": "ab12",
+    "kind": "feed",
+    "goal": "leads",
+    "status": "paused",
+    "dailyMinor": null,
+    "startDay": "2027-01-01",
+    "endDay": "2027-01-31",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "urn:li:geo:103644278",
+          "label": "United States"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": ["en"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": [],
+    "localServices": false,
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "response": {
+    "status": 201,
+    "headers": {}
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "unknown",
+      "code": "unreadable",
+      "message": "The answer to the create names no id, or one of another form",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

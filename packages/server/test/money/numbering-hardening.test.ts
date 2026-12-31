@@ -17,8 +17,8 @@ import {
 } from '@erp/config/server';
 import type { Change, TenantDb, TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { pollUntil, withConn } from '@erp/db/testing';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, pollUntil, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { testApp } from '../../src/testing.ts';
 import {
   addEntity,
@@ -37,6 +37,13 @@ import {
   seedActor,
   storedCounters,
 } from './numbering-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** A change to hold open after its `validate`: with the locks that takes, before it writes. */
 const probe = vi.hoisted(() => ({

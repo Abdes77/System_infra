@@ -1,7 +1,9 @@
 // `pnpm rehearse:standby` (tools/rehearse/standby.mjs, docs/design/part-31.md 2.12 and section 9):
 // the options, the verdicts KSB1 to KSB3, the split of lost writes at `dataUpTo`, the pause of a
 // planned switch, what counts as acknowledged, the log rows and the exit code. No database.
-import { describe, expect, it } from 'vitest';
+
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { prepareHosting, readTargets } from '../../standby/hosting.mjs';
 import {
   ackedAround,
@@ -25,6 +27,17 @@ import {
   switchVars,
   withoutDbUrls,
 } from '../standby.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const fakeCluster = (port: number) => ({
   url: (db: string, role: string) => `postgres://erp_${role}:pw-${role}@127.0.0.1:${port}/${db}`,

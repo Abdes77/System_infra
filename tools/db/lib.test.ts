@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { connect, type Socket } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { dropDatabase, literal, psql, psqlAsync, superuser } from './lib.mjs';
+import { dropDatabase, literal, psql, psqlAsync, psqlCommandName, superuser } from './lib.mjs';
 
 const made: string[] = [];
 let client: Socket | null = null;
@@ -71,6 +71,22 @@ describe('dropDatabase', () => {
 
   it('passes over a name that does not exist, and quotes the name', async () => {
     await expect(dropDatabase('erp_dblib_"none"; select 1')).resolves.toBeUndefined();
+  });
+});
+
+describe('the command psql', () => {
+  it('is psql itself where it is there, else what the path has, also for a named cluster', () => {
+    const itself = '/usr/lib/postgresql/16/bin/psql';
+    const seen: string[] = [];
+    const there = (path: string) => seen.push(path) > 0;
+    expect(psqlCommandName({}, there)).toBe(itself);
+    expect(seen).toEqual([itself]);
+    expect(psqlCommandName({ PGCLUSTER: '15/main' }, there)).toBe('psql');
+    expect(psqlCommandName({}, () => false)).toBe('psql');
+  });
+
+  it('reaches the server of the run', () => {
+    expect(psql('select current_user, inet_server_addr() is null')).toMatch(/^postgres\|[tf]$/);
   });
 });
 

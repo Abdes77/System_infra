@@ -4,21 +4,26 @@
 // SSO_LIVE_ENTRA_ISSUER, SSO_LIVE_ENTRA_CLIENT_ID, SSO_LIVE_ENTRA_CLIENT_SECRET, and the same with
 // OKTA. The application at the vendor has the redirect address
 // `https://app.<LIVE_APP_DOMAIN>/api/sso/oidc/callback/<LIVE_CONNECTION_ID>` (LIVE_APP_DOMAIN defaults
-// to vanyretechnologies.com; every connection has an address of its own, so this check uses one fixed
+// to vanyre.ai; every connection has an address of its own, so this check uses one fixed
 // connection id). Per vendor: discovery of the issuer works; the vendor accepts the
 // authorization address the product builds; a made-up code is refused as `invalid_grant` (a wrong
 // client id or secret would be `invalid_client`). Nobody signs in and SAML is not checked here:
 // both are done once by hand (docs/HUMAN_TODO.md 9). No database is used.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { SsoConnection } from '../../src/sso/connections.ts';
 import { discoveryWorks } from '../../src/sso/fetch.ts';
 import { oidcCallbackUrl, oidcProtocol } from '../../src/sso/oidc.ts';
 import { SsoRefused } from '../../src/sso/refusal.ts';
 import { sealClientSecret } from '../../src/sso/secrets.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
 const setting = (name: string): string => (process.env[name] ?? '').trim();
-const domain = setting('LIVE_APP_DOMAIN') || 'vanyretechnologies.com';
+const domain = setting('LIVE_APP_DOMAIN') || 'vanyre.ai';
 const origin = `https://app.${domain}`;
 
 /** The connection of this check: its id is part of the redirect address registered at the vendor. */
@@ -50,7 +55,12 @@ for (const vendor of VENDORS) {
         protocol: 'oidc',
         name: vendor.name,
         status: 'active',
-        oidc: { issuer, clientId, clientSecret: sealClientSecret(ctx.tenantId, id, clientSecret) },
+        oidc: {
+          issuer,
+          clientId,
+          clientSecret: sealClientSecret(ctx.tenantId, id, clientSecret),
+          companyOnly: false,
+        },
         saml: null,
         claimMap: {},
         jit: false,

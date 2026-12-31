@@ -5,7 +5,7 @@ by fixed templates, applied by the normal migration runner with the migration ro
 builds the staff page where flagged types are watched and a move is confirmed with one click.
 **TS10B** builds the rest of the move: detection, the copy that keeps itself caught up, the
 check, the switch, and the record store reading a moved type from its own table. Specs:
-`autobuild/archive/TS10A/SPEC.md`, `autobuild/specs/TS10S/SPEC.md`,
+`autobuild/archive/TS10A/SPEC.md`, `autobuild/archive/TS10S/SPEC.md`,
 `autobuild/specs/TS10B/SPEC.md`. Requirement ids: `Q33.1` to `Q33.12` (TS10A), `Q33.20` to
 `Q33.27` (TS10S), `Q33.40` to `Q33.63` (TS10B). Migrations: `3300` to `3302`. No online step.
 
@@ -949,3 +949,20 @@ name differs, the step uses the merged name and keeps the behaviour described he
 - **`docs/design/part-30.md` 2.18** lists typed tables as `tenant.rt_*`: generated tables fit that
   prefix but need the pattern entry and the replay of section 10 before a tenant with a moved
   type can move.
+- **5.2 and 9 (TS10S), 22 December 2026**: K2 does not run the staff matrix, so the rows are
+  `packages/permissions/test/matrix/part-33.test.ts`; and `support` gets `recordTypeMoves.read` through the
+  additive platform migration `3310`, since staff roles are rows (`docs/HOWTO.md`, "Add a staff permission").
+
+- **2.13, 3.1 and 4.2 (TS10S as built), 25 December 2026**: quiet hours are UTC, start included,
+  end not, also across midnight; the same start and end mean "never switch"; a staff confirm does
+  not wait for them. In a workspace whose `recordStorage.tenant` has `records` other than `split` a
+  request stays `requested` without an error; it can be cancelled. `tablesInDatabase` counts
+  reported rows (`created` to `reverted`), not tables: never shown to staff as a number of tables;
+  `pnpm db:typemoves status` gives it, and TS10B's jobs hold the cap against the real tables. A
+  cancel wins over a later confirm or retry (the job acts on it first; then wait for `cancelled`
+  and `prepare` again); after the switch has begun it does nothing. `prepare` clears the old
+  confirm, cancel and retry, `retry` the confirmation. All four requests answer `NOT_FOUND` for a
+  workspace that is not active; an earlier request stays and is acted on if it is opened again.
+  The item adds `cancelRequestedAt` (a cancel waits while it is set and the state allows one) and
+  `retryRequestedAt` (only the last click; stays after a second failure). `confirm`, `cancel` or
+  `retry` without a row is `invalid_state`.

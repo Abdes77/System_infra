@@ -2,8 +2,8 @@
 // It runs on its queued topic with an empty payload (a schedule gives it none); the events naming
 // B's and C's ids are the same run, which reads nothing from its payload. Before the case reads
 // B's and C's rows (`setup`), old sweepable rows are planted for B and C: an old processed and an
-// old failed row of the old outbox, and an old `jobs_done` row whose event is in neither outbox
-// table. A gets the same rows (`prepare`), and what the run produced is checked to be A's sweep:
+// old failed row of the old outbox, an old `jobs_done` row whose event is in neither outbox table,
+// and an automation's unit older than 180 days (TSI1S07), the same one in every tenant. A gets the same rows (`prepare`), and what the run produced is checked to be A's sweep:
 // A's planted rows are gone. B's and C's planted rows are part of their fingerprints, so the case
 // fails when A's sweep deleted any of them.
 import { newId } from '@erp/db/id';
@@ -35,6 +35,12 @@ async function plant(tenantId: string): Promise<{ outbox: string[]; done: string
        values ($1::uuid, $2::uuid, 'k1sweep.job', $3::timestamptz)`,
       [tenantId, done[0], old],
     );
+    await c.query(
+      `insert into tenant.automation_units (tenant_id, key, unit, number, began_at)
+       values ($1::uuid, 'ksweep.unit', 'old', 1, now() - interval '200 days')
+       on conflict do nothing`,
+      [tenantId],
+    );
     await c.query('commit');
   });
   return { outbox, done };
@@ -63,7 +69,9 @@ export const jobs: JobInputs = {
         const rows = await conn.query<{ n: number }>(
           `select ((select count(*) from tenant.outbox where tenant_id = $1::uuid and id = any($2::uuid[]))
                  + (select count(*) from tenant.jobs_done where tenant_id = $1::uuid
-                                                           and outbox_id = any($3::uuid[])))::int as n`,
+                                                           and outbox_id = any($3::uuid[]))
+                 + (select count(*) from tenant.automation_units
+                     where tenant_id = $1::uuid and key = 'ksweep.unit'))::int as n`,
           [a.tenantId, planted.outbox, planted.done],
         );
         await conn.query('commit');

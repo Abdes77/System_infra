@@ -1,0 +1,41 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/webhooks/reference/page",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows a notification of a comment: the sample of the guide (a post) with the listed comment fields put in.",
+  "answer": {
+    "headers": {},
+    "body": {
+      "object": "page",
+      "entry": [
+        {
+          "id": "3001",
+          "time": 1798102802,
+          "changes": [
+            {
+              "field": "feed",
+              "value": {
+                "item": "comment",
+                "verb": "add",
+                "post_id": "3001_9001",
+                "comment_id": "9001_9101",
+                "parent_id": "3001_9001",
+                "created_time": 1798102800,
+                "message": "Are you open on Sunday?"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "value": [
+    {
+      "accountExternalId": "3001",
+      "change": "added",
+      "externalId": "9001_9101",
+      "postExternalId": "3001_9001",
+      "comment": null
+    }
+  ]
+}

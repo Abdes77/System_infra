@@ -2,8 +2,20 @@
 // mode the printed address is exactly what it was before the mode existed (`admin.<APP_DOMAIN>`,
 // plain HTTP with its port on a local domain), whatever ADMIN_HOST and DEPLOY_MODE say; look-alike
 // shared domains never make it print ADMIN_HOST.
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { adminAddress } from '../owner.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The address as `adminAddress` built it before TDEPS03 (git show b163b873^:tools/staff/owner.mjs). */
 function before(env: Record<string, string | undefined>): string {

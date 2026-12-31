@@ -1,0 +1,386 @@
+// `me.shell` of `me.get` and `device.open` (autobuild/steps/TUI01A-DESIGN.md section 3): exactly
+// the entries the client's own conditions gave before the server decided them, over the four roles
+// of the CRM workspace, each feature on and off, and each grant alone; nothing while the workspace
+// is shut for non-payment. The expected keys are written out from `apps/client/src/views/shell.tsx`
+// as it was, not computed; `scheduling` came later, with the page of TUI17, which had no entry, as did
+// `legal-entities`, `currencies` and `imports` with those of TUI06, `voice` with that of TAS3,
+// `shared` with that of TAS5, `usage` and `modules` with those of TUI08, and `channels`, `ai-replies`
+// and `knowledge` with those of TUI18.
+// `personal` came with the page of TUP5; its own cases are personal.test.ts.
+// `chat` with that of TUI16.
+import type { FeatureKey } from '@erp/config';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { setPublicPlansForTests } from '../../src/shell/plans.ts';
+import {
+  GRANT_SETS,
+  type GrantSet,
+  type GrantWorkspace,
+  grantWorkspace,
+  overrideFeatures,
+} from '../permissions/support.ts';
+import { ROLE_NAMES } from '../procedures/support.ts';
+import { freshApp, keysOf, meOf, shellAnswer } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
+
+/** The features the entries and the Ask button name, but `core`, which every workspace has. */
+const KEYS = [
+  'builder',
+  'org.units',
+  'money.entities',
+  'money.currencies',
+  'settings.module',
+  'personal.layout',
+  'personal.fields',
+  'personal.pages',
+  'design.packs',
+  'domains.custom',
+  'email.domains',
+  'connectors.core',
+  'inbox.core',
+  'imports.scheduled',
+  'inbox.ai.reply',
+  'schedule.core',
+  'knowledge.core',
+  'assistant.voice',
+  'assistant.share',
+  'device.copy',
+  'ai.chat',
+] as const satisfies readonly FeatureKey[];
+type Key = (typeof KEYS)[number];
+
+/** What an admin (`customize` and `manageMembers`) has with these features on. */
+type Row = [on: string, features: readonly Key[], user: string, settings: string, ask: boolean];
+
+const without = (key: Key) => KEYS.filter((k) => k !== key);
+const ROWS: Row[] = [
+  [
+    'all',
+    KEYS,
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
+    true,
+  ],
+  ['none', [], '', 'members usage', false],
+  ['only builder', ['builder'], 'builder', 'members usage', false],
+  ['only org.units', ['org.units'], '', 'members usage organisation groups', false],
+  ['only money.entities', ['money.entities'], '', 'members usage legal-entities', false],
+  ['only money.currencies', ['money.currencies'], '', 'members usage currencies', false],
+  ['only settings.module', ['settings.module'], '', 'members usage navigation modules', false],
+  ['only design.packs', ['design.packs'], '', 'members usage design', false],
+  ['only domains.custom', ['domains.custom'], '', 'members usage domain', false],
+  ['only email.domains', ['email.domains'], '', 'members usage email', false],
+  ['only connectors.core', ['connectors.core'], '', 'members usage connections', false],
+  ['only inbox.core', ['inbox.core'], '', 'members usage channels', false],
+  ['only imports.scheduled', ['imports.scheduled'], '', 'members usage imports', false],
+  ['only inbox.ai.reply', ['inbox.ai.reply'], '', 'members usage ai-replies', false],
+  ['only schedule.core', ['schedule.core'], '', 'members usage scheduling', false],
+  ['only knowledge.core', ['knowledge.core'], '', 'members usage knowledge', false],
+  ['only assistant.voice', ['assistant.voice'], '', 'members usage voice', false],
+  ['only assistant.share', ['assistant.share'], '', 'members usage shared', false],
+  ['only device.copy', ['device.copy'], '', 'members usage device', false],
+  ['only ai.chat', ['ai.chat'], 'chat', 'members usage', true],
+  [
+    'all but builder',
+    without('builder'),
+    'chat',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
+    true,
+  ],
+  [
+    'all but org.units',
+    without('org.units'),
+    'chat builder',
+    'members usage legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
+    true,
+  ],
+  [
+    'all but money.entities',
+    without('money.entities'),
+    'chat builder',
+    'members usage organisation groups currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
+    true,
+  ],
+  [
+    'all but money.currencies',
+    without('money.currencies'),
+    'chat builder',
+    'members usage organisation groups legal-entities navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
+    true,
+  ],
+  [
+    'all but settings.module',
+    without('settings.module'),
+    'chat builder',
+    'members usage organisation groups legal-entities currencies design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
+    true,
+  ],
+  [
+    'all but design.packs',
+    without('design.packs'),
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal domain email connections channels imports ai-replies scheduling knowledge voice shared device',
+    true,
+  ],
+  [
+    'all but domains.custom',
+    without('domains.custom'),
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design email connections channels imports ai-replies scheduling knowledge voice shared device',
+    true,
+  ],
+  [
+    'all but email.domains',
+    without('email.domains'),
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain connections channels imports ai-replies scheduling knowledge voice shared device',
+    true,
+  ],
+  [
+    'all but connectors.core',
+    without('connectors.core'),
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email channels imports ai-replies scheduling knowledge voice shared device',
+    true,
+  ],
+  [
+    'all but inbox.core',
+    without('inbox.core'),
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections imports ai-replies scheduling knowledge voice shared device',
+    true,
+  ],
+  [
+    'all but imports.scheduled',
+    without('imports.scheduled'),
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels ai-replies scheduling knowledge voice shared device',
+    true,
+  ],
+  [
+    'all but inbox.ai.reply',
+    without('inbox.ai.reply'),
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels imports scheduling knowledge voice shared device',
+    true,
+  ],
+  [
+    'all but schedule.core',
+    without('schedule.core'),
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies knowledge voice shared device',
+    true,
+  ],
+  [
+    'all but knowledge.core',
+    without('knowledge.core'),
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling voice shared device',
+    true,
+  ],
+  [
+    'all but assistant.voice',
+    without('assistant.voice'),
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge shared device',
+    true,
+  ],
+  [
+    'all but assistant.share',
+    without('assistant.share'),
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge voice device',
+    true,
+  ],
+  [
+    'all but device.copy',
+    without('device.copy'),
+    'chat builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge voice shared',
+    true,
+  ],
+  [
+    'all but ai.chat',
+    without('ai.chat'),
+    'builder',
+    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
+    false,
+  ],
+];
+
+/** With every feature on, what a role with this one grant has (`customize` implies `config.*`). */
+const OF_GRANT: Record<GrantSet, [user: string, settings: string]> = {
+  none: ['chat', 'voice shared'],
+  customize: [
+    'chat builder',
+    'legal-entities currencies navigation modules personal design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
+  ],
+  manageMembers: ['chat', 'members usage organisation groups voice shared'],
+  'config.edit.pages': ['chat builder', 'voice shared'],
+  'config.edit.data': ['chat builder', 'voice shared'],
+  'config.edit.workflows': ['chat builder', 'connections imports voice shared'],
+  'config.edit.roles': ['chat builder', 'voice shared'],
+  'config.publish': ['chat builder', 'voice shared'],
+};
+
+const states = (on: readonly Key[]) =>
+  Object.fromEntries(KEYS.map((key) => [key, on.includes(key)]));
+
+let g: GrantWorkspace;
+
+beforeAll(async () => {
+  // No plan offers a module here, whatever plans other files make: the locks are locks.test.ts.
+  setPublicPlansForTests(async () => []);
+  g = await grantWorkspace({ features: states(KEYS) });
+}, 180_000);
+
+afterAll(() => setPublicPlansForTests(null));
+
+describe('me.get shell', () => {
+  it.each(ROWS)(
+    'features on: %s',
+    async (_name, on, user, settings, ask) => {
+      await overrideFeatures(g.ws.tenantId, states(on));
+      const app = freshApp();
+      for (const role of ROLE_NAMES) {
+        const shell = await shellAnswer(g.ws.members[role].session, g.ws.host, app);
+        const admin = role === 'admin';
+        // The entries without a right: the chat, and every member's own recordings and shares.
+        const chat = on.includes('ai.chat') ? 'chat' : '';
+        const own = [
+          ...(on.includes('assistant.voice') ? ['voice'] : []),
+          ...(on.includes('assistant.share') ? ['shared'] : []),
+        ].join(' ');
+        expect(
+          {
+            user: keysOf(shell.user),
+            settings: keysOf(shell.settings),
+            menu: keysOf(shell.menu),
+            numbers: shell.numbers,
+            ask: shell.ask,
+          },
+          role,
+        ).toEqual({
+          user: admin ? user : chat,
+          settings: admin ? settings : own,
+          // No "Settings" for a member who has none.
+          menu: admin || own !== '' ? 'settings' : '',
+          numbers: [],
+          ask,
+        });
+      }
+    },
+    60_000,
+  );
+
+  it('gives each grant alone the entries it opens', async () => {
+    await overrideFeatures(g.ws.tenantId, states(KEYS));
+    const app = freshApp();
+    for (const set of GRANT_SETS) {
+      await g.hold(set);
+      const shell = await shellAnswer(g.ws.mover.session, g.ws.host, app);
+      const [user, settings] = OF_GRANT[set];
+      expect([keysOf(shell.user), keysOf(shell.settings), keysOf(shell.menu)], set).toEqual([
+        user,
+        settings,
+        settings === '' ? '' : 'settings',
+      ]);
+    }
+  }, 60_000);
+
+  it('answers each entry with its label, address and icon', async () => {
+    await overrideFeatures(g.ws.tenantId, states(KEYS));
+    const shell = await shellAnswer(g.ws.members.admin.session, g.ws.host);
+    const to = (route: string, key: string, labelKey: string, icon: string) => ({
+      key,
+      labelKey,
+      to: `/settings/${route}`,
+      icon,
+    });
+    expect(shell).toEqual({
+      user: [
+        { key: 'chat', labelKey: 'shell:chat.menu', to: '/chat' },
+        { key: 'builder', labelKey: 'shell:builder', to: '/builder' },
+      ],
+      settings: [
+        to('members', 'members', 'shell:members.menu', 'users'),
+        to('usage', 'usage', 'billing:links.usage', 'gauge'),
+        to('organisation', 'organisation', 'shell:organisation.menu', 'network'),
+        to('groups', 'groups', 'shell:userGroups.menu', 'users-round'),
+        to('legal-entities', 'legal-entities', 'money:entities.menu', 'building-2'),
+        to('currencies', 'currencies', 'money:currencies.menu', 'coins'),
+        to('navigation', 'navigation', 'shell:navigation.menu', 'panel-left'),
+        to('modules', 'modules', 'billing:links.modules', 'boxes'),
+        to('personal', 'personal', 'shell:personal.menu', 'pen-line'),
+        to('design', 'design', 'shell:design.menu', 'palette'),
+        to('domain', 'domain', 'shell:domain.menu', 'globe'),
+        to('email', 'email', 'shell:email.menu', 'mail'),
+        to('connections', 'connections', 'connectors:menu', 'plug'),
+        to('channels', 'channels', 'channels:menu.channels', 'messages-square'),
+        to('imports', 'imports', 'imports:menu', 'download'),
+        to('ai-replies', 'ai-replies', 'channels:menu.ai', 'bot'),
+        to('scheduling', 'scheduling', 'meetings:settings.title', 'calendar-clock'),
+        to('knowledge', 'knowledge', 'channels:menu.knowledge', 'book-open'),
+        to('voice', 'voice', 'assistant:voice.page.menu', 'message-circle'),
+        to('shared', 'shared', 'sharing:own.title', 'share-2'),
+        to('device', 'device', 'device:menu', 'smartphone'),
+      ],
+      menu: [
+        {
+          key: 'settings',
+          labelKey: 'shell:settings.menu',
+          to: '/settings',
+          icon: 'settings',
+          group: 'admin',
+        },
+      ],
+      numbers: [],
+      ask: true,
+    });
+  });
+
+  it('is the same in device.open', async () => {
+    await overrideFeatures(g.ws.tenantId, states(KEYS));
+    const app = freshApp();
+    for (const role of ['admin', 'viewer'] as const) {
+      const { session } = g.ws.members[role];
+      const opened = await app
+        .as(session, g.ws.host)
+        .call('device.open', { storeId: null, index: null });
+      expect(opened.status, JSON.stringify(opened.data)).toBe(200);
+      const { me } = opened.data as { me: { shell?: unknown } };
+      expect(me.shell, role).toEqual(await shellAnswer(session, g.ws.host, app));
+    }
+  });
+
+  it('is absent while the workspace is shut for non-payment, and there while it is read-only', async () => {
+    const overdue = (days: number | null) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.tenant_billing (tenant_id, past_due_since, updated_at)
+           values ($1::uuid, $2, now())
+           on conflict (tenant_id) do update set past_due_since = $2, updated_at = now()`,
+          [g.ws.tenantId, days === null ? null : new Date(Date.now() - days * 86_400_000)],
+        ),
+      );
+    const { session } = g.ws.members.admin;
+    try {
+      await overdue(31);
+      const shut = await meOf(session, g.ws.host);
+      expect(shut.locked).toBe(true);
+      expect(shut).not.toHaveProperty('shell');
+      await overdue(15);
+      const readOnly = await meOf(session, g.ws.host);
+      expect(readOnly.locked).toBe(false);
+      expect(keysOf(readOnly.shell?.menu ?? [])).toBe('settings');
+    } finally {
+      await overdue(null);
+    }
+  });
+});

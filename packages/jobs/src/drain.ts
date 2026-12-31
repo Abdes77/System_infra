@@ -1,7 +1,7 @@
 // The stand-in for the missing worker host, "drain mode" (docs/design/part-02.md sections 2.7 and
 // 4, "Processes"): the every-minute cron route runs one bounded pass of the worker's job when no
 // worker has shown a heartbeat for 30 seconds. The databases are those a worker serves
-// (`queueDatabases()`, TS6CS08), those of the deployment's region (docs/design/part-31.md 2.19). A worker says on the platform which databases it serves
+// (`queueDatabases()`, TS6CS08): of the deployment's region, as `admin` of every one. A worker says on the platform which databases it serves
 // (`ServesNote`, lane.ts): while that is fresh the pass leaves them alone without a connection, so
 // it costs their hosts nothing. Per other tenant database the pass opens a queue, beats
 // as kind `drain`, runs one supervise pass (pg-boss returns expired jobs only there), dispatches
@@ -22,6 +22,7 @@ import {
   appRegionProblem,
   type DatabaseEntry,
   type DbRole,
+  isRegionalDeployment,
   listDatabases,
   platformApi,
   touchDatabase,
@@ -33,7 +34,6 @@ import {
   openQueue,
   type Queue,
   queueDatabases,
-  queueDatabasesUnlisted,
   type WorkerKind,
   type WorkQueueName,
 } from '@erp/db/queue';
@@ -119,8 +119,9 @@ export interface DrainOptions {
   /** Test seam: a scratch pg-boss schema; its queues were created by the test. */
   schema?: string;
   /**
-   * Test seam: the tenant databases to drain, of the environment or the registry (default:
-   * `queueDatabases()` for `role`). A scratch
+   * Test seam: the tenant databases to drain, of the environment or the registry, whatever their
+   * region (default: `queueDatabases()`, those of the deployment's region; for the role `admin` of
+   * every region). A scratch
    * `schema` exists in one database only, so a test that passes `schema` names that database.
    */
   databaseIds?: readonly string[];
@@ -185,7 +186,7 @@ function logError(fields: Record<string, unknown>, error: unknown): void {
  */
 async function servedByWorker(options: DrainOptions): Promise<ReadonlySet<string>> {
   const { kind, role, workerIds } = options;
-  // An unfit region has no cursor of its own (`servesCursor`), and serves nothing.
+  // An unfit region has no cursor of its own (`servesCursor`).
   if (workerIds?.length === 0 || appRegionProblem() !== null) return new Set();
   const read = async () => platformApi(role).job_cursor_get(servesCursor(kind));
   const cursor = await answersWithin(NOTE_WAIT_MS, read()).catch(() => null);
@@ -228,27 +229,32 @@ async function openWithin(ms: number, options: Parameters<typeof openQueue>[0]):
   throw new OpeningTimeout(`no answer within ${ms} ms`);
 }
 
-/** The last list of databases this process read, by the role and the region it was read for. */
+/** The last list of databases this process read, by the region and the role it was read for. */
 const lastLists = new Map<string, readonly ServedDatabase[]>();
 
+/** Forgets the lists this process read, as in a process that starts anew (tests). */
+export function resetDrainLists(): void {
+  lastLists.clear();
+}
+
 /**
- * The databases a worker serves. When the platform does not answer within `waitMs`, or refuses, one
- * `drain.error` line and what may be served without a list (`queueDatabasesUnlisted`): the last one
- * this process read, or `main` alone, in a regional deployment none. Whether another
- * database of the environment may be served only the registry knows.
+ * The databases a worker of this deployment serves. When the platform does not answer within
+ * `waitMs`, or refuses, one `drain.error` line and what is known to be its own: the last list this
+ * process read, or `main` alone, in a regional deployment none. Whose another database of the
+ * environment is, and whether it may be served, only the registry knows.
  */
 async function databasesToServe(
   { kind, role }: DrainOptions,
   waitMs: number,
 ): Promise<readonly ServedDatabase[]> {
-  const key = `${role} ${appRegion()}`;
+  const key = `${appRegion()} ${role}`;
   try {
     const list = await answersWithin(waitMs, queueDatabases({ role }));
     lastLists.set(key, list);
     return list;
   } catch (error) {
     logError({ kind, step: 'databases' }, error);
-    return queueDatabasesUnlisted({ last: lastLists.get(key), error, role });
+    return lastLists.get(key) ?? (isRegionalDeployment() ? [] : [{ id: 'main', kind: 'shared' }]);
   }
 }
 
@@ -441,8 +447,7 @@ async function restOf(
 
 /**
  * One bounded pass of the worker's job over the tenant databases the deployment's region serves (as
- * `admin`: over all). A database that a worker of
- * `kind` says it serves, or that is asleep, is left alone without a connection; one with a live
+ * `admin`: over all). A database that a worker of `kind` says it serves, or that is asleep, is left alone without a connection; one with a live
  * heartbeat of `kind` is skipped; none of them logs anything. The pass starts at another database
  * each minute (`firstDatabase`), so none is starved when the budget ends before the list does, and
  * one that hangs is given up, so that the others have their turn. One that the end of the budget

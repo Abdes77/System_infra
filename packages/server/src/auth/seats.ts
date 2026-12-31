@@ -22,6 +22,8 @@ export interface SeatCounts {
   members(): Promise<number>;
   /** The open invitations. */
   open(): Promise<number>;
+  /** Whether the address holds one of the open invitations. */
+  openFor(email: string): Promise<boolean>;
   /** The invitations of the last 24 hours, whatever their status. */
   recent(): Promise<number>;
 }
@@ -30,19 +32,31 @@ export interface SeatCounts {
 export interface SeatRule {
   tenantId: string;
   check(counts: SeatCounts): Promise<void>;
+  /** Whoever takes the seat: their open invitations are closed with it (`closeInvitations`). */
+  joining?: { email: string; closed: ClosedInvitation[] };
+}
+
+export interface ClosedInvitation {
+  id: string;
+  email: string;
 }
 
 /** The seats a caller asks for beside the member limit: open invitations take one too. */
 export interface SeatsAsked {
+  /** Infinity: no limit. */
   limit: number;
-  /** The person holds an open invitation: the seat they take is the one it holds. */
-  invited: boolean;
+  /**
+   * The person's verified address, or null. While it holds an open invitation, the seat they take is
+   * the one that holds. Asked where the seat is taken, for the invitation may be gone by then.
+   */
+  email: string | null;
 }
 
 interface Scope {
   invitation?: SeatRule;
   member?: SeatRule;
   asked?: SeatsAsked | undefined;
+  closed?: ClosedInvitation[];
 }
 
 const scope = new AsyncLocalStorage<Scope>();
@@ -51,9 +65,15 @@ const scope = new AsyncLocalStorage<Scope>();
 export const withInvitationRule = <T>(rule: SeatRule, work: () => Promise<T>): Promise<T> =>
   scope.run({ invitation: rule }, work);
 
-/** Runs `work`, whose membership also needs a free seat as `asked` counts them. */
-export const withSeats = <T>(asked: SeatsAsked | undefined, work: () => Promise<T>): Promise<T> =>
-  scope.run({ asked }, work);
+/**
+ * Runs `work`, whose membership also needs a free seat as `asked` counts them. The invitations it
+ * closes are added to `closed`.
+ */
+export const withSeats = <T>(
+  asked: SeatsAsked | undefined,
+  closed: ClosedInvitation[],
+  work: () => Promise<T>,
+): Promise<T> => scope.run({ asked, closed }, work);
 
 /** The library's own refusal of a member over its limit. */
 const full = () =>
@@ -77,12 +97,15 @@ export function limitMembers(tenantId: string, limit: number): void {
   }
   now.member = {
     tenantId,
+    ...(asked?.email ? { joining: { email: asked.email, closed: now.closed ?? [] } } : {}),
     async check(counts) {
       const members = await counts.members();
       if (members >= limit) throw full();
       if (!asked) return;
       const used = members + (await counts.open());
-      if (used > asked.limit || (used === asked.limit && !asked.invited)) throw full();
+      if (used < asked.limit) return;
+      if (used > asked.limit || asked.email === null) throw full();
+      if (!(await counts.openFor(asked.email))) throw full();
     },
   };
 }
@@ -143,9 +166,30 @@ export async function holdSeats(tx: SqlRunner, rule: SeatRule): Promise<void> {
       recordAuthCall('invitation', 'count', 'organization_id');
       return count('auth_invitation_count_open');
     },
+    openFor: async (email) => {
+      const [row] = await tx.query<{ open: boolean }>(
+        'select platform_api.signin_invitation_open($1::uuid, $2::text) as open',
+        [tenantId, email],
+      );
+      return row?.open === true;
+    },
     recent: () => {
       recordAuthCall('invitation', 'invitationsInLastDay', 'organization_id');
       return count('auth_invitation_count_recent');
     },
   });
+}
+
+/**
+ * Closes the open invitations of whoever just took a seat, in the transaction `tx` that wrote their
+ * membership: each would hold a second seat for the same person until it runs out.
+ */
+export async function closeInvitations(tx: SqlRunner, rule: SeatRule): Promise<void> {
+  const { tenantId, joining } = rule;
+  if (!joining) return;
+  const rows = await tx.query<{ id: string; email: string }>(
+    'select id::text, email from platform_api.signin_invitations_close($1::uuid, $2::text)',
+    [tenantId, joining.email],
+  );
+  joining.closed.push(...rows.map(({ id, email }) => ({ id, email })));
 }

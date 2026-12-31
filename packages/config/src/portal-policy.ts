@@ -67,7 +67,10 @@ export function readsAllOf(
     parent?.allow === true &&
     parent.via === undefined &&
     lines?.allow === true &&
-    (lines.via ?? []).some((b) => b.field === need.fieldId && b.when === undefined)
+    // A branch that asks more of the parent than reading it admits fewer lines: not every line.
+    (lines.via ?? []).some(
+      (b) => b.field === need.fieldId && b.when === undefined && (b.action ?? 'read') === 'read',
+    )
   );
 }
 

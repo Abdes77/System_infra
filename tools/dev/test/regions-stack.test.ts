@@ -3,11 +3,21 @@
 // stacks run in (tools/dev/processes.mjs), with processes of this file.
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { commandEnv, loadDbEnv } from '../../../packages/db/src/env.ts';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import { listeners, PORTS, parseStackArgs } from '../lib.mjs';
 import { processGroup } from '../processes.mjs';
 import { LOCAL_REGIONS_SECRETS, regionsStackEnv, startRegionsStack } from '../regions-stack.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Vars = Record<string, string>;
 

@@ -7,29 +7,32 @@ import { createSocket, type Socket as DatagramSocket } from 'node:dgram';
 import {
   copyFileSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { connect, createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DOC_LIMITS, type DocLimits } from '../src/limits.ts';
 import { writeFrame } from '../src/process/frames.ts';
+import { readablePaths } from '../src/process/host.ts';
 import { openReader } from '../src/process/parent.ts';
 import * as shipped from '../src/process/runner.ts';
 import { documentBytes, madeUpDocuments } from '../src/testing/index.ts';
 import type { DocFormat, DocResult, ReaderProcess, ReaderRunner } from '../src/types.ts';
 import { bomb, docx, flate, png } from './attacks.ts';
 import { nodeRunner, runs } from './node-runner.ts';
-import type { Doors, Reach } from './process-tasks.ts';
+import type { Doors, Files, Reach } from './process-tasks.ts';
 import { readMany } from './read-many.ts';
 import { type Watched, watchedRunner } from './watch.ts';
 
@@ -38,6 +41,17 @@ const SPAWN_TIMEOUT = 70_000;
 const TASKS = new URL('./process-tasks.ts', import.meta.url);
 const ENTRY = new URL('../src/process/entry.ts', import.meta.url);
 const PACKAGE = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
+/** The `dependencies` of the package, in their order there: what the process may read of its links. */
+const NEEDED = [
+  '@napi-rs/canvas',
+  'fflate',
+  'file-type',
+  'htmlparser2',
+  'image-dimensions',
+  'officeparser',
+  'pdfjs-dist',
+  'postal-mime',
+];
 /** Not under test where they are given: a busy machine is slow. */
 const PATIENT = { maxPageMs: 60_000, maxMs: 60_000 };
 
@@ -550,19 +564,194 @@ describe('the runner of the package', () => {
       '--no-experimental-sqlite',
       '--freeze-flags-after-init',
     ]);
-    // Of its own folder what it runs, and no other folder that holds no packages.
+    // Of its own folder what it runs and the packages it needs, one by one, and no other folder
+    // that holds no packages.
     const paths = reading.map((one) => one.slice('--allow-fs-read='.length));
-    const own = ['src', 'package.json', 'node_modules'].map((name) => join(PACKAGE, name));
-    expect(paths.slice(0, 3)).toEqual(own);
-    expect(paths.filter((path) => !own.includes(path) && !/\/node_modules$/.test(path))).toEqual(
-      [],
-    );
+    const own = ['src', 'package.json', ...NEEDED.map((name) => `node_modules/${name}`)];
+    const inPackage = paths.filter((path) => path.startsWith(PACKAGE));
+    expect(inPackage).toEqual(own.map((name) => join(PACKAGE, name)));
+    expect(
+      paths.filter((path) => !inPackage.includes(path) && !/\/node_modules$/.test(path)),
+    ).toEqual([]);
 
     for (const { folder, environment } of [plain, evil]) {
       expect([folder, environment]).toEqual([PACKAGE, '']);
     }
     expect(process.env.RESEND_API_KEY).toBe('a-key-of-the-server');
   });
+});
+
+// ---------- what it lets the process read ----------
+
+/** Reads and lists in a process started by the runner, with more flags of its own; what each path
+ * gave. A path that is not there fails here: a refusal is never a missing file. */
+async function tried({ read, list }: Files, flags: string[] = []): Promise<Record<string, string>> {
+  const all = [...read, ...list];
+  expect(all.filter((path) => !existsSync(path))).toEqual([]);
+  const bytes = utf8(`files ${JSON.stringify({ read, list })}`);
+  const runner = nodeRunner({ entry: TASKS, flags });
+  const [result] = await readMany([{ bytes }], { runner, limits: PATIENT });
+  const said = texts(result);
+  expect(said).toHaveLength(all.length);
+  return Object.fromEntries(all.map((path, i) => [path, said[i] ?? '']));
+}
+const allOf = (paths: string[], said: string) =>
+  Object.fromEntries(paths.map((path) => [path, said]));
+
+const OWN_PACKAGES = join(PACKAGE, 'node_modules');
+const LAYOUTS = ['links', 'folders', 'folders above'] as const;
+
+/**
+ * A made-up package in `packages/own` that needs `fflate` (which needs `ms`), `@s/b` and, optional,
+ * `file-type`, with development packages whose names begin the same, or are the beginning of one.
+ * Installed with links into a store, or as real folders beside the package or above it.
+ */
+function install(layout: (typeof LAYOUTS)[number]) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'intake-docs-install-')));
+  const own = join(root, 'packages/own');
+  const put = (folder: string, manifest: object) => {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'package.json'), JSON.stringify(manifest));
+  };
+  const link = (at: string, to: string) => {
+    mkdirSync(dirname(at), { recursive: true });
+    symlinkSync(relative(dirname(at), to), at);
+  };
+  const needed = ['fflate', '@s/b', 'file-type'];
+  const others = ['fflate-x', 'fflat', 'f', '@s/b-x', '@s/a', 'file-type2', '@t/c'];
+  put(own, {
+    dependencies: { fflate: '1', '@s/b': '1' },
+    optionalDependencies: { 'file-type': '1', 'not-installed': '1' },
+    devDependencies: Object.fromEntries(others.map((name) => [name, '1'])),
+  });
+  writeFileSync(join(own, 'package.json5'), '{}');
+  for (const folder of ['src', 'src-x']) {
+    mkdirSync(join(own, folder));
+    writeFileSync(join(own, folder, 'a.ts'), '');
+  }
+
+  const packages = join(layout === 'folders above' ? root : own, 'node_modules');
+  const inStore = (name: string) =>
+    join(root, 'node_modules/.pnpm', `${name.replace('/', '+')}@1`, 'node_modules');
+  for (const name of [...needed, ...others, 'ms']) {
+    const manifest = name === 'fflate' ? { dependencies: { ms: '1' } } : {};
+    if (layout !== 'links') put(join(packages, name), manifest);
+    else {
+      put(join(inStore(name), name), manifest);
+      if (name !== 'ms') link(join(packages, name), join(inStore(name), name));
+    }
+  }
+  if (layout === 'links') link(join(inStore('fflate'), 'ms'), join(inStore('ms'), 'ms'));
+  return { root, own, packages, inStore, needed, others };
+}
+
+describe('what the runner lets the process read', () => {
+  const file = (name: string) => join(OWN_PACKAGES, name, 'package.json');
+  const { dependencies, devDependencies } = JSON.parse(
+    readFileSync(join(PACKAGE, 'package.json'), 'utf8'),
+  );
+  const development = Object.keys(devDependencies);
+
+  it(
+    'is each package it needs by its link, and no development package that lies beside them',
+    async () => {
+      expect(Object.keys(dependencies)).toEqual(NEEDED);
+      expect(development).toEqual(expect.arrayContaining(['@erp/intake', 'typescript', 'vitest']));
+      const refused: Files = {
+        read: [
+          ...development.map(file),
+          join(OWN_PACKAGES, '@erp/intake/src/table.ts'),
+          join(OWN_PACKAGES, '@erp/intake/node_modules/@erp/money/package.json'),
+          // The same by other ways to write it, and by its real path.
+          `${PACKAGE}/src/../node_modules/@erp/intake/src/table.ts`,
+          `${PACKAGE}/src/../../intake/src/table.ts`,
+          realpathSync(join(OWN_PACKAGES, '@erp/intake/src/table.ts')),
+          realpathSync(file('vitest')),
+        ],
+        list: [
+          OWN_PACKAGES,
+          `${PACKAGE}/src/../node_modules`,
+          ...['@erp', '@types', '@napi-rs'].map((scope) => join(OWN_PACKAGES, scope)),
+          PACKAGE,
+        ],
+      };
+      const open: Files = { read: NEEDED.map(file), list: [] };
+      expect(await tried(refused)).toEqual(
+        allOf([...refused.read, ...refused.list], 'ERR_ACCESS_DENIED'),
+      );
+      expect(await tried(open)).toEqual(allOf(open.read, 'done'));
+    },
+    SPAWN_TIMEOUT,
+  );
+
+  it('names no folder of links to other packages, no development package and nothing of packages/intake', () => {
+    const paths = seen.plain.command
+      .filter((one) => one.startsWith('--allow-fs-read='))
+      .map((one) => one.slice('--allow-fs-read='.length));
+    expect(paths).toEqual(readablePaths());
+    expect(paths.length).toBeGreaterThan(2 + NEEDED.length);
+
+    const scopes = readdirSync(OWN_PACKAGES).filter((name) => name.startsWith('@'));
+    expect(scopes).toEqual(expect.arrayContaining(['@erp', '@napi-rs', '@types']));
+    const folders = [OWN_PACKAGES, ...scopes.map((name) => join(OWN_PACKAGES, name))];
+    expect(paths.filter((path) => folders.includes(path))).toEqual([]);
+
+    // Neither the package, nor a file of it, nor a folder that holds it.
+    const intake = join(realpathSync(join(OWN_PACKAGES, '@erp/intake')), '/');
+    const leading = paths
+      .map((path) => join(realpathSync(path), '/'))
+      .filter((path) => path.startsWith(intake) || intake.startsWith(path));
+    expect(leading).toEqual([]);
+
+    const named = paths.filter((path) =>
+      development.some((name) => join(path, '/').includes(`/node_modules/${name}/`)),
+    );
+    expect(named).toEqual([]);
+  });
+
+  it.each(LAYOUTS)(
+    'is the same packages and no neighbour of a like name, installed as %s',
+    async (layout) => {
+      const { root, own, packages, inStore, needed, others } = install(layout);
+      try {
+        const paths = readablePaths(own);
+        const around = layout === 'links' ? [...needed, 'ms'].map(inStore) : [join(packages, 'ms')];
+        expect([...paths].sort()).toEqual(
+          [
+            join(own, 'src'),
+            join(own, 'package.json'),
+            ...needed.map((name) => join(packages, name)),
+            ...around,
+          ].sort(),
+        );
+
+        const manifest = (name: string) => join(packages, name, 'package.json');
+        const ms = layout === 'links' ? join(inStore('fflate'), 'ms/package.json') : manifest('ms');
+        const open = [
+          join(own, 'src/a.ts'),
+          join(own, 'package.json'),
+          ms,
+          ...needed.map(manifest),
+        ];
+        const shut = [
+          join(own, 'src-x/a.ts'),
+          join(own, 'package.json5'),
+          ...others.map(manifest),
+          ...others.map((name) => realpathSync(manifest(name))),
+        ];
+        const folders = ['', '@s', '@t'].map((name) => join(packages, name));
+        const flags = paths.map((path) => `--allow-fs-read=${path}`);
+        const list = [...needed.map((name) => join(packages, name)), ...folders];
+        expect(await tried({ read: [...open, ...shut], list }, flags)).toEqual({
+          ...allOf([...open, ...needed.map((name) => join(packages, name))], 'done'),
+          ...allOf([...shut, ...folders], 'ERR_ACCESS_DENIED'),
+        });
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+    SPAWN_TIMEOUT,
+  );
 });
 
 // ---------- what the process can do ----------

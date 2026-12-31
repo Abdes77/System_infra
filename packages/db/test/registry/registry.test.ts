@@ -25,6 +25,7 @@ import {
 } from '../../src/registry.ts';
 import { credentialAad, loadSecretKeys, type RingKey, sealSecret } from '../../src/seal.ts';
 import { describeFailure } from '../../src/snapshot-fake.ts';
+import { closeConnections } from '../../src/testing.ts';
 import { scrubUrlError, scrubUrlText } from '../../src/url-scrub.ts';
 import {
   createScratch,
@@ -33,6 +34,15 @@ import {
   platformUrlFor,
   SCRATCH_TIMEOUT_MS,
 } from './scratch.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SCRATCH_PREFIX = 'erp_ts6a_lookup_';
 const run = `r${randomBytes(4).toString('hex')}`;

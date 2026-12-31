@@ -79,6 +79,11 @@ export function EditPage({ templateId }: { templateId: string }) {
           registry={registry}
           source={editor.source}
           previewApi={editor.previewApi}
+          viewsNote={t('templatesPage.viewsNote')}
+          assistTexts={{
+            reads: t('templatesPage.assist.reads'),
+            dailyLimit: t('templatesPage.assist.dailyLimit'),
+          }}
         />
       </Suspense>
     </div>

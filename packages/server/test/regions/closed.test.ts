@@ -5,6 +5,7 @@
 // before the last case changes `platform.regions`**; the last case opens `na`, and the same process
 // offers it. The staff's half is packages/server-admin/test/tenants/region-closed.test.ts.
 import { platformApi } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type RegionScratch,
@@ -21,6 +22,15 @@ import {
   signupRig,
   unique,
 } from '../signup/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 let db: RegionScratch;
 let rig: SignupRig;

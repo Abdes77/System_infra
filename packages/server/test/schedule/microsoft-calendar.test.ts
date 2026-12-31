@@ -12,6 +12,7 @@ import {
   type TenantDb,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { CalendarEvent } from '@erp/scheduling';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -42,6 +43,14 @@ import {
   startCalendarFake,
 } from './calendar-fake.ts';
 import { asMigrator, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const CALENDAR = 'AAMkPlanted-calendar_1=';
 const OWNER = 'planted.owner@acme-calendar.test';

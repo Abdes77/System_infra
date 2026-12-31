@@ -1,12 +1,12 @@
 // The worker loop (docs/design/part-02.md sections 2.5 to 2.7 and 4, "Processes"): a process that
 // never stops. It keeps one lane (`lane.ts`) per tenant database of a list: the queue, the
 // heartbeat, the jobs and the loops of that database. The list is `queueDatabases()`, the
-// environment and the registry together (TS6CS08), of the deployment's region only (docs/design/
-// part-31.md 2.19; the staff worker's of every region), and is asked for again every 60
+// environment and the registry together (TS6CS08), of the deployment's region only unless the role
+// is `admin` (track TS7B), and is asked for again every 60
 // seconds (track TS6C): a new id gets a lane, an id that left loses it, and the other lanes never
-// notice. At the start `main` alone is opened without it, in the control plane's deployment only:
-// only the registry knows whether another database of the environment is a restored copy, disabled,
-// or another region's. A list that fails, or has not
+// notice. At the start `main` alone is opened without it, by the control plane's deployment, whose
+// own database it is: only the registry knows whether another
+// database of the environment is another region's, a restored copy, or disabled. A list that fails, or has not
 // answered after 30 seconds, closes and opens nothing. Every 10 seconds the worker writes on the
 // platform which databases it serves (`ServesNote`), for the drain pass.
 //
@@ -22,15 +22,20 @@
 // without its build), lets the running jobs end for up to 25 seconds and closes its queue. A job
 // cut off returns to the queue when it expires. A lost database connection is logged and tried
 // again; it never ends the process.
-import { appRegionProblem, type DbRole, listDatabases, platformApi } from '@erp/db';
+import {
+  appRegionProblem,
+  type DbRole,
+  isRegionalDeployment,
+  listDatabases,
+  platformApi,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   assertDispatchConfigured,
+  localDispatchIds,
   type QueueDatabase,
   queueDatabases,
-  queueDatabasesUnlisted,
   queueMayRunOn,
-  queueUrlInEnvironment,
   type WorkerKind,
   type WorkQueueName,
 } from '@erp/db/queue';
@@ -77,6 +82,11 @@ export const DATABASES_EVERY_MS = 60_000;
 export const TOUCH_POLL_MS = 10_000;
 /** After this long one such read counts as failed; the sleeping ones still wake by time. */
 const TOUCH_WAIT_MS = 10_000;
+/**
+ * The database the control plane's deployment serves whatever the platform answers, unless its
+ * registry row forbids it.
+ */
+const MAIN = 'main';
 /** After this long a question to the platform counts as failed. */
 const PLATFORM_WAIT_MS = 30_000;
 /** How many lanes are opened at once, and after how long one that hangs counts no more. */
@@ -123,16 +133,16 @@ export interface StartWorkerOptions {
   scheduleNames?: readonly string[];
   /**
    * Test seam: the ids of the tenant databases to serve, asked for at the start and every
-   * `DATABASES_EVERY_MS` after (default: `queueDatabases()` for `role`, with
-   * `queueDatabasesUnlisted()` opened before the first answer). An answer that rejects, or does not
-   * come within 30 seconds, changes nothing. An id has no kind here, so it is opened as a shared
-   * database.
+   * `DATABASES_EVERY_MS` after (default: `queueDatabases()`, with `main` opened before the first
+   * answer by the control plane's deployment). An answer that rejects, or does not come within 30
+   * seconds, changes nothing. An id has no kind here, so it is opened as a shared database.
    */
   databases?: () => Promise<readonly string[]>;
   /**
-   * Test seam: a fixed list of tenant databases of the environment or the registry, never asked
-   * for again (not with `databases`). A scratch `schema` exists in one database only, so a test that
-   * passes `schema` names that database.
+   * Test seam: a fixed list of tenant databases of the environment or the registry, whatever their
+   * region, never asked
+   * for again (not with `databases`). A scratch `schema` exists in one database only, so a test that passes `schema` names that
+   * database.
    */
   databaseIds?: readonly string[];
   /** Test seam: the pause between two looks at `databases` (default `DATABASES_EVERY_MS`). */
@@ -217,11 +227,14 @@ export async function reportStray(
 }
 
 /**
- * Starts the worker loop in this process. Resolves once every tenant database of the list was
+ * Starts the worker loop in this process, on the tenant databases the deployment's region serves
+ * (as `admin`: on all of them). Resolves once every one of the list was
  * tried once, but does not wait for a slow platform: 5 seconds after `main` was tried it resolves
- * all the same. Without a database of its region it waits for the first. A database that could not be reached is tried again every 5 seconds, a list that
- * could not be read likewise until it was read once. Throws `DbEnvError` (from
- * `assertDispatchConfigured`: never in a regional deployment) when the queue's connection URL is not set, and `TypeError` for an id
+ * all the same. A database that could not be reached is tried again every 5 seconds, a list that
+ * could not be read likewise until it was read once: until then only what is known to be the
+ * deployment's own is open (`main`; in a regional one nothing). Throws `DbEnvError` (from
+ * `assertDispatchConfigured`: never in a regional deployment, whose worker waits for its first
+ * database) when the queue's connection URL is not set, and `TypeError` for an id
  * of `databaseIds` nobody knows.
  */
 export async function startWorker(options: StartWorkerOptions): Promise<WorkerHandle> {
@@ -238,14 +251,14 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
   assertDispatchConfigured();
   const fixed = options.databaseIds && (await namedDatabases(options.databaseIds, 'startWorker'));
   const { databases } = options;
+  /** Whether `main` is this deployment's own, whatever the list says. */
+  const ownMain = !isRegionalDeployment();
   const list = databases
     ? async (): Promise<ListedDatabase[]> =>
         (await databases()).map((databaseId) => ({ id: databaseId, kind: 'shared' }))
     : // Never the answer to an earlier look, which the 60 seconds of the cache would allow: a new
       // database would then wait for two looks.
-      () => queueDatabases({ role, maxAgeMs: 0 });
-  /** What is served whatever the platform answers, unless its registry row forbids it. */
-  const unlisted = new Map(queueDatabasesUnlisted({ role }).map((entry) => [entry.id, entry]));
+      () => queueDatabases({ maxAgeMs: 0, role });
   const id = newId();
   const now = options.now ?? Date.now;
   const touchPollMs = options.touchPollMs ?? TOUCH_POLL_MS;
@@ -255,7 +268,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
   const asleep = new Map<string, { database: ServedDatabase; note: SleepNote }>();
   /** Woken but not open yet: they were served until they slept, so a failed look stops none. */
   const woken = new Set<string>();
-  /** Whether the last look at the list failed: then nothing but `unlisted` is opened. */
+  /** Whether the last look at the list failed: then nothing but `main` is opened. */
   let lookFailed = false;
   const settings: LaneSettings = {
     id,
@@ -269,7 +282,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     reopenMs,
     turn: turns(OPEN_AT_ONCE, OPEN_TURN_MS),
     // A database that is not open yet may have been retired since the last list that answered.
-    mayOpen: (databaseId) => !lookFailed || unlisted.has(databaseId) || woken.has(databaseId),
+    mayOpen: (databaseId) => !lookFailed || databaseId === MAIN || woken.has(databaseId),
     maySleep: (databaseId) => sleepers.has(databaseId),
     onOpened: (databaseId) => {
       woken.delete(databaseId);
@@ -379,10 +392,12 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     }
     lookFailed = false;
     if (stopping) return true;
+    const fromEnvironment = new Set(await localDispatchIds(undefined, 'admin'));
+    if (stopping) return true;
     for (const [databaseId, database] of [...wanted]) {
       if (!found.has(databaseId)) {
         void closeLane(databaseId);
-      } else if (lanes.get(databaseId)?.refused() && !queueUrlInEnvironment(databaseId)) {
+      } else if (lanes.get(databaseId)?.refused() && !fromEnvironment.has(databaseId)) {
         // The password was changed: only a new opening reads the credential of the registry again.
         // A variable cannot change while this process runs, so there it would change nothing.
         void closeLane(databaseId);
@@ -413,7 +428,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
   const refreshLoop = async (read: boolean): Promise<void> => {
     let known = read;
     while (!stopping) {
-      // Without any list yet there is `unlisted` at most: that is tried again as soon as a database is.
+      // Without any list yet there is `main` at most: that is tried again as soon as a database is.
       await pause(known ? refreshMs : Math.min(reopenMs, refreshMs));
       if (!stopping) known = (await refresh()) || known;
     }
@@ -547,7 +562,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
   let saying: Promise<void> | null = null;
   /** Says which databases this worker serves: one write for all, never two at once. */
   const say = (): void => {
-    // Without a region of its own (`servesCursor`) there is nowhere to say it, and nothing to say.
+    // An unfit `APP_REGION` would stand in the cursor's name, whatever was pasted there.
     if (!says || saying || stopping || appRegionProblem() !== null) return;
     const serves = [...lanes.values()].filter((l) => l.serves()).map((l) => l.databaseId);
     // A sleeping one is served by the watch, while that can see its touches.
@@ -571,7 +586,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     for (const database of fixed) openLane(database);
     await allTried();
   } else {
-    if (!databases) for (const database of unlisted.values()) openLane(database);
+    if (!databases && ownMain) openLane({ id: MAIN, kind: 'shared' });
     const first = refresh();
     void first.then(refreshLoop);
     // Without the registry's list as its source the start waits for what the test gave it.

@@ -21,7 +21,9 @@
     "T15D",
     "TIP14",
     "TUI01",
-    "TSAL0"
+    "TSAL0",
+    "TBLK5",
+    "TBLK6"
    ],
    "steps_estimate": 24,
    "branch": "claude/final-build-twrk1",

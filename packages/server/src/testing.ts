@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { FEATURE_KEYS } from '@erp/config';
 import { type DbTarget, getTenantDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, grantTenantFeature, withConn } from '@erp/db/testing';
+import { createTestTenant, grantTenantFeature, waitForLock, withConn } from '@erp/db/testing';
 import { readFakeInboxSince } from './adapters/email.ts';
 import { type ProviderEventStatus, signFakeEvent } from './adapters/email-provider.ts';
 import { type AppDeps, createApp } from './app.ts';
@@ -17,10 +17,12 @@ import {
   provisionOrganization,
 } from './auth/index.ts';
 import { instanceOf } from './auth/instance.ts';
+import { type PersonalSwitch, setPersonalSwitchForTests } from './personal/switch.ts';
 import {
   createPortalApp,
   dropPortalSettings,
   PORTAL_COOKIE,
+  PORTAL_LINK_HEADER,
   PORTAL_SIGNIN_START_PATH,
   PORTAL_SIGNIN_VERIFY_PATH,
   type PortalAppDeps,
@@ -81,19 +83,28 @@ export interface PortalTestApp {
   fetch(request: Request): Promise<Response>;
   /** A client on one portal hostname, with a portal session's cookie or (null) without one. */
   as(session: { cookie: string } | null, host: string): PortalTestClient;
+  /**
+   * A client whose requests carry the token of a public link (`x-portal-link`, any text), and the
+   * cookie of `session` beside it when one is given.
+   */
+  asLink(token: string, host: string, session?: { cookie: string }): PortalTestClient;
 }
 
 /** The staff feature `admin.core` and the tenant entitlement `staff` belong to no test plan. */
 // `email.domains` is left out like `domains.custom`: a test switches it on through an override.
 // A test plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), a helper plan does not; nor does it have `org.units`, which no plan has.
-// A feature added later starts off, so a test plan does not have it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `workflows.*`, `print.*`, `device.copy`, the three `notifications.*` keys, `inbox.*`, `schedule.*`, `access.rules` and `access.explain`, which a test grants by override; `offline.use` of part 21; `tenant_restore` of part 38, which staff switch on per tenant; `views.core` of part 9, which a test grants by override; `settings.module` of part 37; `reports.*` of part 10 (T10B), which a test grants by override; the `knowledge.*` keys of part 37; `api.keys` of part 9, which a test grants by override; `changes.feed` of part 6; `portal` of part 20, which a test grants by override; `billing.self_service` of part 6, granted by override; `ai.route_eu` and `ai.history` of part 13, which staff switch on per tenant; `signin.*` of part 5, which no plan holds; `money.entities`, `money.currencies`, `money.packs` and `money.numbering` of part 14; `finance.tax` of part 15; `audit.log` of part 12, which a test grants by override; `datasources.core` and `imports.scheduled` of part 9, which a test grants by override; `webhooks.core` of part 9, which a test grants by override; `intake.*` of part 40, granted by override; the `advertising.*` keys of part 41, which a test grants by override).
+// A feature added later starts off, so a test plan does not have it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `workflows.*`, `print.*`, `device.copy`, the three `notifications.*` keys, `inbox.*`, `schedule.*`, `access.rules` and `access.explain`, which a test grants by override; `offline.use` of part 21; `tenant_restore` of part 38, which staff switch on per tenant; `views.core` of part 9, which a test grants by override; `settings.module` of part 37; `reports.*` of part 10 (T10B), which a test grants by override; the `knowledge.*` keys of part 37; `api.keys` of part 9, which a test grants by override; `changes.feed` of part 6; `portal` and `portal.links` of part 20, which a test grants by override; `billing.self_service` of part 6, granted by override; `ai.route_eu` and `ai.history` of part 13, which staff switch on per tenant; `signin.*` of part 5, which no plan holds; `money.entities`, `money.currencies`, `money.packs` and `money.numbering` of part 14; `finance.tax` of part 15; `audit.log` of part 12, which a test grants by override; `datasources.core` and `imports.scheduled` of part 9, which a test grants by override; `webhooks.core` of part 9, which a test grants by override; `intake.*` of part 40, granted by override; the `advertising.*` keys of part 41, which a test grants by override; `automations.*` of part 44, which a test grants by override; the four `personal.*` keys of part 47, which a test grants by override).
 // `ai.builder` (builder help) and `ai.actions` (proposed actions) of part 13 are off unless granted: a test grants them by override.
 // `experiments.core` of part 43 too.
-// `assistant.screens` (screens the assistant makes) likewise.
+// `assistant.*` (the assistant of part 46, its files, its voice, the screens it makes and shares) likewise.
+// `payments.tenant` of part 45 (tenant payments) too.
 // `totals.rollups` of part 32 (stored totals) is off unless granted: a test grants it by override.
 // `advertising.text` of part 41 (ad texts) is off unless granted: a test grants it by override.
 // `lifecycle.auto_delete` of part 11 (the automatic deletion) is off unless granted: a test grants it by override.
-const TENANT_FEATURES = FEATURE_KEYS.filter(
+// `finance.periods` of part 15 (period locks) likewise.
+// `intake.documents` (tables out of documents, TIMPU2) is off unless granted: a test grants it by override.
+// `blocks.general` of part 60 (the general blocks) likewise.
+export const TENANT_FEATURES = FEATURE_KEYS.filter(
   (key) =>
     key !== 'admin.core' &&
     key !== 'editor.visual' &&
@@ -136,6 +147,7 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     !key.startsWith('signin.') &&
     key !== 'changes.feed' &&
     key !== 'portal' &&
+    key !== 'portal.links' &&
     key !== 'portal.domains' &&
     key !== 'ai.route_eu' &&
     key !== 'money.entities' &&
@@ -150,14 +162,18 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'imports.scheduled' &&
     key !== 'money.packs' &&
     key !== 'experiments.core' &&
-    key !== 'assistant.files' &&
-    key !== 'assistant.screens' &&
+    !key.startsWith('assistant.') &&
+    key !== 'payments.tenant' &&
     key !== 'webhooks.core' &&
     key !== 'totals.rollups' &&
     key !== 'lifecycle.auto_delete' &&
     !key.startsWith('intake.') &&
     !key.startsWith('advertising.') &&
-    key !== 'finance.tax',
+    key !== 'finance.tax' &&
+    key !== 'finance.periods' &&
+    !key.startsWith('automations.') &&
+    !key.startsWith('personal.') &&
+    key !== 'blocks.general',
 );
 
 /**
@@ -272,10 +288,12 @@ function clientOn(
   fetch: (request: Request) => Promise<Response>,
   session: { cookie: string } | null,
   host: string,
+  always: Record<string, string> = {},
 ): PortalTestClient {
   const headers = (extra: Record<string, string> = {}): Record<string, string> => ({
     origin: `https://${host}`,
     ...(session ? { cookie: session.cookie } : {}),
+    ...always,
     ...extra,
   });
   return {
@@ -307,7 +325,18 @@ function clientOn(
 }
 
 /**
- * The key of the session advisory lock `withPlatformDesignPack` holds (`pg_advisory_lock`, int8):
+ * Sets what `personalSwitch()` answers in this process, or with `null` lets it read the database
+ * again. The stored row is one for every test file running in parallel, so no test commits a change
+ * of it: a test that needs a stopped part uses this. Test files of one worker share their modules
+ * (`isolate: false`, vitest.config.ts), so a value left behind reaches the next file: **every file
+ * that calls this has, at its top level, `afterEach(() => usePersonalSwitch(null))`.**
+ */
+export function usePersonalSwitch(value: PersonalSwitch | null): void {
+  setPersonalSwitchForTests(value);
+}
+
+/**
+ * The key of the session advisory lock `withPlatformDesignPack` holds (`waitForLock`, int8):
  * every test that writes or asserts the platform's default design pack takes it, so two test
  * files running at once never see each other's row.
  */
@@ -331,7 +360,7 @@ export async function withPlatformDesignPack<T>(
   const held = designLockHeld.getStore();
   if (held) return swapPlatformDesignRow(held, pack, fn);
   return withConn('migrator', 'platform', async (c) => {
-    await c.query('select pg_advisory_lock($1::int8)', [PLATFORM_DESIGN_LOCK_KEY]);
+    await waitForLock(c, PLATFORM_DESIGN_LOCK_KEY);
     try {
       return await designLockHeld.run(c, () => swapPlatformDesignRow(c, pack, fn));
     } finally {
@@ -403,7 +432,12 @@ export function testApp(deps?: AppDeps): TestApp {
 export function portalApp(deps: PortalAppDeps = {}): PortalTestApp {
   const app = createPortalApp({ ...deps, startMinMs: deps.startMinMs ?? 0 });
   const fetch = async (request: Request): Promise<Response> => app.fetch(request);
-  return { fetch, as: (session, host) => clientOn(fetch, session, host) };
+  return {
+    fetch,
+    as: (session, host) => clientOn(fetch, session, host),
+    asLink: (token, host, session) =>
+      clientOn(fetch, session ?? null, host, { [PORTAL_LINK_HEADER]: token }),
+  };
 }
 
 /**

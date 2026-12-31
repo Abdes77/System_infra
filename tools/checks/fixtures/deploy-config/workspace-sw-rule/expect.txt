@@ -1,0 +1,1 @@
+apps/workspace/vercel.json: the staff workspace has no service worker, so no sw.js header rule

@@ -13,14 +13,20 @@ export interface RecordedClient {
   login: string;
   /** The PostgreSQL name of the database. */
   database: string;
-  /** A tenant pool (`madeByTenantPools`), not a platform or a check's client. */
+  /**
+   * A tenant pool of tenant-db.ts, not a platform client (the one other pool that ends its idle
+   * connections, always of 4) or a check's.
+   */
   tenant: boolean;
 }
 
 export const recorded = {
   /** Every client that was made. */
   made: [] as RecordedClient[],
-  /** Everything asked of a client: the statement, or the name of the call. */
+  /**
+   * Everything asked of a client: the statement, or the name of the call. A reservation stands as
+   * `reserve` until a statement is sent on it, whose text takes its place.
+   */
   asked: [] as (RecordedClient & { text: string; params: unknown[] })[],
   /** The id of every tenant database a queue was opened in, also when that failed. */
   queues: [] as string[],
@@ -34,16 +40,35 @@ export function resetRecorded(): void {
 
 type Fn = (...args: unknown[]) => unknown;
 
+type Lease = Promise<{ unsafe: Fn }> & { cancel(): Promise<void> };
+
+/** What a parameter that names its type (`typed` of the driver) holds. */
+const untyped = (param: unknown): unknown =>
+  param !== null && typeof param === 'object' && 'value' in param && 'type' in param
+    ? param.value
+    : param;
+
 /**
- * Whether the client being made is a pool of tenant-db.ts, by the file that calls the driver: every
- * kind of connection has the same options since all of them take `JSON_TYPES`. Called by the wrapper
- * of the driver itself, whose own file (`wrapper`) and this one are skipped; only the next caller
- * counts, because tenant-db.ts also asks the platform's functions, whose client is their own.
+ * The reservation `asked` with its statements written down: the platform's functions with a time
+ * limit (the lists and credentials of the registry) go on a connection of their own.
  */
-export function madeByTenantPools(wrapper = 'recording.ts'): boolean {
-  const frames = (new Error().stack ?? '').split('\n').slice(1);
-  const caller = frames.find((f) => !f.includes('recording.ts') && !f.includes(wrapper));
-  return caller?.includes('/packages/db/src/tenant-db.ts') ?? false;
+function heardOn(asked: (typeof recorded.asked)[number], lease: Lease): Lease {
+  let first = true;
+  const heard = lease.then((conn) => {
+    const send = conn.unsafe;
+    conn.unsafe = (...called: unknown[]) => {
+      const statement = {
+        text: String(called[0]),
+        params: Array.isArray(called[1]) ? called[1].map(untyped) : [],
+      };
+      if (first) Object.assign(asked, statement);
+      else recorded.asked.push({ ...asked, ...statement });
+      first = false;
+      return send(...called);
+    };
+    return conn;
+  });
+  return Object.assign(heard, { cancel: () => lease.cancel() });
 }
 
 export function recordPostgres<T extends { default: unknown }>(actual: T): T {
@@ -52,10 +77,11 @@ export function recordPostgres<T extends { default: unknown }>(actual: T): T {
     const sql = real(...args) as Record<'unsafe' | 'begin' | 'reserve', Fn>;
     if (typeof args[0] !== 'string') return sql;
     const url = new URL(args[0]);
+    const options = args[1] as { idle_timeout?: number; max?: number } | undefined;
     const client: RecordedClient = {
       login: url.username,
       database: url.pathname.slice(1),
-      tenant: madeByTenantPools(),
+      tenant: options?.idle_timeout !== undefined && options.max !== 4,
     };
     recorded.made.push(client);
     for (const name of ['unsafe', 'begin', 'reserve'] as const) {
@@ -63,8 +89,9 @@ export function recordPostgres<T extends { default: unknown }>(actual: T): T {
       sql[name] = (...called: unknown[]) => {
         const text = name === 'unsafe' ? String(called[0]) : name;
         const params = name === 'unsafe' && Array.isArray(called[1]) ? [...called[1]] : [];
-        recorded.asked.push({ ...client, text, params });
-        return own(...called);
+        const asked = { ...client, text, params };
+        recorded.asked.push(asked);
+        return name === 'reserve' ? heardOn(asked, own(...called) as Lease) : own(...called);
       };
     }
     return sql;

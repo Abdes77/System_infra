@@ -6,10 +6,18 @@
 // records it again (the same id comes back), and reverses it fully. `.env.test` points the gate at
 // the fake (FAKE_EGRESS_DIR); this check puts the real gate in place for its run.
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { egressFromEnv } from '@erp/egress';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { taxProviderAdapter } from '../../src/adapters/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const key = (process.env.STRIPE_TAX_API_KEY ?? '').trim();
 const account = (process.env.STRIPE_TAX_LIVE_ACCOUNT ?? '').trim();

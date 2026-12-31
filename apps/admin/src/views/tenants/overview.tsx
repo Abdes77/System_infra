@@ -1,9 +1,10 @@
 // The overview of a tenant: its addresses, plan, billing state, pinned template version and the
-// buttons that close it, export it and (once closed) delete it.
-import type { TenantDetail } from '@erp/api-contract-admin';
+// buttons that close it, export it and (once closed) open it again (./reopen.tsx) or delete it.
+import type { SubscriptionEnd, TenantDetail } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import {
   Button,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -15,9 +16,12 @@ import {
   Label,
 } from '@erp/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, errorCode, issuesOf } from '../../api';
+import { conflictReason, REFUSALS } from '../page-parts';
+import { OpenRefunds } from './refunds';
+import { ReopenTenant } from './reopen';
 
 /** How often the link of a running export is asked for, and for how long at most. */
 const EXPORT_POLL_MS = 2_000;
@@ -52,8 +56,8 @@ async function downloadArchive(tenantId: string, fallbackName: string): Promise<
 }
 
 /**
- * Whether an export or a deletion ended because the system has no storage for it: the `reason` of
- * the answer, or the code of a failed export, which `lifecycle.exportLink` names in `fields`.
+ * Whether an export ended because the system has no storage for it: the `reason` of the answer, or
+ * the code of a failed export, which `lifecycle.exportLink` names in `fields`.
  */
 function withoutStore(error: unknown): boolean {
   const data = (error as { data?: { reason?: unknown; fields?: unknown } } | null)?.data;
@@ -62,8 +66,68 @@ function withoutStore(error: unknown): boolean {
   return data?.reason === 'export_failed' && fields.includes('no_store');
 }
 
+/** The conflicts of `tenants.delete` that have words of their own (`delete.refused`). */
+const NOT_DELETED = new Set([
+  'document_file_altered',
+  'document_file_missing',
+  'documents_incomplete',
+  'no_file_store',
+  'no_store',
+  'not_closed',
+  'operation_open',
+  'posted_unreadable',
+  'restore_open',
+  'stripe_cancel_failed',
+  'tenant_gone',
+]);
+
+/**
+ * What is said of a deletion that did not answer "done": the refusal in words, that nothing happened
+ * when the call was not taken at all, and else that it is not certain: it may have stopped half-way,
+ * or go on by itself.
+ */
+function deletionProblem(error: unknown): string {
+  const issues = issuesOf(error).map((issue) => issue.code);
+  if (issues.includes('subdomain_mismatch')) return 'delete.mismatch';
+  const reason = issues.includes('not_closed') ? 'not_closed' : conflictReason(error);
+  if (reason !== null && NOT_DELETED.has(reason)) return `delete.refused.${reason}`;
+  // Without a number to confirm; nothing is removed before it is.
+  if (reason === 'posted_documents') return 'delete.failed';
+  const code = errorCode(error) ?? '';
+  if (code === 'NOT_FOUND') return 'delete.refused.tenant_gone';
+  return code !== 'CONFLICT' && REFUSALS.has(code) ? 'delete.failed' : 'delete.unsure';
+}
+
+/** The subscription a refused deletion names in `fields`. */
+const namedSubscription = (error: unknown): unknown =>
+  (error as { data?: { fields?: unknown[] } } | null)?.data?.fields?.[0];
+
+/** What `tenants.delete` said of the tenant's posted documents: how many, 'unreadable', or nothing. */
+function postedDocuments(error: unknown): number | 'unreadable' | null {
+  const data = (error as { data?: { reason?: unknown; fields?: unknown } } | null)?.data;
+  if (data?.reason === 'posted_unreadable') return 'unreadable';
+  if (data?.reason !== 'posted_documents' || !Array.isArray(data.fields)) return null;
+  const count = Number(data.fields[0]);
+  return Number.isSafeInteger(count) && count > 0 ? count : null;
+}
+
+/** What a deletion that met lost files says of them in `fields`, after the operation's id. */
+function filesFound(error: unknown): { missing: number; altered: number; files: number } | null {
+  const data = (error as { data?: { reason?: unknown; fields?: unknown } } | null)?.data;
+  if (data?.reason !== 'document_file_missing' && data?.reason !== 'document_file_altered') {
+    return null;
+  }
+  const [, ...counts] = Array.isArray(data.fields) ? data.fields.map(Number) : [];
+  if (counts.length !== 3 || !counts.every((n) => Number.isSafeInteger(n) && n >= 0)) return null;
+  const [missing = 0, altered = 0, files = 0] = counts;
+  return { missing, altered, files };
+}
+
 const when = (iso: string | null, lang: string): string =>
   iso ? new Date(iso).toLocaleString(lang) : '';
+
+const subscriptionKey = ({ ended, at }: SubscriptionEnd) =>
+  ended ? (at ? 'overview.ended' : 'overview.endedNoDate') : 'overview.endsOn';
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -74,17 +138,78 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClose: boolean }) {
+/**
+ * Why the deletion was refused or waits: advertising money that is not settled and posted documents
+ * (`posted`: how many the system counted) have texts of their own, all else is `deletionProblem`.
+ */
+function DeletionRefused({
+  error,
+  tenantId,
+  posted,
+}: {
+  error: unknown;
+  tenantId: string;
+  posted: number | null;
+}) {
+  const { t } = useTranslation('admin');
+  const reason =
+    errorCode(error) === 'CONFLICT'
+      ? (error as { data?: { reason?: unknown } }).data?.reason
+      : undefined;
+  const text =
+    reason === 'advertising_not_settled'
+      ? t('delete.advertisingOpen')
+      : reason === 'advertising_refund_open'
+        ? t('delete.advertisingRefund')
+        : posted !== null && postedDocuments(error) !== null
+          ? t('delete.posted.found', { count: posted })
+          : t(deletionProblem(error), { subscription: namedSubscription(error) });
+  const found = filesFound(error);
+  return (
+    <p role="alert" className="text-sm text-destructive">
+      {text}
+      {found ? ` ${t('delete.refused.files_found', found)}` : null}
+      {found && found.files > 0 && found.missing === found.files
+        ? ` ${t('delete.refused.files_all_missing')}`
+        : null}
+      {reason === 'advertising_refund_open' ? (
+        <>
+          {' '}
+          <Link to="/money/$tenantId" params={{ tenantId }} className="underline">
+            {t('delete.advertisingLink')}
+          </Link>
+        </>
+      ) : null}
+    </p>
+  );
+}
+
+export function OverviewTab({
+  tenant,
+  canClose,
+  canSetTrialEnd = false,
+  canSeeRefunds = false,
+}: {
+  tenant: TenantDetail;
+  canClose: boolean;
+  /** `billing.override`: may set a trial's end, which opening a closed trial again needs. */
+  canSetTrialEnd?: boolean;
+  canSeeRefunds?: boolean;
+}) {
   const { t, i18n } = useTranslation('admin');
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [confirm, setConfirm] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [typed, setTyped] = useState('');
+  const [said, setSaid] = useState('');
+  // The posted documents the system counted, and whether this person has confirmed that number.
+  const [posted, setPosted] = useState<{ count: number; confirmed: boolean } | null>(null);
   const close = useMutation({
     mutationFn: () => api.tenants.close({ tenantId: tenant.id }),
     onSuccess: async () => {
       setConfirm(false);
+      setSaid('');
       await queryClient.invalidateQueries({ queryKey: ['tenants'] });
     },
   });
@@ -92,7 +217,16 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
     mutationFn: () => downloadArchive(tenant.id, `tenant-${tenant.subdomain}.tar.gz`),
   });
   const remove = useMutation({
-    mutationFn: () => api.tenants.delete({ tenantId: tenant.id, confirmSubdomain: typed.trim() }),
+    mutationFn: () =>
+      api.tenants.delete({
+        tenantId: tenant.id,
+        confirmSubdomain: typed.trim(),
+        ...(posted?.confirmed ? { confirmPostedDocuments: posted.count } : {}),
+      }),
+    onError: (error) => {
+      const count = postedDocuments(error);
+      if (typeof count === 'number') setPosted({ count, confirmed: false });
+    },
     onSuccess: async () => {
       setConfirmDelete(false);
       queryClient.removeQueries({ queryKey: ['tenants', 'get', tenant.id] });
@@ -100,6 +234,15 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
       await navigate({ to: '/tenants' });
     },
   });
+  const leaveDelete = () => {
+    setConfirmDelete(false);
+    setTyped('');
+    setPosted(null);
+    if (!remove.isError) return;
+    // A refused or failed deletion tells of a newer state: opened again meanwhile, or half removed.
+    remove.reset();
+    void queryClient.invalidateQueries({ queryKey: ['tenants'] });
+  };
   const billing = tenant.billing;
   return (
     <div className="flex flex-col gap-6">
@@ -123,11 +266,16 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
         </Fact>
         <Fact label={t('overview.plan')}>{tenant.planName || tenant.planKey}</Fact>
         <Fact label={t('overview.billing')}>
-          {billing.locked
+          {/* A closed workspace is locked too, whether it owes something or not. */}
+          {billing.locked && billing.pastDueSince
             ? t('overview.locked')
             : billing.pastDueSince
               ? t('overview.pastDue', { since: when(billing.pastDueSince, i18n.language) })
-              : t('overview.paid')}
+              : billing.subscription
+                ? t(subscriptionKey(billing.subscription), {
+                    date: when(billing.subscription.at, i18n.language),
+                  })
+                : t('overview.paid')}
         </Fact>
         <Fact label={t('overview.template')}>
           {tenant.config && tenant.config.pins.length > 0
@@ -152,6 +300,11 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
               <DialogTitle>{t('close.title', { name: tenant.name })}</DialogTitle>
               <DialogDescription>{t('close.description')}</DialogDescription>
             </DialogHeader>
+            {close.isError ? (
+              <p role="alert" className="text-sm text-destructive">
+                {t('close.failed')}
+              </p>
+            ) : null}
             <DialogFooter>
               <Button variant="outline" onClick={() => setConfirm(false)}>
                 {t('close.cancel')}
@@ -168,6 +321,23 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
         </Dialog>
       ) : null}
       {canClose ? (
+        <>
+          <ReopenTenant
+            tenant={tenant}
+            canSetTrialEnd={canSetTrialEnd}
+            onSaved={() => setSaid(t('reopen.said'))}
+          />
+          {/* Drawn also while empty, so that a screen reader says what appears in it. */}
+          <p
+            role="status"
+            data-slot="overview-said"
+            className={said === '' ? 'sr-only' : 'm-0 text-sm'}
+          >
+            {said}
+          </p>
+        </>
+      ) : null}
+      {canClose ? (
         <div className="flex flex-wrap items-center gap-3">
           <Button
             variant="outline"
@@ -179,10 +349,7 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
           {tenant.status === 'closed' ? (
             <Dialog
               open={confirmDelete}
-              onOpenChange={(open) => {
-                setConfirmDelete(open);
-                if (!open) setTyped('');
-              }}
+              onOpenChange={(open) => (open ? setConfirmDelete(true) : leaveDelete())}
             >
               <DialogTrigger asChild>
                 <Button variant="destructive">{t('delete.open')}</Button>
@@ -203,22 +370,38 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
                     onChange={(event) => setTyped(event.target.value)}
                   />
                   {remove.isError ? (
-                    <p role="alert" className="text-sm text-destructive">
-                      {issuesOf(remove.error).some((i) => i.code === 'subdomain_mismatch')
-                        ? t('delete.mismatch')
-                        : withoutStore(remove.error)
-                          ? t('delete.refused.no_store')
-                          : t('delete.failed')}
-                    </p>
+                    <DeletionRefused
+                      error={remove.error}
+                      tenantId={tenant.id}
+                      posted={posted?.count ?? null}
+                    />
+                  ) : null}
+                  {posted ? (
+                    <div className="flex items-start gap-2">
+                      <Checkbox
+                        id="delete-posted"
+                        checked={posted.confirmed}
+                        onCheckedChange={(checked) =>
+                          setPosted({ count: posted.count, confirmed: checked === true })
+                        }
+                      />
+                      <Label htmlFor="delete-posted">
+                        {t('delete.posted.confirm', { count: posted.count })}
+                      </Label>
+                    </div>
                   ) : null}
                 </div>
                 <DialogFooter>
-                  <Button variant="outline" onClick={() => setConfirmDelete(false)}>
+                  <Button variant="outline" onClick={leaveDelete}>
                     {t('delete.cancel')}
                   </Button>
                   <Button
                     variant="destructive"
-                    disabled={remove.isPending || typed.trim() !== tenant.subdomain}
+                    disabled={
+                      remove.isPending ||
+                      typed.trim() !== tenant.subdomain ||
+                      posted?.confirmed === false
+                    }
                     onClick={() => remove.mutate()}
                   >
                     {t('delete.confirm')}
@@ -238,6 +421,7 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
           ) : null}
         </div>
       ) : null}
+      {canSeeRefunds && tenant.status === 'closed' ? <OpenRefunds tenantId={tenant.id} /> : null}
     </div>
   );
 }

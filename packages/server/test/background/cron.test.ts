@@ -7,12 +7,19 @@
 // test time limit against them.
 import { commitChange, getTenantDb, platformApi, processOutbox } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { enqueueJob } from '../../src/adapters/index.ts';
 import { type Budget, type CronJob, outboxJob } from '../../src/cron.ts';
 import { CRON_CURSOR, type CronRouteOptions, cronRoute } from '../../src/routes/cron.ts';
 import { testApp } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The tenants of this file; the walk of the route sees these and no others. */
 const owned = vi.hoisted(() => ({ ids: [] as string[] }));

@@ -2,17 +2,27 @@
 // fresh folders, closed tenants, audit rows planted in both audit tables, the audit log as the
 // database holds it and as the retained files hold it, and a deletion run to its end through the
 // lifecycle tick's inline run, with a stop after every phase and budget stops in between.
-import { mkdtempSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { AUDIT_LOG_SOURCE } from '@erp/db';
+import { AUDIT_LOG_SOURCE, type JsonObject, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { createLocalObjectStore, type LocalObjectStore } from '@erp/server/adapters';
 import { findOrCreateUser } from '@erp/server/auth';
 import { seedTenant } from '@erp/server/testing';
 import { expect, vi } from 'vitest';
+import {
+  closedInvoice,
+  documentWrite,
+  draftInvoice,
+  fullRow,
+  must,
+  newEntity,
+  put,
+} from '../../../db/test/documents/support.ts';
 import type { LifecycleRunner, OperationState } from '../../src/lifecycle/operations.ts';
 import { opsStore } from '../../src/lifecycle/ops-store.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
@@ -130,13 +140,18 @@ export async function storeTenantFile(
   return id;
 }
 
-/** The one process that waits for a lock `pid` holds, once there is one. */
+/**
+ * The one process that waits for a lock `pid` holds, once there is one. Not one that waits for its
+ * virtual transaction: an index built concurrently by another file does so for every open one. Read
+ * from `pg_locks`, which every role sees whole (`wait_event` of another role's session is null).
+ */
 export const waiterFor = (pid: number): Promise<number> =>
   vi.waitFor(
     async () => {
       const rows = await withConn('migrator', 'platform', (c) =>
         c.query<{ pid: number }>(
-          'select pid from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))',
+          `select pid from pg_locks
+          where not granted and locktype <> 'virtualxid' and $1::int = any(pg_blocking_pids(pid))`,
           [pid],
         ),
       );
@@ -174,6 +189,150 @@ export async function inTenant<T>(
       throw error;
     }
   });
+}
+
+/**
+ * An invoice of the tenant in `state`, brought there by the steps the guards of the database allow; a
+ * posted and a reversed one has a line and a tax row. Answers the ids of what was made.
+ */
+export async function plantInvoice(
+  tenantId: string,
+  state: 'draft' | 'posted' | 'reversed',
+): Promise<{ entity: string; invoice: string; line?: string; tax?: string }> {
+  return inTenant(tenantId, async (query) => {
+    const c = { query } as SqlRunner;
+    const entity = await newEntity(c, tenantId);
+    return state === 'draft'
+      ? { entity, invoice: await draftInvoice(c, tenantId, entity) }
+      : { entity, ...(await closedInvoice(c, tenantId, entity, state)) };
+  });
+}
+
+/** An invoice of the tenant in `state`, posted at `at`, with two lines, one more that was removed, and a tax row. */
+export async function plantDocument(
+  tenantId: string,
+  at: string,
+  state: 'draft' | 'posted' | 'reversed' = 'posted',
+  entity?: string,
+): Promise<string> {
+  return inTenant(tenantId, async (query) => {
+    const c = { query } as SqlRunner;
+    const owner = entity ?? (await newEntity(c, tenantId));
+    await documentWrite(c, true);
+    const invoice = await fullRow(c, 'rt_invoice', tenantId, {
+      legal_entity_id: owner,
+      status: 'draft',
+      number: `F-${newId()}`,
+      posted_at: at,
+    });
+    await put(c, 'rt_invoice', invoice);
+    const own = { invoice_id: invoice.id as string };
+    // The one with the later place first: the file has them by place.
+    for (const over of [{ position: '2' }, { position: '1' }, { position: '3', deleted_at: at }]) {
+      await put(
+        c,
+        'rt_invoice_line',
+        await fullRow(c, 'rt_invoice_line', tenantId, { ...own, ...over } as JsonObject),
+      );
+    }
+    await put(c, 'rt_invoice_tax', await fullRow(c, 'rt_invoice_tax', tenantId, own));
+    const steps = { draft: [], posted: ['posted'], reversed: ['posted', 'reversed'] }[state];
+    for (const status of steps) {
+      await must(c, 'update tenant.rt_invoice set status = $2 where id = $1::uuid', [
+        invoice.id,
+        status,
+      ]);
+    }
+    await documentWrite(c, false);
+    return String(invoice.id);
+  });
+}
+
+/** What `plantDocumentFile` stores: for which document of whom, as which kind, and what is in it. */
+export type PlantedFile = [tenantId: string, documentId: string, kind: string, text: string];
+
+/** A stored file of a document: its object and both rows, as `storeDocumentFile` writes them. */
+export async function plantDocumentFile(
+  stores: { objectsDir: string; objects: LocalObjectStore },
+  ...[tenantId, documentId, kind, text]: PlantedFile
+): Promise<{ fileId: string; path: string }> {
+  const fileId = newId();
+  const bytes = Buffer.from(text);
+  const contentType = kind === 'pdf' ? 'application/pdf' : 'application/xml';
+  await stores.objects.write({ tenantId, fileId, contentType, bytes: new Uint8Array(bytes) });
+  await inTenant(tenantId, async (q) => {
+    await q(
+      `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status)
+       values ($1, $2, 'document', $3, $4, $5, 'clean')`,
+      [tenantId, fileId, `Invoice ${kind}`, contentType, bytes.length],
+    );
+    await q(
+      `insert into tenant.document_renders
+         (tenant_id, id, type_id, document_id, kind, file_id, content_type, bytes, sha256)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [
+        tenantId,
+        newId(),
+        newId(),
+        documentId,
+        kind,
+        fileId,
+        contentType,
+        bytes.length,
+        createHash('sha256').update(bytes).digest('hex'),
+      ],
+    );
+  });
+  const path = readdirSync(join(stores.objectsDir, 't', tenantId), { recursive: true })
+    .map(String)
+    .find((name) => name.endsWith(fileId));
+  if (!path) throw new Error('the object is not in its folder');
+  return { fileId, path: join(stores.objectsDir, 't', tenantId, path) };
+}
+
+/**
+ * Brings the refund that `plantEveryTable` planted to its end, for an open one holds the deletion
+ * (`open-refunds.ts`): the payment was paid and the provider refused to give the money back, as
+ * `settleRefused` stores it (packages/server/src/tenant-payments/refunds.ts). Both rows stay.
+ */
+export async function settlePlantedRefund(tenantId: string): Promise<void> {
+  await inTenant(tenantId, async (q) => {
+    const paid = await q(
+      `update tenant.payments p
+          set session_id = 'cs_planted', intent_id = 'pi_planted', state = 'paid', paid_at = now(),
+              received_minor = p.amount_minor, received_currency = p.currency,
+              merged_look_at = now(), looked_at = now(), updated_at = now()
+         from tenant.payment_refunds r
+        where p.tenant_id = $1::uuid and p.state = 'started'
+          and r.tenant_id = p.tenant_id and r.payment_id = p.id and r.state = 'asked'
+        returning p.id`,
+      [tenantId],
+    );
+    const refused = await q(
+      `update tenant.payment_refunds
+          set state = 'failed', error_code = 'balance_insufficient', updated_at = now()
+        where tenant_id = $1::uuid and state = 'asked' and provider_refund_id is null
+        returning id`,
+      [tenantId],
+    );
+    expect([paid.length, refused.length]).toEqual([1, 1]);
+  });
+}
+
+/**
+ * Brings the advertising charge that `plantEveryTable` planted to its end: a draft can still be paid,
+ * so the deletion would end it itself (`isCollecting`), which adds a row to the audit log. It is void
+ * and never had an invoice, as after a stop. The row stays.
+ */
+export async function settlePlantedCharge(tenantId: string): Promise<void> {
+  const settled = await inTenant(tenantId, (q) =>
+    q(
+      `update tenant.ads_charges set state = 'void', next_at = null, updated_at = now()
+        where tenant_id = $1::uuid and state = 'draft' returning id`,
+      [tenantId],
+    ),
+  );
+  expect(settled).toHaveLength(1);
 }
 
 export interface PlantedAudit {
@@ -283,12 +442,13 @@ export async function operationRow(id: string) {
       error_code: string | null;
       requested_by: string | null;
       not_before: Date;
+      notice_sent_at: Date | null;
       result: Record<string, unknown> | null;
       progress: Record<string, unknown>;
       cursor: Record<string, unknown>;
     }>(
-      `select state, error_code, requested_by::text as requested_by, not_before, result, progress,
-              cursor
+      `select state, error_code, requested_by::text as requested_by, not_before, notice_sent_at,
+              result, progress, cursor
          from platform.tenant_operations where id = $1::uuid`,
       [id],
     ),
@@ -305,6 +465,8 @@ export interface RunToEndOptions {
   /** Called between two inline runs. */
   between?: (state: OperationState | null) => Promise<void> | void;
   maxRuns?: number;
+  /** The clock of each run instead of the one `step` moves. */
+  clock?: () => number;
   /** The start of the tick's time line; default the time now. */
   base?: Date;
   /** The database's time; default the database's own. */
@@ -330,10 +492,12 @@ export async function runToEnd(
     const step = options.step ?? 0;
     state = await runOperationInline(id, options.budgetMs ?? 60_000, {
       now: new Date(base + runs * 61_000),
-      clock: () => {
-        t += step;
-        return t;
-      },
+      clock:
+        options.clock ??
+        (() => {
+          t += step;
+          return t;
+        }),
       seams: {
         runners: { delete: options.runner },
         ...(options.databaseNow ? { databaseNow: options.databaseNow } : {}),

@@ -47,13 +47,17 @@ export interface ExportAccess {
  * under `actionPolicy(policy, 'export')`, so the printed record and every related or child record
  * the document reads follow their own type's `export` rule (and `read`), never more than the
  * person reads. Its store writes nothing (the export policy allows no write). `actor` is the
- * person as the store's actor.
+ * person as the store's actor. With `rollups` the store may answer totals from stored totals, for
+ * the rule of this very policy (permissions.md §5.2): only a report export asks for it.
  */
 export function exportAccess(
   db: TenantDb,
   access: Pick<MemberAccess, 'schema' | 'policy'>,
   actor: Actor,
+  options: { rollups?: boolean } = {},
 ): ExportAccess {
   const policy = effectivePolicy(actionPolicy(access.policy, 'export'), access.schema);
-  return { policy, store: createRecordStore({ db, schema: access.schema, policy, actor }) };
+  const deps = { db, schema: access.schema, policy, actor };
+  const rollups = options.rollups === true ? { rollups: true } : {};
+  return { policy, store: createRecordStore({ ...deps, ...rollups }) };
 }

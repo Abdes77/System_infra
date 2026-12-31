@@ -11,7 +11,7 @@
 import { rmSync } from 'node:fs';
 import { AUDIT_TABLES, type DatedPartStatus, datedPartsStatus } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   ARCHIVE_LEASE_MS,
@@ -38,6 +38,19 @@ import {
   stubStores,
 } from './delete-support.ts';
 import { sha256Hex } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The read transactions per tenant and the platform statements of the code under test. */
 const seen = vi.hoisted(() => ({ reads: [] as string[], platform: [] as string[] }));
@@ -446,7 +459,9 @@ describe('the archive of old audit months: the copy (T11FS09)', () => {
     );
     expect(summary.perTick.archiveSlice?.detail?.stopped).toBe('budget');
     expect(await runRow()).toMatchObject({ state: 'running', expected: {}, lease: null });
-    expect(await opsStore()?.stat(keyOf([a, b].sort()[0] as string))).toBeNull();
+    // It stands whole until the new one takes its place.
+    const first = [a, b].sort()[0] as string;
+    expect(await fileText(first)).toEqual(before.get(first));
     const rest = await tick(later(1_001_000), { pageSize: 1_000 });
     expect(rest.perTick.archiveSlice).toMatchObject({ ran: true, detail: { copied: 1 } });
     await expectCopied();
@@ -820,7 +835,8 @@ describe('the expiry of retained files (T11FS09)', () => {
     const raced = await tick(
       over(9, HOUR),
       null,
-      {},
+      // The tick's time moves with its clock: held still, so that the time noted is exactly this one.
+      { clock: () => 0 },
       {
         retainedExpiry: createRetainedExpiry({
           store: () => {

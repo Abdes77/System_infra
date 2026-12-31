@@ -2,16 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { FAIR_USE, fairUseOf } from '../src/index.ts';
 
 describe('fairUseOf', () => {
-  it('names the eighteen keys of the design with their defaults', () => {
+  it('names the twenty-two keys of the design with their defaults', () => {
     expect(Object.values(FAIR_USE).map((k) => [k.key, k.default])).toEqual([
       ['rate.tenant', 6000],
       ['rate.user', 600],
       ['rate.key', 300],
       ['rate.portal', 120],
+      ['rate.links', 600],
+      ['rate.linksTenant', 6000],
+      ['rate.perLink', 120],
       ['db.concurrent', 4],
       ['records.count', null],
       ['storage.bytes', null],
       ['ai.tokens_month', null],
+      ['ai.overage', 0],
       ['webhooks.deliveries_month', 50_000],
       ['import.rows', 5000],
       ['ai.conversationDays', 90],
@@ -31,10 +35,14 @@ describe('fairUseOf', () => {
       rateUser: 600,
       rateKey: 300,
       ratePortal: 120,
+      rateLinks: 600,
+      rateLinksTenant: 6000,
+      ratePerLink: 120,
       dbConcurrent: 4,
       recordsCount: null,
       storageBytes: null,
       aiTokensMonth: null,
+      aiOverage: 0,
       webhooksDeliveriesMonth: 50_000,
       importRows: 5000,
       aiConversationDays: 90,
@@ -52,6 +60,9 @@ describe('fairUseOf', () => {
     const f = fairUseOf({
       'rate.tenant': 12000,
       'rate.user': 5,
+      'rate.links': 50,
+      'rate.linksTenant': 900,
+      'rate.perLink': 12,
       'db.concurrent': 8,
       'records.count': 100000,
       'storage.bytes': 1_000_000_000,
@@ -70,6 +81,9 @@ describe('fairUseOf', () => {
       rateTenant: 12000,
       rateUser: 5,
       rateKey: 300,
+      rateLinks: 50,
+      rateLinksTenant: 900,
+      ratePerLink: 12,
       dbConcurrent: 8,
       recordsCount: 100000,
       storageBytes: 1_000_000_000,
@@ -86,14 +100,17 @@ describe('fairUseOf', () => {
     });
   });
 
-  it.each([0, -3, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 2])(
-    'a value of %s is not a positive whole number: the default, and no quota',
+  it.each([-3, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 2])(
+    'a value of %s is not a whole number of 0 or more: the default, and no quota',
     (bad) => {
       const f = fairUseOf({
         'rate.tenant': bad,
         'rate.user': bad,
         'rate.key': bad,
         'rate.portal': bad,
+        'rate.links': bad,
+        'rate.linksTenant': bad,
+        'rate.perLink': bad,
         'db.concurrent': bad,
         'import.rows': bad,
         'ai.conversationDays': bad,
@@ -122,6 +139,13 @@ describe('fairUseOf', () => {
     expect(fairUseOf({ 'limits.enforce': 1 }).limitsEnforce).toBe(1);
     for (const v of [2, -1, 0.5, Number.NaN])
       expect(fairUseOf({ 'limits.enforce': v }).limitsEnforce).toBeNull();
+  });
+
+  it('ai.overage is 1 only for the number 1', () => {
+    expect(fairUseOf({ 'ai.overage': 1 }).aiOverage).toBe(1);
+    for (const v of [0, 2, -1, 0.5, Number.NaN])
+      expect(fairUseOf({ 'ai.overage': v }).aiOverage).toBe(0);
+    expect(fairUseOf({ 'ai.overage': '1' } as never).aiOverage).toBe(0);
   });
 
   it('reads only its own keys, not inherited ones', () => {

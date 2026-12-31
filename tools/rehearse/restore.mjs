@@ -17,7 +17,10 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { TRANSIENT_TABLES } from '../../packages/db/src/tenant-tables.ts';
+import {
+  TRANSIENT_TABLES,
+  UNEXPORTED_PERSONAL_TABLES,
+} from '../../packages/db/src/tenant-tables.ts';
 import { psql, superuser } from '../db/lib.mjs';
 import { root } from '../dev/lib.mjs';
 
@@ -265,6 +268,12 @@ async function main() {
   delete beforeAcme[layout === 'split' ? 'tenant.records' : 'tenant.records_v2'];
   // Nor does it hold the stage of a tenant restore (part 38): the export leaves it out too.
   delete beforeAcme['tenant.restore_stage'];
+  // Only the person who spoke knows of a kept voice recording, so the archive leaves its table out
+  // on purpose (TAS3S05).
+  const { RECORDINGS_TABLE } = await import('../../packages/server-admin/src/lifecycle/export.ts');
+  // Nor the personal tables that say whose workspace layer is whose (part 47): left out the same way.
+  const leftOut = [RECORDINGS_TABLE, ...UNEXPORTED_PERSONAL_TABLES];
+  for (const t of leftOut) delete beforeAcme[`tenant.${t}`];
   // Globex is compared on every table, the index tables included: deleting acme touches none.
   const beforeGlobex = liveCounts(globex, { all: true });
   const exportStarted = Date.now();
@@ -315,13 +324,13 @@ async function main() {
     Object.entries(manifest.counts ?? {}).filter(([k]) => k in beforeAcme),
   );
   check(
-    'neither index table is in the archive or its manifest',
-    DERIVED.every(
+    'no index table, voice recording or personal table left out is in the archive or manifest',
+    [...DERIVED, ...leftOut].every(
       (t) =>
         ![...entries.keys()].some((n) => n.startsWith(`tenant/${t}/`)) &&
         !(`tenant.${t}` in (manifest.counts ?? {})),
     ),
-    DERIVED.join(', '),
+    [...DERIVED, ...leftOut].join(', '),
   );
   check(
     'manifest matches the live counts',

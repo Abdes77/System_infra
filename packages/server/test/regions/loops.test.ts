@@ -7,6 +7,7 @@
 // two memories.
 import { getTenantDb, OUTBOX_SOURCE, platformApi, setDbRole, sweepLocalTenants } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   SCRATCH_TIMEOUT_MS,
@@ -25,6 +26,15 @@ import { BILLING_NOTICE_TOPIC } from '../../src/jobs/billing-notice.ts';
 import { CRON_CURSOR, type CronRouteOptions, cronRoute } from '../../src/routes/cron.ts';
 import { testApp } from '../../src/testing.ts';
 import { sweepUsage } from '../../src/usage-sweep.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** `undefined`: `APP_REGION` is unset, the EU's deployment. */
 type Deployment = 'na' | undefined;
@@ -294,7 +304,14 @@ describe('a region without an active tenant', () => {
   it('runs exactly the jobs that belong to the deployment, once, and reports one that fails', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const own = jobs.filter((job) => job.perDeployment).map((job) => job.name);
-    expect(own).toEqual(['billing-advance', 'feed-expire', 'ads-managers', 'money-rates-fetch']);
+    expect(own).toEqual([
+      'billing-advance',
+      'billing-meter',
+      'door-clean',
+      'feed-expire',
+      'ads-managers',
+      'money-rates-fetch',
+    ]);
     const ran: string[] = [];
     const played = jobs.map((job) => ({
       ...job,

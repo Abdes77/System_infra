@@ -1,11 +1,14 @@
-// The feature keys of docs/ARCHITECTURE.md section 10. `pnpm seed:platform` copies them into
-// `platform.features`; a key is on for a tenant only through its plan or an override. Every block
+// The feature keys of docs/ARCHITECTURE.md section 10 with what each gives. `pnpm seed:platform`
+// copies them into `platform.features`; a key is on for a tenant only through its plan or an override. Every block
 // and API procedure names one (`pnpm check` runs `feature-keys`). A key added later starts off:
 // no plan has it until one is given it. Browser-safe; `@erp/api-contract` re-exports it.
+// The keys alone are in `./feature-keys.ts`. The client reads only those: `pnpm bundle:report`
+// refuses a first load that holds a text of this file (`featureTextsInShell`).
+import type { FeatureKey } from './feature-keys.ts';
 
 export interface FeatureInfo {
-  /** Matches `FEATURE_PATTERN`. */
-  key: string;
+  /** Matches `FEATURE_PATTERN`; a key that is not in `./feature-keys.ts` does not compile. */
+  key: FeatureKey;
   /** What the feature gives, for staff (platform data, not shown to tenants). */
   description: string;
 }
@@ -222,17 +225,17 @@ export const FEATURES = [
   {
     key: 'signin.methods',
     description:
-      "The workspace's own sign-in page offers and accepts the sign-in methods the deployment has switched on (password, passkey, Google, Microsoft, authenticator) and offers 'Stay signed in'; off unless granted",
+      "The workspace's own sign-in page offers and accepts the sign-in methods the deployment has switched on (password, passkey, Google, Microsoft, authenticator) and offers 'Stay signed in'; a saved sign-in policy keeps its own methods without it; off unless granted",
   },
   {
     key: 'signin.policy',
     description:
-      'Admins of the workspace set its sign-in policy: accepted methods, second factor, session limits; off unless granted',
+      'Admins of the workspace set its sign-in policy: accepted methods, second factor, session limits; a saved policy stays in force without it; off unless granted',
   },
   {
     key: 'signin.sso',
     description:
-      'Single sign-on of the workspace: verified domains, OIDC and SAML connections and the SSO routes; off unless granted',
+      'Single sign-on of the workspace: verified domains, OIDC and SAML connections and the SSO routes; a saved policy that relies on it keeps it; off unless granted',
   },
   {
     key: 'signin.scim',
@@ -312,6 +315,11 @@ export const FEATURES = [
       "The portal of the tenant: its settings and portal users, for the tenant's own customers; off unless granted",
   },
   {
+    key: 'portal.links',
+    description:
+      'Public links of the portal: a member shares one record through a portal role, read-only, until the link ends; off unless granted',
+  },
+  {
     key: 'portal.domains',
     description: "The portal on the tenant's own domain names; off unless granted",
   },
@@ -319,6 +327,11 @@ export const FEATURES = [
     key: 'ai.route_eu',
     description:
       'AI requests of this workspace are processed in the EU (Amazon Bedrock, Frankfurt); off unless granted',
+  },
+  {
+    key: 'advertising.funds',
+    description:
+      'Advertising money: a monthly advertising budget paid in advance, its renewal and its ledger; off unless granted',
   },
   { key: 'workflows.ai', description: 'The AI step in workflows; off unless granted' },
   {
@@ -342,6 +355,16 @@ export const FEATURES = [
       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
   },
   {
+    key: 'intake.core',
+    description:
+      'Bringing data in from files: collect, plan, preview, load and undo an import; off unless granted',
+  },
+  {
+    key: 'payments.tenant',
+    description:
+      'The workspace takes payments from its own customers through its own Stripe account; off unless granted',
+  },
+  {
     key: 'access.explain',
     description:
       'An admin asks why a member can or cannot see a record: per role and in total the actions, conditions, link rules and hidden fields; off unless granted',
@@ -353,7 +376,7 @@ export const FEATURES = [
   {
     key: 'signin.network',
     description:
-      'Members of the workspace sign in and work, and its API keys are used, only from its allowed networks, once a list of ranges is saved; off unless granted',
+      'Members of the workspace sign in and work, and its API keys are used, only from its allowed networks, once a list of ranges is saved; a saved list stays in force without it; off unless granted',
   },
   {
     key: 'ai.history',
@@ -410,6 +433,26 @@ export const FEATURES = [
       "Reading a customer's lists from Pipedrive for an import, with a pasted token and never writing; off unless granted",
   },
   {
+    key: 'intake.airtable',
+    description:
+      "Reading a customer's tables from Airtable for an import, by signing in and never writing; off unless granted",
+  },
+  {
+    key: 'intake.airtable_token',
+    description:
+      'Connecting to Airtable with a pasted token too, only beside intake.airtable and with the permission of Airtable, never writing; off unless granted',
+  },
+  {
+    key: 'intake.notion',
+    description:
+      "Reading a customer's tables from Notion for an import, with a pasted token and never writing; off unless granted",
+  },
+  {
+    key: 'intake.jobber',
+    description:
+      "Reading a customer's lists from Jobber for an import, signed in at Jobber and never writing; off unless granted",
+  },
+  {
     key: 'ai.actions',
     description:
       'The assistant proposes creating and updating records and starting workflows, which the user confirms; needs ai.history; off unless granted',
@@ -464,23 +507,99 @@ export const FEATURES = [
     description: 'Tax setup from the country pack and VAT number checks; off unless granted',
   },
   {
+    key: 'assistant.core',
+    description:
+      'The assistant: it runs the actions of the app as the signed-in user, and asks before it saves; works with ai.chat, ai.history and ai.actions; off unless granted',
+  },
+  {
+    key: 'assistant.autosave',
+    description:
+      "Lets a user switch off the assistant's question before saving; works only with assistant.core; off unless granted",
+  },
+  {
     key: 'lifecycle.auto_delete',
     description:
       'A closed workspace is deleted by itself after its retention and a notice; staff only, never shown to customers; off unless granted',
   },
+  {
+    key: 'finance.periods',
+    description:
+      'Period locks: the settings page where the months of a legal entity are locked and reopened; off unless granted',
+  },
+  { key: 'assistant.voice', description: 'Speaking to the assistant; off unless granted' },
+  {
+    key: 'intake.monday',
+    description:
+      "Reading a customer's boards from monday.com for an import, with a pasted token and never writing; off unless granted",
+  },
+  {
+    key: 'intake.documents',
+    description:
+      'Read the tables out of a document (PDF, Word, email or text) with AI, to import them; off unless granted',
+  },
+  {
+    key: 'assistant.share',
+    description:
+      'Sharing a screen of blocks as a link that shows what the viewer may see, or as a PDF copy by e-mail; works only with assistant.screens; off unless granted',
+  },
+  {
+    key: 'intake.google_sheets',
+    description:
+      'Reading the sheets a person links from Google Sheets for an import, after a sign-in and never writing; off unless granted',
+  },
+  {
+    key: 'intake.google_contacts',
+    description:
+      "Reading a person's address book from Google Contacts for an import, after a sign-in and never writing; off unless granted",
+  },
+  {
+    key: 'intake.microsoft_contacts',
+    description:
+      "Reading a person's Outlook contacts for an import, signed in at Microsoft and never writing; off unless granted",
+  },
+  {
+    key: 'automations.trials',
+    description:
+      'New versions of an automation are tried on a share of the real cases of this workspace, and what became of its cases is counted; off unless granted',
+  },
+  {
+    key: 'automations.replay',
+    description:
+      'A new version of an automation is tried on past cases of this workspace before it is used, without any effect; off unless granted',
+  },
+  {
+    key: 'personal.layout',
+    description:
+      "A user's own order of the menu and the blocks, and what they hide, over the app of their role; off unless granted",
+  },
+  {
+    key: 'personal.fields',
+    description:
+      'Own fields: notes, dates and marks a user adds to records and alone sees; off unless granted',
+  },
+  {
+    key: 'personal.pages',
+    description:
+      "Own pages: screens a user makes from blocks, shown with the user's own rights; off unless granted",
+  },
+  {
+    key: 'personal.share',
+    description:
+      'Showing own pages to colleagues and teams, each of whom sees them with their own rights; needs personal.pages; off unless granted',
+  },
+  {
+    key: 'blocks.general',
+    description:
+      "Building pages from the modules' own lists, operations and settings, with the blocks layout, lines, summary and settings; off unless granted",
+  },
+  {
+    key: 'inbox.ai.leads',
+    description:
+      'Lead qualification in the inbox: the AI collects the facts of a lead from its conversations and scores it by the qualification settings; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
-export type FeatureKey = (typeof FEATURES)[number]['key'];
-
-export const FEATURE_KEYS: readonly FeatureKey[] = FEATURES.map((f) => f.key);
-
-export function isFeatureKey(value: unknown): value is FeatureKey {
-  return typeof value === 'string' && (FEATURE_KEYS as readonly string[]).includes(value);
-}
-
-/** Keys that are the platform's own switches: no answer to a customer names them. */
-export const STAFF_ONLY_FEATURES: readonly FeatureKey[] = ['lifecycle.auto_delete'];
-
-/** `features` as a customer may read them. */
-export const customerFeatures = (features: readonly string[]): string[] =>
-  features.filter((key) => !(STAFF_ONLY_FEATURES as readonly string[]).includes(key));
+/** Does not compile while a key of `./feature-keys.ts` has no entry above; the error names it. */
+export type EveryKeyHasText<
+  K extends never = Exclude<FeatureKey, (typeof FEATURES)[number]['key']>,
+> = K;

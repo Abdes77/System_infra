@@ -5,58 +5,35 @@
 // (design part 4, 4.5, and part 8, 2.29) and, after that, against the tenant's features
 // (`featureIssue`, with `access.rules` of design part 12, 4.1); the
 // handlers otherwise only call the store of `@erp/config/server` and map what it refuses to the
-// codes of `@erp/api-contract`. `publish` and `rollback` give the store the check of the workflows
-// they make live (`publishCheck`, design part 8, 2.25, 2.26), and of the roles they make live
-// (design part 12, 2.13: `exceeds_own_rights`, `last_admin`); that of `rollback` also refuses what
-// the tenant's features do not allow (`rollbackFeatureIssues`). `draftApply` also refuses an operation
-// that would break a role's audience (`portalRoleIssue`, design part 20, 4.4). `themeUpload` checks a file of the theme by its bytes and stores
-// it through the file adapter.
+// codes of `@erp/api-contract`. `publish` and `rollback` stand in `publishing.ts`. `draftApply` also
+// refuses an operation that would break a role's audience (`portalRoleIssue`, design part 20,
+// 4.4). `themeUpload` checks a file of the theme by its bytes and stores it through the file
+// adapter.
 import {
-  addedTypeIds,
   ConfigConflictError,
   type ConfigDoc,
   ConfigFormatError,
   configLimitsOf,
-  type EffectiveConfig,
-  effectiveConfig,
-  isMemberRole,
   parseConfigDoc,
-  roleDelegationIssues,
 } from '@erp/config';
 import {
   applyDraftOps,
   type DraftView,
   discardDraft,
   getDraft,
-  holderAttributes,
   type LoadedConfig,
   listVersions,
   loadConfigInput,
   type PreviewOptions,
-  type PublishCheck,
-  publish,
-  rollback,
 } from '@erp/config/server';
 import { type TenantDb, ValidationError, type ValidationIssue } from '@erp/db';
-import { grantsOf, type RoleDef } from '@erp/permissions';
-import { lockRoleAssignments, membersHolding } from '@erp/permissions/server';
-import { typesWrittenByOthers } from '@erp/records';
+import { CONFIG_GRANT_KEYS } from '@erp/permissions';
 import { imageDimensionsFromData } from 'image-dimensions';
 import { MAX_FILE_BYTES, storeFile } from '../adapters/files.ts';
-import { listTenantMembers } from '../auth/index.ts';
-import {
-  featureIssueWithHistory,
-  forbiddenOp,
-  portalRoleIssue,
-  rollbackFeatureIssues,
-} from '../config-edit-rules.ts';
+import { featureIssueWithHistory, forbiddenOp, portalRoleIssue } from '../config-edit-rules.ts';
 import { tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { publishedConfig } from '../workflows/principal.ts';
-import {
-  publishedHolder,
-  workflowPublishIssues,
-  workflowsActiveOf,
-} from '../workflows/publish-check.ts';
 import { impl } from './base.ts';
 
 // The rules of an edit live in `config-edit-rules.ts`, shared with the builder help (T13ES02).
@@ -74,6 +51,16 @@ export {
   VIEWS_FEATURE,
   WORKFLOWS_FEATURE,
 } from '../config-edit-rules.ts';
+
+registerShellEntries({
+  key: 'builder',
+  place: 'user',
+  labelKey: 'shell:builder',
+  opens: { route: '/builder' },
+  feature: 'builder',
+  right: CONFIG_GRANT_KEYS,
+  order: 10,
+});
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
@@ -143,141 +130,8 @@ export function themeFileOf(input: { purpose: string; contentType: string; data:
   return { kind: 'app_icon', contentType: 'image/png', bytes };
 }
 
-/** The rights of nobody: what a write with neither a user nor staff behind it is judged with. */
-const NOBODY = { policy: { types: {} }, grants: grantsOf([]) };
-
-/**
- * The ids of the live roles whose grants hold `manageMembers` (`customize` does not imply it). The
- * grants are read as stored, so a portal role, which gives no grant and no member holds, is left
- * out here.
- */
-function managersOf(effective: EffectiveConfig): string[] {
-  return effective.objects
-    .filter((o) => o.kind === 'role')
-    .filter((o) => isMemberRole(o.body))
-    .filter(
-      (o) => grantsOf([{ id: o.id, grants: o.body.grants, rules: {} } as RoleDef]).manageMembers,
-    )
-    .map((o) => o.id)
-    .sort();
-}
-
-/**
- * The check `publish` and `rollback` give the store (design part 8, 2.25, 2.26, 4.3; part 12,
- * 2.13): it runs under the store's lock with the published stack and the stack the write makes
- * live, so what it judges is what is written.
- *
- * Workflows: staff (`actor.staffId` set, as on the staff API's `tenantConfig.*`, and a support
- * session) meet only the limit `workflows.active`. Anyone else is judged as the user of the actor
- * (never `ctx.user`, which the staff API fills with a staff id, and never `ctx.policy`, which a
- * preview replaces), with their roles read in the write's transaction and their rights in the
- * published configuration, and, when a live role of that configuration names a role variable,
- * their attributes read from `db` (the tenant's own) through the process-wide attribute cache
- * (design part 12, 2.8).
- *
- * Roles (`roleDelegationIssues`): with `actor.userId` set (a support session too) each new or
- * changed role must be covered by that member's roles, read in the write's transaction; staff
- * without a user (the staff API) are not checked; with neither, every changed role is refused.
- * On a record type that no version ever held and nobody else ever wrote a record of, a member who
- * may edit record types counts as allowed the four actions (without that no member could make a
- * type of their own usable).
- * Then, given `memberIds` (reads the tenant's current members, called only when a role loses
- * `manageMembers`, before the lock; the staff API gives none), `last_admin`: under the per-tenant
- * lock of role assignments, when a member held a live role granting `manageMembers` before and
- * none holds one after, each such role that lost the grant or was removed is refused.
- *
- * Features (`rollbackFeatureIssues`, TUI02-F2), given `features`, which only `rollback` gives: with
- * a key off, a governed part of the last body known under an id may not be taken away or changed
- * (`feature_off` at `objects.<id>`). Not asked of staff without a user, as the roles are not.
- *
- * Every issue is reported together (workflows, then roles, then `last_admin`, then features) and
- * refuses the write with VALIDATION; nothing is written.
- */
-export function publishCheck(
-  actor: { userId: string | null; staffId: string | null },
-  limits: Readonly<Record<string, number>>,
-  db: TenantDb,
-  memberIds?: () => Promise<readonly string[]>,
-  features?: readonly string[],
-): PublishCheck {
-  const activeLimit = workflowsActiveOf(limits);
-  return async ({ before, after, roleIdsOf, inTransaction, neverHeld, lastHeld }) => {
-    const staff = actor.staffId !== null && actor.staffId !== undefined;
-    const userId = actor.userId ?? null;
-    const heldRoleIds = userId === null ? null : await roleIdsOf(userId);
-    const holder =
-      staff || userId === null || heldRoleIds === null
-        ? NOBODY
-        : publishedHolder(before, heldRoleIds, userId, await holderAttributes(before, db, userId));
-    const issues: ValidationIssue[] = workflowPublishIssues({
-      holder,
-      staff,
-      activeLimit,
-      before,
-      after,
-    });
-
-    const was = effectiveConfig(before);
-    const now = effectiveConfig(after);
-    // The staff API (staff without a user) is no tenant principal: not checked (design 2.13).
-    if (userId !== null || !staff) {
-      let exceeding = roleDelegationIssues({ before: was, after: now, heldRoleIds });
-      // A record type this write creates had no role on it and holds no record of anyone else:
-      // judged once more with those types, and only then is the history of the tenant read. Until
-      // configuration.md §8.3 gave previews the published types, a preview could write records of a
-      // type only the draft has, and they stay, so `neverHeld` alone does not show it is empty.
-      const added = exceeding.length > 0 && userId !== null ? addedTypeIds(was, now) : [];
-      if (added.length > 0 && userId !== null) {
-        const fresh = await neverHeld(added);
-        const others = new Set(
-          await inTransaction((tx) => typesWrittenByOthers(tx, fresh, userId)),
-        );
-        const newTypeIds = fresh.filter((id) => !others.has(id));
-        exceeding = roleDelegationIssues({ before: was, after: now, heldRoleIds, newTypeIds });
-      }
-      issues.push(...exceeding);
-    }
-    if (memberIds !== undefined) {
-      const managersBefore = managersOf(was);
-      const managersAfter = new Set(managersOf(now));
-      const lost = managersBefore.filter((id) => !managersAfter.has(id));
-      // With no role losing the grant, whoever held one before still holds one after.
-      // The members are read only then, before the lock is taken (a publish that touches no
-      // manager role reads no members, so an ordinary publish costs no call to the sign-in store).
-      if (lost.length > 0) {
-        const members = await memberIds();
-        const lockedOut = await inTransaction(async (tx) => {
-          await lockRoleAssignments(tx);
-          return (
-            (await membersHolding(tx, managersBefore, members)) > 0 &&
-            (await membersHolding(tx, [...managersAfter], members)) === 0
-          );
-        });
-        if (lockedOut)
-          issues.push(...lost.map((id) => ({ path: `objects.${id}`, code: 'last_admin' })));
-      }
-    }
-    if (features !== undefined && (userId !== null || !staff)) {
-      issues.push(...(await rollbackFeatureIssues(was, now, features, lastHeld)));
-    }
-    if (issues.length > 0) throw new ValidationError(issues);
-  };
-}
-
-/**
- * How the check reads the current members of the tenant of the request for `last_admin`, only
- * when a role loses `manageMembers`; none for the staff API (no tenant principal, staff without a
- * user).
- */
-function publishMembers(
-  t: ReturnType<typeof tenantContext>,
-): (() => Promise<string[]>) | undefined {
-  if (t.actor.userId === null || t.actor.userId === undefined) return undefined;
-  return async () => (await listTenantMembers(t.tenant.id, t.auth)).map((m) => m.userId);
-}
-
 /** Runs a store call and raises the contract error for what the store refused. */
-async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
+export async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
   const raise = errors as Raise;
   try {
     return await run();
@@ -340,6 +194,26 @@ export async function draftWithLayers(
   throw new Error('the configuration kept changing while its draft was read');
 }
 
+/**
+ * The stack `draftWithLayers` gives, for a procedure that shows no issue and nothing else of the
+ * draft: one read, so its document and layers are of one moment, and no issue is looked for (which
+ * reads the draft and the published stack several times more). Null for a tenant without a
+ * configuration.
+ */
+export async function draftStackOf(
+  db: TenantDb,
+): Promise<(Pick<LoadedConfig, 'layers'> & { draft: Pick<LoadedConfig, 'doc'> }) | null> {
+  try {
+    const { layers, doc } = await loadConfigInput(db.tenantId, {
+      preview: { stack: 'full', readOnly: true },
+    });
+    return { layers, draft: { doc } };
+  } catch (error) {
+    if (error instanceof ConfigConflictError && error.reason === 'not_provisioned') return null;
+    throw error;
+  }
+}
+
 export const builder = {
   draftGet: impl.builder.draftGet.handler(({ context, errors }) =>
     mapped(errors, async () => {
@@ -358,8 +232,8 @@ export const builder = {
   // operation without its grant refuses the whole call with FORBIDDEN. Then the features (the
   // theme, block roles and, for a workflow, `workflows.core` and the keys of its body): one
   // operation the tenant's features do not allow refuses the whole call with VALIDATION
-  // `feature_off` at its index; the last body known under an id is read under the same lock
-  // (`featureIssueWithHistory`, TUI02-F1). Last the audience of each role it writes, compared with the
+  // `feature_off` at its index, the key it needs as `message`; the last body known under an id is
+  // read under the same lock (`featureIssueWithHistory`, TUI02-F1). Last the audience of each role it writes, compared with the
   // published configuration read before the write (publishing judges it again, so a publish in
   // between changes nothing): VALIDATION at `objects.<id>`.
   draftApply: impl.builder.draftApply.handler(({ input, context, errors }) =>
@@ -377,7 +251,10 @@ export const builder = {
           if (index !== null) throw new DraftOpForbiddenError(index);
           const off = await featureIssueWithHistory(target, ops, t.features);
           if (off !== null) {
-            throw new ValidationError([{ path: `ops.${off}`, code: 'feature_off' }]);
+            const { index: at, feature } = off;
+            throw new ValidationError([
+              { path: `ops.${at}`, code: 'feature_off', message: feature },
+            ]);
           }
           const audience = portalRoleIssue(target, published, ops);
           if (audience !== null) throw new ValidationError([{ ...audience }]);
@@ -396,42 +273,8 @@ export const builder = {
     }),
   ),
 
-  publish: impl.builder.publish.handler(({ input, context, errors }) =>
-    mapped(errors, () => {
-      const t = tenantContext(context);
-      return publish(
-        t.db,
-        t.actor,
-        {
-          baseVersion: input.baseVersion,
-          expectedRev: input.expectedRev,
-          ...(input.note !== undefined ? { note: input.note } : {}),
-        },
-        publishCheck(t.actor, t.limits, t.db, publishMembers(t)),
-      );
-    }),
-  ),
-
   versions: impl.builder.versions.handler(({ context, errors }) =>
     mapped(errors, async () => ({ versions: await listVersions(tenantContext(context).db) })),
-  ),
-
-  // With a key that governs access off, a rollback leaves the governed parts of an object as the last
-  // body known under its id had them: VALIDATION `feature_off` at `objects.<id>`, judged by the
-  // check under the store's lock (TUI02-F2).
-  rollback: impl.builder.rollback.handler(({ input, context, errors }) =>
-    mapped(errors, () => {
-      const t = tenantContext(context);
-      return rollback(
-        t.db,
-        t.actor,
-        {
-          toVersion: input.toVersion,
-          ...(input.note !== undefined ? { note: input.note } : {}),
-        },
-        publishCheck(t.actor, t.limits, t.db, publishMembers(t), t.features),
-      );
-    }),
   ),
 
   // The request path has checked `builder.theme` (NOT_FOUND) and `config.edit.pages`

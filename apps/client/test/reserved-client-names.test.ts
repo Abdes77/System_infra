@@ -19,7 +19,7 @@ const reserved = (node: unknown): string[] =>
     .map((path) => path.join('.'))
     .sort();
 
-/** The two that exist: each is reached by its path, as `bindInbox` of `src/api.ts` does. */
+/** The two that exist: each is reached by its path, as `bindInbox` (`src/api.ts`) does. */
 const KNOWN = ['inbox.settings.bind', 'schedule.settings.bind'];
 
 const ADVICE =

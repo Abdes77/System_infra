@@ -25,6 +25,12 @@ import {
 } from '../src/index.ts';
 import { resetJobs } from '../src/testing.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+});
+
 const unique = () => newId().replaceAll('-', '');
 const noop = async () => {};
 const actor = (): Actor => ({ userId: null, staffId: newId(), requestId: newId() });

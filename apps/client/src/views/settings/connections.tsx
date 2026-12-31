@@ -5,6 +5,7 @@
 // `customize` implies) in a workspace that has the feature `connectors.core`; everyone else gets
 // the not-found page. Data comes only from `api.connections.*`. A secret value lives only in the
 // state of an open form and is gone when the form closes.
+import { emptyValues, type FormValues, settingsFromForm } from '@erp/builder/operation-inputs';
 import { newId } from '@erp/db/id';
 import { useTranslation } from '@erp/i18n';
 import {
@@ -33,6 +34,8 @@ import {
   TableRow,
   Textarea,
 } from '@erp/ui';
+import { SELECT_CLASS } from '@erp/ui/page-parts';
+import { type Issue, issuesOf, problemOf } from '@erp/ui/problem';
 import {
   type QueryClient,
   useInfiniteQuery,
@@ -41,10 +44,11 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { type FormEvent, useId, useState } from 'react';
-import { api, errorCode, meQuery, queryClient } from '../../api';
+import { api, meQuery, queryClient } from '../../api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
+import { AccountState, useOAuthReturn } from './oauth-accounts';
 
 type ConnectorType = Awaited<ReturnType<typeof api.connections.types>>['types'][number];
 type Field = ConnectorType['settings'][number];
@@ -105,57 +109,7 @@ export function inputKind(type: Field['type']): InputKind {
   }
 }
 
-/** What a form holds for each field: text, or a boolean for a `boolean` field. */
-export type FormValues = Record<string, string | boolean>;
-
-/** An empty form for the fields: no text, no tick. */
-export function emptyValues(fields: readonly Field[]): FormValues {
-  const values: FormValues = {};
-  for (const f of fields) values[f.name] = f.type === 'boolean' ? false : '';
-  return values;
-}
-
-/**
- * The settings object the form stands for, and a code at each field that cannot be turned into a
- * value (a missing required field, a number that is none, JSON that does not parse). Empty fields
- * are left out, so the server's own defaults apply.
- */
-export function settingsFromForm(
-  fields: readonly Field[],
-  values: FormValues,
-): { settings: JsonObject; errors: Record<string, string> } {
-  const settings: JsonObject = {};
-  const errors: Record<string, string> = {};
-  for (const f of fields) {
-    const raw = values[f.name];
-    if (f.type === 'boolean') {
-      settings[f.name] = raw === true;
-      continue;
-    }
-    const text = typeof raw === 'string' ? raw.trim() : '';
-    const required =
-      f.required === true ||
-      (f.requiredWhen !== undefined && values[f.requiredWhen.field] === f.requiredWhen.equals);
-    if (text === '') {
-      if (required) errors[f.name] = 'required';
-      continue;
-    }
-    if (f.type === 'number') {
-      const n = Number(text);
-      if (Number.isFinite(n)) settings[f.name] = n;
-      else errors[f.name] = 'invalid';
-    } else if (f.type === 'json') {
-      try {
-        settings[f.name] = JSON.parse(text) as JsonObject;
-      } catch {
-        errors[f.name] = 'invalid_json';
-      }
-    } else {
-      settings[f.name] = text;
-    }
-  }
-  return { settings, errors };
-}
+export { emptyValues, type FormValues, settingsFromForm };
 
 /** What the user did to one secret in an open form. */
 export type SecretEdit = { value: string; clear: boolean };
@@ -211,24 +165,34 @@ export function hasChanges(update: ReturnType<typeof buildUpdate>): boolean {
   return Object.keys(update).some((k) => k !== 'id' && k !== 'expectedVersion');
 }
 
-export type Issue = { path: string; code: string; message?: string };
+/**
+ * The keys (under `connectors:errors`) for what the API refused with: the refusals of a whole call
+ * and every issue code that has a text.
+ */
+export const CONNECTION_PROBLEMS = {
+  CONFLICT: 'conflict',
+  NOT_FOUND: 'notFound',
+  FORBIDDEN: 'forbidden',
+  'VALIDATION:required': 'required',
+  'VALIDATION:invalid': 'invalid',
+  'VALIDATION:invalid_json': 'invalid_json',
+  'VALIDATION:invalid_setting': 'invalid_setting',
+  'VALIDATION:unknown_connector': 'unknown_connector',
+  'VALIDATION:connector_off': 'connector_off',
+  'VALIDATION:key_taken': 'key_taken',
+  'VALIDATION:host': 'host',
+  'VALIDATION:unknown_secret': 'unknown_secret',
+  'VALIDATION:secret_too_long': 'secret_too_long',
+  'VALIDATION:secret_invalid': 'secret_invalid',
+  'VALIDATION:secrets_unavailable': 'secrets_unavailable',
+  'VALIDATION:secrets_required': 'secrets_required',
+  'VALIDATION:rate_limited': 'rate_limited',
+  'VALIDATION:invalid_cursor': 'invalid_cursor',
+} as const;
 
-/** The issues of a `VALIDATION` answer; none for any other error. */
-export function issuesOf(error: unknown): Issue[] {
-  if (errorCode(error) !== 'VALIDATION') return [];
-  const issues = ((error as { data?: { issues?: unknown } } | null)?.data?.issues ?? []) as Issue[];
-  return Array.isArray(issues) ? issues.filter((i) => typeof i?.code === 'string') : [];
-}
-
-/** The catalog key (under `connectors:errors`) of an error that is not a field issue. */
-export function problemOf(error: unknown): string {
-  const code = errorCode(error);
-  if (code === 'CONFLICT') return 'conflict';
-  if (code === 'NOT_FOUND') return 'notFound';
-  if (code === 'FORBIDDEN') return 'forbidden';
-  const first = issuesOf(error)[0];
-  return first !== undefined ? first.code : 'generic';
-}
+/** The key of the text for a refused call that is not shown at a field. */
+export const connectionProblem = (error: unknown): string =>
+  problemOf(error, CONNECTION_PROBLEMS).key;
 
 /** One row of the calls drawer as display text; a missing status or code shows as a dash. */
 export function callRow(call: Call, locale?: string) {
@@ -283,10 +247,6 @@ export function formPaths(type: ConnectorType | undefined): Set<string> {
   for (const s of type?.secrets ?? []) paths.add(`secrets.${s.name}`);
   return paths;
 }
-
-/** A native select styled like `Input`. */
-const SELECT_CLASS =
-  'h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30';
 
 // ---------- form pieces ----------
 
@@ -500,7 +460,7 @@ function ProblemAlert({ error, shown }: { error: unknown; shown: Set<string> }) 
   if (issues.length > 0) return <GeneralIssues issues={issues} shown={shown} />;
   return (
     <Alert variant="destructive">
-      <AlertDescription>{t(`errors.${problemOf(error)}`)}</AlertDescription>
+      <AlertDescription>{t(`errors.${connectionProblem(error)}`)}</AlertDescription>
     </Alert>
   );
 }
@@ -930,6 +890,20 @@ export function ConnectionsPage() {
   const [viewing, setViewing] = useState<Connection | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
 
+  // The connected accounts (TUI06S14a). Coming back from a vendor is said whatever the feature.
+  const oauth = me.data?.features.includes('connectors.oauth') === true;
+  const vendorOf = (key: string) => {
+    const nameKey = typesQuery.data?.types.find((x) => x.key === key)?.nameKey;
+    return nameKey === undefined ? key : t(nameKey);
+  };
+  const returned = useOAuthReturn({
+    allowed,
+    statuses: oauth,
+    connections: listing.data?.items,
+    listFailed: listing.isError,
+    vendorOf,
+  });
+
   const refresh = () => refreshConnections(client);
   const test = useMutation({
     mutationFn: (c: Connection) => api.connections.test({ id: c.id }),
@@ -958,7 +932,10 @@ export function ConnectionsPage() {
   const available = types.filter((x) => x.enabled);
 
   return (
-    <section className="flex max-w-6xl flex-col gap-6" aria-labelledby="connections-title">
+    <section
+      className="flex w-full max-w-6xl min-w-0 flex-col gap-6 [contain:inline-size]"
+      aria-labelledby="connections-title"
+    >
       <div className="flex flex-col gap-1">
         <h1 id="connections-title" className="text-xl font-semibold">
           {t('title')}
@@ -966,9 +943,10 @@ export function ConnectionsPage() {
         <p className="text-sm text-muted-foreground">{t('intro')}</p>
       </div>
 
+      {returned}
       {notice?.kind === 'error' ? (
         <Alert variant="destructive">
-          <AlertDescription>{t(`errors.${problemOf(notice.error)}`)}</AlertDescription>
+          <AlertDescription>{t(`errors.${connectionProblem(notice.error)}`)}</AlertDescription>
         </Alert>
       ) : null}
       {notice?.kind === 'test' ? <TestNotice name={notice.name} result={notice.result} /> : null}
@@ -1027,7 +1005,12 @@ export function ConnectionsPage() {
                 const set = c.secrets.filter((s) => s.set).length;
                 return (
                   <TableRow key={c.id} data-connection={c.key}>
-                    <TableCell>{c.name}</TableCell>
+                    <TableCell>
+                      {c.name}
+                      {oauth ? (
+                        <AccountState id={c.id} name={c.name} vendor={vendorOf(c.connector)} />
+                      ) : null}
+                    </TableCell>
                     <TableCell dir="ltr">{c.key}</TableCell>
                     <TableCell>{kind ? t(kind.nameKey) : c.connector}</TableCell>
                     <TableCell dir="ltr" className="break-all">

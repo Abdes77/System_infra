@@ -528,6 +528,84 @@ describe('save', () => {
     expect(text()).not.toContain(texts.conflict);
   });
 
+  describe('once somebody else is signed in', () => {
+    const user = (id: string) => ({ ...stub.me, user: { id }, tenant: { id: 't1' } });
+    /** What the first person's calls answer comes only when the test says so. */
+    const late = <T,>() => {
+      let answer!: (value: T) => void;
+      let refuse!: (error: unknown) => void;
+      const promise = new Promise<T>((resolve, reject) => {
+        [answer, refuse] = [resolve, reject];
+      });
+      return { promise, answer, refuse };
+    };
+    const secondSignsIn = () => act(async () => void queryClient.setQueryData(['me'], user('u2')));
+    const cached = () => queryClient.getQueryData<{ version: number }>(['schedule', 'settings']);
+
+    beforeEach(() => {
+      stub.me = user('u1') as never;
+    });
+
+    it('sends no second save after a conflict', async () => {
+      await render();
+      await type(el('meetingMinutes'), '45');
+      stub.set.mockRejectedValueOnce(refusal('CONFLICT', { reason: 'schedule_settings_version' }));
+      const read = late<unknown>();
+      stub.get.mockReturnValueOnce(read.promise);
+      await press();
+      await secondSignsIn();
+      read.answer(settings({ version: 6 }));
+      await settle();
+      expect(stub.set).toHaveBeenCalledTimes(1);
+      expect(cached()?.version).toBe(3);
+    });
+
+    it('asks nothing more after a save without an answer', async () => {
+      await render();
+      await type(el('meetingMinutes'), '45');
+      const save = late<unknown>();
+      stub.set.mockReturnValueOnce(save.promise);
+      await press();
+      await secondSignsIn();
+      await settle();
+      const asked = stub.requests.length;
+      save.refuse(refusal('INTERNAL_SERVER_ERROR'));
+      await settle();
+      expect(stub.requests.slice(asked)).toEqual([]);
+    });
+
+    it('puts no late answer of a save into the cache', async () => {
+      await render();
+      await type(el('meetingMinutes'), '45');
+      const save = late<unknown>();
+      stub.set.mockReturnValueOnce(save.promise);
+      await press();
+      await secondSignsIn();
+      await settle();
+      save.answer(settings({ version: 9 }));
+      await settle();
+      expect(cached()?.version).toBe(3);
+    });
+
+    it('reads nothing after a late answer of setting up, and keeps nothing of it', async () => {
+      stub.get.mockResolvedValue(settings({ binding: { bound: false, issues: [] } }));
+      await render();
+      const bind = late<unknown>();
+      stub.bind.mockReturnValueOnce(bind.promise);
+      await click(host.querySelector('[data-slot="set-up"] button') as HTMLElement);
+      expect(stub.bind).toHaveBeenCalledTimes(1);
+      await secondSignsIn();
+      await settle();
+      const asked = stub.requests.length;
+      bind.answer({ binding: { bound: true, issues: [] } });
+      await settle();
+      expect(stub.requests.slice(asked)).toEqual([]);
+      expect(queryClient.getQueryData(['schedule', 'settings'])).toMatchObject({
+        binding: { bound: false },
+      });
+    });
+  });
+
   it('sends once more only: a second conflict is told', async () => {
     await render();
     await type(el('meetingMinutes'), '45');

@@ -2,7 +2,8 @@
 // role is held only by people of a tenant's customer portal, every other role only by its members.
 // Every place that turns role ids into rights asks `rolesOf` with an audience; these are the two
 // questions it asks of a body. Pure and browser-safe.
-import type { FeatureKey } from './features.ts';
+import type { FeatureKey } from './feature-keys.ts';
+import { isLimitValue } from './limits.ts';
 
 /** Who may hold a role. */
 export type RoleAudience = 'members' | 'portal';
@@ -22,16 +23,27 @@ export const PORTAL_ROLES_PER_USER_KEY = 'portal.rolesPerUser';
 /** The default of `portal.rolesPerUser`. */
 export const PORTAL_ROLES_PER_USER_DEFAULT = 20;
 /**
- * The tenant's `portal.rolesPerUser` when it is a positive whole number, else the default. A rule of
+ * The tenant's `portal.rolesPerUser` when it counts (`isLimitValue`), else the default. A rule of
  * one write (`portalUsers.invite`, `portalUsers.update`), not a measured amount of fair use.
  */
 export function portalRolesPerUserLimit(
   limits: Readonly<Record<string, number>> | undefined,
 ): number {
   const value = limits?.[PORTAL_ROLES_PER_USER_KEY];
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
-    ? value
-    : PORTAL_ROLES_PER_USER_DEFAULT;
+  return isLimitValue(value) ? value : PORTAL_ROLES_PER_USER_DEFAULT;
+}
+
+/** The limit key of the longest life of a public link in days (plan limits, staff override). */
+export const PORTAL_LINK_MAX_DAYS_KEY = 'portal.linkMaxDays';
+/** The default of `portal.linkMaxDays`. */
+export const PORTAL_LINK_MAX_DAYS_DEFAULT = 90;
+/**
+ * The tenant's `portal.linkMaxDays` when it counts (`isLimitValue`; 0 allows no new link), else the
+ * default. A rule of one write (`portalLinks.create`), like `portalRolesPerUserLimit`.
+ */
+export function portalLinkMaxDays(limits: Readonly<Record<string, number>> | undefined): number {
+  const value = limits?.[PORTAL_LINK_MAX_DAYS_KEY];
+  return isLimitValue(value) ? value : PORTAL_LINK_MAX_DAYS_DEFAULT;
 }
 
 /** The features of the blocks a portal draws (design part 20, 2.15). */

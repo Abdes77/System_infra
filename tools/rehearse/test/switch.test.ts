@@ -7,12 +7,24 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { shutdown } from '../../../apps/client/server/index.ts';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { hostRequest, keepAliveAgent } from '../lib.mjs';
 import { createLoad, MIX, percentiles } from '../load.mjs';
 import { cacheControl, createSwitchProxy, fileOf } from '../proxy.mjs';
 import { nextBuildId } from '../upgrade.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {

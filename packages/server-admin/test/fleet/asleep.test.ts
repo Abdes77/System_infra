@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { credentialAad, loadSecretKeys, sealSecret } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { FailureRow, ListFailuresOptions, Queue } from '@erp/db/queue';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { type SleepNote, sleepCursor, writeSleepNote } from '@erp/jobs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resetRegistryCaches } from '../../../db/src/registry.ts';
@@ -23,6 +23,15 @@ import {
   setJobsQueueOpener,
 } from '../../src/procedures/jobs.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const MINUTE = 60_000;
 const RING = `k1:${randomBytes(32).toString('base64')}`;
@@ -188,6 +197,7 @@ beforeAll(async () => {
 }, 30_000);
 
 afterEach(async () => {
+  vi.useRealTimers();
   setJobsQueueOpener(null);
   setJobsIdleTimer(null);
   fakes.clear();
@@ -305,13 +315,24 @@ describe('the alert rules and a sleeping database', () => {
     fake(OTHER, { held: new Promise(() => {}) });
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
-      const asked = workerDown([OTHER, SHARED]);
+      let bothOpened = () => {};
+      const opened = new Promise<void>((done) => {
+        bothOpened = done;
+      });
+      const asked = WORKER_DOWN_RULE.evaluate({
+        now: new Date(),
+        databaseIds: [OTHER, SHARED],
+        queueOf: (databaseId) => {
+          const queue = queueOf(databaseId);
+          if (opens.length === 2) bothOpened();
+          return queue;
+        },
+      });
       const settled = vi.fn();
       void asked.then(settled);
-      const turns = async (until: () => boolean) => {
-        for (let i = 0; i < 2_000 && !until(); i++) await new Promise((r) => setImmediate(r));
-      };
-      await turns(() => opens.length === 2);
+      // Both are opened while the first gives no answer, however long the reads before it take.
+      await opened;
+      await new Promise((done) => setImmediate(done));
       expect(opens).toEqual([OTHER, SHARED]);
       expect(DATABASE_WAIT_MS).toBe(5_000);
       await vi.advanceTimersByTimeAsync(DATABASE_WAIT_MS - 1);

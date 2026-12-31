@@ -6,13 +6,20 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OBJECT_FILE_KINDS, readFile, storeFile } from '../../src/adapters/index.ts';
 import { objectStore } from '../../src/adapters/object-store.ts';
 import { testApp } from '../../src/testing.ts';
 import { inTenant } from '../files/jobs-support.ts';
 import { useLocalStore } from '../files/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What the wrapped store saw: ids read, and whether the next write fails after it wrote. */
 const seen = { reads: [] as string[], failAfterWrite: false };

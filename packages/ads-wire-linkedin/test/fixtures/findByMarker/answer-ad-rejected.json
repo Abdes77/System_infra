@@ -1,0 +1,64 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-creatives?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "The members of the page's sample of the search, and the `review` of its table. A token for the next page.",
+  "ctx": {},
+  "input": {
+    "kind": "ad",
+    "parentId": "140000001",
+    "marker": "ef56",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "metadata": {
+        "nextPageToken": "DgExampleToken_2"
+      },
+      "elements": [
+        {
+          "id": "urn:li:sponsoredCreative:120000001",
+          "name": "Text 1 [ef56]",
+          "account": "urn:li:sponsoredAccount:510000001",
+          "campaign": "urn:li:sponsoredCampaign:140000001",
+          "intendedStatus": "ACTIVE",
+          "isServing": false,
+          "review": {
+            "status": "REJECTED",
+            "rejectionReasons": ["NONFUNCTIONAL_SITE"]
+          },
+          "servingHoldReasons": ["REJECTED"],
+          "content": {
+            "reference": "urn:li:share:6778045555198214144"
+          }
+        }
+      ]
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad",
+          "id": "120000001",
+          "name": "Text 1 [ef56]",
+          "sharedBudgetId": null,
+          "finalUrl": null,
+          "parentId": "140000001",
+          "status": "active",
+          "review": "rejected",
+          "reviewReasons": ["NONFUNCTIONAL_SITE"],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "endDay": null
+        }
+      ],
+      "nextCursor": "DgExampleToken_2"
+    }
+  }
+}

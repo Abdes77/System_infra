@@ -7,7 +7,10 @@
 // `manageMembers` and a sign-in no older than 15 minutes (`SIGNIN_REQUIRED`, `reason: 'fresh'`).
 // Verified domains serve both company sign-on and SCIM, so the tenant needs the feature
 // `signin.sso` or `signin.scim`: a procedure's `meta.feature` names one key only, so the meta
-// names `core` and the handler answers `NOT_FOUND` for a tenant holding neither.
+// names `core` and the handler answers `NOT_FOUND` for a tenant holding neither. A saved sign-in rule
+// may go on relying on what is saved here (J-3), so `domainCheck`, `domainRemove`, `ssoList` and
+// `ssoRemove` also answer a tenant without the keys that still has a connection or a domain;
+// `domainAdd` and `ssoSave` do not.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 
@@ -63,6 +66,12 @@ const samlSchema = z.object({
   certificates: z.array(z.string()),
 });
 
+/**
+ * Whose people can have an account behind an OpenID Connect issuer, as far as its address says:
+ * `google` (the claim `hd` decides), `shared` (anybody), `own` (one organisation's own), `unknown`.
+ */
+export const oidcIssuerKindSchema = z.enum(['google', 'shared', 'own', 'unknown']);
+
 /** A connection to an identity provider. No answer holds a client secret, sealed or open. */
 export const ssoConnectionSchema = z.object({
   id: z.string(),
@@ -70,7 +79,15 @@ export const ssoConnectionSchema = z.object({
   name: z.string(),
   status: ssoStatusSchema,
   oidc: z
-    .object({ issuer: z.string(), clientId: z.string(), hasClientSecret: z.boolean() })
+    .object({
+      issuer: z.string(),
+      clientId: z.string(),
+      hasClientSecret: z.boolean(),
+      /** The administrator's statement: only people of the company can sign in through the application. */
+      companyOnly: z.boolean(),
+      /** Without that statement; it is asked for where this is `unknown`. */
+      issuerKind: oidcIssuerKindSchema,
+    })
     .nullable(),
   saml: samlSchema.nullable(),
   /** The claims taken from another name than the default; the keys are `email`, `name`, `groups`. */
@@ -124,10 +141,12 @@ export const signinCompany = {
   /**
    * The connections (oldest first), the verified and unverified domains with the record that proves
    * each, the hosts of the workspace (its own and its active custom domains) and the base
-   * addresses of the directory feed (SCIM).
+   * addresses of the directory feed (SCIM). `editable`: the tenant holds `signin.sso`, so
+   * `ssoSave` answers. `NOT_FOUND` without the key and with nothing saved.
    */
-  ssoList: procedure({ ...sso, effect: 'read' }).output(
+  ssoList: procedure({ ...change, effect: 'read' }).output(
     z.object({
+      editable: z.boolean(),
       connections: z.array(ssoConnectionSchema),
       domains: z.array(
         z.object({
@@ -149,7 +168,8 @@ export const signinCompany = {
    * `name`, `protocol_fixed`, `oidc_issuer_https`, `oidc_client_id`, `oidc_client_secret` (missing
    * on a new connection, or on a change that moves the issuer to another host), `saml_sso_url_https`,
    * `saml_entity_id`, `saml_certificate_invalid`, `too_many_certificates` (more than ten), `claim_map_key`, `secret_key_missing`,
-   * `oidc_discovery_failed` (saved `active` only), and those of `members.setRoles` for the
+   * `oidc_discovery_failed` (saved `active` only), `oidc_issuer_shared` (path `oidc.companyOnly`: the
+   * statement for an issuer where anybody can have an account), and those of `members.setRoles` for the
    * default roles (path `roleIds`: `unknown_role`, `portal_role`, `out_of_range`; path `roleIds.<role id>`:
    * `exceeds_own_rights`, a role the caller does not cover). A change of the issuer, the
    * client id or any SAML setting unlinks everybody from the connection; that, and every way out
@@ -169,6 +189,11 @@ export const signinCompany = {
             clientId: z.string(),
             /** Absent on a change: the stored one stays. */
             clientSecret: z.string().optional(),
+            /**
+             * Only people of the company can sign in through this application. Absent on a change: what
+             * was said stays while the issuer and the client id stay, else it is taken back.
+             */
+            companyOnly: z.boolean().optional(),
           })
           .optional(),
         saml: samlSchema.optional(),
@@ -183,7 +208,7 @@ export const signinCompany = {
    * workspace's sessions made through single sign-on. `NOT_FOUND` for an unknown `id`,
    * `SIGNIN_REQUIRED` as for `ssoSave`.
    */
-  ssoRemove: procedure({ ...sso, effect: 'change' })
+  ssoRemove: procedure(change)
     .input(z.object({ id: z.string() }))
     .output(z.object({ id: z.string() })),
   /** The tokens of the directory feed (SCIM), the revoked ones included, oldest first. */

@@ -7,7 +7,7 @@
 // decide. Each count has room for twice today's figure, which stands
 // beside it; the time limits of these cases leave room for the counting and decide nothing.
 import { getEventListeners } from 'node:events';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import {
   type ColumnProfile,
   detectColumns,
@@ -54,6 +54,16 @@ import type { TenantState } from '../../src/middleware/context.ts';
 import { seedTenant } from '../../src/testing.ts';
 import { UsageCounters } from '../../src/usage.ts';
 import { grant } from '../ai/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // ---- the workspace and the file
 

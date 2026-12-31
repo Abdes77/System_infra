@@ -9,15 +9,24 @@ import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import {
   endApplicationBackends,
   FENCE_ALLOWED,
   fenceDatabase,
   noServerAnswered,
+  openApplicationRoles,
   SWITCH_APPLICATION_ROLES,
 } from '../fence.mjs';
 import { runSwitch } from '../switch.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const here = dirname(fileURLToPath(import.meta.url));
 const standby = resolve(here, '..');
@@ -61,15 +70,19 @@ describe('one fence', () => {
 /** A tagged-template connection that records its statements; `answer` gives each one's rows. */
 function recorded(answer: (text: string) => unknown[]) {
   const statements: string[] = [];
+  const given: unknown[] = [];
   const run = async (text: string) => {
     statements.push(text);
     return answer(text);
   };
   const sql = Object.assign(
-    (parts: TemplateStringsArray, ..._values: unknown[]) => run(parts.join('?')),
+    (parts: TemplateStringsArray, ...values: unknown[]) => {
+      given.push(...values);
+      return run(parts.join('?'));
+    },
     { unsafe: run },
   );
-  return { statements, sql };
+  return { statements, given, sql };
 }
 
 describe('fenceDatabase and endApplicationBackends', () => {
@@ -102,6 +115,19 @@ describe('fenceDatabase and endApplicationBackends', () => {
     await expect(fenceDatabase(sql as never, 'the standby of "main"')).rejects.toThrow(
       'the fence of the standby of "main" leaves erp_admin able to connect',
     );
+  });
+
+  it('judges sessions and roles by the allowed list, not by the application roles alone', async () => {
+    const ended = recorded(() => []);
+    await endApplicationBackends(ended.sql as never, 'x', 1_000);
+    expect(ended.given).toContainEqual([...FENCE_ALLOWED]);
+    // The session of a dropped role has no role row; `fence.slow.test.ts` ends a real one.
+    expect(ended.statements[0]).toMatch(
+      /left join pg_catalog\.pg_roles r [\s\S]*r\.rolname is null/,
+    );
+    const open = recorded(() => []);
+    await openApplicationRoles(open.sql as never);
+    expect(open.given).toContainEqual([...FENCE_ALLOWED]);
   });
 
   it('ends what is there, and asks once when nothing is', async () => {

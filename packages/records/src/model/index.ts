@@ -4,6 +4,7 @@ export type {
   AccessBranch,
   AccessPolicy,
   AccessRule,
+  BranchAction,
   ChoiceOption,
   ColumnKind,
   FieldClass,
@@ -30,6 +31,7 @@ export type {
   ValuesResult,
 } from '../contract.ts';
 export {
+  BRANCH_ACTIONS,
   BUILT_IN_TAGS,
   FIELD_TAGS_MAX,
   FIELD_TYPE_KEYS,
@@ -39,6 +41,7 @@ export {
 } from '../contract.ts';
 export {
   changedFieldValues,
+  changedFormulas,
   effectivePolicy,
   type FormulaPlace,
   formulaReadsHidden,
@@ -47,6 +50,18 @@ export {
 export { computedModes } from '../formula/modes.ts';
 export { formatPattern, parsePattern } from './pattern.ts';
 export { schemaChangeIssues, schemaIssues } from './schema.ts';
+export {
+  columnKindOf,
+  documentTypeOf,
+  fieldOfColumn,
+  isSystemField,
+  TYPED_TABLES,
+  type TypedColumnDef,
+  type TypedTableDef,
+  typedTable,
+  typedTableOf,
+  withDefaults,
+} from './typed-tables.ts';
 export { normalizeValue, validateValues } from './values.ts';
 
 // T21AS06b: added for the offline answers (packages/runtime/src/offline/local.ts).

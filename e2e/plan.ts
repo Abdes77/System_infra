@@ -7,7 +7,7 @@
 // tenant's feature overrides are set aside for the run and put back afterwards.
 import { expect, type Page } from '@playwright/test';
 import { literal, psql } from '../tools/db/lib.mjs';
-import { call, unique } from './helpers';
+import { call, tenantHost, unique } from './helpers';
 
 const db = { db: 'erp_e2e' };
 
@@ -70,4 +70,13 @@ export async function withPlan(
     );
     await waitForFeatures(page, host, before);
   }
+}
+
+/**
+ * Asserts that `page`, signed in on the workspace `basic`, has exactly the features of its plan
+ * (e2e/README.md): `builder`, `core` and `org.units`. A test that needs no other set works there
+ * and waits for no plan.
+ */
+export async function expectBasicPlan(page: Page): Promise<void> {
+  expect(await featuresOf(page, tenantHost('basic'))).toEqual(['builder', 'core', 'org.units']);
 }

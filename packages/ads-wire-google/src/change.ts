@@ -1,7 +1,7 @@
 // Changes of what exists (Q41.616): status, budget, end day and bid. Each names in `updateMask` only
 // what it changes, and counts as done only when the answer names the object that was changed.
 import { bidOf, checkBid } from './create/bid.ts';
-import { dailyMicros } from './create/campaign.ts';
+import { checkDaily, dailyMicros, dailyRefusal } from './create/campaign.ts';
 import { accepted } from './create/criteria.ts';
 import { failureIn } from './create/links.ts';
 import { readAdId, readCampaignId, readGroupId, readKeywordId, resource } from './ids.ts';
@@ -144,10 +144,14 @@ export const setStatus: WireOperations['setStatus'] = changing({
  */
 export const setBudget: WireOperations['setBudget'] = changing({
   idOf: ({ id }) => id,
-  changes(ctx, { kind, id, dailyMinor }) {
+  check(ctx, { kind, id, dailyMinor }) {
     if (kind !== 'campaign') throw new TypeError('kind is not campaign: it alone has a budget');
+    if (readCampaignId(id).budget === '0') throw new TypeError('the campaign id names no budget');
+    checkDaily(ctx, dailyMinor);
+  },
+  refuse: (ctx, { dailyMinor }) => dailyRefusal(ctx, dailyMinor),
+  changes(ctx, { id, dailyMinor }) {
     const { campaign, budget } = readCampaignId(id);
-    if (budget === '0') throw new TypeError('the campaign id names no budget');
     const object: Changed = { type: 'campaignBudget', id: budget };
     return [
       changeOf(object, { amountMicros: dailyMicros(ctx, dailyMinor) }),
@@ -198,12 +202,12 @@ export const setBid: WireOperations['setBid'] = changing({
     if (letter === 'O') {
       return refusal('not_supported', 'id', 'The bid of this kind of campaign is not changed.');
     }
-    const made = bidOf(letter, bid, ctx.currencyDigits);
+    const made = bidOf(letter, bid, ctx);
     return 'code' in made ? made : null;
   },
   changes(ctx, { id, bid }) {
     const { campaign, letter } = readCampaignId(id);
-    const { fields, mask } = accepted(bidOf(letter, bid, ctx.currencyDigits));
+    const { fields, mask } = accepted(bidOf(letter, bid, ctx));
     return [
       {
         object: { type: 'campaign', id: campaign },

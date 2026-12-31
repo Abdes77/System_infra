@@ -4,7 +4,7 @@
 // so `na` can be open. `na` has an accepting database, a registry row nothing can connect to: a
 // workspace finished there is packages/server/test/regions/provision.test.ts's (TS7BS12).
 import { join } from 'node:path';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import {
@@ -13,6 +13,15 @@ import {
   SCRATCH_TIMEOUT_MS,
 } from '../../../db/test/regions/scratch.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const app = staffApp();
 const unique = (prefix: string): string =>

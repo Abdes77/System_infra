@@ -9,21 +9,39 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadDbEnv } from '../../../packages/db/src/env.ts';
 import { REGIONS } from '../../../packages/db/src/regions.ts';
-import { newTenantId } from '../../../packages/db/src/testing.ts';
+import {
+  closeConnections,
+  newTenantId,
+  restoreProcessEnv,
+} from '../../../packages/db/src/testing.ts';
 import {
   type RegionScratch,
   regionScratch,
   SCRATCH_TIMEOUT_MS,
 } from '../../../packages/db/test/regions/scratch.ts';
-import { afterEnv, afterStage } from '../after-switch.mjs';
+import { REGION_LEFT_OUT as REBUILD_LEFT_OUT } from '../../jobs/rebuild.ts';
+import { afterEnv, afterStage, REGION_LEFT_OUT } from '../after-switch.mjs';
 import { checkTargets, prepareHosting, readTargets, runCommand, TIMED_OUT } from '../hosting.mjs';
 import { runCheck } from '../roles.mjs';
 import { DEFAULT_STATE_FILE, runSwitch } from '../switch.mjs';
 import { FAKE_COMMIT, type FakeVercel, startFakeVercel } from './fake-vercel.ts';
 import { leaksOf } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Vars = Record<string, string | undefined>;
 
@@ -345,14 +363,17 @@ describe('the after-commands of a switch, per region', () => {
     const without = await go({ env: env(shell) });
     expect(without.ran.map((r) => r.shown)).toEqual([
       'pnpm jobs:rebuild',
+      'pnpm jobs:rebuild --staff',
       'pnpm feed:reset -- --all',
     ]);
-    expect(without.ran.map((r) => r.env.APP_REGION)).toEqual(['eu', 'eu']);
+    expect(without.ran.map((r) => r.env.APP_REGION)).toEqual(['eu', 'eu', 'eu']);
 
     const r = await go({ env: envNa(shell) });
     expect(r.code, r.text).toBe(0);
     expect(r.ran.map((c) => [c.shown, c.env.APP_REGION])).toEqual([
       ['pnpm jobs:rebuild', 'eu'],
+      // Once: as the admin role it walks the tenants of every region.
+      ['pnpm jobs:rebuild --staff', 'eu'],
       ['pnpm feed:reset -- --all', 'eu'],
       ['pnpm jobs:rebuild', 'na'],
     ]);
@@ -368,6 +389,31 @@ describe('the after-commands of a switch, per region', () => {
     expect(eu?.timeoutMs).toBeUndefined();
     expect(na?.timeoutMs).toBe(120_000);
     expect(r.result('after')?.['jobs:rebuild (na)']).toMatchObject({ result: 'ran' });
+  });
+
+  it('the run for the staff jobs is one, for every region, on the admin project’s new databases', async () => {
+    const old = {
+      ...shell,
+      ADMIN_PLATFORM_DATABASE_URL: at('erp_admin', 1, 'p'),
+      ADMIN_TENANT_DATABASE_URL: at('erp_admin', 1, 't'),
+    };
+    for (const all of [env(old), envNa(old)]) {
+      const r = await go({ env: all });
+      expect(r.code, r.text).toBe(0);
+      const staff = r.ran.filter((c) => c.shown === 'pnpm jobs:rebuild --staff');
+      expect(staff.map((c) => c.env.APP_REGION)).toEqual(['eu']);
+      // Neither the shell's old primary nor a database or the name of the North American project.
+      expect(loadDbEnv('admin', staff[0]?.env)).toEqual({
+        platformUrl: at('erp_admin', 2, 'sp'),
+        tenantUrls: { main: at('erp_admin', 2, 'st') },
+      });
+      // It opens the databases of the other region by their sealed credentials.
+      expect(staff[0]?.env.DATABASE_SECRET_KEYS).toBe('the-ring');
+      expect(r.text).not.toContain('the-ring');
+      // The run of `na` is of the tenants' jobs, and no staff run is made there.
+      const na = r.ran.filter((c) => c.shown.startsWith('pnpm jobs:') && c.env.APP_REGION === 'na');
+      expect(na.map((c) => c.shown)).toEqual(all[PROJECT] ? ['pnpm jobs:rebuild'] : []);
+    }
   });
 
   it('a failure of the run for na is one line of the report with the command; health still runs', async () => {
@@ -395,6 +441,39 @@ describe('the after-commands of a switch, per region', () => {
     expect(eu.text).toContain('stopped at after: pnpm jobs:rebuild exited with 3');
   });
 
+  it('a database of na that does not answer the staff run stops nothing: one line of the report; the EU’s own failure stops the stage (F2)', async () => {
+    // One number in both files: the command's code and the one the stage goes on after.
+    expect(REGION_LEFT_OUT).toBe(REBUILD_LEFT_OUT);
+    const staff = (c: Ran) => c.shown === 'pnpm jobs:rebuild --staff';
+    for (const all of [env(), envNa()]) {
+      const r = await go({ env: all, code: (c) => (staff(c) ? REGION_LEFT_OUT : 0) });
+      expect(r.code, r.text).toBe(0);
+      expect(r.ran.map((c) => c.shown).slice(0, 3)).toEqual([
+        'pnpm jobs:rebuild',
+        'pnpm jobs:rebuild --staff',
+        'pnpm feed:reset -- --all',
+      ]);
+      expect(r.asked).toContain('https://app.example.test/api/health');
+      expect(r.report.filter((l) => l.includes('after jobs:rebuild --staff'))).toEqual([
+        '  after jobs:rebuild --staff failed (a database another region serves did not answer): waiting jobs of that region may not run until it has; with DATABASE_SECRET_KEYS set, run: ' +
+          'env ADMIN_PLATFORM_DATABASE_URL="$SWITCH_ADMIN_PLATFORM_DATABASE_URL" ' +
+          'ADMIN_TENANT_DATABASE_URL="$SWITCH_ADMIN_TENANT_DATABASE_URL" pnpm jobs:rebuild --staff',
+      ]);
+    }
+    const eu = await go({ env: envNa(), code: (c) => (staff(c) ? 1 : 0) });
+    expect(eu.code).toBe(1);
+    expect(eu.text).toContain('stopped at after: pnpm jobs:rebuild --staff exited with 1');
+    expect(eu.ran.map((c) => c.shown)).not.toContain('pnpm feed:reset -- --all');
+    // The code is the staff run's alone: any other command that ends with it stops the stage.
+    const other = await go({
+      env: envNa(),
+      code: (c) => (c.shown === 'pnpm jobs:rebuild' ? REGION_LEFT_OUT : 0),
+    });
+    expect(other.text).toContain(
+      `stopped at after: pnpm jobs:rebuild exited with ${REGION_LEFT_OUT}`,
+    );
+  });
+
   it('the command to run by hand drops every tenant database the shell names', async () => {
     const r = await go({ env: envNa(shell), code: (c) => (c.env.APP_REGION === 'na' ? 3 : 0) });
     expect(r.code, r.text).toBe(0);
@@ -417,6 +496,7 @@ describe('the after-commands of a switch, per region', () => {
     expect(r.code, r.text).toBe(0);
     const isAfter = (c: Ran) => /^pnpm (jobs:rebuild|feed:reset)/.test(c.shown);
     expect(r.ran.filter(isAfter).map((c) => c.env.DATABASE_SECRET_KEYS)).toEqual([
+      ring,
       ring,
       ring,
       ring,
@@ -461,11 +541,15 @@ describe('the after-commands of a switch, per region', () => {
       },
       log: () => {},
     });
-    expect(envs[0]).toMatchObject({
-      TENANT_DATABASE_URL_B: 'b',
-      CLIENT_TENANT_DATABASE_URL_NA1: 'c',
-    });
-    expect(loadDbEnv('client', envs[1])).toEqual({ platformUrl: 'n', tenantUrls: {} });
+    // The tenants' jobs of the EU, the staff jobs of every region, the tenants' jobs of `na`.
+    expect(envs).toHaveLength(3);
+    for (const eu of envs.slice(0, 2)) {
+      expect(eu).toMatchObject({
+        TENANT_DATABASE_URL_B: 'b',
+        CLIENT_TENANT_DATABASE_URL_NA1: 'c',
+      });
+    }
+    expect(loadDbEnv('client', envs[2])).toEqual({ platformUrl: 'n', tenantUrls: {} });
   });
 
   it('targets that name no region change nothing', async () => {
@@ -482,7 +566,7 @@ describe('the after-commands of a switch, per region', () => {
       },
       log: () => {},
     });
-    expect(ran).toEqual(['jobs:rebuild']);
+    expect(ran).toEqual(['jobs:rebuild', 'jobs:rebuild --staff']);
   });
 });
 

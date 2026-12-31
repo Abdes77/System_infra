@@ -20,6 +20,7 @@ import {
   applyDefaults,
   ConflictError,
   dropNumbered,
+  dropSystem,
   FIELD_TYPES,
   type FieldDef,
   GET_MANY_IDS_MAX,
@@ -32,11 +33,21 @@ import {
   type RecordRow,
   type RecordStore,
   type RecordTypeDef,
+  refuseSystemRows,
   type TypePolicy,
   withoutNumberedRequired,
+  withoutSystemFields,
 } from '@erp/records';
 import { type LegalEntity, listEntities } from '@erp/records/entities';
-import { normalizeValue, type SchemaView, validateValues } from '@erp/records/model';
+import {
+  documentTypeOf,
+  fieldOfColumn,
+  normalizeValue,
+  type SchemaView,
+  typedTableOf,
+  validateValues,
+  withDefaults,
+} from '@erp/records/model';
 
 /** The most rows and bytes one import takes. */
 export const IMPORT_MAX_ROWS = 5000;
@@ -317,9 +328,9 @@ async function findMatch(
 
 /**
  * True when an update of `record` with `values` would change nothing: the values the store would
- * write (locked, numbered and computed ones dropped as it drops them) are valid, and each equals
- * the record's in its stored form, null as no value. False for a refused value, so that the store
- * reports it.
+ * write (locked, numbered, computed and system ones dropped as it drops them) are valid, and each
+ * equals the record's in its stored form, null as no value or as the default of a column that is
+ * never empty. False for a refused value, so that the store reports it.
  */
 function holdsValues(
   type: RecordTypeDef,
@@ -328,15 +339,11 @@ function holdsValues(
   locked: ReadonlySet<string>,
 ): boolean {
   const computed = new Set(type.fields.filter(isComputed).map((f) => f.id));
-  const open = dropNumbered(
-    type,
-    Object.fromEntries(
-      Object.entries(values).filter(([id]) => !locked.has(id) && !computed.has(id)),
-    ),
-  );
+  const sent = Object.entries(values).filter(([id]) => !locked.has(id) && !computed.has(id));
+  const open = dropSystem(type, dropNumbered(type, Object.fromEntries(sent)));
   const { values: stored, issues } = validateValues(type, open, 'update');
   if (issues.length > 0) return false;
-  return Object.entries(stored).every(([id, value]) =>
+  return Object.entries(withDefaults(type, stored)).every(([id, value]) =>
     isDeepStrictEqual(value ?? null, record.values[id] ?? null),
   );
 }
@@ -536,7 +543,13 @@ export interface DryRow {
   /** What `importEntities` read, when the import needs it. */
   entities?: EntityIndex | null | undefined;
   /** The values with the type's default formulas applied, as the store's `create` applies them. */
-  defaults?: ((values: Record<string, unknown>) => Record<string, unknown>) | undefined;
+  defaults?:
+    | ((values: Record<string, unknown>, id: string | undefined) => Record<string, unknown>)
+    | undefined;
+  /** On a line table, the type of its documents. */
+  documentType?: RecordTypeDef | null | undefined;
+  /** The documents of the lines as the importer reads them, by id: each is read once. */
+  documents?: Map<string, RecordRow | null> | undefined;
 }
 
 /** The `DryRow` of an import of `type` by `actor`; `entities` is what `importEntities` read. */
@@ -548,12 +561,21 @@ export function dryRowOf(
   entities: EntityIndex | null,
 ): DryRow {
   const formulas = { ...importer, now: () => new Date() };
-  return { rule, locked, entities, defaults: (values) => applyDefaults(formulas, type, values) };
+  const parent = typedTableOf(type)?.parent;
+  return {
+    rule,
+    locked,
+    entities,
+    defaults: (values, id) => applyDefaults(formulas, type, values, id === undefined ? {} : { id }),
+    documentType: parent ? documentTypeOf(importer.schema, parent.table) : null,
+    documents: new Map(),
+  };
 }
 
-/** What `dryCheck` needs to answer for `legalEntity` fields as the store does. */
-export interface DryEntities {
-  index: EntityIndex;
+/** What `dryCheck` needs to answer as the store does, beyond the type and the rights. */
+export interface DryContext {
+  /** The tenant's legal entities, null when the import needs none (`importEntities`). */
+  index: EntityIndex | null;
   /** The values of the record an update would change. */
   stored?: Readonly<Record<string, unknown>> | undefined;
   /** See `DryRow`. */
@@ -631,15 +653,11 @@ export async function writeRow(
     { rule, locked, entities, defaults }: DryRow,
     stored: Readonly<Record<string, unknown>> | undefined,
   ) =>
-    dryCheck(
-      type,
-      rule,
-      locked,
-      existing !== null,
-      id,
-      values,
-      entities ? { index: entities, stored, defaults } : undefined,
-    );
+    dryCheck(type, rule, locked, existing !== null, id, values, {
+      index: entities ?? null,
+      stored,
+      defaults,
+    });
   if (match) {
     existing = await findMatch(store, type, match, values);
     if (existing && holdsValues(type, existing, values, options.locked ?? NONE)) return 'unchanged';
@@ -653,7 +671,10 @@ export async function writeRow(
   }
   if (row.version !== undefined && !existing) throw new NotFoundError();
   if (options.dry) {
+    const document = dryDocument(store, type, existing, values, options.dry);
+    await document.before();
     check(options.dry, existing?.values);
+    await document.after();
   } else if (existing) {
     await store.update(type.id, existing.id, {
       expectedVersion: row.version ?? existing.version,
@@ -664,6 +685,74 @@ export async function writeRow(
     await store.create(type.id, { ...(id !== undefined ? { id } : {}), values, ...command });
   }
   return existing ? 'updated' : 'created';
+}
+
+/**
+ * What the store refuses of a row on a table of documents (docs/design/part-15.md D5; records.md
+ * §6.8, §6.9), told without writing: a change of a document that is not a draft or of a line of one,
+ * and a line without a draft the importer can read. A document they cannot read is `document_parent`,
+ * like one that does not exist. What is hidden from the importer (the status, the document of a
+ * stored line) is left to the real run, and so is every type on no such table.
+ */
+function dryDocument(
+  store: RecordStore,
+  type: RecordTypeDef,
+  existing: RecordRow | null,
+  values: Values,
+  { rule, locked, documentType, documents = new Map() }: DryRow,
+) {
+  const table = typedTableOf(type);
+  const parent = table?.parent ? fieldOfColumn(type, table.parent.column) : null;
+  const refuse = (path: string, code: string) => new ValidationError([{ path, code }]);
+  const checkDraft = (of: RecordTypeDef, row: RecordRow): void => {
+    const status = row.values[fieldOfColumn(of, 'status')?.id ?? ''] ?? 'draft';
+    if (status !== 'draft') throw refuse(Object.keys(values)[0] ?? 'id', 'document_posted');
+  };
+  const read = async (id: string): Promise<RecordRow | null> => {
+    let document = documents.get(id);
+    if (document === undefined && documentType) {
+      document = await store.get(documentType.id, id).catch((error: unknown) => {
+        // No read rule for the documents.
+        if (error instanceof ForbiddenError) return null;
+        throw error;
+      });
+      documents.set(id, document);
+    }
+    return document ?? null;
+  };
+  /** Every document is there before the state of one is judged, as the store's `checkParents` does. */
+  const checkParents = async (ids: readonly unknown[]): Promise<void> => {
+    if (parent === null) return;
+    const found: RecordRow[] = [];
+    for (const id of ids) {
+      const document = typeof id === 'string' ? await read(id) : null;
+      if (document === null) {
+        throw refuse(rule?.hidden.includes(parent.id) ? '' : parent.id, 'document_parent');
+      }
+      found.push(document);
+    }
+    for (const document of found) checkDraft(documentType as RecordTypeDef, document);
+  };
+  /** The document the row names: null for none, undefined when it names nothing the store reads. */
+  const named = (): Literal | null | undefined => {
+    if (!parent || locked.has(parent.id) || !Object.hasOwn(values, parent.id)) return undefined;
+    const stored = storedMatch(parent, values[parent.id]);
+    return 'code' in stored ? undefined : stored.value;
+  };
+  return {
+    /** Of an update, before its values are judged. */
+    before: async (): Promise<void> => {
+      refuseSystemRows(type);
+      if (!existing || rule?.update.allow !== true) return;
+      if (table?.document) checkDraft(type, existing);
+      const was = parent ? existing.values[parent.id] : undefined;
+      await checkParents([was, named()].filter((id) => typeof id === 'string'));
+    },
+    /** Once the values are sound: a new line, and one that is taken from its document. */
+    after: async (): Promise<void> => {
+      if (!existing || named() === null) await checkParents([named()]);
+    },
+  };
 }
 
 /**
@@ -794,13 +883,15 @@ async function unmatchedValues(
 /**
  * What a dry run can tell without writing: the permissions that do not depend on a record, and
  * the validation of the values exactly as the store applies it (locked fields dropped first, and
- * the value of a field with `autoNumber`, which the store gives and never requires of the caller:
- * records.md §6.8). A locked `required` field that the store cannot give refuses a create as
- * forbidden, before validation and without naming the field (permissions.md §4.2): the importer
- * may not even see it. With `entities`, the `legalEntity` fields as the store treats them too: on a
- * create an open one without a value gets the result of its default formula, an empty `required`
- * one the default entity, and an entity newly set must be one of the tenant's (`unknown_entity`)
- * that is live (`archived_entity`). Default formulas of other field types are not evaluated.
+ * the value of a field with `autoNumber`, which the store gives and never requires of the caller,
+ * and so of a system field of a document table; a type whose rows only the system makes is refused
+ * as forbidden: records.md §6.8). A locked `required` field that the store cannot give refuses a
+ * create as forbidden, before validation and without naming the field (permissions.md §4.2): the
+ * importer may not even see it. With `context`, what the store gives a create before it validates: the default
+ * of every field that was not sent (a locked one too, but for a locked `legalEntity` field, about
+ * which a row is told nothing), then, with the tenant's entities, the default entity for an empty
+ * `required` `legalEntity` field; and an entity newly set must be one of the tenant's
+ * (`unknown_entity`) that is live (`archived_entity`).
  * Conditions on a record (own records only) are judged by the store on the real run.
  */
 export function dryCheck(
@@ -810,45 +901,47 @@ export function dryCheck(
   exists: boolean,
   id: string | undefined,
   values: Values,
-  entities?: DryEntities,
+  context?: DryContext,
 ): void {
+  refuseSystemRows(type);
   const action = exists ? 'update' : 'create';
   if (rule?.[action].allow !== true) throw new ForbiddenError();
-  const open: Record<string, unknown> = dropNumbered(
-    type,
-    Object.fromEntries(Object.entries(values).filter(([f]) => !locked.has(f))),
-  );
-  const entityFields = type.fields.filter((f) => f.type === 'legalEntity');
+  const sent = Object.fromEntries(Object.entries(values).filter(([f]) => !locked.has(f)));
+  const open: Record<string, unknown> = dropSystem(type, dropNumbered(type, sent));
+  const own = withoutSystemFields(type);
+  const entityFields = own.fields.filter((f) => f.type === 'legalEntity');
   if (!exists) {
-    const defaultId = entities?.index.defaultId ?? null;
+    const defaultId = context?.index?.defaultId ?? null;
     // records.md §6.8: the store gives a locked `legalEntity` field only from the default entity,
     // and never one with a default formula. Any other locked field it would have to be sent.
     const given = (f: FieldDef) =>
       f.type === 'legalEntity' && f.defaultValue === undefined && defaultId !== null;
-    const mustGive = withoutNumberedRequired(type).fields;
+    const mustGive = withoutNumberedRequired(own).fields;
     if (mustGive.some((f) => f.required && locked.has(f.id) && !given(f))) {
       throw new ForbiddenError();
     }
-    const defaulted = entities?.defaults?.(open) ?? open;
+    const defaulted = context?.defaults?.({ ...open }, id) ?? open;
+    for (const field of own.fields) {
+      if (field.type === 'legalEntity' && locked.has(field.id)) continue;
+      if (Object.hasOwn(defaulted, field.id)) open[field.id] = defaulted[field.id];
+    }
     for (const field of entityFields) {
-      if (!locked.has(field.id) && Object.hasOwn(defaulted, field.id)) {
-        open[field.id] = defaulted[field.id];
-      }
       const value = open[field.id] ?? null;
       const empty = value === null || (typeof value === 'string' && value.trim() === '');
       if (field.required && defaultId !== null && empty) open[field.id] = defaultId;
     }
   }
-  const result = validateValues(exists ? type : withoutNumberedRequired(type), open, action);
+  const result = validateValues(exists ? type : withoutNumberedRequired(own), open, action);
   if (result.issues.length > 0) throw new ValidationError(result.issues);
   if (!exists && id !== undefined && !UUID.test(id)) {
     throw new ValidationError([{ path: 'id', code: 'invalid_id' }]);
   }
-  if (!entities) return;
+  const index = context?.index;
+  if (!index) return;
   const refused = entityFields.flatMap((field) => {
     const value = result.values[field.id];
-    if (typeof value !== 'string' || entities.stored?.[field.id] === value) return [];
-    const entity = entities.index.byId.get(value);
+    if (typeof value !== 'string' || context.stored?.[field.id] === value) return [];
+    const entity = index.byId.get(value);
     if (entity === undefined) return [{ path: field.id, code: 'unknown_entity' }];
     return entity.archivedAt !== null ? [{ path: field.id, code: 'archived_entity' }] : [];
   });

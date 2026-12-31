@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { errorOf } from '../src/errors.ts';
 import * as entry from '../src/index.ts';
 import { googleAds, WIRE_NOTES, wire } from '../src/index.ts';
+import { isUrl } from '../src/url.ts';
 import type {
   CreateLeadFormInput,
   SendResultsInput,
@@ -288,7 +289,7 @@ const bytesOf = (body: WireRequest['body']): number =>
 function expectInRange(name: string, request: WireRequest): void {
   const { method, url, headers, body, secrets, maxRequestBytes, maxResponseBytes } = request;
   expect(['GET', 'POST']).toContain(method);
-  expect(URL.canParse(url)).toBe(true);
+  expect(isUrl(url)).toBe(true);
   expect(wire.hosts).toContain(new URL(url).host);
   expect(url.startsWith('https://')).toBe(true);
   expect(Object.values(request)).not.toContain(undefined);
@@ -689,7 +690,7 @@ describe('the fixtures', () => {
       const count = (kind: Fixture['kind']): number =>
         sources.filter(({ file }) => file.startsWith(`${name}/${kind}`)).length;
       const isNamed = sources.every(
-        ({ page, read }) => URL.canParse(page) && page.startsWith('https://') && isDay(read),
+        ({ page, read }) => isUrl(page) && page.startsWith('https://') && isDay(read),
       );
       const [build, answer, error] = [count('build'), count('answer'), count('error')];
       const confirmed = sources.filter((source) => source.confirmed).length;

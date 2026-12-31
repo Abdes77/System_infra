@@ -6,7 +6,7 @@
 //   --build      TS9B-KT4: three rollups over 2,000,000 records, one after the other, from the insert
 //                to `live`: at most 1,200 s each.
 //   --together   the same three at once: a row of the log, no target.
-//   --answers    TS9B-KT1: 200 calls of each of three questions through the record store with a
+//   --answers    TS9B-KT1: 200 calls of each of four questions through the record store with a
 //                person's compiled policy: p95 at most 150 ms each.
 //   --lag        TS9B-KT3: from a save's commit to the first answer complete up to it, in three
 //                parts (300 saves; 100 while a rollup is built anew; 100 after a burst of 10,000):
@@ -65,7 +65,7 @@ const HARNESS = 'tools/kpi/totals-run.ts';
 const ORACLE = 'packages/records/test/rollup/oracle.slow.test.ts';
 
 export const TARGETS = {
-  'TS9B-KT1': `p95 <= ${ANSWER_P95_MAX_MS} ms for each of 3 questions`,
+  'TS9B-KT1': `p95 <= ${ANSWER_P95_MAX_MS} ms for each of 4 questions`,
   'TS9B-KT2': `0 differences in >= ${COMPARISONS_MIN} comparisons`,
   'TS9B-KT3': `p95 <= ${LAG_P95_MAX_S} s from a save to its inclusion`,
   'TS9B-KT4': `<= ${BUILD_MAX_S} s for each rollup`,
@@ -166,11 +166,11 @@ export function buildReading(stages) {
   };
 }
 
-/** TS9B-KT1: the worst p95 of the three questions. */
+/** TS9B-KT1: the worst p95 of the four questions. */
 export function answersReading(stages) {
   full(stages, VOLUME.answers.stages);
   const { shapes } = stages.answers;
-  if (shapes.length !== 3) throw new NotMeasured(`${shapes.length} of 3 questions were asked`);
+  if (shapes.length !== 4) throw new NotMeasured(`${shapes.length} of 4 questions were asked`);
   const each = shapes.map((s) => ({ name: s.name, p95: sample(s.name, s.ms, CALLS) }));
   const value = Math.max(...each.map((e) => e.p95));
   return {

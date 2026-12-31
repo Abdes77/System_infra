@@ -12,7 +12,17 @@ import {
   setRegistryClock,
   tenantDatabaseIds,
 } from '../../src/registry.ts';
+import { closeConnections } from '../../src/testing.ts';
 import { SCRATCH_TIMEOUT_MS, type TwoRegions, twoRegions } from './two-regions.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const URL_OF_NONE = 'postgres://erp_client:marker-word@127.0.0.1:1/x';
 

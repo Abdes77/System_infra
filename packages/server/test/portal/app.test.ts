@@ -9,13 +9,26 @@
 // inserted directly. Tenants of this file only.
 import { fileURLToPath } from 'node:url';
 import { getTenantDb, type UsageItem } from '@erp/db';
-import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  type TestTenant,
+  withConn,
+} from '@erp/db/testing';
 import { build } from 'esbuild';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { storeFile } from '../../src/adapters/files.ts';
 import { portalDomain } from '../../src/portal/domain.ts';
 import { dropPortalSettings, portalSettingsReader } from '../../src/portal/state.ts';
 import { portalApp } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();

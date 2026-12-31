@@ -1,0 +1,10 @@
+{
+  "id": "intake.extract.clean-09",
+  "task": "intake.extract",
+  "kind": "quality",
+  "document": "clean-09",
+  "standIn": "expected",
+  "expect": {
+    "ended": "done"
+  }
+}

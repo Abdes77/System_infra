@@ -4,10 +4,11 @@
 // and `writeEvent`, `writeAuditEntry`, `writePointer` and `recordEventDone` only add statements to a transaction
 // the caller already holds. The test lists what the package exports and scans its source, so a
 // new export or a second place that opens a transaction fails.
+
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { TenantDb } from '../../src/contract.ts';
 import * as idModule from '../../src/id.ts';
 import * as entry from '../../src/index.ts';
@@ -16,6 +17,14 @@ import * as snapshotFake from '../../src/snapshot-fake.ts';
 import * as storageModule from '../../src/storage.ts';
 import * as tenantDb from '../../src/tenant-db.ts';
 import * as testing from '../../src/testing.ts';
+import { closeConnections } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   testing.useTestLogFlag(null);
@@ -65,6 +74,12 @@ const ENTRY_FUNCTIONS = [
   'claimCommand',
   // TRST1S03 (part 38, 4.3): ends the read-only pools of one snapshot override; opens nothing.
   'closeSnapshot',
+  // Chain F, repairs 22 (part 11, 2.10): the owner function `tenant_fn.close_tenant_writes` on the admin pool:
+  // the mark that ends every write of one tenant; it hands out no row and no handle.
+  'closeTenantToChanges',
+  // Step S4 of chain-f-lifecycle-1: the same mark, undone when the caller's question, asked in the same
+  // transaction after it was set read only, says so.
+  'closeTenantUnless',
   'commitChange',
   'completeCommand',
   // T06AS03: the ids of the tenant databases of the environment; it reaches no database.
@@ -95,6 +110,9 @@ const ENTRY_FUNCTIONS = [
   'fieldColumn',
   'generatedTableName',
   'getTenantDb',
+  // TUP5S09 (Q47.14): a constant condition as text, for the readers of the log that leave out what
+  // members made for themselves; it reaches no database.
+  'hiddenFromTenant',
   // T06CS11a (KL1): the count of hostname changes of this process and its increment, numbers in
   // memory only, for the hostname cache of the request path; they reach no database.
   'hostChanges',
@@ -122,6 +140,9 @@ const ENTRY_FUNCTIONS = [
   // transaction; opens nothing.
   'logTables',
   'markEventDone',
+  // TUP5S02 (part 47, 4): one fixed upsert of the row of the given user in the given transaction;
+  // opens nothing.
+  'markPersonal',
   // T01AS08: a pure normalisation of a hostname (lower case, no port, no trailing dot), the one
   // `resolveTenant` uses; the session host is stored with it. It reaches no database.
   'normaliseHost',
@@ -130,15 +151,21 @@ const ENTRY_FUNCTIONS = [
   'openSecret',
   // T11AS03: one fixed select of the given transaction's tenant on both outbox tables.
   'outboxRow',
+  // TUP5S01 (part 47, 4): these two and `personalUser` are pure builders; they reach no database.
+  'ownColumns',
+  'ownRows',
   'parseKeyRing',
   // TS10AS04: the input gate of a generated table's plan (zod); a pure check, no database.
   'parseTypeTablePlan',
   // The SQL text of one condition on `platform.tenant_operations` (a paused automatic deletion),
   // for a caller's own read; reaches no database.
   'pausedDeletionSql',
+  'personalUser',
   'pingDb',
   'planHash',
   'platformApi',
+  // TIMPS1S10c: a pure parse of a setting's text into a positive whole number; no database.
+  'positiveIntegerOr',
   'probeIsolation',
   'processOutbox',
   // T11FS01 (part 11, 2.10): one fixed owner-function call each on the admin pool of a tenant
@@ -187,6 +214,7 @@ const ENTRY_FUNCTIONS = [
   'sealSecret',
   // TS7BS02 (part 31, 2.15): pure readings of `REGIONS` and `APP_REGION`; no database.
   'servedDatabaseRegions',
+  'servesDatabase',
   'servingRegion',
   'setDbRole',
   // T06CS03 (part 6, 2.9): the cap on database work per tenant. The setter of a tenant's cap and
@@ -203,6 +231,9 @@ const ENTRY_FUNCTIONS = [
   'snapshotTenantDb',
   // T12GS06b: the limit of a wait on the lock of staff changes, a number; reaches no database.
   'staffChangeWaitMs',
+  // TUI08 (migration 5984): a pure reading of a jsonb map that an old server stored as text; it
+  // reaches no database.
+  'storedMap',
   'sweepCommands',
   // TS7BS04 (part 31, 2.19): one page of tenant ids through a `platform_api` function; no tenant data.
   'sweepLocalTenants',
@@ -213,6 +244,12 @@ const ENTRY_FUNCTIONS = [
   // TS6AS04a: the ids of the tenant databases the role can reach (environment and registry); it
   // reads the registry and the role's own credentials through platformApi, opens no tenant pool.
   'tenantDatabaseIds',
+  // TWS9-F1: one empty write of one tenant that is taken back; whether its database takes writes.
+  'tenantIsOpen',
+  // Chain F, repairs 21 (part 11, 2.10): the names of the tables that hold a row of the tenant:
+  // the owner function of `purgeTenantBatch` on the admin pool, in a transaction it always rolls
+  // back; it hands out no row and no handle.
+  'tenantRowsLeft',
   // TRST1S02 (part 38, 2.4): a pure comparison of catalog table names with the restore manifest;
   // it reaches no database.
   'tenantTableIssues',
@@ -441,6 +478,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'platform-api.ts',
         // T11FS01: the two owner-function calls of the batch deletion on the admin pool.
         'purge.ts',
+        // TUI08: `pnpm db:repair-5984` runs the file of that migration once more, as the migrator, on
+        // two platform tables; not exported from the entry.
+        'repair-5984.ts',
         // TRST1S01: the two owner-function calls of the restore stage on the admin pool.
         'restore.ts',
         // The one read of a connection's own role; in role-safety.ts until TS7B's merge of main.

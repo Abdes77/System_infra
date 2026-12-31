@@ -59,6 +59,14 @@ describe('pages', () => {
     expect(scopeOf('s').page).toMatchObject({ n: null, flag: null, rid: null, q: null });
   });
 
+  it('sets a block under another block apart from it, whatever gap the upper one has', async () => {
+    const root = node('stack', {}, { id: 'root', children: [node('scope', {}, { id: 's' })] });
+    app = await mountApp(config([page('p', 'P', root)], [nav('i', 'P', 'p')]), '/p/p');
+    expect(document.querySelector('[data-slot="page"]')?.className).toContain(
+      '[&_[data-block-id]>[data-block-id]]:mt-4',
+    );
+  });
+
   it('seeds variables from their defaults; setVariable changes what visibleWhen shows', async () => {
     const tabIsB: Expr = {
       v: 1,

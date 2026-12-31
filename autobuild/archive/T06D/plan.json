@@ -1,0 +1,883 @@
+{
+  "version": 1,
+  "project": "erp-final-T06D",
+  "branch": "claude/final-build-t06d",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex1d3hdsTT4DvCsjuhS",
+  "requirements": {
+    "Q6.49": "platform.meter_reports and its functions: who owes how many tokens beyond the allowance; reported never falls",
+    "Q6.50": "The Stripe calls for meter events and the metered item, checked against the documentation, and the stand-in for them",
+    "Q6.51": "The hourly job: Stripe's sum per tenant and month equals the use beyond the allowance, no unit twice, with a crash at any point and use growing between runs",
+    "Q6.52": "ai.overage: billed instead of stopped while active with a subscription; billedBeyond in limits.status; the reported amounts in usage.daily",
+    "Q6.53": "ARCHITECTURE, RUNBOOK, HUMAN_TODO and BUILD_REPORT describe billed AI use"
+  },
+  "kpis": [
+    {
+      "id": "KM1-T06D",
+      "name": "Metering",
+      "target": "100 tenants, 20 runs, 5 crashes, use growing before each run: Stripe's sum = use beyond the allowance; 0 units twice; 0 at a tenant without ai.overage",
+      "how": "pnpm kpi:meter --gate",
+      "step": "T06DS03"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0, the five meter functions in the platform-function cases",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "T06DS04"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "T06DS04"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade under load",
+      "target": "0 failed requests",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "T06DS04"
+    },
+    {
+      "id": "KB1-KB3",
+      "name": "Billing KPIs of T06B",
+      "target": "as before",
+      "how": "pnpm accept:run --only kpi:billing --strict",
+      "step": "T06DS04"
+    },
+    {
+      "id": "K3K5K6K7",
+      "name": "Speed, signup, shell, offline",
+      "target": "at target; K3 against a33e2fd5 measured, a relative miss measured again and reported",
+      "how": "pnpm kpi:k3, k5, k6 and k7 with --gate, k3-compare",
+      "step": "T06DS04"
+    },
+    {
+      "id": "E2E",
+      "name": "Browser suite",
+      "target": "100 % pass, none skipped, floor unchanged",
+      "how": "pnpm accept:run --only test:e2e --strict",
+      "step": "T06DS04"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M0",
+      "title": "Data and Stripe calls"
+    },
+    {
+      "id": "M1",
+      "title": "Reporting and the lifted stop"
+    },
+    {
+      "id": "M2",
+      "title": "Measurement, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T06DS01a",
+      "title": "The meter table and its functions (platform 0670, tenancy.md section 3)",
+      "milestone": "M0",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The amount fixed before it is sent, the month end and the race of two callers are decided in this SQL, and it changes a frozen clause; opus at high builds it and an opus reviewer that did not see the work checks money, isolation and the clause.",
+      "depends_on": [],
+      "covers": [
+        "Q6.49"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check:migrations",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/db/test/platform/billing-meter.test.ts packages/db/test/security packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^- CONTRACT .*clause: .*review: autobuild/reports/T06DS01a.review.md' docs/DECISIONS.md && node tools/checks/frozen.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for f in meter_open meter_due meter_item_noted meter_claim meter_reported; do grep -q \"$f\" packages/db/src/platform-api.ts && grep -q \"EXECUTE on platform_api.$f\" packages/db/test/client-role.extras.json && grep -q \"$f\" docs/contracts/tenancy.md || { echo \"missing $f\"; exit 1; }; done && grep -q \"'platform.meter_reports'\" packages/server-admin/src/restore/outside.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "test \"$(grep -c '^- T06D plan:' docs/DECISIONS.md)\" -ge 10",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for f in packages/server-admin/src/procedures/delete.ts packages/server-admin/test/export-delete/delete-cancels.test.ts; do grep -q meter_reports $f || { echo \"$f: no meter_reports\"; exit 1; }; done; grep -q meter_claim docs/THREAT_MODEL.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qx 'Verify: exit 0' autobuild/reports/T06DS01a.md && grep -q 'Reuse:' autobuild/reports/T06DS01a.md && grep -q 'Rule 14:' autobuild/reports/T06DS01a.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "r=autobuild/reports/T06DS01a.review.md; test ! -f $r || grep -qxE 'Verify: exit 0|Verify: not needed, .*' $r",
+          "timeout_s": 60
+        }
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "tools/verify.mjs",
+        "tools/checks",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "e2e",
+        "templates",
+        "apps",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/db/migrations/tenant",
+        "packages/db/migrations/platform/0620_limits_usage.sql",
+        "packages/db/migrations/platform/0640_billing_plans.sql",
+        "packages/db/migrations/platform/0641_billing_state.sql",
+        "packages/db/migrations/platform/0642_billing_offers.sql",
+        "packages/db/migrations/platform/0643_billing_trial_signup.sql",
+        "packages/db/migrations/platform/0644_billing_notices.sql",
+        "packages/db/migrations/platform/0645_billing_races.sql",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T06DS01b",
+      "title": "A subscription with two items",
+      "milestone": "M0",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "A bounded change of how plan and seats of paying tenants are read, proven by the unchanged billing tests and new cases with the metered item first; medium suffices, and an opus reviewer at high looks for the readers that were missed.",
+      "depends_on": [
+        "T06DS01a"
+      ],
+      "covers": [
+        "Q6.50"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/billing/two-items.test.ts tools/stripe-mock/test/items.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/server/test/billing packages/server-admin/test/export-delete tools/stripe-mock/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server/test/billing/plan-follows.slow.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "! grep -rn \"items\\.data\\[0\\]\" packages/server/src/billing && ! grep -n \"sub\\.items\\.data\\[0\\]\" tools/stripe-mock/server.mjs",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qx 'Verify: exit 0' autobuild/reports/T06DS01b.md && grep -q 'Rule 14:' autobuild/reports/T06DS01b.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "r=autobuild/reports/T06DS01b.review.md; test ! -f $r || grep -qxE 'Verify: exit 0|Verify: not needed, .*' $r",
+          "timeout_s": 60
+        }
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "tools/verify.mjs",
+        "tools/checks",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "e2e",
+        "templates",
+        "apps",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/db/migrations/tenant",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db",
+        "packages/server/test/billing/advance-notices.slow.test.ts",
+        "packages/server/test/billing/advance-notices.test.ts",
+        "packages/server/test/billing/checkout-tax.test.ts",
+        "packages/server/test/billing/checkout-tenant.test.ts",
+        "packages/server/test/billing/environment.test.ts",
+        "packages/server/test/billing/nonpayment.test.ts",
+        "packages/server/test/billing/plan-follows.slow.test.ts",
+        "packages/server/test/billing/plan-follows.test.ts",
+        "packages/server/test/billing/procedures.test.ts",
+        "packages/server/test/billing/self-service.test.ts",
+        "packages/server/test/billing/stripe-calls.test.ts",
+        "packages/server/test/billing/webhooks.test.ts",
+        "packages/server-admin/test/export-delete",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T06DS01c",
+      "title": "The meter calls and the stand-in's meter",
+      "milestone": "M0",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "First use of a vendor API that bills; opus at high checks it against the vendor pages, and an opus reviewer checks the stand-in is as strict as Stripe.",
+      "depends_on": [
+        "T06DS01b"
+      ],
+      "covers": [
+        "Q6.50"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/billing/meter-calls.test.ts tools/stripe-mock/test",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/server/test/billing",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qx 'Verify: exit 0' autobuild/reports/T06DS01c.md && grep -q 'Stripe pages:' autobuild/reports/T06DS01c.md && grep -q 'Corrected:' autobuild/reports/T06DS01c.md && grep -q 'Rule 14:' autobuild/reports/T06DS01c.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "r=autobuild/reports/T06DS01c.review.md; test ! -f $r || grep -qxE 'Verify: exit 0|Verify: not needed, .*' $r",
+          "timeout_s": 60
+        }
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "tools/verify.mjs",
+        "tools/checks",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "e2e",
+        "templates",
+        "apps",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/db/migrations/tenant",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db",
+        "packages/server/src/billing/events.ts",
+        "packages/server/src/billing/change.ts",
+        "packages/server/test/billing/advance-notices.slow.test.ts",
+        "packages/server/test/billing/advance-notices.test.ts",
+        "packages/server/test/billing/checkout-tax.test.ts",
+        "packages/server/test/billing/checkout-tenant.test.ts",
+        "packages/server/test/billing/environment.test.ts",
+        "packages/server/test/billing/nonpayment.test.ts",
+        "packages/server/test/billing/plan-follows.slow.test.ts",
+        "packages/server/test/billing/plan-follows.test.ts",
+        "packages/server/test/billing/procedures.test.ts",
+        "packages/server/test/billing/self-service.test.ts",
+        "packages/server/test/billing/stripe-calls.test.ts",
+        "packages/server/test/billing/webhooks.test.ts",
+        "packages/server-admin/test/export-delete",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server/test/billing/two-items.test.ts",
+        "tools/stripe-mock/test/items.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T06DS02a",
+      "title": "The report job",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Exactly-once billing across crashes, two processes and a month end is the hard part of the track; opus at high builds it against a fixed contract and an opus reviewer walks every crash point.",
+      "depends_on": [
+        "T06DS01c"
+      ],
+      "covers": [
+        "Q6.51"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/billing/meter.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/server/test/billing packages/server/test/money/fx-fetch.test.ts packages/server/test/jobs/registry.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qx 'Verify: exit 0' autobuild/reports/T06DS02a.md && grep -q 'Would fail:' autobuild/reports/T06DS02a.md && grep -q 'Rule 14:' autobuild/reports/T06DS02a.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "r=autobuild/reports/T06DS02a.review.md; test ! -f $r || grep -qxE 'Verify: exit 0|Verify: not needed, .*' $r",
+          "timeout_s": 60
+        }
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "tools/verify.mjs",
+        "tools/checks",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "e2e",
+        "templates",
+        "apps",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/db/migrations/tenant",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/migrations/platform/0670_billing_meter.sql",
+        "packages/db/migrations/platform/0620_limits_usage.sql",
+        "packages/db/migrations/platform/0640_billing_plans.sql",
+        "packages/db/migrations/platform/0641_billing_state.sql",
+        "packages/db/migrations/platform/0642_billing_offers.sql",
+        "packages/db/migrations/platform/0643_billing_trial_signup.sql",
+        "packages/db/migrations/platform/0644_billing_notices.sql",
+        "packages/db/migrations/platform/0645_billing_races.sql"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T06DS02b",
+      "title": "Billed instead of stopped: ai.overage, limits.status, usage.daily",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Small changes along existing patterns, but a wrong condition gives AI use away or stops a paying tenant; medium suffices with the cases named, and an opus reviewer checks the state rule and the staff answer.",
+      "depends_on": [
+        "T06DS02a"
+      ],
+      "covers": [
+        "Q6.52"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/config/test/fair-use.test.ts packages/server/test/limits packages/server-admin/test/audit-usage",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server/test/ai packages/server/test/isolation/limits.test.ts apps/client/test/api-limits.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qx 'Verify: exit 0' autobuild/reports/T06DS02b.md && grep -q 'Rule 14:' autobuild/reports/T06DS02b.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "r=autobuild/reports/T06DS02b.review.md; test ! -f $r || grep -qxE 'Verify: exit 0|Verify: not needed, .*' $r",
+          "timeout_s": 60
+        }
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "tools/verify.mjs",
+        "tools/checks",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "e2e",
+        "templates",
+        "apps",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/db/migrations/tenant",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db",
+        "packages/server/src/billing/meter-job.ts",
+        "packages/server/src/billing/stripe.ts",
+        "packages/server/src/billing/events.ts",
+        "packages/server/src/billing/change.ts",
+        "packages/server/src/billing/store.ts",
+        "packages/server/src/billing/advance-job.ts",
+        ".dependency-cruiser.cjs",
+        "tools/stripe-mock"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T06DS03",
+      "title": "KM1-T06D: the measurement pnpm kpi:meter",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "A harness on the pattern of tools/kpi/billing.mjs with every number fixed in the brief; it judges the money rule, so an opus reviewer checks that it can fail.",
+      "depends_on": [
+        "T06DS02b"
+      ],
+      "covers": [
+        "Q6.51"
+      ],
+      "checks": [
+        {
+          "cmd": "if pnpm kpi:meter --gate --fault design-order > .tmp/km1-fault.log 2>&1; then echo 'the faulty order passed'; exit 1; fi; grep -q 'KM1-T06D fault design-order: missed' .tmp/km1-fault.log",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test tools/kpi/test/meter.test.ts tools/accept/test",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm accept:run --only kpi:meter --strict",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node -e \"const k=require('./autobuild/kpi.json')['KM1-T06D'];if(!k||k.pass!==true){console.error('KM1-T06D does not pass');process.exit(1)}\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qx 'Verify: exit 0' autobuild/reports/T06DS03.md && grep -q 'Timeouts:' autobuild/reports/T06DS03.md && grep -q 'Can fail:' autobuild/reports/T06DS03.md && grep -q 'Rule 14:' autobuild/reports/T06DS03.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "r=autobuild/reports/T06DS03.review.md; test ! -f $r || grep -qxE 'Verify: exit 0|Verify: not needed, .*' $r",
+          "timeout_s": 60
+        }
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "tools/verify.mjs",
+        "tools/checks",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "e2e",
+        "templates",
+        "apps",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/db/migrations/tenant",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages",
+        "tools/stripe-mock",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/kpi/lib.mjs",
+        "tools/kpi/billing.mjs",
+        "tools/kpi/billing-worker.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T06DS04",
+      "title": "Acceptance: run and record",
+      "milestone": "M2",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs named commands and writes down what they answer; the gate runs the suites itself, so no review.",
+      "depends_on": [
+        "T06DS03"
+      ],
+      "covers": [
+        "Q6.49",
+        "Q6.50",
+        "Q6.51",
+        "Q6.52"
+      ],
+      "checks": [
+        {
+          "cmd": "grep -qx 'Verify: exit 0' autobuild/reports/T06DS04.md && grep -q 'K before:' autobuild/reports/T06DS04.md && grep -q 'Deleted files:' autobuild/reports/T06DS04.md && grep -q 'Deploy:' autobuild/reports/T06DS04.md && grep -q 'For the chain session:' autobuild/reports/T06DS04.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "test -z \"$(git diff --name-status --diff-filter=D a33e2fd5...HEAD -- . ':!autobuild/archive')\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm accept:run --only kpi:meter --strict && node -e \"const k=require('./autobuild/kpi.json')['KM1-T06D'];if(!k||k.pass!==true){console.error('KM1-T06D does not pass');process.exit(1)}\"",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm accept:run --only kpi:k2 --strict",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm kpi:k5 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k7 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm kpi:k6 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm accept:run --only kpi:billing --strict && node -e \"const k=require('./autobuild/kpi.json');for(const id of ['KB1','KB2','KB3']){if(!k[id]||k[id].pass!==true){console.error(id+' does not pass');process.exit(1)}}\"",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm accept:run --only kpi:k4 --strict",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm accept:run --only test:e2e --strict",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "node tools/accept/run.mjs --floor",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm kpi:k3 --gate; rc=$?; if node tools/kpi/k3-ready.mjs; then [ $rc -eq 0 ] || exit 1; node tools/kpi/k3-compare.mjs --base a33e2fd5 --rounds 3 || node tools/kpi/k3-compare.mjs --base a33e2fd5 --rounds 3 || echo 'K3 compare: worse twice, or no reading; see docs/KPI_LOG.md'; else echo 'K3 not measured: the record index is not ready (autobuild/CHAIN.md)'; fi",
+          "timeout_s": 14400
+        }
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "tools/verify.mjs",
+        "tools/checks",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "e2e",
+        "templates",
+        "apps",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/db/migrations/tenant",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages",
+        "package.json",
+        "tools/accept",
+        "tools/kpi",
+        "tools/stripe-mock",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md",
+        "docs/BUILD_REPORT.md"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "T06DS05",
+      "title": "Documents",
+      "milestone": "M2",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Describes what is built from a contract that states it, so sonnet at medium; a wrong instruction would bill customers wrongly, so an opus reviewer holds each one against the code. Needs T06DS03 only, so a missed reading does not drop the documents.",
+      "depends_on": [
+        "T06DS03"
+      ],
+      "covers": [
+        "Q6.53"
+      ],
+      "checks": [
+        {
+          "cmd": "s=$(awk -v h=\"## Billed AI use (track T06D)\" '$0==h{on=1;next} /^## /{on=0} on' docs/ARCHITECTURE.md); for w in 'meter_reports' 'meter_open' 'meter_due' 'meter_item_noted' 'meter_claim' 'meter_reported' 'billing.meter.after' 'pending' 'stale' 'stopped' 'item_for' 'ai.overage' 'billedBeyond' 'seatItem'; do printf '%s' \"$s\" | grep -q -F -e \"$w\" || { echo \"docs/ARCHITECTURE.md, Billed AI use (track T06D): misses $w\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "s=$(awk -v h=\"## Billed AI use beyond the allowance\" '$0==h{on=1;next} /^## /{on=0} on' docs/RUNBOOK.md); for w in 'ai.overage' 'plans.setLimit' 'overrides.setLimit' 'usage.daily' 'meter.no_price' 'meter.wrong_meter' 'meter.no_meter' 'meter.unresolved' 'meter.wrong_customer' 'meter.failed' '72 hours' 'restricted' 'restore' 'meter_reported(' 'portal' '(a)' '(b)' '(c)' '(d)' '(e)' '(f)' '(g)' '(h)' '(i)' '(j)'; do printf '%s' \"$s\" | grep -q -F -e \"$w\" || { echo \"docs/RUNBOOK.md, Billed AI use beyond the allowance: misses $w\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "s=$(awk -v h=\"## Final build, track T06D\" '$0==h{on=1;next} /^## /{on=0} on' docs/BUILD_REPORT.md); for w in 'KM1-T06D' 'K1' 'K3' 'KB1' 'not verified'; do printf '%s' \"$s\" | grep -q -F -e \"$w\" || { echo \"docs/BUILD_REPORT.md, Final build, track T06D: misses $w\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "t=$(awk '/\\(from T06D\\)/{on=1} on&&/^5\\.4 /{on=0} on' docs/HUMAN_TODO.md); for w in 'Claude, at go-live' '.ai' 'ai_tokens' '72 hours' 'error_report_triggered' 'no_meter_found'; do printf '%s' \"$t\" | grep -q -F -e \"$w\" || { echo \"HUMAN_TODO 5.3: misses $w\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "! git diff HEAD -- docs/ARCHITECTURE.md docs/RUNBOOK.md docs/HUMAN_TODO.md docs/DECISIONS.md | grep -E '^-' | grep -vE '^--- ' | grep -q .",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/checks/owner-docs.mjs && node tools/checks/findings.mjs --schema",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "tools/verify.mjs",
+        "tools/checks",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "e2e",
+        "templates",
+        "apps",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/db/migrations/tenant",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages",
+        "package.json",
+        "tools",
+        "autobuild/kpi.json",
+        "docs/KPI_LOG.md",
+        "docs/acceptance",
+        "docs/HOWTO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    }
+  ]
+}

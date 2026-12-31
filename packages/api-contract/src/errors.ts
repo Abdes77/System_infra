@@ -86,9 +86,12 @@ export const signinRequiredDataSchema = z.object({
 export const aiDeclinedDataSchema = z.object({ model: z.string() });
 /**
  * `AI_UNAVAILABLE`: the AI cannot answer now: the workspace's route is not configured (`route`),
- * or the provider is overloaded or out of reach (`provider`).
+ * the provider is overloaded or out of reach (`provider`), or speech is not set up on this
+ * platform (`config`).
  */
-export const aiUnavailableDataSchema = z.object({ reason: z.enum(['route', 'provider']) });
+export const aiUnavailableDataSchema = z.object({
+  reason: z.enum(['route', 'provider', 'config']),
+});
 
 /** `RATE_LIMITED`: the request rate of a `scope` is used up; the next try may come after the wait. */
 export const rateLimitedDataSchema = z.object({

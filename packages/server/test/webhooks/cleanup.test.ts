@@ -10,6 +10,7 @@ import {
   updateOutboxRow,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { enqueueJob, registeredSchedules } from '@erp/jobs';
 import { runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -31,6 +32,15 @@ import {
   runDirectly,
   seedDeliveries,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

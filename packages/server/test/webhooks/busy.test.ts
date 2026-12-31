@@ -3,7 +3,8 @@
 // saved, only the saving is repeated, until the run is cut off; when a call is claimed, none is
 // made. Seven calls are the most, whatever is refused.
 import { registerPreCommitCheck, TenantBusyError } from '@erp/db';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   clearEndpoints,
   type DeliverBench,
@@ -14,6 +15,13 @@ import {
   outcomesOf,
   runDirectly,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let b: DeliverBench;
 let stopCheck: (() => void) | null = null;

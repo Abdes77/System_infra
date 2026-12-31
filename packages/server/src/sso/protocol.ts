@@ -30,6 +30,11 @@ export interface SsoClaims {
   subject: string;
   /** Empty when the provider gave none: `resolveIdentity` refuses it. */
   email: string;
+  /**
+   * Whether the answer proves that the address is the person's. Without it nobody new is made; a known
+   * subject still signs in and an existing person confirms by the mailed code (./identity.ts).
+   */
+  emailProven: boolean;
   name?: string;
   groups?: string[];
   /** SAML: the assertion they come from; it signs in once (./replay.ts). */

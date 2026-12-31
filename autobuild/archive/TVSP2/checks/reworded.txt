@@ -1,0 +1,4 @@
+Assertions written differently from main's version of the file before the check step-files.mjs existed.
+Read by step-files.mjs; the planner compared both, and TVSP2S05's reviewer confirms them.
+Assertion reworded: packages/jobs/test/worker.test.ts: expect((await queueJob('interactive', ref)).map((j) => j.state)).toEqual(['active']) => the same rows held in `killed` first: expect(killed.map((j) => j.state)).toEqual(['active'])
+Assertion reworded: packages/records/test/scope-index-review/implies.test.ts: expect(typeof unit === 'string' && ids.has(unit.toLowerCase()), JSON.stringify(when)).toBe(true) => the same check, its failure text made once per rule: expect(typeof unit === 'string' && ids.has(unit.toLowerCase()), text).toBe(true)

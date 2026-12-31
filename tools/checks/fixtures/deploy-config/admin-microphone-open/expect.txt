@@ -1,0 +1,1 @@
+apps/admin/vercel.json: /(.*) does not send microphone=() in Permissions-Policy

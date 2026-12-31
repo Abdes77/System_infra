@@ -13,7 +13,7 @@ import {
   TenantMovingError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { purgeTenant, withConn } from '@erp/db/testing';
+import { closeConnections, purgeTenant, withConn } from '@erp/db/testing';
 import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -28,6 +28,13 @@ import {
 import { seedTenant } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { tenantSql } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const watch = vi.hoisted(() => ({
   /** The `api_key.usage` changes handed to `commitChange`. */

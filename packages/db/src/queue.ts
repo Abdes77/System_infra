@@ -11,14 +11,15 @@
 //   dispatchConfigured(env?)        true when `DISPATCH_TENANT_DATABASE_URL` is set (read through
 //                                   `commandEnv`: an environment with no database URL at all is the
 //                                   local `dev` target, which has it), or, in a regional deployment
-//                                   (`APP_REGION`), any `DISPATCH_TENANT_DATABASE_URL_<ID>`.
+//                                   (`APP_REGION`), any `DISPATCH_TENANT_DATABASE_URL_<ID>` or a
+//                                   key ring for the registry's (`DATABASE_SECRET_KEYS`).
 //   assertDispatchConfigured(env?)  throws `DbEnvError` naming the variable when it is not; never in
 //                                   a regional deployment, which may have no tenant database yet.
 //   dispatchDatabaseIds(env?)       the tenant database ids with a dispatch URL (`main`, `b`, ...);
 //                                   [] when not configured. The environment only.
 //   localDispatchIds(env?, role?)   those of them the deployment's region serves (design part-31
-//                                   2.19); every one for the role `admin`. What the client's loops
-//                                   over the queues use.
+//                                   2.19); every one for the role `admin`. What the client's code
+//                                   names the environment's queues by.
 //   queueDatabases({ env?, maxAgeMs?, role? })
 //                                   `{ id, kind, touchedAt }[]`, the databases whose queue a worker
 //                                   serves (TS6CS07): the environment's (`main` first), without
@@ -26,11 +27,11 @@
 //                                   than active or draining, and without those it does not name at
 //                                   all (retired, or never registered; TS6CS08), `main` excepted;
 //                                   then the registry's own, by id, that
-//                                   have a `dispatch` credential that opens. Of all of them only
-//                                   those the deployment's region serves (design part-31 2.19),
-//                                   left out before a credential is read; every one for the role
-//                                   `admin` (`role`: default the process's). With an unfit
-//                                   `APP_REGION` one line and none. `maxAgeMs`: from a list
+//                                   have a `dispatch` credential that opens. For every `role` but
+//                                   `admin` (default: the process role) only those of the
+//                                   deployment's region, as `localDispatchIds`; the credential of
+//                                   another one is never read, and with an unfit `APP_REGION` there
+//                                   is none. `maxAgeMs`: from a list
 //                                   asked for at most so long ago (default: up to 60 s, the
 //                                   cache's). A credential that is
 //                                   missing or does not open leaves out its database only (one log
@@ -41,13 +42,6 @@
 //
 //   queueMayRunOn(entry)            whether the registry lets a queue run on the database of a row of
 //                                   its list: no restored copy, and active or draining.
-//   queueDatabasesUnlisted(options?)
-//                                   what may be served while the platform gives no list: of `last`,
-//                                   the list read before, else `main` alone; in a regional or unfit
-//                                   deployment never `main` unasked.
-//   namedQueueDatabases(ids, env?)  the kind of each database a test names itself, in any region.
-//   queueUrlInEnvironment(id, env?) whether the environment names the dispatch URL of a database.
-//   servesQueueDatabase(id, opts?)  whether the deployment's region serves a database.
 //
 // Opening
 //   openQueue(options?: OpenQueueOptions): Promise<Queue>
@@ -112,8 +106,11 @@
 //                                   name: new names are due now; a changed
 //                                   job or interval is updated and `next_run_at` kept; other names
 //                                   are left alone.
+//   dueSchedules(names, { now? })   the names among `names` that are due; changes nothing.
 //   claimSchedules(names, { now? }) one `update ... returning`: claims the due schedules among
-//                                   `names` and sets `next_run_at` to now + every_seconds. Resolves
+//                                   `names` and sets `next_run_at` to the first time after now
+//                                   that is a whole number of intervals after the time it was due,
+//                                   so a late claim does not move the times that follow. Resolves
 //                                   to `{ name, job, dueAt }[]` (`dueAt`: the time it was due).
 //   nextWork({ queues, schedules, tenantIds? })
 //                                   milliseconds, by the database's own now, until the earliest of:
@@ -181,14 +178,13 @@ import type { DatabaseEntry, DatabaseKind, DbRole } from './contract.ts';
 import { UnknownDatabaseError } from './contract.ts';
 import { currentDbRole } from './db-role.ts';
 import { commandEnv, DbEnvError, type Env, loadDbEnv } from './env.ts';
-import { listFailed, servedIds, servesDatabase, servesNone } from './region-sweep.ts';
+import { servedIds, servesNone } from './region-sweep.ts';
 import { appRegion, isRegionalDeployment, servingRegion } from './regions.ts';
 import {
   databaseUrl,
   dispatchCredentialOpens,
   environmentUrl,
   forgetCredential,
-  knownDatabaseRegion,
   listDatabases,
 } from './registry.ts';
 import { scrubUrlError } from './url-scrub.ts';
@@ -695,6 +691,7 @@ export interface Queue {
   liveWorker(kind: WorkerKind, withinSeconds: number, options?: LiveOptions): Promise<boolean>;
   liveBuilds(withinSeconds: number, options?: LiveOptions): Promise<string[]>;
   syncSchedules(defs: readonly QueueSchedule[]): Promise<void>;
+  dueSchedules(names: readonly string[], options?: ClaimSchedulesOptions): Promise<string[]>;
   claimSchedules(
     names: readonly string[],
     options?: ClaimSchedulesOptions,
@@ -737,15 +734,16 @@ const SCHEMA_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 
 /**
  * True when the dispatch URL is set (an environment without any database URL is `dev`), or, in a
- * regional deployment, any `DISPATCH_TENANT_DATABASE_URL_<ID>`: it has no main tenant database.
+ * regional deployment, any `DISPATCH_TENANT_DATABASE_URL_<ID>` or a key ring
+ * (`DATABASE_SECRET_KEYS`): it has no main tenant database, and its queues are those the registry
+ * holds a sealed `dispatch` credential of.
  */
 export function dispatchConfigured(env: Env = process.env): boolean {
   const vars = commandEnv(undefined, env);
   if (vars[DISPATCH_URL]) return true;
-  return (
-    isRegionalDeployment(vars) &&
-    Object.keys(loadDbEnv('dispatch', vars).tenantUrls)[0] !== undefined
-  );
+  if (!isRegionalDeployment(vars)) return false;
+  if (vars.DATABASE_SECRET_KEYS?.trim()) return true;
+  return Object.keys(loadDbEnv('dispatch', vars).tenantUrls)[0] !== undefined;
 }
 
 /**
@@ -764,6 +762,21 @@ export function assertDispatchConfigured(env: Env = process.env): void {
 export function dispatchDatabaseIds(env: Env = process.env): string[] {
   if (!dispatchConfigured(env)) return [];
   return Object.keys(loadDbEnv('dispatch', commandEnv(undefined, env)).tenantUrls);
+}
+
+/**
+ * The ids of `dispatchDatabaseIds` this deployment's region serves (docs/design/part-31.md 2.19), in
+ * its order; as `admin` (default: the process role) all of them. The registry is read as `client`:
+ * `erp_dispatch` reaches no platform database. When it cannot be read: one line
+ * `regions.list_failed` and only the ids known to be served here without it (`servedIds`), so a
+ * long-lived caller asks again; with an unfit `APP_REGION`: one line and none.
+ */
+export async function localDispatchIds(
+  env: Env = process.env,
+  role: DbRole = currentDbRole(),
+): Promise<string[]> {
+  const ids = dispatchDatabaseIds(env);
+  return role === 'admin' ? ids : servedIds(ids, 'client', env);
 }
 
 /** Whether the registry lets a queue run on a database: no restored copy, and in service. */
@@ -798,31 +811,37 @@ async function credentialOpens(databaseId: string, env: Env): Promise<boolean> {
   }
 }
 
-interface QueueListOptions {
-  env: Env;
-  maxAgeMs?: number;
-  /** The role whose platform connection reads the list; default the process role. */
-  reader?: DbRole;
-}
-
-/** `queueDatabases` for the databases whose region `serves` answers for; null: one without a row. */
-async function databasesWhere(
-  serves: (region: string | null) => boolean,
-  { env, maxAgeMs, reader }: QueueListOptions,
+/**
+ * The databases whose queue a worker serves; see the contract at the top of this file. The
+ * registry's list leaves `retired` rows out, so a database of the environment that is not listed
+ * may be a retired one, a restored copy among them: it is left out, with one log line per process
+ * and id. No tenant is lost by it: `platform.tenants.database_id` references
+ * `platform.databases`. Only `main` is served without a row, by the control plane's deployment.
+ *
+ * As the client the list is the region's (track TS7B): a lane, a claim or a heartbeat of one
+ * region's worker reaches no database of another, whatever its environment names. It rejects when
+ * the registry cannot be read, and the caller then opens only what it knows to be its own.
+ */
+export async function queueDatabases(
+  options: { env?: Env; maxAgeMs?: number; role?: DbRole } = {},
 ): Promise<QueueDatabase[]> {
+  const env = options.env ?? process.env;
+  if (!dispatchConfigured(env)) return [];
+  const everyRegion = (options.role ?? currentDbRole()) === 'admin';
+  if (!everyRegion && servesNone(env)) return [];
+  const servedHere = (entry: DatabaseEntry): boolean =>
+    everyRegion || servingRegion(entry.region) === appRegion(env);
   const own = dispatchDatabaseIds(env);
-  if (own.length === 0) return [];
   const listed = await listDatabases({
     env,
-    ...(reader === undefined ? {} : { role: reader }),
-    ...(maxAgeMs === undefined ? {} : { maxAgeMs }),
+    ...(options.maxAgeMs === undefined ? {} : { maxAgeMs: options.maxAgeMs }),
   });
   const byId = new Map(listed.map((entry) => [entry.id, entry]));
   const found: QueueDatabase[] = [];
   for (const id of own) {
     const entry = byId.get(id);
-    if (entry && !(serves(entry.region) && queueMayRunOn(entry))) continue;
-    if (!entry && !(id === 'main' && serves(null))) {
+    if (entry && !(queueMayRunOn(entry) && servedHere(entry))) continue;
+    if (!entry && (id !== 'main' || (isRegionalDeployment(env) && !everyRegion))) {
       if (!unlisted.has(id)) console.warn(`queue.database_unlisted ${JSON.stringify({ id })}`);
       unlisted.add(id);
       continue;
@@ -832,120 +851,12 @@ async function databasesWhere(
   const named = new Set(own);
   // One at a time, for the reason `tenantDatabaseIds` gives (the 4 platform connections).
   for (const entry of listed) {
-    // The region first: the credential of another region's database is never read.
-    if (named.has(entry.id) || !serves(entry.region) || !queueMayRunOn(entry)) continue;
+    if (named.has(entry.id) || !queueMayRunOn(entry) || !servedHere(entry)) continue;
     if (!(await credentialOpens(entry.id, env))) continue;
     found.push({ id: entry.id, kind: entry.kind, touchedAt: entry.touchedAt });
   }
   return found;
 }
-
-export interface QueueDatabasesOptions {
-  env?: Env;
-  maxAgeMs?: number;
-  /** Default: the process role; every role but `admin` gets only the databases of its region. */
-  role?: DbRole;
-}
-
-/**
- * The databases whose queue a worker serves; see the contract at the top of this file. The
- * registry's list leaves `retired` rows out, so a database of the environment that is not listed
- * may be a retired one, a restored copy among them: it is left out, with one log line per process
- * and id. No tenant is lost by it: `platform.tenants.database_id` references
- * `platform.databases`. Only `main` is served without a row, by the control plane's deployment.
- *
- * Nothing behind this list asks for a region again (`openQueue` opens what it is given), so another
- * region's databases are left out here (docs/design/part-31.md 2.19).
- */
-export async function queueDatabases(
-  options: QueueDatabasesOptions = {},
-): Promise<QueueDatabase[]> {
-  const { env = process.env, maxAgeMs, role } = options;
-  const list = {
-    env,
-    ...(maxAgeMs === undefined ? {} : { maxAgeMs }),
-    ...(role === undefined ? {} : { reader: role }),
-  };
-  if ((role ?? currentDbRole()) === 'admin') return databasesWhere(() => true, list);
-  if (servesNone(env)) return [];
-  const here = (region: string | null): boolean =>
-    region === null ? !isRegionalDeployment(env) : servingRegion(region) === appRegion(env);
-  return databasesWhere(here, list);
-}
-
-/**
- * What a worker or a drain pass may serve while the platform gives no list. The control plane's
- * deployment: `last`, the list it read before, else `main`, its own database. A regional
- * deployment, or one whose `APP_REGION` is unfit, never `main` unasked: of `last` the databases
- * whose region this process still knows to be served here, as `admin` all of them. `error`, why
- * there is no list, is then said in one line `regions.list_failed`.
- */
-export function queueDatabasesUnlisted<D extends Pick<QueueDatabase, 'id' | 'kind'>>(
-  options: { last?: readonly D[] | undefined; error?: unknown; role?: DbRole; env?: Env } = {},
-): readonly (D | Pick<QueueDatabase, 'id' | 'kind'>)[] {
-  const { last, error, env = process.env, role = currentDbRole() } = options;
-  if (!isRegionalDeployment(env)) return last ?? [{ id: 'main', kind: 'shared' }];
-  if (error !== undefined) listFailed(role, error);
-  if (role === 'admin') return last ?? [];
-  return (last ?? []).filter(({ id }) => {
-    const region = knownDatabaseRegion(id, role, env);
-    return region !== undefined && servingRegion(region) === appRegion(env);
-  });
-}
-
-/**
- * The kind of each of `ids` a queue can run on, whatever region serves it: for the databases a test
- * names itself. One of the environment as it is, without asking the platform when all of them are;
- * another one when the registry lets a queue run on it.
- */
-export async function namedQueueDatabases(
-  ids: readonly string[],
-  env: Env = process.env,
-): Promise<Map<string, DatabaseKind>> {
-  const named = new Map<string, DatabaseKind>();
-  const configured = new Set(dispatchDatabaseIds(env));
-  const listed = ids.every((id) => configured.has(id))
-    ? []
-    : await databasesWhere(() => true, { env });
-  const kinds = new Map(listed.map((entry) => [entry.id, entry.kind]));
-  for (const id of ids) {
-    const kind = kinds.get(id) ?? (configured.has(id) ? 'shared' : undefined);
-    if (kind) named.set(id, kind);
-  }
-  return named;
-}
-
-/** Whether the environment names the dispatch URL of `databaseId`: no registry credential then. */
-export const queueUrlInEnvironment = (databaseId: string, env: Env = process.env): boolean =>
-  environmentUrl(databaseId, 'dispatch', env) !== undefined;
-
-/**
- * Whether the queue of `databaseId` is this deployment's to fill (its region serves the database); as
- * `admin` always. Rejects when the region is not known yet and the list cannot be read.
- */
-export async function servesQueueDatabase(
-  databaseId: string,
-  options: { role?: DbRole; env?: Env } = {},
-): Promise<boolean> {
-  const role = options.role ?? currentDbRole();
-  return role === 'admin' || servesDatabase(databaseId, role, options.env);
-}
-
-/**
- * The ids of `dispatchDatabaseIds` this deployment's region serves (docs/design/part-31.md 2.19), in
- * its order; as `admin` (default: the process role) all of them. The registry is read as `client`:
- * `erp_dispatch` reaches no platform database. When it cannot be read: one line
- * `regions.list_failed` and only the ids known to be served here without it (`servedIds`), so a
- * long-lived caller asks again; with an unfit `APP_REGION`: one line and none.
- */
-export async function localDispatchIds(
-  env: Env = process.env,
-  role: DbRole = currentDbRole(),
-): Promise<string[]> {
-  const ids = dispatchDatabaseIds(env);
-  return role === 'admin' ? ids : servedIds(ids, 'client', env);
-}
-
 /** The options `ensureQueues` passes to pg-boss for `name`. */
 export function queueOptionsFor(
   name: QueueName,
@@ -1329,13 +1240,22 @@ function decodeCursor(cursor: string): { failedAt: string; id: string } {
 
 /** The URL of `erp_dispatch` for a database, with an error naming the variable for an id nobody knows. */
 async function dispatchUrl(databaseId: string, env: Env): Promise<string> {
+  const missing = () => {
+    // `main` is missing in a regional deployment only; its variable has no `_<ID>`.
+    const name = databaseId === 'main' ? '' : `_${databaseId.toUpperCase()}`;
+    return new DbEnvError(`${DISPATCH_URL}${name} is not set`);
+  };
+  // Without a key no credential of the registry opens, so the platform is not asked for one.
+  if (isRegionalDeployment(env) && !env.DATABASE_SECRET_KEYS?.trim()) {
+    const url = environmentUrl(databaseId, 'dispatch', env);
+    if (url === undefined) throw missing();
+    return url;
+  }
   try {
     return await databaseUrl(databaseId, 'dispatch', env);
   } catch (error) {
     if (!(error instanceof UnknownDatabaseError)) throw error;
-    // `main` has no `_<ID>`; it is missing in a regional deployment only.
-    const name = databaseId === 'main' ? '' : `_${databaseId.toUpperCase()}`;
-    throw new DbEnvError(`${DISPATCH_URL}${name} is not set`);
+    throw missing();
   }
 }
 
@@ -1701,17 +1621,36 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
       );
     },
 
+    async dueSchedules(names, dueOptions = {}) {
+      if (!names.every((n) => typeof n === 'string')) {
+        throw new TypeError('dueSchedules: names are strings');
+      }
+      assertDateOrUndefined(dueOptions.now, 'dueSchedules: now');
+      if (names.length === 0) return [];
+      const { rows } = await db.executeSql(
+        `select s.name from jobs.schedules s
+          where s.name = any($1::text[]) and s.next_run_at <= coalesce($2::timestamptz, now())
+          order by s.name`,
+        [[...names], dueOptions.now ?? null],
+      );
+      return (rows as { name: string }[]).map((r) => r.name);
+    },
+
     async claimSchedules(names, claimOptions = {}) {
       if (!names.every((n) => typeof n === 'string')) {
         throw new TypeError('claimSchedules: names are strings');
       }
       assertDateOrUndefined(claimOptions.now, 'claimSchedules: now');
       if (names.length === 0) return [];
+      // The next time stays on the schedule's own grid (review G, G6): the time it was due plus
+      // as many whole intervals as it takes to pass now. `now + interval` would move every later
+      // run by the lateness of each claim, a daily job by minutes a month.
       const { rows } = await db.executeSql(
         `with t as (select coalesce($2::timestamptz, now()) as at)
          update jobs.schedules s
             set last_run_at = s.next_run_at,
-                next_run_at = t.at + make_interval(secs => s.every_seconds),
+                next_run_at = s.next_run_at + make_interval(secs => s.every_seconds::double precision
+                  * (floor(extract(epoch from (t.at - s.next_run_at)) / s.every_seconds) + 1)),
                 updated_at = now()
            from t
           where s.name = any($1::text[]) and s.next_run_at <= t.at

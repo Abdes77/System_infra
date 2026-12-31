@@ -113,6 +113,22 @@ describe('operations', () => {
 });
 
 describe('runLifecycleTick: the operation slice', () => {
+  it('an operation is due from the millisecond it was made in, not from the next one', async () => {
+    // Several, so that a database time without microseconds by chance hides nothing.
+    for (let i = 0; i < 5; i += 1) {
+      const t = tenant();
+      const op = await createOperation(t, 'export');
+      const runner: LifecycleRunner = { run: async () => ({ done: {} }), cleanup: async () => {} };
+      const { operation } = await runLifecycleTick({
+        budgetMs: 60_000,
+        now: new Date(op.notBefore),
+        clock: () => 0,
+        seams: seamsOf([t], { export: runner }),
+      });
+      expect(operation, op.notBefore).toEqual({ kind: 'export', outcome: 'done' });
+    }
+  });
+
   it("hands the database's time to the slice and to every part: the seam, else the database's own", async () => {
     const t = tenant();
     const seen: number[] = [];

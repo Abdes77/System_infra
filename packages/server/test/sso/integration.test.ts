@@ -5,9 +5,11 @@
 // one story and run in order: a directory replay with a mapped group, a sign-in that links a
 // provisioned person by the mailed code, another map, a replay without that person, company sign-on
 // required. The second group looks at the seams between the two ways a person is made.
+
+import { closeConnections } from '@erp/db/testing';
 import { ROLE_CACHE_TTL_MS } from '@erp/permissions';
 import { createRoleCache } from '@erp/permissions/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { replayDirectory } from '../../../../tools/idp-mock/directory.mjs';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { readFakeInbox } from '../../src/adapters/email.ts';
@@ -47,6 +49,13 @@ import {
   verifyDomain,
 } from './support.ts';
 
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
+
 const KEYS = ['signin.sso', 'signin.scim', 'signin.policy', 'org.units'];
 const { sales, viewer } = ROLE_IDS;
 /** How far the clock of the role cache is ahead: roles are served for 30 s (permissions.md §7.5). */
@@ -59,10 +68,12 @@ const LEADS = 'Team leads';
 interface Person {
   sub: string;
   email: string;
+  emailVerified: boolean;
 }
 const person = (name: string): Person => ({
   sub: unique('sub'),
   email: `${name}.${unique('p')}@${domain}`,
+  emailVerified: true,
 });
 const [anna, bo] = [person('anna'), person('bo')];
 
@@ -467,7 +478,7 @@ describe('the seams between sign-on and the directory', () => {
   it('a renamed person whose account is in a domain the company gave up is refused, no code mailed', async () => {
     const former = `${unique('former')}.test`;
     await verifyDomain(w, former);
-    const before = { sub: unique('sub'), email: `${unique('p')}@${former}` };
+    const before = { ...person('before'), email: `${unique('p')}@${former}` };
     await withMore(before);
     everyone.pop();
     const after = person('moved');

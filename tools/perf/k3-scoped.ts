@@ -31,9 +31,9 @@ import type postgres from 'postgres';
 import { newId } from '../../packages/db/src/id.ts';
 import { getTenantDb, type TenantDb, type TenantReadTx } from '../../packages/db/src/index.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
-import type { AccessPolicy } from '../../packages/permissions/src/index.ts';
 import { buildAccessPolicy } from '../../packages/permissions/src/index.ts';
 import type {
+  AccessPolicy,
   Expr,
   FieldDef,
   ListQuery,

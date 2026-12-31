@@ -112,6 +112,29 @@ async function drop(cardId: string, overId: string | null) {
 }
 
 describe('board block', () => {
+  it('scrolls its columns in their own box, whose width does not come from them', async () => {
+    await show();
+    // Without the containment the columns widen a page with a sidebar (e2e/a11y/views.spec.ts).
+    const box = q('[data-slot="board-columns"]');
+    expect(box?.classList.contains('overflow-x-auto')).toBe(true);
+    expect(box?.classList.contains('contain-inline-size')).toBe(true);
+  });
+
+  it('can be scrolled by keys without a card: the row of columns then takes the focus', async () => {
+    await show();
+    // With cards the keys reach every column through them.
+    expect(q('[data-slot="board-columns"]')?.hasAttribute('tabindex')).toBe(false);
+    rt.state.rows = [];
+    view.unmount();
+    view = mount();
+    await show();
+    const box = q('[data-slot="board-columns"]') as HTMLElement;
+    expect(all('[data-slot="board-card"]')).toHaveLength(0);
+    expect(box.tabIndex).toBe(0);
+    expect(box.getAttribute('role')).toBe('group');
+    expect(box.getAttribute('aria-label')).toBe('Items');
+  });
+
   it('shows a column per option with the cards of that value and their fields', async () => {
     await show();
     expect(texts('[data-slot="board-column"] h3')).toEqual(['Open', 'Closed']);

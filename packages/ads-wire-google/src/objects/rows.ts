@@ -10,7 +10,7 @@ import {
   keywordId,
   readCampaignId,
 } from '../ids.ts';
-import { toMinor } from '../money.ts';
+import { digitsFor, toMinorUp } from '../money.ts';
 import {
   digitsAt,
   flagAt,
@@ -80,8 +80,9 @@ function objectOf(
 function amountAt(ctx: WireContext, budget: JsonObject, key: string): number | null {
   const micros = member(budget, key);
   if (typeof micros !== 'string' && typeof micros !== 'number') return null;
+  const digits = digitsFor(ctx);
   try {
-    return toMinor(micros, ctx.currencyDigits) || null;
+    return toMinorUp(micros, digits) || null;
   } catch {
     return null;
   }

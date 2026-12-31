@@ -27,6 +27,7 @@ import {
   storedRollups,
   TotalsBusy,
 } from '@erp/records/rollup-maintenance';
+import { registerRecordReaction } from '../assistant/reactions.ts';
 import { SLICE_MS } from '../limits/bulk.ts';
 import { defaultSchemaOf } from '../usage-sweep.ts';
 import {
@@ -43,6 +44,10 @@ import {
 export const TOTALS_CHECK_JOB = 'totals.check';
 export const TOTALS_CHECK_EVERY_SECONDS = 86_400;
 export const TOTALS_CHECK_TOPIC = 'totals.checked';
+
+// Never a reason to ask before a save: the job compares sums with saved records and has wrong ones
+// built again. Nothing takes its event, so it starts nothing else and reaches nobody.
+registerRecordReaction(TOTALS_CHECK_JOB, async () => false);
 /** A rollup checked less than this many hours ago is left alone. */
 export const TOTALS_CHECK_HOURS = 20;
 
