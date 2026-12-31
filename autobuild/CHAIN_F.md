@@ -84,6 +84,12 @@ file wins, then `CHAIN_C.md`, then `CHAIN.md`.
   machine; if it waits longer than 20 minutes, cancel it and run locally. Reviewed steps with different
   files may share one run (1123); steps of one track that stand on each other may share one on the last
   commit that holds them, each with its own review and checks (1214). No gate and no check is changed.
+- **Main inside an open step** is allowed (order 1216) once the branch holds the repaired `autobuild/ab.mjs`
+  (main 9a262aa7a4 or later): after the step's build, before its review, as a commit of its own, its
+  conflict resolutions read separately. GitHub starts no run while a branch conflicts with main, so this
+  saves a local whole run. If the gate refuses, nobody changes the gate: close the step with a local run.
+- **No check-in of your own** because the permission control refused it: leave it so. The chain session looks at
+  every session each hour and messages one that has stopped.
 - **Waiting costs usage** (order 1007). A builder starts a long run detached and ends; the session waits
   with ONE background command; nobody asks every few minutes; a reviewer never runs a full verify.
 - **Reading agents:** at most two or three beside the builder (order 588), on Opus. Fable only for the one
