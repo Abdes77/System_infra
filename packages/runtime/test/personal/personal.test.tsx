@@ -676,9 +676,12 @@ describe('what stays the role’s', () => {
         </Suspense>
       ),
     });
-    await settle();
-    const drawn = [...document.querySelectorAll('[data-slot="answer-screen"] p')];
-    expect(drawn.map((p) => p.textContent)).toEqual(['screen', 's1', 's2', 's3']);
+    // The screen's own code is loaded when it is first drawn, which takes longer on a busy machine.
+    await vi.waitFor(async () => {
+      await settle();
+      const drawn = [...document.querySelectorAll('[data-slot="answer-screen"] p')];
+      expect(drawn.map((p) => p.textContent)).toEqual(['screen', 's1', 's2', 's3']);
+    });
   });
 
   it('unchanged 6: the title of a page is the company’s, and the open page is that of the configuration', async () => {
