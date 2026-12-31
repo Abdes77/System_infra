@@ -52,7 +52,12 @@ export function readKpi(root = repoRoot) {
   return JSON.parse(readFileSync(file, 'utf8'));
 }
 
-// Merges one reading into autobuild/kpi.json and keeps the other entries.
+/**
+ * Merges one reading into autobuild/kpi.json and keeps the other entries.
+ * @param {string} id
+ * @param {{ value: unknown, target?: unknown, pass: boolean, detail?: string, notBuilt?: string }} reading
+ * @param {string} [root]
+ */
 export function writeReading(id, { value, target, pass, detail, notBuilt }, root = repoRoot) {
   const entry = { value, target: target ?? targets[id], pass };
   if (detail !== undefined) entry.detail = detail;

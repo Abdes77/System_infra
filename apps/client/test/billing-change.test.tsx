@@ -173,6 +173,8 @@ const type = async (value: string) => {
     set?.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
+  // What was said of the old text goes with `checkout.reset()`, which the queries report a turn later.
+  await settle();
 };
 const confirm = () => buttonIn(dialog(), words.confirm as string);
 const cancel = () => buttonIn(dialog(), en.billing.page.cancel);

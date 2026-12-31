@@ -22,8 +22,10 @@ import {
   click,
   dialog,
   dialogs,
+  endCase,
   field,
   i18n,
+  loadStaff,
   mount,
   refusal,
   refusalAt,
@@ -36,7 +38,7 @@ import {
 
 let page: { host: HTMLElement; unmount: () => Promise<void> } | null = null;
 afterEach(async () => {
-  await page?.unmount();
+  await endCase();
   page = null;
   vi.restoreAllMocks();
 });
@@ -48,6 +50,8 @@ const PAGE = '44444444-4444-4444-8444-444444444444';
 const UNIT = '55555555-5555-4555-8555-555555555555';
 const OWNER = ['tenants.read', 'tenants.restore', 'plans.write', 'audit.read', 'config.edit'];
 const ADDRESS = `/tenants/${T1}?tab=restore`;
+// Loading the console takes seconds on a cold start; they are not the first case's.
+await loadStaff(ADDRESS);
 const HOUR = 3_600_000;
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 
