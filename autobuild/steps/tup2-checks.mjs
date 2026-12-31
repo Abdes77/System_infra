@@ -5,7 +5,7 @@
 //   node autobuild/steps/tup2-checks.mjs reviewed <step id>           passes before the review; after it the review must have run the
 //                                                                     tests, planted faults and followed the callers
 //   node autobuild/steps/tup2-checks.mjs reviewed --control <id>...   the reviews of these steps are there and good
-//   node autobuild/steps/tup2-checks.mjs cases <test file> <name>=<n>...  the cases "<name> 1: ..." to "<name> <n>: ..." ran and passed
+//   node autobuild/steps/tup2-checks.mjs cases (<test file> <name>=<n>...)...  one vitest run of all files; in each the cases "<name> 1: ..." to "<name> <n>: ..." ran and passed
 //                                                                     (`<name>:=<n>`: at least n that start so), and none failed or was skipped
 //   node autobuild/steps/tup2-checks.mjs readings [<step id>] <KPI id>...  autobuild/kpi.json holds a passing reading of each; with a step
 //                                                                     id it passes before that step's review, which the measures follow
@@ -20,7 +20,8 @@
 //   node autobuild/steps/tup2-checks.mjs verify <group>               the local run, started detached; writes the same file
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, appendFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -101,38 +102,65 @@ function reviewed() {
   finish(`${ids.join(' ')} reviewed by an agent that ran tests, planted faults and followed the callers`);
 }
 
-/** Runs a test file: its cases, and what is wrong with them. `<name>=<n>`: "<name> 1: .." to "<name> <n>: .."; `<name>:=<n>`: at least n that start so. */
-function casesOf(file, wanted) {
+/**
+ * Runs the test files in one vitest run, side by side, and says what is wrong with their cases. `wanted`: a file and what
+ * it must hold. `<name>=<n>`: "<name> 1: .." to "<name> <n>: .."; `<name>:=<n>`: at least n titles that start with
+ * "<name>:", the colon included, so never for numbered titles.
+ */
+function casesOf(wanted) {
   mkdirSync(at('.tmp'), { recursive: true });
   const out = `.tmp/tup2-cases-${process.pid}.json`;
-  const r = run('pnpm', ['exec', 'vitest', 'run', file, '--reporter=json', `--outputFile=${out}`], { env: { ...process.env, ERP_CONTRACT: '1' } });
+  const r = run('pnpm', ['exec', 'vitest', 'run', ...wanted.keys(), '--reporter=json', `--outputFile=${out}`], { env: { ...process.env, ERP_CONTRACT: '1' } });
   if (!existsSync(at(out))) stop(`no report from vitest:\n${(r.stdout + r.stderr).slice(-2000)}`);
-  const all = (JSON.parse(read(out)).testResults ?? []).flatMap((f) => f.assertionResults ?? []);
+  const files = JSON.parse(read(out)).testResults ?? [];
   rmSync(at(out), { force: true });
-  const wrong = all.filter((a) => a.status !== 'passed').map((a) => `${a.status}: ${a.title}`);
-  if (all.length === 0 || r.status !== 0) wrong.push(`vitest exited ${r.status} with ${all.length} case(s)`);
-  const passed = (start) => all.filter((a) => a.status === 'passed' && a.title.startsWith(start)).length;
-  for (const w of wanted) {
-    const [name, n] = [w.slice(0, w.lastIndexOf('=')), Number(w.slice(w.lastIndexOf('=') + 1))];
-    if (name.endsWith(':')) {
-      if (passed(name) < n) wrong.push(`${passed(name)} passing case(s) "${name} ..", want ${n}`);
-    } else for (let i = 1; i <= n; i++) if (passed(`${name} ${i}: `) === 0) wrong.push(`no passing case "${name} ${i}: ..."`);
+  const wrong = r.status === 0 ? [] : [`vitest exited ${r.status}`];
+  let count = 0;
+  for (const [file, asked] of wanted) {
+    const all = files.filter((f) => f.name === at(file)).flatMap((f) => f.assertionResults ?? []);
+    count += all.length;
+    if (all.length === 0) wrong.push(`${file}: no case ran`);
+    wrong.push(...all.filter((a) => a.status !== 'passed').map((a) => `${file}: ${a.status}: ${a.title}`));
+    const passed = (start) => all.filter((a) => a.status === 'passed' && a.title.startsWith(start)).length;
+    for (const w of asked) {
+      const [name, n] = [w.slice(0, w.lastIndexOf('=')), Number(w.slice(w.lastIndexOf('=') + 1))];
+      if (name.endsWith(':')) {
+        if (passed(name) < n) wrong.push(`${file}: ${passed(name)} passing case(s) "${name} ..", want ${n}`);
+      } else for (let i = 1; i <= n; i++) if (passed(`${name} ${i}: `) === 0) wrong.push(`${file}: no passing case "${name} ${i}: ..."`);
+    }
   }
-  return { all, wrong };
+  return { count, wrong };
 }
 
 function cases() {
-  const [file, ...wanted] = args;
-  if (!file || wanted.length === 0 || wanted.some((w) => !/^.+=\d+$/.test(w))) stop('usage: cases <test file> <name>=<n>...');
-  const { all, wrong } = casesOf(file, wanted);
+  const usage = 'usage: cases (<test file> <name>=<n>...)...';
+  const wanted = new Map();
+  let file;
+  for (const arg of args) {
+    if (/\.test\.tsx?$/.test(arg)) wanted.set((file = arg), []);
+    else if (file && /^.+=[1-9]\d*$/.test(arg)) wanted.get(file).push(arg);
+    else stop(usage);
+  }
+  if (wanted.size === 0 || [...wanted.values()].some((asked) => asked.length === 0)) stop(usage);
+  const { count, wrong } = casesOf(wanted);
   for (const w of wrong) fail(w);
-  finish(`${all.length} cases of ${file} passed; ${wanted.join(', ')}`);
+  finish(`${count} cases of ${[...wanted.keys()].join(', ')} passed; ${[...wanted.values()].flat().join(', ')}`);
 }
 
 // ---------- the whole run ----------
 
 /** What the whole run does not judge and what the measurements write. */
 const NOT_SOURCE = [/^\.tmp/, /^autobuild\//, /^docs\/(KPI_LOG|DECISIONS)\.md$/, /^docs\/acceptance\//];
+/**
+ * The documents TUP2S10 owns. Its review may correct a word in them, so behind the last whole run they count as no source;
+ * the checks of the gate judge them (`tools/verify.mjs --only check`), and the tests of the whole run that read one run in
+ * the gate of TUP2S10 itself: ARCHITECTURE (packages/api-contract/test/contract.test.ts, packages/server-admin/test/
+ * tenant-access/logged.test.ts), HOWTO (packages/server/test/assistant/rules.test.ts, tools/finder/test/workflow.test.ts),
+ * HUMAN_TODO (tools/finder/test/workflow.test.ts and key-limits.test.ts, packages/ads-wire-tiktok/test/harden/notes.test.ts),
+ * acceptance/suites.json (tools/accept/test/accept.test.ts). Every other document stays source: tests read some of them.
+ */
+const STEP10_DOCS = /^docs\/((ARCHITECTURE|HOWTO|THREAT_MODEL|DECISIONS|BUILD_REPORT|HUMAN_TODO|KPI_LOG)\.md$|acceptance\/)/;
+const skipOf = (id) => (GROUPS[id].last ? [...NOT_SOURCE, STEP10_DOCS] : NOT_SOURCE);
 /** One hash of every source file: of the working tree, committed or not, or of a commit. Links are left out. */
 function treeHash(commit = null, skip = NOT_SOURCE) {
   const source = (p) => !skip.some((re) => re.test(p));
@@ -165,6 +193,16 @@ const groupOf = (id) => GROUPS[id] ?? stop(`"${id}" closes no group; these do: $
 const verifyOf = (id) => `autobuild/reports/${id}.verify.md`;
 const DONE = (label) => new RegExp(`^${label}: exit 0 in \\d+ s$`);
 const REPO = 'Abdes77/System_infra';
+/** Where the logs of a local run are kept, outside the tree: what a proof written by hand does not have. */
+const KEPT = join(homedir(), '.cache', 'tup2-verify');
+const keptOf = (id, label) => join(KEPT, `${id}-${label}.log`);
+const LOG = (label) => new RegExp(`^${label} log: ([0-9a-f]{64})$`);
+/** The hash line of a label's kept log, when that log is there and says itself of which tree and with what end; else null. */
+function keptLog(id, label, tree, done) {
+  if (!existsSync(keptOf(id, label))) return null;
+  const log = readFileSync(keptOf(id, label));
+  return log.toString().endsWith(`\ntup2: Tree: ${tree}; ${done}\n`) ? `${label} log: ${sha(log)}` : null;
+}
 
 /** The first-parent commits from the one that closed the group to HEAD, newest first; the last one closed it. */
 function commitsOf(id) {
@@ -231,7 +269,7 @@ function remote() {
 }
 
 /** Runs the commands one after the other and writes `file` as it goes; what exited 0 on the same tree is not repeated. */
-function runAll({ file, head, list, skip }) {
+function runAll({ id, file, head, list, skip }) {
   const pid = `.tmp/${file.split('/').pop()}.pid`;
   const old = read(pid).trim();
   if (old !== '' && existsSync(`/proc/${old}/cmdline`) && readFileSync(`/proc/${old}/cmdline`, 'utf8').includes('tup2-checks')) stop(`it is under way already (process ${old})`);
@@ -245,8 +283,9 @@ function runAll({ file, head, list, skip }) {
   let code = 0;
   for (const [label, command] of list) {
     const had = good.find((l) => DONE(label).test(l));
-    if (had) {
-      said.push(had);
+    const hash = had && keptLog(id, label, tree, had);
+    if (hash && before.includes(hash)) {
+      said.push(had, hash);
       continue;
     }
     write(`Running: ${command}`);
@@ -255,7 +294,13 @@ function runAll({ file, head, list, skip }) {
     // By file, not by pipe: the output of a whole run is long.
     const status = run('bash', ['-c', `${command} > ${log} 2>&1`]).status ?? 1;
     said.push(`${label}: exit ${status} in ${Math.round((Date.now() - from) / 1000)} s`);
-    if (status === 0) continue;
+    if (status === 0) {
+      mkdirSync(KEPT, { recursive: true });
+      copyFileSync(at(log), keptOf(id, label));
+      appendFileSync(keptOf(id, label), `\ntup2: Tree: ${tree}; ${said.at(-1)}\n`);
+      said.push(keptLog(id, label, tree, said.at(-1)));
+      continue;
+    }
     code = 1;
     said.push(`  (${command}; the end of ${log} says why)`);
     if (label === 'Verify') break;
@@ -274,10 +319,13 @@ function runAll({ file, head, list, skip }) {
 function verify() {
   const [id] = args;
   const { of, local } = groupOf(id);
-  runAll({ file: verifyOf(id), head: `Whole run of ${of}`, list: local, skip: NOT_SOURCE });
+  runAll({ id, file: verifyOf(id), head: `Whole run of ${of}`, list: local, skip: skipOf(id) });
 }
 
-/** The check of the gate: the proof is there, green, and of code that holds the group. It starts nothing and waits for nothing. */
+/**
+ * The check of the gate: the proof is there, green, and of code that holds the group. It starts nothing and waits for nothing.
+ * It does not take the file's word: GitHub is asked again, or the log kept outside the tree is compared.
+ */
 function whole() {
   const [id, asking] = args;
   const { of, local, last } = groupOf(id);
@@ -291,14 +339,23 @@ function whole() {
   const commits = commitsOf(id);
   if (commit) {
     if (!commits.includes(commit)) stop(`${verifyOf(id)} is of commit ${commit.slice(0, 10)}, which does not hold ${of} as it is now: ${todo}`);
-    for (const name of wantedJobs(commit)) if (!text.some((l) => l.startsWith(`Job: ${name}: success at `))) fail(`${verifyOf(id)} has no green job "${name}"`);
-    // The last group is judged on what will be merged: beside that commit only documents may differ, which the gate checks itself.
-    const later = last ? [...names(git('diff', '--name-only', '--no-renames', '-z', commit)), ...untracked('.')].filter((p) => !/^(docs|autobuild)\//.test(p)) : [];
+    const jobs = jobsOf(commit) ?? stop(`GitHub does not know commit ${commit.slice(0, 10)} of ${verifyOf(id)}: ${todo}`);
+    for (const name of wantedJobs(commit)) {
+      const job = jobs.get(name);
+      if (job?.status !== 'completed' || job.conclusion !== 'success') fail(`GitHub says of the job "${name}" of ${commit.slice(0, 10)}: ${job ? (job.conclusion ?? job.status) : 'never ran'}`);
+      else if (!text.includes(`Job: ${name}: success at ${job.completed_at}`)) fail(`${verifyOf(id)} does not say what GitHub says of the job "${name}" (success at ${job.completed_at}): ${todo}`);
+    }
+    // The last group is judged on what will be merged: beside that commit only what `skipOf` names may differ.
+    const later = last ? [...names(git('diff', '--name-only', '--no-renames', '-z', commit)), ...untracked('.')].filter((p) => !skipOf(id).some((re) => re.test(p))) : [];
     if (later.length > 0) fail(`changed since the run of ${commit.slice(0, 10)}: ${later.slice(0, 5).join(', ')}: ${todo}`);
   } else {
     const tree = text.find((l) => l.startsWith('Tree: '))?.slice(6);
-    if (tree !== treeHash() && (last || !commits.some((c) => treeHash(c) === tree))) fail(`${verifyOf(id)} is of another source tree: ${todo}`);
-    for (const [label] of local) if (!text.some((l) => DONE(label).test(l))) fail(`${verifyOf(id)}: no line "${label}: exit 0 in <n> s"`);
+    if (tree !== treeHash(null, skipOf(id)) && (last || !commits.some((c) => treeHash(c) === tree))) fail(`${verifyOf(id)} is of another source tree: ${todo}`);
+    for (const [label] of local) {
+      const done = text.find((l) => DONE(label).test(l));
+      if (!done) fail(`${verifyOf(id)}: no line "${label}: exit 0 in <n> s"`);
+      else if (!text.some((l) => LOG(label).test(l) && l === keptLog(id, label, tree, done))) fail(`${verifyOf(id)}: "${done}" has no log in ${KEPT} with that end and hash: ${todo}`);
+    }
   }
   finish(`the whole run of ${of} is green (${commit ? `GitHub, ${commit.slice(0, 10)}` : 'on this machine'})`);
 }

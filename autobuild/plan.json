@@ -41,7 +41,7 @@
     {
       "id": "KUP7",
       "name": "The sweep, second half",
-      "target": "killed at each point, twice: 0 values deleted that were in reach in the last 30 days, 0 left over; 20,000 records of one user within one run",
+      "target": "killed at each point, twice: 0 values deleted that were in reach in the last 30 days, 0 left over; 20,000 records of one user, 30 fields and 3 to 5 KB each, within one run",
       "how": "node tools/kpi/personal.mjs --only KUP7 --gate",
       "step": "TUP2S05"
     },
@@ -109,7 +109,7 @@
           "timeout_s": 300
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/experiments packages/server/test/share packages/records/test/model",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/records/test/model packages/server/test/share/share.test.ts packages/server/test/share/store.test.ts packages/server/test/share/mail.test.ts packages/server/test/experiments/units.test.ts packages/server/test/experiments/tenant-units.test.ts packages/server/test/api-keys/format.test.ts packages/server/test/api-keys/credentials.test.ts packages/server/test/offline/harden.test.ts packages/server/test/offline/devices.test.ts packages/server/test/offline/settings.test.ts packages/server/test/procedures/portal-links.test.ts packages/server/test/portal/link-attacks.test.ts",
           "timeout_s": 900
         },
         {
@@ -231,7 +231,11 @@
           "timeout_s": 600
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db/test/personal-fields-table.test.ts packages/db/test/personal-values-table.test.ts packages/db/test/tenant-tables.test.ts packages/server/test/personal/world.test.ts packages/server/test/export/export-secrets.test.ts",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/db/test/personal-fields-table.test.ts 'personal_fields=9' packages/db/test/personal-values-table.test.ts 'personal_values=8'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db/test/tenant-tables.test.ts packages/server/test/personal/world.test.ts packages/server/test/export/export-secrets.test.ts",
           "timeout_s": 900
         },
         {
@@ -362,12 +366,8 @@
           "timeout_s": 300
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server/test/personal/own-values.test.ts 'own values=22'",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server/test/personal/own-fields.test.ts 'own fields=24'",
-          "timeout_s": 600
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server/test/personal/own-values.test.ts 'own values=28' packages/server/test/personal/own-fields.test.ts 'own fields=24'",
+          "timeout_s": 900
         },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/personal/forget.test.ts packages/records/test/model/personal-field.test.ts packages/config/test",
@@ -624,11 +624,11 @@
           "timeout_s": 300
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server/test/personal/fields-sweep.test.ts 'fields sweep=20'",
-          "timeout_s": 600
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server/test/personal/fields-sweep.test.ts 'fields sweep=25' packages/server/test/personal/sweep.test.ts 'sweep time=4'",
+          "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/personal/sweep.test.ts packages/server/test/personal/sweep-quiet.test.ts packages/server/test/personal/audit-quiet.test.ts packages/server/test/personal/forget.test.ts tools/kpi/test/personal-measures.test.ts tools/kpi/test/personal.test.ts",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/personal/sweep-quiet.test.ts packages/server/test/personal/audit-quiet.test.ts packages/server/test/personal/forget.test.ts tools/kpi/test/personal-measures.test.ts tools/kpi/test/personal.test.ts",
           "timeout_s": 900
         },
         {
@@ -752,12 +752,8 @@
           "timeout_s": 120
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server/test/personal/person.test.ts 'person=14'",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server-admin/test/personal-data.test.ts 'personal data=14'",
-          "timeout_s": 600
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server/test/personal/person.test.ts 'person=20' packages/server-admin/test/personal-data.test.ts 'personal data=20'",
+          "timeout_s": 900
         },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/personal/makers.test.ts tools/checks/test/personal-tables.test.ts packages/api-contract-admin/test packages/server-admin/test/gate packages/server-admin/test/overrides/no-record-data.test.ts packages/server-admin/test/tenant-access packages/server-admin/test/boundary packages/server-admin/test/coverage.test.ts packages/server-admin/test/personal-switch.test.ts",
@@ -886,12 +882,8 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server-admin/test/restore/personal-values.test.ts 'own values and the workspace:=1'",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/export-delete/personal-layer.test.ts",
-          "timeout_s": 600
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tup2-checks.mjs cases packages/server-admin/test/restore/personal-values.test.ts 'own values and the workspace=7' packages/server-admin/test/export-delete/personal-layer.test.ts 'full export=5'",
+          "timeout_s": 900
         },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/verify.mjs --only typecheck",
@@ -982,9 +974,9 @@
       "title": "Own values in the client's data layer, and KUP6",
       "milestone": "M3",
       "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "One hook after the form of a neighbour and one measure on an existing harness, both written out in the brief; the opus review looks for what stays visible too long. It closes the fourth whole run.",
+      "model": "opus",
+      "effort": "high",
+      "why": "A hook that must drop at once what went out of reach, and a measure at five million rows whose miss is repaired in the statement every own value is read by. It closes the fourth whole run.",
       "depends_on": [
         "TUP2S07"
       ],
@@ -1087,7 +1079,6 @@
         "packages/db/src/schema",
         "packages/db/src/tenant-tables.ts",
         "packages/config/src",
-        "packages/records/src",
         "packages/server/src/personal/makers.ts",
         "packages/server/src/personal/sweep.ts",
         "packages/server/src/personal/batch.ts",
@@ -1097,7 +1088,21 @@
         "packages/api-contract/src",
         "packages/api-contract-admin/src",
         "tools/checks",
-        "tools/accept"
+        "tools/accept",
+        "packages/records/src/model",
+        "packages/records/src/contract.ts",
+        "packages/records/src/entities.ts",
+        "packages/records/src/expr",
+        "packages/records/src/formula",
+        "packages/records/src/index-fill.ts",
+        "packages/records/src/index.ts",
+        "packages/records/src/rollup",
+        "packages/records/src/sql",
+        "packages/records/src/system.mts",
+        "packages/records/src/system.ts",
+        "packages/records/src/testing.ts",
+        "packages/records/src/personal/person.ts",
+        "packages/records/src/personal/lock.ts"
       ],
       "review": {
         "model": "opus",
@@ -1285,8 +1290,8 @@
           "timeout_s": 120
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/personal",
-          "timeout_s": 900
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/personal packages/api-contract/test/contract.test.ts packages/server-admin/test/tenant-access/logged.test.ts packages/server/test/assistant/rules.test.ts tools/finder/test/workflow.test.ts tools/finder/test/key-limits.test.ts packages/ads-wire-tiktok/test/harden/notes.test.ts tools/accept/test/accept.test.ts",
+          "timeout_s": 1200
         },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm rehearse:restore",

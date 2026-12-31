@@ -2,7 +2,7 @@
 
 ## Gate note
 
-You do not run `pnpm verify`, and the gate does not either: it takes 80 to 150 minutes here. One whole run is shared by the steps of a group; the track session starts it on the commit that holds them, and the last gate of a later step asks for its proof. Write exactly this line into the report, and no other line that starts with `Verify:`: `Verify: shared run of TUP2S08, not run yet`. The gate runs this step's own tests and `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check`; run them yourself first. KUP6 is a check of the gate: run it alone, nothing beside it. 
+You do not run `pnpm verify`, and the gate does not either: it takes 80 to 150 minutes here. One whole run is shared by the steps of a group; the track session starts it on the commit that holds them, and the last gate of a later step asks for its proof. Write exactly this line into the report, and no other line that starts with `Verify:`: `Verify: shared run of TUP2S08, not run yet`. The gate runs this step's own tests and `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check`; run them yourself first. **The proof files of the track session (`autobuild/reports/TUP2S*.verify.md`, `autobuild/reports/TUP2S09.where.md`) are not yours: neither builder nor reviewer creates, edits or deletes one, also not to repair a red gate; `whole` compares them with GitHub or with a log kept outside the tree.** KUP6 is a check of the gate: run it alone, nothing beside it. 
 Machine: 4 CPUs, 15 GB; `pg_ctlcluster 16 main start` first. Put all named test files with a database into one `pnpm test` call. Never **start** two commands at the same moment that run `tools/db/ensure.mjs` (`pnpm db:setup`, `pnpm test`, every `tools/verify.mjs --only ...`, `tools/kpi/*`): start the next once the first prints its own output. While a whole run or a measure of the track session goes on, start nothing heavy. No limit is raised; no test or check is removed, skipped, retried or loosened. A new test makes its own tenants, grants its own feature keys, passes alone and in any order, and counts work (statements, rows, calls) rather than time.
 Report `autobuild/reports/TUP2S08.md` (`autobuild/RULES.md` rule 13): first line `STATUS: DONE` or `STATUS: BLOCKED`, each "Done when" item with its command and output, `Deviations:`, `Skipped:`. Labels stand at the start of a line, no bullet, no bold, content on the same line: `Rule 14:`, `First load:` (kB before and after, of 350), `KUP6:` (each number). `Rule 14:` says what was looked for and reused. No private detail, account name or model name in reports, code or documents. When you find a fault that `main` has already, write only that there is one and where; its way of attack goes into your last message, not into a file. No process you started runs when you finish; you never commit or push.
 
@@ -22,7 +22,7 @@ A block or screen can ask for the own values of the records it shows, in batches
 
 - packages/runtime/src/personal/values.ts (new; the folder is new unless TUP1 or TUP3 made it), its exports by name in packages/runtime/src/index.ts, one key function in data/keys.ts, one optional member of `RuntimeApi`
 - packages/runtime/test/personal/values.test.tsx (new)
-- tools/kpi/personal/kup6.mjs (new), a child file if needed, tools/kpi/test/personal-measures.test.ts; docs/DECISIONS.md (`- TUP2S08:`)
+- tools/kpi/personal/kup6.mjs (new), a child file if needed, tools/kpi/test/personal-measures.test.ts; **packages/records/src/personal/values.ts only when KUP6 misses its target**: the statement is made better there, with its tests of TUP2S03 green and the reading before and after in the report; the order "`getMany`, then the rows", the limits and what is answered do not change. An index the tables lack needs a migration, which is not this step's: then `STATUS: BLOCKED` with the plan of the statement; docs/DECISIONS.md (`- TUP2S08:`)
 
 ## Interfaces
 
@@ -47,6 +47,7 @@ Tests, `own values hook <n>: ...`, at least 14: each rule above with a fake API 
 
 - `pnpm test packages/runtime/test/personal packages/runtime/test/timeline.test.tsx packages/runtime/test/device tools/kpi/test/personal-measures.test.ts` passes, `own values hook` with at least 14 cases
 - `node tools/kpi/personal.mjs --only KUP6 --gate` passes
+- was values.ts changed: `pnpm test packages/server/test/personal/own-values.test.ts packages/server/test/personal/own-procedures.test.ts` passes
 - `pnpm bundle:report` exits 0 and the shell is not larger than before by more than 0.2 kB
 - typecheck, then lint, then check pass
 - the report has the lines named in the gate note

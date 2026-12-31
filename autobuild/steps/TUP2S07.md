@@ -2,7 +2,7 @@
 
 ## Gate note
 
-You do not run `pnpm verify`, and the gate does not either: it takes 80 to 150 minutes here. One whole run is shared by the steps of a group; the track session starts it on the commit that holds them, and the last gate of a later step asks for its proof. Write exactly this line into the report, and no other line that starts with `Verify:`: `Verify: shared run of TUP2S08, not run yet`. The gate runs this step's own tests and `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check`; run them yourself first. 
+You do not run `pnpm verify`, and the gate does not either: it takes 80 to 150 minutes here. One whole run is shared by the steps of a group; the track session starts it on the commit that holds them, and the last gate of a later step asks for its proof. Write exactly this line into the report, and no other line that starts with `Verify:`: `Verify: shared run of TUP2S08, not run yet`. The gate runs this step's own tests and `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check`; run them yourself first. **The proof files of the track session (`autobuild/reports/TUP2S*.verify.md`, `autobuild/reports/TUP2S09.where.md`) are not yours: neither builder nor reviewer creates, edits or deletes one, also not to repair a red gate; `whole` compares them with GitHub or with a log kept outside the tree.** 
 Machine: 4 CPUs, 15 GB; `pg_ctlcluster 16 main start` first. Put all named test files with a database into one `pnpm test` call. Never **start** two commands at the same moment that run `tools/db/ensure.mjs` (`pnpm db:setup`, `pnpm test`, every `tools/verify.mjs --only ...`, `tools/kpi/*`): start the next once the first prints its own output. While a whole run or a measure of the track session goes on, start nothing heavy. No limit is raised; no test or check is removed, skipped, retried or loosened. A new test makes its own tenants, grants its own feature keys, passes alone and in any order, and counts work (statements, rows, calls) rather than time.
 Report `autobuild/reports/TUP2S07.md` (`autobuild/RULES.md` rule 13): first line `STATUS: DONE` or `STATUS: BLOCKED`, each "Done when" item with its command and output, `Deviations:`, `Skipped:`. Labels stand at the start of a line, no bullet, no bold, content on the same line: `Rule 14:`, `Ways:` (how many, by caller), `Left out:` (each group of procedures the test does not run, with its reason), `Restore:`. `Rule 14:` says what was looked for and reused. No private detail, account name or model name in reports, code or documents. When you find a fault that `main` has already, write only that there is one and where; its way of attack goes into your last message, not into a file. No process you started runs when you finish; you never commit or push.
 
@@ -20,7 +20,7 @@ A test runs every way out of the product and finds nothing of a member's own fie
 
 ## Owns
 
-- packages/server/test/personal/canary.test.ts, canary-ways.ts (new); cases in packages/server-admin/test/export-delete/personal-layer.test.ts and a new packages/server-admin/test/restore/personal-values.test.ts
+- packages/server/test/personal/canary.test.ts, canary-ways.ts (new); packages/server-admin/test/restore/personal-values.test.ts (new)
 - docs/DECISIONS.md (`- TUP2S07:`); a repair of product code only when the canary finds a leak: name it `Also changed: <path>: <why>` with its case
 
 ## Work
@@ -35,14 +35,14 @@ A test runs every way out of the product and finds nothing of a member's own fie
 
 **No row for the admin** (attack 17): after changes by the user, a sweep that notes and deletes, and an erasure by person and by record: the audit list and its export, with each filter and none, show no row more than before, and paging shows no gap. The case "changed by the assistant" is TAS6's or this track's, whichever is second in `main`: when `packages/server/src/assistant/` can confirm an action by then (look for TAS6 on the board), it is added here, else name it under `Left out:`.
 
-**Q47.208**, one case each, `own values and the workspace <n>: ...`, at least 7: the full export holds both tables with label, value and `user_id`; the purge empties both; a restore brings back a field and a value of the point and takes away those made since; the restore's row as the tenant reads it names no table `personal_*`; **a value on a record the restore deletes again:** the row is back, `values.get` answers nothing, the next sweep sets `lost_since`, a sweep 31 days later deletes it (this is the proof for the sentence of docs/THREAT_MODEL.md that TUP2S10 corrects); the values of a member erased since the point are back and `forgetPersonalIn` in a registered replay hook takes them away again (a test hook, as T12I will register one); the same with `erasePersonalOnRecordIn`.
+**Q47.208**, one case each, **all seven in packages/server-admin/test/restore/personal-values.test.ts**, with the titles `own values and the workspace 1: ...` to `own values and the workspace 7: ...` in this order (personal-layer.test.ts of TUP2S02 stays as it is and runs beside it): (1) the full export holds both tables with label, value and `user_id`; (2) the purge empties both; (3) a restore brings back a field and a value of the point and takes away those made since; (4) the restore's row as the tenant reads it names no table `personal_*`; (5) **a value on a record the restore deletes again:** the row is back, `values.get` answers nothing, the next sweep sets `lost_since`, a sweep 31 days later deletes it (this is the proof for the sentence of docs/THREAT_MODEL.md that TUP2S10 corrects); (6) the values of a member erased since the point are back and `forgetPersonalIn` in a registered replay hook takes them away again (a test hook, as T12I will register one); (7) the same with `erasePersonalOnRecordIn`.
 
 The canary runs under 120 s alone; measure it. Titles: `canary way <n>: ...`, `canary complete: ...`, `canary log: ...`, `canary own: ...`.
 
 ## Done when
 
 - `node autobuild/steps/tup2-checks.mjs cases packages/server/test/personal/canary.test.ts 'canary way=24' 'canary complete:=3' 'canary log:=3' 'canary own:=2'` passes
-- `pnpm test packages/server-admin/test/export-delete/personal-layer.test.ts packages/server-admin/test/restore/personal-values.test.ts` passes, with at least 7 cases of `own values and the workspace`
+- `node autobuild/steps/tup2-checks.mjs cases packages/server-admin/test/restore/personal-values.test.ts 'own values and the workspace=7' packages/server-admin/test/export-delete/personal-layer.test.ts 'full export=5'` passes
 - `node autobuild/steps/tup2-checks.mjs whole TUP2S06 TUP2S07` passes after the review
 - typecheck, then lint, then check pass
 - the report has the lines named in the gate note
