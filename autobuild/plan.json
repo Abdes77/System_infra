@@ -1373,13 +1373,13 @@
       "skip_verify": true
     },
     {
-      "id": "TIP8S08",
+      "id": "TIP8S08b",
       "title": "One plan for all changes of pins",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The upgrade plan is taken apart while its frozen tests stay; what it gets wrong loses a company's own work. Opus builds and reviews: the chain's rule of 29 December 2026, newer than the table of COORDINATION section 13.",
+      "why": "The upgrade plan is taken apart while its frozen tests stay; what it gets wrong loses a company's own work. Opus builds and reviews: the chain's rule of 29 December 2026, newer than the table of COORDINATION section 13. It takes the place of TIP8S08, whose brief forbade the eight texts a test of main asks for.",
       "depends_on": [
         "TIP8S05",
         "TIP8S06b"
@@ -1388,16 +1388,16 @@
         "Q48.806"
       ],
       "checks": [
-        "grep -q '^- TIP8S08:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIP8S08'; exit 1; }",
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TIP8S08.md || { echo 'autobuild/reports/TIP8S08.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }",
-        "test \"$(tail -n 1 .tmp/tip8s08-verify.log)\" = 'TIP8S08 verify exit 0' || { echo 'the last line of .tmp/tip8s08-verify.log is not: TIP8S08 verify exit 0'; exit 1; }",
-        "node -e \"const f=require('node:fs');if(f.existsSync('autobuild/reports/TIP8S08.review.md'))process.exit(0);const t=f.statSync('.tmp/tip8s08-verify.log').mtimeMs;const g=a=>require('node:child_process').execFileSync('git',a,{encoding:'utf8',maxBuffer:1e8}).split('\\0').filter(Boolean);const late=[...g(['diff','--name-only','-z','HEAD']),...g(['ls-files','-o','--exclude-standard','-z'])].filter(x=>!/^(autobuild|docs)\\//.test(x)&&f.existsSync(x)&&f.statSync(x).mtimeMs>t);if(late.length){console.error('changed after the whole verify, run it again: '+late.slice(0,20).join(', '));process.exit(1)}\"",
+        "grep -q '^- TIP8S08b:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIP8S08b'; exit 1; }",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TIP8S08b.md || { echo 'autobuild/reports/TIP8S08b.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }",
+        "test \"$(tail -n 1 .tmp/tip8s08b-verify.log)\" = 'TIP8S08b verify exit 0' || { echo 'the last line of .tmp/tip8s08b-verify.log is not: TIP8S08b verify exit 0'; exit 1; }",
+        "node -e \"const f=require('node:fs');if(f.existsSync('autobuild/reports/TIP8S08b.review.md'))process.exit(0);const t=f.statSync('.tmp/tip8s08b-verify.log').mtimeMs;const g=a=>require('node:child_process').execFileSync('git',a,{encoding:'utf8',maxBuffer:1e8}).split('\\0').filter(Boolean);const late=[...g(['diff','--name-only','-z','HEAD']),...g(['ls-files','-o','--exclude-standard','-z'])].filter(x=>!/^(autobuild|docs)\\//.test(x)&&f.existsSync(x)&&f.statSync(x).mtimeMs>t);if(late.length){console.error('changed after the whole verify, run it again: '+late.slice(0,20).join(', '));process.exit(1)}\"",
         {
           "cmd": "mkdir -p .tmp && node tools/db/ensure.mjs || exit 1; for p in typecheck lint check; do rm -f .tmp/gate-$p.code; { pnpm $p >.tmp/gate-$p.log 2>&1; echo $? >.tmp/gate-$p.code; } & done; wait; r=0; for p in typecheck lint check; do c=$(cat .tmp/gate-$p.code 2>/dev/null); [ \"$c\" = 0 ] || { echo \"pnpm $p: exit ${c:-none}\"; tail -n 40 .tmp/gate-$p.log; r=1; }; done; exit $r",
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tip8s08.json && { pnpm exec vitest run packages/config/ packages/server-admin/test/contract packages/server-admin/test/upgrades --reporter=json --outputFile=.tmp/tip8s08.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip8s08.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'pins:#16' 'plan:#17' 'one layer:#1' 'whole plan:#9' 'patch on a module:#3'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tip8s08b.json && { pnpm exec vitest run packages/config/ packages/i18n apps/admin/test/wave.test.tsx packages/server-admin/test/contract packages/server-admin/test/upgrades --reporter=json --outputFile=.tmp/tip8s08b.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip8s08b.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'pins:#16' 'plan:#17' 'one layer:#1' 'whole plan:#9' 'patch on a module:#3' 'has words for every kind of issue of a configuration#1'",
           "timeout_s": 900
         },
         "node tools/checks/frozen.mjs"
@@ -1482,7 +1482,11 @@
         "packages/experiment-rules",
         "packages/experiments",
         "packages/formula",
-        "packages/i18n",
+        "packages/i18n/package.json",
+        "packages/i18n/scripts",
+        "packages/i18n/src",
+        "packages/i18n/test",
+        "packages/i18n/tsconfig.json",
         "packages/inbox-widget-client",
         "packages/industry-packs",
         "packages/intake",
@@ -1573,7 +1577,7 @@
       "why": "Rights, a table and a stop at every step; eleven parts wait for it, so the job and the staff door are a step of their own. Opus at high; the independent review of the track reads it again in TIP8S17.",
       "depends_on": [
         "TIP8S06b",
-        "TIP8S08"
+        "TIP8S08b"
       ],
       "covers": [
         "Q48.807"
@@ -2475,7 +2479,7 @@
       "why": "Changes what an upgrade of a company writes, across contract, procedure and store.",
       "depends_on": [
         "TIP8S07",
-        "TIP8S08",
+        "TIP8S08b",
         "TIP8S09",
         "TIP8S09c",
         "TIP8S10"

@@ -1,0 +1,1438 @@
+diff --git a/packages/config/src/delegation-check.ts b/packages/config/src/delegation-check.ts
+index d1940472f8..3095d5834e 100644
+--- a/packages/config/src/delegation-check.ts
++++ b/packages/config/src/delegation-check.ts
+@@ -111,7 +111,7 @@ const hasCondition = (rule: unknown): boolean =>
+  * the records by a condition on such a field. A link rule follows the read rules of every role of
+  * its reader, one step far (design 2.9). `null`: nothing any condition depends on.
+  */
+-function changedConditions(
++export function changedConditions(
+   after: EffectiveConfig,
+   schemas: { before: () => SchemaView; after: () => SchemaView },
+ ): ChangedConditions | null {
+diff --git a/packages/config/src/diff.ts b/packages/config/src/diff.ts
+index 92ed2d99c9..e9d69137c8 100644
+--- a/packages/config/src/diff.ts
++++ b/packages/config/src/diff.ts
+@@ -1,10 +1,13 @@
+-// The change list of a template upgrade (docs/contracts/configuration.md §10.1 to §10.6, R17).
+-// Pure and browser-safe: what staff see before an upgrade, the tenant document after it and the
+-// open draft rebased onto it. A patch override whose template object changes is merged unit by
+-// unit (`rebasePatch`, design part 4, 3.4); staff's choices decide otherwise per unit.
++// The plan of a change of a tenant's pins (docs/contracts/configuration.md §10.1 to §10.6, §10.8,
++// R17): of any targets at once (`planLayers`), and of one template upgraded (`planUpgrade`). Pure
++// and browser-safe: what staff see before the change, the tenant document after it and the open
++// draft rebased onto it. A patch override whose template object changes is merged unit by unit
++// (`rebasePatch`, design part 4, 3.4); staff's choices decide otherwise per unit. Both are made of
++// one comparison of two whole stacks (`compareStacks`): the rows of §10.2 stand there only.
+ import {
+   type ChangeItem,
+   CONFIG_SCHEMA_VERSION,
++  type ComposedLayer,
+   type ConfigDoc,
+   ConfigFormatError,
+   type ConfigIssue,
+@@ -13,8 +16,12 @@ import {
+   type ConfigObject,
+   type ConfigStack,
+   type KeptReason,
++  type LayerRef,
++  type LayersPlan,
++  type LayerTarget,
+   type LiveObject,
+   type MergeUnit,
++  type MissingModule,
+   OBJECT_KINDS,
+   type PatchEntry,
+   type Pin,
+@@ -25,7 +32,7 @@ import {
+ import { parseConfigDoc } from './format/document.ts';
+ import { byCodeUnit, IssueList, isPatchEntry, isPlain } from './format/issues.ts';
+ import { referencedIds } from './format/refs.ts';
+-import { changeIssues, patchedObject, stackIssues } from './format/stack.ts';
++import { changeIssues, effectiveConfig, patchedObject, stackIssues } from './format/stack.ts';
+ import {
+   draftWithKeptTags,
+   lostTags,
+@@ -36,9 +43,10 @@ import {
+ } from './kept-tags.ts';
+ import { type MergeChoices, rebasePatch } from './merge.ts';
+ import { liveBelow, rebaseDraft, same } from './ops.ts';
++import { widenedRoles } from './widened-roles.ts';
+ 
+-function refuse(code: ConfigIssueCode): never {
+-  throw new ConfigFormatError([{ path: 'target', code }]);
++function refuse(path: string, code: ConfigIssueCode): never {
++  throw new ConfigFormatError([{ path, code }]);
+ }
+ 
+ const pinOf = (layer: Pin): Pin => ({ templateId: layer.templateId, version: layer.version });
+@@ -46,10 +54,10 @@ const pinOf = (layer: Pin): Pin => ({ templateId: layer.templateId, version: lay
+ const byId = (doc: ConfigDoc): Map<string, ConfigObject> =>
+   new Map(doc.objects.map((o) => [o.id, o]));
+ 
+-/** §4: the issues of several functions in one list, each pair once, sorted. */
++/** §4: the issues of several functions in one list, each pair once (the first one), sorted. */
+ function oneList(...lists: ConfigIssue[][]): ConfigIssue[] {
+   const all = new IssueList();
+-  for (const list of lists) for (const issue of list) all.add(issue.path, issue.code);
++  for (const list of lists) for (const i of list) all.add(i.path, i.code, i.message);
+   return all.toArray();
+ }
+ 
+@@ -259,29 +267,24 @@ export function rebaseDraftPatches(
+   return draftWithKeptTags(oldBase, upgraded, moved, t);
+ }
+ 
++/** What two whole stacks say of a change of pins: every member of a plan but its pins. */
++type StackPlan = Pick<UpgradePlan, 'items' | 'doc' | 'issues' | 'draft' | 'draftIssues'>;
++
+ /**
+- * configuration.md §10.1: the plan of upgrading the tenant's pin of `target.templateId` to
+- * `target`. Throws `ConfigFormatError` for a template that is not pinned, a version that is not
+- * newer, or a document that does not parse; and `{ path: 'choices', code: 'invalid_shape' }` for
+- * `choices` that are no object of objects, that name an object that is no `merged` item of this
+- * plan, or a unit choice `rebasePatch` refuses. Without choices nothing a tenant changed is lost.
++ * configuration.md §10.2 to §10.5 and §10.8: the tenant's document `current.doc` on `current.layers`
++ * against the same document on `next`. `c` is the object live below the document before, `t` the
++ * one after, whatever layer each is in. Throws `ConfigFormatError` for a document that does not
++ * parse, and `{ path: 'choices', code: 'invalid_shape' }` for `choices` that are no object of
++ * objects, that name an object that is no `merged` item of this plan, or a unit choice
++ * `rebasePatch` refuses. Without choices nothing a tenant changed is lost.
+  */
+-export function planUpgrade(
++function compareStacks(
+   current: UpgradeCurrent,
+-  target: ConfigLayer,
+-  choices?: UpgradeChoices,
+-): UpgradePlan {
+-  const at = current.layers.findIndex((layer) => layer.templateId === target.templateId);
+-  const pinned = current.layers[at];
+-  if (!pinned) refuse('not_pinned');
+-  if (!(target.version > pinned.version)) refuse('not_newer');
++  next: readonly ConfigLayer[],
++  choices: UpgradeChoices | undefined,
++): StackPlan {
+   if (choices !== undefined && !isPlain(choices)) throw refuseChoices();
+-  const from = pinOf(pinned);
+-  const to = pinOf(target);
+-  const layers = current.layers.map((layer, i) => (i === at ? target : layer));
+-
+-  const before = byId(parseConfigDoc(pinned.doc));
+-  const after = byId(parseConfigDoc(target.doc));
++  const [was, now] = [liveBelow(current.layers), liveBelow(next)];
+   const published = parseConfigDoc(current.doc);
+   const entries = byId(published);
+   const hasDraft = current.draft !== undefined && current.draft !== null;
+@@ -289,7 +292,6 @@ export function planUpgrade(
+   const draftEntries = storedDraft ? byId(storedDraft) : null;
+ 
+   // 3.4: each patch entry whose object below changes is merged (row 4) or made an orphan (row 6).
+-  const [was, now] = [liveBelow(current.layers), liveBelow(layers)];
+   const rewrites = new Map<string, Rewrite>();
+   for (const entry of published.objects as (ConfigObject | PatchEntry)[]) {
+     if (!isPatchEntry(entry)) continue;
+@@ -308,15 +310,11 @@ export function planUpgrade(
+   const rewritten = rewrittenDoc(published, rewrites).objects;
+   const ownEntries = byId({ schemaVersion: CONFIG_SCHEMA_VERSION, objects: rewritten });
+ 
+-  // §3.4: a template document holds only own objects, so every entry is live.
+-  const live = (o: ConfigObject | undefined): LiveObject | undefined =>
+-    o && o.removed !== true ? o : undefined;
+   const candidates = new Map<string, LiveObject>();
+-  for (const [id, entry] of before) {
+-    const c = live(entry);
+-    if (c && !after.has(id) && !entries.has(id)) candidates.set(id, c);
++  for (const [id, { object }] of was) {
++    if (!now.has(id) && !entries.has(id)) candidates.set(id, object);
+   }
+-  // §10.3: what the tenant's entries name after the upgrade; a patch entry names what the object
++  // §10.3: what the tenant's entries name after the change; a patch entry names what the object
+   // it makes on the new layers names.
+   const named: ConfigDoc = {
+     schemaVersion: CONFIG_SCHEMA_VERSION,
+@@ -326,14 +324,16 @@ export function planUpgrade(
+       return patchedObject(stored, now.get(stored.id)?.object) ?? entry;
+     }),
+   };
+-  const held = (id: string): boolean => live(ownEntries.get(id)) !== undefined && !after.has(id);
++  const held = (id: string): boolean => {
++    const own = ownEntries.get(id);
++    return own !== undefined && own.removed !== true && !now.has(id);
++  };
+   const needed = neededIds(candidates, named, held);
+ 
+   const items: ChangeItem[] = [];
+-  const ids = new Set([...before.keys(), ...after.keys()]);
+-  for (const id of ids) {
+-    const c = live(before.get(id));
+-    const t = live(after.get(id));
++  for (const id of new Set([...was.keys(), ...now.keys()])) {
++    const c = was.get(id)?.object;
++    const t = now.get(id)?.object;
+     if (same(c, t)) continue;
+     const e = entries.get(id);
+     const rewrite = rewrites.get(id);
+@@ -368,15 +368,15 @@ export function planUpgrade(
+   items.sort(itemOrder);
+ 
+   // §10.3, §10.4: the published document with its patches rebased, plus the adopted entries, in
+-  // ascending order of id.
++  // ascending order of id. An adopted entry names the layer it came from.
+   const adopted: ConfigObject[] = [...needed].map((id) => {
+-    const c = candidates.get(id) as LiveObject;
++    const { object: c, layer } = was.get(id) as { object: LiveObject; layer: string };
+     return {
+       id,
+       kind: c.kind,
+       key: c.key,
+       rev: 1,
+-      base: { layer: target.templateId, rev: c.rev },
++      base: { layer, rev: c.rev },
+       body: c.body,
+     } as ConfigObject;
+   });
+@@ -384,14 +384,14 @@ export function planUpgrade(
+     schemaVersion: CONFIG_SCHEMA_VERSION,
+     objects: [...rewritten, ...adopted].sort((a, b) => byCodeUnit(a.id, b.id)),
+   });
+-  const upgraded: ConfigStack = { layers, doc };
++  const changed: ConfigStack = { layers: next, doc };
+   const issues = oneList(
+-    stackIssues(upgraded),
+-    changeIssues({ layers: current.layers, doc: current.doc }, upgraded),
++    stackIssues(changed),
++    changeIssues({ layers: current.layers, doc: current.doc }, changed),
+   );
+ 
+-  // §10.5: an open draft is rebased onto the upgraded document, and the patches it touched onto
+-  // the new pins, as the store does it; its issues refuse nothing.
++  // §10.5: an open draft is rebased onto the new document, and the patches it touched onto the new
++  // pins, as the store does it; its issues refuse nothing.
+   const draft = storedDraft
+     ? structuredClone(
+         rebaseDraftPatches(
+@@ -399,12 +399,146 @@ export function planUpgrade(
+           storedDraft,
+           rebaseDraft(current.doc, doc, current.draft),
+           current.layers,
+-          layers,
++          next,
+           doc,
+         ),
+       )
+     : null;
+-  const draftIssues = draft ? oneList(stackIssues({ layers, doc: draft })) : [];
++  const draftIssues = draft ? oneList(stackIssues({ layers: next, doc: draft })) : [];
++  return { items, doc, issues, draft, draftIssues };
++}
+ 
+-  return { from, to, pins: layers.map(pinOf), items, doc, issues, draft, draftIssues };
++/**
++ * configuration.md §10.1: the plan of upgrading the tenant's pin of `target.templateId` to
++ * `target`, the case of one layer. Throws `ConfigFormatError` for a template that is not pinned, a
++ * version that is not newer, and what `compareStacks` refuses.
++ *
++ * It puts `target` among the other layers **as they are handed to it**. With several pins a new
++ * version can change the text of the others too (a role's rule or a pack's field for a type it
++ * brings, a word, an option, §3.7), and that is not in this plan: whoever has several pins composes
++ * both whole stacks and calls `planLayers`.
++ */
++export function planUpgrade(
++  current: UpgradeCurrent,
++  target: ConfigLayer,
++  choices?: UpgradeChoices,
++): UpgradePlan {
++  const at = current.layers.findIndex((layer) => layer.templateId === target.templateId);
++  const pinned = current.layers[at];
++  if (!pinned) refuse('target', 'not_pinned');
++  if (!(target.version > pinned.version)) refuse('target', 'not_newer');
++  const next = current.layers.map((layer, i) => (i === at ? target : layer));
++  const plan = compareStacks(current, next, choices);
++  // Its issues have been a path and a code alone from the start, and stay so.
++  const plain = (issues: ConfigIssue[]): ConfigIssue[] =>
++    issues.map(({ path, code }) => ({ path, code }));
++  return {
++    from: pinOf(pinned),
++    to: pinOf(target),
++    pins: next.map(pinOf),
++    ...plan,
++    issues: plain(plan.issues),
++    draftIssues: plain(plan.draftIssues),
++  };
++}
++
++/** The `requires` of a module's manifest; nothing for a base and a pack. */
++const requiresOf = ({ kind, manifest }: ComposedLayer): [string, number][] =>
++  kind === 'module' && manifest !== null && 'requires' in manifest
++    ? Object.entries(manifest.requires).sort(([a], [b]) => byCodeUnit(a, b))
++    : [];
++
++/** §10.4: what the modules of these layers need and do not find, missing or older. */
++function missingModules(layers: readonly ComposedLayer[]): MissingModule[] {
++  const versions = new Map(
++    layers.filter((l) => l.kind === 'module').map((l) => [l.key, l.version] as const),
++  );
++  return layers.flatMap((layer) =>
++    requiresOf(layer)
++      .filter(([needs, version]) => (versions.get(needs) ?? 0) < version)
++      .map(([needs, version]) => ({ module: layer.key, needs, version })),
++  );
++}
++
++/** §10.4: one issue for each module that lacks something, which names all it lacks. */
++function requiresIssues(missing: readonly MissingModule[]): ConfigIssue[] {
++  return [...new Set(missing.map((m) => m.module))].map((module) => {
++    const lacks = missing
++      .filter((m) => m.module === module)
++      .map((m) => `${m.needs} from version ${m.version}`);
++    return {
++      path: `pins.${module}`,
++      code: 'requires',
++      message: `The module ${module} needs ${lacks.join(' and ')}.`,
++    };
++  });
++}
++
++/**
++ * §10.4: a record type the tenant keeps although no layer has it any more, on a table only a layer
++ * may bring (`invalid_storage`), said in words that name the type.
++ */
++function keptTypeIssues({ doc, issues }: StackPlan, next: readonly ConfigLayer[]): ConfigIssue[] {
++  const refused = new Set(
++    issues.filter((issue) => issue.code === 'invalid_storage').map((issue) => issue.path),
++  );
++  if (refused.size === 0) return [];
++  const below = liveBelow(next);
++  return doc.objects
++    .filter((o) => o.kind === 'record_type' && o.base !== undefined && !below.has(o.id))
++    .filter((o) => refused.has(`objects.${o.id}`))
++    .map((o) => ({
++      path: `objects.${o.id}`,
++      code: 'invalid_storage',
++      message: `The record type ${o.key} is still in use here, no layer brings it any more, and its table may only be used by a type of a layer.`,
++    }));
++}
++
++const refOf = ({ templateId, version, kind, key, manifest }: ComposedLayer): LayerRef => ({
++  templateId,
++  version,
++  kind,
++  key,
++  rank: kind === 'module' && manifest !== null && 'rank' in manifest ? manifest.rank : null,
++});
++
++/**
++ * configuration.md §10.1: the plan of any change of a tenant's pins, all targets in one version.
++ * `next` are the layers of the pins `pinsAfter` gave for `targets`, and both stacks are composed for
++ * this tenant (`layersOf`, §3.7): it never sees a layer as it was published. The rows are those of
++ * an upgrade, over the whole stacks; beside them it says which layers are new, what modules lack and
++ * which roles give more. Throws `ConfigFormatError` for an empty list of targets, a first target
++ * whose layer is not in `next`, and what `compareStacks` refuses.
++ */
++export function planLayers(
++  current: UpgradeCurrent,
++  next: readonly ComposedLayer[],
++  targets: readonly LayerTarget[],
++  choices?: UpgradeChoices,
++): LayersPlan {
++  const [first] = targets;
++  if (!first) refuse('targets', 'invalid_shape');
++  const templateId = first.do === 'activate' ? first.templateId : first.layer.templateId;
++  const pinned = (layers: readonly Pin[]) => layers.find((l) => l.templateId === templateId);
++  const from = pinned(current.layers);
++  const to = pinned(next);
++  if (!to) refuse('targets[0]', 'not_pinned');
++
++  const plan = compareStacks(current, next, choices);
++  const requires = missingModules(next);
++  const before = new Set(current.layers.map((layer) => layer.templateId));
++  return {
++    ...plan,
++    from: from ? pinOf(from) : null,
++    to: pinOf(to),
++    pins: next.map(pinOf),
++    issues: oneList(requiresIssues(requires), keptTypeIssues(plan, next), plan.issues),
++    targets: structuredClone([...targets]),
++    added: next.filter((layer) => !before.has(layer.templateId)).map(refOf),
++    requires,
++    widened: widenedRoles(
++      effectiveConfig({ layers: current.layers, doc: current.doc }),
++      effectiveConfig({ layers: next, doc: plan.doc }),
++    ),
++  };
+ }
+diff --git a/packages/config/src/index.ts b/packages/config/src/index.ts
+index 99b3251a30..c6bf48af73 100644
+--- a/packages/config/src/index.ts
++++ b/packages/config/src/index.ts
+@@ -1,7 +1,7 @@
+ // @erp/config: configuration formats, layers, `resolveConfig` and `planUpgrade`
+ // (docs/contracts/configuration.md). Pure and safe for the browser. The formats, layers and rules
+ // (S029) are in `./format`; the draft operations and the rebase (S031) are in `./ops`; the change
+-// list of a template upgrade (S033) is in `./diff`; the document of a non-publisher's preview
++// list of a template upgrade (S033) and of any change of pins (`planLayers`) is in `./diff`; the document of a non-publisher's preview
+ // (T04S03) is in `./preview`; what of a body needs `builder.role_apps` (T04S10) is in `./role-apps`;
+ // the patches of overrides and their merge (T04S14) are in `./merge`. The kind `workflow` (part 8,
+ // T08CS01) is checked by `workflowObjectBodySchema`, the body schema of `@erp/workflow`; its formulas
+@@ -26,7 +26,7 @@ export {
+   type RoleDelegationIssue,
+   roleDelegationIssues,
+ } from './delegation-check.ts';
+-export { planUpgrade } from './diff.ts';
++export { planLayers, planUpgrade } from './diff.ts';
+ export { FAIR_USE, type FairUse, fairUseOf } from './fair-use.ts';
+ export * from './feature-keys.ts';
+ export { FEATURES, type FeatureInfo } from './features.ts';
+@@ -92,7 +92,7 @@ export { applyOps, rebaseDraft } from './ops.ts';
+ export { appIds } from './personal/ids.ts';
+ export { PERSONAL_LIMITS } from './personal/limits.ts';
+ export type { PersonalOwn } from './personal/own.ts';
+-export { pinIssues } from './pins.ts';
++export { pinIssues, pinsAfter } from './pins.ts';
+ export {
+   isMemberRole,
+   isPortalRole,
+diff --git a/packages/config/src/pins.ts b/packages/config/src/pins.ts
+index 029c82bc1b..82ea32d02e 100644
+--- a/packages/config/src/pins.ts
++++ b/packages/config/src/pins.ts
+@@ -1,6 +1,14 @@
+-// What is wrong with a tenant's list of pins (configuration.md §3.1, §7.16; design part 48, D1). Pure
+-// and safe for the browser; both stores ask it before they write a version with given pins.
+-import { type ConfigIssue, type LayerKind, type LayerRef, PINS_MAX } from './contract.ts';
++// A tenant's list of pins (configuration.md §3.1; design part 48, D1): what is wrong with one (§7.16),
++// which both stores ask before they write a version with given pins, and the list after a change
++// (§10.1; D6). Pure and safe for the browser.
++import {
++  ConfigFormatError,
++  type ConfigIssue,
++  type LayerKind,
++  type LayerRef,
++  type LayerTarget,
++  PINS_MAX,
++} from './contract.ts';
+ import { byCodeUnit } from './format/issues.ts';
+ 
+ /** The base is the lowest, then the modules, then the packs. */
+@@ -49,3 +57,54 @@ export function pinIssues(
+   const code = firstFault(next, before);
+   return code === null ? [] : [{ path: 'pins', code }];
+ }
++
++/**
++ * configuration.md §10.1: the pins after `targets`, in the order of §3.1 whatever the order of the
++ * targets. A raised layer keeps its place; added packs come after those that are there, in the order
++ * of the targets, and then each pack that is activated goes to the end, so the last one is active.
++ * The first target that cannot be met throws `ConfigFormatError` with one issue at `targets[<i>]`.
++ */
++export function pinsAfter(pins: readonly LayerRef[], targets: readonly LayerTarget[]): LayerRef[] {
++  const next = new Map(pins.map((pin) => [pin.templateId, pin]));
++  const toAdd = new Map(
++    targets.flatMap((t) => (t.do === 'add' ? [[t.layer.templateId, t.layer] as const] : [])),
++  );
++  const met = new Set<string>();
++  const activated = new Set<string>();
++  const faultOf = (target: LayerTarget): ConfigIssue['code'] | null => {
++    if (target.do === 'activate') {
++      const pack = next.get(target.templateId) ?? toAdd.get(target.templateId);
++      if (!pack) return 'not_pinned';
++      return pack.kind === 'pack' ? null : 'not_a_pack';
++    }
++    const { templateId, kind, version } = target.layer;
++    const pinned = next.get(templateId);
++    if (met.has(templateId)) return 'already_pinned';
++    if (target.do === 'upgrade') {
++      if (!pinned) return 'not_pinned';
++      return version > pinned.version ? null : 'not_newer';
++    }
++    if (pinned) return 'already_pinned';
++    const second = kind === 'base' && [...next.values()].some((pin) => pin.kind === 'base');
++    return second ? 'two_bases' : null;
++  };
++  targets.forEach((target, i) => {
++    const code = faultOf(target);
++    if (code !== null) throw new ConfigFormatError([{ path: `targets[${i}]`, code }]);
++    if (target.do === 'activate') {
++      // Named twice, the later place counts.
++      activated.delete(target.templateId);
++      activated.add(target.templateId);
++      return;
++    }
++    met.add(target.layer.templateId);
++    next.set(target.layer.templateId, target.layer);
++  });
++  for (const templateId of activated) {
++    const pack = next.get(templateId) as LayerRef;
++    next.delete(templateId);
++    next.set(templateId, pack);
++  }
++  // The sort is stable and says nothing of two packs, so they stay as they stand here.
++  return [...next.values()].sort(comparePlace);
++}
+diff --git a/packages/config/src/widened-roles.ts b/packages/config/src/widened-roles.ts
+new file mode 100644
+index 0000000000..69ac5814a7
+--- /dev/null
++++ b/packages/config/src/widened-roles.ts
+@@ -0,0 +1,132 @@
++// The roles that give more after a change of a tenant's pins (configuration.md §10.1, `widened` of a
++// `LayersPlan`; design part 48, D5): whoever installs or upgrades layers for others is judged by
++// them. Where it cannot be shown that a role gives no more, it is in the list. Pure and browser-safe.
++import {
++  buildServicePolicy,
++  covers,
++  coversChangedConditions,
++  EXPORT_ACTION,
++  type RoleDef,
++  RULE_ACTIONS,
++  type TypeRule,
++} from '@erp/permissions';
++import { type AccessRule, effectivePolicy, type SchemaView } from '@erp/records/model';
++import { canonicalJson } from '@erp/workflow/canonical';
++import type { EffectiveConfig } from './contract.ts';
++import { changedConditions } from './delegation-check.ts';
++import { byCodeUnit } from './format/issues.ts';
++import { toSchemaView } from './format/stack.ts';
++import { liveRoleDef, roleDefChanged } from './role-compare.ts';
++
++/** One side of the change: its live roles by id, and its schema, made when it is first needed. */
++interface Side {
++  config: EffectiveConfig;
++  roles: Map<string, RoleDef>;
++  schema: () => SchemaView;
++}
++
++function sideOf(config: EffectiveConfig): Side {
++  let known: SchemaView | undefined;
++  const schema = (): SchemaView => {
++    known ??= toSchemaView(config);
++    return known;
++  };
++  const types = new Set(config.objects.filter((o) => o.kind === 'record_type').map((o) => o.id));
++  const roles = new Map<string, RoleDef>();
++  for (const o of config.objects) {
++    if (o.kind !== 'role') continue;
++    const role = liveRoleDef(o, schema);
++    // A rule gives nothing while its type is not live, and starts to give when the type comes.
++    const rules = Object.entries(role.rules).filter(([typeId]) => types.has(typeId));
++    roles.set(o.id, { ...role, rules: Object.fromEntries(rules) });
++  }
++  return { config, roles, schema };
++}
++
++const ruleOf = (role: RoleDef, typeId: string): TypeRule | undefined =>
++  Object.hasOwn(role.rules, typeId) ? role.rules[typeId] : undefined;
++
++/** What a type rule allows, by action; `export` is its `read` unless it says so itself. */
++function allowedBy(rule: TypeRule | undefined): Map<string, AccessRule> {
++  const all = new Map<string, AccessRule | undefined>(RULE_ACTIONS.map((a) => [a, rule?.[a]]));
++  all.set(`actions.${EXPORT_ACTION}`, rule?.read);
++  for (const [key, own] of Object.entries(rule?.actions ?? {})) all.set(`actions.${key}`, own);
++  const out = new Map<string, AccessRule>();
++  for (const [action, own] of all) if (own?.allow === true) out.set(action, own);
++  return out;
++}
++
++/** Whether one allowing rule gives no more than another one of the same type and action. */
++function givesNoMore(role: RoleDef, typeId: string, was: AccessRule, now: AccessRule): boolean {
++  if (was.when === undefined && was.via === undefined) return true;
++  if (canonicalJson(was) === canonicalJson(now)) return true;
++  // `covers` compares two conditions the same way for every action, so each is asked as a `read`.
++  const only = (read: AccessRule): RoleDef => ({
++    id: role.id,
++    grants: {},
++    rules: { [typeId]: { read } },
++  });
++  return covers([only(was)], only(now)).ok;
++}
++
++/** A grant or an action more, or one under a condition or links that may let more records through. */
++function givesMore(was: RoleDef, now: RoleDef): boolean {
++  if (!covers([{ ...was, rules: {} }], { ...now, rules: {} }).ok) return true;
++  return Object.entries(now.rules).some(([typeId, rule]) => {
++    const before = allowedBy(ruleOf(was, typeId));
++    return [...allowedBy(rule)].some(([action, own]) => {
++      const mine = before.get(action);
++      return mine === undefined || !givesNoMore(now, typeId, mine, own);
++    });
++  });
++}
++
++/**
++ * A field of a type the role had a rule for before is no longer hidden, or no longer locked, as the
++ * record store applies the role (`effectivePolicy`): a field calculated from an open one opens too.
++ */
++function opensField(was: RoleDef, now: RoleDef, before: Side, after: Side): boolean {
++  const mine = effectivePolicy(buildServicePolicy([was]), before.schema()).types;
++  const next = effectivePolicy(buildServicePolicy([now]), after.schema()).types;
++  return after.schema().types.some(({ id, fields }) => {
++    const [had, has] = [mine, next].map((types) => (Object.hasOwn(types, id) ? types[id] : null));
++    if (!had || !has) return false;
++    const reads = has.read.allow;
++    const writes = has.create.allow || has.update.allow;
++    const [hidden, stillHidden] = [had, has].map((p) => new Set(p.hidden));
++    const [locked, stillLocked] = [had, has].map((p) => new Set([...p.hidden, ...p.readonly]));
++    return fields.some(
++      (f) =>
++        (reads && hidden?.has(f.id) && !stillHidden?.has(f.id)) ||
++        (writes && locked?.has(f.id) && !stillLocked?.has(f.id)),
++    );
++  });
++}
++
++/**
++ * configuration.md §10.1: the ids, ascending, of the roles that are live in both configurations and
++ * allow more in `after`: a grant, an action or a named action more, a condition or links that are
++ * not shown to let through the same records or fewer, a rule for a type that is only live now, or a
++ * field that is no longer hidden or locked. Also a role whose words stayed but whose condition reads
++ * a value that the change calculates in another way. A new role is not among them, nor one that
++ * only lost something.
++ */
++export function widenedRoles(before: EffectiveConfig, after: EffectiveConfig): string[] {
++  const [was, now] = [sideOf(before), sideOf(after)];
++  const schemas = { before: was.schema, after: now.schema };
++  const beneath = changedConditions(after, schemas);
++  const widened: string[] = [];
++  for (const [id, role] of now.roles) {
++    const prior = was.roles.get(id);
++    if (prior === undefined) continue;
++    const wakesUp = Object.keys(role.rules).some((typeId) => ruleOf(prior, typeId) === undefined);
++    if (
++      ((wakesUp || roleDefChanged(before, after, id, schemas)) && givesMore(prior, role)) ||
++      opensField(prior, role, was, now) ||
++      (beneath !== null && !coversChangedConditions([prior], role, beneath).ok)
++    ) {
++      widened.push(id);
++    }
++  }
++  return widened.sort(byCodeUnit);
++}
+diff --git a/packages/config/test/contract/layers/pins.test.ts b/packages/config/test/contract/layers/pins.test.ts
+index e11cdf31f2..95e9a08447 100644
+--- a/packages/config/test/contract/layers/pins.test.ts
++++ b/packages/config/test/contract/layers/pins.test.ts
+@@ -1,5 +1,7 @@
+-// configuration.md §3.1, §7.16: `pinIssues` of `@erp/config` against the frozen cases.
+-import { pinIssues } from '../../../src/index.ts';
+-import { describePinIssues } from './pins-cases.ts';
++// configuration.md §3.1, §7.16, §10.1: `pinIssues` and `pinsAfter` of `@erp/config` against the
++// frozen cases.
++import { pinIssues, pinsAfter } from '../../../src/index.ts';
++import { describePinIssues, describePins } from './pins-cases.ts';
+ 
+ describePinIssues(pinIssues);
++describePins(pinsAfter);
+diff --git a/packages/config/test/contract/layers/plan.test.ts b/packages/config/test/contract/layers/plan.test.ts
+new file mode 100644
+index 0000000000..4c8ce7e840
+--- /dev/null
++++ b/packages/config/test/contract/layers/plan.test.ts
+@@ -0,0 +1,5 @@
++// configuration.md §10.1 to §10.5, §10.8: `planLayers` of `@erp/config` against the frozen cases.
++import { planLayers } from '../../../src/index.ts';
++import { describePlan } from './plan-cases.ts';
++
++describePlan(planLayers);
+diff --git a/packages/config/test/layers/plan.test.ts b/packages/config/test/layers/plan.test.ts
+new file mode 100644
+index 0000000000..8756933bbe
+--- /dev/null
++++ b/packages/config/test/layers/plan.test.ts
+@@ -0,0 +1,780 @@
++// `planLayers` and `pinsAfter` (configuration.md §10.1 to §10.5, §10.8) beyond the frozen cases, on
++// layers that `composeLayers` made of the two sample modules and of packs: a company that changes
++// its industry and goes back, what it made itself, the issues in words, the roles that give more; and
++// that `planUpgrade` is the case of one layer.
++import type { IndustryPack } from '@erp/industry-packs';
++import { samplePack } from '@erp/industry-packs/testing';
++import type { RoleRules } from '@erp/permissions';
++import * as fc from 'fast-check';
++import { describe, expect, it } from 'vitest';
++import { INVOICE_IDS, invoiceDoc } from '../../../records/test/documents/support.ts';
++import {
++  type ChangeItem,
++  type ComposedLayer,
++  type ConfigDoc,
++  type ConfigFormatError,
++  type ConfigObject,
++  composeLayers,
++  effectiveConfig,
++  type LayerManifest,
++  type LayerRef,
++  type LayersPlan,
++  type LayerTarget,
++  type LiveObject,
++  pinsAfter,
++  planLayers,
++  planUpgrade,
++  type RawLayer,
++  type UpgradeChoices,
++  type UpgradeCurrent,
++} from '../../src/index.ts';
++import { deepFreeze, docOf, id, object } from '../contract/layers/compose-cases.ts';
++import { planCases } from '../contract/layers/plan-cases.ts';
++import upgradeTable from '../contract/upgrade-cases.json';
++import { changed, emptyBase, objectOf, packLayer } from './publish.ts';
++import { sampleRaw } from './support.ts';
++
++// ---------- the layers ----------
++
++const base = emptyBase();
++const alpha = sampleRaw('alpha');
++const beta = sampleRaw('beta');
++const lending = packLayer(samplePack(), 'lending', [alpha, beta]);
++
++/** A second pack: other words, one class and one field of its own, and a name for one state. */
++function musicPack(): IndustryPack {
++  const pack = samplePack();
++  const [unitClass] = pack.unit?.classes ?? [];
++  const [field] = pack.fields;
++  if (!pack.unit || !unitClass || !field) throw new Error('the sample pack has no unit');
++  const words = { one: 'instrument', many: 'instruments', a: 'an instrument' };
++  return {
++    ...pack,
++    key: 'music',
++    prefix: 'mus',
++    words: { unit: { en: { ...words, the: 'the instrument', theMany: 'the instruments' } } },
++    unit: {
++      ...pack.unit,
++      classes: [{ ...unitClass, key: 'mus_string', name: { en: 'String' }, fields: ['mus_range'] }],
++      states: { ...pack.unit.states, words: { in_preparation: { en: 'Being tuned' } } },
++    },
++    fields: [{ ...field, id: id(801), key: 'mus_range', name: { en: 'Range' } }],
++  };
++}
++const music = packLayer(musicPack(), 'music', [alpha, beta]);
++
++const refOf = ({ templateId, version, kind, key, manifest }: RawLayer): LayerRef => ({
++  templateId,
++  version,
++  kind,
++  key,
++  rank: kind === 'module' ? (manifest as LayerManifest).rank : null,
++});
++const add = (raw: RawLayer): LayerTarget => ({ do: 'add', layer: refOf(raw) });
++const upgrade = (raw: RawLayer): LayerTarget => ({ do: 'upgrade', layer: refOf(raw) });
++const activate = ({ templateId }: RawLayer): LayerTarget => ({ do: 'activate', templateId });
++
++/** The layers after `targets`, as published and in their order; `newer`: those not there yet. */
++function after(raw: RawLayer[], targets: LayerTarget[], newer: RawLayer[] = []): RawLayer[] {
++  return pinsAfter(raw.map(refOf), targets).map((pin) => {
++    const found = [...newer, ...raw].find(
++      (l) => l.templateId === pin.templateId && l.version === pin.version,
++    );
++    if (!found) throw new Error(`no layer ${pin.key} ${pin.version}`);
++    return found;
++  });
++}
++/** The plan as the platform makes it: both stacks composed for the company's own pins. */
++function planOf(
++  raw: RawLayer[],
++  targets: LayerTarget[],
++  newer: RawLayer[] = [],
++  own: Omit<UpgradeCurrent, 'layers'> = { doc: docOf() },
++): { plan: LayersPlan; next: RawLayer[] } {
++  const next = after(raw, targets, newer);
++  const current = deepFreeze({ ...own, layers: composeLayers(raw) });
++  const plan = planLayers(current, deepFreeze(composeLayers(next)), deepFreeze(targets));
++  return { plan, next };
++}
++const rows = (items: readonly ChangeItem[]): string[] =>
++  items.map((i) => [i.change, i.reason, i.kind, i.key].filter(Boolean).join(' '));
++const liveOf = (raw: RawLayer[], doc: ConfigDoc): Map<string, LiveObject> =>
++  new Map(
++    effectiveConfig({ layers: composeLayers(raw), doc }).objects.map((o) => [
++      o.kind === 'field' ? `${o.body.typeId} ${o.key}` : `${o.kind} ${o.key}`,
++      o,
++    ]),
++  );
++const unitType = objectOf(alpha, 'alpha_unit').id as string;
++const CLASS = `${unitType} alpha_class`;
++
++/** Every place at which two values differ, with both values. */
++function differences(a: unknown, b: unknown, path = ''): { path: string; pair: unknown[] }[] {
++  const isTree = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
++  if (!isTree(a) || !isTree(b)) return Object.is(a, b) ? [] : [{ path, pair: [a, b] }];
++  return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((key) =>
++    differences(a[key], b[key], `${path}/${key}`),
++  );
++}
++
++// ---------- what a company made itself ----------
++
++const pageBody = (title: string) => ({
++  title: { en: title },
++  params: [],
++  vars: [],
++  root: { id: id(902), type: 'text', v: 1, settings: { text: `${title}, as typed` } },
++});
++const ownPage = object(id(901), 'page', 'x_ours', pageBody('Our machines'));
++const ownField = (typeId: string): ConfigObject =>
++  object(id(903), 'field', 'x_shelf', { typeId, type: 'text', name: { en: 'Shelf' }, order: 900 });
++const over = (of: Record<string, unknown>, layer: string, more: object): ConfigObject =>
++  ({
++    id: of.id,
++    kind: of.kind,
++    key: of.key,
++    rev: 1,
++    base: { layer, rev: of.rev },
++    ...more,
++  }) as unknown as ConfigObject;
++
++// ---------- modules made here ----------
++
++const allow = { allow: true };
++const UNIT = id(810);
++const WORK = id(811);
++const [ALPHA, BETA] = [1, 2].map((n) => id(820 + n)) as [string, string];
++const type = (typeId: string, key: string): ConfigObject =>
++  object(typeId, 'record_type', key, {
++    name: { en: key },
++    pluralName: { en: key },
++    storage: 'json',
++  });
++const field = (n: number, key: string, more: object = {}, typeId = UNIT): ConfigObject =>
++  object(id(n), 'field', key, { typeId, type: 'text', name: { en: key }, order: n, ...more });
++const role = (rules: RoleRules, more: object = {}): ConfigObject =>
++  object(id(890), 'role', 'keeper', { name: { en: 'Keeper' }, grants: {}, rules, ...more });
++function moduleOf(
++  templateId: string,
++  key: string,
++  version: number,
++  objects: ConfigObject[],
++  requires: Record<string, number> = {},
++): ComposedLayer {
++  const manifest = { ...(alpha.manifest as LayerManifest), id: templateId, key, requires };
++  return {
++    templateId,
++    version,
++    kind: 'module',
++    key,
++    doc: docOf(...objects),
++    manifest: { ...manifest, when: {}, options: {} },
++    pack: null,
++  };
++}
++
++describe('planLayers over whole stacks', () => {
++  it('whole plan: a change of industry lists exactly texts, options and the fields of the pack', () => {
++    const raw = [base, alpha, beta, lending];
++    const { plan, next } = planOf(raw, [add(music)], [music]);
++    expect(rows(plan.items)).toEqual([
++      'changed record_type alpha_unit',
++      'changed field alpha_class',
++      'changed field alpha_state',
++      'changed field alpha_title',
++      'added field mus_range',
++      'changed nav_item alpha_nav',
++      'changed page alpha_units',
++      'changed role alpha_admin',
++      'changed role alpha_clerk',
++      'changed workflow alpha_added',
++      'changed view alpha_by_state',
++      'changed data_source alpha_feed',
++    ]);
++    // In what changed, only options and the words of the pack are other ones.
++    const [was, now] = [liveOf(raw, docOf()), liveOf(next, plan.doc)];
++    for (const [name, object_] of was) {
++      for (const { path, pair } of differences(object_, now.get(name))) {
++        if (path.startsWith('/body/options')) continue;
++        expect(pair[0], path).toMatch(/machine/i);
++        expect(pair[1] ?? 'instrument', path).toMatch(/instrument/i);
++      }
++    }
++    expect(plan).toMatchObject({ from: null, issues: [], requires: [], widened: [] });
++    expect(plan.added).toEqual([refOf(music)]);
++  });
++
++  it('whole plan: going back to the former pack restores every text', () => {
++    const start = [base, alpha, beta, lending];
++    const there = planOf(start, [add(music)], [music]);
++    const { plan, next } = planOf(there.next, [activate(lending)]);
++    expect(next.map((l) => l.key)).toEqual([base.key, 'alpha', 'beta', 'music', 'lending']);
++    // The same rows as on the way there, but for the field, which stays.
++    expect(rows(plan.items)).toEqual(
++      rows(there.plan.items).filter((row) => !row.startsWith('added')),
++    );
++    expect(plan.from).toEqual(plan.to);
++    const [was, now] = [liveOf(start, docOf()), liveOf(next, plan.doc)];
++    // The options of a pack that was active stay, since records hold them.
++    const options = (live: Map<string, LiveObject>): string[] => {
++      const { body } = live.get(CLASS) as LiveObject<'field'>;
++      return (body.options ?? []).map((option) => option.id);
++    };
++    expect(options(was)).toEqual(['sam_transporter', 'sam_lift', 'other']);
++    expect(options(now)).toEqual(['sam_transporter', 'sam_lift', 'mus_string', 'other']);
++    for (const [name, object_] of was) {
++      if (name !== CLASS) expect(now.get(name), name).toEqual(object_);
++    }
++    expect(now.size).toBe(was.size + 1);
++  });
++
++  it('whole plan: an own page survives both changes as it was typed, and a kept word is in the list', () => {
++    const nav = objectOf(alpha, 'alpha_nav');
++    const kept = over(nav, alpha.templateId, {
++      body: { ...nav.body, label: { en: 'Our machines' } },
++    });
++    const doc = docOf(ownPage, kept);
++    const start = [base, alpha, beta, lending];
++    const there = planOf(start, [add(music)], [music], { doc });
++    const back = planOf(there.next, [activate(lending)], [], { doc: there.plan.doc });
++    for (const { plan, next } of [there, back]) {
++      expect(plan.doc).toEqual(doc);
++      expect(plan.issues).toEqual([]);
++      expect(rows(plan.items)).toContain('kept overridden nav_item alpha_nav');
++      expect(plan.items.some((item) => item.id === ownPage.id)).toBe(false);
++      expect(liveOf(next, plan.doc).get('page x_ours')).toEqual(ownPage);
++    }
++  });
++
++  it('whole plan: an own field on the type of a module survives its upgrade', () => {
++    const newer = changed(alpha, 2, (raw) => {
++      const note = objectOf(raw, 'alpha_note');
++      note.rev = 2;
++      note.body.name = { en: 'Remark' };
++    });
++    const doc = docOf(ownField(unitType));
++    const raw = [base, alpha, beta, lending];
++    const { plan, next } = planOf(raw, [upgrade(newer)], [newer], { doc });
++    expect(rows(plan.items)).toEqual(['changed field alpha_note']);
++    expect(plan).toMatchObject({ doc, issues: [], from: { version: 1 }, to: { version: 2 } });
++    expect(liveOf(next, plan.doc).get(`${unitType} x_shelf`)).toEqual(ownField(unitType));
++  });
++
++  it('whole plan: an adopted type on a typed table is an issue in words, never a throw', () => {
++    const papers = (version: number, ...objects: unknown[]) =>
++      moduleOf(id(830), 'papers', version, objects as ConfigObject[]);
++    const doc = docOf(ownField(INVOICE_IDS.invoice));
++    const [one, two] = [papers(1, ...invoiceDoc()), papers(2)];
++    const plan = planLayers({ layers: [base, one], doc }, [base, two], [upgrade(two)]);
++    const path = `objects.${INVOICE_IDS.invoice}`;
++    const said = {
++      path,
++      code: 'invalid_storage',
++      message: expect.stringMatching(/\binvoice\b/),
++    };
++    expect(plan.issues).toContainEqual(said);
++    const adopted = plan.doc.objects.find((o) => o.id === INVOICE_IDS.invoice);
++    expect(adopted).toMatchObject({ base: { layer: one.templateId, rev: 1 } });
++    expect(plan.items.find((i) => i.id === INVOICE_IDS.invoice)).toMatchObject({
++      change: 'kept',
++      reason: 'extended',
++    });
++    // One pair of path and code is there once, and `planUpgrade` says the same without words.
++    expect(plan.issues.filter((i) => i.path === path && i.code === said.code)).toHaveLength(1);
++    expect(planUpgrade({ layers: [base, one], doc }, two).issues).toContainEqual({
++      path,
++      code: 'invalid_storage',
++    });
++    // Adopted at an earlier change: the next plan of any layer says it again.
++    const later = planLayers(
++      { layers: [base, two], doc: plan.doc },
++      [base, two, music],
++      [add(music)],
++    );
++    expect(later.issues).toContainEqual(said);
++  });
++
++  it('whole plan: a pack whose fields bring the 101st formula of a type', () => {
++    const shown = (from: number, count: number): ConfigObject[] =>
++      Array.from({ length: count }, (_, i) =>
++        field(from + i, `f_${from + i}`, { showWhen: { formula: 'LEN(title) > 0' } }),
++      );
++    const unit = moduleOf(ALPHA, 'unit', 1, [
++      type(UNIT, 'unit'),
++      field(800, 'title'),
++      ...shown(1000, 60),
++    ]);
++    const issuesWith = (count: number) => {
++      const pack = { ...lending, doc: docOf(...shown(2000, count)) };
++      return planLayers({ layers: [base, unit], doc: docOf() }, [base, unit, pack], [add(pack)])
++        .issues;
++    };
++    expect(issuesWith(40)).toEqual([]);
++    expect(issuesWith(41)).toEqual([{ path: `objects.${UNIT}`, code: 'too_many_formulas' }]);
++  });
++
++  it('whole plan: requires counts all targets at once and names both modules', () => {
++    const unit = (version: number) => moduleOf(ALPHA, 'unit', version, [type(UNIT, 'unit')]);
++    const work = (version: number, requires: Record<string, number>) =>
++      moduleOf(BETA, 'work', version, [type(WORK, 'work_order')], requires);
++    const current = { layers: [base, unit(1), work(1, { unit: 1 })], doc: docOf() };
++    const [newUnit, newWork] = [unit(3), work(2, { unit: 3 })];
++    const both = planLayers(
++      current,
++      [base, newUnit, newWork],
++      [upgrade(newWork), upgrade(newUnit)],
++    );
++    expect(both).toMatchObject({ requires: [], issues: [] });
++    const alone = planLayers(current, [base, unit(1), newWork], [upgrade(newWork)]);
++    expect(alone.requires).toEqual([{ module: 'work', needs: 'unit', version: 3 }]);
++    expect(alone.issues).toEqual([
++      {
++        path: 'pins.work',
++        code: 'requires',
++        message: expect.stringMatching(/\bwork\b.*\bunit\b.*\b3\b/),
++      },
++    ]);
++    // Two modules that both lack something: each has its issue, in the order of the paths.
++    const lost = moduleOf(ALPHA, 'unit', 1, [type(UNIT, 'unit')], { stock: 2, desk: 1 });
++    const two = planLayers(
++      { layers: [base], doc: docOf() },
++      [base, lost, newWork],
++      [add(lost), add(newWork)],
++    );
++    expect(two.requires).toEqual([
++      { module: 'unit', needs: 'desk', version: 1 },
++      { module: 'unit', needs: 'stock', version: 2 },
++      { module: 'work', needs: 'unit', version: 3 },
++    ]);
++    expect(two.issues.map((i) => `${i.path} ${i.code}`)).toEqual([
++      'pins.unit requires',
++      'pins.work requires',
++    ]);
++    expect(two.issues[0]?.message).toMatch(/\bunit\b.*\bdesk\b.*\bstock\b/);
++  });
++
++  // ---------- roles ----------
++
++  const TITLE = 840;
++  const PRICE = 841;
++  const TOTAL = 842;
++  const PLACE = 843;
++  const LINK = 844;
++  const eq = (n: number, value: string) => ({
++    op: 'eq' as const,
++    left: { field: id(n) },
++    right: { value },
++  });
++  const when = (value: string, or?: string) => {
++    const root = eq(TITLE, value);
++    return {
++      v: 1 as const,
++      root: or === undefined ? root : { op: 'or' as const, args: [root, eq(TITLE, or)] },
++    };
++  };
++  const fields = (over_: Record<string, object> = {}): ConfigObject[] => [
++    type(UNIT, 'unit'),
++    type(WORK, 'work_order'),
++    field(TITLE, 'title'),
++    field(PRICE, 'price', { type: 'number', ...(over_.price ?? { tags: ['margin'] }) }),
++    field(TOTAL, 'total', {
++      type: 'number',
++      computed: { formula: 'price * 2' },
++      ...over_.total,
++    }),
++    field(PLACE, 'place', { type: 'text', ...over_.place }),
++    field(LINK, 'unit', { type: 'reference', targetTypeId: UNIT }, WORK),
++  ];
++  /** The roles that give more when the one role of a module and its fields change so. */
++  function widened(was: ConfigObject[], now: ConfigObject[]): string[] {
++    const [one, two] = [moduleOf(ALPHA, 'unit', 1, was), moduleOf(ALPHA, 'unit', 2, now)];
++    const layers = [base, one];
++    const plan = planLayers({ layers, doc: docOf() }, [base, two], [upgrade(two)]);
++    expect(plan.issues).toEqual([]);
++    return plan.widened;
++  }
++  const keeper = id(890);
++  const more: [string, ConfigObject[], ConfigObject[]][] = [
++    [
++      'another action',
++      [...fields(), role({ [UNIT]: { read: allow } })],
++      [...fields(), role({ [UNIT]: { read: allow, update: allow } })],
++    ],
++    [
++      'a grant',
++      [...fields(), role({}, { grants: { customize: false } })],
++      [...fields(), role({}, { grants: { customize: true } })],
++    ],
++    [
++      'a condition that lets more through',
++      [...fields(), role({ [UNIT]: { read: { ...allow, when: when('a') } } })],
++      [...fields(), role({ [UNIT]: { read: { ...allow, when: when('a', 'b') } } })],
++    ],
++    [
++      'a condition that goes',
++      [...fields(), role({ [UNIT]: { read: { ...allow, when: when('a') } } })],
++      [...fields(), role({ [UNIT]: { read: allow } })],
++    ],
++    [
++      'a link that is followed',
++      [...fields(), role({ [WORK]: { read: { ...allow, when: { v: 1, root: eq(LINK, UNIT) } } } })],
++      [...fields(), role({ [WORK]: { read: { ...allow, via: [{ field: id(LINK) }] } } })],
++    ],
++    [
++      'a named action',
++      [...fields(), role({ [UNIT]: { read: allow, actions: { export: { allow: false } } } })],
++      [...fields(), role({ [UNIT]: { read: allow } })],
++    ],
++    [
++      'a field that is no longer hidden',
++      [...fields(), role({ [UNIT]: { read: allow, fields: { [id(PRICE)]: 'hidden' } } })],
++      [...fields(), role({ [UNIT]: { read: allow } })],
++    ],
++    [
++      'a field that is no longer locked',
++      [...fields(), role({ [UNIT]: { update: allow, fields: { [id(PLACE)]: 'readonly' } } })],
++      [...fields(), role({ [UNIT]: { update: allow } })],
++    ],
++    [
++      'a field that lost the tag the role hides by, the role unchanged',
++      [...fields(), role({ [UNIT]: { read: allow } }, { tagRules: { margin: 'hidden' } })],
++      [
++        ...fields({ price: {} }),
++        role({ [UNIT]: { read: allow } }, { tagRules: { margin: 'hidden' } }),
++      ],
++    ],
++    [
++      'a field that is no longer calculated from a hidden one, the role unchanged',
++      [...fields(), role({ [UNIT]: { read: allow, fields: { [id(PRICE)]: 'hidden' } } })],
++      [
++        ...fields({ total: { computed: { formula: '2' } } }),
++        role({ [UNIT]: { read: allow, fields: { [id(PRICE)]: 'hidden' } } }),
++      ],
++    ],
++    [
++      'a condition on a value that is calculated in another way, the role unchanged',
++      ...(['price * 2', 'price * 3'] as const).map((formula) => [
++        ...fields({ total: { computed: { formula } } }),
++        role({
++          [UNIT]: {
++            read: {
++              ...allow,
++              when: {
++                v: 1,
++                root: { op: 'gt', left: { field: id(TOTAL) }, right: { value: 10 } },
++              },
++            },
++          },
++        }),
++      ]),
++    ] as [string, ConfigObject[], ConfigObject[]],
++    [
++      'a rule that only names a type that is new',
++      [...fields().filter((o) => ![id(LINK), WORK].includes(o.id)), role({})],
++      [...fields(), role({ [WORK]: { read: allow } })],
++    ],
++  ];
++
++  it('whole plan: a role that gives more is widened, whatever it is that opened', () => {
++    for (const [name, was, now] of more) expect(widened(was, now), name).toEqual([keeper]);
++  });
++
++  it('whole plan: a role that only lost rights is not widened, nor one beside which a field came', () => {
++    // The first eight the other way round: what opened there closes here. (Swapping the two rules
++    // on a link is no loss anybody can show, so it is left out.)
++    const lost = more.slice(0, 8).filter(([name]) => name !== 'a link that is followed');
++    for (const [name, was, now] of lost) expect(widened(now, was), name).toEqual([]);
++    const every = { read: allow, create: allow, update: allow, delete: allow };
++    const plain = role({ [UNIT]: { ...every }, [WORK]: { ...every } });
++    const less: [string, ConfigObject[], ConfigObject[]][] = [
++      ['a rule', [...fields(), plain], [...fields(), role({ [UNIT]: { ...every } })]],
++      [
++        'a condition is put on it',
++        [...fields(), plain],
++        [...fields(), role({ [UNIT]: { read: { ...allow, when: when('a') } } })],
++      ],
++      [
++        'the hidden field itself',
++        [...fields(), role({ [UNIT]: { read: allow } }, { tagRules: { margin: 'hidden' } })],
++        [
++          ...fields({ total: { computed: { formula: '2' }, tags: ['margin'] } }).filter(
++            (o) => o.id !== id(PRICE),
++          ),
++          role({ [UNIT]: { read: allow } }, { tagRules: { margin: 'hidden' } }),
++        ],
++      ],
++      [
++        'nothing, and a field comes',
++        [...fields(), plain],
++        [...fields(), field(850, 'more'), plain],
++      ],
++      ['the role itself', [...fields(), plain], fields()],
++      ['it is new', fields(), [...fields(), plain]],
++    ];
++    for (const [name, was, now] of less) expect(widened(was, now), name).toEqual([]);
++  });
++
++  // ---------- TIP8-F05-1 ----------
++
++  it('whole plan: what a new version changes in the text of other layers, which planUpgrade does not see', () => {
++    // `beta` without its type of jobs, then with it: the pack has a field on that type, and a role
++    // of `alpha` a rule for it. Both are left out while no layer has the type.
++    const job = objectOf(beta, 'beta_job').id as string;
++    const early = changed(beta, 1, (raw) => {
++      const doc = raw.doc as ConfigDoc;
++      raw.doc = docOf(...doc.objects.filter((o) => !JSON.stringify(o).includes(job)));
++    });
++    const newer = changed(beta, 2, () => {});
++    const raw = [base, alpha, early, lending];
++    const { plan, next } = planOf(raw, [upgrade(newer)], [newer]);
++    expect(rows(plan.items)).toEqual(
++      expect.arrayContaining(['added field sam_place', 'changed role alpha_clerk']),
++    );
++    const clerk = objectOf(alpha, 'alpha_clerk').id;
++    expect(plan.widened).toContain(clerk);
++    const target = composeLayers(next).find((l) => l.key === 'beta') as ComposedLayer;
++    const one = planUpgrade({ layers: composeLayers(raw), doc: docOf() }, target);
++    const others = plan.items.filter((i) => ['sam_place', 'alpha_clerk'].includes(i.key));
++    expect(others).toHaveLength(2);
++    expect(one.items).toEqual(plan.items.filter((i) => !others.includes(i)));
++  });
++
++  it('whole plan: targets that name nothing are refused', () => {
++    const layers = [base, alpha];
++    const issuesOf = (targets: LayerTarget[]): unknown => {
++      try {
++        planLayers({ layers, doc: docOf() }, layers, targets);
++      } catch (error) {
++        return (error as ConfigFormatError).issues;
++      }
++      return null;
++    };
++    expect(issuesOf([])).toEqual([{ path: 'targets', code: 'invalid_shape' }]);
++    expect(issuesOf([add(beta)])).toEqual([{ path: 'targets[0]', code: 'not_pinned' }]);
++  });
++});
++
++describe('a patch over an object of a module', () => {
++  const page = objectOf(alpha, 'alpha_units');
++  const patched = over(page, alpha.templateId, { patch: { set: { '/title/en': 'Our stock' } } });
++  const newer = changed(alpha, 2, (raw) => {
++    const next = objectOf(raw, 'alpha_units');
++    next.rev = 2;
++    next.body.title = { en: 'Stock' };
++    next.body.root.settings = { text: { en: 'The whole stock' } };
++  });
++  const raw = [base, alpha, beta, lending];
++  const { plan, next } = planOf(raw, [upgrade(newer)], [newer], { doc: docOf(patched) });
++
++  it('patch on a module: it is merged at the upgrade of the module', () => {
++    expect(plan.items).toEqual([
++      {
++        id: page.id,
++        kind: 'page',
++        key: 'alpha_units',
++        change: 'merged',
++        fromRev: 1,
++        toRev: 2,
++        units: [
++          {
++            unit: '/title/en',
++            status: 'both',
++            take: 'tenant',
++            base: 'Machines',
++            template: 'Stock',
++            tenant: 'Our stock',
++          },
++        ],
++      },
++    ]);
++    expect(plan.issues).toEqual([]);
++    const live = liveOf(next, plan.doc).get('page alpha_units')?.body;
++    expect(live).toMatchObject({
++      title: { en: 'Our stock' },
++      root: { settings: { text: { en: 'The whole stock' } } },
++    });
++  });
++
++  it('patch on a module: its base names the module, not the first target', () => {
++    const newBase = { ...base, version: 2 };
++    const targets = [upgrade(newBase), upgrade(newer)];
++    const both = planOf(raw, targets, [newBase, newer], { doc: docOf(patched) }).plan;
++    expect(both.from).toEqual({ templateId: base.templateId, version: 1 });
++    for (const { doc } of [plan, both]) {
++      expect(doc.objects).toEqual([
++        { ...patched, rev: 2, base: { layer: alpha.templateId, rev: 2 } },
++      ]);
++    }
++  });
++
++  it('patch on a module: a tombstone stays, and what it hides stays hidden', () => {
++    const doc = docOf(over(page, alpha.templateId, { removed: true }));
++    const hidden = planOf(raw, [upgrade(newer)], [newer], { doc });
++    expect(rows(hidden.plan.items)).toEqual(['kept hidden page alpha_units']);
++    expect(hidden.plan.doc).toEqual(doc);
++    expect(liveOf(hidden.next, doc).has('page alpha_units')).toBe(false);
++  });
++});
++
++describe('planUpgrade is the case of one layer', () => {
++  /** One upgrade of one layer: what both functions are asked. */
++  interface One {
++    current: { layers: ComposedLayer[]; doc: unknown; draft?: unknown };
++    target: ComposedLayer;
++    choices?: UpgradeChoices | undefined;
++  }
++  // The upgrades of the frozen plan suite in which no other layer has another text.
++  const framed: One[] = [];
++  for (const planCase of planCases) {
++    try {
++      planCase.run((current, next, targets, choices) => {
++        const [target] = targets;
++        const [one, ...rest] = next.filter((l, i) => {
++          const was = current.layers[i];
++          return was?.version !== l.version || JSON.stringify(was) !== JSON.stringify(l);
++        });
++        const same = next.length === current.layers.length && one !== undefined;
++        if (targets.length === 1 && target?.do === 'upgrade' && same && rest.length === 0) {
++          framed.push({ current, target: one, choices });
++        }
++        throw new Error('only asked for its arguments');
++      });
++    } catch {
++      // The case judges an answer; here only its question counts.
++    }
++  }
++
++  // Any two versions of the frozen upgrade table under any of its documents, other layers around it.
++  const asLayer = (version: number, doc: unknown): ComposedLayer =>
++    ({
++      templateId: upgradeTable.templateId,
++      version,
++      kind: 'base',
++      key: 'start',
++      doc,
++      manifest: null,
++      pack: null,
++    }) as ComposedLayer;
++  const templates = Object.values(upgradeTable.templates);
++  const docs = Object.values(upgradeTable.docs);
++  const samples = composeLayers([base, alpha, beta, lending]).slice(1);
++  const chosen = upgradeTable.cases.flatMap(({ choices }) => (choices ? [choices] : []));
++  const fromTable: fc.Arbitrary<One> = fc
++    .record({
++      was: fc.constantFrom(...templates),
++      now: fc.constantFrom(...templates),
++      doc: fc.constantFrom(...docs),
++      draft: fc.option(fc.constantFrom(...docs), { nil: undefined }),
++      choices: fc.option(fc.constantFrom(...chosen), { nil: undefined, freq: 4 }),
++      around: fc.subarray(samples),
++    })
++    .map(({ was, now, doc, draft, choices, around }) => ({
++      current: { layers: [asLayer(1, was), ...around], doc, ...(draft ? { draft } : {}) },
++      target: asLayer(2, now),
++      choices: choices as UpgradeChoices | undefined,
++    }));
++
++  // The samples: a version of `alpha` or `beta` in which some objects changed, went or came, under a
++  // document that patches, replaces and hides some of them.
++  const at = fc.nat({ max: 40 });
++  const fromSamples: fc.Arbitrary<One> = fc
++    .record({
++      which: fc.constantFrom('alpha', 'beta'),
++      renamed: fc.array(at, { maxLength: 5 }),
++      gone: fc.array(at, { maxLength: 3 }),
++      patched: fc.array(at, { maxLength: 3 }),
++      replaced: fc.array(at, { maxLength: 2 }),
++      hidden: fc.array(at, { maxLength: 2 }),
++      extended: fc.boolean(),
++    })
++    .map(({ which, renamed, gone, patched, replaced, hidden, extended }) => {
++      const layers = [base, ...samples];
++      const pinned = samples.find((l) => l.key === which) as ComposedLayer;
++      const { objects } = pinned.doc as ConfigDoc;
++      const pick = (places: number[]) =>
++        new Set(places.map((n) => objects[n % objects.length]?.id));
++      const [renames, goes, patches, replaces, hides] = [
++        renamed,
++        gone,
++        patched,
++        replaced,
++        hidden,
++      ].map(pick);
++      const textOf = (o: ConfigObject): string =>
++        o.kind === 'nav_item' ? 'label' : o.kind === 'page' ? 'title' : 'name';
++      const texted = (o: ConfigObject, en: string) => ({ ...o.body, [textOf(o)]: { en } });
++      const target = {
++        ...pinned,
++        version: 2,
++        doc: docOf(
++          ...objects
++            .filter((o) => !goes?.has(o.id))
++            .map((o) =>
++              renames?.has(o.id)
++                ? ({ ...o, rev: 2, body: texted(o, 'New') } as unknown as ConfigObject)
++                : o,
++            ),
++        ),
++      };
++      const mine = objects.flatMap((o) => {
++        const entry = (more_: object) => [
++          over(o as unknown as Record<string, unknown>, pinned.templateId, more_),
++        ];
++        if (hides?.has(o.id)) return entry({ removed: true });
++        if (replaces?.has(o.id)) return entry({ body: texted(o, 'Ours') });
++        if (patches?.has(o.id)) return entry({ patch: { set: { [`/${textOf(o)}/en`]: 'Ours' } } });
++        return [];
++      });
++      const typeId = objects.find((o) => o.kind === 'record_type')?.id as string;
++      const doc = docOf(...mine, ...(extended ? [ownField(typeId)] : []));
++      return { current: { layers, doc }, target };
++    });
++
++  /** The plan, or what was thrown. */
++  const answer = (call: () => object): unknown => {
++    try {
++      return call();
++    } catch (error) {
++      const { code, issues } = error as ConfigFormatError;
++      return { code, issues };
++    }
++  };
++
++  it('one layer: planLayers with one upgrade and planUpgrade give the same members', async () => {
++    expect(framed.length).toBeGreaterThanOrEqual(8);
++    let compared = 0;
++    let refused = 0;
++    await fc.assert(
++      fc.property(fc.oneof(fc.constantFrom(...framed), fromTable, fromSamples), (one) => {
++        const { current, target, choices } = deepFreeze(one);
++        const next = current.layers.map((l) => (l.templateId === target.templateId ? target : l));
++        const upgraded = answer(() => planUpgrade(current, target, choices));
++        const planned = answer(() => {
++          const { targets, added, requires, widened, ...plan } = planLayers(
++            current,
++            next,
++            [upgrade(target)],
++            choices,
++          );
++          expect(added).toEqual([]);
++          expect(targets).toEqual([upgrade(target)]);
++          expect([...widened].sort()).toEqual(widened);
++          // The two things only a plan of layers says: what a module lacks, and the words.
++          const lacking = new Set(requires.map((r) => `pins.${r.module}`));
++          const plain = (issues: LayersPlan['issues']) =>
++            issues
++              .filter(({ path, code }) => !(code === 'requires' && lacking.has(path)))
++              .map(({ path, code }) => ({ path, code }));
++          return { ...plan, issues: plain(plan.issues), draftIssues: plain(plan.draftIssues) };
++        });
++        expect(planned).toEqual(upgraded);
++        if ('items' in (upgraded as object)) compared += 1;
++        else refused += 1;
++      }),
++      { numRuns: 200 },
++    );
++    // Neither answer is the only one that was compared.
++    expect(compared).toBeGreaterThan(100);
++    expect(refused).toBeGreaterThan(0);
++  });
++});
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index 6ffd73fbf3..ff06424dbd 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -17,8 +17,9 @@
+     "packages/config/test/contract/layers/compose-cases.ts": "c085d69a5a48d0703faf7f9963411e3fc792900f98edb7e4bcd999831b027042",
+     "packages/config/test/contract/layers/compose.test.ts": "f5599241571485b1bce4e709d1fcf9b59ddaf62299af0ec29a6fd841e2e74cdf",
+     "packages/config/test/contract/layers/pins-cases.ts": "b13922f43c5dad65e2498cfbbda910e19b7d7ea215d94998829e72e1d241f2cc",
+-    "packages/config/test/contract/layers/pins.test.ts": "2441ee1631054ca4827772024a203f10c2c25529a97f5a9261126b89596d4bb9",
++    "packages/config/test/contract/layers/pins.test.ts": "a01dec67f48e3b42e895c2ba67e616b138bb0d4ef3c9db328565e10ed12fbfeb",
+     "packages/config/test/contract/layers/plan-cases.ts": "75f7a21e22af1082664ce2c70744e68cfc72090cb1c42a46dc63ac0468215244",
++    "packages/config/test/contract/layers/plan.test.ts": "762837a7c9742ccb088845f6a25b692318b95e29a81616f8cb7fbde05248b534",
+     "packages/config/test/contract/layers/self.test.ts": "02ac399245678caf3d34e0ed0d0217fdd2e6e0b8fd4e46d63165c391fa93faf9",
+     "packages/config/test/contract/lifecycle.test.ts": "e911dc6b0e3de98aa604b8e291cd1dbe5baa800f4b3bf72408e9285627fb8454",
+     "packages/config/test/contract/resolve-cases.json": "7dd62a8da2241456049b74479ca559d1e490582d5690596e810ced5dab9839a4",
