@@ -1302,7 +1302,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TIMPUR: chain d, since 2026-12-30T08:04Z
 - TIMPVW: chain d, since 2026-12-30T10:09Z
 - TINB4: chain f, since 2026-12-31T13:12Z
-- TIP8: chain d, since 2026-12-29T21:31Z
+- TIP8: chain f, since 2026-12-31T13:12Z
 - TPO1: chain c, since 2026-12-29T21:20Z
 - TPREP1: chain f, since 2026-12-31T13:12Z
 - TS10B: chain f, since 2026-12-31T13:12Z
