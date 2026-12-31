@@ -2,12 +2,13 @@
 // from fragments written in code; every value is a parameter. Its order is exactly the order of the
 // index that serves it, and where no sort column can be null the page starts in that index at the
 // row after the cursor, so the thousandth page costs what the first one does.
-import { type TenantReadTx, ValidationError } from '@erp/db';
+import { type SqlRunner, type TenantReadTx, ValidationError } from '@erp/db';
 import {
   MODULE_PARTS,
   type ModuleParts,
   type ModuleViewSpec,
   type PartValues,
+  type ViewColumn,
 } from '@erp/module-registry';
 import { FIELD_TYPES, type FieldClass, type FieldDef, type FieldTypeKey } from '@erp/records';
 import type { Expr, ExprNode } from '@erp/records/expr';
@@ -19,7 +20,9 @@ import {
   type HiddenColumns,
   type RowsCall,
   type RowsPage,
-  rowsHandler,
+  rowsHandlerFor,
+  type Side,
+  TENANT_SIDE,
   type ViewHandler,
   type ViewRow,
 } from './handler.ts';
@@ -90,28 +93,46 @@ export interface SqlColumn {
   order?: SqlFragment;
 }
 
-export interface SqlViewOptions<S extends ModuleViewSpec> {
+/** Where the value of a column that `finish` adds stands, for a filter. */
+export interface SqlLookup {
+  value: SqlFragment;
+  /** The table with its alias; it has at most one row for a row of the view. */
+  from: SqlFragment;
+  /** Which row that is, and when it counts; for a table of tenants it names the tenant too. */
+  where: SqlFragment;
+}
+
+export interface SqlViewOptions<
+  S extends ModuleViewSpec,
+  C = TenantContext,
+  T extends SqlRunner = TenantReadTx,
+> {
   /** What stands after `from`, with its aliases. */
   from: SqlFragment;
   /** The column that holds the tenant, where `tenant_id` alone names more than one. */
   tenantId?: SqlFragment;
   /** Every column of the spec but those `finish` adds. */
   columns: { readonly [K in keyof S['columns']]?: SqlColumn };
+  /**
+   * The columns of `finish` that have `filter`, and no other. A value that does not count for a
+   * filter may still be shown.
+   */
+  lookups?: { readonly [K in keyof S['columns']]?: SqlLookup };
   id: SqlFragment;
   /** The type of `id`; by default `uuid`. */
   idType?: 'uuid' | 'text';
   /** The version a change of the row names. */
   version?: SqlFragment;
   /** Narrows the rows for this person and these params; null: not at all. */
-  where?: (ctx: TenantContext, params: PartValues<S['params']>, bind: Bind) => SqlFragment | null;
-  hidden?: HiddenColumns<S>;
-  can?: CanRun<S>;
+  where?: (ctx: C, params: PartValues<S['params']>, bind: Bind) => SqlFragment | null;
+  hidden?: HiddenColumns<S, C>;
+  can?: CanRun<S, C>;
   /**
    * The columns that are not in `columns`, read by the ids of the page in its transaction: by id,
    * then by column. One without a value may be missing.
    */
   finish?: (
-    tx: TenantReadTx,
+    tx: T,
     rows: readonly ViewRow<S>[],
   ) => Promise<ReadonlyMap<string, ViewRow<S>['values']>>;
 }
@@ -136,22 +157,36 @@ const CAST: Readonly<Partial<Record<FieldClass, string>>> = {
   boolean: 'boolean',
 };
 
+const fieldOf = (name: string, { type, options }: ViewColumn): FieldDef => ({
+  id: name,
+  key: name,
+  type,
+  ...(options && { options: options.map((option) => ({ id: option.value })) }),
+});
+
 /** Checks what is written in code, when the server starts, and gives the columns the table has. */
-function columnsOf<S extends ModuleViewSpec>(
+function columnsOf<S extends ModuleViewSpec, C, T extends SqlRunner>(
   spec: S,
-  { columns, finish }: SqlViewOptions<S>,
+  { columns, lookups = {}, finish }: SqlViewOptions<S, C, T>,
 ): Map<string, Column> {
   const fault = (name: string, what: string) =>
     new Error(`view ${spec.fullName}: column "${name}" ${what}`);
   for (const name of Object.keys(columns)) {
     if (!Object.hasOwn(spec.columns, name)) throw fault(name, 'is not in the spec');
   }
+  for (const name of Object.keys(lookups)) {
+    const column = Object.hasOwn(spec.columns, name) ? spec.columns[name] : undefined;
+    if (column?.filter !== true || Object.hasOwn(columns, name)) {
+      throw fault(name, 'has a lookup, but it is no column of finish with filter');
+    }
+    if (FIELD_TYPES[column.type].class === 'money') throw fault(name, 'is money: no lookup');
+  }
   const made = new Map<string, Column>();
-  for (const [name, { type, sort, filter, options }] of Object.entries(spec.columns)) {
+  for (const [name, { type, sort, filter }] of Object.entries(spec.columns)) {
     const column = columns[name];
     if (!column) {
       if (!finish) throw fault(name, 'has no SQL, and there is no finish to add it');
-      if (sort || filter) {
+      if (sort || (filter && !lookups[name])) {
         throw fault(name, 'is added by finish, so it can be neither sorted nor filtered by');
       }
       continue;
@@ -174,12 +209,7 @@ function columnsOf<S extends ModuleViewSpec>(
     made.set(name, {
       name,
       type,
-      field: {
-        id: name,
-        key: name,
-        type,
-        ...(options && { options: options.map((option) => ({ id: option.value })) }),
-      },
+      field: fieldOf(name, spec.columns[name] as ViewColumn),
       value,
       currency,
       notNull: column.notNull === true,
@@ -278,7 +308,30 @@ function conditionSql(node: ExprNode, compiled: string): string {
   return bare?.[1] ?? compiled;
 }
 
+/**
+ * The column of a condition that holds one column against constants. Every such condition is false
+ * for a column without a value, so on a lookup it means the same inside an `exists`.
+ */
+function columnAlone(node: ExprNode): string | null {
+  if (!('left' in node) || !(node.op === 'in' || COMPARISONS.includes(node.op))) return null;
+  const operands = [node.left, node.right].flat();
+  const named = operands.flatMap((operand) => ('field' in operand ? [operand.field] : []));
+  return named.length === 1 ? (named[0] as string) : null;
+}
+
 // ---------- the page ----------
+
+/** Whose rows a statement may read: those of one tenant, or all of a table of the platform. */
+export type Reach = { tenantId: string } | 'platform';
+
+/**
+ * Opens a database for a call and reads the page in one transaction of it. It names whose rows are
+ * read; `sqlView` of this package knows only a tenant.
+ */
+export type OpenRows<S extends ModuleViewSpec, C, T extends SqlRunner> = (
+  call: RowsCall<S, C>,
+  read: (tx: T, reach: Reach) => Promise<RowsPage<S>>,
+) => Promise<RowsPage<S>>;
 
 /**
  * Makes the handler of a view over a table. It throws for what is wrong in the code: a column
@@ -286,11 +339,13 @@ function conditionSql(node: ExprNode, compiled: string): string {
  * of the module. A view over a table that grows without end has a `defaultSort` on a `notNull`
  * column with an index over the tenant, that column (or its `order`) and the id.
  */
-export function sqlView<const S extends ModuleViewSpec>(
+export function sqlViewFor<S extends ModuleViewSpec, X, C, T extends SqlRunner>(
+  side: Side<X, C>,
   spec: S,
-  options: SqlViewOptions<S>,
-  parts: readonly ModuleParts[] = MODULE_PARTS,
-): ViewHandler<S> {
+  options: SqlViewOptions<S, C, T>,
+  open: OpenRows<S, C, T>,
+  parts: readonly ModuleParts[],
+): ViewHandler<S, X> {
   const columns = columnsOf(spec, options);
   const from = textOf(options.from);
   const tenantId = textOf(options.tenantId ?? sql`tenant_id`);
@@ -298,8 +353,15 @@ export function sqlView<const S extends ModuleViewSpec>(
   const idCast = options.idType ?? 'uuid';
   const version = options.version && textOf(options.version);
   const { where, finish } = options;
+  const lookups = new Map(
+    Object.entries(options.lookups ?? {}).map(([name, lookup]) => {
+      const { value, from: table, where: which } = lookup as SqlLookup;
+      const [one, rest] = [textOf(value), `from ${textOf(table)} where (${textOf(which)})`];
+      return [name, { value: `(${one})`, rest }];
+    }),
+  );
 
-  const read = async (tx: TenantReadTx, call: RowsCall<S>): Promise<RowsPage<S>> => {
+  const read = async (tx: T, reach: Reach, call: RowsCall<S, C>): Promise<RowsPage<S>> => {
     const { ctx, query, params, hidden, scope } = call;
     const values: unknown[] = [];
     const bind: Bind = (value, type) => {
@@ -317,15 +379,26 @@ export function sqlView<const S extends ModuleViewSpec>(
       return new Fragment(`$${values.length}::${type}`);
     };
 
-    // The tenant of the request, whatever the params say.
-    const conditions = [`${tenantId} = ${textOf(bind(tx.tenantId, 'uuid'))}`];
+    const conditions: string[] = [];
+    if (reach !== 'platform') {
+      if (!UUID.test(reach.tenantId)) throw new Error(`view ${spec.fullName}: read of no tenant`);
+      // The tenant of the request, whatever the params say.
+      conditions.push(`${tenantId} = ${textOf(bind(reach.tenantId, 'uuid'))}`);
+    }
     const narrowed = where?.(ctx, params, bind) ?? null;
     if (narrowed) conditions.push(`(${textOf(narrowed)})`);
     for (const node of query.filter ? conjuncts(query.filter.root) : []) {
       const filter: Expr = { ...(query.filter as Expr), root: node };
+      const inside = lookups.get(columnAlone(node) ?? '');
       const compiled = compileExpr(
         filter,
         (name) => {
+          const lookup = lookups.get(name);
+          if (lookup) {
+            const column = spec.columns[name] as ViewColumn;
+            const value = inside ? lookup.value : `(select ${lookup.value} ${lookup.rest})`;
+            return { type: column.type, sql: value, field: fieldOf(name, column) };
+          }
           // `readQuery` let only columns with `filter` pass, and those have SQL.
           const { type, value, currency, field } = columns.get(name) as Column;
           return { type, sql: value, field, ...(currency && { currencySql: currency }) };
@@ -334,7 +407,8 @@ export function sqlView<const S extends ModuleViewSpec>(
         { firstParam: values.length + 1 },
       );
       values.push(...compiled.params);
-      conditions.push(conditionSql(node, compiled.sql));
+      const condition = conditionSql(node, compiled.sql);
+      conditions.push(inside ? `exists (select 1 ${inside.rest} and ${condition})` : condition);
     }
 
     const keys = query.sort.map(({ column, dir }) =>
@@ -361,8 +435,9 @@ export function sqlView<const S extends ModuleViewSpec>(
       ...atoms.map((a) => `${a.sql} ${a.dir}${a.notNull ? '' : ' nulls last'}`),
       `${idSql} ${idDir}`,
     ];
+    const kept = conditions.length > 0 ? `where ${conditions.join(' and ')} ` : '';
     const text =
-      `select ${selected.join(', ')} from ${from} where ${conditions.join(' and ')} ` +
+      `select ${selected.join(', ')} from ${from} ${kept}` +
       `order by ${order.join(', ')} limit ${textOf(bind(query.limit + 1, 'int'))}`;
     const found = await tx.query(text, values);
 
@@ -412,7 +487,8 @@ export function sqlView<const S extends ModuleViewSpec>(
     };
   };
 
-  return rowsHandler(
+  return rowsHandlerFor(
+    side,
     spec,
     {
       hidden: options.hidden,
@@ -421,7 +497,21 @@ export function sqlView<const S extends ModuleViewSpec>(
       hiddenDefault: 'id',
       ...(idCast === 'text' && { id: viewId }),
     },
-    (call) => call.ctx.db.read((tx) => read(tx, call)),
+    (call) => open(call, (tx, reach) => read(tx, reach, call)),
     parts,
   );
 }
+
+/** `sqlViewFor` the members of a tenant: always the rows of the tenant of the request. */
+export const sqlView = <const S extends ModuleViewSpec>(
+  spec: S,
+  options: SqlViewOptions<S>,
+  parts: readonly ModuleParts[] = MODULE_PARTS,
+): ViewHandler<S> =>
+  sqlViewFor(
+    TENANT_SIDE,
+    spec,
+    options,
+    ({ ctx }, read) => ctx.db.read((tx) => read(tx, { tenantId: tx.tenantId })),
+    parts,
+  );

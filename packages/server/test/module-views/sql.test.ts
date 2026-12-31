@@ -579,6 +579,11 @@ describe('a question', () => {
     expect(idsOf(await ask(as(wide)))).toEqual([uuid(1)]);
     const open = sqlView(labels, { from, id, columns: { label }, where: () => null });
     expect(idsOf(await ask(as(open)))).toEqual([uuid(1)]);
+    // Without a tenant nothing is read: only a maker of the staff asks for the rows of all.
+    for (const none of [null, '', 'platform']) {
+      await expect(ask(as(all), {}, none as never)).rejects.toThrow(/read of no tenant/);
+      expect(statements).toEqual([]);
+    }
   });
 
   it('is refused by the checks every view has', async () => {
@@ -719,6 +724,62 @@ describe('what is added to a page', () => {
     expect(statements).toHaveLength(1);
   });
 
+  it('is filtered by where a lookup says how, and means the same in every form', async () => {
+    const told = defineView({
+      ...base,
+      name: 'told',
+      columns: { ...labelColumn, state: col('choice', { filter: true, options }) },
+      title: 'label',
+    });
+    // The state of a row stands in the row of its owner; what is noted `off` counts for no filter.
+    const states = new Map([1, 2, 3, 4].map((n) => [uuid(n), { state: 'open' }]));
+    const view = sqlView(told, {
+      from,
+      id,
+      tenantId: sql`t.tenant_id`,
+      columns: { label },
+      lookups: {
+        state: {
+          value: sql`s.x_choice`,
+          from: sql`demo_things s`,
+          where: sql`s.tenant_id = t.tenant_id and s.id = t.owner and s.note is distinct from 'off'`,
+        },
+      },
+      finish: async () => states,
+    });
+    await insert([
+      { id: uuid(1), owner: uuid(1), x_choice: 'open' },
+      { id: uuid(2), owner: uuid(2), x_choice: 'done' },
+      { id: uuid(3), owner: uuid(3), x_choice: 'open', note: 'off' },
+      { id: uuid(4) },
+      { id: uuid(5), owner: uuid(5), x_choice: 'open', tenant_id: OTHER },
+    ]);
+    const state = { field: 'state' };
+    const open = { op: 'eq', left: state, right: { value: 'open' } };
+    const cases: [unknown, number[], RegExp][] = [
+      [open, [1], /and exists \(select 1 from demo_things s where .* and \(\(s\.x_choice\) = \$2/],
+      [{ op: 'eq', left: { value: 'open' }, right: state }, [1], /and exists \(/],
+      [
+        { op: 'in', left: state, right: [{ value: 'open' }, { value: 'done' }] },
+        [1, 2],
+        /and exists \(/,
+      ],
+      [{ op: 'and', args: [open, eq('label', 'x').root] }, [1], /and exists \(/],
+      // These hold for a row without a state too, so the value itself is asked for.
+      [{ op: 'empty', arg: state }, [3, 4], /\(select \(s\.x_choice\) from/],
+      [{ op: 'ne', left: state, right: { value: 'open' } }, [2, 3, 4], /\(select \(s\./],
+      [{ op: 'not', arg: open }, [2, 3, 4], /\(select \(s\./],
+      [{ op: 'or', args: [open, eq('label', 'y').root] }, [1], /\(select \(s\./],
+      [{ op: 'eq', left: state, right: state }, [1, 2], /\(select \(s\./],
+    ];
+    for (const [root, expected, form] of cases) {
+      const what = JSON.stringify(root);
+      const answer = await ask(as(view), { filter: { v: 1, root } });
+      expect(idsOf(answer), what).toEqual(expected.map(uuid));
+      expect(statements[0]?.text, what).toMatch(form);
+    }
+  });
+
   it('finish gives its own columns and no other', async () => {
     await insert([{ id: uuid(1) }]);
     for (const name of ['label', 'ghost']) {
@@ -781,6 +842,27 @@ describe('a fault in the code of a view ends the start of the server', () => {
     expect(made({})).not.toThrow();
     expect(made({ sort: true })).toThrow(/"more" is added by finish/);
     expect(made({ filter: true })).toThrow(/"more" is added by finish/);
+  });
+
+  it('a lookup of anything but a column of finish that may be filtered by', () => {
+    const lookup = { value: sql`t.note`, from: sql`demo_things s`, where: sql`s.id = t.id` };
+    const made =
+      (marks: Partial<ViewColumn>, name = 'more', type: FieldTypeKey = 'text') =>
+      () =>
+        sqlView(two(marks, type), {
+          from,
+          id,
+          columns: { label },
+          finish,
+          lookups: { [name]: lookup },
+        });
+    expect(made({ filter: true })).not.toThrow();
+    expect(made({})).toThrow(/"more" has a lookup, but/);
+    expect(made(both)).toThrow(/"more" is added by finish/);
+    for (const name of ['label', 'ghost', 'constructor']) {
+      expect(made({ filter: true }, name), name).toThrow(`"${name}" has a lookup, but`);
+    }
+    expect(made({ filter: true }, 'more', 'money')).toThrow(/is money: no lookup/);
   });
 
   it('columns without SQL, without their type, of no spec', () => {

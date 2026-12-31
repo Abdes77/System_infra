@@ -195,6 +195,7 @@ import {
 import { trialsExtend, trialsOffersEnd, trialsOffersList, trialsOffersSave } from './trials.ts';
 import { upgradesApply, upgradesCandidates, upgradesPlan, upgradesRollback } from './upgrades.ts';
 import { usageDaily } from './usage.ts';
+import { views } from './views/index.ts';
 
 type Tree = { [key: string]: Tree | unknown };
 
@@ -421,6 +422,7 @@ export const implemented: Tree = {
     putBack: automationsPutBack,
     switch: automationsSwitch,
   },
+  views,
 };
 
 type Implementer = {

@@ -17,8 +17,10 @@ import {
   type PersonOptions,
   type RowsCall,
   type RowsPage,
-  rowsHandler,
+  rowsHandlerFor,
+  type Side,
   seenValues,
+  TENANT_SIDE,
   type ViewHandler,
   type ViewRow,
 } from './handler.ts';
@@ -35,8 +37,8 @@ export interface OrderKey {
   dir: 'asc' | 'desc';
 }
 
-export interface ListViewOptions<S extends ModuleViewSpec, R extends ViewRow<S>>
-  extends PersonOptions<S> {
+export interface ListViewOptions<S extends ModuleViewSpec, R extends ViewRow<S>, C = TenantContext>
+  extends PersonOptions<S, C> {
   /**
    * For a view without `defaultSort`: the values that make its order, the same number and types for
    * every row; the id comes after them. The row has only the values this person sees. The cursor
@@ -52,8 +54,8 @@ export interface ListViewOptions<S extends ModuleViewSpec, R extends ViewRow<S>>
 }
 
 /** Gives every row, in an order `load` keeps from one call to the next where there are over 500. */
-export type LoadRows<S extends ModuleViewSpec, R extends ViewRow<S>> = (
-  ctx: TenantContext,
+export type LoadRows<S extends ModuleViewSpec, R extends ViewRow<S>, C = TenantContext> = (
+  ctx: C,
   params: PartValues<S['params']>,
   /** The limit the caller named, for a view that is `whole`. */
   asked: { limit: number | undefined },
@@ -152,12 +154,13 @@ function tellTruncated(view: string, rows: number): void {
  * `order` alone: it is never answered. More than 500 rows need `sqlView`; until then the answer
  * says `truncated`.
  */
-export function listView<const S extends ModuleViewSpec, R extends ViewRow<S> = ViewRow<S>>(
+export function listViewFor<S extends ModuleViewSpec, R extends ViewRow<S>, X, C>(
+  side: Side<X, C>,
   spec: S,
-  load: LoadRows<S, R>,
-  { hidden: hiddenOf, can, order, whole }: ListViewOptions<S, R> = {},
-  parts: readonly ModuleParts[] = MODULE_PARTS,
-): ViewHandler<S> {
+  load: LoadRows<S, R, C>,
+  { hidden: hiddenOf, can, order, whole }: ListViewOptions<S, R, C>,
+  parts: readonly ModuleParts[],
+): ViewHandler<S, X> {
   checkSpec(spec, { ...(order && { order }), ...(whole && { whole }) });
   const columns = new Map(
     Object.entries(spec.columns)
@@ -177,7 +180,7 @@ export function listView<const S extends ModuleViewSpec, R extends ViewRow<S> = 
     return { of, keys: first.map(({ dir }) => ({ dir, compare: codeUnits<number | string> })) };
   };
 
-  const page = async (call: RowsCall<S>): Promise<RowsPage<S>> => {
+  const page = async (call: RowsCall<S, C>): Promise<RowsPage<S>> => {
     const { ctx, query, asked, params, hidden, scope } = call;
     if (whole && asked.cursor !== undefined) throw invalidCursor();
     const loaded = await load(ctx, params, { limit: asked.limit });
@@ -241,7 +244,8 @@ export function listView<const S extends ModuleViewSpec, R extends ViewRow<S> = 
     };
   };
 
-  return rowsHandler(
+  return rowsHandlerFor(
+    side,
     spec,
     // The order by a hidden column would tell of its values: then it is the order of the ids.
     { hidden: hiddenOf, can, hiddenDefault: 'id', id: viewId, ownOrder: order !== undefined },
@@ -249,3 +253,11 @@ export function listView<const S extends ModuleViewSpec, R extends ViewRow<S> = 
     parts,
   );
 }
+
+/** `listViewFor` the members of a tenant. */
+export const listView = <const S extends ModuleViewSpec, R extends ViewRow<S> = ViewRow<S>>(
+  spec: S,
+  load: LoadRows<S, R>,
+  options: ListViewOptions<S, R> = {},
+  parts: readonly ModuleParts[] = MODULE_PARTS,
+): ViewHandler<S> => listViewFor(TENANT_SIDE, spec, load, options, parts);

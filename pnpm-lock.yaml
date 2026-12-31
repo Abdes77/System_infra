@@ -2194,6 +2194,9 @@ importers:
       '@erp/knowledge':
         specifier: workspace:*
         version: link:../knowledge
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../module-registry
       '@erp/permissions':
         specifier: workspace:*
         version: link:../permissions

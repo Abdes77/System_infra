@@ -24,9 +24,25 @@ export interface ViewRow<S extends ModuleViewSpec = ModuleViewSpec> {
   values: { [K in keyof S['columns']]?: unknown };
 }
 
+/**
+ * Who asks a view: a member of a tenant in this package, a member of the staff in
+ * packages/server-admin. All else a maker does is the same for both. `X` is what a handler is called
+ * with, `C` what it may count on.
+ */
+export interface Side<X, C> {
+  /** Throws for a call that is not of this side. */
+  contextOf: (context: X) => C;
+  /** Whom the caller's own id in a filter names. */
+  userId: (ctx: C) => string;
+}
+export const TENANT_SIDE: Side<RequestContext, TenantContext> = {
+  contextOf: tenantContext,
+  userId: ({ user }) => user.id,
+};
+
 /** The columns this person may not see. */
-export type HiddenColumns<S extends ModuleViewSpec> = (
-  ctx: TenantContext,
+export type HiddenColumns<S extends ModuleViewSpec, C = TenantContext> = (
+  ctx: C,
 ) => readonly (keyof S['columns'] & string)[];
 
 /**
@@ -34,24 +50,24 @@ export type HiddenColumns<S extends ModuleViewSpec> = (
  * run it on the row now. The names stand here, and not in what a function returns, so that a wrong
  * one ends the start of the server.
  */
-export type CanRun<S extends ModuleViewSpec> = Readonly<
-  Record<string, (ctx: TenantContext, row: ViewRow<S>) => boolean>
+export type CanRun<S extends ModuleViewSpec, C = TenantContext> = Readonly<
+  Record<string, (ctx: C, row: ViewRow<S>) => boolean>
 >;
 
 /** What depends on who asks. */
-export interface PersonOptions<S extends ModuleViewSpec> {
-  hidden?: HiddenColumns<S> | undefined;
-  can?: CanRun<S> | undefined;
+export interface PersonOptions<S extends ModuleViewSpec, C = TenantContext> {
+  hidden?: HiddenColumns<S, C> | undefined;
+  can?: CanRun<S, C> | undefined;
 }
 
 type QueryOptions = Pick<ViewQueryOptions, 'hiddenDefault' | 'id' | 'ownOrder' | 'carriesCursor'>;
-export interface RowsHandlerOptions<S extends ModuleViewSpec>
-  extends PersonOptions<S>,
+export interface RowsHandlerOptions<S extends ModuleViewSpec, C = TenantContext>
+  extends PersonOptions<S, C>,
     QueryOptions {}
 
 /** What a maker is asked for. */
-export interface RowsCall<S extends ModuleViewSpec> {
-  ctx: TenantContext;
+export interface RowsCall<S extends ModuleViewSpec, C = TenantContext> {
+  ctx: C;
   query: ViewQuery;
   /** The page as the caller asked for it: no default stands in for a limit nobody named. */
   asked: Pick<ViewQueryInput, 'limit' | 'cursor'>;
@@ -66,24 +82,24 @@ export interface RowsPage<S extends ModuleViewSpec> {
   truncated?: true;
 }
 
-type LoadPage<S extends ModuleViewSpec> = (call: RowsCall<S>) => Promise<RowsPage<S>>;
+type LoadPage<S extends ModuleViewSpec, C> = (call: RowsCall<S, C>) => Promise<RowsPage<S>>;
 /** What a maker finds out about one call before the question is read. */
-export interface PreparedRows<S extends ModuleViewSpec> {
+export interface PreparedRows<S extends ModuleViewSpec, C = TenantContext> {
   hidden: readonly (keyof S['columns'] & string)[];
-  load: LoadPage<S>;
+  load: LoadPage<S, C>;
 }
 
 /** The handler of a view: `impl.views.<module>.<name>.handler(…)` takes it. */
-export type ViewHandler<S extends ModuleViewSpec> = (call: {
+export type ViewHandler<S extends ModuleViewSpec, X = RequestContext> = (call: {
   input: ViewCall<S>;
-  context: RequestContext;
+  context: X;
   errors: Record<string, unknown>;
 }) => Promise<ViewOutput<S>>;
 
 /** Throws for a name that is no operation in use of the view's module. */
 export function checkCan(
   spec: ModuleViewSpec,
-  can: CanRun<never> | undefined,
+  can: CanRun<never, never> | undefined,
   parts: readonly ModuleParts[],
 ): void {
   const module = parts.find((each) => each.module === spec.module);
@@ -130,9 +146,9 @@ export const seenValues = <S extends ModuleViewSpec>(
  * What a view of either kind does with a person and a row. It throws at once for a name in `can`
  * that is no operation of the module.
  */
-export function rowAnswers<S extends ModuleViewSpec>(
+export function rowAnswers<S extends ModuleViewSpec, C>(
   spec: S,
-  can: CanRun<S> | undefined,
+  can: CanRun<S, C> | undefined,
   parts: readonly ModuleParts[],
 ) {
   checkCan(spec, can, parts);
@@ -147,7 +163,7 @@ export function rowAnswers<S extends ModuleViewSpec>(
       }
       return hidden;
     },
-    answer(ctx: TenantContext, hidden: ReadonlySet<string>, row: ViewRow<S>): ModuleViewRow {
+    answer(ctx: C, hidden: ReadonlySet<string>, row: ViewRow<S>): ModuleViewRow {
       const { id, version } = row;
       const seen = {
         id,
@@ -166,13 +182,15 @@ export const refusing = <T>(errors: Record<string, unknown>, run: () => Promise<
   mapped(errors, () => mappedMember(errors, run));
 
 /** Makes the handler of a view of kind `rows` from what loads one page of it. */
-export function rowsHandler<const S extends ModuleViewSpec>(
+export function rowsHandlerFor<S extends ModuleViewSpec, X, C>(
+  side: Side<X, C>,
   spec: S,
-  { hidden, ...options }: RowsHandlerOptions<S>,
-  load: LoadPage<S>,
-  parts: readonly ModuleParts[] = MODULE_PARTS,
-): ViewHandler<S> {
-  return preparedRowsHandler(
+  { hidden, ...options }: RowsHandlerOptions<S, C>,
+  load: LoadPage<S, C>,
+  parts: readonly ModuleParts[],
+): ViewHandler<S, X> {
+  return preparedRowsHandlerFor(
+    side,
     spec,
     options,
     async (ctx) => ({ hidden: hidden?.(ctx) ?? [], load }),
@@ -180,22 +198,31 @@ export function rowsHandler<const S extends ModuleViewSpec>(
   );
 }
 
-/** `rowsHandler` for a maker that reads something to know what is hidden, and needs it to load. */
-export function preparedRowsHandler<const S extends ModuleViewSpec>(
+/** `rowsHandlerFor` the members of a tenant. */
+export const rowsHandler = <const S extends ModuleViewSpec>(
   spec: S,
-  { can, ...options }: Omit<RowsHandlerOptions<S>, 'hidden'>,
-  prepare: (ctx: TenantContext) => Promise<PreparedRows<S>>,
+  options: RowsHandlerOptions<S>,
+  load: LoadPage<S, TenantContext>,
   parts: readonly ModuleParts[] = MODULE_PARTS,
-): ViewHandler<S> {
+): ViewHandler<S> => rowsHandlerFor(TENANT_SIDE, spec, options, load, parts);
+
+/** `rowsHandlerFor` a maker that reads something to know what is hidden, and needs it to load. */
+export function preparedRowsHandlerFor<S extends ModuleViewSpec, X, C>(
+  side: Side<X, C>,
+  spec: S,
+  { can, ...options }: Omit<RowsHandlerOptions<S, C>, 'hidden'>,
+  prepare: (ctx: C) => Promise<PreparedRows<S, C>>,
+  parts: readonly ModuleParts[],
+): ViewHandler<S, X> {
   if (spec.kind !== 'rows') throw new Error(`view ${spec.fullName} is no list of rows`);
   const { hiddenOf, answer } = rowAnswers(spec, can, parts);
 
   return ({ input, context, errors }) =>
     refusing(errors, async () => {
-      const ctx = tenantContext(context);
+      const ctx = side.contextOf(context);
       const prepared = await prepare(ctx);
       const hidden = hiddenOf(prepared.hidden);
-      const scope: Scope = { user: { id: ctx.user.id }, now: new Date().toISOString() };
+      const scope: Scope = { user: { id: side.userId(ctx) }, now: new Date().toISOString() };
       const query = readQuery(spec, input, { ...options, hidden, scope });
       const { limit, cursor } = input as ViewQueryInput;
       const asked = { limit, cursor };
@@ -208,3 +235,11 @@ export function preparedRowsHandler<const S extends ModuleViewSpec>(
       } as ViewOutput<S>;
     });
 }
+
+/** `preparedRowsHandlerFor` the members of a tenant. */
+export const preparedRowsHandler = <const S extends ModuleViewSpec>(
+  spec: S,
+  options: Omit<RowsHandlerOptions<S>, 'hidden'>,
+  prepare: (ctx: TenantContext) => Promise<PreparedRows<S>>,
+  parts: readonly ModuleParts[] = MODULE_PARTS,
+): ViewHandler<S> => preparedRowsHandlerFor(TENANT_SIDE, spec, options, prepare, parts);

@@ -3853,6 +3853,15 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `finder.changes.undo` (track TLFC) | `advertising.read` at the gate, then the permission of the change's own kind |
 | `staff.intakeProfiles.offers`, `offer`, `publish`, `reject`, `list`, `get`, `rename`, `retire` (track TIMPL1) | `intake.profiles` (owner) |
 | `personalSwitch.get`, `set` (the stop of the personal layer for every workspace: `layout`, `fields`, `pages`, `share`, with a reason; `personalSwitch()` of `packages/server/src/personal/switch.ts` follows within 10 s, and answers all off once it could not read the row for 60 s; track TUP5) | `jobs.manage` (owner) |
+| `views.tenants.all`, `views.plans.all` (track TBLK2, design part 60, 4.2: the customers and the plans as module views, with the rows and values `tenants.list` and `plans.list` give; the customers by the time they were made or by name, both ways, with a filter by status, plan, region, database and health, never counted; the plans in their own order, without filter or sort) | `tenants.read` |
+
+A staff view is made with `staffViewProcedure(permission, spec)`, the only place that sets `effect` in the `meta` of a staff
+procedure, and served by a maker of `packages/server-admin/src/module-views`. The makers are those of
+`packages/server/src/module-views` (subpath `@erp/server/module-views`) for a member of the staff: `staffSqlView` reads all
+rows of a table of the platform in a transaction that cannot write, `customerSqlView` those of the one customer the param
+`tenantId` names, whose data `customerDb` opens through `staffTenantDb`, so with its `staff_access.*` row; `staffListView`
+and `staffOneView` take a function. A new view is audited in `platform.staff_audit` until it stands in
+`READ_ONLY_PROCEDURES`, like every staff procedure.
 
 `staff.roles` holds `owner` (all eleven permissions, `audit.read` and `usage.read` included) and
 `support` (`tenants.read`, `templates.read`, `support.signin`, `audit.read`, `usage.read`,
