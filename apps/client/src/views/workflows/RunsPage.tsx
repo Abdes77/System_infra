@@ -23,7 +23,7 @@ import { type QueryClient, useInfiniteQuery, useQuery } from '@tanstack/react-qu
 import { useRouter, useSearch } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState } from 'react';
 import { api, errorCode, meQuery, queryClient } from '../../api';
-import { type OwnWork, ownWork } from '../../own-api';
+import { type OwnWork, ownWork, sameUser } from '../../own-api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
@@ -32,7 +32,7 @@ import { pageAllowed, workflowsPage } from '../settings/data-in-access';
 import { SELECT_CLASS, usePhone } from '../settings/parts/controls';
 import { PageFrame, type PageState, PageStateView } from '../settings/parts/PageFrame';
 import { AppLink, Duration, RecordLink, StatusBadge, When } from './parts';
-import { type RecordOfRun, RUNS_KEY, RunDrawer, sameUser, useRun } from './RunDrawer';
+import { type RecordOfRun, RUNS_KEY, RunDrawer, useRun } from './RunDrawer';
 import {
   ErrorWords,
   isOpen,

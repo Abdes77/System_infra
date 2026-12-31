@@ -3,7 +3,8 @@
 // (`x-config-preview: 1`, or any preview of a member without `config.publish`) is one, and so is a
 // preview as roles (`x-config-preview-roles` honoured by `previewRoles`), `live` included, since
 // configuration.md §8.3 makes it read-only whatever `x-config-preview` says. `workflows.start`,
-// `workflows.retry`, `workflows.cancel` and `approvals.decide` answer `FORBIDDEN` for it.
+// `workflows.retry`, `workflows.cancel`, `approvals.decide` and the three changes of
+// `workflowHooks` (`create`, `rotate`, `remove`; TUI04S17) answer `FORBIDDEN` for it.
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, previewOptions, previewRoles } from '../context.ts';
 import type { TenantContext } from '../middleware/context.ts';
 

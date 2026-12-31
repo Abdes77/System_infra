@@ -31,7 +31,7 @@ import { type QueryClient, useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { api, errorCode, meQuery, queryClient } from '../../api';
-import { type OwnWork, ownWork } from '../../own-api';
+import { type OwnWork, ownWork, sameUser } from '../../own-api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { canOpenBuilder } from '../builder-access';
@@ -72,9 +72,14 @@ function useWorkflows() {
 
 /**
  * Cancels every open run of one workflow. The workflow stays `busy` until the list has been read
- * again; after an answer nothing is said or read once another person is signed in.
+ * again. Nothing is sent in the name of another person who has signed in since, and after an answer
+ * nothing is said or read for him.
  */
-function useCancelAll(work: OwnWork, said: (workflow: Workflow, cancelled: number) => void) {
+function useCancelAll(
+  work: OwnWork,
+  userId: string,
+  said: (workflow: Workflow, cancelled: number) => void,
+) {
   // Drops a second press at once, before the menu is drawn as busy.
   const running = useRef(new Set<string>());
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
@@ -101,6 +106,7 @@ function useCancelAll(work: OwnWork, said: (workflow: Workflow, cancelled: numbe
     setBusy(new Set(running.current));
     problemOf(id, null);
     try {
+      if (!(await sameUser(work, userId))) return;
       const { cancelled } = await work.api.workflows.cancel({ workflowId: id });
       if (!work.cache.mine()) return;
       said(workflow, cancelled);
@@ -299,14 +305,22 @@ function Row(props: RowProps) {
 
 const COLUMNS = ['name', 'trigger', 'state', 'runs', 'failed', 'open', 'actions'] as const;
 
-function List({ workflows, work }: { workflows: Workflow[]; work: OwnWork }) {
+function List({
+  workflows,
+  work,
+  userId,
+}: {
+  workflows: Workflow[];
+  work: OwnWork;
+  userId: string;
+}) {
   const { t, number } = useWords();
   const phone = usePhone();
   const title = useId();
   const menus = useRef(new Map<string, HTMLButtonElement>());
   const [asking, setAsking] = useState<string | null>(null);
   const asked = useRef<string | null>(null);
-  const { cancel, busy, problems } = useCancelAll(work, (workflow, cancelled) => {
+  const { cancel, busy, problems } = useCancelAll(work, userId, (workflow, cancelled) => {
     toast.success(
       cancelled === 0
         ? t('settings.cancel.none', { name: nameOf(workflow) })
@@ -530,11 +544,12 @@ function Workflows({ me }: { me: PageMe }) {
               <Stale waiting={list.isFetching} onRetry={() => void list.refetch()} />
             ) : null}
             <Usage usage={data.usage} enabled={data.items.filter((w) => w.enabled).length} />
-            <List workflows={data.items} work={work} />
+            <List workflows={data.items} work={work} userId={me.user.id} />
             <Addresses
               workflows={data.items}
               enabled={me.features.includes('workflows.incoming')}
               work={work}
+              userId={me.user.id}
             />
           </div>
         ) : null}

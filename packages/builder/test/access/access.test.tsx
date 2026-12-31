@@ -178,6 +178,60 @@ describe('the section Workflows', () => {
   });
 });
 
+describe('the sections beside the workflows', () => {
+  /** The names of all calls while each section but "Workflows" is opened once. */
+  async function callsWith(features: string[]): Promise<string[]> {
+    const calls: string[] = [];
+    const at = (path: string[]): unknown =>
+      new Proxy(() => {}, {
+        apply: async () => {
+          calls.push(path.join('.'));
+          if (path.join('.') === 'me.get') return { features };
+          throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
+        },
+        get: (_t, key) =>
+          typeof key === 'string' && key !== 'then' ? at([...path, key]) : undefined,
+      });
+    view = mount();
+    await view.render(
+      <Builder
+        api={at([]) as BuilderApi}
+        registry={registry}
+        source={Object.assign(memorySource(allGrants()), {
+          versions: vi.fn(async () => structuredClone(versions)),
+        })}
+      />,
+    );
+    await settle();
+    const { host } = view;
+    const tabs = () => [...host.querySelectorAll<HTMLElement>('nav[aria-label="Sections"] button')];
+    const names = tabs().map((b) => b.textContent);
+    expect(names.includes('Workflows')).toBe(features.includes('workflows.core'));
+    for (const name of names.filter((n) => n !== 'Workflows')) {
+      const tab = tabs().find((b) => b.textContent === name) as HTMLElement;
+      await click(tab);
+      await settle();
+    }
+    view.unmount();
+    view = undefined;
+    return calls.sort();
+  }
+
+  it('ask for nothing more where the workspace has the workflows (TUI04S17)', async () => {
+    const without = await callsWith(['core', 'builder']);
+    const withThem = await callsWith([
+      'core',
+      'builder',
+      'workflows.core',
+      'workflows.approvals',
+      'workflows.incoming',
+    ]);
+    expect(withThem).toContain('me.get');
+    expect(withThem).toEqual(without);
+    expect(withThem.filter((name) => /^(workflow|approvals)/.test(name))).toEqual([]);
+  });
+});
+
 describe('tenantSource', () => {
   const draft = {
     open: false,

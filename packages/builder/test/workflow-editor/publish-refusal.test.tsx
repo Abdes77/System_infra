@@ -27,6 +27,7 @@ import {
   focused,
   memorySource,
   ON_DEAL,
+  type OpenOptions,
   openMenu,
   openWorkflows,
   press,
@@ -83,8 +84,12 @@ const all = (host: ParentNode, slot: string) => [
 ];
 
 /** Opens the draft by a change, then publishes and is refused with `error`. */
-async function publishRefused(error: unknown, source: Source = memorySource()) {
-  const opened = await openWorkflows({ source });
+async function publishRefused(
+  error: unknown,
+  source: Source = memorySource(),
+  asMember: Pick<OpenOptions, 'resolved' | 'formulas'> = {},
+) {
+  const opened = await openWorkflows({ source, ...asMember });
   view = opened.view;
   await press((await openMenu(opened.host, 'a_deal'))('Turn off'), 'Enter');
   source.publish = vi.fn(async () => {
@@ -372,6 +377,88 @@ const withVersions = (source: Source, list: VersionEntry[]) =>
     versions: vi.fn(async () => structuredClone(list)),
     rollback: vi.fn(async () => undefined),
   });
+
+describe('a refused publish names only what this person may see (TUI04S17)', () => {
+  const MISSING = [
+    { kind: 'action', typeId: DEAL, action: 'delete' },
+    { kind: 'hidden', typeId: DEAL, fieldId: STAGE },
+    { kind: 'readonly', typeId: DEAL, fieldId: TITLE },
+    { step: STEP, field: STAGE },
+  ];
+  const refused = refusal(at(ON_DEAL, 'run_as_exceeds', MISSING));
+  /** `config.resolved` of a member who reads deals with these fields; null: reads none. */
+  const seeing = (fields: string[] | null) =>
+    vi.fn(async () => ({
+      version: 1,
+      config: {
+        recordTypes: fields
+          ? [{ id: DEAL, access: { read: { allow: true } }, fields: fields.map((id) => ({ id })) }]
+          : [],
+      },
+    }));
+  const rights = (host: ParentNode) =>
+    [...(q(host, 'missing-rights')?.querySelectorAll('li') ?? [])].map((li) => li.textContent);
+
+  it('says "something you may not see" for the field that is hidden from him, and names the others', async () => {
+    const { host } = await publishRefused(refused, memorySource(), { resolved: seeing([TITLE]) });
+    await appears(() => rights(host)[2]?.includes('Title'), 'the field he sees has no name');
+    expect(rights(host)).toEqual([
+      'To delete records of “Deal”',
+      'To see something you may not see of “Deal”',
+      'To change the field “Title” of “Deal”',
+      'To write something you may not see, in the step “Wait”',
+    ]);
+    expect(q(host, 'publish-refusal')?.textContent).not.toContain('Stage');
+  });
+
+  it('names no record type he may not read, nor its fields', async () => {
+    const resolved = seeing(null);
+    const { host } = await publishRefused(refused, memorySource(), { resolved });
+    await settle(50);
+    expect(resolved).toHaveBeenCalled();
+    const said = rights(host).join(' ');
+    expect(said).toContain('To delete records of something you may not see');
+    for (const name of ['Deal', 'Stage', 'Title', DEAL, STAGE]) expect(said).not.toContain(name);
+  });
+
+  it('names nothing before it is known, nor after no answer', async () => {
+    const { host } = await publishRefused(refused, memorySource(), {
+      resolved: vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      }),
+    });
+    await settle(50);
+    expect(rights(host)).toHaveLength(4);
+    for (const name of ['Deal', 'Stage', 'Title']) {
+      expect(rights(host).join(' ')).not.toContain(name);
+    }
+  });
+
+  it('asks nothing more for a refusal without a record type, once for one with it', async () => {
+    const resolved = seeing([TITLE]);
+    const { host, source } = await publishRefused(
+      refusal(at(ON_DEAL, 'run_as_exceeds', [{ kind: 'grant', grant: 'manageMembers' }])),
+      memorySource(),
+      { resolved },
+    );
+    expect(rights(host)).toEqual(['The permission “Manage members”']);
+    // What the list of workflows asked for, as it opened.
+    const before = resolved.mock.calls.length;
+    const again = async (error: unknown) => {
+      source.publish = vi.fn(async () => {
+        throw error;
+      });
+      await click(button('Publish', host));
+      await settle(50);
+    };
+    await again(refusal({ path: 'objects', code: 'too_many_active' }));
+    expect(q(host, 'refusal-too-many')).not.toBeNull();
+    expect(resolved).toHaveBeenCalledTimes(before);
+    await again(refused);
+    expect(rights(host)).toHaveLength(4);
+    expect(resolved).toHaveBeenCalledTimes(before + 1);
+  });
+});
 
 describe('a refused rollback', () => {
   const versions = [2, 1].map((version) => ({

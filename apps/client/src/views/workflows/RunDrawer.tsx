@@ -25,7 +25,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api, errorCode, meQuery, queryClient } from '../../api';
-import type { OwnWork } from '../../own-api';
+import { type OwnWork, sameUser } from '../../own-api';
 import { type PageState, PageStateView } from '../settings/parts/PageFrame';
 import { useReturnFocus } from '../settings/parts/return-focus';
 import { type WorkflowProblem, workflowProblem } from './errors';
@@ -63,12 +63,6 @@ export function useRun(id: string | undefined) {
   );
   const gone = isGone(query.error);
   return { id, query, gone, data: gone ? undefined : query.data };
-}
-
-/** Whether the person of this page is still the one the server knows. */
-export async function sameUser(work: OwnWork, userId: string): Promise<boolean> {
-  const me = await work.ask(() => queryClient.fetchQuery({ ...meQuery(), staleTime: 0 }));
-  return me.user.id === userId && work.cache.mine();
 }
 
 type Said = { kind: 'done' | 'over' | 'again' } | { kind: 'problem'; problem: WorkflowProblem };

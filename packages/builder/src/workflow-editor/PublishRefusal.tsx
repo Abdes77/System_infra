@@ -1,12 +1,15 @@
 // A refused publish or rollback, said per workflow: its name, what is wrong, the rights that are
-// missing and the way to its page. What concerns other objects is not said here.
+// missing and the way to its page. What concerns other objects is not said here. A record type or a
+// field is named only to who may see it (`useShown`): to anybody else, and until that is known, it is
+// "something you may not see" (docs/DECISIONS.md, TUI04S17).
 import { text, useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, Button } from '@erp/ui';
 import { useEffect, useRef } from 'react';
 import { useBuilder } from '../context.tsx';
+import { useShown } from '../formulas/shown.ts';
 import { lookupsOf } from '../page-editor/lookups.ts';
 import type { DraftIssue } from '../source.ts';
-import type { WorkflowRefusal } from './issues.ts';
+import type { WorkflowMissingRight, WorkflowRefusal } from './issues.ts';
 import { workflowObjectsOf } from './list.ts';
 import { partRefusal, placeWords, type RightLookups, rightWords } from './right-words.ts';
 import { stepLabels } from './step-words.ts';
@@ -16,12 +19,46 @@ const announced = new WeakSet<readonly DraftIssue[]>();
 
 const LIST = { paddingInlineStart: 16 } as const;
 
+/** The record types the rights name, by themselves or by a field alone. */
+function typesNamed(rights: readonly WorkflowMissingRight[], lookups: RightLookups): string[] {
+  const ids = rights.flatMap((right) =>
+    'typeId' in right
+      ? [right.typeId]
+      : right.kind === 'writeField'
+        ? lookups.recordTypes.flatMap((type) =>
+            type.fields.some((field) => field.id === right.field) ? [type.id] : [],
+          )
+        : [],
+  );
+  // One the draft does not have has no name to say.
+  return [...new Set(ids)]
+    .filter((id) => lookups.recordTypes.some((type) => type.id === id))
+    .sort();
+}
+
+/** `lookups` with only the record types and fields whose names this person may be told. */
+function useNameable(rights: readonly WorkflowMissingRight[], lookups: RightLookups): RightLookups {
+  const { types } = useShown('', false, typesNamed(rights, lookups));
+  const seen = new Map(types?.map((type) => [type.id, new Set(type.fields.map((f) => f.id))]));
+  return {
+    ...lookups,
+    recordTypes: lookups.recordTypes.flatMap((type) => {
+      const fields = seen.get(type.id);
+      return fields ? [{ ...type, fields: type.fields.filter((f) => fields.has(f.id)) }] : [];
+    }),
+  };
+}
+
 export function PublishRefusal({ refused }: { refused: readonly DraftIssue[] }) {
   const { t, i18n } = useTranslation('workflowEditor');
   const { store } = useBuilder();
   const heading = useRef<HTMLHeadingElement>(null);
   const { workflows, tooManyActive } = partRefusal(refused, store.objects);
   const drawn = workflows.length > 0 || tooManyActive;
+  const lookups = useNameable(
+    workflows.flatMap((refusal) => refusal.missing),
+    lookupsOf(store.objects),
+  );
 
   useEffect(() => {
     if (!drawn || announced.has(refused)) return;
@@ -31,7 +68,6 @@ export function PublishRefusal({ refused }: { refused: readonly DraftIssue[] }) 
 
   if (!drawn) return null;
   const lang = i18n.language;
-  const lookups = lookupsOf(store.objects);
   const byId = new Map<string, WorkflowRefusal[]>();
   for (const refusal of workflows) {
     byId.set(refusal.workflowId, [...(byId.get(refusal.workflowId) ?? []), refusal]);

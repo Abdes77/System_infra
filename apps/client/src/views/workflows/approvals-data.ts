@@ -12,7 +12,7 @@ import {
 } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { api, errorCode, meQuery, queryClient } from '../../api';
-import type { OwnWork } from '../../own-api';
+import { type OwnWork, sameUser } from '../../own-api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { type WorkflowProblem, workflowProblem } from './errors';
@@ -87,12 +87,14 @@ const unanswered = (error: unknown): boolean =>
 
 /**
  * The decision on approval `id`. One command id is made for a press and kept until the server
- * answers it, so the same press sent again is the same command. After an answer nothing is said,
- * read again or handed on (`onDecided`) once another person is signed in.
+ * answers it, so the same press sent again is the same command. Nothing is sent in the name of
+ * another person who has signed in since, and after an answer nothing is said, read again or handed
+ * on (`onDecided`) to him.
  */
 export function useDecide(
   id: string,
   work: OwnWork,
+  userId: string,
   onDecided: (decision: Decision) => void,
 ): {
   decide: (decision: Decision, comment: string) => void;
@@ -117,15 +119,17 @@ export function useDecide(
 
   const mutation = useMutation(
     {
-      mutationFn: ({ decision, comment, commandId }: Press) =>
-        work.api.approvals.decide({
+      mutationFn: async ({ decision, comment, commandId }: Press) => {
+        if (!(await sameUser(work, userId))) return null;
+        return work.api.approvals.decide({
           id,
           decision,
           ...(comment.trim() === '' ? {} : { comment }),
           commandId,
-        }),
-      onSuccess: (_answer, { decision }) => {
-        if (!work.cache.mine()) return;
+        });
+      },
+      onSuccess: (answer, { decision }) => {
+        if (answer === null || !work.cache.mine()) return;
         held.current = null;
         readAgain();
         onDecided(decision);

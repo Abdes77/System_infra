@@ -231,13 +231,18 @@ function One({ id }: { id: string }) {
   const [work] = useState(ownWork);
   const me = useQuery(meQuery(), queryClient);
   const approval = useApproval(id);
-  const { decide, pending, problem, gone } = useDecide(id, work, (decision) => {
-    toast.success(t(`approvals.done.${decision}`));
-    // Whoever has gone on to another page meanwhile is not fetched back to the list.
-    if (router.state.location.pathname === approvalHref(id)) {
-      router.history.push('/approvals', DECIDED_STATE);
-    }
-  });
+  const { decide, pending, problem, gone } = useDecide(
+    id,
+    work,
+    me.data?.user.id ?? '',
+    (decision) => {
+      toast.success(t(`approvals.done.${decision}`));
+      // Whoever has gone on to another page meanwhile is not fetched back to the list.
+      if (router.state.location.pathname === approvalHref(id)) {
+        router.history.push('/approvals', DECIDED_STATE);
+      }
+    },
+  );
 
   const data = approval.data;
   const asks = data?.state === 'open' && data.myDecision === null;

@@ -31,7 +31,7 @@ import { useRouter, useRouterState } from '@tanstack/react-router';
 import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { api, errorCode, meQuery, queryClient } from '../../api';
-import type { OwnWork } from '../../own-api';
+import { type OwnWork, sameUser } from '../../own-api';
 import { SECRET_MUTATION } from '../settings/connections';
 import { CopyButton } from '../settings/email/common';
 import { type PageState, PageStateView } from '../settings/parts/PageFrame';
@@ -252,10 +252,11 @@ function Question({
 type Send = { at: string; url: string };
 
 /**
- * What the drawer sends. One thing at a time, until the list has been read again; after an answer
- * nothing is said, read or shown once another person is signed in.
+ * What the drawer sends. One thing at a time, until the list has been read again. Nothing is sent in
+ * the name of another person who has signed in since, and after an answer nothing is said, read or
+ * shown to him.
  */
-function useSends(work: OwnWork, workflowId: string) {
+function useSends(work: OwnWork, userId: string, workflowId: string) {
   const { t } = useTranslation('workflows');
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -301,6 +302,7 @@ function useSends(work: OwnWork, workflowId: string) {
     {
       ...SECRET_MUTATION,
       mutationFn: async ({ at, url }: Send) => {
+        if (!(await sameUser(work, userId))) return null;
         const answer =
           at === NEW
             ? await create()
@@ -340,6 +342,7 @@ function useSends(work: OwnWork, workflowId: string) {
   const remove = async (id: string) => {
     if (!start()) return;
     try {
+      if (!(await sameUser(work, userId))) return;
       await work.api.workflowHooks.remove({ id });
       if (!work.cache.mine()) return;
       toast.success(t('addresses.removed'));
@@ -366,10 +369,12 @@ function Hooks({
   workflowId,
   workflow,
   work,
+  userId,
 }: {
   workflowId: string;
   workflow: Workflow | undefined;
   work: OwnWork;
+  userId: string;
 }) {
   const { t } = useTranslation('workflows');
   const hooks = useQuery(
@@ -385,7 +390,11 @@ function Hooks({
   // Who is signed in is asked whenever the tab is seen again: it may be somebody else by then, who
   // signed in in another tab. With the change feed on the shell itself asks every five minutes only.
   useQuery({ ...meQuery(), refetchOnMount: false, refetchOnWindowFocus: 'always' }, queryClient);
-  const { create, rotate, remove, busy, refused, made, forget } = useSends(work, workflowId);
+  const { create, rotate, remove, busy, refused, made, forget } = useSends(
+    work,
+    userId,
+    workflowId,
+  );
   const [asked, setAsked] = useState<Asked | null>(null);
   const items = hooks.data?.items ?? [];
   const question = items.find((hook) => hook.id === asked?.id && !hook.disabled);
@@ -496,11 +505,14 @@ export function Addresses({
   workflows,
   enabled,
   work,
+  userId,
 }: {
   workflows: Workflow[];
   /** Whether the workspace has the feature `workflows.incoming`. */
   enabled: boolean;
   work: OwnWork;
+  /** Who opened the page. */
+  userId: string;
 }) {
   const { t } = useTranslation(['workflows', 'common']);
   const router = useRouter();
@@ -538,7 +550,7 @@ export function Addresses({
           </SheetHeader>
           <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-6">
             {enabled ? (
-              <Hooks workflowId={asked} workflow={workflow} work={work} />
+              <Hooks workflowId={asked} workflow={workflow} work={work} userId={userId} />
             ) : (
               <p className="m-0 text-sm text-muted-foreground">{t('addresses.off')}</p>
             )}
