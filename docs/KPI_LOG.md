@@ -3479,3 +3479,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-30 | S066 | K5 | signup 8.17 s; provisioning 1.58 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-30 | S081 | K6 | navigation p95 93.7 ms; shell 342.12 kB gzip | target met; visited p95 90 ms, hovered p95 93.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-31 | TS6BS15a | K4 | 0 failed of 5349; old session worked; jobs 1606 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 11154 ms, p95 16439 ms; queue empty after 18 s | target met; pnpm rehearse:upgrade |
+| 2026-12-31 | TS6BS15a | KS2 | split of 2000000 records in 2.9 min; longest lock 7 ms | target met; 1001 tenants moved |
+| 2026-12-31 | TS6BS15a | K3 | list p95 35.8 ms; total 651.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-31 | TS6BS15a | K3 | list p95 36.5 ms; total 630.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-31 | TS6BS15a | K5 | signup 7.56 s; provisioning 1.27 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-31 | TS6BS15a | K6 | navigation p95 96.3 ms; shell 341.96 kB gzip | target met; visited p95 96.3 ms, hovered p95 94.4 ms; browser test e2e/perf/navigation.spec.ts |
