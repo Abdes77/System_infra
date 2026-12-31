@@ -10,7 +10,7 @@
     "attempt": 1,
     "base": "14d3b3045c218de99a7e6507960d7afd98a78fdf",
     "issued": false,
-    "issued_at": "2026-12-30T17:24:57Z",
+    "issued_at": "2026-12-31T13:19:20Z",
     "idle": 0,
     "review_try": 1,
     "built": "66edc48835b39678fef143dd36ea681f6b086c13"
@@ -102,6 +102,6 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-29T13:22:22Z",
-  "reason": "board order 1206: chain A stops until 5 January 2027; track released",
-  "taken_over_at": "2026-12-31T13:19:18Z"
+  "taken_over_at": "2026-12-31T13:19:46Z",
+  "reason": "the brief of the open review gets one note"
 }

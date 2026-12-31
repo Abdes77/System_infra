@@ -50,6 +50,7 @@ A line the gate looks for in the report (those named under "Done when") starts a
 You did not see the work. Repeat case (a) and one case of your own of the trial. Read the whole diff of the track once (`git diff "$(git merge-base origin/main HEAD)" -- . ':!autobuild'`): is something of the spec claimed and missing, a test weakened, a text or a request changed for people using the app?
 **You never run the full verify and never wait for one.** Is there a log `.tmp/tblk1/verify-TBLK1S08.log`, it has ended (`grep -aE '^VERIFY-END| FAIL '` in it): when it is red, repair the cause, prove it
 with the test that failed and say so in the review. Is there none, GitHub runs it on the code and the documents as you leave them, as soon as you have ended; nothing runs here beside you, so use the tests freely.
+An earlier reviewer was stopped before its report. Its edits are in commit 5dcae2d03d and nobody has reviewed them or is known to have run their tests: `git show 5dcae2d03d -- tools docs/DECISIONS.md` (with a main that cannot be read, the sentence of `blocks-first` offers only the TBLK12 line). Judge them with the rest: keep, correct or take back, and say which.
 If you changed a file: this step's tests, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` in turn until they pass.
 
 ## Out of scope
