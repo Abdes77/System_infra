@@ -1,0 +1,43 @@
+[
+  {
+    "id": "copy",
+    "command": "pnpm test packages/db/test/copy tools/db/test/move.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 138.9,
+    "at": "2026-12-31T15:22:46.268Z",
+    "counts": {
+      "passed": 790,
+      "failed": 0,
+      "flaky": 0,
+      "skipped": 0,
+      "didNotRun": 0
+    },
+    "tail": "\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.1 s (closed 38, deleted 0 stale test tenants, 0 old rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  25 passed (25)\n      Tests  790 passed (790)\n   Start at  15:20:29\n   Duration  136.72s (tests 98%, import 1%, transform 1%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-23 17:57 UTC checkpoints 1 timed, 576 asked for, writing 1853.1 s, flushing 0.6 s; log of changes 32931 MB, writing 10.6 s, flushing 0.0 s; in this run the machine stood still for its disk 0.7 s"
+  },
+  {
+    "id": "hosting-move",
+    "command": "pnpm test packages/server/test/hosting packages/server/test/isolation/hosting-move.test.ts packages/server-admin/test/moves.test.ts packages/server-admin/test/databases packages/server-admin/test/lifecycle/beside-move.test.ts packages/jobs/test/moving.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 60.2,
+    "at": "2026-12-31T15:31:27.309Z",
+    "counts": {
+      "passed": 259,
+      "failed": 0,
+      "flaky": 0,
+      "skipped": 0,
+      "didNotRun": 0
+    },
+    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  14 passed (14)\n      Tests  259 passed (259)\n   Start at  15:30:29\n   Duration  58.01s (tests 82%, import 15%, transform 4%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-23 17:57 UTC checkpoints 1 timed, 674 asked for, writing 2059.3 s, flushing 0.7 s; log of changes 35907 MB, writing 11.4 s, flushing 0.0 s; in this run the machine stood still for its disk 0.4 s"
+  },
+  {
+    "id": "move-kpi",
+    "command": "pnpm kpi:move --gate --records 100000",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 224.9,
+    "at": "2026-12-31T15:27:30.680Z",
+    "tail": "  [db:move] db.move_read_only {\"move\":\"01a2ccb4-a3c8-72c5-82bd-13381684a67b\",\"tenant\":\"01a2ccb3-4779-71c1-b0d9-2310858a659b\",\"from\":\"main\",\"to\":\"b\"}\n  [db:move] db.move_round {\"move\":\"01a2ccb4-a3c8-72c5-82bd-13381684a67b\",\"tenant\":\"01a2ccb3-4779-71c1-b0d9-2310858a659b\",\"from\":\"main\",\"to\":\"b\",\"round\":2,\"records\":202,\"rows\":4091,\"final\":true}\n  [db:move] db.move_verified {\"move\":\"01a2ccb4-a3c8-72c5-82bd-13381684a67b\",\"tenant\":\"01a2ccb3-4779-71c1-b0d9-2310858a659b\",\"from\":\"main\",\"to\":\"b\",\"repaired\":[]}\n  [db:move] db.move_switched {\"move\":\"01a2ccb4-a3c8-72c5-82bd-13381684a67b\",\"tenant\":\"01a2ccb3-4779-71c1-b0d9-2310858a659b\",\"from\":\"main\",\"to\":\"b\"}\n  [db:move] move 01a2ccb4-a3c8-72c5-82bd-13381684a67b: switched\nkpi:move: the move is switched; the old slice was {\"commandLog\":10000,\"jobsDone\":10000,\"startedAt\":1798730742581,\"endedAt\":1798730743060} (187.2 s)\nkpi:move: the load ended: 7639 answers, 2322 writes; reading each back (210.7 s)\nkpi:move: comparing every row (216.4 s)\nkpi:move: big: written meanwhile and not compared: tenant.audit_log_v2 154 (0 were there before), tenant.jobs_done 477 (0 were there before), tenant.outbox_v2 160 (6 were there before), tenant.record_versions 153 (0 were there before), tenant.records_v2 153 (102 were there before), tenant.search_index 153 (102 were there before) (221.7 s)\nkpi:move: near: written meanwhile and not compared: tenant.audit_log_v2 764 (0 were there before), tenant.jobs_done 2292 (0 were there before), tenant.outbox_v2 764 (0 were there before), tenant.record_versions 764 (0 were there before), tenant.records_v2 255 (0 were there before), tenant.search_index 255 (0 were there before) (221.7 s)\nkpi:move: far: written meanwhile and not compared: tenant.audit_log_v2 764 (0 were there before), tenant.jobs_done 2292 (0 were there before), tenant.outbox_v2 764 (0 were there before), tenant.record_versions 764 (0 were there before), tenant.records_v2 255 (0 were there before), tenant.search_index 255 (0 were there before) (221.7 s)\nkpi:move: history rows of the big tenant: tenant.record_versions 100000, tenant.audit_log_v2 100000, tenant.outbox_v2 100000, tenant.jobs_done 110000, tenant.command_log 110000 (221.7 s)\nkpi:move: bulk copy 46.4 s, 921723 rows, 19885 rows a second (the engine holds itself to 20000 a second); 2 rounds, the last one in the window included (221.7 s)\nkpi:move: window 3 s: last round 0.4 s, verification 2.6 s, 87% of it; the plan said about 1 min (221.7 s)\nkpi:move: dropping the databases and migrating them again (221.7 s)\nkpi:move: the databases of target multi are migrated and empty (224.5 s)\nKDB5: {\"differing\":0,\"neighbours\":0,\"lost\":0,\"wrong\":0}; 100000 records, measured 2026-12-31T15:26:53.327Z; 0 differing of 904052 rows in 18 tables (1250 written since the switch left out); other tenants: 0 differing of 414 rows; 2315 stored writes: 0 lost, 0 wrong; 7 refused: 0 there; 0 without an answer; target met\nKDB6: 3 s; 100000 records, measured 2026-12-31T15:26:53.327Z; read-only for 3 s of at most 60 s; tables copied again in the window: none; target met\nKDB7: {\"others\":0,\"movingReads\":0,\"movingWrites\":0}; 100000 records, measured 2026-12-31T15:26:53.327Z; 0 failed of 5092 requests of the other tenants (at least 5000 wanted), 3951 of them while the move ran and 1141 before or after it; moving tenant: 0 failed of 1783 reads, 0 failed of 764 writes, 7 refused in the window; target met\nkpi:move: done (224.5 s)"
+  }
+]

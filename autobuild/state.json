@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "016RdqYj7m955MHwJ6vxZmVa",
   "lean": true,
@@ -9,8 +9,8 @@
     "phase": "build",
     "attempt": 1,
     "base": "56e8ee3a0f797fc46881c1f90b1eb3b15166de5a",
-    "issued": false,
-    "issued_at": "2026-12-30T17:02:29Z"
+    "issued": true,
+    "issued_at": "2026-12-31T15:07:32Z"
   },
   "steps": {
     "TS6DS02": {
@@ -313,6 +313,5 @@
   ],
   "watchdog": "trig_01FU53QSAWcnQyLDP3LNyGeD",
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "taken_over_at": "2026-12-31T13:20:25Z",
-  "reason": "order 1206: chain A stops until 5 January 2027 16:00 UTC; next: finish part 13a of TS6DS13c, see autobuild/handoff/TS6D/HANDOVER.md"
+  "taken_over_at": "2026-12-31T13:20:25Z"
 }
