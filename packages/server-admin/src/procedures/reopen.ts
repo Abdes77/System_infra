@@ -66,8 +66,8 @@ export async function removalBegun(tx: SqlRunner, tenantId: string): Promise<boo
  * one. A `running` one keeps a lease, so that the tick cleans up after it, and its holder stops at its
  * next checkpoint. The lock of the row makes that sure: the phase `objects` begins with a checkpoint,
  * which waits for this transaction and then finds the operation ended. One that waits past its `check`
- * (for a move of the tenant to another database, or for refunds) gets a lease too, as from
- * `cancelOperation`: it may have a retained file half written, which only its cleanup removes.
+ * (for a move of the tenant to another database, for refunds or for advertising money) gets a lease
+ * too, as from `cancelOperation`: it may have a retained file half written, which only its cleanup removes.
  *
  * A deletion that has no row yet cannot be locked. `tenants.delete` and the hourly part make one under the
  * lock on the tenant (`closingToDelete`), so they wait for this transaction and find the tenant open. A

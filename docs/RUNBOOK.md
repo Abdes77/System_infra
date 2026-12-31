@@ -939,6 +939,11 @@ one log line a minute.
   logs nothing here, `STRIPE_CONNECT_WEBHOOK_SECRET`); when they are answered `200`, nothing is to be
   repaired. Do not block the sender's address: it is Stripe's.
 - `billing: webhook_refused: no webhook secret is set`: set `STRIPE_WEBHOOK_SECRET`.
+- `billing.webhook_waits` (at most one a minute per workspace; has the workspace id, the database id and
+  a code): the database of the workspace refused an event, which was answered `503`, and Stripe sends it
+  again. While the workspace is being moved that is as it should be. When the lines go on without a move,
+  look at the code: `TENANT_NOT_HOSTED` or `TENANT_MOVED` means that the platform names a database that
+  does not serve the workspace, `TENANT_MOVING` that its database was shut for writes, by a deletion too.
 - A `429` on `POST /api/inbox/hooks/meta` means that 60 requests of that address had a wrong signature
   in that minute; signed ones of the address wait for its end too, and Meta sends them again. Meta posts
   only to an address that answered its handshake, so strangers' events do not come from Meta's
@@ -4628,7 +4633,7 @@ A restored database, a nightly copy and a standby that was behind hold the publi
    pnpm portal:end-links --database main --confirm <host>/<database> --staff <email>
    ```
 
-   Each workspace is one transaction with one audit row `portal.link.revoke` (the number of links, and you). When the run stops or the last line says that workspaces failed (exit 1), mend the cause and run the same command again: what ended stays ended.
+   Each workspace is one transaction with one audit row `portal.link.revoke` (the number of links, and you). When the run stops or the last line says that workspaces failed (exit 1), mend the cause and run the same command again: what ended stays ended. A workspace in the window of a move to another database is `refused` and counts as failed: its links are still open. Wait until the move has ended, or undo it, and run the command again, for the database the workspace then lives in.
 4. Do steps 2 and 3 for every tenant database (`--database <id>`); the second line of the output names all that hold workspaces. If a workspace was being moved between two databases at the restored moment, finish or undo that move first: until then its links stand in both, and the command ends only those of the database the platform names for it. Go on only when each ended with exit 0 and step 2 counts 0 links.
 5. Tell the companies the command named that shared addresses must be made anew.
 

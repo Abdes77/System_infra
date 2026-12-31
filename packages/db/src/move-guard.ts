@@ -4,13 +4,14 @@
 // catch-up. Each tool therefore asks here before it writes.
 //
 // `pnpm db:logs switch` (logs-switch.ts), `pnpm db:storage revert` and `pnpm feed:reset` (tools/db)
-// write one tenant at a time, each under `withToolLocks`: the advisory lock
-// `erp:tenant-tools:<tenant>` of the platform database, shared, so no tool waits for another. A move
-// takes it exclusively while it stores the state `copying` or `read_only` (`setState` of
-// copy/rows.ts), until its commit: a tool that has the lock keeps the move out of that state, and
-// one that gets it later sees the state. The order of the locks is `erp:move:<id>`,
-// `erp:online:meta`, `erp:tenant-tools:<tenant>`, then those of the tenant database
-// (`erp:hosting:<tenant>`); a tool takes the third only, before any lock of the tenant database.
+// and `pnpm portal:end-links` (tools/portal) write one tenant at a time, each under
+// `withToolLocks`: the advisory lock `erp:tenant-tools:<tenant>` of the platform database, shared,
+// so no tool waits for another. A move takes it exclusively while it stores the state `copying` or
+// `read_only` (`setState` of copy/rows.ts), until its commit: a tool that has the lock keeps the
+// move out of that state, and one that gets it later sees the state. The order of the locks is
+// `erp:move:<id>`, `erp:online:meta`, `erp:tenant-tools:<tenant>`, then those of the tenant
+// database (`erp:hosting:<tenant>`); a tool takes the third only, before any lock of the tenant
+// database.
 // `pnpm db:online` (online.ts) and the hourly phase of the generated migrations
 // (generated/apply.ts) hold a lock of their own and only read the moves here.
 //

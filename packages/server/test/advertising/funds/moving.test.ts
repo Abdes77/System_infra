@@ -36,6 +36,8 @@ beforeAll(async () => {
   });
 }, 60_000);
 afterEach(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   if (moving) await setHosting(moving, null);
   moving = null;
   reported.length = 0;
@@ -69,12 +71,22 @@ async function paidInvoice() {
 }
 
 describe('an event about advertising money in the window of a move', () => {
-  it.each(['read_only', 'incoming'] as const)(
-    '%s: is answered 503 without a report, and applied when it is sent again',
-    async (state) => {
+  it.each([
+    ['read_only', 'TENANT_MOVING'],
+    ['incoming', 'TENANT_NOT_HOSTED'],
+  ] as const)(
+    '%s: is answered 503 without a report, with one log line a minute, and applied when it is sent again',
+    async (state, code) => {
       const { tenantId, db, id, event } = await paidInvoice();
       moving = tenantId;
       await setHosting(tenantId, state);
+      const warn = vi.spyOn(console, 'warn').mockReturnValue();
+      const waits = () =>
+        warn.mock.calls
+          .map((args) => args.join(' '))
+          .filter((line) => line.startsWith('billing.webhook_waits '));
+      // The clock stands still, so that both deliveries are in one minute.
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
       for (let delivery = 0; delivery < 2; delivery += 1) {
         const answer = await send(event);
         const text = await answer.text();
@@ -84,6 +96,12 @@ describe('an event about advertising money in the window of a move', () => {
       }
       expect(reported).toEqual([]);
       expect(await recorded(event.id)).toBe(false);
+      const line = `billing.webhook_waits ${JSON.stringify({ tenantId, databaseId: 'main', code })}`;
+      expect(waits()).toEqual([line]);
+      vi.setSystemTime(Date.now() + 60_000);
+      expect((await send(event)).status).toBe(503);
+      expect(waits()).toEqual([line, line]);
+      vi.useRealTimers();
 
       await setHosting(tenantId, null);
       expect(await ledgerRows(db)).toEqual([]);
@@ -91,6 +109,7 @@ describe('an event about advertising money in the window of a move', () => {
       const booked = (await ledgerRows(db)).map((row) => row.slice(0, 3));
       expect(booked).toEqual([['received', `paid:${id}`, MEDIA]]);
       expect(reported).toEqual([]);
+      expect(waits()).toHaveLength(2);
     },
   );
 

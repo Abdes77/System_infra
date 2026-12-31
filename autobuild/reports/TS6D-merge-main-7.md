@@ -97,3 +97,34 @@ The paths: `packages/db/test/{copy,hosting,write-path,contract}`, `packages/jobs
 3. `keyLostSql` with `delete.ts`: a deletion cannot be undone.
 4. The `catch` of the three job files: nothing but the refusal is thrown on.
 5. `api-contract-admin/src/roles.ts` and the staff roles: all four new permissions belong to the owner role alone.
+
+## Repairs of the review
+
+The review is `autobuild/reports/TS6D-merge-main-7.review.md` (one MUST, three SHOULD). Each finding was confirmed in the code first.
+
+| Finding | Repair | Test |
+| --- | --- | --- |
+| M1 | `tools/portal/end-links.mjs` ends each workspace inside `withToolLocks` with `WINDOW_STATES`; a refused one is named, counts as failed, exit 1. Under the lock it also asks whether the platform still names this database (a move may have ended since the list was read). Head comment, `move-guard.ts`, runbook, architecture | `tools/portal/test/end-links.test.ts`: three window states refused, four other states ended, the lock held by a move, a workspace moved meanwhile. `packages/db/test/copy/window.test.ts`: the guard refuses after the verification, and a write past it is not on the target |
+| S1 | `billing.webhook_waits {tenantId, databaseId, code}`, one line per tenant and minute (`billing/webhook.ts`, by `createMemoryRateLimiter`; `refusalIn` in `middleware/hosting.ts`); runbook | `packages/server/test/advertising/funds/moving.test.ts`, both states |
+| S2, in part | A move's refusal is not tried again (`automations/with-version.ts`). The count is not kept: the only automation is a job that the queue runs again after the move, so a kept count would be counted twice (`docs/DECISIONS.md`). The line stays `unit_not_stored`, whose code names the move | `packages/server/test/automations/with-version.test.ts`: the line, and the count of the run after the move |
+| S3 | The comment in `procedures/reopen.ts` | none needed |
+| `records-split.ts` (not followed by the review) | No harm to a move, so a comment and a decision only: it runs only as a step of `pnpm db:online`, which starts none during a move, and a move waits while a step runs or is half done | existing: `packages/db/test/migrate/online.test.ts`, `packages/db/test/copy/runner.test.ts` |
+
+With the old `end-links.mjs` and `auth/instance.ts` put back, 7 of 20 cases failed: the three window states, the held lock and the moved
+workspace (exit 0 instead of 1), and both states of S1 (no line). The four cases of the other move states pass with the old tool too; they
+guard against refusing too much. The case in `window.test.ts` shows how the engine behaves and needs no change of it to pass.
+
+The first run found one fault of the repair of S1: the limiter kept the `Date.now` of its first use, in the test the stopped clock of the case
+before. It now reads the clock at each call, as the log of `regions/guard.ts` does. Production was not affected.
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `pnpm typecheck`, `pnpm lint`, `pnpm check`, at the same time | 0, 0, 0 | |
+| one `pnpm exec vitest run` with the paths below | 0 | 252 files, 7,213 tests passed, none skipped or red |
+
+The paths: `tools/{portal,checks,test}`, `packages/db/test/{copy,migrate,write-path,contract}`, `packages/i18n`, `packages/server-admin/test/coverage.test.ts`,
+`packages/server/test/{advertising/funds,automations,hosting,portal,auth,billing}`, `packages/server/test/contract/auth-routes.test.ts`,
+`packages/server/test/tenant-domain/deploy-mode-review.test.ts`.
+
+Unproven: that a unit is tried once only (S2; its case passes without that change too); `pnpm verify`, K1, K2, the browser suites, `pnpm test:split` and the
+slow tests were not run on the repairs. The repairs themselves were not reviewed independently.

@@ -30,6 +30,7 @@ import {
   receiveWebhook,
   STRIPE_WEBHOOK_PATH,
   sayRefused,
+  sayWaits,
   WebhookError,
 } from '../billing/webhook.ts';
 import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
@@ -41,7 +42,7 @@ import {
   signInCodeMessage,
 } from '../emails/index.ts';
 import { assertTenantWritable } from '../hosting/writable.ts';
-import { hostingRefusal, hostingRefusalResponse } from '../middleware/hosting.ts';
+import { hostingRefusalResponse, refusalIn } from '../middleware/hosting.ts';
 // A cycle (../scim/mapping.ts asks `isMember` of ./index.ts): used inside functions only.
 import { recomputeMembers, rolesOfJoining } from '../scim/mapping.ts';
 import {
@@ -749,8 +750,13 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           return ctx.json(await receiveWebhook(ctx.request, deps.billing));
         } catch (error) {
           // The database of the event's tenant refuses it (a move, design part 30, 2.4): the answer of
-          // every other write of that tenant, no failure of ours. Stripe sends the event again.
-          if (hostingRefusal(error)) return hostingRefusalResponse();
+          // every other write of that tenant, no failure of ours. Stripe sends the event again. The
+          // log says it once a minute (`sayWaits`): a refusal that never ends is a fault.
+          const refusal = refusalIn(error);
+          if (refusal) {
+            sayWaits(refusal);
+            return hostingRefusalResponse();
+          }
           if (!(error instanceof WebhookError)) throw error;
           if (error.status === 409) throw new APIError('CONFLICT', { message: error.message });
           // A refused signature (400) or no secret (500): answered as the library answers a thrown

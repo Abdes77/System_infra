@@ -763,7 +763,8 @@ the rows of its tenant. The migrator passes `hosting.enter`, so its tools look f
 themselves (`packages/db/src/move-guard.ts`): `pnpm db:online` starts no step while any move is
 between `copying` and `switching` (a step that is done is skipped without a look), `pnpm
 db:storage revert` refuses that tenant, `pnpm db:logs switch` leaves it out and exits 1, and
-`pnpm feed:reset` does so in `read_only`, `verifying` and `switching` only. The last three write each
+`pnpm feed:reset` and `pnpm portal:end-links` do so in `read_only`, `verifying` and `switching` only
+(`portal:end-links` names the workspace and exits 1). The last four write each
 tenant under the advisory lock `erp:tenant-tools:<tenant id>` of the platform database, shared, and
 a move takes it exclusively while it stores `copying` or `read_only` (`setState` in
 `packages/db/src/copy/rows.ts`, up to 10 s, then `tool_running`), so neither begins while the other
@@ -5402,7 +5403,8 @@ all with policy `exclusive` (`QUEUE_POLICY`):
   A job that keeps the error of one item and goes on with the next throws such a refusal on at once
   (`hostingRefusal`: `advertising.funds`, `advertising.funds-closeout`, `automations.results`,
   `personal.sweep`), else the runner would see only the job's own error, and use an attempt.
-  A Stripe event about advertising money is answered 503 `TENANT_MOVING` then, and Stripe sends it again.
+  A Stripe event about advertising money is answered 503 `TENANT_MOVING` then, and Stripe sends it again;
+  one line `billing.webhook_waits {"tenantId","databaseId","code"}`, at most one a minute per tenant.
 - **One queue owns an event.** A job with a `ref` ends `skipped` when its queue's database is not the
   one `tenant_runtime` names: the pointer in the tenant's new database owns the event. A job
   without a `ref` runs, on the new database; a scheduled `loop` does not go on in the old queue.

@@ -17,10 +17,11 @@ import {
   WindowError,
 } from '../../src/copy/window.ts';
 import type { Env } from '../../src/env.ts';
-import { platformRunner } from '../../src/move-guard.ts';
+import { platformRunner, WINDOW_STATES, withToolLocks } from '../../src/move-guard.ts';
 import { rescheduleTenantMove } from '../../src/move-schedule.ts';
-import { endReportingPools, endTenantPools } from '../../src/tenant-db.ts';
+import { endReportingPools, endTenantPools, tenantDbFor } from '../../src/tenant-db.ts';
 import { pollUntil, withConn } from '../../src/testing.ts';
+import { commitChange } from '../../src/write-path.ts';
 import {
   clientRoles,
   clientWrite,
@@ -268,6 +269,62 @@ const RECORDS = 'tenant.records';
 const ONLINE_FREE = `select pg_try_advisory_xact_lock(hashtextextended('erp:online:meta', 0))`;
 
 // ---------- when it opens ----------
+
+describe('an owner tool in the window', () => {
+  // Why every tool of the migrator asks `move-guard.ts`: the write stop does not hold the migrator,
+  // and nothing is copied after the verification.
+  it('is refused by its guard; a write past it after the verification is not on the target', async () => {
+    const { moveId, tenantId } = await plantReady(multi.env);
+    const LINKS = 'tenant.portal_links';
+    const link = newRow(LINKS, tenantId);
+    await withConn(
+      'migrator',
+      'tenant',
+      (c) => writeTenant(c, tenantId, (tx) => insertRow(tx, LINKS, link)),
+      multi.env,
+    );
+    let wrote = false;
+    let guarded: unknown;
+    const run = await turn(
+      moveId,
+      {},
+      once('hooks beforeSwitch', async () => {
+        guarded = await withToolLocks(multi.env, { refusing: WINDOW_STATES }, (guard) =>
+          guard(tenantId, async () => {
+            wrote = true;
+          }),
+        );
+        await commitChange(tenantDbFor(tenantId, 'migrator', multi.env), {
+          actor: { userId: null, staffId: null, requestId: 'past the guard' },
+          action: 'test.revoke',
+          object: { kind: 'tenant', id: tenantId },
+          authorize: async () => {},
+          validate: async () => {},
+          apply: (tx) =>
+            tx.query(`update ${LINKS} set revoked_at = now() where tenant_id = $1::uuid`, [
+              tenantId,
+            ]),
+          audit: () => ({}),
+          events: () => [{ topic: 'test.revoke', payload: {} }],
+        });
+      }),
+    );
+    expect(run).toMatchObject(switched);
+    expect(guarded).toMatchObject({ refused: { move: { id: moveId, state: 'verifying' } } });
+    expect(wrote).toBe(false);
+    const both = (text: string) => [multi.main.psql(text), multi.b.psql(text)];
+    const mine = `tenant_id = '${tenantId}'`;
+    expect(both(`select revoked_at is not null from ${LINKS} where ${mine}`)).toEqual(['t', 'f']);
+    const rowsIn = (table: string, where: string) =>
+      both(
+        `select count(*) from (select 1 from tenant.${table} where ${mine} and ${where}
+                               union all
+                               select 1 from tenant.${table}_v2 where ${mine} and ${where}) x`,
+      );
+    expect(rowsIn('audit_log', `action = 'test.revoke'`)).toEqual(['1', '0']);
+    expect(rowsIn('outbox', `topic = 'test.revoke'`)).toEqual(['1', '0']);
+  });
+});
 
 describe('a window that does not open', () => {
   /** The tenant never noticed anything. */
