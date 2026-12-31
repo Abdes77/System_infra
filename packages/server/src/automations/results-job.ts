@@ -23,6 +23,7 @@ import {
   jobByName,
   jobEvent,
 } from '@erp/jobs';
+import { hostingRefusal } from '../middleware/hosting.ts';
 import type { UnitFigure, UnitResult, UnitRow } from './contract.ts';
 import { AutomationFault, logFault, timeLimit } from './memory.ts';
 import { type RegisteredAutomation, registeredAutomations } from './registry.ts';
@@ -251,7 +252,13 @@ export async function automationsResultsRun(
         if ((await writeFigures(ctx, automation, now)) === RESULTS_BATCH) full = true;
       } catch (error) {
         // These concern the whole tenant, and the runner has its own way with them.
-        if (error instanceof TenantBusyError || error instanceof TenantNotFoundError) throw error;
+        if (
+          error instanceof TenantBusyError ||
+          error instanceof TenantNotFoundError ||
+          hostingRefusal(error)
+        ) {
+          throw error;
+        }
         ctx.signal.throwIfAborted();
         logFault('results_failed', { key, tenantId: ctx.tenantId }, error);
         failed = true;

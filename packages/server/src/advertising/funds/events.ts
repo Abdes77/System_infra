@@ -2,7 +2,7 @@
  * Stripe's events about advertising invoices (track TADY, Q41.513). An event is only a hint which
  * invoice to read again: `syncInvoice` believes Stripe's answer, so an event that is repeated,
  * late, out of order or lost does no harm. Nothing notes the id of the event, and an error is
- * thrown on: Stripe is answered 500 and sends it again.
+ * thrown on: Stripe is answered 500 (503 while the tenant is being moved) and sends it again.
  */
 import type Stripe from 'stripe';
 import { EVENT_STRIPE_MS } from '../../billing/revenue.ts';

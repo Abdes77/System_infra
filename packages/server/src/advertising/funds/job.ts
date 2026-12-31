@@ -13,7 +13,9 @@
  *
  * A run starts nothing new after 4 seconds and then goes on in another one, from the first phase:
  * what was synced a moment ago is not due again, so every phase is reached. An error in one item
- * does not stop the others; the run then fails with the class of the error, never its text.
+ * does not stop the others; the run then fails with the class of the error, never its text. Only when
+ * the tenant's database refuses the run (a move, docs/design/part-30.md 2.21) does it end at once with
+ * that refusal: nothing more is asked of Stripe, and the runner queues it again without an attempt.
  *
  * An account that does not pay its subscription (`restricted`, `shut`) goes on here: what is unfinished
  * at Stripe is finished, what is due goes back and what was paid is read (`account: 'records'`). Only
@@ -26,6 +28,7 @@
 import { platformApi, type TenantDb } from '@erp/db';
 import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import Stripe from 'stripe';
+import { hostingRefusal } from '../../middleware/hosting.ts';
 import { DAY_MS } from './amounts.ts';
 import { attemptCharge } from './attempt.ts';
 import { type FundingRow, lockFunding, readFunding, saveFunding } from './book.ts';
@@ -74,7 +77,7 @@ interface Run {
   goesOn(): boolean;
   /** Says that something is left for another run. */
   leave(): void;
-  /** Does one thing; what it throws is kept until the end. */
+  /** Does one thing; what it throws is kept until the end, but a refusal of the tenant's database. */
   attempt(work: () => Promise<unknown>): Promise<void>;
   /** The same for each item, as long as the run goes on. */
   each<T>(items: readonly T[], work: (item: T) => Promise<unknown>): Promise<void>;
@@ -108,6 +111,7 @@ function beginRun({ job, db, signal }: JobContext, deps: FundsDeps, mayCharge: b
       try {
         await work();
       } catch (error) {
+        if (hostingRefusal(error)) throw error;
         failure ??= classOf(error);
       }
     },

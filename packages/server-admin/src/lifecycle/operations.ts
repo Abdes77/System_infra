@@ -119,8 +119,9 @@ export const pastCheckSql = (alias: string): string =>
 
 /**
  * True for a deletion that has begun although it waits (`queued`): one past its line, whatever it waits
- * for, a move of its tenant (TS6DS06c) or refunds (`RefundWait` of `delete.ts`, track TWS9-F1). Before
- * the line nothing is removed: staff may cancel it, open the tenant (for a refund they have to), export
+ * for, a move of its tenant (TS6DS06c), refunds (`RefundWait` of `delete.ts`, track TWS9-F1) or advertising
+ * money (`FundsWait`, track TADY). Before the line nothing is removed: staff may cancel it, open the
+ * tenant (for a refund they have to), export
  * it and give it a longer retention, in whatever phase it waits. What they write then is still kept:
  * the tail of the audit log is written past the line only, and the tables that are kept are compared
  * at the line. A condition on row `alias` of `platform.tenant_operations`.
@@ -377,15 +378,15 @@ export const keyOffSinceSql = (alias: string): string =>
  * The SQL condition, never null, that row `alias` is a waiting automatic deletion whose tenant's key
  * is or was off (`keyOffSinceSql`). The CASE keeps the read of the key and of the staff audit to
  * waiting automatic deletions. One past its `check` that waits for a move is not held, also before its
- * line: it goes on, and there its own next look ends it (`mayDelete`). One that waits for refunds, with
- * or without a move beside them, is held until it is past its line.
+ * line: it goes on, and there its own next look ends it (`mayDelete`). One that waits for refunds or
+ * advertising money, with or without a move beside them, is held until it is past its line.
  */
 export const keyLostSql = (alias: string): string =>
   `(case when ${alias}.kind = 'delete' and ${alias}.state = 'queued'
               and ${alias}.requested_by is null
               and ${alias}.reason = '${AUTOMATIC_DELETION_REASON}'
               and not (${pastCheckSql(alias)}
-                       and (coalesce(${alias}.cursor->'waiting'->>'for', '') <> 'refunds'
+                       and (coalesce(${alias}.cursor->'waiting'->>'for', '') not in ('refunds', 'advertising')
                             or ${removalBegunSql(alias)}))
          then ${keyOffSinceSql(alias)}
          else false end)`;

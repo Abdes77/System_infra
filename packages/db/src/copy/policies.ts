@@ -294,6 +294,16 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   },
   // One row per share, person and day, never updated.
   'tenant.shared_screen_opens': { policy: 'append', since: ['opened_at'] },
+  // A link is only ever revoked, which sets `revoked_at`; an ended one stays.
+  'tenant.portal_links': { policy: 'append', since: ['created_at', 'revoked_at'] },
+  // The ledger of the advertising money: no role of an app may change or remove a row.
+  'tenant.ads_funds': { policy: 'append', since: ['id'] },
+  // Every change of these two sets it, and the insert leaves its default. `created_at` of a charge is
+  // the time of the code that made it, so it says nothing here.
+  'tenant.ads_charges': { policy: 'append', since: ['updated_at'] },
+  'tenant.ads_refunds': { policy: 'append', since: ['updated_at'] },
+  // Every write of a unit sets it. The sweep removes one after 180 days, which a round misses.
+  'tenant.automation_units': { policy: 'append', since: ['updated_at'] },
   // Every sign-in sets `last_sign_in_at`.
   'tenant.sso_identities': { policy: 'append', since: ['linked_at', 'last_sign_in_at'] },
   // Every write of these two sets it, a deletion of a user included.
@@ -385,6 +395,8 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   'tenant.notification_defaults': whole('one row per notification kind'),
   'tenant.notification_prefs': whole('one row per user and notification kind'),
   'tenant.notification_users': whole('one row per user'),
+  // Its marks change without a time of their own.
+  'tenant.personal_users': whole('one row per user'),
   'tenant.push_subscriptions': whole('one row per browser of a user; dead ones are removed'),
   'tenant.api_keys': whole(
     'one row per API key; the limit `api.keys_max` counts the active ones (10 by default), a revoked one stays',
@@ -398,6 +410,7 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   // The data of a rollup is not copied. The switch raises the epoch of the feed, so no answer comes
   // from the definitions as they are, and `totals.sync` builds each of them anew.
   'tenant.totals_rollups': whole('one row per definition of stored totals, at most 24 in use'),
+  'tenant.ads_funding': whole('one row per tenant'),
   'tenant.tax_entity_settings': whole('one row per legal entity, which the plan limits'),
   'tenant.tax_registrations': whole('one row per legal entity and place it is registered in'),
   'tenant.period_locks': whole('one row per legal entity and area of the books'),

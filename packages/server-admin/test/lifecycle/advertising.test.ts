@@ -21,8 +21,13 @@ import {
   type DeleteRunnerOptions,
 } from '../../src/lifecycle/delete.ts';
 import { DELETE_FUNDS_WAIT_MS } from '../../src/lifecycle/open-funds.ts';
-import { createOperation } from '../../src/lifecycle/operations.ts';
+import {
+  createOperation,
+  keyLostSql,
+  type LifecycleRunner,
+} from '../../src/lifecycle/operations.ts';
 import { RETAINED_ON_DELETION } from '../../src/lifecycle/retained.ts';
+import { runLifecycleTick } from '../../src/lifecycle/tick.ts';
 import { eurTenant, fund, stoppedTenant } from '../advertising/support.ts';
 import {
   giveBillingUser,
@@ -297,6 +302,96 @@ describe('a deletion and prepaid advertising money', () => {
     const kept = await keptOf(tenantId);
     expect(kept.adsfunds).toHaveLength(4);
     expect(kept.adsrefunds?.map((r) => r.state).sort()).toEqual(['done', 'failed']);
+  }, 120_000);
+
+  it('one that the line found, whose key is switched off, is held until it is past its line', async () => {
+    const tenant = await paidTenant(8);
+    const { tenantId, invoiceId } = tenant;
+    const w = await deletionOf(tenant, 'automatic');
+    // The refund fails at the bank at the last moment, so it waits past its `check`.
+    const afterLine = async () => {
+      const [note] = (await stripe.creditNotes.list({ invoice: invoiceId })).data;
+      const refund = note?.refunds[0]?.refund;
+      const refundId = typeof refund === 'string' ? refund : refund?.id;
+      await control(`/mock/refunds/${refundId}/fail`, { reason: 'lost_or_stolen_card' });
+      const { syncInvoice } = await import('../../../server/src/advertising/funds/sync.ts');
+      await syncInvoice(invoiceId, { stripe });
+    };
+    expect(await go(w, { afterLine })).toBe('queued');
+    await expectWaits(w, 'advertising_refund_open');
+    expect((await row(w)).cursor.phase).toBe('retain');
+
+    /** Whether the switch holds it, and whether the tick takes it an hour after its wait. */
+    const look = async () => {
+      const [found] = await sql<{ lost: boolean }>(
+        `select ${keyLostSql('o')} as lost from platform.tenant_operations o where o.id = $1::uuid`,
+        [w.opId],
+      );
+      const { not_before: until } = await row(w);
+      let taken = 0;
+      const runner: LifecycleRunner = {
+        cleanup: async () => {},
+        async run() {
+          taken += 1;
+          return { wait: until };
+        },
+      };
+      await runLifecycleTick({
+        budgetMs: 60_000,
+        now: new Date(until.getTime() + HOUR),
+        clock: () => 0,
+        seams: {
+          tenantIds: [tenantId],
+          runners: { delete: runner },
+          cursorPrefix: `ads-${w.opId}`,
+          perTick: [],
+          hourly: {},
+        },
+      });
+      return { lost: found?.lost, taken };
+    };
+    const HELD = { lost: true, taken: 0 };
+    const GOES_ON = { lost: false, taken: 1 };
+    expect(await look()).toEqual(GOES_ON);
+    await setAutoDelete(tenantId, false);
+    expect(await look()).toEqual(HELD);
+
+    // A move beside it changes nothing of that: it waits for both.
+    await setAutoDelete(tenantId);
+    const database = `ad${newId().replaceAll('-', '').slice(-16)}`;
+    await sql(
+      `insert into platform.databases (id, region, state, accepts_new)
+       values ($1, 'eu', 'retired', false)`,
+      [database],
+    );
+    try {
+      await sql(
+        `insert into platform.tenant_moves
+           (id, tenant_id, from_database_id, to_database_id, state, window_at, reason)
+         values ($1::uuid, $2::uuid, 'main', $3, 'copying', now(), 'advertising test')`,
+        [newId(), tenantId, database],
+      );
+      expect(await go(w)).toBe('queued');
+      expect((await row(w)).progress).toMatchObject({
+        waiting: 'move_open',
+        waitingFor: 'advertising',
+      });
+      expect(await look()).toEqual(GOES_ON);
+      await setAutoDelete(tenantId, false);
+      expect(await look()).toEqual(HELD);
+
+      // Past its line it has begun: no switch holds it any more.
+      await sql(
+        `update platform.tenant_operations
+            set cursor = jsonb_set(cursor, '{removalStartedAt}', to_jsonb(now()::text))
+          where id = $1::uuid`,
+        [w.opId],
+      );
+      expect(await look()).toEqual(GOES_ON);
+    } finally {
+      await sql('delete from platform.tenant_moves where to_database_id = $1', [database]);
+      await sql('delete from platform.databases where id = $1', [database]);
+    }
   }, 120_000);
 
   it('Stripe does not answer: it waits as often as it takes, and nothing is cancelled', async () => {

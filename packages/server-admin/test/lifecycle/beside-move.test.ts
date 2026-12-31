@@ -16,6 +16,7 @@ import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type NeonMock, startNeonMock } from '../../../../tools/neon-mock/server.mjs';
 import { createMultiTenant, type MultiTenant, multiEnv } from '../../../db/test/multi.ts';
+import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { createExportSource, EXPORT_BRANCH_PREFIX } from '../../src/lifecycle/branch.ts';
 import {
   createDeleteRunner,
@@ -899,6 +900,119 @@ describe('a deletion whose tenant moves (TS6DS06c)', () => {
     expect((await operationRow(op.id))?.cursor).toMatchObject({
       tenant: { databaseId: 'b' },
       rows: { files: 3 + 4 },
+    });
+  });
+
+  // The first tables a deletion keeps besides the audit log and the documents: written before the line
+  // where the tenant lived, compared at the line where it lives then (`kept-tables.ts`).
+  describe('with the books of its advertising money, switched between `retain` and the line', () => {
+    const BOOKS = ['ads_funds', 'ads_charges', 'ads_refunds'] as const;
+    const books = createDeleteRunner({
+      pageSize: 2,
+      batchSize: 3,
+      onlyTables: ['files', ...BOOKS],
+      cancelSubscriptions: false,
+    });
+
+    /** Three rows of each table on `main`; their ids by table. */
+    async function plantBooks(tenantId: string): Promise<Record<string, string[]>> {
+      const ids: Record<string, string[]> = {};
+      for (const table of BOOKS) {
+        const rows = [1, 2, 3].map((n) => ({
+          ...tenantRows[table]?.(tenantId).row,
+          ...(table === 'ads_charges' && { purpose: 'raise', period: `2030-01#${n}` }),
+        }));
+        await inDatabase('main', tenantId, async (q) => {
+          for (const one of rows) {
+            const columns = Object.keys(one).join(', ');
+            await q(
+              `insert into tenant.${table} (${columns})
+               select ${columns} from jsonb_populate_record(null::tenant.${table}, $1::text::jsonb)`,
+              [JSON.stringify(one)],
+            );
+          }
+        });
+        ids[table] = rows.map((one) => String((one as { id?: unknown }).id)).sort();
+      }
+      return ids;
+    }
+
+    /** The rows as they are, in the other database: what the copy of a move leaves there. */
+    async function copyBooks(tenantId: string): Promise<void> {
+      for (const table of BOOKS) {
+        const rows = await inDatabase('main', tenantId, (q) =>
+          q(`select to_jsonb(a)::text as row from tenant.${table} a where tenant_id = $1::uuid`, [
+            tenantId,
+          ]),
+        );
+        await inDatabase('b', tenantId, async (q) => {
+          for (const { row } of rows) {
+            await q(
+              `insert into tenant.${table}
+               select * from jsonb_populate_record(null::tenant.${table}, $1::text::jsonb)`,
+              [row],
+            );
+          }
+        });
+      }
+    }
+
+    /** The ids in the files of each pass, by table and sorted. */
+    async function filesByPass(tenantId: string): Promise<Record<string, string[]>[]> {
+      const passes: Record<string, string[]>[] = [];
+      for (const { kind, object_key: key } of await registered(tenantId)) {
+        const pass = /-rows-(\d+)\./.exec(key)?.[1];
+        if (pass === undefined) continue;
+        const table = BOOKS.find((name) => name.replace('_', '') === kind) ?? kind;
+        const at = Number(pass) - 1;
+        passes[at] ??= {};
+        const found = passes[at] as Record<string, string[]>;
+        const ids = (await retainedLines(key)).map((line) => String(line.id));
+        found[table] = [...(found[table] ?? []), ...ids].sort();
+      }
+      return passes;
+    }
+
+    it.each([
+      ['an exact copy: each row is kept once', false, 1],
+      ['a row changed there since: all are written once more', true, 2],
+    ] as const)('%s', async (_, changed, passes) => {
+      const { tenantId } = await createMultiTenant(await multiEnv(), 'main');
+      const ids = await plantBooks(tenantId);
+      await setStatus(tenantId, 'closed');
+      const op = await createOperation(tenantId, 'delete', { notBefore: START });
+      let move = '';
+      const state = await runDelete(
+        op.id,
+        START,
+        oneByOne(books, async (cursor) => {
+          if (move !== '' || cursor.phase !== 'documents') return;
+          move = await plantMove(tenantId, 'copying');
+        }),
+      );
+      expect(state).toBe('queued');
+      expect(move).not.toBe('');
+      expect((await operationRow(op.id))?.cursor.removalStartedAt ?? null).toBeNull();
+      expect(await filesByPass(tenantId)).toEqual([ids]);
+
+      await copyBooks(tenantId);
+      await switchToB(tenantId);
+      await endMove(move, 'done');
+      if (changed) {
+        await inDatabase('b', tenantId, (q) =>
+          q(`update tenant.ads_charges set updated_at = now() where id = $1::uuid`, [
+            ids.ads_charges?.[0],
+          ]),
+        );
+      }
+      const second = new Date(START.getTime() + DELETE_MOVE_WAIT_MS);
+      expect(await runDelete(op.id, second, books)).toBe('done');
+      expect(await filesByPass(tenantId)).toEqual(Array.from({ length: passes }, () => ids));
+      expect((await operationRow(op.id))?.cursor).toMatchObject({
+        tenant: { databaseId: 'b' },
+        rows: { ads_funds: 3, ads_charges: 3, ads_refunds: 3 },
+      });
+      expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     });
   });
 });

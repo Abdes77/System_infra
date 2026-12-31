@@ -21,6 +21,7 @@ import {
 } from '@erp/db';
 import { type JobContext, type JobResult, reportableError } from '@erp/jobs';
 import { tenantMember } from '../auth/members.ts';
+import { hostingRefusal } from '../middleware/hosting.ts';
 import { type Recipient, recipientAccess } from '../notifications/recipient.ts';
 import { personalBatch } from './batch.ts';
 import { forgetBatches } from './forget.ts';
@@ -91,8 +92,11 @@ async function noteGone({ ctx }: Run, who: PersonalUser, since: Date | null): Pr
 
 /** Notes a failure that is passed over; one that ends the whole run is thrown on. */
 function noteFailure(run: Run, place: string, error: unknown): void {
-  // A run that was cut off may write nothing more; a tenant without a free place waits its turn.
-  if (run.ctx.signal.aborted || error instanceof TenantBusyError) throw error;
+  // A run that was cut off may write nothing more; a tenant without a free place, or one that is
+  // being moved (docs/design/part-30.md 2.21), waits its turn.
+  if (run.ctx.signal.aborted || error instanceof TenantBusyError || hostingRefusal(error)) {
+    throw error;
+  }
   run.failures.add(`${place}: ${reportableError(error, '').name}`);
 }
 

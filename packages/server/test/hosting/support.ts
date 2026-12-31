@@ -85,7 +85,10 @@ export const removeMoves = (): Promise<unknown> =>
   onPlatform((c) => c.query('delete from platform.tenant_moves'));
 
 /** The state of the tenant in the database it lives in; null: the tenant is served as usual. */
-export const setHosting = (tenantId: string, state: 'read_only' | null): Promise<unknown> =>
+export const setHosting = (
+  tenantId: string,
+  state: 'read_only' | 'incoming' | null,
+): Promise<unknown> =>
   withConn('migrator', 'tenant', (c) =>
     c.query('select hosting.set_state($1::uuid, $2::text, null)', [tenantId, state]),
   );
