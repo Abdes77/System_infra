@@ -1320,7 +1320,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TUI26: chain f, since 2026-12-31T13:11Z
 - TUP1: chain f, since 2026-12-31T13:11Z
 - TUP3: chain f, since 2026-12-31T13:11Z
-- TWS1: chain d, since 2026-12-23T16:17Z
+- TWS1: chain f, since 2026-12-31T13:12Z
 - TWS11: chain d, since 2026-12-23T16:17Z
 
 ## Chains
