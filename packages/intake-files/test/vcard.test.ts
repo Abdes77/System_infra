@@ -1,6 +1,7 @@
 // @vitest-environment node
 import iconv from 'iconv-lite';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { type Room, WorkCounter } from '../../../tools/test/work.ts';
 import { type ReadLimits, type ReadResult, readSource } from '../src/index.ts';
 import { describeCases } from './cases/describe.ts';
 import { cp1252, joined, lines, repeated, utf8 } from './make/bytes.ts';
@@ -24,47 +25,7 @@ function cardsOf(result: ReadResult): Record<string, string>[] {
 const cardOf = async (...properties: string[]) => cardsOf(await read(utf8(card(...properties))))[0];
 const noticesOf = (result: ReadResult) => (result.ok ? result.notices : result.code);
 
-/** The quicker of two reads, in milliseconds. */
-async function quickest(bytes: Uint8Array): Promise<number> {
-  let best = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < 2; i++) {
-    const start = performance.now();
-    expect((await read(bytes)).ok).toBe(true);
-    best = Math.min(best, performance.now() - start);
-  }
-  return best;
-}
-
 describe('readSource of a vCard', () => {
-  // Four times the bytes: a linear reader takes about 4 times as long, a quadratic one 16 times.
-  it.each([
-    ['soft breaks of quoted-printable', 'NOTE;ENCODING=QUOTED-PRINTABLE:', 'a=\r\n'],
-    ['folds', 'NOTE:x', '\r\n a'],
-    ['a long run of spaces before a soft break', 'NOTE;ENCODING=QUOTED-PRINTABLE:', '    '],
-    ['folds inside a head that has no colon yet', 'NOTE', '\r\n ;a="'],
-  ])('takes time linear in %s', async (_what, start, piece) => {
-    const of = (bytes: number) =>
-      joined(
-        utf8(`BEGIN:VCARD\r\nFN:A\r\n${start}`),
-        repeated(piece, bytes / piece.length),
-        utf8('b\r\nEND:VCARD\r\n'),
-      );
-    const one = await quickest(of(1 << 20));
-    const four = await quickest(of(4 << 20));
-    expect(four).toBeLessThan(Math.max(one, 50) * 10);
-  });
-
-  it('takes no time over a long parameter name', async () => {
-    const start = performance.now();
-    for (const name of [`a${'-'.repeat(200_000)}!`, 'aA'.repeat(200_000), ';'.repeat(400_000)])
-      expect(await cardOf('FN:A', `TEL;${name}=1;TYPE=home:2`)).toEqual({
-        full_name: 'A',
-        phone_1: '2',
-        phone_1_type: 'home',
-      });
-    expect(performance.now() - start).toBeLessThan(3_000);
-  });
-
   it('takes parameters named like members of an object for text', async () => {
     const hostile = [
       'valueOf',
@@ -373,5 +334,104 @@ describe('readSource of a vCard', () => {
       detail: 'maxColumns',
     });
     expect((await read(utf8(card('FN:A')), { maxColumns: 23 })).ok).toBe(true);
+  });
+});
+
+// How the work of a read grows with its file, counted (`tools/test/work.ts`: the same number on every
+// machine, beside every load), not timed.
+describe('the work of a read', () => {
+  const KINDS = ['code', 'matching', 'builtIn', 'memory'] as const;
+  /** Far above any read here: work without end is stopped. */
+  const MOST_STEPS = 50_000_000;
+  /** Four times the bytes are 4 times the work of a linear reader, and 16 times that of a quadratic one. */
+  const MOST_GROWTH = 5;
+  type Read = (bytes: Uint8Array) => void;
+
+  const counter = new WorkCounter();
+  let counted: Read;
+  let same: Read;
+  /** What the counted reads answered. */
+  let answers: Promise<{ rows: unknown[] }>[] = [];
+
+  /** What `readSource` does with a vCard, in one go: only a counted read never gives way. */
+  async function reader(): Promise<Read> {
+    vi.resetModules();
+    vi.doMock('../src/stretch.ts', () => ({
+      Stretch: class {
+        endsAt = () => false;
+      },
+      giveWay: () => {
+        throw new Error('a counted read gave way');
+      },
+    }));
+    const { Budget, effectiveLimits } = await import('../src/limits.ts');
+    const { Notices } = await import('../src/notices.ts');
+    const { decodeText } = await import('../src/text.ts');
+    const { readVcard } = await import('../src/vcard.ts');
+    return (bytes) => {
+      const budget = new Budget(effectiveLimits());
+      const found = decodeText(bytes, budget);
+      if (!found) throw new Error('no text');
+      answers.push(readVcard(bytes, found, budget, new Notices()));
+    };
+  }
+  beforeAll(async () => {
+    same = await reader();
+    counter.start();
+    counted = await reader();
+  });
+  afterAll(() => {
+    counter.stop();
+    vi.doUnmock('../src/stretch.ts');
+    vi.resetModules();
+  });
+
+  async function workOf(bytes: Uint8Array): Promise<Room> {
+    answers = [];
+    const work = counter.countLarge(
+      () => counted(bytes),
+      () => same(bytes),
+      MOST_STEPS,
+    );
+    for (const { rows } of await Promise.all(answers)) expect(rows).toHaveLength(1);
+    return work;
+  }
+  /** The kinds of work that grow faster than the bytes from `small` to four times as many. */
+  async function tooFast(of: (bytes: number) => Uint8Array, small: number) {
+    const [one, four] = [await workOf(of(small)), await workOf(of(4 * small))];
+    const growths = KINDS.map((kind) => [kind, four[kind] / one[kind]] as const);
+    return Object.fromEntries(growths.filter(([, times]) => !(times <= MOST_GROWTH)));
+  }
+
+  it.each([
+    ['soft breaks of quoted-printable', 'NOTE;ENCODING=QUOTED-PRINTABLE:', 'a=\r\n'],
+    ['folds', 'NOTE:x', '\r\n a'],
+    ['a long run of spaces before a soft break', 'NOTE;ENCODING=QUOTED-PRINTABLE:', '    '],
+    ['folds inside a head that has no colon yet', 'NOTE', '\r\n ;a="'],
+  ])('is linear in %s', { timeout: 60_000 }, async (_what, start, piece) => {
+    const of = (bytes: number) =>
+      joined(
+        utf8(`BEGIN:VCARD\r\nFN:A\r\n${start}`),
+        repeated(piece, bytes / piece.length),
+        utf8('b\r\nEND:VCARD\r\n'),
+      );
+    expect(await tooFast(of, 1 << 17)).toEqual({});
+    // Whole, at a size no count is made of.
+    expect((await read(of(4 << 20))).ok).toBe(true);
+  });
+
+  it.each([
+    ['dashes', (length: number) => `a${'-'.repeat(length)}!`],
+    ['letters in both cases', (length: number) => 'aA'.repeat(length)],
+    ['nothing, many times', (length: number) => ';'.repeat(2 * length)],
+  ])('is linear in a long parameter name of %s', { timeout: 60_000 }, async (_what, nameOf) => {
+    const property = (length: number) => `TEL;${nameOf(length)}=1;TYPE=home:2`;
+    const of = (length: number) => utf8(card('FN:A', property(length)));
+    expect(await tooFast(of, 50_000)).toEqual({});
+    expect(await cardOf('FN:A', property(200_000))).toEqual({
+      full_name: 'A',
+      phone_1: '2',
+      phone_1_type: 'home',
+    });
   });
 });
