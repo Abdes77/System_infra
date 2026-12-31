@@ -76,7 +76,7 @@ const PRODUCT = [
   ':(exclude)tools/accept/suites.json',
 ];
 
-/** Tests of the main this branch holds, without this track's (`playwright test --list` of ac70546eec):
+/** Tests of the main this branch holds, without this track's (`playwright test --list` of 833fdb67bb):
  *  counted again at every merge of main. */
 const BEFORE = { 'test:e2e': 266, 'test:a11y': 64 };
 
@@ -361,7 +361,7 @@ async function beside() {
 const LAZY = { 'an inner print block': 'print.pageBreak', 'a report model': 'reports:chart.altSeries' };
 /** Main's first load, `pnpm bundle:report` on that main alone: measured again at every merge of main
  *  (docs/DECISIONS.md, "TUI10 (25 December 2026, ruled by chain E's session)"). */
-const MAIN = { commit: 'ac70546eec', kb: 341.96 };
+const MAIN = { commit: '833fdb67bb', kb: 341.96 };
 
 async function shell() {
   stepId(args[0]);
