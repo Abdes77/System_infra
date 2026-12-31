@@ -12,34 +12,34 @@
   {
     "id": "test:e2e",
     "command": "pnpm test:e2e",
-    "result": "pass",
-    "exitCode": 0,
-    "seconds": 2331,
-    "at": "2026-12-30T11:29:09.716Z",
+    "result": "fail",
+    "exitCode": 1,
+    "seconds": 2323,
+    "at": "2026-12-31T15:16:20.157Z",
     "counts": {
-      "passed": 266,
-      "failed": 0,
+      "passed": 274,
+      "failed": 1,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "  ✓  261 [chromium] › e2e/inbox.spec.ts:40:1 › a customer is answered and a meeting is booked (8.8s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c692-9cc8-72ea-bba0-d306a96c212d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c692-9cc8-72ea-bba0-d306a96c212d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c692-9cc8-72ea-bba0-d306a96c212d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c692-9cc8-72ea-bba0-d306a96c212d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c692-9cc8-72ea-bba0-d306a96c212d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c692-9cc8-72ea-bba0-d306a96c212d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c692-9cc8-72ea-bba0-d306a96c212d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c692-9cc8-72ea-bba0-d306a96c212d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c692-9cc8-72ea-bba0-d306a96c212d\",\"key\":\"db.concurrent\"}\n  ✓  262 [chromium] › e2e/inbox.spec.ts:159:3 › on a phone › a long conversation on a phone (3.8s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c692-9cc8-72ea-bba0-d306a96c212d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c692-9cc8-72ea-bba0-d306a96c212d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c692-9cc8-72ea-bba0-d306a96c212d\",\"key\":\"db.concurrent\"}\n  ✓  263 [chromium] › e2e/code-reader.spec.ts:155:1 › reads a code from the camera under the hosted headers (2.3s)\n  ✓  264 [chromium] › e2e/code-reader.spec.ts:255:1 › the pretended camera shows a picture, and is refused where the header closes it (894ms)\n  ✓  265 [chromium] › e2e/code-reader.spec.ts:300:3 › on a phone › says what is wrong, takes a typed code, and fits in both directions (2.7s)\n  ✓  266 [chromium] › e2e/code-reader.spec.ts:375:1 › only a page of our own origin gets the camera (595ms)\n\n  266 passed (38.5m)"
+    "tail": "    Call log:\n      - Expect \"toBeVisible\" locator('[data-tenant=\"acme\"]') with timeout 5000ms\n      - waiting for locator('[data-tenant=\"acme\"]')\n\n\n      69 |   await signInStaff(page, 'support');\n      70 |   await page.goto(`http://${ADMIN}/tenants`);\n    > 71 |   await expect(row(page, 'acme')).toBeVisible();\n         |                                   ^\n      72 |   await expect(page.getByRole('button', { name: 'Create tenant' })).toHaveCount(0);\n      73 |\n      74 |   const subdomain = unique('refused');\n        at /home/user/System_infra/e2e/admin/tenants.spec.ts:71:35\n\n    Error Context: .tmp/test-results/admin-tenants-support-sees-6593c-n-in-as-opens-the-workspace-chromium/error-context.md\n\n  1 failed\n    [chromium] › e2e/admin/tenants.spec.ts:65:1 › support sees no create button, the API refuses it, and \"Sign in as\" opens the workspace \n  274 passed (38.5m)\n ELIFECYCLE  Command failed with exit code 1."
   },
   {
     "id": "test:a11y",
     "command": "pnpm test:a11y",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 536.7,
-    "at": "2026-12-30T12:37:33.987Z",
+    "seconds": 550.6,
+    "at": "2026-12-31T15:25:30.746Z",
     "counts": {
-      "passed": 64,
+      "passed": 69,
       "failed": 0,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c6ec-bdd5-7265-83b4-30a76040f7fa\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c6ec-bdd5-7265-83b4-30a76040f7fa\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c6ec-bdd5-7265-83b4-30a76040f7fa\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c6ec-bdd5-7265-83b4-30a76040f7fa\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c6ec-bdd5-7265-83b4-30a76040f7fa\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c6ec-bdd5-7265-83b4-30a76040f7fa\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c6ec-bdd5-7265-83b4-30a76040f7fa\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c6ec-bdd5-7265-83b4-30a76040f7fa\",\"key\":\"db.concurrent\"}\n  ✓  60 [chromium] › e2e/a11y/views.spec.ts:422:1 › QU05.65, .66 and .67: on a page the four blocks show what the API gives, and a viewer is told that the view with the hidden field is not available, and nothing of the field (3.4s)\n  ✓  61 [chromium] › e2e/a11y/voice.spec.ts:46:1 › Voice: the switch, and removing one of my own recordings (10.5s)\n  ✓  62 [chromium] › e2e/a11y/workspace.spec.ts:37:1 › staff use a block of their own in their own workspace (13.6s)\n  ✓  63 [chromium] › e2e/a11y/channels.spec.ts:23:1 › channels, website chat drawer, AI replies, knowledge and the open chat (12.6s)\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\",\"totals.sync\"],\"claimed\":2,\"sent\":0,\"waiting\":0}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c6ec-9f13-71d9-9058-6697e2795130\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c6ec-9f13-71d9-9058-6697e2795130\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c6ec-9f13-71d9-9058-6697e2795130\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c6ec-9f13-71d9-9058-6697e2795130\",\"key\":\"db.concurrent\"}\n  ✓  64 [chromium] › e2e/a11y/inbox.spec.ts:56:1 › inbox, conversation, meetings and meeting hours (22.7s)\n\n  64 passed (8.6m)"
+    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ccac-93df-76e3-b025-d48f387f6015\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ccac-93df-76e3-b025-d48f387f6015\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ccac-93df-76e3-b025-d48f387f6015\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ccac-93df-76e3-b025-d48f387f6015\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ccac-93df-76e3-b025-d48f387f6015\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ccac-93df-76e3-b025-d48f387f6015\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ccac-93df-76e3-b025-d48f387f6015\",\"key\":\"db.concurrent\"}\n  ✓  65 [chromium] › e2e/a11y/views.spec.ts:422:1 › QU05.65, .66 and .67: on a page the four blocks show what the API gives, and a viewer is told that the view with the hidden field is not available, and nothing of the field (4.3s)\n  ✓  66 [chromium] › e2e/a11y/voice.spec.ts:46:1 › Voice: the switch, and removing one of my own recordings (11.7s)\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\",\"totals.sync\"],\"claimed\":2,\"sent\":0,\"waiting\":0}\n  ✓  67 [chromium] › e2e/a11y/workspace.spec.ts:37:1 › staff use a block of their own in their own workspace (14.5s)\n  ✓  68 [chromium] › e2e/a11y/channels.spec.ts:23:1 › channels, website chat drawer, AI replies, knowledge and the open chat (11.9s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ccac-7e67-7514-8497-84c034ed0bd2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ccac-7e67-7514-8497-84c034ed0bd2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ccac-7e67-7514-8497-84c034ed0bd2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ccac-7e67-7514-8497-84c034ed0bd2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ccac-7e67-7514-8497-84c034ed0bd2\",\"key\":\"db.concurrent\"}\n  ✓  69 [chromium] › e2e/a11y/inbox.spec.ts:56:1 › inbox, conversation, meetings and meeting hours (19.8s)\n\n  69 passed (8.9m)"
   },
   {
     "id": "test:pwa",
