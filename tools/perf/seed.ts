@@ -317,13 +317,13 @@ export interface SeedPlace {
 
 /** The place of the K3 tenant, whose platform and tenant tables are in one database. */
 async function placeOfK3(sql: postgres.Sql, state: PerfState): Promise<SeedPlace> {
-  const [row] = await sql.unsafe(
+  const [row] = await sql.unsafe<Omit<SeedPlace, 'platform'>[]>(
     `select region, database_id as "databaseId", plan_key as "planKey"
        from platform.tenants where id = $1::uuid`,
     [state.bigTenantId],
   );
   if (!row) throw new Error('--tenant: the K3 tenant is not there; run pnpm kpi:k3 first');
-  return { ...(row as Omit<SeedPlace, 'platform'>), platform: sql };
+  return { ...row, platform: sql };
 }
 
 /**

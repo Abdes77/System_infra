@@ -10,6 +10,7 @@ import type { DbRole, PlatformApi } from './contract.ts';
 import { UnknownDatabaseError } from './contract.ts';
 import { currentDbRole } from './db-role.ts';
 import type { Env } from './env.ts';
+import { answerWithin } from './no-answer.ts';
 import { platformApi } from './platform-api.ts';
 import {
   appRegion,
@@ -176,6 +177,16 @@ async function keepServed(ids: readonly string[], role: DbRole, env?: Env): Prom
   return served;
 }
 
+/** For a caller that must come to an end: how long the list may take, and why it was not read. */
+export interface ListWait {
+  /** After it the list counts as one that cannot be read, with a NoAnswerError. Default: no limit. */
+  limitMs?: number;
+  onListFailed?: (error: unknown) => void;
+}
+
+const waited = <T>({ limitMs }: ListWait, read: Promise<T>): Promise<T> =>
+  limitMs === undefined ? read : answerWithin(limitMs, read);
+
 /**
  * Those of `ids`, database ids the environment names, that this deployment's region serves, in
  * their order; when the list of `role` cannot be read (`listFailed`) those known to be its own
@@ -188,18 +199,19 @@ export async function servedIds(
   ids: readonly string[],
   role: DbRole,
   env?: Env,
-  opts: { keepUndecided?: boolean } = {},
+  opts: { keepUndecided?: boolean } & ListWait = {},
 ): Promise<string[]> {
   if (servesNone(env)) return [];
   try {
-    return await keepServed(ids, role, env);
+    return await waited(opts, keepServed(ids, role, env));
   } catch (error) {
+    opts.onListFailed?.(error);
     listFailed(role, error);
     return servedByMemory(ids, role, error, env, opts.keepUndecided);
   }
 }
 
-export interface LocalDatabaseIdsOptions {
+export interface LocalDatabaseIdsOptions extends ListWait {
   /** Default: the process role; every role but `admin` gets only the databases of its region. */
   role?: DbRole;
   env?: Env;
@@ -225,7 +237,7 @@ export async function localDatabaseIds(opts: LocalDatabaseIdsOptions = {}): Prom
   if (servesNone(env)) return [];
   const own = configuredDatabaseIds(env, role);
   const onUnopened = (id: string): void => credentialUnopened(role, id);
-  try {
+  const read = async (): Promise<string[]> => {
     const ids = new Set<string>();
     for (const region of servedDatabaseRegions(appRegion(env))) {
       for (const id of await tenantDatabaseIds({ role, env, region, onUnopened })) ids.add(id);
@@ -234,7 +246,11 @@ export async function localDatabaseIds(opts: LocalDatabaseIdsOptions = {}): Prom
     for (const id of own) ids.delete(id);
     for (const id of await keepServed(own, role, env)) ids.add(id);
     return [...ids].sort();
+  };
+  try {
+    return await waited(opts, read());
   } catch (error) {
+    opts.onListFailed?.(error);
     listFailed(role, error);
     return servedByMemory(own, role, error, env).sort();
   }
