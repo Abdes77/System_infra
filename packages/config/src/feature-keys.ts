@@ -124,6 +124,7 @@ const KEYS = [
   'personal.fields',
   'personal.pages',
   'personal.share',
+  'blocks.general',
 ] as const;
 
 export type FeatureKey = (typeof KEYS)[number];

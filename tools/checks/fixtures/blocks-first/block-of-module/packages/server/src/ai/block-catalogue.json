@@ -1,0 +1,16 @@
+[
+  {
+    "type": "invoicing.lines",
+    "feature": "core",
+    "version": 1,
+    "title": "invoicing.lines",
+    "settings": {
+      "type": "object",
+      "properties": {
+        "showTax": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+]

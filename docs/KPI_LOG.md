@@ -3464,3 +3464,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-30 | S066 | K5 | signup 8.17 s; provisioning 1.58 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-30 | S081 | K6 | navigation p95 93.7 ms; shell 342.12 kB gzip | target met; visited p95 90 ms, hovered p95 93.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-31 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 330 ms, p95 5434 ms; queue empty after 4 s | target met; pnpm rehearse:upgrade |
+| 2026-12-31 | TBLK1S09 | K3 | list p95 24.4 ms; total 425.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-31 | S083 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 21 ms, p95 2191 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-31 | TBLK1S09 | K6 | navigation p95 67.4 ms; shell 342.57 kB gzip | target met; visited p95 56.6 ms, hovered p95 67.4 ms; browser test e2e/perf/navigation.spec.ts |
