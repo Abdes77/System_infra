@@ -8,12 +8,19 @@ import { ADMIN, signInStaff } from './helpers';
 const row = (page: import('@playwright/test').Page, subdomain: string) =>
   page.locator(`[data-tenant="${subdomain}"]`);
 
+// A page of the list holds 20 tenants, newest first, and every file before this one may leave its
+// own; so a seeded tenant is looked for by its hostname, which no name of another tenant matches.
+const hostnameOf = (subdomain: string) => new URL(`http://${tenantHost(subdomain)}`).hostname;
+const listOf = (subdomain: string) =>
+  `http://${ADMIN}/tenants?search=${hostnameOf(subdomain)}&sort=name_asc`;
+
 test('the list shows acme and globex, and the search narrows it', async ({ page }) => {
   await signInStaff(page, 'owner');
-  await page.goto(`http://${ADMIN}/tenants`);
-  await expect(row(page, 'acme')).toBeVisible();
+  await page.goto(listOf('globex'));
   await expect(row(page, 'globex')).toBeVisible();
-  await page.getByRole('searchbox', { name: 'Search tenants' }).fill('glob');
+  await page.goto(listOf('acme'));
+  await expect(row(page, 'acme')).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search tenants' }).fill(hostnameOf('globex'));
   await expect(row(page, 'globex')).toBeVisible();
   await expect(row(page, 'acme')).toHaveCount(0);
 });
@@ -67,7 +74,7 @@ test('support sees no create button, the API refuses it, and "Sign in as" opens 
   context,
 }) => {
   await signInStaff(page, 'support');
-  await page.goto(`http://${ADMIN}/tenants`);
+  await page.goto(listOf('acme'));
   await expect(row(page, 'acme')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Create tenant' })).toHaveCount(0);
 
