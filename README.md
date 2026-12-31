@@ -1307,6 +1307,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 1. Pull request 348, documents only: answers of the owner, orders 1270 to 1272, chain owner. Deploy: nothing
 2. Pull request 331, TIMPUR, chain d. Deploy: nothing
+3. Pull request 354, TBLK1, chain f. Deploy: nothing: bundle 18 = 350, 352, 349, 353 (the name TBLK1 is only for the tool)
 
 ## Who builds what
 
