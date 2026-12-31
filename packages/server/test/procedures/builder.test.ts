@@ -238,14 +238,27 @@ describe('publish and rollback', () => {
     const metaAfter = await configVersionOf(ws.members.sales);
     expect(metaAfter).not.toBe(metaBefore);
 
+    // Decided on version 1, while a colleague published version 2 meanwhile: theirs stays live.
+    const late = await answer<{ code: string; data?: { reason?: string } }>(
+      as(admin()).call('builder.rollback', { toVersion: 1, expectedVersion: 1 }),
+    );
+    expect(late.status).toBe(409);
+    expect((await resolved(ws.members.sales)).version).toBe(2);
+
     const back = await answer<Info>(
-      as(admin()).call('builder.rollback', { toVersion: 1, note: 'undo' }),
+      as(admin()).call('builder.rollback', { toVersion: 1, expectedVersion: 2, note: 'undo' }),
     );
     expect(back.data).toMatchObject({ version: 3, source: 'rollback', note: 'undo' });
     const restored = await resolved(ws.members.sales);
     expect(restored.keys).toEqual(earlier.keys);
     expect(restored.version).toBe(3);
     expect(await configVersionOf(ws.members.sales)).not.toBe(metaAfter);
+
+    // The same step sent again, its answer lost: nothing more is published.
+    const again = await answer<unknown>(
+      as(admin()).call('builder.rollback', { toVersion: 1, expectedVersion: 2, note: 'undo' }),
+    );
+    expect(again.status).toBe(409);
 
     const versions = await answer<{ versions: Info[] }>(as(admin()).call('builder.versions'));
     expect(versions.data.versions.map((v) => [v.version, v.source])).toEqual([

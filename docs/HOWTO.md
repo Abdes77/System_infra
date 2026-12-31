@@ -3062,7 +3062,7 @@ await commitChange(getTenantDb(site.tenantId), change); // `Replay`: noted befor
 - In: JPEG, PNG or WebP by content (no SVG, no CMYK, no animated WebP), at most 10 MB, 40 million pixels, 16,383 a side. One to four widths of 16 to 2,560; none is made wider than the picture, so `files` can be fewer than the widths.
 - Errors: `picture_empty`, `_bytes`, `_kind`, `_animated`, `_sides`, `_pixels`, `_memory` (within the limits yet too costly, such as a very large transparent or tall one), `_broken`, `_time` (10 s), `_busy`, and `picture_unavailable`.
 - `picture_unavailable`: this server lacks a file of its own, the thread's script or one of five `.wasm` files. It is answered before the picture is looked at, whatever its kind; do not tell the sender their picture is bad.
-- Only `picture_busy` is worth another try. Wrong options are a `TypeError`.
+- Only `picture_busy` is worth another try: the picture got no turn in time, or the server could not start a thread for it, also not at its own second try. It says nothing of the picture. Wrong options are a `TypeError`.
 - One picture at a time in a process, 20 may wait, 8 s by default; a job passes a longer `waitMs` (up to 60,000).
 - Call it before the database change, never inside it: it can take the wait and then 10 s.
 - The process needs an instance of at least 1 GB (one picture adds up to 512 MB). Waiting pictures are held by their callers.

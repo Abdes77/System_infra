@@ -2,9 +2,15 @@
 // reads them: their own in the published configuration, never `ctx.policy`, which a preview
 // header replaces.
 import type { ConfigStack } from '@erp/config';
-import { holderAttributes, loadConfigInput } from '@erp/config/server';
+import {
+  holderAttributes,
+  type LoadedConfig,
+  loadConfigInput,
+  roleIdsIn,
+} from '@erp/config/server';
+import type { TenantDb, TenantWriteTx } from '@erp/db';
 import { grantsOf } from '@erp/permissions';
-import { getUserRoleIds } from '@erp/permissions/server';
+import { createAttributeCache, getUserRoleIds } from '@erp/permissions/server';
 import type { TenantContext } from '../middleware/context.ts';
 import { type PublishHolder, publishedHolder } from './publish-check.ts';
 
@@ -26,4 +32,18 @@ export async function callerHolder(t: TenantContext): Promise<PublishHolder | nu
   // published configuration names a role variable (design part 12, 2.8).
   const attributes = await holderAttributes(published, t.db, userId);
   return publishedHolder(stack, await getUserRoleIds(t.db, userId), userId, attributes);
+}
+
+/**
+ * The rights the user holds now, in `stack`: the roles and the org attributes are read in the
+ * transaction, never through the caches of the request path, which are up to 30 s old.
+ */
+export async function holderIn(
+  tx: TenantWriteTx,
+  stack: LoadedConfig,
+  userId: string,
+): Promise<PublishHolder> {
+  const inside: TenantDb = { tenantId: tx.tenantId, read: (fn) => fn(tx) };
+  const attributes = await holderAttributes(stack, inside, userId, createAttributeCache());
+  return publishedHolder(stack, await roleIdsIn(tx)(userId), userId, attributes);
 }
