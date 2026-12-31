@@ -776,6 +776,8 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm test:pwa`, `pnpm test:perf` | installable-app tests and navigation timing on a production build |
 | `pnpm test:second-factor` | the page `/login/second-factor` on a stack with the authenticator deployed (`e2e/second-factor`) |
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
+| `pnpm db:create --id <id> --kind dedicated\|shared --region <region> --host neon\|postgres\|local`, `pnpm db:create --remove <id> --confirm <id>` | makes a tenant database, or removes a retired one (track TS6B; "Create a dedicated database") |
+| `pnpm db:versions [--gate] [--json] [--target <t>]` | the migration status of every database: `ok`, `behind`, `changed`, `ahead`, `unreachable`; `--gate` exits 1 on `behind`, `changed` or `unreachable` |
 | `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference exchange rates older than the hourly job takes, or repairs one stored day, as the migrator (`docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
 | `pnpm billing:revenue --from <YYYY-MM-DD> [--target <t>]` | stores what companies paid from that day on, read from Stripe's lists of invoices, refunds and disputes; may be run again; prints one JSON line and exits 1 when something could not be stored (`docs/RUNBOOK.md`, "Revenue from Stripe") |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | both apps with their APIs on `*.localhost` and the Stripe stand-in |
@@ -2705,6 +2707,37 @@ A data source kind is where rows come from. `connector` is the one there is (`pa
 4. Copy `packages/server/test/datasources/procedure.test.ts` for the refusals and the answer, and `cache.test.ts` and `leak.test.ts` for the cache across tenants and for secrets.
 5. Source and quota: a kind that calls through `connectorRows` records its call with a `source` (`connector_calls.source`; the types of `connectorRows` allow `datasource` and `import`, the column also holds `script`). The procedure counts every call that left the platform in the quota `datasources.calls_month`; if your kind has error codes of its own for calls it made, add them to `callLeft` in `limits.ts`.
 
+## Create a dedicated database
+
+Track TS6B. One command makes the database, its login roles and its credentials, migrates it and checks it. What must hold before it takes a tenant: `docs/RUNBOOK.md`, "Create a dedicated database". The variables are those of the commands under "Register a database and its credentials", and `NEON_API_KEY` for Neon.
+
+- Neon (`eu` or `na`): `pnpm db:create --id <id> --kind dedicated --region eu --host neon`
+- Another PostgreSQL 16 host, an empty database made by hand (Canada: `--region ca`): `printf '%s' "$OWNER_URL" | pnpm db:create --id <id> --kind dedicated --region ca --host postgres --owner-url-stdin`
+- A local stand-in (after `pnpm db:setup`; refused in production): `pnpm db:create --id <id> --kind dedicated --region eu --host local --target dev`
+
+A run that stopped is resumed by the same command with the same `--id`, `--kind`, `--region` and `--host`. It prints a line for each stage:
+
+| Line | The stage did |
+| --- | --- |
+| `<id>: registered` | the registry row, state `preparing`, takes no tenant |
+| `<id>: empty database at <host>` | the host made the database, or the owner's URL was checked |
+| `<id>: roles ready` | the login roles of `DATABASE_ROLES` |
+| `<id>: credentials stored` | one sealed URL per role (the queue's only with its key ring) |
+| `<id>: migrated` | the tenant migrations and the database's own id |
+| `<id>: roles checked` | the client and admin logins were judged safe |
+| `<id>: active in <n> s` | state `active`, still closed to tenants |
+
+Then `pnpm db:versions` shows it `ok`.
+
+## Add a login role
+
+A new login role of a tenant database (track TS6B). It changes permissions, so it needs the independent review of `CLAUDE.md`.
+
+1. One line in `DATABASE_ROLES` (`packages/db/src/hosts/database-roles.ts`): name, credential, pooled or direct, attributes.
+2. The same role in `roles` of `tools/db/lib.mjs`, so that `pnpm db:setup` makes it locally; `packages/db/test/hosts/roles.test.ts` compares the two lists.
+3. Every database that exists already needs the role made by hand, with its password, **before** the migration that grants to it: `pnpm db:create` does not revisit an `active` database.
+4. The grants come by a migration. The standby's fence lets in `erp_migrator`, `erp_replicator` and `erp_backup` only (`tools/standby/fence.mjs`).
+
 ## Register a database and its credentials
 
 A further tenant database (track TS6A; `docs/ARCHITECTURE.md` section 3). The commands run as
@@ -2713,15 +2746,18 @@ addresses) and `DATABASE_SECRET_KEYS`, or pass `--target <t>` for a local target
 prints a URL, password or key.
 
 1. Create the database and its roles as for `main` (`docs/HUMAN_TODO.md` section 3).
+   Since track TS6B, `pnpm db:create` does steps 1 to 5 in one command ("Create a dedicated database").
 2. `pnpm db:databases add --id <id> --kind shared --region eu --host neon` (also `--note`; kinds
    `shared`, `dedicated`, `restore`; hosts `neon`, `postgres`, `local`). The row is `preparing`
    and does not accept tenants. The id is lower case, digits and `_`, at most 31 characters.
+   Since track TS6B `--region` must be a row of `platform.regions` (today `eu`, `ca`, `na`); another one is refused and nothing is written.
 3. Migrate it with its environment URL: `export MIGRATOR_TENANT_DATABASE_URL_<ID>=<direct
    address>`, then `pnpm db:migrate`. This applies the tenant migrations and writes the
    database's own id (`--all` comes with TS6B). `pnpm db:migrate` does not read sealed
    credentials, so every later release needs this variable too: the CI job `migrate`
    (`.github/workflows`) passes only the platform URL and `main`'s, so store the address as a
    GitHub Actions secret and add it to the `env` of that job before the database takes tenants.
+   Since track TS6B: `pnpm db:migrate --all` reads the sealed `migrator` credential, so a registered database needs no variable, for a release neither. The sentences above about the CI job `migrate` and its GitHub secret no longer hold: the job runs `pnpm standby:migrate --all` (which is `pnpm db:migrate --all` without a standby) and needs `DATABASE_SECRET_KEYS` only.
 4. Store one credential per role, from standard input only, for `client` and `admin` (the pooled
    URL) and `migrator` (the direct URL). The user of the URL must be `erp_<role>`. Every process
    that opens tenant databases needs the same `DATABASE_SECRET_KEYS`: the client, staff and
@@ -2736,6 +2772,7 @@ prints a URL, password or key.
 5. `pnpm db:databases set --id <id> --state active --accepts-new true`. Both switches are
    refused unless the database, reached as the migrator, holds `<id>` as its own id and has no
    pending tenant migration.
+   Since track TS6B opening also logs in with the stored `client` and `admin` credentials and refuses an unsafe or wrong login. For a hosted database, store no `dispatch` credential before both job workers hold `DATABASE_DISPATCH_SECRET_KEYS` (`docs/RUNBOOK.md`, "Create a dedicated database": Store no `dispatch` credential for a hosted database before that); until then `DISPATCH_TENANT_DATABASE_URL_<ID>` names the queue.
 6. `pnpm db:databases list` shows every row with the roles that have a credential.
    `pnpm isolation:probe --role client` checks the databases the role reaches; run it for each
    new database (the start-up role check covers only environment URLs). It connects as the role
@@ -2799,6 +2836,7 @@ A region is data plus code, and both change together (track TS7B; `packages/db/t
 3. The name `billing.regions.name.<id>` in every catalog of `packages/i18n/locales/`.
 4. For a region with a deployment of its own: its step in CI job `deploy` (the hosting region, `tools/deploy/regions.mjs`, and `tools/deploy/region-env.mjs --region <id>`; the workflow is held as a reviewed copy in `tools/checks/ci-workflow/`, and `tools/checks/ci-workflow.mjs` has rules for the steps of the EU client, the admin and the North American project only), a target in `tools/standby/targets.json`, and `HOSTING_PROJECT_ID_<REGION>` in `.env.example`.
 5. The database host's region (`packages/db/src/hosts/regions.ts`) comes with track TS6B.
+   Since track TS6B: the region has its entry in `NEON_REGIONS` of that file when Neon is to host it (`eu`, `na`); a region the host lacks is refused there, and takes `--host postgres`.
 
 Tenants of a new region have no portal until a portal project with that `APP_REGION` exists. A database's id is never registered twice: a database that goes is retired, and its row cannot be deleted by the staff (migration `3113`) or renamed (`3114`). A migration that replaces `platform_api.provision_tenant` starts from the body of `3111` and keeps `v_region := v_signup.region;`.
 

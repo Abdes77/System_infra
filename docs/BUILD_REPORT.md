@@ -84,6 +84,29 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
+| registry | `pnpm test packages/db/test/registry tools/db/databases.test.ts packages/db/test/migrate/identity.test.ts` | pass | 13.1 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| regions-guard | `pnpm test packages/server/test/isolation/regions.test.ts packages/db/test/regions packages/server/test/regions packages/jobs/test/region-databases.test.ts packages/jobs/test/region-loops.test.ts packages/server-admin/test/tenants/region-closed.test.ts tools/regions/test` | pass | 55.7 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| regions-signup | `ERP_SLOW_TESTS=1 pnpm test tools/dev/test/regions-signup.slow.test.ts` | pass | 23.1 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 3.8 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| billing-stage:matrix | `pnpm test packages/server/test/billing-stage/matrix.test.ts` | pass | 29.1 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| regions-messages | `pnpm test packages/regions` | pass | 3.8 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| portal:containment | `pnpm test packages/server/test/portal/containment.test.ts` | pass | 11.2 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| blocks:chat | `pnpm test packages/blocks/test/chat` | pass | 14.8 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| hosting | `pnpm test packages/db/test/hosting packages/server/test/isolation/hosting.test.ts` | pass | 27.6 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| api-keys:safety | `pnpm test packages/server/test/api-keys/attacks.test.ts packages/server/test/api-keys/leak.test.ts` | pass | 18.3 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| sso:library-facts | `pnpm test packages/server/test/sso/sso-library-facts.test.ts` | pass | 4.6 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| webhooks | `pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts` | pass | 39.4 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json`: missed on time, complete run passed; stopped at 240 s, complete in 254.5 s, 4917 cases, 0 failed |
+| kpi:k2 | `pnpm kpi:k2` | pass | 94.3 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| kpi:k3 | `pnpm kpi:k3` | pass | 30.8 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| kpi:k4 | `pnpm kpi:k4` | pass | 215.2 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| kpi:k5 | `pnpm kpi:k5` | pass | 43.5 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| kpi:k6 | `pnpm kpi:k6` | pass | 158.7 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| kpi:k7 | `pnpm kpi:k7` | pass | 10.2 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json`: pass at the second run, 70 of 70; the first was stopped at 40 s while clearing tenants left by K1 and K2 |
+| test:e2e | `pnpm test:e2e` | fail | 2400 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json`: missed on time, stopped at 2,400 s; reached test 268, no failure in the recorded end (whether an earlier test failed cannot be seen); GitHub's run 53010338824 passed browser (1) to (3), by the coordinator's decision |
+| test:a11y | `pnpm test:a11y` | pass | 552.7 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
+| test:pwa | `pnpm test:pwa` | fail | 60 | from `docs/acceptance/suites.json` (2026-12-30): a suite another track brought, not measured by track TS6B |
+| e2e-gate:reviewed | `node tools/checks/e2e-gate.mjs --reviewed` | pass | 0 | track TS6B, 31 December 2026 (step TS6BS15a), from `docs/acceptance/suites.json` |
 | kpi:k1 | `pnpm kpi:k1` | pass | 221 | 30 December 2026, closing of track T20D on main 13d894911: 0 leaks of 4,678 cases, the reading of `docs/acceptance/suites.json` of 2026-12-30T00:44:50.539Z. Before it: main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06"). 29 December 2026 (T20DS07), the reading of the acceptance run of track T20D of 2026-12-29T22:12:44Z: pass, 227.3 s; `suites.json` keeps main's entry |
 | kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06") |
 | kpi:k1 | `pnpm kpi:k1` | pass | 195.5 | quoted from `docs/acceptance/suites.json` (2026-12-29T19:58:44Z, track TUI18, TUI18S24): 0 leaks, 4,547 cases. The builder of S24 saw the suite run stop at 240 s (missed on time) and its complete run `pnpm kpi:k1 --gate` pass in 243 s; the older rows of this id below stay |
@@ -10029,3 +10052,54 @@ Deploy: nothing for the client, the console, the portal and the worker beyond th
 migration, variable or online step); the workspace app needs its own project (`docs/HUMAN_TODO.md`, TUI19-1).
 
 Not verified: nothing was deployed; the workspace app ran only locally; no hosting project or domain exists.
+
+
+## Final build, track TS6B
+
+Track TS6B (31 December 2026) built what makes and keeps several tenant databases: one command that creates and removes a database (`pnpm db:create`), migrations of every registered database with a version gate before a release, and two staff procedures for the registry. People using the app notice nothing. How it works: `docs/ARCHITECTURE.md` sections 3, 13 and 15; operation: `docs/RUNBOOK.md`, "Create a dedicated database". No staff screen was built.
+
+| Requirement | Result | Files | Proof | Step |
+| --- | --- | --- | --- | --- |
+| Q30.20 versions table | met | `packages/db/migrations/platform/3010_database_versions.sql` | `packages/db/test/migrate/versions.slow.test.ts` | TS6BS07 |
+| Q30.21 one ordered list of targets | met | `packages/db/src/migrate-targets.ts` | `packages/db/test/migrate/targets.slow.test.ts` | TS6BS07 |
+| Q30.22 migrate everything | met | `packages/db/src/migrate.ts` | `packages/db/test/migrate/all.slow.test.ts` | TS6BS07, TS6BS14a |
+| Q30.23 versions and the gate | met | `packages/db/src/versions.ts`, `tools/db/versions.mjs` | `packages/db/test/migrate/versions.slow.test.ts`, `all.slow.test.ts` | TS6BS08, TS6BS14a |
+| Q30.24 the release waits | built; not run against a hosted database | `.github/workflows/ci.yml`, `tools/checks/ci-workflow.mjs` | `tools/checks/test/ci-workflow/ci-workflow.test.ts` | TS6BS08, TS6BS14a |
+| Q30.25 roles of a new database | met | `packages/db/src/hosts/database-roles.ts`, `hosts/roles.ts` | `packages/db/test/hosts/roles.test.ts`, `roles.slow.test.ts` | TS6BS01 |
+| Q30.26 hosts | met against local servers and the stand-in; no real host | `packages/db/src/hosts/` | `packages/db/test/hosts/regions.test.ts`, `local.slow.test.ts`, `postgres.slow.test.ts`, `neon.slow.test.ts` | TS6BS02, TS6BS05 |
+| Q30.27 Neon stand-in | met; the live test is skipped without a key | `tools/neon-mock/server.mjs`, `packages/db/test/live/neon.live.test.ts` | `tools/neon-mock/test/server.slow.test.ts` | TS6BS03, TS6BS04, TS6BS05 |
+| Q30.28 `pnpm db:create` | met | `packages/db/src/create.ts`, `tools/db/create.mjs` | `packages/db/test/hosts/create.slow.test.ts`, `remove.slow.test.ts`, `tools/db/create.slow.test.ts` | TS6BS10, TS6BS10a, TS6BS11, TS6BS14b |
+| Q30.29 a created database is like `main` | met on the local server | `packages/db/test/hosts/like-main.slow.test.ts` | the same, and `packages/db/test/registry/no-leak-commands.slow.test.ts` | TS6BS12 |
+| Q30.30 staff procedures | met | `packages/server-admin/src/procedures/databases.ts` | `packages/server-admin/test/databases.test.ts` | TS6BS13 |
+| Q30.31 staff page | deferred (`autobuild/UI_DEFERRED.md`) | none | none | TS6BS09 (row) |
+| Q30.32 documents | met | `docs/`, `.env.example` | `node autobuild/steps/ts6b-checks.mjs docs` | TS6BS16a |
+
+The join with track TS7B (from steps TS6BS13a and TS6BS13b; each proof was looked up on 31 December 2026):
+
+| Requirement | Result | Proof | Step |
+| --- | --- | --- | --- |
+| Q31.42 Neon serves region `na`; no database in an unknown region; the local target `regions` through the sealed credential | met | `packages/db/test/hosts/regions.test.ts`, `packages/db/test/regions/add-database.test.ts`, `tools/db/test/regions-target.slow.test.ts` | TS6BS13a, TS6BS13b |
+| Q31.43 the region guard over the new connections; one role check | met | `packages/db/test/regions/role-safety.test.ts`; a tenant of `na` made and served: `packages/server/test/isolation/regions.test.ts` | TS6BS13a |
+| Q31.44 the lists of databases side by side | met | `packages/db/test/regions/local-databases.test.ts` | TS6BS13a |
+| Q31.47 the CI fixtures | met | `tools/checks/fixtures/ci-workflow/`, `node tools/checks/ci-workflow.mjs` | TS6BS13a |
+| Q31.49 isolation on the joined code | met | K1 0 leaks of 4917 cases; K2 26275 of 26275 | TS6BS13a, TS6BS15a |
+
+**KPIs** (31 December 2026): K1 0 leaks of 4917 (164 tables, 360 procedures, 83 jobs); K2 26275 of 26275; K3 39.5 ms and 664.6 ms; K4 0 failed of 5111; K5 8.08 s and 1.66 s; K6 100.8 ms and 341.96 kB; K7 70 of 70; KDB3 12 of 12, the gate exits 1 with one behind (10 cases, 11.6 s); KDB4 1.4 s local and 2.2 s with the Neon stand-in; KDB10 0 found (203 command runs and 16 calls, counted on 30 December and not counted again).
+
+**Suites outside the acceptance run.** None of these is a pass of that run.
+
+| Suite | Command | Reading | State |
+| --- | --- | --- | --- |
+| migrate-all | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/migrate/targets.slow.test.ts packages/db/test/migrate/all.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts packages/db/test/generated/registry.slow.test.ts` | 67.1 s, 83 passed; needs 101 s by its slowest run | outside the core list; not in the acceptance run yet |
+| hosts | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/hosts tools/neon-mock tools/db/create.test.ts tools/db/create.slow.test.ts packages/db/test/registry/no-leak.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts` | 100.5 s, 378 passed; needs 151 s by its slowest run | outside the core list; not in the acceptance run yet |
+| sleep | `pnpm test packages/jobs/test/sleep.test.ts packages/jobs/test/sleep-others.test.ts` | 22.5 s, 33 passed | not in the acceptance run yet |
+| worker-registry | `pnpm test packages/jobs/test/registry-databases.test.ts packages/server/test/isolation/registry-worker.test.ts` | 15.5 s, 31 passed | not in the acceptance run yet |
+| backup-registry | `pnpm test tools/backup/test/registry.test.ts` | 11.5 s, 9 passed | not in the acceptance run yet |
+
+For `migrate-all` and `hosts`, plainly: nothing runs their slow files after this track's closing. `pnpm verify` and the GitHub jobs leave every `*.slow.test.ts` out, and no other suite names them. Track TS6C's three suites run all their cases in `pnpm verify`. The sums of the acceptance list are 12,554 s core and 15,809 s with the extras.
+
+**Steps since the last readings.** TS6BS14e: a case of this track's own isolation test read the whole registry twice and was red once when another file committed a row in between; the race was proven and repaired. TS6BS15 stopped twice: first on that red K1 (`autobuild/reports/TS6BS15.attempt1.md`), then on a mistake in the plan's split command, and was replaced by TS6BS15a, the acceptance report (`autobuild/reports/TS6BS15a.md`).
+
+**Not verified or open.** Nothing ran at a real Neon project or a real host. The split run leaves out `packages/db/test/contract/sql-isolation.test.ts` (TS6A-F5) and `packages/server/test/isolation/not-compared.test.ts` (TS6B-F28). `test:e2e` did not pass on this machine. Open findings are in `autobuild/FINDINGS.md`; region North America stays closed while `OPENING_WAITS_FOR` names any.
+
+Deploy: the platform and tenant migrations of this track, all additive; before the release `DATABASE_SECRET_KEYS` as a GitHub secret where sealed credentials exist, and `docs/HUMAN_TODO.md`, "Creating databases (track TS6B)".

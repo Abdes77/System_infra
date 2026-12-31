@@ -1,16 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:49:43Z",
   "runner": "016RdqYjmPKA3KdjrVDFRJyR",
   "lean": false,
   "current": {
     "id": "TS6BS16a",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "f6c896598daf8becb555ff8e1e3d38b34889231a",
     "issued": false,
-    "issued_at": "2026-12-31T19:25:17Z"
+    "issued_at": "2026-12-31T19:25:49Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TS6BS01": {
@@ -270,6 +272,5 @@
   ],
   "watchdog": "trig_01TTAQrjWEbRjotyw3o7k2kv",
   "runner_started_at": "2026-12-22T21:49:45Z",
-  "taken_over_at": "2026-12-31T19:25:37Z",
-  "reason": "brief of TS6BS16a brought to today's readings"
+  "taken_over_at": "2026-12-31T19:25:37Z"
 }

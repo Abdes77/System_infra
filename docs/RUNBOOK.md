@@ -186,6 +186,7 @@ With a standby (`STANDBY_URLS` set) run `pnpm standby:migrate` instead: `pnpm db
 A new column with `default now()`, `gen_random_uuid()` or an identity on a table with rows gets other values on each side and nothing copies them; `pnpm check:migrations` refuses it, and `pnpm standby:init --rebuild` makes a pair equal again. The migration adds the column without a default and then sets the default; the existing rows of a platform table are filled by an `update` between the two, those of a tenant table by an online step on the primary, because an `update` in a migration reaches no row there and gives no error (`docs/HOWTO.md`, "Add a migration").
 The online step `0100_launch_tenant_domain_hosts` needs both `APP_DOMAIN` and `TENANT_DOMAIN` set in the operator's shell (`export APP_DOMAIN=<the app domain>` and `export TENANT_DOMAIN=<the workspace domain>`, the values the hosts have): on a hosted database it stops with `TENANT_DOMAIN is not set` and stays not done until they are.
 A run of that step that was stopped must be finished with the `TENANT_DOMAIN` it began with; with another value it stops with `an earlier run began with TENANT_DOMAIN=<value>` and stays not done. If the first value was wrong, start the step over as the migrator role, then run `pnpm db:online` with the right value: `delete from meta.online_steps where id = '0100_launch_tenant_domain_hosts';` and `select platform_api.job_cursor_set('online:meta:0100_launch_tenant_domain_hosts', '');`. The same two statements make a finished step run again (a step that finished with a wrong value is marked done). Rows it added under the wrong domain stay in `platform.tenant_domains`; each belongs to its own tenant, remove them by hand.
+Since track TS6B: from the first database that only the registry knows, set `DATABASE_SECRET_KEYS` beside the two addresses. Without it `pnpm db:online` starts nothing and names each database it cannot reach.
 
 If `platform/0646_limits_zero.sql` stops with `cannot call jsonb_each on a non-object`, an old server
 stored the limits of a trial offer as text after `0646_limits_text.sql` had run (a save that was open at
@@ -1840,6 +1841,7 @@ most a save of one workspace waits a few milliseconds, once.
 
 1. Deploy the new build, then wait until the old build has stopped answering requests.
 2. Run `pnpm db:online` once, with the same variables as `pnpm db:migrate` (the direct address).
+   Since track TS6B: from the first database that only the registry knows, set `DATABASE_SECRET_KEYS` beside the two addresses. Without it the run names that database and ends with an error.
 3. Confirm with `pnpm db:storage status`. It must print `default split`, `legacy 0`, `copying 0`
    (and `split <n>`, the number of workspaces). If you reach several tenant databases, the same
    lines appear under `database <id>: default split`. A line `database <id>: not reached by this
@@ -2772,6 +2774,7 @@ It reads the catalog and probes with live reads, in read-only transactions, with
 with a random one: every tenant table has security on and forced, the exact policy, `tenant_id` first
 in its key, and no app role sees a row where none may be. It writes nothing to tenant data and
 changes no role or table.
+Since track TS6B this visits the databases in state `active` and `draining` only, not every row.
 
 **Where results are kept.** One row per run in `platform.isolation_checks` (`checked_at`, `ok`,
 `duration_ms`, and `databases`: per database its defects, or an error code when the database could not
@@ -2893,6 +2896,7 @@ deliver: see "Failed jobs". An error of the look itself is reported as
 reason: `no admin connection is configured` (looked at again the next hour), or `the registry could
 not be read` (also reported; looked at again at the next call; check `DATABASE_SECRET_KEYS`, see
 "Rotate DATABASE_SECRET_KEYS").
+Since track TS6B: from the first database that only the registry knows, set `DATABASE_SECRET_KEYS` beside the two addresses. Without it the run names that database and ends with an error. The hourly look visits the databases in state `active` and `draining` only.
 
 ## Dated logs: the switch after a release and the daily parts (track T11A)
 
@@ -2942,6 +2946,7 @@ from older data). It prints one line per action, `database <id>: <action> <part>
 `database <id>: nothing to do`, and exits 1 when any database failed (the others are still done).
 Parts are made 24 months ahead for the audit log and 45 days for the outbox, so a gap of a few weeks
 between runs does no harm; a save beyond the last part still succeeds and lands in the default part.
+Since track TS6B: from the first database that only the registry knows, set `DATABASE_SECRET_KEYS` beside the two addresses. Without it the run names that database (`its migrator credential does not open with DATABASE_SECRET_KEYS`) and ends with exit code 1.
 
 | Action | Meaning | What to do |
 | --- | --- | --- |
@@ -3854,6 +3859,8 @@ transaction of the app roles calls `hosting.enter`. No new variable is needed to
 database, `main`; a further one is migrated at a release only once its URL is added to that job
 (`docs/HOWTO.md`, "Register a database and its credentials", step 3).
 
+Since track TS6B that last sentence no longer holds: the job migrates every database of the registry (`pnpm standby:migrate --all`, then `pnpm db:versions --gate`), so a registered database that cannot be reached holds the release ("A database holds a release back").
+
 ## Rotate DATABASE_SECRET_KEYS
 
 The stored database credentials are sealed under the first key of the list. Without the key that
@@ -3879,6 +3886,7 @@ Since step TS6BS14d this ring opens the credentials of every role but `dispatch`
 opens the queue's. `reseal` prints the rows of each ring apart and does each in a transaction of its
 own. When the other ring is missing or one of its rows does not open, this one is done all the same;
 the command names what is wrong and ends with exit code 1.
+Since track TS6B `reseal` also names the databases still in state `preparing`: a creation that is running stores its credentials under the key it began with, so run `reseal` once more before the old key goes out in step 4.
 
 ## Rotate DATABASE_DISPATCH_SECRET_KEYS
 
@@ -3901,6 +3909,7 @@ with such a credential: change that password at the host too, and store the new 
 ring beside `DATABASE_SECRET_KEYS`, restart them, and run `reseal` at once: it moves those rows
 (`dispatch: resealed from key ... of DATABASE_SECRET_KEYS`). In between a database whose row is still
 under the other ring has no background work, so do it in one go.
+The value sealed under the old ring stays in the history of the platform database (its backups and restore window). The two rings are wholly apart only once the password of `erp_dispatch` has been changed at the host and the new address stored.
 
 The log line `db.credential_unusable` with `"code":"NO_KEY_RING"` (the variable is not set) or
 `"BAD_KEY_RING"` (malformed, or a key of the other ring) names the databases a process leaves out.
@@ -4031,9 +4040,81 @@ needs no change of the job, only its `backup` credential.
    `BACKUP_PLATFORM_URL`, and requests `BACKUP_HEARTBEAT_URL` only when all are fresh.
 4. A line `verify <name>: FAILED` or a failed night: look at the job's log. A database without an
    address needs `BACKUP_DATABASE_URL_<ID>` or `set-credential --role backup`.
+## Create a dedicated database
+
+Track TS6B: one command makes a tenant database on a server of its own, or goes on where an earlier run stopped. It also makes a shared one (`--kind shared`). What each stage does: `docs/HOWTO.md`, "Create a dedicated database".
+
+**Before.** In the shell: `MIGRATOR_PLATFORM_DATABASE_URL` and `MIGRATOR_TENANT_DATABASE_URL` (direct addresses, role `erp_migrator`), `DATABASE_SECRET_KEYS`, and the host's access: `NEON_API_KEY` for `--host neon`, or the owner's URL of an empty database for `--host postgres`. Each PostgreSQL server holds one database of ours: the login roles belong to the server, so give every database a server of its own (the command refuses a server whose roles serve another database). A server that logs statements writes the new role passwords into its log: switch statement logging off while creating. The owner's URL ends in `sslmode=verify-full`; for Amazon RDS set `NODE_EXTRA_CA_CERTS` to the file with the provider's root certificate. Give each platform (production, staging) a Neon organization of its own, or never use one database id on both.
+
+**The command.**
+
+```
+pnpm db:create --id <id> --kind dedicated --region eu --host neon
+printf '%s' "$OWNER_URL" | pnpm db:create --id <id> --kind dedicated --region ca --host postgres --owner-url-stdin
+```
+
+The URL is never an argument. `--note <text>` notes something for staff; `--target <t>` takes the addresses of a local target.
+
+**Check.** The last lines say `<id>: active in <n> s`, or `<id> is active already`. Then `pnpm db:versions` shows the database `ok` and `pnpm db:databases list` shows it `active` with its credentials. A line that says a role was not made (`erp_backup`: the owner may not grant `BYPASSRLS`) means that the nightly copy cannot read the database: see to the role at the host before the database holds data.
+
+**A run that stopped** (its line ends "run the same command again to continue"): run the same command with the same `--id`, `--kind`, `--region` and `--host`. A role refusal that names a mark ("the login roles were made for another platform, or for another row of a registry") is answered only when the roles are certainly yours: as the owner, `comment on role erp_migrator is null`, then run again. When the server no longer accepts a stored credential, every further `db:create` run for that id stops until `pnpm db:databases set-credential` has replaced it.
+
+**Background work and the queue's credential.** Store no `dispatch` credential for a hosted database before both job workers hold `DATABASE_DISPATCH_SECRET_KEYS`, the queue's key ring ("Rotate DATABASE_DISPATCH_SECRET_KEYS"); no client, portal or staff project gets that ring. Without the ring nothing opens the credential, and one sealed under `DATABASE_SECRET_KEYS` would open for those projects. With the ring in your shell `pnpm db:create` stores it by itself, so leave the ring out of that shell until both workers hold it; without it the command stores none and says so. Until the workers run, set the password as the owner (`alter role erp_dispatch password '<new>'`) and name the queue by `DISPATCH_TENANT_DATABASE_URL_<ID>` in the client and staff API projects and at the workers (do not use `set-credential` for this role there). In this order:
+
+1. `pnpm db:create` ends with the database `active` and closed.
+2. Either store the credential under the queue's ring (`pnpm db:databases set-credential --id <id> --role dispatch`, the direct address on standard input) and pass the gate again (`pnpm db:databases set --id <id> --state active`, without `--accepts-new`; why: `docs/HOWTO.md`, "Register a database and its credentials"), or set `DISPATCH_TENANT_DATABASE_URL_<ID>` and deploy.
+3. Only then open it.
+
+Between 1 and 2 the critical alert `worker_down` for the database is expected; after step 2 it must be gone before the database is opened.
+
+**Before it takes a tenant.** All of this must hold:
+
+- `DATABASE_SECRET_KEYS`, the same ring, at the client, staff and portal projects and both job workers.
+- The queue: a `dispatch` credential with `DATABASE_DISPATCH_SECRET_KEYS` at both workers, or `DISPATCH_TENANT_DATABASE_URL_<ID>` (above).
+- The copy: the database has a `backup` credential and the copy job runs with `BACKUP_DATABASES=registry` ("The nightly copy over the registry"). In that mode the copies of the databases of every region go to the one `BACKUP_STORE`.
+- One PostgreSQL server holds one database of ours.
+- No standby is configured (`STANDBY_URLS`, below).
+- `pnpm db:versions` shows it `ok`.
+- Last: `pnpm db:databases set --id <id> --accepts-new true`. A dedicated database takes the tenant that names it as soon as it is `active`, whatever `accepts_new` says, so place no tenant on it before all of the above.
+
+Put no tenant on a database that only the registry knows, a dedicated one included, before its queue and its copy are served: the workers run, both hold `DATABASE_DISPATCH_SECRET_KEYS` and its `dispatch` credential is stored (step TS6BS14d), or `DISPATCH_TENANT_DATABASE_URL_<ID>` names it in the client and staff projects and at the workers; and it has a `backup` credential with `BACKUP_DATABASES=registry` in the copy job. Until then background jobs (invitation emails among them) and the nightly copy do not reach it. The last line that `pnpm db:create` prints still says that they reach it "only with track TS6C": that track is in; what it takes is what this section says.
+
+**With a standby.** Create no database while a standby is configured: from the moment the database has a migrator credential, `pnpm standby:migrate --all` (the job `migrate` of every release) refuses until track TS7C ("A database holds a release back"). `pnpm db:create` refuses when `STANDBY_URLS` is in its environment and only warns when the platform database is marked as a standby's primary: the list may stand in GitHub only, so look there first. A database registered by hand (`pnpm db:databases add`) leads to the same stop. The reverse holds too: with a database that only the registry knows, set up no standby before TS7C. The standby's fence lets in `erp_migrator`, `erp_replicator` and `erp_backup` only, not a role added later (`docs/HOWTO.md`, "Add a login role").
+
+## A database holds a release back
+
+The job `migrate` runs `pnpm standby:migrate --all` and then `pnpm db:versions --gate`; a red run deploys nothing. `pnpm db:versions` names the database and its status.
+
+- **The line says the registry holds databases without a standby** (only with `STANDBY_URLS`). A database that serves nobody: `pnpm db:databases set --id <id> --state disabled`, and the release goes on. One that serves tenants, at every release until TS7C: from the operator's shell run `pnpm standby:migrate` without `--all` (with the `STANDBY_*` variables; it migrates the standbys and the primaries of the environment), then run the job again with the GitHub secret `STANDBY_URLS` empty for that one run, and set it back afterwards.
+- **One registry credential that names a pooler or is malformed** stops the whole `--all` run; the message names it. Store it again with `pnpm db:databases set-credential --id <id> --role migrator` (the direct address).
+- **A database in use whose credential reaches a database with another id, or one with no id** although it was migrated before: the release and the gate refuse it. Store the right address with `set-credential`; never change `hosting.settings` to make the error go away.
+- **A moved database**: replace its migrator credential first.
+- **The wait for another run**: `--all` waits at most 20 minutes for one database's migration lock, all tries together when the connection was lost and the lock taken again; that database then fails and the others are done.
+- **A database that serves nobody** can be set `disabled`, a creation that broke off (`preparing`) too; its id is then spent.
+- **A database that was disabled and is wanted again** must be migrated before it is `active`: `pnpm db:migrate` first when the platform database is behind (`--database` does not migrate it), then `pnpm db:migrate --database <id>`, then `pnpm db:logs switch` (online steps that ran meanwhile left it out and do not run again), then `pnpm db:databases set --id <id> --state active`. A database that staff closed before migration `3012` is opened again by the operator with the same `set` command.
+- **A database that serves tenants cannot be set to `preparing`** (or disabled): store its migrator credential again with `set-credential` instead.
+- **Staff see `DATABASE_BEHIND` for `main`** when it was only migrated with plain `pnpm db:migrate`, which records no version: run `pnpm db:migrate --all` once.
+
+## Retire and remove a database
+
+A database that goes is first `retired` (`pnpm db:databases set --id <id> --state retired`; refused while a tenant points at it). A creation that broke off is set `disabled`, then `retired`. Its id is never used again. Then:
+
+```
+pnpm db:create --remove <id> --confirm <id>
+```
+
+**Refused** when `--confirm` is not the id, the row is not `retired`, a tenant of the platform database names it, or the database cannot be looked at: the migrator credential is missing or does not open, the database says another id or is a platform database, it holds a tenant, the host does not show the same database, or another database in use is served by it. A database holds no tenant when every row of `hosting.tenants` is `moved`, or `restored` in a restored copy, or belongs to a deleted workspace of which nothing is left. A creation that stopped during its migrations is finished first. A refusal that says a project cannot be looked into: nothing was dropped; look at the project in the host's console before anything else.
+
+**What goes.** The command looks at the database in the same run, then drops it at its host and deletes its credentials and version record; the row stays `retired` with `removed_ref`. A second removal says "was removed before" and asks the host for nothing. For the host `postgres` nothing is dropped: the database, its login roles and its server are removed at the host, by hand.
+
+**A removal that stopped.** Run the same command again. While the removal mark stands, `pnpm db:databases set` refuses another state, host or reference. A later run that finds for certain that the database is not to be dropped (in use by another platform, another id, name or owner, tenants on it, a creation that got further) refuses and takes the mark out, so `set` works again; a run that could not look leaves it. The older words "a removal that has begun can only be finished" hold only that far.
+
+**A project deleted by hand.** `pnpm db:create --remove <id> --confirm <id> --project-gone <project id>` is your word that the project is gone. It is refused while the host still shows the project or the migrator credential still opens a database, and when the id is not the stored one. When the project was deleted before the first removal and the credential is stored, the plain command answers that the database "could not be looked at, so nothing was dropped", with a login code, and does not name `--project-gone`: that is the way.
+
 ## Set up the standby
 
 A standby is a second PostgreSQL 16 database per primary, in another region, filled by logical replication (`docs/ARCHITECTURE.md` section 15). Nothing is switched on until `STANDBY_URLS` is set. The owner's part comes first: `docs/HUMAN_TODO.md` items `9.TS7A-3` to `9.TS7A-9` (the database, logical replication on the primary's host, the roles and the database ownership, the watcher). The standby's database is new and empty, and has the roles of the primary and `erp_replicator`.
+Since track TS6B: set up no standby while the registry holds a database that only it knows ("Create a dedicated database", "A database holds a release back"); a standby of its own for such a database comes with track TS7C.
 
 1. In your shell, export the primaries' direct addresses as in "Run migrations and online steps" (`MIGRATOR_PLATFORM_DATABASE_URL`, `MIGRATOR_TENANT_DATABASE_URL`, `MIGRATOR_TENANT_DATABASE_URL_<ID>`), then three lists, each `name=url,name=url`, direct addresses only. The names are `main`, `platform` (only when the platform database is not the same one) and one for each further tenant database (its id in lower case, `_` written `-`):
    - `STANDBY_URLS`: the standbys, as `erp_migrator`;
@@ -4191,6 +4272,8 @@ update platform.record_type_moves set ddl_pending = true, updated_at = now()
 then run `pnpm db:migrate --generated`. If the cause cannot be removed, leave the request `failed`.
 Other failures stay pending and are tried again by every run; `table_mismatch` means a table or a
 placement differs from what the plan renders, and a person has to compare them.
+
+Since track TS6B this phase and `pnpm db:typemoves status` also reach the databases that only the registry knows: set `DATABASE_SECRET_KEYS` beside the two addresses. A line `migrate: generated <name> failed: database_not_reached: database <id>: <why>` means a database with a pending table could not be opened (no key, a credential that does not open, a host that does not answer). The other databases are done and the run exits 1; the hourly job is then red. Mend what `<why>` says and run `pnpm db:migrate --generated` again.
 
 ## A leaked API key
 
@@ -4641,6 +4724,7 @@ A restored database, a nightly copy and a standby that was behind hold the publi
    export MIGRATOR_PLATFORM_DATABASE_URL="<direct address, erp_migrator, restored or new database>"
    export MIGRATOR_TENANT_DATABASE_URL="<direct address, erp_migrator, restored or new database>"
    ```
+   Since track TS6B a database made by `pnpm db:create` on a hosted server has a migrator password that nobody was shown; it stands only sealed in the registry, and this command does not read it. On the restored copy, never on the live server, give `erp_migrator` a new password as the owner, build the direct address with it for the variable above, and, before the restored database is used, store that address in the restored platform's registry: `pnpm db:databases set-credential --id <id> --role migrator` (address on standard input).
 2. Count. This changes nothing; it prints the open links per workspace and, in its last line, what to confirm:
 
    ```
@@ -4914,10 +4998,13 @@ Closed. Tracks TS6B and TS6C are in: a release migrates every database of the re
 
 `pnpm regions:set --id na --open true` refuses on a hosted platform database while the list `OPENING_WAITS_FOR` in `tools/regions/set.mjs` names anything: the findings `TS7B-F2` (Meta's webhook knows one address per app, so a tenant in `na` would receive no messages), `TS7B-F4` (the staff server cannot delete or export a workspace of another region), `TS6B-F6` (nor does the automatic deletion take one; and where the archive of a North American database lies is not decided), `TS6B-F15` (Stripe knows one event address for connected accounts, the EU's, which drops the events of a tenant in `na`: until step 4 gives North America an address of its own, a dispute or a refund made at Stripe for a payment older than three days would never be known here; the daily look does not find it, and no test shows the second address yet), `TS6B-F23` (when a customer there pays twice, the second subscription is cancelled at Stripe and the alert `billing_duplicate` says so, but the customer's own audit log never gets the row) and `TS6B-F26` (Stripe knows one event address for the platform's own account too, the EU's, which drops the events about prepaid advertising money of a tenant in `na`: a refund made in Stripe's dashboard or a first dispute of an invoice older than 150 days would never be booked, and nobody would hear of a paid advertising invoice that no charge holds) of `autobuild/FINDINGS.md` (each goes out with its repair). With `TS6B-F15` the events about the account itself are dropped too: a workspace there that takes our access away at Stripe would never be marked `closed` here. The security review of the track also asks that a workspace name left on the North American project cannot block a new EU workspace (part of the repair of `TS7B-F4`). The command takes a platform URL whose host is `localhost`, `127.0.0.1` or `::1` for a local one: never run `--open true` through a tunnel or a proxy to the hosted database, where nothing refuses it. With a standby configured (`STANDBY_URLS`), track TS7C is needed too.
 
+Still in `OPENING_WAITS_FOR`: `TS7B-F2`, `TS7B-F4`, `TS6B-F6`, `TS6B-F15`, `TS6B-F23`, `TS6B-F26`. `TS6B-F22` is not in the list on purpose: it only delays (see "What does not work there yet" below). Gone from the list: `TS6B` (the track is in), `TS6C` (the track is in), `TS7B-F3` (closed by step TS6BS09b) and `TS6B-F7` (repaired by track TS7B).
+
 Opened by the operator, on the owner's word, when the first North American customer signs (D9). In this order:
 
 1. **The database.** Create the shared database `na1` of region `na` at the database host, register it, migrate it and store its `client`, `admin` and `migrator` credentials.
    - The commands come with track TS6B, which completes this step.
+   - With `DATABASE_SECRET_KEYS` and `NEON_API_KEY` in the shell beside the migrator's addresses: `pnpm db:create --id na1 --kind shared --region na --host neon` (Neon's `aws-us-east-1`). It ends with `na1` `active` and closed to new tenants; `pnpm db:versions --gate` exits 0; `pnpm db:databases list` shows `client`, `admin` and `migrator`. It is opened only in step 7 (`pnpm db:databases set --id na1 --accepts-new true`). Read "Create a dedicated database" first: it holds what applies to every database made by the command.
    - Check: `pnpm db:databases list` shows `na1` with region `na`, state `active` and the three roles; `pnpm db:versions --gate` (comes with track TS6B) exits 0.
    - Run the migrations (`pnpm db:migrate`, "Run migrations and online steps") before the region's first worker or first deployment of a release: a schedule claimed while a function is missing loses that turn.
 2. **The hosting project.** A second Vercel project from `apps/client`. The CI step "Deploy the North American client app" deploys it.
@@ -4939,6 +5026,7 @@ Opened by the operator, on the owner's word, when the first North American custo
 8. **Open.** First look at the two conditions once more: the copy of the night before holds `na1` (step 6), and the alert `worker_down` is not open for it. And a third one, which nothing here looks at: Stripe lists the endpoint `https://na.<APP_DOMAIN>/api/hooks/payments` (step 4) for connected accounts, with the event types of "The event address", and a test event sent there was answered `200`. When it is missing, every event of a tenant there is dropped at the EU's address with `200`, and Stripe shows no failure. Then `pnpm regions:set --id na --open true` (as the migrator, with `MIGRATOR_PLATFORM_DATABASE_URL` or `PLATFORM_DATABASE_URL`). Check: `pnpm regions:set --list` shows `na` with `open=yes` and `accepting_databases=na1`.
 
 **Closing again.** `pnpm regions:set --id na --open false`. It stops new signups only: tenants there go on working, and a signup that chose the region while it was open still gets its workspace there; the command prints how many, and `--list` shows `waiting_signups=<n>`. Always close the region before its last accepting database is closed or drained (`pnpm db:databases set` makes the change and only then warns, on standard error, that an open region has no database left), else those signups fail with `NO_DATABASE`.
+Since track TS6B `pnpm db:databases set` now warns when it closes the last database of an open region: one line on standard error names the region and, for a region other than `eu`, the command that closes it (`pnpm regions:set --id <region> --open false`). For `eu` it says that every sign-up there now ends in `NO_DATABASE`.
 
 **What does not work there yet:** the customer portal (no North American portal project), and every request still reads the EU platform database until track TS7E (slower, and down when the EU is down).
 
@@ -4975,6 +5063,8 @@ And one act of staff is only half done there (finding `TS6B-F22`): after **"Open
 | `db.role_unchecked {"id","code","message"}` | A database did not answer the role check in 3 s; its role was not checked. The databases of the registry are checked side by side. | Check that database. An idle dedicated database is not asked at all, so that it can sleep: it is checked once somebody writes to it. |
 | `db.role_unsafe {"id","reason"}` | The login role that a sealed credential of this database names may see too much (the reasons: "refuses to start: unsafe database role"). It is said by client and staff processes; they refuse to start, and `/api/health` answers 503. | Repair the role at that database, or take it out of service at once: `pnpm db:databases set --id <id> --state disabled` (refused while tenants are on it: then repair the role). Within a minute the check passes again. |
 | `db.registry_skipped {"ids":["main"],"role":"client"}` | Normal in a regional deployment when the list is read without a region: it holds no credential of `main`. | Nothing. |
+
+How soon it is noticed, and how soon it passes again, can be longer than the table says: up to two minutes, and up to five after a new `set-credential`. One unsafe role on one shared database of the registry refuses every client process of its region and every staff process.
 
 A `DATABASE_SECRET_KEYS` that is well formed but not the ring the credentials were sealed with is not seen by `/api/health`, which answers 200: each database is left out with `regions.credential_unopened`, and requests fail with `SealError`, "the sealed value cannot be opened". A missing or malformed one is `database-keys-missing`.
 
