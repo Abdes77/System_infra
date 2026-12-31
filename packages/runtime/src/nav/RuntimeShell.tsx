@@ -8,6 +8,7 @@ import { useTranslation } from '@erp/i18n';
 import { AppShell, type AppShellProps, inAppHref } from '@erp/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import type { MouseEvent, SyntheticEvent } from 'react';
+import { type OwnPageEntry, ownPageIdOf, withOwnPages } from '../personal/pages.ts';
 import { useRuntime } from '../render/context.tsx';
 import { pageIdOf } from '../render/location.ts';
 import { menuOf } from './menu.ts';
@@ -19,6 +20,8 @@ export type RuntimeShellProps = Omit<AppShellProps, 'nav' | 'onNavigate' | 'wait
   shell?: MeShell;
   /** The label of the sidebar group of the navigation (already translated). */
   navLabel?: string;
+  /** The user's own pages, put behind the menu (`withOwnPages`). */
+  ownPages?: readonly OwnPageEntry[];
 };
 
 const isPagePath = (path: string) => path.startsWith('/p/');
@@ -37,7 +40,7 @@ function pageLinkOf(event: SyntheticEvent<HTMLElement>): string | null {
   return href?.startsWith('/p/') ? href : null;
 }
 
-export function RuntimeShell({ shell, navLabel, lang, ...props }: RuntimeShellProps) {
+export function RuntimeShell({ shell, navLabel, ownPages, lang, ...props }: RuntimeShellProps) {
   const rt = useRuntime('RuntimeShell');
   const queryClient = useQueryClient();
   const { i18n } = useTranslation();
@@ -45,7 +48,9 @@ export function RuntimeShell({ shell, navLabel, lang, ...props }: RuntimeShellPr
   const { t, ready } = useShellTexts(shell);
   // The menu's own handler: a page or an entry of the menu opens in the app; any other path the
   // browser loads, as the plain link would have.
+  const isOwn = (path: string) => ownPages?.some(({ id }) => id === ownPageIdOf(path));
   const openInApp = (path: string) => {
+    if (isOwn(path)) return rt.navigate(path);
     if (isPagePath(path) || shell?.menu.some(({ to }) => to === path)) rt.navigate(path);
     else window.location.assign(path);
   };
@@ -76,7 +81,7 @@ export function RuntimeShell({ shell, navLabel, lang, ...props }: RuntimeShellPr
       <AppShell
         {...props}
         lang={language}
-        nav={nav}
+        nav={withOwnPages(nav, ownPages, pathname)}
         waitingLabel={t('shell:navigation.waiting')}
         onNavigate={openInApp}
       />

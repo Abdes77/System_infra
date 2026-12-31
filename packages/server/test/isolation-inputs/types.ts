@@ -257,6 +257,10 @@ export interface TenantIds {
   sharedScreenMailId: string;
   /** Such a copy, to `copy.<sentinel>@example.test`, with the owner's rights of the seeding. */
   sharedScreenCopyId: string;
+  /** A page the owner made for themselves (`tenant.personal_pages`, part 47); its title and screen carry the sentinel. */
+  personalPageId: string;
+  /** A second such page of the owner, which a call may remove. */
+  sparePersonalPageId: string;
   /**
    * An active offline device of the owner (`tenant.offline_devices`, part 21); its label carries
    * the sentinel. The tenant allows offline use (`tenant.offline_settings`).

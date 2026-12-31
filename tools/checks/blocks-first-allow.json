@@ -380,6 +380,12 @@
     },
     {
       "kind": "route",
+      "name": "client /my/$pageId",
+      "reason": "A page a person made for themselves: made of blocks, but cut by the server to their rights at each opening, so it is no page of the configuration.",
+      "stays": true
+    },
+    {
+      "kind": "route",
       "name": "client /outputs",
       "reason": "The files a person had made, planned before blocks came first; a list with operations replaces it.",
       "track": "TBLK12"

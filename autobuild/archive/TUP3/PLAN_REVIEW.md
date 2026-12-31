@@ -1,0 +1,38 @@
+# Plan review of TUP3, round 1 (30 December 2026)
+
+Three critics read the plan and the briefs; the orchestrator ruled on their findings (1 to 24) and the chain session added to 22 (A1 to A4). Each point was compared with the code before it was applied. MUST: without it a gate, a test or the product would be wrong. SHOULD: cost, clarity, or a risk made smaller.
+
+| # | Finding | Level | What was done, or why not |
+| --- | --- | --- | --- |
+| 1 | S07 mixed hardening, documents and readings | MUST | S07 is `harden` (opus high) with the independent review of the whole range; its brief calls the FABLE_OWED row the named exception to builder rule 11. New S08 is `accept` (sonnet medium, review opus high). K1, K2, KUP10 run in S07's gate; S08 takes them again for the log, with K4 and K6. S08 may change no product file (protected); a red test there is repaired in a step of its own. |
+| 2 | The menu wiring belongs to the package of the function | SHOULD | `RuntimeShell.tsx` (prop, call, `openInApp`) and its cases are S01's, single lines; S05 is `apps/client` only. `CHAIN.md` leaves the shared shell to TUI01; the track's spec names this wiring, so it stays here. |
+| 3 | S06 was too hard for its tier | MUST | S04 writes `packages/server/test/personal/pages-gen.ts` (world, rounds, judge, no vitest); S06 wraps it with a timed reader and adds one browser test. |
+| 4 | KUP10 judged `trimScreen`, not its target | MUST | 500 pages saved through `create` under the role `full`; five roles, a field and a type taken away in rounds; the answer of `get` is judged from the hand-written tables. The generator's world has no database, so the helper publishes it into a workspace. 600 timed calls: the 500, and 100 of a page with 12 blocks, each with its own p95; the greater counts. The raw `judge` with the `dropText` wrapper stays in S04's test, `failures` empty. |
+| 5 | Too many whole runs; a deferred run could read as a pass | MUST | S02 (with S01), S03, S06 (with S04, S05), S08. Exact lines, matched as whole lines. S07 changes code too, so it defers in the same form: `Verify: shared run of TUP3S08, not run yet`. S02 depends on S01, so that its run holds both. Repairs: line `Repaired from <step>:`, Owns and protect opened for those files, read by the reviewer. |
+| 6 | The acceptance's whole runs | MUST | S08 takes GitHub's run on the draft pull request or a local one, in the exact forms; the gate compares every changed and every new file with the head, and `suites.json` value by value. The `docs/` it allows leave out `docs/contracts`. The gate also reads `docs/acceptance/suites.json`: `exit 0` needs a passed entry, "missed on time" needs `timedOut: true`. `run.mjs --floor` always fails after a stopped run, so that one line, and no other, is accepted together with the "missed on time" line. On a pull request `migrate` and `deploy` are skipped by design; "every job green" means the others. |
+| 7 | A change after the whole run | MUST | **Closing condition:** when a review from TUP3S07 on changes a file outside `autobuild/` and `docs/` after the whole run, the final head needs a green GitHub run (`verify` and `e2e`) before "ready". It stands in S08's brief. S08's reviewer names such files on the line `Changed after the run:`; without it the gate is red. |
+| 8 | A waiting loop that never ends | MUST | The run writes its pid; the loop ends on `VERIFY-END` or when the process is gone, and prints which; `timeout: 7200000`. Both ends were tried with a stand-in command. |
+| 9 | Reviewers were told to run the whole verify | MUST | Every reviewer section replaces reviewer rule 4 and point 4 of the prompt. |
+| 10 | Checks without a limit; commands one after another | SHOULD | Every check has `timeout_s`: 120 for small ones, 300 for short tests, more for groups with a database. Named test files with a database go into one `pnpm test` call; lint or tests without a database beside it; `pnpm test` runs `tools/db/ensure.mjs` too, so it counts for the starting rule. |
+| 11 | A sonnet step that fails once | SHOULD | S01, S05, S06 or S08: after a first failed attempt the orchestrator sets the step to opus high with `replan` (`COORDINATION.md` section 13). |
+| 12 | Rows of K4 and K6 under a wrong step | MUST | `K4_STEP=TUP3S08`, `K6_STEP=TUP3S08` in the brief and in `kpis` (K6 would else write `S081`). |
+| 13 | `world.test.ts` sets a mark the world will have | MUST | It is S02's; the statement sets `has_fields = true`, the fingerprint's assertion stays, and a second one covers `personal_pages`. `swap.test.ts` and `other-tenants.test.ts` are in the check. |
+| 14 | The card of the assistant | MUST | Right: a page id needs an `IdKind`, or the card is hidden. `ownPage` is named through `personal.pages.list`; entries in `IDS_SHOWN` for `root.id`; both catalogs; no personal import in `assistant/`. The files are `assistant/names.ts` and `assistant/card.ts`, not in `rules/`. |
+| 15 | Class of the three changes | MUST | `create`, `update`, `remove` are `always`; `list` and `get` `read`. `WRITE_ROWS` and the list in HOWTO are not touched. |
+| 16 | `checkScreen` does not judge texts | MUST | True. S03 proves blocks, actions, events, and that a link is stored as text; S05 proves that `/my/<id>` draws no `a[href]` from it (`ShowOnlyContext`), S06 looks once in the browser. |
+| 17 | Deadlock of renumbering and forgetting | MUST | True: the batches of `forgetPersonal` hold no lock of the user's row. One order (`order by id for update`) in both; the race is a test of S03 and an attack of S07. |
+| 18 | Order inside `create` | MUST | Mark, search, issues, count, insert. `checkScreen` reads nothing from the database, so it may run first; its issues are reported behind the search. Both named cases are there. `update` got an order as well. |
+| 19 | The size constraint and PostgreSQL's text | MUST | As `insertShare`, at insert and update, with a page of `1e+300`. |
+| 20 | The 31st page | SHOULD | `VALIDATION` `{ path: 'pages', code: 'too_many' }`, final for TAS11. |
+| 21 | Joining with TUP1 | MUST | `withOwnPages` is the fallback only; the two cases for whoever lands second stand in S01 and S05. The orchestrator looks at `main` before S05. |
+| 22 | Export | SHOULD | Left out, by default; see A1 to A4. |
+| 23 | S07's protect list | MUST | Existing migrations are protected by patterns, so 4731 to 4739 are open. |
+| 24 | Long reading lists | SHOULD | Shortened, with the `grep` for the open points. |
+| A1 | The export must say what it leaves out | MUST | The place exists: `leftOut` of the archive's `manifest.json`. S02 asserts `{ table: 'tenant.personal_pages', column: null }` and that nothing of a page is inside; S07 looks again. |
+| A2 | Deletion, restore, forgetting | MUST | One named test each, line `Reached by:` in S02; tests that walk the catalog count only when a row really stands in their world. |
+| A3 | C47-7 in `docs/OPEN_QUESTIONS.md` | MUST | S02 writes it with the default, and the count in line 11 of that file. `RULES.md` keeps steps out of the file; the brief names this one point as an exception, ordered by the chain session. |
+| A4 | A named omission; TUP2's export | MUST | The exporter walks the catalog; the omission is the entry in `UNEXPORTED_PERSONAL_TABLES` with its reason beside it (the list holds names only, so the reason is its comment). `personalData.export` gets a `PersonalUser` from the maker `exportUser`; every reading function takes only that, so it can give one person their own pages. Nothing extra is built. |
+
+## `validate`
+
+`valid`, no error and no warning. The earlier warnings are gone: S07 is of kind `harden`, and every protected path exists or is a pattern that matches.

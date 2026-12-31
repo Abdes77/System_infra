@@ -561,6 +561,7 @@ a migration.
 | `offline_working_sets` | `type_id`, `filter jsonb` (an expression document, or null; the JSON value `false` marks a removed set, since `erp_client` has no delete), `max_rows int` (default 500, check 1 to 2000), `updated_at`, `updated_by` (primary key `tenant_id`, `type_id`); the record types a device may keep, written by `offline.workingSetSet` and `offline.workingSetRemove`; no delete for `erp_client`, staff read only, restore kind `keep`; migration `2100_offline.sql`, track T21B (`tenant.offline_working_sets`) |
 | `offline_devices` | `id`, `user_id`, `label text` (check 1 to 80 characters), `created_at`, `last_check_at`, `revoked_at`, `revoked_by`, `revoked_reason` (check null or `user`, `admin`, `settings`); a partial index on active devices per user; a revoked device keeps its row, nothing deletes it (no delete for `erp_client`, staff read only); written by `offline.enroll` and `offline.deviceRevoke`; restore kind `keep`; migration `2100_offline.sql`, track T21B (`tenant.offline_devices`) |
 | `personal_users` | `user_id`, `has_layout`, `has_fields`, `has_pages` (`bool`, default false), `gone_since`, `swept_at` (null); primary key `(tenant_id, user_id)`, index `(tenant_id, swept_at nulls first, user_id)` for the sweep; one row per user with a layer of their own over their role's app, a member without a row has none; the marks are written by `markPersonal` (`packages/db/src/personal.ts`) as the first write of every change of a part; restore kind `restore`; migration `4700_personal_users.sql`, track TUP5 (`tenant.personal_users`) |
+| `personal_pages` | `id`, `user_id`, `title` (check 1 to 120 characters), `screen jsonb` (check at most 65,536 bytes as `jsonb` writes it; people meet `PERSONAL_LIMITS.pageBytes`, 32,768 bytes of JSON), `position int` (check 0 or more), `version int` (default 1), `command_id`, `created_at`, `updated_at`; primary key `(tenant_id, id)`, unique `(tenant_id, user_id, command_id)`, index `(tenant_id, user_id, position)`; the pages members made for themselves, at most 30 each; restore kind `restore`; in no export; migration `4730_personal_pages.sql`, track TUP3 (`tenant.personal_pages`; "Own pages" below) |
 
 `tenant_fn.purge_tenant(tenant_id)` deletes every row of one tenant; only `erp_admin` may run it.
 It is `SECURITY DEFINER`, sets the tenant for its own transaction (the forced policy binds the
@@ -3230,6 +3231,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `reports` (feature `reports.export`) | `export` (track T10B, design part 10, 2.6, 2.25 to 2.27 and 4.3: the page comes only from the caller's resolved configuration and must hold a `report.*` block, else `NOT_FOUND`, as is every page while the tenant lacks `reports.pages`; `vars` hold only names the page declares, each a value of the declared type or null (`vars.<name>` `invalid`), at most 2,000 bytes (`vars` `too_large`), and are only compared by the blocks' own filters; refused as `print.render` is with `print_preview`, `print_unavailable` and `too_many`, the limit of 10 counting prints and exports together; one `commitChange` writes the output row (source `report`), the audit `report.export_requested` `{ outputId, pageId, format }` and the job `reports.export.pdf` or `reports.export.xlsx`, which makes the file as the person) |
 | `screens` (feature `assistant.share`, no grant) | `share`, `sharedGet`, `sharedList` (track TAS5, `docs/design/part-46.md` 4.6, `packages/server/src/share/store.ts`; for a signed-in person only, never an API key; `share` keeps a screen as a link or mails it as a link or a PDF copy: it stores what `checkScreen` makes of it for the caller, without the screen's own title, needs `assistant.screens` too, asks for a copy that the workspace and the person may export (`mayExport`, `mayExportTypes`), refuses with `VALIDATION` and one of `SCREENS_SHARE_REFUSALS`, `share_preview` under an honoured preview header, 50 shares a person and UTC day, and is `FORBIDDEN` to a support session; `sharedGet` opens a link for any member of the workspace who is signed in, whatever way: `title`, `owner` (id and name, never an address), `mine`, `expiresAt`, the screen cut to what the caller may see now (`openShared` of `share/open.ts`, permissions.md §5.8: for anybody but the owner without title, caption and text, and of the values in a filter only a date, a time, a yes or no, an option of a field they see and a record they can read stay) and `removed`, the number of parts missing for them; one `NOT_FOUND` for an unknown id, another tenant's, a copy, an expired link, one taken back, one whose owner is no member any more and without `assistant.screens`; the first opening of a person and UTC day is noted (`noteOpen`), the owner's never; a support session opens as the member it acts for, and an honoured preview header never opens more than the same request without it, both noted; `sharedList` holds the caller's own shares only, newest first with an opaque cursor, a page of 20 by default and at most 50, says of each share and each address whether a mail went out, never why one did not, and is refused to a support session with `FORBIDDEN`, because it holds addresses) |
 | `screens` (lock-exempt) | `sharedRevoke` (takes a share back at once and answers how many mails had gone out, the first time again on a repeat, `NOT_FOUND` for another person's, another tenant's and an unknown id, `FORBIDDEN` to a support session and under an honoured preview header; the caller's own shares only; it answers in a read-only or shut workspace and without `assistant.share`, because links go on opening in a read-only one and must be stoppable there) |
+| `personal.pages` (feature `personal.pages`, no grant) | `create`, `update`, `remove`, `list`, `get` (track TUP3, `docs/design/part-47.md` section 6, `packages/server/src/personal/pages.ts`; a member's own pages, never through an API key: whose they are is the session's user (`personalCaller`), and another person's, another tenant's, a removed and an unknown id are one `NOT_FOUND`; `create` stores what `checkScreen` makes of `root` for the caller, last in their menu, and the same `commandId` again answers the first page and writes nothing, whatever the call says; `update` changes title, page or place (0 first, past the end last) at `expectedVersion`, else `CONFLICT` with the reason `version`; refusals are `VALIDATION` with a path (`title`, `root` and below, `commandId`, `pages` with `too_many` at the 31st) and never a value; `get` answers `{ title, screen, removed, version }`, the stored screen cut at each call to what the caller may see now (`cutOwnPage`, which is `trimScreen` with the texts), `screen` null when nothing is left or the row holds no screen any more, and changes nothing; a change leaves the audit action `personal.changed` and names no page; `FORBIDDEN` to a preview, and to a support session that changes something) |
 | `inbox.settings` (feature `inbox.core`, grant `customize`) | `get`, `bind` (track TINB, design part 36 §5: `get` answers `{ bound, bindings, issues }`; `bind` stores the ids of the published types `inbox_conversation`, `inbox_message`, `lead` or answers `VALIDATION` with one issue per key) |
 | `inbox.channels` (feature `inbox.core`, grant `customize`) | `list`, `create`, `update`, `remove`, `test`, `verify` (the handler also needs the kind's own key, `inbox.email` or `inbox.test`, else `VALIDATION` `feature_off`; `create` needs a binding (`inbox_not_bound`), claims the route of the account in `platform.inbox_routes` before the row is written and releases it when the write fails (`inbox_route_taken` when held); `remove` releases it after the row is gone; secrets are sealed in the row's box and only `secretNames` are answered or audited; `test` at most 10 per channel per hour, `rate_limited`; an email channel is created `unverified` with no route, and `verify` proves the mailbox: it reads the mailbox for the verification message sent to the address and then claims the route and sets the channel `active`, or sends a new token when none is valid, TINB2S16; TINB2S10 adds the kinds `whatsapp` (key `inbox.whatsapp`), `messenger` and `instagram` (key `inbox.meta`), each naming `connectionId`, a connection of the caller's tenant of the connector `whatsapp_cloud` or `meta_messaging`, active, whose settings name `externalId` as its `phoneNumberId`, `pageId` or `instagramAccountId` (`inbox_connection_invalid`), the account proven with that connection's token through the connector's `account_check` before any route is claimed (`inbox_account_unproven`), again on `update` with a new connection and on `test`; a Page and its Instagram account stay with one workspace; a WhatsApp channel also claims the route `whatsapp_account` of its business account and queues `inbox.whatsapp.templates.sync`; and the kind `widget` (key `inbox.widget`): settings `allowedOrigins` and `greeting`, its public key and signing secret made by the server, route kind `widget`; every channel answers its `connectionId`) |
 | `inbox.test` (feature `inbox.test`, grant `customize`) | `receive` (`channelId`, `from`, `text`; stages an inbound message on a test channel with `stageInbound`; `{ messageId }`) |
@@ -4300,7 +4302,7 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 
 **Export.** Phases `source`, `tables`, `files`, `platform`, `manifest`, `finish`; the archive is `format: 2` and its `manifest.json` says whether the tenant rows were read from a branch of the database (`snapshot: 'branch'`) or live in pages (`'live'`, each page its own read transaction, so not one consistent moment); its `notClean` counts the stored files in the archive that the scanner has not found clean, by status. Platform and sign-in rows are always read live. The file goes to the customer, so it holds named columns only: `TENANT_COLUMNS` (`lifecycle/export-columns.ts`, one line a table), `PLATFORM_TABLES` (`export.ts`) and `AUTH_COLUMNS` (`auth/tenant-data.ts`). A table or column nobody named is out at run time, and a test compares the lists with the database's catalog, so a migration that adds one turns it red until it is named or gets its line in `COLUMNS_LEFT_OUT` (table, column, reason): sealed secrets, hashes of tokens and codes, addresses that are a secret. `REPLACED_VALUES` writes the word `staff` for the id of a staff member and nothing for the hash of a visitor's token. The manifest names both (`leftOut`, `replaced`). An export begun by a release of before these names starts over. The retained files of a deletion are the law's copy, read by staff only, and hold the audit rows whole. The branch source (`lifecycle/branch.ts`) reuses TRST1's `neonSource` (branch prefix `erp-export-`) and `snapshotTenantDb`; it is used when `NEON_API_KEY` and the Neon project of the tenant's database (`NEON_PROJECT_ID_<ID>`; for `main` `NEON_PROJECT_ID`) and of the platform database are set and the environment names the database's admin connection; a database only the registry knows is read live. The hourly `exportBranches` removes `erp-export-*` branches older than 24 hours.
 
-**A member's own layer in the export (part 47).** `UNEXPORTED_PERSONAL_TABLES` (`packages/db/src/tenant-tables.ts`: `personal_users`, who has a layer of their own and of which parts) is in no archive; the manifest names the table in `leftOut`, the same for every workspace. What a later table `personal_*` says there its own track decides.
+**A member's own layer in the export (part 47).** `UNEXPORTED_PERSONAL_TABLES` (`packages/db/src/tenant-tables.ts`: `personal_users`, who has a layer of their own and of which parts, and `personal_pages`, the pages members made for themselves) is in no archive; the manifest names both tables in `leftOut`, the same for every workspace. The rows of `tenant.change_log` with the subject `personal` and a user are left out too (`ROWS_KEPT_OUT`, `lifecycle/export.ts`): they would say which member changed something of their own. A row `personal` without a user is about the workspace's setting and stays. What a later table `personal_*` says there its own track decides.
 
 **The ops store** (`opsStore`, `lifecycle/ops-store.ts`) holds retained files and exports, apart from the files of records: an S3 bucket when `OPS_S3_BUCKET` is set, else outside production a folder (`OPS_DIR`), else none (operations then fail `no_store`). Only the keys `retained/...`, `exports/<tenant>/<operation>.tar.gz` and `deletions/<tenant>/<operation>.json.gz` exist. The last are the list of finished deletions (`lifecycle/deleted.ts`): the runner writes one, a copy of the certificate, right before `deleteTenant`; `returnedTenants` compares the list with `platform.tenants` for the hourly rule `deletion_undone` and `pnpm deletions:check`, so a deleted tenant that a restore of the platform database brought back is named. No link opens an entry and nothing removes it. A download link lasts 15 minutes: a presigned `GET` for S3, a signed token of `/api/ops/local/<token>` on the admin host for the folder. An export file is removed 7 days after it finished; a retained file when its `expires_at` passed.
 
@@ -16748,10 +16750,11 @@ changed: `docs/HOWTO.md`, "Move the posting wire of Meta to a new API version".
 ## The personal layer (track TUP5; docs/design/part-47.md)
 
 The base on which a member of a workspace may make their own version of their role's app: an order and hidden
-entries, own fields, own pages, and showing an own page to colleagues. TUP1 to TUP4 build those four parts. In this
-track they are empty (`packages/server/src/personal/parts/`), and **people using the app see nothing yet**: the
-features `personal.layout`, `personal.fields`, `personal.pages` and `personal.share` start off, and no role's app
-changes. How a track adds its part: `docs/HOWTO.md`, "Add a part of the personal layer".
+entries, own fields, own pages, and showing an own page to colleagues. TUP1 to TUP4 build those four parts. TUP5
+built them empty (`packages/server/src/personal/parts/`); own pages are built since (track TUP3, "Own pages" below),
+the other three are not in this text's code. The features `personal.layout`, `personal.fields`, `personal.pages` and
+`personal.share` start off, and no role's app changes. How a track adds its part: `docs/HOWTO.md`, "Add a part of the
+personal layer".
 
 ### Whose rows
 
@@ -16766,7 +16769,7 @@ The database separates tenants, not the users of one tenant. Between two colleag
 
 | Maker | Why it exists | Importer |
 | --- | --- | --- |
-| `personalCaller` | a request: the signed-in user | each `personal.` procedure (none yet) |
+| `personalCaller` | a request: the signed-in user | each `personal.` procedure (`procedures/personal/pages.ts`) |
 | `personalReader` | the answer of `config.resolved` | `load.ts` |
 | `sweepUser` | the daily sweep goes through a tenant's users | `sweep.ts` |
 | `forgetUser` | a person who left or is erased | `forget.ts` |
@@ -16840,8 +16843,8 @@ feed every 5 minutes, so it follows a stop or a feature taken away within 75 s, 
 setting within 60 s with the feed; without the feed a setting is seen at the next start or refused call. `me.get` and `config.resolved` may be answered by processes whose memories differ
 for a moment, so whoever draws a part shows it only when `me.features` holds its key.
 
-A screen shared by link (`assistant.share`) reads the published configuration only, never the personal layer. When a
-personal page can be shared (TUP3, TUP4), the two together must be attacked.
+A screen shared by link (`assistant.share`) reads the published configuration only, never the personal layer. An own
+page (TUP3) cannot be shared; when it can be (TUP4), the two together must be attacked.
 
 ### The quiet log and the archive
 
@@ -16852,9 +16855,10 @@ the action `personal.changed`, and rows whose detail names a procedure `personal
 in the statement, so neither a page's length nor its cursor tells of hidden rows. `auditDetails` cuts a restore's
 row of what it counts of members' own things.
 
-**The workspace's archive** (a correction to the paragraph "A member's own layer in the export" above, which says
-less): it holds no `personal_users`, no audit row that `hiddenFromTenant` names and no event `personal.*`, and it
-cuts a restore's row and its event as the log does (`restoreCut`, `lifecycle/export-columns.ts`). An undone
+**The workspace's archive** (beside the paragraph "A member's own layer in the export" above): it holds no
+`personal_users` and no `personal_pages`, no audit row that `hiddenFromTenant` names, no event `personal.*` and no
+row of `tenant.change_log` with the subject `personal` and a user, and it cuts a restore's row and its event as the
+log does (`restoreCut`, `lifecycle/export-columns.ts`). An undone
 restore's row also leaves out `outbox.reopened` for the tenant. What a member's own fields add to the archive
 (`docs/REQUIREMENTS.md` section 21, C47-4) is TUP2's to build. A restore puts `personal_users` back with the tenant's
 other rows.
@@ -16883,11 +16887,89 @@ table, a statement without `ownRows` or `ownColumns` of its table, another impor
 from pieces, a wrong user handed to `ownRows`, a condition that does not bind its statement, or a statement over a
 list of all tables; its head lists the rest.
 
-Two screens: `/settings/personal` (client; `apps/client/src/screens/settings.personal.tsx`, its menu entry in
+Two screens of the layer itself: `/settings/personal` (client; `apps/client/src/screens/settings.personal.tsx`, its menu entry in
 `procedures/settings.ts`; for whoever holds `customize`, with `settings.module` and one of `personal.layout`,
 `.fields`, `.pages`; it shows no control for `share`) and the staff's `/personal-switch` (admin app, `jobs.manage`).
 The general pages of module settings leave the module out: `/settings/modules/personal` leads to `/settings/personal`
 (`views/settings/module-settings/own-pages.ts`), and `share` takes no preset.
+
+## Own pages (track TUP3; docs/design/part-47.md)
+
+A member makes pages of their own from the blocks that only show, and nobody else gets them. The part `pages` of the
+personal layer (above): feature `personal.pages` (off, in no plan), the workspace's setting `pages`, the stop for
+all. **No screen makes a page yet.** A page is made, changed and removed through the procedures below (the screen for
+it is deferred, `autobuild/UI_DEFERRED.md`, row TUP3); what a member sees is their menu and the page.
+
+### Table and part
+
+`tenant.personal_pages` (migration 4730; the row in the table list above): one row for each page. `screen` holds
+blocks, their settings and references, no record data; `title` is the member's own text. Every statement that names the
+table is in `packages/server/src/personal/pages.ts` and goes by a `PersonalUser`, never by a request's context. The part
+(`parts/pages.ts`) gives the start of the app the ids, titles and order in one statement that does not read `screen`,
+and deletes the pages of a person who is forgotten, in batches. It has no `sweep`: what a member may no longer see is
+cut at each opening.
+
+### The five procedures
+
+Group `personal.pages` (`procedures/personal/pages.ts`), each first line `personalCaller`, none `publicApi`, no input
+names a user. A page of a colleague, of another workspace, a removed one, an unknown id and a text that is no id are
+one `NOT_FOUND`; so is the part being off. A preview, an API key and a change in a support session are `FORBIDDEN`; a
+support session reads the pages of its member, cut to that member's rights.
+
+| Procedure | Does | Refuses, beside the above |
+| --- | --- | --- |
+| `create` `{ title, root, commandId }` | stores what `checkScreen` makes of `root` for the caller, never the input, last in the menu; answers `{ pageId }`. A `commandId` whose page is still there answers that page and writes nothing, whatever the rest says | `commandId` `invalid_format`; then, for a command not seen, `VALIDATION` `title` `required` or `too_long` (120 characters), `root` and below with the codes of `screens.share` or `too_large`; `pages` `too_many` at the 31st |
+| `update` `{ id, title?, root?, position?, expectedVersion }` | changes what it is given; `position` 0 is first, past the end last, all renumbered and only this page gets a new version | in this order: `NOT_FOUND`, `CONFLICT` with `{ reason: 'version' }` and nothing of the page, then `VALIDATION` as for `create`; nothing to change is refused by the contract |
+| `remove` `{ id }` | deletes the row for good; the last one takes the mark `has_pages` off | `NOT_FOUND`, and nothing written |
+| `list` | `{ id, title, position, version }` of the caller's pages in the order of the menu | |
+| `get` `{ id }` | `{ title, screen, removed, version }` | |
+
+The assistant's rules (`assistant/rules/personal.ts`) read `list` and `get` and ask the user before each `create`,
+`update` and `remove`.
+
+### Cut at each opening
+
+`get` is the only way a stored screen leaves the server: `openOwnPage` reads the row by owner and id and `cutOwnPage`
+runs it through `trimScreen` on the request's own context (the texts stay, they are the member's own). A block,
+column, sort key or filter goes with the right, field, type or record it names; `removed` counts what went and names
+nothing; the row is not changed, so it comes back with the right. `screen` is null when nothing is left, and for a
+stored value that is no screen any more (logged as `personal.page_damaged` with the tenant's id and the error's
+name). An error of the record store is an error of the request, never an empty page. Every answer has new block ids.
+
+### Menu and address
+
+The address is `/my/<id>`, never `/p/<id>`: an own page enters neither `config`, `openablePages` nor `pageHref`.
+`shell.tsx` passes `config.resolved`'s `personal.pages` to `RuntimeShell` only while `me.features` holds
+`personal.pages`, each id once; `withOwnPages` (`packages/runtime/src/personal/pages.ts`) puts them behind
+everything of the group `main`, by `position`, then `id`, and they open in the app. `views/own-page.tsx` asks `get`
+once at each visit (query keyed by user and page, through `ownWork`), draws the title as plain text, says how many
+parts are missing and draws the screen with `AnswerScreen`, which shows and does not act. "Not found" for an unknown
+page and for one of which nothing is left. A sign-in asked for at `/my/<id>` returns to `/`.
+
+### What a change leaves behind
+
+`create`, `update` and `remove` each write, in the change's transaction, one audit row (`personal.changed`, object
+`personal` with the user's id), one event `personal.changed` with `{ userId }` and one row of the change feed for that
+user. None names a page, a title or what is on it, and neither does an error: a refusal of the row by PostgreSQL,
+whose text holds the row, is replaced by its code and constraint. The one exception to the empty detail: a removal's
+audit row holds `{ version }`, the page's last version, which `REMOVALS` of the restore reads so that a page brought
+back never takes a number a browser may still hold. The workspace's log and archive leave all of it out ("The quiet
+log and the archive" above).
+
+### Locks
+
+`markPersonal` is the first write of every change and takes the lock of the user's row, so one member's changes run
+one after another: the limit of 30, the last place and the search for a command hold when the change writes. Whoever
+changes or deletes more than one page of a user reads them `order by id for update` first (a new place, a batch of
+forgetting), for a batch does not hold the user's row.
+
+### Export, deletion, restore
+
+The workspace's archive holds no page and nothing that tells of one (above); this is a default while the owner's
+answer is open (`docs/OPEN_QUESTIONS.md` C47-7). Deleting a workspace deletes its rows with every other table. A
+restore brings the pages back to the restore point with the other rows (kind `restore`): a page removed since comes
+back, a page made since is gone, and every page gets one version above the greatest before. A person who is forgotten
+loses their pages (`forgetPersonal`); a member who left, 30 days later, by the sweep.
 
 ## Advertising funds (track TADY)
 
