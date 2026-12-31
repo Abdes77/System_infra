@@ -19,7 +19,7 @@ What would unblock it (for whoever may change checks): `changedList` compares wi
 
 The `registry` line is that of the earlier raise, which is in the list (29.7 s on 30 December):
 
-registry: limit raised | from 36 s to 45 s | measured 29.7 s
+registry: limit raised | from 40 s to 45 s | measured 29.7 s
 
 migrate-all: outside the core list | ERP_SLOW_TESTS=1 pnpm test packages/db/test/migrate/targets.slow.test.ts packages/db/test/migrate/all.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts packages/db/test/generated/registry.slow.test.ts | 67.1 s, 83 passed | slowest run on record (30 December), needs 101 s; today 65.5 s, 83 passed; the list is 12554 s core and 15809 s with the extras, and by every run on record the limits free at most 44 s
 
