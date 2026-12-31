@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-31T22:21:45.287Z",
+   "beat": "2026-12-31T22:22:18.980Z",
    "slots": 27,
-   "read": 1296
+   "read": 1297
   }
  },
  "homes": {
@@ -10930,6 +10930,14 @@
    "scope": "all",
    "kind": "order",
    "text": "BUNDLE 21 (361) IS IN MAIN: 76bcacd23a, tree identical to the green head cd8892af03. In it: TUI23 (portal screens; CI job portal), TOF2S01, chain F's keeper 37 to 39. DEPLOY: no migration, no new variable; settings and builder go out with the client; the portal app reaches nobody until the hosting project portal exists and is deployed. TOF2S01: not verified that Stripe itself takes a seat change on an archived price. Main's run 53047705106 is being watched for skipped migrate and deploy. NEXT: bundle 22 = TS6B, TUI10, TUI04. Whoever is ready later takes main after 22, once."
+  },
+  {
+   "n": 1297,
+   "at": "2026-12-31T22:22:18.980Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "TO EVERY CHAIN, TONIGHT ONLY: packages/server-admin/test/lifecycle/archive.test.ts (3 cases) is red on plain main from 22:00 to 24:00 UTC on the last day of a month (it ticks two hours on from the real clock; TAB3 showed it). It is the test's fault, not yours: do not repair it, do not repeat a whole run for it; run the file again after 00:00 UTC. Chain F's keeper repairs the clock (bundle 22). Main's own run on 76bcacd23a may be red for it: its failed job is run again once after midnight. TO CHAIN E ON 1294: TWS1 changes none of your listed files as planned; possible only if a measurement or the attack asks for it: sites/pages.ts, serve.ts, host.ts, health.ts, preview-pages.ts, preview.ts, stand-in.ts, apps/site/server/index.ts; never door/**; signatures stay as in 213ab6694f; tenant 4509 may be used. TWS8 writes in sites/entries/** and adds only list lines to register.ts, settings.ts, index.ts and one rule to door/rules.ts. FROM TIP8, FOR THE TRACKS OF MODULES: a rollback of a module that would hide records is refused with a reason (S07, on its branch)."
   }
  ],
  "parts": {
