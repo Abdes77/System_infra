@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T22:11:03Z",
   "runner": "016RdqYkToRUbjLJ6QoxYN1f",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI10S19",
+    "phase": "review",
+    "attempt": 2,
+    "base": "b0d616c641692fc60344b18e8e60a6974e911a66",
+    "issued": false,
+    "issued_at": "2026-12-31T21:32:19Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI10S01": {
       "status": "done",
@@ -162,7 +171,7 @@
     },
     "TUI10S19": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TUI10S20": {
       "status": "todo",
@@ -249,11 +258,11 @@
   "runner_started_at": "2026-12-23T22:11:06Z",
   "taken_over_at": "2026-12-31T13:19:44Z",
   "last_failure": {
-    "id": "TUI10S13",
+    "id": "TUI10S19",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI10S13.md) says:\n# TUI10S13 · Report parameters and report export\n\nBoth blocks are built, wired, documented and tested. One test of the \"Done when\" list stays red and cannot be made green inside this step:\n\nDefect: `packages/builder/test/forms/settings-form.test.tsx`, \"report.params: renders every setting and an edit gives settings the schema accepts\", expects of every standard block that its settings form has no JSON fallback (`[data-slot=\"unsupported-schema\"]`). The items of `report.params` are a union, which `widgetOf` in `packages/builder/src/forms/schema.ts` gives the widget `json`. The widget `union` is the work of TUI10S16 (SPEC, change 7), and `packages/builder/src` is under this step's `protect`. The brief asks only for \"a line\" in that test. The sample, edit and expected value of the block are in it; the assertion is untouched, because an exception for this block would loosen it (rule 4).\nWhat unblocks it, either: (1) the widget `union` of TUI10S16 (`packages/builder/src/forms/{schema.ts,SettingsForm.tsx}`, texts `builder:forms.union.*`) is built before this step is gated, or this step may change those two files; or (2) whoever owns the plan decides that the JSON fallback is accepted for ",
-    "log": null,
-    "at": "2026-12-29T20:28:58Z"
+    "summary": "\"node autobuild/steps/tui10-checks.mjs lines TUI10S19 'Requirements:' 'Pictures:' 'Shell:' 'Deploy:' 'For the chain session:'\" exited with code 1 (twice in a row). Last output:\ntui10-checks lines: autobuild/reports/TUI10S19.md lacks a line that starts with \"Requirements:\" and says something",
+    "log": "autobuild/logs/TUI10S19.build.1.log",
+    "at": "2026-12-31T21:32:19Z"
   }
 }

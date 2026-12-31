@@ -1,7 +1,22 @@
 // The pictures of track TUI10: `node autobuild/steps/tui10-checks.mjs shoot [<name>...]` with
 // `pnpm dev:stack --target e2e` running. Each step adds its entries.
-import { expect, type Page } from '@playwright/test';
+import { chromium, expect, type Page } from '@playwright/test';
 import { call } from '../../../e2e/helpers.ts';
+
+// `tsx` wraps the named functions of e2e/a11y/watch.ts (run in the page by `signIn`) in a helper
+// `__name` that the page does not have. The list is loaded before the browser starts, so every
+// context gets the helper here; the script itself is not edited.
+const launch = chromium.launch.bind(chromium);
+chromium.launch = async (options) => {
+  const browser = await launch(options);
+  const open = browser.newContext.bind(browser);
+  browser.newContext = async (settings) => {
+    const context = await open(settings);
+    await context.addInitScript({ content: 'globalThis.__name = (target) => target;' });
+    return context;
+  };
+  return browser;
+};
 
 export interface Shot {
   user: string;

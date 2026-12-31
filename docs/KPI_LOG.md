@@ -3472,3 +3472,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-30 | S081 | K6 | navigation p95 93.7 ms; shell 342.12 kB gzip | target met; visited p95 90 ms, hovered p95 93.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-31 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 330 ms, p95 5434 ms; queue empty after 4 s | target met; pnpm rehearse:upgrade |
 | 2026-12-31 | S081 | K6 | navigation p95 57.8 ms; shell 346.89 kB gzip | target met; visited p95 57.8 ms, hovered p95 45.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-31 | TUI10S19 | KU10a | 45.7 s of wall time, one worker, 7 tests (S18's `Browser seconds:`) | target met (at most 60 s); not measured again here: no product file changed since that run's code |
+| 2026-12-31 | TUI10S19 | KU10d | 0 traces | target met (0); tests of S02 to S04, S06a, S06b, S06d, S12 to S15 and S18 in the green `review-verify` of S18 and in K2 (26,433 of 26,433 matrix cases) |
+| 2026-12-31 | TUI10S19 | K6 | first load 346.89 kB gzip, navigation p95 57.8 ms | target met (at most 350 kB and 150 ms); `tui10-checks.mjs shell` reads 346.9 kB against 341.94 on main ebb138158a alone (at most 346.94) |
