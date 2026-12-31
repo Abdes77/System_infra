@@ -446,6 +446,31 @@ describe('coming back', () => {
     },
   );
 
+  it('a storage that takes nothing: the person leaves all the same, and is asked on the way back', async () => {
+    const real = sessionStorage;
+    vi.stubGlobal('sessionStorage', {
+      getItem: (key: string) => real.getItem(key),
+      removeItem: (key: string) => real.removeItem(key),
+      clear: () => real.clear(),
+      setItem: () => {
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      },
+    });
+    const app = await open(`${BACK}&again=1`);
+    await app.press(WITH.google);
+    expect(wentTo()).toEqual([IDP]);
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+    const [start] = calls(SOCIAL).map((c) => c.body as { callbackURL: string });
+    expect(start?.callbackURL).toMatch(/&back=[0-9a-f-]{36}$/);
+    // The number of the address meets nothing this tab kept: nobody is taken in, nobody locked out.
+    asked = [];
+    const back = await arrive(OF_MIA, start?.callbackURL);
+    expect(back.is).toBe('asked');
+    expect(back.at()).not.toContain('back=');
+    await back.press(continueAs(MIA));
+    expect(handoffs()).toEqual([HANDOFF]);
+  });
+
   it('left behind by a version before the numbers: asked', async () => {
     leave({ back: undefined });
     expect((await arrive(OF_MIA)).is).toBe('asked');

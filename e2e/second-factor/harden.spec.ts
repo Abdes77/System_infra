@@ -265,26 +265,35 @@ test('the window to sign in again says the same for a locked address', async ({ 
 // ---------- 2. where one ends up ----------
 
 const MARKUP = '"><img src=x data-hostile onerror=window.hostile=1>';
+/** A number as a start for Google or Microsoft has one (`back`), of no start of this browser. */
+const FOREIGN = '0190f200-0000-7000-8000-00000000beef';
 /** Values that are not allowed, for every key of the sign-in pages, a set for each way in. */
 const HOSTILE: Record<string, string>[] = [
   {
     ...{ next: '//evil.example/x', workspace: 'evil.example/x', shared: '../../evil' },
     ...{ method: 'evil', again: 'yes', remember: 'true', setup: 'yes', error: MARKUP },
+    back: FOREIGN,
   },
   {
     ...{ next: 'https://evil.example/', workspace: 'acme.ws.localhost@evil.example' },
     ...{ shared: MARKUP, method: MARKUP, again: '2', remember: '[1]', setup: '{}', error: 'a b' },
+    back: FOREIGN,
   },
   {
     ...{ next: '/\\evil.example', workspace: '//evil.example', shared: '//evil.example' },
     ...{ method: 'javascript:alert(1)', again: MARKUP, remember: MARKUP, setup: MARKUP },
+    back: MARKUP,
   },
   {
     ...{ next: 'javascript:alert(document.domain)', workspace: MARKUP, shared: '1' },
     ...{ method: '__proto__', again: 'null', remember: '-1', setup: '0', error: '<b>x</b>' },
+    back: FOREIGN,
   },
-  { next: '/%6cogin?next=//evil.example', workspace: '.', shared: '%00', error: 'x'.repeat(65) },
-  { next: '/api/auth/sign-out', workspace: '-', method: 'email-code', error: '../x' },
+  {
+    ...{ next: '/%6cogin?next=//evil.example', workspace: '.', shared: '%00' },
+    ...{ error: 'x'.repeat(65), back: '//evil.example' },
+  },
+  { next: '/api/auth/sign-out', workspace: '-', method: 'email-code', error: '../x', back: '1' },
 ];
 const queryOf = (set: Record<string, string>, more: Record<string, string> = {}) =>
   new URLSearchParams({ ...set, ...more }).toString();
@@ -368,7 +377,6 @@ const OTHER = { workspace: 'globex.ws.localhost' };
 test('typed ways in, with such addresses: into the workspace that was named, and no other', async ({
   page,
 }) => {
-  test.setTimeout(60_000);
   const strange = strangePlaces(page);
   await freshDevice(page);
   // A member of both, so that the other workspace would open.
@@ -405,20 +413,20 @@ test('typed ways in, with such addresses: into the workspace that was named, and
   expect(strange).toEqual([]);
 });
 
-test('through a second factor, a passkey, Google and Microsoft, with such addresses', async ({
-  page,
-}) => {
-  test.setTimeout(60_000);
+/** In acme, as this person. */
+async function arrived(page: Page, email: string): Promise<void> {
+  await inside(page, ACME);
+  expect(await whoIs(page, ACME)).toBe(email);
+}
+/** The sign-in page of `host` with a set of such values, and the workspace named as above. */
+function at(host: string, set: number, more = {}): string {
+  const { error: _, ...hostile } = HOSTILE[set] as Record<string, string>;
+  const named = host === APP ? NAMED : OTHER;
+  return `http://${host}/login?${queryOf(hostile, { ...named, ...more })}`;
+}
+
+test('through a second factor, with such addresses', async ({ page }) => {
   const strange = strangePlaces(page);
-  const arrived = async (email: string) => {
-    await inside(page, ACME);
-    expect(await whoIs(page, ACME)).toBe(email);
-  };
-  const at = (host: string, set: number, more = {}) => {
-    const { error: _, ...hostile } = HOSTILE[set] as Record<string, string>;
-    const named = host === APP ? NAMED : OTHER;
-    return `http://${host}/login?${queryOf(hostile, { ...named, ...more })}`;
-  };
   const both = newMember('acme', 'globex');
   const { secret, codes } = await enrolThroughApi(page, ACME, both);
   for (const [set, host] of [ACME, APP].entries()) {
@@ -433,9 +441,15 @@ test('through a second factor, a passkey, Google and Microsoft, with such addres
       await button(page, 'Use a backup code').click();
       await enter(page, codes[0] as string);
     }
-    await arrived(both);
+    await arrived(page, both);
   }
+  expect(strange).toEqual([]);
+});
 
+// A test of its own: with the one above it took 15.4 s in the suite and 32.1 s on a stack just
+// started, where both had one limit of 60 s.
+test('through a passkey, Google and Microsoft, with such addresses', async ({ page }) => {
+  const strange = strangePlaces(page);
   const withKey = newMember('acme', 'globex');
   await authenticator(page);
   await addPasskey(page, withKey);
@@ -443,7 +457,7 @@ test('through a second factor, a passkey, Google and Microsoft, with such addres
   await page.goto(at(ACME, 2));
   await page.getByRole('link', { name: 'Sign in with a passkey' }).click();
   await button(page, 'Sign in with a passkey').click();
-  await arrived(withKey);
+  await arrived(page, withKey);
 
   for (const [set, provider] of [
     [0, 'google'],
@@ -451,8 +465,18 @@ test('through a second factor, a passkey, Google and Microsoft, with such addres
   ] as const) {
     const email = newMember('acme', 'globex');
     await atProvider(page, provider, email);
+    // The address has a number of no start: the start makes its own, and that one counts.
     await page.goto(at(APP, set, { method: provider, again: '1' }));
-    await arrived(email);
+    await arrived(page, email);
+    if (provider === 'google') continue;
+    // "Back" to the address the provider led back to: its number is used up. The person is asked
+    // who they are, the number leaves the address, and one press leads in again.
+    await page.goBack();
+    const goOn = button(page, `Continue as ${email}`);
+    await expect(goOn).toBeVisible();
+    await expect(page).toHaveURL(/^http:\/\/app\.localhost:3000\/login\?(?!.*back=)/);
+    await goOn.click();
+    await arrived(page, email);
   }
   expect(strange).toEqual([]);
 });
@@ -745,7 +769,6 @@ function holds(text: string, secret: string): boolean {
 test('no password, code, key or backup code is anywhere but in its field and its request', async ({
   page,
 }) => {
-  test.setTimeout(90_000);
   const secrets: string[] = [];
   const secret = (text: string): string => {
     secrets.push(text);
@@ -1034,9 +1057,14 @@ test('setting an authenticator up, interrupted: the codes are shown once and non
   expect(codes).toHaveLength(10);
 
   // A reload asks first; whoever goes on is signed in, and the codes are not shown again.
-  page.on('dialog', (dialog) => void dialog.accept());
+  const questions: string[] = [];
+  page.on('dialog', (dialog) => {
+    questions.push(dialog.type());
+    void dialog.accept();
+  });
   await page.reload();
   await inside(page, GLOBEX);
+  expect(questions).toEqual(['beforeunload']);
   await context.clearCookies();
   await signInOnPage(page, GLOBEX, email);
   await button(page, 'Use a backup code').click();
@@ -1083,10 +1111,15 @@ test('new backup codes, interrupted: a set that was not seen is said to be lost'
   await page.keyboard.press('Escape');
   await expect(list).toHaveCount(10);
 
-  // After a reload they are not shown again, and they work.
-  page.on('dialog', (dialog) => void dialog.accept());
+  // A reload asks first. After it they are not shown again, and they work.
+  const questions: string[] = [];
+  page.on('dialog', (dialog) => {
+    questions.push(dialog.type());
+    void dialog.accept();
+  });
   await page.reload();
   await expect(page.getByText(`Signed in as ${email}.`)).toBeVisible();
+  expect(questions).toEqual(['beforeunload']);
   await expect(list).toHaveCount(0);
   await signInThroughApi(page, APP, email, { backupCode: shown[4] });
   expect(await whoIs(page, APP)).toBe(email);
@@ -1130,7 +1163,6 @@ test('saving the sign-in rules, interrupted: written once, and nobody is locked 
   page,
   context,
 }) => {
-  test.setTimeout(60_000);
   await interruptible(page);
   const name = unique('hard').replace(/[^a-z0-9]/g, '');
   const [made] = ownWorkspaces([{ name, features: ['signin.policy', 'signin.methods'] }]);

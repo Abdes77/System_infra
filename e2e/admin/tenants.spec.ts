@@ -1,17 +1,35 @@
 // The tenants of the admin app (step S071): the list, creating a tenant, opening its hostname, the
 // "Sign in as" support session, and what the `support` role may not do.
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { call, expectToday, tenantHost, unique } from '../helpers';
 import { signInOnPage } from '../ui';
 import { ADMIN, signInStaff } from './helpers';
 
-const row = (page: import('@playwright/test').Page, subdomain: string) =>
-  page.locator(`[data-tenant="${subdomain}"]`);
+const row = (page: Page, subdomain: string) => page.locator(`[data-tenant="${subdomain}"]`);
+
+/**
+ * Opens the list and turns its pages until this tenant is on one. The list has the newest first, 20
+ * on a page: after the tests before this file the two oldest need not be on the first. A tenant
+ * that is on no page fails here, at a "Next page" that cannot be pressed.
+ */
+async function pageWith(page: Page, subdomain: string): Promise<void> {
+  await page.goto(`http://${ADMIN}/tenants`);
+  const rows = page.locator('[data-tenant]');
+  await expect(rows.first()).toBeVisible();
+  while ((await row(page, subdomain).count()) === 0) {
+    const first = await rows.first().getAttribute('data-tenant');
+    await page.getByRole('button', { name: 'Next page' }).click();
+    // The page before stays on screen until the next one is read.
+    await expect(row(page, first as string)).toHaveCount(0);
+    await expect(rows.first()).toBeVisible();
+  }
+}
 
 test('the list shows acme and globex, and the search narrows it', async ({ page }) => {
   await signInStaff(page, 'owner');
-  await page.goto(`http://${ADMIN}/tenants`);
+  await pageWith(page, 'acme');
   await expect(row(page, 'acme')).toBeVisible();
+  if ((await row(page, 'globex').count()) === 0) await pageWith(page, 'globex');
   await expect(row(page, 'globex')).toBeVisible();
   await page.getByRole('searchbox', { name: 'Search tenants' }).fill('glob');
   await expect(row(page, 'globex')).toBeVisible();
