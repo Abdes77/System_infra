@@ -15,17 +15,13 @@
 // would tell whether the address of a start is a portal user.
 // `POST /api/portal/signout`: deletes the cookie's session (one `commitChange`) when it is valid,
 // clears the cookie and answers `200 { ok: true }`. With such a session nothing but the origin and
-// the sign-out's own limit per address refuses it (`portalLeaveStage`); without one it passes the
-// stages of every other request, so it tells nothing they do not tell.
+// the sign-out's own limit per address keeps it alive (`portalLeaveStage`); without one the request
+// passes the stages of every other, so it tells nothing they do not tell.
 import { commitChange, getTenantDb, type TenantDb } from '@erp/db';
 import type { Context, MiddlewareHandler } from 'hono';
-import { setRateHeaders } from '../../limits/rate.ts';
-import type { AppEnv } from '../../middleware/context.ts';
 import { errorResponse } from '../../middleware/errors.ts';
-import type { RuntimeReader } from '../../middleware/tenant-state.ts';
 import { countedNetwork } from '../client-network.ts';
 import type { PortalEnv } from '../context.ts';
-import { portalRateRefusal } from '../rate.ts';
 import {
   expirePortalCookie,
   portalCookieOf,
@@ -214,26 +210,22 @@ const left = (c: Context<PortalEnv>): Response => {
 };
 
 /**
- * The sign-out of a request that carries a session, after the host stage and before every stage
- * that may refuse it: the state gate, the tenant's bucket and `shut`. On a shared device a refused
- * sign-out would leave the person signed in for the next one. It is counted in the usage and drawn
- * from the tenant's bucket like any other request, which here refuses nothing.
+ * Ends the session a sign-out carries, after the host stage and before every stage that may refuse
+ * it: the state gate, the tenant's bucket and `shut`. On a shared device a refused sign-out would
+ * leave the person signed in for the next one. The request then goes through those stages like any
+ * other, which count and charge it, and what they refuse is answered as done, because it is. Only
+ * the 404 of a portal that is not there stays: such a host answers every request with it.
  */
-export function portalLeaveStage(deps: {
-  runtime: RuntimeReader;
-  usage: MiddlewareHandler<AppEnv>;
-}): MiddlewareHandler<PortalEnv> {
+export function portalLeaveStage(): MiddlewareHandler<PortalEnv> {
   return async (c, next) => {
     const tenant = c.get('host')?.tenant;
-    if (!tenant || !(await leave(c, tenant.id))) return next();
-    return deps.usage(c as unknown as Context<AppEnv>, async () => {
-      c.res = left(c);
-      // The session is gone: a state that cannot be read changes no answer.
-      const state = await deps.runtime.get(tenant.id).catch(() => null);
-      if (state === null) return;
-      await portalRateRefusal(c, { tenantId: tenant.id, limits: state.limits });
-      setRateHeaders(c.req.raw, c.res.headers);
-    });
+    const ended = tenant ? await leave(c, tenant.id) : false;
+    await next();
+    if (!ended || c.res.status === 200 || c.res.status === 404) return;
+    // The headers of the refusal stay with the new answer, but for when to try again.
+    c.res = Response.json({ ok: true });
+    c.res.headers.delete('Retry-After');
+    expirePortalCookie(c);
   };
 }
 

@@ -220,13 +220,12 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
       return next();
     });
   }
-  // A sign-out with a session ends here, before the gate, the bucket and `shut` could refuse it.
-  const usage = portalUsageStage(deps.usage ?? defaultUsageWriter);
-  app.post(PORTAL_SIGNOUT_PATH, portalLeaveStage({ runtime, usage }));
+  // A sign-out ends its session here, before the gate, the bucket and `shut` could refuse it.
+  app.post(PORTAL_SIGNOUT_PATH, portalLeaveStage());
   app.use('*', portalStateStage({ runtime, settings }));
 
   // Usage: one `usage_add` call when a request the gate let through ends.
-  shared.use('*', usage);
+  shared.use('*', portalUsageStage(deps.usage ?? defaultUsageWriter));
   // What the tenant's cap on database work counted in observe goes into the request's usage as
   // `over.db.concurrent`, as in the member API (`overOfTenantWork`).
   app.use('*', async (c, next) => {

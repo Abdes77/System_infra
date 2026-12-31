@@ -84,9 +84,16 @@ describe('a sign-out ends its session', () => {
     expect((await app.fetch(other)).status).toBe(status);
 
     const res = await app.fetch(signOut(t, cookieOf(t), headers));
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
-    expect(res.headers.getSetCookie()[0]).toMatch(/^erp_portal=;.*Max-Age=0/);
+    if (status === 404) {
+      // The host of a portal that is off answers every request alike (isolation/portal.test.ts).
+      expect(res.status).toBe(404);
+      expect(res.headers.getSetCookie()).toEqual([]);
+    } else {
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true });
+      expect(res.headers.getSetCookie()[0]).toMatch(/^erp_portal=;.*Max-Age=0/);
+      expect(res.headers.get('retry-after')).toBeNull();
+    }
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     // This one alone: the other person stays signed in.
     expect(await sessionsLeft(t)).toBe(1);
